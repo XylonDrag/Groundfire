@@ -1610,6 +1610,30 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-08 (build #302, Jesse — "If the user starts
+            // firing on any ships in the Nivelian homeworld have a
+            // squad of five Spectres come out from the distance and
+            // start attacking the user."): a FIRST hit on a neutral
+            // Nivelian-world NPC summons a 5-Spectre response squad
+            // (TrySpawnSpecterSquad) — any ship type, not just
+            // Spectres. Same shape as the Pirate bribe hook above:
+            // the early returns above already exclude wingmen,
+            // police, pre-hostile, and practice targets, so none
+            // of those can summon the squad, and wingman shots
+            // never reach a neutral NPC (wingmen fire at hostiles
+            // only), so the damage source here is the player.
+            // Unlike the Pirate hook this does NOT return: the hit
+            // still counts toward this victim's 3-hit provoke
+            // below, so the victim's own provoke rule is
+            // unchanged. The squad itself is anti-spam gated
+            // inside TrySpawnSpecterSquad (no live squad + 60 s),
+            // so further hits in the same engagement summon
+            // nothing.
+            if (OwningSpawner != null && OwningSpawner.World == WorldId.Nivelian)
+            {
+                OwningSpawner.TrySpawnSpecterSquad();
+            }
+
             // 2026-12-08 (build #264 — Kaamo World, Jesse,
             // SETTLED: "All neutral npcs, no hostiles"):
             // the spawner carve-out (KaamoNoRetaliation in

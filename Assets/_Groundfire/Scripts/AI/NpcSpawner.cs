@@ -1476,6 +1476,28 @@ namespace Groundfire
 
         public static VehicleId PickNivelianShipId()
         {
+            // 2026-12-08 (build #302, Jesse — "have 30% of the
+            // NPCs on the Nivelian homeworld the Spectre"): the
+            // Spectre (GoF2 ship 63, black_guard) rolls first at
+            // 30% before the uniform pick below, so ~30% of ALL
+            // Nivelian NPC traffic is Spectres — air, ground-drive,
+            // space, and proximity all funnel through this one
+            // picker. The Spectre is black_guard, not a
+            // Nivelian-faction ship, so this is Jesse's explicit
+            // exception to the #257 faction set above. Same
+            // VehicleData-entry rule as the uniform pick: if the
+            // Spectre entry is ever invalid, fall through to the
+            // uniform pick below (never return an invalid ship).
+            // The remaining ~70% stays uniform over the 10
+            // Nivelian ships (~7% each). Fallback stays Gof2Dace.
+            if (UnityEngine.Random.Range(0, 100) < 30)
+            {
+                VehicleData specterData = VehicleData.Get(VehicleId.Gof2Specter);
+                if (specterData != null && specterData.DisplayName != VehicleId.Gof2Specter.ToString())
+                {
+                    return VehicleId.Gof2Specter;
+                }
+            }
             for (int attempt = 0; attempt < NivelianShipIds.Length; attempt++)
             {
                 VehicleId id = NivelianShipIds[UnityEngine.Random.Range(0, NivelianShipIds.Length)];
@@ -3750,6 +3772,173 @@ namespace Groundfire
                 }
             }
             return npcObject;
+        }
+
+        // 2026-12-08 (build #302, Jesse — "If the user starts
+        // firing on any ships in the Nivelian homeworld have a
+        // squad of five Spectres come out from the distance and
+        // start attacking the user."): the Nivelian Spectre
+        // response squad. lastSpecterSquadTime is the Time.time
+        // of the last spawn; specterSquad tracks the spawned
+        // members so the gate can tell whether a squad is still
+        // alive. Per-spawner instance — the Nivelian spawner is
+        // the only one whose World is Nivelian, so only it ever
+        // spawns a squad. Triggered from NpcAI.OnHit on the
+        // first player hit on a neutral Nivelian-world NPC.
+        private float lastSpecterSquadTime = -1000f;
+        private List<NpcAI> specterSquad = new List<NpcAI>();
+        private const int SpecterSquadSize = 5;
+        private const float SpecterSquadCooldown = 60f;
+        private const float SpecterSquadMinRange = 600f;
+        private const float SpecterSquadMaxRange = 800f;
+
+        /// <summary>
+        /// 2026-12-08 (build #302, Jesse): spawn the Nivelian
+        /// Spectre response squad — exactly 5 Spectres, hostile,
+        /// attacking the player. Anti-spam: only when no squad
+        /// from a previous trigger is still alive AND 60 s have
+        /// passed since the last squad spawned — never one squad
+        /// per hit. Returns true when a squad spawned. Squad
+        /// members count toward MaxActiveNpcs like any NPC
+        /// (stops cleanly at the cap; a fully-blocked trigger
+        /// does not start the cooldown, so the next hit retries).
+        /// Members are ordinary hostile NPCs once spawned
+        /// (StartHostile, BlackGuard faction, IsRaider) — they do
+        /// not themselves re-trigger the squad (OnHit returns
+        /// early for already-hostile NPCs).
+        /// </summary>
+        public bool TrySpawnSpecterSquad()
+        {
+            specterSquad.RemoveAll(delegate (NpcAI npc) { return npc == null || !activeNpcs.Contains(npc); });
+            if (specterSquad.Count > 0)
+            {
+                return false;
+            }
+            if (Time.time - lastSpecterSquadTime < SpecterSquadCooldown)
+            {
+                return false;
+            }
+            PlayerDomain domain = CurrentPlayerDomain();
+            int spawned = 0;
+            for (int i = 0; i < SpecterSquadSize; i++)
+            {
+                if (ActiveNpcs >= MaxActiveNpcs)
+                {
+                    break;
+                }
+                GameObject npcObject = null;
+                try
+                {
+                    npcObject = VehicleBuilder.BuildVehicle(VehicleId.Gof2Specter, false);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[NpcSpawner] Build failed for Spectre squad vehicle (skipped): " + e.Message);
+                    continue;
+                }
+                if (npcObject == null)
+                {
+                    continue;
+                }
+                Vector3 spawnPosition = domain == PlayerDomain.Space
+                    ? PickSquadPointSpace()
+                    : PickSquadPointLand(domain == PlayerDomain.Water);
+                npcObject.name = "SpecterSquad";
+                npcObject.transform.position = spawnPosition;
+                npcObject.transform.rotation = Quaternion.Euler(
+                    0f, UnityEngine.Random.Range(0f, 360f), 0f);
+                NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+                if (npcAI == null)
+                {
+                    npcAI = npcObject.AddComponent<NpcAI>();
+                }
+                float playerMaxHealth = PlayerMaxHealth();
+                npcAI.Setup(spawnPosition, true, false, VehicleId.Gof2Specter,
+                    NpcAI.HullForNpcVehicle(VehicleId.Gof2Specter),
+                    NpcAI.HostileDamageFraction * playerMaxHealth);
+                npcAI.ApplyDarkGlow(World);
+                npcAI.SetFaction(FactionId.BlackGuard);
+                npcAI.OwningSpawner = this;
+                if (domain == PlayerDomain.Space)
+                {
+                    npcAI.MarkSpaceNpc();
+                }
+                npcAI.StartHostile();
+                activeNpcs.Add(npcAI);
+                specterSquad.Add(npcAI);
+                if (garageHidden)
+                {
+                    HideNpcRenderers(npcAI);
+                }
+                spawned++;
+            }
+            if (spawned == 0)
+            {
+                return false;
+            }
+            lastSpecterSquadTime = Time.time;
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.ShowMessage("SPECTRE SQUAD — Five Spectres inbound!", 3f);
+            }
+            return true;
+        }
+
+        // 2026-12-08 (build #302): squad spawn points — a random
+        // bearing 600–800 m from the player ("from the distance":
+        // well beyond MinSpawnDistanceFromPlayer 150 m and the
+        // 300 m raider warning, close enough to arrive and fight).
+        // Player-relative, never town-anchored.
+        private Vector3 PickSquadPointLand(bool overWater)
+        {
+            Vector3 playerPosition = PlayerPosition();
+            float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float range = UnityEngine.Random.Range(SpecterSquadMinRange, SpecterSquadMaxRange);
+            Vector3 point = playerPosition + new Vector3(Mathf.Cos(angle) * range, 0f, Mathf.Sin(angle) * range);
+            // Underwater edge: Spectres cannot dive, so the squad
+            // spawns as flyers ABOVE the water — the ground
+            // reference is the water surface (WaterY), not the
+            // seabed (FlyerGroundY would answer the -30,000 m
+            // seabed under Nivelian ocean). Same WaterY rule as
+            // FlyerGroundY's Water World branch.
+            float groundY = overWater ? OceanBuilder.WaterY : FlyerGroundY(point.x, point.z);
+            point.y = groundY + PickAirAltitude();
+            return point;
+        }
+
+        private Vector3 PickSquadPointSpace()
+        {
+            Vector3 playerPosition = PlayerPosition();
+            float centreX = JumpGateSystem.StationPositionFor(World).x;
+            float centreZ = JumpGateSystem.StationPositionFor(World).z;
+            float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float range = UnityEngine.Random.Range(SpecterSquadMinRange, SpecterSquadMaxRange);
+            Vector3 point = playerPosition + new Vector3(Mathf.Cos(angle) * range, 0f, Mathf.Sin(angle) * range);
+            point.y = Mathf.Clamp(playerPosition.y, 200f, 300f);
+            point.x = Mathf.Clamp(point.x, centreX - 800f, centreX + 800f);
+            point.z = Mathf.Clamp(point.z, centreZ - 800f, centreZ + 800f);
+            // Edge case: the clamp can pull the point close to the
+            // player at the box edge — push it back out to the
+            // minimum spawn distance, same shape as PickSpacePoint.
+            float dx = point.x - playerPosition.x;
+            float dz = point.z - playerPosition.z;
+            float dist = Mathf.Sqrt(dx * dx + dz * dz);
+            if (dist < MinSpawnDistanceFromPlayer)
+            {
+                Vector3 away = new Vector3(dx, 0f, dz);
+                if (away.sqrMagnitude < 0.01f)
+                {
+                    away = Vector3.forward;
+                }
+                away.Normalize();
+                point = new Vector3(playerPosition.x, 0f, playerPosition.z)
+                    + away * (MinSpawnDistanceFromPlayer + 50f);
+                point.y = Mathf.Clamp(playerPosition.y, 200f, 300f);
+                point.x = Mathf.Clamp(point.x, centreX - 800f, centreX + 800f);
+                point.z = Mathf.Clamp(point.z, centreZ - 800f, centreZ + 800f);
+            }
+            return point;
         }
 
         /// <summary>
