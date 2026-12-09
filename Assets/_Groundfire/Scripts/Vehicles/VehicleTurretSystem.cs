@@ -54,9 +54,8 @@ namespace Groundfire
     /// toggles) supersedes the never-follow-the-lock rule, gated
     /// by the toggles (AutoTargetSettings, Options): with AUTO
     /// TARGET — DESTINATION on, the locked NPC joins the scan as
-    /// a candidate — even when neutral, because the player locked
-    /// it on purpose — and nearest wins across kinds, so a
-    /// hostile on top of the ship still beats a distant lock
+    /// a candidate and nearest wins across kinds, so a hostile
+    /// on top of the ship still beats a distant lock
     /// (self-defence is never switched off by the toggle). With
     /// AUTO TARGET — MINING ASTEROIDS on, the nearest intact rock
     /// in the crosshairs (15° arc, same as the gun's aim assist)
@@ -65,7 +64,12 @@ namespace Groundfire
     /// the ship beats a rock 500 m out; rocks being drilled are
     /// skipped (#190). A gate / station lock is never followed
     /// (nothing to damage there). Both toggles OFF is exactly the
-    /// behaviour above (hostile NPCs only, lock ignored).
+    /// behaviour above (hostile NPCs only, lock ignored). Build
+    /// #299 (2026-12-08, Jesse: turret only fires at hostiles):
+    /// the locked NPC joins ONLY when hostile or police (or any
+    /// NPC when TargetNeutrals is on) — a locked neutral is
+    /// never a turret target, because shooting it provoked it
+    /// (3-hit rule) and started multi-ship firefights.
     /// Turrets already auto-fire at whatever they acquire — that
     /// is their design, not something #206 adds; the toggles only
     /// change WHAT they acquire.
@@ -574,13 +578,16 @@ namespace Groundfire
         /// turret sat silent while they attacked, 2026-11-30).
         /// Dead/destroyed targets are never returned. Build #206:
         /// the player's NPC lock joins the scan when AUTO TARGET —
-        /// DESTINATION is on (even when neutral — the player locked
-        /// it on purpose), and the nearest intact rock in the
+        /// DESTINATION is on, and the nearest intact rock in the
         /// crosshairs joins it when AUTO TARGET — MINING ASTEROIDS
         /// is on; nearest wins across kinds, so self-defence is
-        /// never switched off by either toggle. The lock used to
-        /// be deliberately ignored here (2026-11-30, Jesse) —
-        /// that is now the destination-toggle-OFF behaviour, not a
+        /// never switched off by either toggle. Build #299
+        /// (2026-12-08, Jesse: turret only fires at hostiles):
+        /// the locked NPC joins ONLY when hostile or police (or
+        /// any NPC when TargetNeutrals is on) — a locked neutral
+        /// is never a turret target. The lock used to be
+        /// deliberately ignored here (2026-11-30, Jesse) — that
+        /// is now the destination-toggle-OFF behaviour, not a
         /// hard rule. No environment gate anywhere in this scan:
         /// distance is 3D, so the same code engages hostiles on the
         /// ground, in the air, underwater and in space wherever a
@@ -591,19 +598,27 @@ namespace Groundfire
             float bestDist = float.MaxValue;
             float range = TurretRangeFor(turret);
             // Build #206 (Jesse): AUTO TARGET — DESTINATION. The
-            // locked NPC joins the scan as a candidate — even when
-            // neutral, because the player locked it on purpose —
-            // and nearest wins across kinds, so a hostile on top
-            // of the ship still beats a distant lock. A gate or
-            // station lock is not a candidate (nothing to damage
-            // there); the guns aim at those instead.
+            // locked NPC joins the scan as a candidate and nearest
+            // wins across kinds, so a hostile on top of the ship
+            // still beats a distant lock. A gate or station lock
+            // is not a candidate (nothing to damage there); the
+            // guns aim at those instead. Build #299 (2026-12-08,
+            // Jesse: turret only fires at hostiles): the locked
+            // NPC joins ONLY when hostile or police (or any NPC
+            // when TargetNeutrals is on) — the same rule as the
+            // general scan below. A locked neutral is never a
+            // turret target; shooting it provoked it (3-hit rule)
+            // and started multi-ship firefights. The lock itself
+            // is untouched — the gun's aim assist and the missiles
+            // still use it.
             if (AutoTargetSettings.Destination)
             {
                 TargetLockSystem targetLock = TargetLockSystem.Instance;
                 if (targetLock != null && targetLock.HasNpcLock)
                 {
                     NpcAI locked = targetLock.LockedNpc;
-                    if (locked != null && locked.CurrentState != NpcState.Dead)
+                    if (locked != null && locked.CurrentState != NpcState.Dead
+                        && (TargetNeutrals || locked.IsHostile || locked.IsPolice))
                     {
                         VehicleHealth health = locked.GetComponent<VehicleHealth>();
                         if (health == null || !health.Destroyed)
