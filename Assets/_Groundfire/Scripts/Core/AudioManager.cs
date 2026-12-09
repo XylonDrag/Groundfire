@@ -373,6 +373,11 @@ namespace Groundfire
         // ("Yes vehicle music wins"): every vehicle track wins
         // over it, so a vehicle with its own track (e.g. the
         // SeaQuest theme) keeps playing while diving.
+        // 2026-12-08 (Jesse, build #303): the same clip is also
+        // the Water World's whole-world music — the whole planet
+        // is water, so it plays on the surface, while diving, and
+        // in Water space, with no IsDiving gate (see
+        // WorldDefaultMusicClip).
         private AudioClip terranUnderwaterClip;
         // 2026-12-08 (Jesse, build #277): "Red Planet Whispers"
         // (Resources/Audio/RedPlanetWhispers.mp3, made with Suno,
@@ -385,7 +390,9 @@ namespace Groundfire
         // 2026-12-08 (Jesse, build #277): throttles for the
         // Terran-underwater and Mars clip retries in UpdateMusic
         // (one attempt per second, not per frame — same shape as
-        // vosskRetryTimer / voidRetryTimer).
+        // vosskRetryTimer / voidRetryTimer). 2026-12-08 (Jesse,
+        // build #303): the Water World retry for the same Deep
+        // Blue Discovery clip reuses terranUnderwaterRetryTimer.
         private float terranUnderwaterRetryTimer;
         private float marsRetryTimer;
         private AudioClip engineClip;
@@ -1681,6 +1688,33 @@ namespace Groundfire
                     }
                 }
             }
+            // 2026-12-08 (Jesse, build #303): same retry as the
+            // Terran-underwater block above, for the same clip —
+            // once a second while on the Water World with a null
+            // Deep Blue Discovery clip, so a silent load failure
+            // on the build machine names itself in logcat instead
+            // of playing the wrong track quietly. The clip is the
+            // Terran underwater track, now also the Water World's
+            // whole-world music (see WorldDefaultMusicClip), so it
+            // reuses terranUnderwaterRetryTimer — the two blocks
+            // can never run together (CurrentWorld is one world).
+            if (GameManager.CurrentWorld == WorldId.Water && terranUnderwaterClip == null)
+            {
+                terranUnderwaterRetryTimer -= dt;
+                if (terranUnderwaterRetryTimer <= 0f)
+                {
+                    terranUnderwaterRetryTimer = 1f;
+                    terranUnderwaterClip = Resources.Load<AudioClip>("Audio/DeepBlueDiscovery");
+                    if (terranUnderwaterClip == null)
+                    {
+                        Debug.LogError("[AudioManager] DeepBlueDiscovery STILL missing on the Water World — the clip is not in this build (clean rebuild needed); playing the default track.");
+                    }
+                    else
+                    {
+                        Debug.Log("[AudioManager] DeepBlueDiscovery loaded on retry — the Water World track should start now.");
+                    }
+                }
+            }
             // 2026-12-08 (Jesse, build #277): same retry as the
             // Vossk / Void blocks above — once a second while on
             // Mars with a null Mars clip, so a silent load failure
@@ -2414,6 +2448,22 @@ namespace Groundfire
             {
                 return terranUnderwaterClip;
             }
+            // 2026-12-08 (Jesse, build #303): the Water World
+            // plays "Deep Blue Discovery" everywhere — the whole
+            // planet is water, so the Terran underwater track is
+            // the world's music: on the surface, while diving, and
+            // in Water space (Aqua System). Same whole-world scope
+            // as the Mars rule above — NO IsDiving gate and NO
+            // IsInSpace gate — in the normal tail it plays only
+            // when no vehicle track applies; under the game-default
+            // choice (#177) it plays even when the vehicle has its
+            // own track. Same precedence as the Vossk track after
+            // the #119 flip: vehicle music wins over it. If the
+            // file is missing, fall through to the default track.
+            if (GameManager.CurrentWorld == WorldId.Water && terranUnderwaterClip != null)
+            {
+                return terranUnderwaterClip;
+            }
             return DefaultMusicClip();
         }
 
@@ -2576,7 +2626,10 @@ namespace Groundfire
                 // (Resources/Audio/DeepBlueDiscovery.mp3, made with
                 // Suno, supplied by Jesse) is the Terran
                 // homeworld's underwater music, looped, whenever the
-                // player is diving on Terran.
+                // player is diving on Terran. 2026-12-08 (Jesse,
+                // build #303): the same clip is also the Water
+                // World's whole-world music, looped everywhere in
+                // Water (surface, diving, space).
                 terranUnderwaterClip = Resources.Load<AudioClip>("Audio/DeepBlueDiscovery");
                 if (terranUnderwaterClip == null)
                 {

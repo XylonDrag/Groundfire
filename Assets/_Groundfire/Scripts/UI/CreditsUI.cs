@@ -194,8 +194,11 @@ namespace Groundfire
             // Blue Discovery" and "Red Planet Whispers", made with
             // Suno, supplied by Jesse. "Deep Blue Discovery" is
             // the Terran homeworld's underwater music, played while
-            // diving on Terran; "Red Planet Whispers" is the Mars
-            // homeworld's music. Both files' own metadata name no
+            // diving on Terran — and, since build #303 (Jesse),
+            // also the Water World's whole-world music, played
+            // throughout Water (surface, diving, space); "Red
+            // Planet Whispers" is the Mars homeworld's music. Both
+            // files' own metadata name no
             // title or artist (the Deep Blue Discovery file's
             // comment tag says only "made with suno"), so Jesse is
             // credited as the author, same as the "Ground Fire",
@@ -204,8 +207,8 @@ namespace Groundfire
             // the #215 wording Jesse asked for. No composer is
             // claimed — the files name none.
             new CreditEntry("MUSIC",
-                "Deep Blue Discovery — Terran underwater music", "Jesse", "Made by AI with Suno", "",
-                "\"Deep Blue Discovery\" by Jesse, played while diving on the Terran homeworld"),
+                "Deep Blue Discovery — Terran underwater and Water World music", "Jesse", "Made by AI with Suno", "",
+                "\"Deep Blue Discovery\" by Jesse, played while diving on the Terran homeworld and throughout the Water World"),
             new CreditEntry("MUSIC",
                 "Red Planet Whispers — Mars homeworld music", "Jesse", "Made by AI with Suno", "",
                 "\"Red Planet Whispers\" by Jesse, played on Mars"),
