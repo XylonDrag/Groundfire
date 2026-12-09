@@ -2287,9 +2287,15 @@ namespace Groundfire
             // them). 2026-12-06 (build #173): the Void beacons
             // were ThemeColor-rotated cyan (violet ~288 deg);
             // now an explicit pink.
+            // 2026-12-09 (build #310): Mars rim beacons are bright
+            // RED, not the ThemeColor-rotated cyan (which read
+            // yellow-green on Mars). Void keeps pink, every other
+            // world keeps its ThemeColor-rotated cyan.
             Material beaconMat = WorldMaterials.GetEmissive(world == WorldId.Void
                 ? new Color(2.0f, 0.2f, 1.4f)
-                : WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
+                : world == WorldId.Mars
+                    ? WorldTheme.MarsGateRed
+                    : WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
             for (int i = 0; i < 4; i++)
             {
                 float a = 45f + i * 90f;

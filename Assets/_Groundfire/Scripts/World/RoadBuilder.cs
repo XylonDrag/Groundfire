@@ -1418,7 +1418,13 @@ namespace Groundfire
             MeshRenderer renderer = glowObject.AddComponent<MeshRenderer>();
             // 2026-11-29 cities rework: neon blue edge lines, same blue
             // family as the tower neon (was cyan).
-            renderer.sharedMaterial = WorldMaterials.NeonBlueFor(world);
+            // 2026-12-09 (build #310): Mars roadway glow strips are
+            // RED, not cyan (Jesse). Every other world keeps
+            // NeonBlueFor; NeonBlueFor itself is untouched (the
+            // ocean/station neon still uses it).
+            renderer.sharedMaterial = world == WorldId.Mars
+                ? WorldMaterials.GetEmissive(WorldTheme.MarsNeonRed)
+                : WorldMaterials.NeonBlueFor(world);
         }
 
         // 2026-11-29 cities rework (reference image 3): glowing
