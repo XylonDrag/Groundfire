@@ -1049,9 +1049,10 @@ namespace Groundfire
         // the passes are always friendly flybys, because a
         // hostile proximity NPC cannot exist in Kaamo (the
         // spawner never starts one hostile — see
-        // KaamoNoRetaliation in NpcSpawner.cs). No per-world
-        // branch is needed here: the steering, the anchor and
-        // the clamps are all world-agnostic.
+        // KaamoNoRetaliation in NpcSpawner.cs). No
+        // per-world branch is
+        // needed here: the steering, the anchor and the clamps
+        // are all world-agnostic.
         // 2026-12-08 (build #266 — Water World, design §6.5,
         // PROPOSED): Water uses this same pass steering
         // unchanged, with a 3 fly / 0 drive / 3 dive split
@@ -1602,7 +1603,8 @@ namespace Groundfire
             // above). A moon / practice / police NPC never
             // reaches here, and a non-Pirate NPC's OwningSpawner
             // is never the Pirate instance.
-            if (OwningSpawner != null && OwningSpawner.World == WorldId.Pirate
+            if (OwningSpawner != null && (OwningSpawner.World == WorldId.Pirate
+                || OwningSpawner.World == WorldId.Pirate2)
                 && !OwningSpawner.PirateHostile)
             {
                 OwningSpawner.TriggerPirateHostility();
@@ -1629,7 +1631,11 @@ namespace Groundfire
             // inside TrySpawnSpecterSquad (no live squad + 60 s),
             // so further hits in the same engagement summon
             // nothing.
-            if (OwningSpawner != null && OwningSpawner.World == WorldId.Nivelian)
+            // (build #307): the Nivelian2 copy inherits the
+            // same squad — the hook keys on the spawner world,
+            // and the copy's spawner runs the same picker.
+            if (OwningSpawner != null && (OwningSpawner.World == WorldId.Nivelian
+                || OwningSpawner.World == WorldId.Nivelian2))
             {
                 OwningSpawner.TrySpawnSpecterSquad();
             }
@@ -1640,26 +1646,22 @@ namespace Groundfire
             // NpcSpawner.cs) covers the WORLD-level paths: no
             // retaliation on a Kaamo kill, no police response,
             // no raider roll, no fresh spawn starting hostile.
-            // The two generic per-NPC paths in THIS file are
-            // gated below as well (coordinator reconciliation):
-            // the 3-hit individual provoke never fires for a
-            // Kaamo spawner, and CheckFactionHostility returns
-            // false for one — so a Kaamo NPC never turns
-            // hostile, not on entry, not on provocation, not
-            // ever. It DOES stay destructible: at/after the
-            // provoke threshold the survive-heal is skipped too,
-            // so the damage stands and the player can destroy
-            // it (design §6.3). The world routing (clamps, roam
-            // targets, pass steering) is already generic via
-            // WorldForX and needs no change for Kaamo.
+            // The individual 3-hit provoke gate below also
+            // excludes Kaamo: a Kaamo NPC never turns hostile,
+            // not on entry, not on provocation, not ever (the
+            // survive-heal is skipped at/after the threshold so
+            // the damage stands and the player can destroy it,
+            // design §6.3). CheckFactionHostility still returns
+            // false for a Kaamo spawner (a Kaamo NPC never
+            // attacks ON SIGHT via faction standing). The world
+            // routing (clamps, roam targets, pass steering) is
+            // already generic via WorldForX and needs no change
+            // for Kaamo.
 
             playerHitCount++;
 
             if (playerHitCount >= HitsToProvoke && !wasHostile)
             {
-                // Kaamo: never hostile — skip BecomeHostile AND
-                // skip the survive-heal below, so the damage
-                // stands and the NPC stays destructible.
                 if (OwningSpawner == null || OwningSpawner.World != WorldId.Kaamo)
                 {
                     BecomeHostile();

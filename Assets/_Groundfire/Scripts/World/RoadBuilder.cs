@@ -194,6 +194,26 @@ namespace Groundfire
         private static readonly Vector2[][] KaamoRoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.KaamoOffsetX);
 
+        // 2026-12-09 (build #307): the same road graph at
+        // +320,000 / +340,000 / +360,000 m X for Vossk2 /
+        // Nivelian2 / Midorian2 — every polyline offset, same
+        // shapes.
+        private static readonly Vector2[][] Vossk2RoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.Vossk2OffsetX);
+
+        private static readonly Vector2[][] Nivelian2RoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.Nivelian2OffsetX);
+
+        private static readonly Vector2[][] Midorian2RoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.Midorian2OffsetX);
+
+        // The full Pirate2 graph: the Terran graph at +380,000 m X
+        // PLUS the same nine intersecting extra links as Pirate.
+        private static readonly Vector2[][] Pirate2RoadPolylines =
+            ConcatPolylines(
+                OffsetPolylines(RoadPolylines, WorldData.Pirate2OffsetX),
+                OffsetPolylines(PirateExtraRoadPolylines, WorldData.Pirate2OffsetX));
+
         // 2026-12-08 (build #257 — Jesse, 01:02 EST: the Pirate
         // world has SIXTEEN towns, connected by intersecting
         // roads): the Pirate extra-8 towns sit OFF the Terran
@@ -383,6 +403,25 @@ namespace Groundfire
             if (world == WorldId.Kaamo)
             {
                 return KaamoRoadPolylines;
+            }
+            // 2026-12-09 (build #307): the four copy worlds'
+            // road graphs (same Terran graph, offset per world;
+            // Pirate2 keeps the nine extra links like Pirate).
+            if (world == WorldId.Vossk2)
+            {
+                return Vossk2RoadPolylines;
+            }
+            if (world == WorldId.Nivelian2)
+            {
+                return Nivelian2RoadPolylines;
+            }
+            if (world == WorldId.Midorian2)
+            {
+                return Midorian2RoadPolylines;
+            }
+            if (world == WorldId.Pirate2)
+            {
+                return Pirate2RoadPolylines;
             }
             return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
         }
@@ -738,6 +777,85 @@ namespace Groundfire
             instance.BuildRoadsForWorld(go.transform, KaamoRoadPolylines,
                 WorldData.GroundTownsFor(WorldId.Kaamo), "Kaamo", WorldId.Kaamo);
             s_kaamoBuilt = true;
+        }
+
+        // 2026-12-09 (build #307): the four copy worlds' roads —
+        // same graph as their sources, at the copy offsets.
+        // Deliberately NO EnsureWater (Water has no roads).
+        private static bool s_vossk2Built;
+        public static void EnsureVossk2()
+        {
+            if (s_vossk2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureVossk2 before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderVossk2");
+            instance.BuildRoadsForWorld(go.transform, Vossk2RoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Vossk2), "Vossk2", WorldId.Vossk2);
+            s_vossk2Built = true;
+        }
+
+        private static bool s_nivelian2Built;
+        public static void EnsureNivelian2()
+        {
+            if (s_nivelian2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureNivelian2 before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderNivelian2");
+            instance.BuildRoadsForWorld(go.transform, Nivelian2RoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Nivelian2), "Nivelian2", WorldId.Nivelian2);
+            s_nivelian2Built = true;
+        }
+
+        private static bool s_midorian2Built;
+        public static void EnsureMidorian2()
+        {
+            if (s_midorian2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureMidorian2 before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderMidorian2");
+            instance.BuildRoadsForWorld(go.transform, Midorian2RoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Midorian2), "Midorian2", WorldId.Midorian2);
+            s_midorian2Built = true;
+        }
+
+        private static bool s_pirate2Built;
+        public static void EnsurePirate2()
+        {
+            if (s_pirate2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsurePirate2 before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderPirate2");
+            instance.BuildRoadsForWorld(go.transform, Pirate2RoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Pirate2), "Pirate2", WorldId.Pirate2);
+            s_pirate2Built = true;
         }
 
         // 2026-12-08 (build #266 — Water World, marker

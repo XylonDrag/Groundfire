@@ -238,6 +238,50 @@ namespace Groundfire
                 RowColor = new Color(0.03f, 0.12f, 0.18f, 0.85f),
                 AccentColor = new Color(0.10f, 0.60f, 0.85f, 1f),
             },
+            // 2026-12-09 (build #307 — Vossk / Nivelian /
+            // Midorian Systems + Pirate copy in Shima): four
+            // real duplicate worlds (full copies you can fly
+            // to, own towns / stations / NPCs / gates), in
+            // offset order. Names are Jesse's spelling
+            // (2026-12-09): "Vossk Home World" (two words,
+            // unlike the original's one-word "Vossk
+            // Homeworld"), "Nivelian Home World", "Midorian
+            // Home World", "Pirate Outpost". Subtitles /
+            // RowColor / AccentColor copy the source world's
+            // values verbatim (spec §3.2 — do NOT "fix" the
+            // stale station counts).
+            new HomeworldInfo
+            {
+                Id = WorldId.Vossk2,
+                Name = "Vossk Home World",
+                Subtitle = "19 stations — Vossk mirror",
+                RowColor = new Color(0.06f, 0.28f, 0.12f, 0.85f),
+                AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Nivelian2,
+                Name = "Nivelian Home World",
+                Subtitle = "19 stations — Nivelian ships, blue skies",
+                RowColor = new Color(0.05f, 0.12f, 0.30f, 0.85f),
+                AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Midorian2,
+                Name = "Midorian Home World",
+                Subtitle = "19 stations — Midorian ships, yellow skies",
+                RowColor = new Color(0.28f, 0.22f, 0.05f, 0.85f),
+                AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Pirate2,
+                Name = "Pirate Outpost",
+                Subtitle = "27 stations — 16 pirate towns, red skies",
+                RowColor = new Color(0.30f, 0.05f, 0.05f, 0.85f),
+                AccentColor = new Color(1.00f, 0.20f, 0.20f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
@@ -256,9 +300,9 @@ namespace Groundfire
             return world.ToString();
         }
 
-        // --- the twelve systems (build #257, Jesse 2026-12-08;
+        // --- the fifteen systems (build #257, Jesse 2026-12-08;
         // build #260 adds seven more; build #264 adds Shima;
-        // build #266 adds Aqua) ---
+        // build #266 adds Aqua; build #307 adds three more) ---
         //
         // System membership, SETTLED by Jesse:
         //   Astere System (00:42 EST): Eden Prime, Vossk
@@ -277,6 +321,17 @@ namespace Groundfire
         // two-tap flow from SystemFor: tap a system, then tap
         // one of its worlds. Khador is NOT re-grouped by system
         // — it keeps listing worlds/gates/stations directly.
+        // 2026-12-09 (build #307 — Jesse, 00:55 / 00:58 EST):
+        // the Astere originals are renamed in MemberNames ONLY
+        // (display strings — Homeworlds[].Name for the originals
+        // is untouched): Vossk Homeworld → "Vossk Outpost",
+        // Nivelian Home World → "Nivelian Outpost", Midorian
+        // Planet → "Midorian Outpost", Pirate Home World →
+        // "Pirate Outpost". Shima gains a second member (the
+        // Pirate copy, WorldId.Pirate2 — no new system for it).
+        // Three new single-world systems join after Aqua, in
+        // offset order: Vossk System (12), Nivelian System (13),
+        // Midorian System (14). Fifteen systems now.
         public struct SystemInfo
         {
             public string Name;
@@ -295,7 +350,7 @@ namespace Groundfire
             {
                 Name = "Astere System",
                 Members = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
-                MemberNames = new string[] { "Eden Prime", "Vossk Homeworld", "Nivelian Home World", "Midorian Planet", "Pirate Home World" },
+                MemberNames = new string[] { "Eden Prime", "Vossk Outpost", "Nivelian Outpost", "Midorian Outpost", "Pirate Outpost" },
                 // Gold — the existing corridor-line gold
                 // (0.85, 0.65, 0.15); the system holds five
                 // worlds of different colours, so it needs one
@@ -381,11 +436,17 @@ namespace Groundfire
             // name "Kaamo World" is Jesse's own wording.
             // AccentColor is the member world's canonical dark
             // red #7A0C14 (design §7).
+            // 2026-12-09 (build #307 — Jesse, 00:58 EST): Shima
+            // gains a second member — the Pirate copy
+            // (WorldId.Pirate2), across from Kaamo Club. "Kaamo
+            // World" stays EXACTLY as it is; the copy's member
+            // name is "Pirate Outpost". No new system is created
+            // for the Pirate copy.
             new SystemInfo
             {
                 Name = "Shima System",
-                Members = new WorldId[] { WorldId.Kaamo },
-                MemberNames = new string[] { "Kaamo World" },
+                Members = new WorldId[] { WorldId.Kaamo, WorldId.Pirate2 },
+                MemberNames = new string[] { "Kaamo World", "Pirate Outpost" },
                 AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
             },
             // 2026-12-08 (build #266 — Aqua System, design
@@ -400,6 +461,35 @@ namespace Groundfire
                 MemberNames = new string[] { "Water World" },
                 AccentColor = new Color(0.10f, 0.60f, 0.85f, 1f),
             },
+            // 2026-12-09 (build #307 — Vossk / Nivelian /
+            // Midorian Systems, design §3.2): three new
+            // single-world systems, one per duplicate world, in
+            // offset order after Aqua. MemberNames are the
+            // copies' display names (Jesse's spelling —
+            // "Vossk Home World", two words). AccentColor is
+            // the source world's canonical colour, same as
+            // every #260 single-world system.
+            new SystemInfo
+            {
+                Name = "Vossk System",
+                Members = new WorldId[] { WorldId.Vossk2 },
+                MemberNames = new string[] { "Vossk Home World" },
+                AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Nivelian System",
+                Members = new WorldId[] { WorldId.Nivelian2 },
+                MemberNames = new string[] { "Nivelian Home World" },
+                AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Midorian System",
+                Members = new WorldId[] { WorldId.Midorian2 },
+                MemberNames = new string[] { "Midorian Home World" },
+                AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
+            },
         };
 
         /// <summary>The system a world belongs to, by name.
@@ -410,7 +500,11 @@ namespace Groundfire
         /// 2026-12-08 (build #264): eleven systems now — the
         /// Shima System is picked up the same way.
         /// 2026-12-08 (build #266): twelve systems now — the
-        /// Aqua System is picked up the same way.</summary>
+        /// Aqua System is picked up the same way.
+        /// 2026-12-09 (build #307): fifteen systems now — the
+        /// Vossk / Nivelian / Midorian Systems are picked up
+        /// the same way, and Shima's second member (Pirate2)
+        /// resolves to "Shima System" here.</summary>
         public static string SystemFor(WorldId world)
         {
             for (int i = 0; i < Systems.Length; i++)
@@ -428,7 +522,7 @@ namespace Groundfire
 
         /// <summary>The system a world belongs to, as its
         /// Systems entry (index -1 when the world is in no
-        /// system — never for the sixteen worlds).</summary>
+        /// system — never for the twenty worlds).</summary>
         public static int SystemIndexFor(WorldId world)
         {
             for (int i = 0; i < Systems.Length; i++)
@@ -554,6 +648,34 @@ namespace Groundfire
         public const float CorridorMaxXWater = 297450f;
         public const float TransitClampMinXWater = 277450f;
         public const float TransitClampMaxXWater = 299450f;
+        // 2026-12-09 (build #307): four more corridors, same
+        // 18,000 m gaps. Water↔Vossk2 299450..317450,
+        // Vossk2↔Nivelian2 319450..337450,
+        // Nivelian2↔Midorian2 339450..357450,
+        // Midorian2↔Pirate2 359450..377450. Consts are named
+        // after the UPPER world of each gap (same rule as the
+        // existing consts). SpaceEnvironment.BuildCorridorStars
+        // needs the same four gaps — it lives in
+        // SpaceEnvironment.cs, owned by another agent.
+        // CorridorMin/MaxXFor and TransitClampMin/MaxXFor are
+        // arithmetic (see below), so they cover the new worlds
+        // with no new branches.
+        public const float CorridorMinXVossk2 = 299450f;
+        public const float CorridorMaxXVossk2 = 317450f;
+        public const float TransitClampMinXVossk2 = 297450f;
+        public const float TransitClampMaxXVossk2 = 319450f;
+        public const float CorridorMinXNivelian2 = 319450f;
+        public const float CorridorMaxXNivelian2 = 337450f;
+        public const float TransitClampMinXNivelian2 = 317450f;
+        public const float TransitClampMaxXNivelian2 = 339450f;
+        public const float CorridorMinXMidorian2 = 339450f;
+        public const float CorridorMaxXMidorian2 = 357450f;
+        public const float TransitClampMinXMidorian2 = 337450f;
+        public const float TransitClampMaxXMidorian2 = 359450f;
+        public const float CorridorMinXPirate2 = 359450f;
+        public const float CorridorMaxXPirate2 = 377450f;
+        public const float TransitClampMinXPirate2 = 357450f;
+        public const float TransitClampMaxXPirate2 = 379450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -687,6 +809,12 @@ namespace Groundfire
             // 2026-12-08 (build #266): FIFTEEN gaps now —
             // Kaamo↔Water (279450..297450) joins the
             // fourteen, same shape.
+            // 2026-12-09 (build #307): NINETEEN gaps now —
+            // Water↔Vossk2 (299450..317450),
+            // Vossk2↔Nivelian2 (319450..337450),
+            // Nivelian2↔Midorian2 (339450..357450) and
+            // Midorian2↔Pirate2 (359450..377450) join the
+            // fifteen, same shape.
             return JumpGateSystem.IsInSpace
                 && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
                     || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid)
@@ -702,7 +830,11 @@ namespace Groundfire
                     || (pos.x > CorridorMinXOccular && pos.x < CorridorMaxXOccular)
                     || (pos.x > CorridorMinXOldOnes && pos.x < CorridorMaxXOldOnes)
                     || (pos.x > CorridorMinXKaamo && pos.x < CorridorMaxXKaamo)
-                    || (pos.x > CorridorMinXWater && pos.x < CorridorMaxXWater));
+                    || (pos.x > CorridorMinXWater && pos.x < CorridorMaxXWater)
+                    || (pos.x > CorridorMinXVossk2 && pos.x < CorridorMaxXVossk2)
+                    || (pos.x > CorridorMinXNivelian2 && pos.x < CorridorMaxXNivelian2)
+                    || (pos.x > CorridorMinXMidorian2 && pos.x < CorridorMaxXMidorian2)
+                    || (pos.x > CorridorMinXPirate2 && pos.x < CorridorMaxXPirate2));
         }
 
         /// <summary>Is this position in the corridor for one

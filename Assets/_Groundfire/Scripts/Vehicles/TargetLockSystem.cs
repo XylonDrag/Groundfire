@@ -1466,6 +1466,87 @@ namespace Groundfire
                         dest.Name = "Pirate East Drift";
                         dest.Kind = StationKind.Mine;
                         break;
+                    // 2026-12-09 (build #307): the four copy
+                    // worlds — only the first-town space-dock
+                    // placeholder and the sky station are
+                    // classified here, like the #260 worlds
+                    // above: every other copy town falls through
+                    // to the default below (StationDisplayName +
+                    // IsUnderwaterStation). The first towns mirror
+                    // their sources' placeholder classification
+                    // (space dock within 500 m of the station, else
+                    // the real town); the space-station display
+                    // names reuse the sources' (N'arrki / Nivelian
+                    // Station / Midorian Station / Pirate Outpost).
+                    // No moon-pad check on Vossk2Dusthaven: the
+                    // copy has no moon (build #307 §5), unlike
+                    // Vossk — the station proximity alone
+                    // classifies it, like Nivelian / Midorian /
+                    // Pirate.
+                    case TownId.Vossk2Dusthaven:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Vossk2)) <= 500f)
+                        {
+                            dest.Name = "N'arrki";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "B'akrram";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.Vossk2SkyStation:
+                        dest.Name = "Bak W'ok";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.Nivelian2Nehebru:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Nivelian2)) <= 500f)
+                        {
+                            dest.Name = "Nivelian Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Nehébru";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.Nivelian2SkyStation:
+                        dest.Name = "Azzura";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.Midorian2VarHastra:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Midorian2)) <= 500f)
+                        {
+                            dest.Name = "Midorian Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Var Hastra";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.Midorian2SkyStation:
+                        dest.Name = "Aurea";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.Pirate2JackSparrow:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Pirate2)) <= 500f)
+                        {
+                            dest.Name = "Pirate Outpost";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Jack Sparrow";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.Pirate2SkyStation:
+                        dest.Name = "The Crow's Nest";
+                        dest.Kind = StationKind.Sky;
+                        break;
                     default:
                         // Unknown town (a station added later): name
                         // it from the TownId — names MUST stay unique
@@ -2468,6 +2549,12 @@ namespace Groundfire
             // Water→Kaamo (#266) — same PairADestinations
             // table the rings themselves use. Before this the
             // nine fell through to the "Vossk Gate" default.
+            // 2026-12-09 (build #307): the four copy worlds
+            // use their nearest-lower neighbour too
+            // (Vossk2→Water, Nivelian2→Vossk2,
+            // Midorian2→Nivelian2, Pirate2→Midorian2) — same
+            // PairADestinations table. Name duplication is
+            // accepted (the copy's gate reads like its source's).
             return world == WorldId.Void ? "Vossk Gate"
                 : world == WorldId.Vossk ? "Eden Prime Gate"
                 : world == WorldId.Mars ? "Eden Prime Gate"
@@ -2482,7 +2569,11 @@ namespace Groundfire
                 : world == WorldId.Occular ? "Leonid Gate"
                 : world == WorldId.OldOnes ? "Occular Gate"
                 : world == WorldId.Kaamo ? "Old Ones Gate"
-                : world == WorldId.Water ? "Kaamo Gate" : "Vossk Gate";
+                : world == WorldId.Water ? "Kaamo Gate"
+                : world == WorldId.Vossk2 ? "Water Gate"
+                : world == WorldId.Nivelian2 ? "Vossk Gate"
+                : world == WorldId.Midorian2 ? "Nivelian Gate"
+                : world == WorldId.Pirate2 ? "Midorian Gate" : "Vossk Gate";
         }
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
@@ -2500,7 +2591,12 @@ namespace Groundfire
         /// showed so many of them. Terran keeps the default:
         /// its display name IS Eden Prime. Water is "Water Gate"
         /// — the world is "Water World"; "Aqua" is only the
-        /// station / system name, not the world.</summary>
+        /// station / system name, not the world.
+        /// 2026-12-09 (build #307): the four copy worlds name
+        /// their source world's gate (Vossk2 → "Vossk Gate",
+        /// Nivelian2 → "Nivelian Gate", Midorian2 → "Midorian
+        /// Gate", Pirate2 → "Pirate Gate") — name duplication
+        /// accepted, like the pair-A form above.</summary>
         public static string InterWorldGateDestinationNameForPair(WorldId from, WorldId to)
         {
             return to == WorldId.Void ? "Void Gate"
@@ -2517,7 +2613,11 @@ namespace Groundfire
                 : to == WorldId.Occular ? "Occular Gate"
                 : to == WorldId.OldOnes ? "Old Ones Gate"
                 : to == WorldId.Kaamo ? "Kaamo Gate"
-                : to == WorldId.Water ? "Water Gate" : "Eden Prime Gate";
+                : to == WorldId.Water ? "Water Gate"
+                : to == WorldId.Vossk2 ? "Vossk Gate"
+                : to == WorldId.Nivelian2 ? "Nivelian Gate"
+                : to == WorldId.Midorian2 ? "Midorian Gate"
+                : to == WorldId.Pirate2 ? "Pirate Gate" : "Eden Prime Gate";
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -2840,13 +2940,20 @@ namespace Groundfire
             // gate agent's (JumpGateSystem.cs); once it covers the
             // new pairs, each new world lists gates to all 6 other
             // worlds, pair-A first.
+            // 2026-12-09 (build #307): the four copy worlds join
+            // too — same shape as their sources (gate rows show
+            // on land, not just in space).
             if (!underground
                 && (JumpGateSystem.IsInSpace || GameManager.CurrentWorld == WorldId.Mars
                     || GameManager.CurrentWorld == WorldId.Vossk
                     || GameManager.CurrentWorld == WorldId.Nivelian
                     || GameManager.CurrentWorld == WorldId.Midorian
                     || GameManager.CurrentWorld == WorldId.Pirate
-                    || GameManager.CurrentWorld == WorldId.Water))
+                    || GameManager.CurrentWorld == WorldId.Water
+                    || GameManager.CurrentWorld == WorldId.Vossk2
+                    || GameManager.CurrentWorld == WorldId.Nivelian2
+                    || GameManager.CurrentWorld == WorldId.Midorian2
+                    || GameManager.CurrentWorld == WorldId.Pirate2))
             {
                 list.Add(new AutopilotDestination
                 {
@@ -3174,6 +3281,19 @@ namespace Groundfire
             // first trip. Khador is NOT re-grouped by system —
             // it keeps listing worlds / gates / stations directly.
             AddHomeworldRow(list, WorldId.Water, underground);
+            // 2026-12-09 (build #307 — four copy worlds): the
+            // Vossk2 / Nivelian2 / Midorian2 / Pirate2
+            // homeworld rows, always shown like the Water row —
+            // BeginJump builds each on demand
+            // (BuildVossk2ThenJump / BuildNivelian2ThenJump /
+            // BuildMidorian2ThenJump / BuildPirate2ThenJump), so
+            // the rows work before the first trip. Khador is NOT
+            // re-grouped by system — it keeps listing worlds /
+            // gates / stations directly.
+            AddHomeworldRow(list, WorldId.Vossk2, underground);
+            AddHomeworldRow(list, WorldId.Nivelian2, underground);
+            AddHomeworldRow(list, WorldId.Midorian2, underground);
+            AddHomeworldRow(list, WorldId.Pirate2, underground);
             return list;
         }
 
@@ -3284,6 +3404,25 @@ namespace Groundfire
             if (world == WorldId.Water)
             {
                 return WaterWorld.IsBuilt;
+            }
+            // 2026-12-09 (build #307 — four copy worlds): the
+            // copy coordinators report their own built flags,
+            // like Water above.
+            if (world == WorldId.Vossk2)
+            {
+                return Vossk2World.IsBuilt;
+            }
+            if (world == WorldId.Nivelian2)
+            {
+                return Nivelian2World.IsBuilt;
+            }
+            if (world == WorldId.Midorian2)
+            {
+                return Midorian2World.IsBuilt;
+            }
+            if (world == WorldId.Pirate2)
+            {
+                return Pirate2World.IsBuilt;
             }
             return VoidWorld.IsBuilt;
         }
@@ -5071,6 +5210,29 @@ namespace Groundfire
                 StartCoroutine(BuildWaterThenTravel(target));
                 return;
             }
+            // 2026-12-09 (build #307 — four copy worlds): same
+            // lazy build for Vossk2 / Nivelian2 / Midorian2 /
+            // Pirate2.
+            if (target == WorldId.Vossk2 && !Vossk2World.IsBuilt)
+            {
+                StartCoroutine(BuildVossk2ThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Nivelian2 && !Nivelian2World.IsBuilt)
+            {
+                StartCoroutine(BuildNivelian2ThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Midorian2 && !Midorian2World.IsBuilt)
+            {
+                StartCoroutine(BuildMidorian2ThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Pirate2 && !Pirate2World.IsBuilt)
+            {
+                StartCoroutine(BuildPirate2ThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -5439,6 +5601,86 @@ namespace Groundfire
             BeginGalaxyTravel(target);
         }
 
+        // 2026-12-09 (build #307 — four copy worlds): the
+        // Vossk2 mirror of BuildWaterThenTravel. The loading
+        // text reuses the source display word ("Vossk"), like
+        // the other copies below — the copy IS a second Vossk
+        // homeworld. A build failure is logged + toasted like
+        // a Water one, but NOT written to the Vossk travel log.
+        private System.Collections.IEnumerator BuildVossk2ThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                Vossk2World.EnsureBuiltAsync(), "Building the Vossk homeworld…"));
+            string buildError = Vossk2World.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-09 (build #307): the Nivelian2 mirror of
+        // BuildVossk2ThenTravel.
+        private System.Collections.IEnumerator BuildNivelian2ThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                Nivelian2World.EnsureBuiltAsync(), "Building the Nivelian homeworld…"));
+            string buildError = Nivelian2World.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Nivelian homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-09 (build #307): the Midorian2 mirror of
+        // BuildVossk2ThenTravel.
+        private System.Collections.IEnumerator BuildMidorian2ThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                Midorian2World.EnsureBuiltAsync(), "Building the Midorian homeworld…"));
+            string buildError = Midorian2World.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Midorian homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-09 (build #307): the Pirate2 mirror of
+        // BuildVossk2ThenTravel.
+        private System.Collections.IEnumerator BuildPirate2ThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                Pirate2World.EnsureBuiltAsync(), "Building the Pirate homeworld…"));
+            string buildError = Pirate2World.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Pirate homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
         private void StartGalaxyTrip(WorldId target)
         {
             WorldId origin = GameManager.CurrentWorld;
@@ -5688,6 +5930,26 @@ namespace Groundfire
                     work = WaterWorld.EnsureBuiltAsync();
                     lastError = () => WaterWorld.LastBuildError;
                     shortName = "Water";
+                    break;
+                case WorldId.Vossk2:
+                    work = Vossk2World.EnsureBuiltAsync();
+                    lastError = () => Vossk2World.LastBuildError;
+                    shortName = "Vossk";
+                    break;
+                case WorldId.Nivelian2:
+                    work = Nivelian2World.EnsureBuiltAsync();
+                    lastError = () => Nivelian2World.LastBuildError;
+                    shortName = "Nivelian";
+                    break;
+                case WorldId.Midorian2:
+                    work = Midorian2World.EnsureBuiltAsync();
+                    lastError = () => Midorian2World.LastBuildError;
+                    shortName = "Midorian";
+                    break;
+                case WorldId.Pirate2:
+                    work = Pirate2World.EnsureBuiltAsync();
+                    lastError = () => Pirate2World.LastBuildError;
+                    shortName = "Pirate";
                     break;
                 default:
                     // Terran is always built; nothing to build.

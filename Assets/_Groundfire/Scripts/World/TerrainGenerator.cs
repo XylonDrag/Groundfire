@@ -1109,6 +1109,78 @@ namespace Groundfire
             s_kaamoBuilt = true;
         }
 
+        // 2026-12-09 (build #307): the four copy worlds' terrain
+        // — same GenerateForWorld as their sources, at the copy
+        // offsets (+320,000 / +340,000 / +360,000 / +380,000 m X).
+        // Deliberately NO EnsureWater (Water has no terrain).
+        private static bool s_vossk2Built;
+        public static void EnsureVossk2()
+        {
+            if (s_vossk2Built)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureVossk2 before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Vossk2, Instance.transform, "Vossk2");
+            s_vossk2Built = true;
+        }
+
+        private static bool s_nivelian2Built;
+        public static void EnsureNivelian2()
+        {
+            if (s_nivelian2Built)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureNivelian2 before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Nivelian2, Instance.transform, "Nivelian2");
+            s_nivelian2Built = true;
+        }
+
+        private static bool s_midorian2Built;
+        public static void EnsureMidorian2()
+        {
+            if (s_midorian2Built)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureMidorian2 before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Midorian2, Instance.transform, "Midorian2");
+            s_midorian2Built = true;
+        }
+
+        private static bool s_pirate2Built;
+        public static void EnsurePirate2()
+        {
+            if (s_pirate2Built)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsurePirate2 before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Pirate2, Instance.transform, "Pirate2");
+            s_pirate2Built = true;
+        }
+
         // 2026-12-08 (build #266 — Water World, marker
         // WaterNoLand): NO terrain for Water World — there is
         // deliberately NO EnsureWater here. The entire planet is
@@ -1495,7 +1567,7 @@ namespace Groundfire
         // make_new_world_ground_textures.py).
         private static string VosskTextureSuffix(WorldId world)
         {
-            if (world == WorldId.Vossk)
+            if (world == WorldId.Vossk || world == WorldId.Vossk2)
             {
                 return "_Vossk";
             }
@@ -1503,15 +1575,15 @@ namespace Groundfire
             {
                 return "_Void";
             }
-            if (world == WorldId.Nivelian)
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2)
             {
                 return "_Nivelian";
             }
-            if (world == WorldId.Midorian)
+            if (world == WorldId.Midorian || world == WorldId.Midorian2)
             {
                 return "_Midorian";
             }
-            if (world == WorldId.Pirate)
+            if (world == WorldId.Pirate || world == WorldId.Pirate2)
             {
                 return "_Pirate";
             }
@@ -1582,11 +1654,11 @@ namespace Groundfire
             // on a red Pirate world or a yellow Midorian one (a
             // near-white fallback on Nivelian reads as pale blue
             // ice, which is plausible there, so it is left alone).
-            if (world == WorldId.Pirate && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
+            if ((world == WorldId.Pirate || world == WorldId.Pirate2) && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
             {
                 return new Color(0.45f, 0.12f, 0.10f);
             }
-            if (world == WorldId.Midorian && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
+            if ((world == WorldId.Midorian || world == WorldId.Midorian2) && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
             {
                 return new Color(0.65f, 0.55f, 0.25f);
             }

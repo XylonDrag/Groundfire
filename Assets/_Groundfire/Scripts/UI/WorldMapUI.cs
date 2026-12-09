@@ -626,6 +626,14 @@ namespace Groundfire
                 ? "KAAMO WORLD — tap a dot to travel"
                 : shownWorld == WorldId.Water
                 ? "WATER WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Vossk2
+                ? "VOSSK HOMEWORLD — tap a dot to travel"
+                : shownWorld == WorldId.Nivelian2
+                ? "NIVELIAN HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Midorian2
+                ? "MIDORIAN PLANET — tap a dot to travel"
+                : shownWorld == WorldId.Pirate2
+                ? "PIRATE HOME WORLD — tap a dot to travel"
                 : "EDEN PRIME — tap a dot to travel";
         }
 
@@ -705,7 +713,16 @@ namespace Groundfire
             // eighth time - the loop stopped at 372, so the 66
             // new towns (372..437) never got dots. The loop now
             // covers all 438 TownIds.
-            for (int t = 0; t < 438; t++)
+            // 2026-12-09 (build #307): the same bug class a
+            // ninth time - the loop stopped at 438, so the 120
+            // new towns (438..557) never got dots. The loop now
+            // covers all 558 TownIds.
+            // 2026-12-09 (build #307 — five Water oil rigs,
+            // Jesse 01:11 EST): the same bug class a tenth time
+            // - the loop stopped at 558, so the 5 new rigs
+            // (558..562) never got dots. The loop now covers
+            // all 563 TownIds.
+            for (int t = 0; t < 563; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -759,7 +776,9 @@ namespace Groundfire
                         || shownWorld == WorldId.Grey || shownWorld == WorldId.Bobolian
                         || shownWorld == WorldId.Ceti || shownWorld == WorldId.Leonid
                         || shownWorld == WorldId.Occular || shownWorld == WorldId.OldOnes
-                        || shownWorld == WorldId.Kaamo || shownWorld == WorldId.Water)
+                        || shownWorld == WorldId.Kaamo || shownWorld == WorldId.Water
+                        || shownWorld == WorldId.Vossk2 || shownWorld == WorldId.Nivelian2
+                        || shownWorld == WorldId.Midorian2 || shownWorld == WorldId.Pirate2)
                     && !IsNewWorldBuiltTown(town, shownWorld))
                 {
                     continue;
@@ -949,9 +968,29 @@ namespace Groundfire
             {
                 return IsBuild264BuiltTown(town, world, TownId.KaamoSkyStation, TownId.KaamoOilRig, TownId.KaamoWaterStation);
             }
+            // 2026-12-09 (build #307): the four copy worlds
+            // build the same set as the #260 worlds — the
+            // generic helper covers Pirate2's 16 ground towns
+            // too (it iterates GroundTownsFor(world)).
+            if (world == WorldId.Vossk2)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.Vossk2SkyStation, TownId.Vossk2OilRig, TownId.Vossk2WaterStation);
+            }
+            if (world == WorldId.Nivelian2)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.Nivelian2SkyStation, TownId.Nivelian2OilRig, TownId.Nivelian2WaterStation);
+            }
+            if (world == WorldId.Midorian2)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.Midorian2SkyStation, TownId.Midorian2OilRig, TownId.Midorian2WaterStation);
+            }
+            if (world == WorldId.Pirate2)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.Pirate2SkyStation, TownId.Pirate2OilRig, TownId.Pirate2WaterStation);
+            }
             if (world == WorldId.Water)
             {
-                return IsBuild266BuiltTown(town);
+                return IsBuild266BuiltTown(town) || IsWaterOilRig(town);
             }
             return TownBuilder.IsPirateBuiltTown(town)
                 || town == TownId.PirateOilRig
@@ -1008,10 +1047,27 @@ namespace Groundfire
         // stations — all built now, so all get map dots. The
         // 66 are contiguous (TownIds 372-437), so one range
         // check + the WorldOf test covers all eleven worlds.
+        // 2026-12-09 (build #307): the four copy worlds add
+        // 24 more ocean stations (6 each), but their ranges
+        // are NOT contiguous with the #306 block — each copy's
+        // 22/30-town main block sits between the #306 block
+        // and its own ocean block (Vossk2 main 438-459, ocean
+        // 460-465, and so on). A single upper bound of 557
+        // would misclassify those main-block towns — including
+        // the dormant mine slots — as built ocean stations, so
+        // each copy ocean block gets its own range check.
         private static bool IsBuild306OceanStation(TownId town, WorldId world)
         {
-            return town >= TownId.NivelianWaterStationFarNorth
+            return (town >= TownId.NivelianWaterStationFarNorth
                 && town <= TownId.KaamoDeepStationFarSouth
+                || town >= TownId.Vossk2WaterStationFarNorth
+                && town <= TownId.Vossk2DeepStationFarSouth
+                || town >= TownId.Nivelian2WaterStationFarNorth
+                && town <= TownId.Nivelian2DeepStationFarSouth
+                || town >= TownId.Midorian2WaterStationFarNorth
+                && town <= TownId.Midorian2DeepStationFarSouth
+                || town >= TownId.Pirate2WaterStationFarNorth
+                && town <= TownId.Pirate2DeepStationFarSouth)
                 && WorldData.WorldOf(town) == world;
         }
 
@@ -1024,6 +1080,17 @@ namespace Groundfire
         private static bool IsBuild266BuiltTown(TownId town)
         {
             return town >= TownId.WaterAbyss && town <= TownId.WaterNadir;
+        }
+
+        // 2026-12-09 (build #307 — five Water oil rigs, Jesse
+        // 01:11 EST): the surface rigs (TownIds 558-562) are
+        // built stations, so they get dots like the underwater
+        // stations — surface, not ocean stations, so they are
+        // NOT covered by IsBuild306OceanStation above (its
+        // bound stays 557) and need this own check.
+        private static bool IsWaterOilRig(TownId town)
+        {
+            return town >= TownId.WaterOilRig && town <= TownId.WaterOilRigFarNorth;
         }
 
         private void AddDot(Vector3 worldPos, string name, Color color, TownId town)

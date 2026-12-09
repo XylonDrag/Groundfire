@@ -85,10 +85,10 @@ namespace Groundfire
         public const int CommodityCount = 134;
 
         // 2026-12-08 (build #292 — Trading freeze): total towns in
-        // the TownId enum (0..371). Must match EconomyManager.TownCount.
+        // the TownId enum (0..562). Must match EconomyManager.TownCount.
         // TownMultiplier's old bound was 65 (the 66-town era), so every
         // town past Void warned on every price lookup — see below.
-        private const int TownCount = 372;
+        private const int TownCount = 563;
 
         private static readonly int[] basePrices = new int[]
         {
@@ -570,10 +570,19 @@ namespace Groundfire
             // fired ~81,000 Debug.LogWarnings — BestBuyTown and
             // BestSellTown scan all 372 towns per commodity, 134
             // commodities — and froze the game on the main thread.
-            // Towns 66..371 are VALID towns; they have no dedicated
+            // Towns 66..562 are VALID towns; they have no dedicated
             // price column, so they keep multiplier 1.0 (no new
             // price data invented, prices unchanged) — they just no
             // longer log. Only a truly out-of-range id still warns.
+            // 2026-12-09 (build #307): the bound was still 372,
+            // so the 120 copy towns (438..557) and the 5 Water oil
+            // rigs (558..562) warned on every price lookup — the
+            // same #292 shape (BestBuyTown / BestSellTown scan all
+            // towns per commodity). The five rigs map like every
+            // other post-Void rig (MarsOilRig, NivelianOilRig…):
+            // multiplier 1.0 via the t > 65 branch below. Only the
+            // Terran OilRig (t = 3) ever reads the OilRig price
+            // column (index 3); Vossk/Void rigs read column 5.
             if (c < 0 || c >= basePrices.Length || t < 0 || t >= TownCount)
             {
                 Debug.LogWarning("[CommodityData] Unknown commodity/town: " + c + "/" + t);

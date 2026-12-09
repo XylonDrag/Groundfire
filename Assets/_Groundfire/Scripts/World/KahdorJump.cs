@@ -124,6 +124,15 @@ public class KahdorJump : MonoBehaviour
     // asset invented) — Water water blue (Jesse's sky / space
     // colour, design §7).
     private static Texture2D spiralTextureWater;
+    // 2026-12-09 (build #307 — four duplicate worlds): four
+    // more cached spirals, generated at runtime by the same
+    // pipeline (no asset invented) — each reuses its source
+    // world's colours (Vossk green, Nivelian blue, Midorian
+    // yellow, Pirate red).
+    private static Texture2D spiralTextureVossk2;
+    private static Texture2D spiralTextureNivelian2;
+    private static Texture2D spiralTextureMidorian2;
+    private static Texture2D spiralTexturePirate2;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -255,6 +264,29 @@ public class KahdorJump : MonoBehaviour
         if (dest.World == WorldId.Water && !WaterWorld.IsBuilt)
         {
             StartCoroutine(BuildWaterThenJump(dest));
+            return;
+        }
+        // 2026-12-09 (build #307 — Vossk / Nivelian / Midorian
+        // Systems + Pirate copy in Shima): same safety net for
+        // the four duplicate worlds.
+        if (dest.World == WorldId.Vossk2 && !Vossk2World.IsBuilt)
+        {
+            StartCoroutine(BuildVossk2ThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Nivelian2 && !Nivelian2World.IsBuilt)
+        {
+            StartCoroutine(BuildNivelian2ThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Midorian2 && !Midorian2World.IsBuilt)
+        {
+            StartCoroutine(BuildMidorian2ThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Pirate2 && !Pirate2World.IsBuilt)
+        {
+            StartCoroutine(BuildPirate2ThenJump(dest));
             return;
         }
         BeginJumpNow(dest);
@@ -574,6 +606,86 @@ public class KahdorJump : MonoBehaviour
         BeginJumpNow(dest);
     }
 
+    // 2026-12-09 (build #307): the Vossk2 mirror of
+    // BuildWaterThenJump.
+    private IEnumerator BuildVossk2ThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => Vossk2World.EnsureBuilt(), "Building the Vossk homeworld…"));
+        string buildError = Vossk2World.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Vossk2 build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-09 (build #307): the Nivelian2 mirror of
+    // BuildWaterThenJump.
+    private IEnumerator BuildNivelian2ThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => Nivelian2World.EnsureBuilt(), "Building the Nivelian homeworld…"));
+        string buildError = Nivelian2World.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Nivelian2 build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Nivelian homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-09 (build #307): the Midorian2 mirror of
+    // BuildWaterThenJump.
+    private IEnumerator BuildMidorian2ThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => Midorian2World.EnsureBuilt(), "Building the Midorian homeworld…"));
+        string buildError = Midorian2World.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Midorian2 build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Midorian homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-09 (build #307): the Pirate2 mirror of
+    // BuildWaterThenJump.
+    private IEnumerator BuildPirate2ThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => Pirate2World.EnsureBuilt(), "Building the Pirate homeworld…"));
+        string buildError = Pirate2World.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Pirate2 build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Pirate homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
     /// <summary>
     /// The portal flight itself. The two reachability refusals
     /// are the DEST autopilot's own (see EngageStation): from
@@ -756,7 +868,10 @@ public class KahdorJump : MonoBehaviour
                 // 2026-12-08 (build #266): the widest span now
                 // ends at the Water clamp (Kaamo was the
                 // easternmost world before Water).
-                spaceMaxX = GalaxyTravel.TransitClampMaxXWater;
+                // 2026-12-09 (build #307): the widest span now
+                // ends at the Pirate2 clamp (Water was the
+                // easternmost world before the four duplicates).
+                spaceMaxX = GalaxyTravel.TransitClampMaxXPirate2;
             }
             else
             {
@@ -1094,6 +1209,25 @@ public class KahdorJump : MonoBehaviour
         {
             return new Color(0.2f, 1.0f, 2.0f);
         }
+        // 2026-12-09 (build #307 — four duplicate worlds): HDR
+        // accents reusing the source worlds' colours — Nivelian2
+        // blue, Midorian2 yellow, Pirate2 red. Vossk2 has no
+        // branch on purpose: it falls through to the default
+        // WorldTheme.ThemeColor(...) exactly like Vossk does
+        // (ThemeColor has no Vossk branch either — the default
+        // green target hue 120 deg is Vossk's green).
+        if (world == WorldId.Nivelian2)
+        {
+            return new Color(0.3f, 0.9f, 2.0f);
+        }
+        if (world == WorldId.Midorian2)
+        {
+            return new Color(2.0f, 1.6f, 0.3f);
+        }
+        if (world == WorldId.Pirate2)
+        {
+            return new Color(2.0f, 0.3f, 0.25f);
+        }
         return WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world);
     }
 
@@ -1133,6 +1267,10 @@ public class KahdorJump : MonoBehaviour
         // 2026-12-08 (build #266 — Water World): spiral
         // sixteen — Water water blue, bright aqua centre
         // fading to deep water blue at the rim (design §7).
+        // 2026-12-09 (build #307 — four duplicate worlds):
+        // spirals seventeen to twenty — each reuses its
+        // source world's colours (Vossk green, Nivelian blue,
+        // Midorian yellow, Pirate red).
         if (world == WorldId.Void)
         {
             if (spiralTextureVoid != null)
@@ -1231,6 +1369,34 @@ public class KahdorJump : MonoBehaviour
                 return spiralTextureWater;
             }
         }
+        else if (world == WorldId.Vossk2)
+        {
+            if (spiralTextureVossk2 != null)
+            {
+                return spiralTextureVossk2;
+            }
+        }
+        else if (world == WorldId.Nivelian2)
+        {
+            if (spiralTextureNivelian2 != null)
+            {
+                return spiralTextureNivelian2;
+            }
+        }
+        else if (world == WorldId.Midorian2)
+        {
+            if (spiralTextureMidorian2 != null)
+            {
+                return spiralTextureMidorian2;
+            }
+        }
+        else if (world == WorldId.Pirate2)
+        {
+            if (spiralTexturePirate2 != null)
+            {
+                return spiralTexturePirate2;
+            }
+        }
         else if (world == WorldId.Vossk)
         {
             if (spiralTextureVossk != null)
@@ -1292,6 +1458,14 @@ public class KahdorJump : MonoBehaviour
                     ? Color.Lerp(new Color(1.0f, 0.15f, 0.20f), new Color(0.35f, 0.02f, 0.05f), r)
                     : world == WorldId.Water
                     ? Color.Lerp(new Color(0.15f, 0.75f, 1.0f), new Color(0.03f, 0.18f, 0.30f), r)
+                    : world == WorldId.Vossk2
+                    ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
+                    : world == WorldId.Nivelian2
+                    ? Color.Lerp(new Color(0.20f, 0.60f, 1.0f), new Color(0.05f, 0.20f, 0.60f), r)
+                    : world == WorldId.Midorian2
+                    ? Color.Lerp(new Color(1.0f, 0.90f, 0.30f), new Color(0.60f, 0.45f, 0.05f), r)
+                    : world == WorldId.Pirate2
+                    ? Color.Lerp(new Color(1.0f, 0.25f, 0.20f), new Color(0.50f, 0.05f, 0.05f), r)
                     : world == WorldId.Vossk
                     ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
                     : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
@@ -1360,6 +1534,22 @@ public class KahdorJump : MonoBehaviour
         else if (world == WorldId.Water)
         {
             spiralTextureWater = tex;
+        }
+        else if (world == WorldId.Vossk2)
+        {
+            spiralTextureVossk2 = tex;
+        }
+        else if (world == WorldId.Nivelian2)
+        {
+            spiralTextureNivelian2 = tex;
+        }
+        else if (world == WorldId.Midorian2)
+        {
+            spiralTextureMidorian2 = tex;
+        }
+        else if (world == WorldId.Pirate2)
+        {
+            spiralTexturePirate2 = tex;
         }
         else if (world == WorldId.Vossk)
         {
@@ -1671,6 +1861,39 @@ public class KahdorJump : MonoBehaviour
         {
             case TargetLockSystem.StationKind.Ground:
             {
+                // 2026-12-09 (build #307 — Jesse, 01:11 EST):
+                // the Water world-level arrival — the Khador
+                // menu's "Water World" row (AddHomeworldRow in
+                // TargetLockSystem: Kind Ground, Position =
+                // SpawnPadFor(Water), Name "Water World") — ends
+                // ABOVE the water, flying, 5 m above the surface
+                // (WaterY -1, so y 4), instead of on the seabed
+                // (GroundHeight.At at the pad is the ocean
+                // floor — the old arrival dropped the player
+                // underwater). Sky-kind pattern: ExitDiveToFly
+                // + ToggleFly. Gated on exactly the world-row
+                // distinction (Water + Ground + the spawn-pad
+                // position): a Khador jump to a SPECIFIC Water
+                // underwater station is Kind Water and takes the
+                // Water case below, unchanged; the new Water oil
+                // rigs are Ground-kind but at rig positions, never
+                // the spawn pad, so they still arrive on their
+                // decks via the normal path below.
+                if (target.World == WorldId.Water
+                    && target.Position == GalaxyTravel.SpawnPadFor(WorldId.Water))
+                {
+                    if (vc.IsDiving)
+                    {
+                        vc.ExitDiveToFly();
+                    }
+                    if (!vc.IsFlying)
+                    {
+                        vc.ToggleFly();
+                    }
+                    Vector3 waterPos = new Vector3(target.Position.x, OceanBuilder.WaterY + 5f, target.Position.z);
+                    JumpGateSystem.TeleportPlayer(waterPos, yaw, false);
+                    break;
+                }
                 // Land towns + the oil rig: grounded, on the
                 // ground height at the pad — GroundHeight.At is
                 // deck-aware, so the rig arrives on its +6 m

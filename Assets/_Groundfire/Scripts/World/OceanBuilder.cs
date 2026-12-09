@@ -438,7 +438,10 @@ namespace Groundfire
             // yellow, red, amber accent, blue solar/glass); the
             // neutrals (steel, deck, white, dark, regolith, alloy)
             // pass through the shift unchanged.
-            if (world == WorldId.Vossk && s.Colors != null)
+            // 2026-12-09 (build #307): Vossk2 inherits the same
+            // hue shift — its station models use the Vossk mesh
+            // and colours.
+            if ((world == WorldId.Vossk || world == WorldId.Vossk2) && s.Colors != null)
             {
                 for (int i = 0; i < s.Colors.Length; i++)
                 {
@@ -596,6 +599,15 @@ namespace Groundfire
         public static readonly Vector2 RigCentre = new Vector2(0f, -850f);
         public const float RigDeckHalfSize = 20f;
         public const float RigDeckY = 6f;
+        // 2026-12-09 (build #307 — Water rigs): the four
+        // off-centre Water rigs. The centre rig needs no entry
+        // here — its TownPos IS OilRigPos + WaterOffset, so the
+        // RigCentre checks below already cover it.
+        private static readonly TownId[] WaterOffCentreRigs = new TownId[]
+        {
+            TownId.WaterOilRigNorth, TownId.WaterOilRigEast,
+            TownId.WaterOilRigWest, TownId.WaterOilRigFarNorth,
+        };
 
         public static readonly Vector3 SkyStationCentre = new Vector3(0f, 200f, 0f);
         public const float SkyPadRadius = 18f;
@@ -674,6 +686,13 @@ namespace Groundfire
         // for the Water World (same recipe, own colour) so Update
         // can scroll all fourteen oceans.
         private Material waterMaterialWater;
+        // 2026-12-09 (build #307): one water material instance
+        // per copy world (same recipe, source world's colour)
+        // so Update can scroll all eighteen oceans.
+        private Material waterMaterialVossk2;
+        private Material waterMaterialNivelian2;
+        private Material waterMaterialMidorian2;
+        private Material waterMaterialPirate2;
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -707,10 +726,10 @@ namespace Groundfire
         // world, following the camera's world (see UpdateEnvironment).
         private static Color UnderwaterFogFor(WorldId world)
         {
-            if (world == WorldId.Vossk) return UnderwaterFogVossk;
-            if (world == WorldId.Nivelian) return UnderwaterFogNivelian;
-            if (world == WorldId.Midorian) return UnderwaterFogMidorian;
-            if (world == WorldId.Pirate) return UnderwaterFogPirate;
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return UnderwaterFogVossk;
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return UnderwaterFogNivelian;
+            if (world == WorldId.Midorian || world == WorldId.Midorian2) return UnderwaterFogMidorian;
+            if (world == WorldId.Pirate || world == WorldId.Pirate2) return UnderwaterFogPirate;
             // 2026-12-08 (build #260): the seven new worlds.
             if (world == WorldId.Octopod) return UnderwaterFogOctopod;
             if (world == WorldId.Grey) return UnderwaterFogGrey;
@@ -724,10 +743,10 @@ namespace Groundfire
 
         private static Color UnderwaterAmbientSkyFor(WorldId world)
         {
-            if (world == WorldId.Vossk) return new Color(0.02f, 0.08f, 0.04f);
-            if (world == WorldId.Nivelian) return new Color(0.02f, 0.06f, 0.18f);
-            if (world == WorldId.Midorian) return new Color(0.10f, 0.08f, 0.02f);
-            if (world == WorldId.Pirate) return new Color(0.12f, 0.02f, 0.02f);
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.02f, 0.08f, 0.04f);
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return new Color(0.02f, 0.06f, 0.18f);
+            if (world == WorldId.Midorian || world == WorldId.Midorian2) return new Color(0.10f, 0.08f, 0.02f);
+            if (world == WorldId.Pirate || world == WorldId.Pirate2) return new Color(0.12f, 0.02f, 0.02f);
             // 2026-12-08 (build #260): the seven new worlds.
             if (world == WorldId.Octopod) return new Color(0.02f, 0.10f, 0.11f);
             if (world == WorldId.Grey) return new Color(0.08f, 0.09f, 0.10f);
@@ -741,10 +760,10 @@ namespace Groundfire
 
         private static Color UnderwaterAmbientEquatorFor(WorldId world)
         {
-            if (world == WorldId.Vossk) return new Color(0.02f, 0.07f, 0.03f);
-            if (world == WorldId.Nivelian) return new Color(0.02f, 0.05f, 0.14f);
-            if (world == WorldId.Midorian) return new Color(0.08f, 0.07f, 0.02f);
-            if (world == WorldId.Pirate) return new Color(0.10f, 0.02f, 0.02f);
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.02f, 0.07f, 0.03f);
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return new Color(0.02f, 0.05f, 0.14f);
+            if (world == WorldId.Midorian || world == WorldId.Midorian2) return new Color(0.08f, 0.07f, 0.02f);
+            if (world == WorldId.Pirate || world == WorldId.Pirate2) return new Color(0.10f, 0.02f, 0.02f);
             // 2026-12-08 (build #260): the seven new worlds.
             if (world == WorldId.Octopod) return new Color(0.02f, 0.08f, 0.09f);
             if (world == WorldId.Grey) return new Color(0.07f, 0.07f, 0.08f);
@@ -758,10 +777,10 @@ namespace Groundfire
 
         private static Color UnderwaterAmbientGroundFor(WorldId world)
         {
-            if (world == WorldId.Vossk) return new Color(0.01f, 0.03f, 0.02f);
-            if (world == WorldId.Nivelian) return new Color(0.01f, 0.02f, 0.06f);
-            if (world == WorldId.Midorian) return new Color(0.04f, 0.03f, 0.01f);
-            if (world == WorldId.Pirate) return new Color(0.05f, 0.01f, 0.01f);
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.01f, 0.03f, 0.02f);
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return new Color(0.01f, 0.02f, 0.06f);
+            if (world == WorldId.Midorian || world == WorldId.Midorian2) return new Color(0.04f, 0.03f, 0.01f);
+            if (world == WorldId.Pirate || world == WorldId.Pirate2) return new Color(0.05f, 0.01f, 0.01f);
             // 2026-12-08 (build #260): the seven new worlds.
             if (world == WorldId.Octopod) return new Color(0.01f, 0.03f, 0.04f);
             if (world == WorldId.Grey) return new Color(0.03f, 0.03f, 0.03f);
@@ -1257,14 +1276,17 @@ namespace Groundfire
         // ocean at +300,000 m X — the ocean IS the world (design
         // §1, §9). Same Ensure pattern as EnsureKaamo, but the
         // build is NOT the Terran mirror: there is no land, so
-        // there is no bridge (it crosses land), no oil rig (no
-        // OilRig town — the slot is the Benthic station), no
-        // single water station (the 19 underwater stations are
+        // there is no bridge (it crosses land), no single water
+        // station (the 19 underwater stations are
         // OceanStations' — the WaterWorld stations step), and no
-        // guide beacons (they mark the Terran shore). Water +
-        // flat seabed + fishing only. Idempotent; called by
-        // WaterWorld.EnsureBuilt on first travel, never at
-        // startup.
+        // guide beacons (they mark the Terran shore).
+        // 2026-12-09 (build #307 — Jesse: oil rig stations
+        // across the ocean top): five surface rigs, built by
+        // BuildWaterWorld below — the "no oil rig" rule above
+        // is superseded; the Benthic station is untouched.
+        // Water + flat seabed + fishing + five rigs only.
+        // Idempotent; called by WaterWorld.EnsureBuilt on first
+        // travel, never at startup.
         private static bool s_waterBuilt;
         public static void EnsureWater()
         {
@@ -1287,8 +1309,162 @@ namespace Groundfire
             float offsetX = WorldData.WaterOffsetX;
             BuildWater(offsetX, "Water");
             BuildSeabedWaterFlat(offsetX, "Water");
+            // 2026-12-09 (build #307 — Jesse: oil rig stations
+            // across the ocean top): five surface rigs (deck y 6
+            // = 7 m above the water at -1), one per WaterOilRig
+            // TownId — centre at OilRigPos + WaterOffset, plus
+            // North / East / West / FarNorth. BuildRig centres
+            // each rig on TownPos(rigTown), so the four
+            // off-centre rigs land on their own spots, not
+            // stacked on the centre. No sky station, no ground
+            // towns, no bridge, no guide beacons — the rigs are
+            // the only new build here. The 19 underwater
+            // stations, the mines and the Benthic station are
+            // untouched.
+            BuildRig(offsetX, "Water", TownId.WaterOilRig);
+            BuildRig(offsetX, "WaterNorth", TownId.WaterOilRigNorth);
+            BuildRig(offsetX, "WaterEast", TownId.WaterOilRigEast);
+            BuildRig(offsetX, "WaterWest", TownId.WaterOilRigWest);
+            BuildRig(offsetX, "WaterFarNorth", TownId.WaterOilRigFarNorth);
             OceanFishing waterFishing = gameObject.AddComponent<OceanFishing>();
             waterFishing.World = WorldId.Water;
+        }
+
+        // 2026-12-09 (build #307 — Vossk2 duplicate world): builds
+        // the whole Vossk2 ocean (water + seabed + bridge + rig
+        // + water station + beacons) at +320,000 m X, green water
+        // like Vossk. Same pattern as EnsureNivelian; sky station
+        // is TownBuilder's (BuildVossk2SkyStation) — NOT built
+        // here, so it is never built twice. Does NOT call
+        // OceanStations.Ensure (its own EnsureVossk2, called by
+        // Vossk2World). No mine, no stunt area, no moon.
+        private static bool s_vossk2Built;
+        public static void EnsureVossk2()
+        {
+            if (s_vossk2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureVossk2 before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildVossk2World();
+            s_vossk2Built = true;
+        }
+
+        private void BuildVossk2World()
+        {
+            float offsetX = WorldData.Vossk2OffsetX;
+            BuildWater(offsetX, "Vossk2");
+            BuildSeabedExtension(offsetX, "Vossk2");
+            BuildBridge(offsetX, "Vossk2");
+            BuildRig(offsetX, "Vossk2", TownId.Vossk2OilRig);
+            BuildWaterStation(offsetX, "Vossk2", TownId.Vossk2WaterStation);
+            BuildGuideBeacons(offsetX, "Vossk2");
+            OceanFishing vossk2Fishing = gameObject.AddComponent<OceanFishing>();
+            vossk2Fishing.World = WorldId.Vossk2;
+        }
+
+        // 2026-12-09 (build #307 — Nivelian2 duplicate world):
+        // same pattern as EnsureNivelian, at +340,000 m X, blue
+        // water like Nivelian. Sky station is TownBuilder's.
+        private static bool s_nivelian2Built;
+        public static void EnsureNivelian2()
+        {
+            if (s_nivelian2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureNivelian2 before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildNivelian2World();
+            s_nivelian2Built = true;
+        }
+
+        private void BuildNivelian2World()
+        {
+            float offsetX = WorldData.Nivelian2OffsetX;
+            BuildWater(offsetX, "Nivelian2");
+            BuildSeabedExtension(offsetX, "Nivelian2");
+            BuildBridge(offsetX, "Nivelian2");
+            BuildRig(offsetX, "Nivelian2", TownId.Nivelian2OilRig);
+            BuildWaterStation(offsetX, "Nivelian2", TownId.Nivelian2WaterStation);
+            BuildGuideBeacons(offsetX, "Nivelian2");
+            OceanFishing nivelian2Fishing = gameObject.AddComponent<OceanFishing>();
+            nivelian2Fishing.World = WorldId.Nivelian2;
+        }
+
+        // 2026-12-09 (build #307 — Midorian2 duplicate world):
+        // same pattern as EnsureMidorian, at +360,000 m X, yellow
+        // water like Midorian. Sky station is TownBuilder's.
+        private static bool s_midorian2Built;
+        public static void EnsureMidorian2()
+        {
+            if (s_midorian2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureMidorian2 before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildMidorian2World();
+            s_midorian2Built = true;
+        }
+
+        private void BuildMidorian2World()
+        {
+            float offsetX = WorldData.Midorian2OffsetX;
+            BuildWater(offsetX, "Midorian2");
+            BuildSeabedExtension(offsetX, "Midorian2");
+            BuildBridge(offsetX, "Midorian2");
+            BuildRig(offsetX, "Midorian2", TownId.Midorian2OilRig);
+            BuildWaterStation(offsetX, "Midorian2", TownId.Midorian2WaterStation);
+            BuildGuideBeacons(offsetX, "Midorian2");
+            OceanFishing midorian2Fishing = gameObject.AddComponent<OceanFishing>();
+            midorian2Fishing.World = WorldId.Midorian2;
+        }
+
+        // 2026-12-09 (build #307 — Pirate2 duplicate world):
+        // same pattern as EnsurePirate, at +380,000 m X, red
+        // water like Pirate. Sky station is TownBuilder's.
+        private static bool s_pirate2Built;
+        public static void EnsurePirate2()
+        {
+            if (s_pirate2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsurePirate2 before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildPirate2World();
+            s_pirate2Built = true;
+        }
+
+        private void BuildPirate2World()
+        {
+            float offsetX = WorldData.Pirate2OffsetX;
+            BuildWater(offsetX, "Pirate2");
+            BuildSeabedExtension(offsetX, "Pirate2");
+            BuildBridge(offsetX, "Pirate2");
+            BuildRig(offsetX, "Pirate2", TownId.Pirate2OilRig);
+            BuildWaterStation(offsetX, "Pirate2", TownId.Pirate2WaterStation);
+            BuildGuideBeacons(offsetX, "Pirate2");
+            OceanFishing pirate2Fishing = gameObject.AddComponent<OceanFishing>();
+            pirate2Fishing.World = WorldId.Pirate2;
         }
 
         // 2026-12-08 (build #266 — Water World): the flat seabed
@@ -1643,6 +1819,25 @@ namespace Groundfire
                 deckY = RigDeckY;
                 return true;
             }
+            // 2026-12-09 (build #307): the Water world's four
+            // off-centre rig decks. Without these a vehicle
+            // descending onto a North/East/West/FarNorth deck
+            // would fall through to the seabed. Guarded to the
+            // Water offset so no other world's queries pay for
+            // the four TownPos lookups.
+            if (offsetX == WorldData.WaterOffsetX)
+            {
+                for (int i = 0; i < WaterOffCentreRigs.Length; i++)
+                {
+                    Vector3 rp = WorldData.TownPos(WaterOffCentreRigs[i]);
+                    if (Mathf.Abs(x - rp.x) <= RigDeckHalfSize
+                        && Mathf.Abs(z - rp.z) <= RigDeckHalfSize)
+                    {
+                        deckY = RigDeckY;
+                        return true;
+                    }
+                }
+            }
             // Sky pad (disc).
             float skyDx = x - (SkyStationCentre.x + offsetX);
             float skyDz = z - SkyStationCentre.z;
@@ -1730,6 +1925,23 @@ namespace Groundfire
             {
                 deckY = RigDeckY;
                 return true;
+            }
+            // 2026-12-09 (build #307): the Water world's four
+            // off-centre rigs get the same approach disc, so the
+            // autopilot's descending floor holds near them too.
+            if (offsetX == WorldData.WaterOffsetX && y >= RigDeckY - 0.5f)
+            {
+                for (int i = 0; i < WaterOffCentreRigs.Length; i++)
+                {
+                    Vector3 rp = WorldData.TownPos(WaterOffCentreRigs[i]);
+                    float rdx = x - rp.x;
+                    float rdz = z - rp.z;
+                    if (rdx * rdx + rdz * rdz <= r * r)
+                    {
+                        deckY = RigDeckY;
+                        return true;
+                    }
+                }
             }
             deckY = 0f;
             return false;
@@ -1859,7 +2071,15 @@ namespace Groundfire
             {
                 return new Color(0.05f, 0.35f, 0.15f);
             }
+            if (world == WorldId.Vossk2)
+            {
+                return new Color(0.05f, 0.35f, 0.15f);
+            }
             if (world == WorldId.Nivelian)
+            {
+                return new Color(0.05f, 0.25f, 0.65f);
+            }
+            if (world == WorldId.Nivelian2)
             {
                 return new Color(0.05f, 0.25f, 0.65f);
             }
@@ -1867,7 +2087,15 @@ namespace Groundfire
             {
                 return new Color(0.55f, 0.48f, 0.08f);
             }
+            if (world == WorldId.Midorian2)
+            {
+                return new Color(0.55f, 0.48f, 0.08f);
+            }
             if (world == WorldId.Pirate)
+            {
+                return new Color(0.55f, 0.08f, 0.08f);
+            }
+            if (world == WorldId.Pirate2)
             {
                 return new Color(0.55f, 0.08f, 0.08f);
             }
@@ -2026,6 +2254,24 @@ namespace Groundfire
             else if (world == WorldId.Water)
             {
                 waterMaterialWater = mat;
+            }
+            // 2026-12-09 (build #307): one material instance per
+            // copy world (source world's colour).
+            else if (world == WorldId.Vossk2)
+            {
+                waterMaterialVossk2 = mat;
+            }
+            else if (world == WorldId.Nivelian2)
+            {
+                waterMaterialNivelian2 = mat;
+            }
+            else if (world == WorldId.Midorian2)
+            {
+                waterMaterialMidorian2 = mat;
+            }
+            else if (world == WorldId.Pirate2)
+            {
+                waterMaterialPirate2 = mat;
             }
 
             // 2026-12-08 (build #266 — Water World, marker
@@ -2583,10 +2829,19 @@ namespace Groundfire
             // the rig's neon / beacons / flare follow this world's theme.
             WorldId world = WorldData.WorldOf(rigTown);
             GameObject rigRoot = new GameObject("OilRig" + nameSuffix);
-            // 2026-12-02 (build 17): cx/cz are the rig centre in
-            // this world (Vossk = Terran + 20,000 m on X).
-            float cx = RigCentre.x + offsetX;
-            float cz = RigCentre.y;
+            // 2026-12-09 (build #307 — Water rigs): cx/cz come
+            // from TownPos(rigTown), not RigCentre — for every
+            // existing world TownPos IS OilRigPos + offset (==
+            // RigCentre + offsetX), so their rigs are
+            // byte-identical; the Water world's five rigs sit at
+            // five different TownPos positions, so a RigCentre
+            // build would have stacked all five on the centre
+            // spot. (offsetX is now unused here — the position
+            // already carries the offset; the signature is kept
+            // so the 16 existing call sites do not change.)
+            Vector3 rigPos = WorldData.TownPos(rigTown);
+            float cx = rigPos.x;
+            float cz = rigPos.z;
             rigRoot.transform.SetParent(transform, false);
 
             // Deck slab 40 x 40 m, top at +6 m.
@@ -2971,13 +3226,16 @@ namespace Groundfire
             // together on the same shared offset.
             // 2026-12-08 (build #264): thirteen with Kaamo.
             // 2026-12-08 (build #266): fourteen with Water.
+            // 2026-12-09 (build #307): eighteen with the four copies.
             if (waterMaterial != null || waterMaterialVossk != null || lavaMaterialVoid != null
                 || waterMaterialNivelian != null || waterMaterialMidorian != null || waterMaterialPirate != null
                 || waterMaterialOctopod != null || waterMaterialGrey != null || waterMaterialBobolian != null
                 || waterMaterialCeti != null || waterMaterialLeonid != null || waterMaterialOccular != null
                 || waterMaterialOldOnes != null
                 || waterMaterialKaamo != null
-                || waterMaterialWater != null)
+                || waterMaterialWater != null
+                || waterMaterialVossk2 != null || waterMaterialNivelian2 != null
+                || waterMaterialMidorian2 != null || waterMaterialPirate2 != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -3040,6 +3298,23 @@ namespace Groundfire
                 if (waterMaterialWater != null)
                 {
                     waterMaterialWater.mainTextureOffset = offset;
+                }
+                // 2026-12-09 (build #307): the four copy oceans.
+                if (waterMaterialVossk2 != null)
+                {
+                    waterMaterialVossk2.mainTextureOffset = offset;
+                }
+                if (waterMaterialNivelian2 != null)
+                {
+                    waterMaterialNivelian2.mainTextureOffset = offset;
+                }
+                if (waterMaterialMidorian2 != null)
+                {
+                    waterMaterialMidorian2.mainTextureOffset = offset;
+                }
+                if (waterMaterialPirate2 != null)
+                {
+                    waterMaterialPirate2.mainTextureOffset = offset;
                 }
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise
