@@ -138,18 +138,26 @@ namespace Groundfire
         // additive lights). The diffuse is the shared Midorian atlas
         // (KaamoClubStation_tex0.png is byte-identical to
         // MidorianStation_tex0.png — Shima is officially in Midorian
-        // space, and the eye test agrees). There is NO lights_add
-        // file for the Kaamo Club (base + emissive + an fx_anim set
-        // of animated neon signage instead) — the Lights property
-        // exists so the BuildStation ternary has a Kaamo branch, but
-        // no _LightsAdd mesh part is staged, so it is never applied;
-        // BuildStation's Kaamo branch is null-tolerant for the lights
-        // mesh. The animated casino lights need a dedicated FX pass
-        // (own fx texture + material) as a follow-up. Same KritoJPK
-        // source as the other stations, so no new credit is owed.
+        // space, and the eye test agrees). There is NO diffuse
+        // lights_add file for the Kaamo Club (base + emissive + an
+        // fx_anim set of animated neon signage instead) — the Lights
+        // property exists so the BuildStation ternary has a Kaamo
+        // branch, but the standard lights slot is null for Kaamo by
+        // design (see BuildStation) and the property is never applied.
+        // 2026-12-08 (build #300 — Jesse): the animated casino lights
+        // ARE now implemented — the fx_anim set (FxAnim, FxAnimAlpha,
+        // FxAnimEmissive, and the fx_anim_add-derived LightsAdd) is
+        // staged under Resources/Stations/ and wired through a
+        // dedicated FX pass (KaamoClubStationFx / KaamoClubStationFxAlpha
+        // below) using its own fx texture (KaamoClubStation_fx.png,
+        // decoded from tex_player_station_fx.aei), NOT the diffuse
+        // atlas. Same KritoJPK source as the other stations, so no new
+        // credit is owed.
         public static Material KaamoClubStationBase { get { return Base("KaamoClubStation", Color.white); } }
         public static Material KaamoClubStationEmissive { get { return Emissive("KaamoClubStation", Color.white); } }
         public static Material KaamoClubStationLights { get { return Lights("KaamoClubStation", Color.white); } }
+        public static Material KaamoClubStationFx { get { return FxAdditive("KaamoClubStation"); } }
+        public static Material KaamoClubStationFxAlpha { get { return FxAlpha("KaamoClubStation"); } }
 
         // 2026-12-08 (build #266 — Water World): the Coppolite
         // station (GoF2 station_009_terran, converted + staged
@@ -368,6 +376,97 @@ namespace Groundfire
             mat.SetFloat("_Blend", 2f);
             mat.SetInt("_SrcBlend", (int)BlendMode.One);
             mat.SetInt("_DstBlend", (int)BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            cache.Add(key, mat);
+            return mat;
+        }
+
+        // 2026-12-08 (build #300 — Kaamo Club animated casino lights,
+        // Jesse): the dedicated FX pass. The fx_anim meshes sample
+        // the station's OWN fx texture (Stations/<station>_fx.png,
+        // decoded from tex_player_station_fx.aei), NOT the diffuse
+        // atlas — the manifest UV ranges prove it (fx_anim u
+        // 0.008-0.397 / v 0.015-0.083, fx_anim_alpha u 0.332-0.999 /
+        // v 0.004-0.667, fx_anim_emissive u 0.009-0.396 / v 0.007-0.041,
+        // lights_add u 0-1 / v 0.002-1.684 — the v > 1 range tiles on
+        // the .meta Repeat wrap). Same additive recipe as Lights()
+        // (URP Unlit, Blend One One, ZWrite off, transparent queue):
+        // the neon signage reads as light, not solid geometry. Not
+        // day/night registered — it is already pure additive light,
+        // like Lights(). Only Kaamo has an _fx texture today.
+        private static Material FxAdditive(string station)
+        {
+            string key = "fxadditive," + station;
+            Material mat;
+            if (cache.TryGetValue(key, out mat))
+            {
+                return mat;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = FindLitShader();
+            }
+            if (shader == null)
+            {
+                return null;
+            }
+            Texture2D fx = LoadTexture("Stations/" + station + "_fx");
+            mat = new Material(shader);
+            mat.SetColor("_BaseColor", Color.white);
+            if (fx != null)
+            {
+                mat.SetTexture("_BaseMap", fx);
+            }
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f);
+            mat.SetInt("_SrcBlend", (int)BlendMode.One);
+            mat.SetInt("_DstBlend", (int)BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            cache.Add(key, mat);
+            return mat;
+        }
+
+        // 2026-12-08 (build #300 — Kaamo Club animated casino lights,
+        // Jesse): the alpha-blended half of the FX pass, for the
+        // fx_anim_alpha mesh only. The fx texture carries real alpha
+        // (~23-31% of pixels transparent in that mesh's UV region),
+        // and the GoF2 _alpha part renders alpha-blended, not
+        // additive — additive would make its semi-transparent regions
+        // glow. Same URP Unlit + fx texture as FxAdditive, but Blend
+        // SrcAlpha OneMinusSrcAlpha. Not day/night registered.
+        private static Material FxAlpha(string station)
+        {
+            string key = "fxalpha," + station;
+            Material mat;
+            if (cache.TryGetValue(key, out mat))
+            {
+                return mat;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = FindLitShader();
+            }
+            if (shader == null)
+            {
+                return null;
+            }
+            Texture2D fx = LoadTexture("Stations/" + station + "_fx");
+            mat = new Material(shader);
+            mat.SetColor("_BaseColor", Color.white);
+            if (fx != null)
+            {
+                mat.SetTexture("_BaseMap", fx);
+            }
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f);
+            mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             mat.renderQueue = (int)RenderQueue.Transparent;

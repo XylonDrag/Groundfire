@@ -364,11 +364,17 @@ namespace Groundfire
             // the Midorian diffuse atlas (shared with the Var
             // Hastra station — the Kaamo Club sits in Midorian
             // space); it stages base + emissive only — no
-            // lights_add file exists, its animated neon signage
-            // (fx_anim set, tex_player_station_fx.aei) is a
-            // follow-up. The Kaamo jumpgate emblem (gold casino
-            // chip + spade) is an INVENTED original mark, not
-            // official Fishlabs art — no credit owed.
+            // diffuse lights_add file exists, its animated neon
+            // signage (fx_anim set, tex_player_station_fx.aei)
+            // was a follow-up. 2026-12-08 build 300 (Jesse):
+            // that follow-up is DONE — the fx_anim set (FxAnim,
+            // FxAnimAlpha, FxAnimEmissive, fx_anim_add-derived
+            // LightsAdd) is staged with its own fx texture and
+            // wired through a dedicated FX pass. Same KritoJPK
+            // source, so no new credit is owed. The Kaamo
+            // jumpgate emblem (gold casino chip + spade) is an
+            // INVENTED original mark, not official Fishlabs art
+            // — no credit owed.
             // 2026-12-08 build 266: one more station — the
             // Coppolite station (GoF2 station 009 terran,
             // stations.bin index 9, Terran system, Water World) — so

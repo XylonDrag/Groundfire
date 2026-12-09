@@ -2799,14 +2799,28 @@ namespace Groundfire
             string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : isNivelian ? "NivelianStation" : isMidorian ? "MidorianStation" : isPirate ? "PirateStation" : isOctopod ? "OctopodStation" : isGrey ? "GreyStation" : isBobolian ? "BobolianStation" : isCeti ? "CetiStation" : isLeonid ? "LeonidStation" : isOccular ? "OccularStation" : isOldOnes ? "OldOnesStation" : isKaamo ? "KaamoClubStation" : isWater ? "CoppoliteStation" : "BinonStation";
             Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
             Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
-            Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
+            // 2026-12-08 (build #300 — Kaamo Club animated casino
+            // lights, Jesse): Kaamo's _LightsAdd mesh is staged NOW
+            // (fx_anim_add-derived), but it is DELIBERATELY not
+            // loaded here — it samples the FX texture, not the diffuse
+            // atlas (manifest UVs: u 0-1 / v 0.002-1.684 on the fx
+            // texture), so the standard diffuse lights path would
+            // render hull-panel colours at the fx UVs. It is wired
+            // through the dedicated FX pass below instead. The
+            // standard lights slot stays null for Kaamo.
+            Mesh lightsMesh = isKaamo ? null : Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
             // 2026-12-08 (build #264 — Kaamo): the Kaamo Club has
-            // NO lights_add file (GoF2 ships base + emissive + an
-            // fx_anim set instead — design #264 §5.1), so the gate
-            // is NULL-TOLERANT for Kaamo only: base + emissive
+            // NO diffuse lights_add file (GoF2 ships base + emissive
+            // + an fx_anim set instead — design #264 §5.1), so the
+            // gate is NULL-TOLERANT for Kaamo only: base + emissive
             // suffice, and the lights sub-mesh is skipped when null
             // (AddMeshPart already no-ops on a null mesh). Every
             // other world still requires all three meshes.
+            // 2026-12-08 (build #300 — Jesse): the fx_anim set IS
+            // now staged and wired through the dedicated FX pass
+            // below (own fx texture + material) — the null-tolerance
+            // here is unchanged, it just no longer means "no lights
+            // at all": Kaamo's lights live in the FX pass now.
             // 2026-12-08 (build #265): the gate is null-tolerant
             // for Ceti too - the NASA ISS stages base ONLY (single
             // OBJ + palette PNG, no emissive / lights_add parts),
@@ -2838,6 +2852,30 @@ namespace Groundfire
                 AddMeshPart(meshRoot.transform, baseMesh, baseMat, "StationBase");
                 AddMeshPart(meshRoot.transform, emissiveMesh, emissiveMat, "StationEmissive");
                 AddMeshPart(meshRoot.transform, lightsMesh, lightsMat, "StationLights");
+                // 2026-12-08 (build #300 — Kaamo Club animated casino
+                // lights, Jesse): the dedicated FX pass for Kaamo only.
+                // The four fx meshes sample tex_player_station_fx
+                // (KaamoClubStation_fx.png), NOT the diffuse atlas —
+                // so they are added here with the FX materials, never
+                // through the standard lights path above (the standard
+                // lights slot is null for Kaamo by design; the
+                // fx_anim_add-derived LightsAdd mesh would sample
+                // hull-panel colours at the fx UVs there). FxAnim +
+                // FxAnimEmissive + LightsAdd are additive glow (same
+                // recipe as Lights, fx texture); FxAnimAlpha is
+                // alpha-blended (the fx texture carries real alpha in
+                // its UV region). All four share the base mesh's
+                // unit-bake transform, so they align exactly. Rendered
+                // STATICALLY: the codebase has no UV-scroll /
+                // animated-texture pattern, so the neon does not
+                // animate yet — that is a follow-up, not this build.
+                if (isKaamo)
+                {
+                    AddMeshPart(meshRoot.transform, Resources.Load<Mesh>("Stations/KaamoClubStation_FxAnim"), StationMaterials.KaamoClubStationFx, "StationFxAnim");
+                    AddMeshPart(meshRoot.transform, Resources.Load<Mesh>("Stations/KaamoClubStation_FxAnimEmissive"), StationMaterials.KaamoClubStationFx, "StationFxAnimEmissive");
+                    AddMeshPart(meshRoot.transform, Resources.Load<Mesh>("Stations/KaamoClubStation_LightsAdd"), StationMaterials.KaamoClubStationFx, "StationFxLights");
+                    AddMeshPart(meshRoot.transform, Resources.Load<Mesh>("Stations/KaamoClubStation_FxAnimAlpha"), StationMaterials.KaamoClubStationFxAlpha, "StationFxAnimAlpha");
+                }
             }
             else
             {
