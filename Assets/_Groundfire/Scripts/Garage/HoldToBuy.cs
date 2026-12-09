@@ -1,7 +1,10 @@
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.UI;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace Groundfire
 {
@@ -57,7 +60,26 @@ namespace Groundfire
     /// that repeated ends, the controller calls onFlush ONCE, which
     /// saves and rebuilds the tab (GarageUI.FlushHoldBuys). A hold
     /// that never repeated flushes nothing — a tap's full buy
-    /// already saved and refreshed.</summary>
+    /// already saved and refreshed.
+    ///
+    /// Build #294 (Jesse's video, 2026-12-08): a hold on a secondary
+    /// (Liberator) bought exactly ONCE and then stopped, finger still
+    /// on BUY for 6 s. Root cause: this controller polled the finger
+    /// with legacy Input.GetMouseButton(0) / Input.mousePosition —
+    /// the only legacy-Input read left in the hold path, in a project
+    /// that retargeted to NEW INPUT SYSTEM ONLY on 2026-11-27
+    /// (activeInputHandler 1; InputProvider / MobileControls /
+    /// ChaseCamera all read Touchscreen.current by touch id and
+    /// Mouse.current). The legacy mouse poll is backed by the mouse
+    /// device, not by the touch that started the hold, so on the
+    /// phone it does not track the press: the controller concludes
+    /// the finger lifted (or the pointer jumped) and ends the hold
+    /// as a tap after the first repeat. The fix tracks the press
+    /// the way the rest of the project does — by the EventSystem
+    /// pointer id, looked up per frame in Touchscreen.current
+    /// (touch) or Mouse.current (editor mouse). Same timing, same
+    /// gates, same quiet buy and flush; only the finger-state
+    /// source changes.</summary>
     public class HoldToBuyController : MonoBehaviour
     {
         /// <summary>Hold this long before the first repeat purchase.</summary>
@@ -90,6 +112,16 @@ namespace Groundfire
         private float tapMaxMovePx;
         private bool hasRepeated;
 
+        /// <summary>Build #294: the EventSystem pointer id of the
+        /// press that started this hold — the touch fingerId (>= 0)
+        /// or -1 for the editor mouse. The finger is tracked by
+        /// THIS id in Touchscreen.current (same pattern as
+        /// ChaseCamera / MobileControls), never by the legacy
+        /// mouse poll, so a second finger cannot hijack the hold
+        /// and the press is the touch that actually began it.
+        /// -2 means no hold is being tracked.</summary>
+        private int activePointerId = -2;
+
         /// <summary>True while a press is being tracked. Build #236:
         /// a plain bool, NOT the button reference — the button is
         /// destroyed by the first purchase's refresh, so gating on
@@ -110,7 +142,7 @@ namespace Groundfire
         /// #238); onFlush runs once when a hold that repeated ends,
         /// on every end path (release, drag, broke, garage close).
         /// A hold that never repeated flushes nothing.</summary>
-        public void BeginHold(HoldToBuyButton button, Action tapBuy, Action repeatBuy, Func<bool> canRepeat, Action onFlush, Vector2 position, float maxMovePx)
+        public void BeginHold(HoldToBuyButton button, Action tapBuy, Action repeatBuy, Func<bool> canRepeat, Action onFlush, Vector2 position, float maxMovePx, int pointerId)
         {
             if (button == null || tapBuy == null || repeatBuy == null)
             {
@@ -131,6 +163,60 @@ namespace Groundfire
             nextRepeatTime = downTime + InitialDelaySec;
             tapMaxMovePx = maxMovePx;
             hasRepeated = false;
+            activePointerId = pointerId;
+        }
+
+        /// <summary>Build #294: the press's live state, read from
+        /// the New Input System — the same source the rest of the
+        /// project uses (ChaseCamera / MobileControls /
+        /// InputProvider). A touch is found by the pointer id
+        /// captured in BeginHold, so the hold follows the exact
+        /// finger that began it; a mouse press (editor) reads
+        /// Mouse.current. Returns false when the press ended
+        /// (touch Ended / Canceled, touch gone from the list, no
+        /// touchscreen / mouse device) — the caller ends the hold
+        /// exactly as the old mouse poll did. This replaces the
+        /// legacy Input.GetMouseButton(0) / Input.mousePosition
+        /// poll, which is not a supported touch path under the
+        /// project's new-input-only retarget (activeInputHandler 1)
+        /// and stopped tracking the hold on the phone.</summary>
+        private bool TryGetPointerState(out Vector2 position)
+        {
+            position = Vector2.zero;
+            if (activePointerId >= 0)
+            {
+                Touchscreen touchscreen = Touchscreen.current;
+                if (touchscreen == null)
+                {
+                    return false;
+                }
+                foreach (TouchControl touch in touchscreen.touches)
+                {
+                    if (touch.touchId.ReadValue() != activePointerId)
+                    {
+                        continue;
+                    }
+                    TouchPhase phase = touch.phase.ReadValue();
+                    if (phase == TouchPhase.Ended || phase == TouchPhase.Canceled)
+                    {
+                        return false;
+                    }
+                    position = touch.position.ReadValue();
+                    return true;
+                }
+                return false;
+            }
+            Mouse mouse = Mouse.current;
+            if (mouse == null)
+            {
+                return false;
+            }
+            if (!mouse.leftButton.isPressed)
+            {
+                return false;
+            }
+            position = mouse.position.ReadValue();
+            return true;
         }
 
         /// <summary>Finger lifted: a quick tap (released before the
@@ -212,6 +298,7 @@ namespace Groundfire
             canBuy = null;
             onFlush = null;
             hasRepeated = false;
+            activePointerId = -2;
         }
 
         private void Update()
@@ -237,14 +324,20 @@ namespace Groundfire
             // on a rebuilt button keeps buying copies while the
             // repeat gate stays true. The persistent trading-bar
             // button is the one case whose button is never rebuilt.)
-            if (!Input.GetMouseButton(0))
+            // Build #294: the poll reads the New Input System
+            // (TryGetPointerState — the touch by its pointer id,
+            // or the editor mouse), NOT the legacy
+            // Input.GetMouseButton(0) / Input.mousePosition, which
+            // is not a supported touch path under the project's
+            // new-input-only retarget and stopped tracking the
+            // hold on the phone.
+            if (!TryGetPointerState(out Vector2 pointerPos))
             {
                 EndHold(activeButton);
                 return;
             }
             // A drag that scrolls the list cancels the hold: nothing
             // is bought, and the list scrolls as before.
-            Vector2 pointerPos = Input.mousePosition;
             if (Vector2.Distance(pointerPos, downPos) > tapMaxMovePx)
             {
                 ClearHold();
@@ -322,7 +415,7 @@ namespace Groundfire
             {
                 maxMove = HoldToBuyController.TapMaxMovePx * canvas.scaleFactor;
             }
-            controller.BeginHold(this, onTapBuy, onRepeatBuy, canBuy, onFlush, eventData.position, maxMove);
+            controller.BeginHold(this, onTapBuy, onRepeatBuy, canBuy, onFlush, eventData.position, maxMove, eventData.pointerId);
         }
 
         public void OnPointerUp(PointerEventData eventData)
