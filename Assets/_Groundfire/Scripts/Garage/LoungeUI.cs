@@ -68,14 +68,36 @@ namespace Groundfire
                 22, GarageUI.textColor, TextAnchor.MiddleLeft);
 
             // Agent cards row.
-            GameObject cardRow = garage.AddRow(178f);
+            GameObject cardRow = garage.AddRow(226f);
             for (int i = 0; i < roster.Length; i++)
             {
-                BuildAgentCard(cardRow.transform, roster[i], i, garage);
+                // 2026-12-08 (build #293 — lounge offers): one bad
+                // agent must not abort the whole panel. Jesse's Koiss
+                // screenshot showed only 2 of 4 cards (card 1 portrait
+                // only, no text) and no detail panel at all — the
+                // build stopped partway through the card loop, so
+                // BuildDetail never ran and the only purchase button
+                // never existed. Guard each card and the detail so a
+                // failure in one agent still leaves the rest buyable.
+                try
+                {
+                    BuildAgentCard(cardRow.transform, roster[i], i, town, garage);
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogError("[LoungeUI] Agent card " + i + " failed: " + ex);
+                }
             }
 
             // Detail for the selected agent.
-            BuildDetail(town, garage);
+            try
+            {
+                BuildDetail(town, garage);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[LoungeUI] Detail panel failed: " + ex);
+            }
 
             // Greeting on entering a hangar's lounge (town change
             // only — a purchase refresh must not re-greet).
@@ -87,7 +109,7 @@ namespace Groundfire
             }
         }
 
-        private static void BuildAgentCard(Transform parent, LoungeAgent agent, int index, GarageUI garage)
+        private static void BuildAgentCard(Transform parent, LoungeAgent agent, int index, TownId town, GarageUI garage)
         {
             bool isSelected = index == selectedIndex;
             GameObject card = garage.CreatePanel(parent,
@@ -95,7 +117,7 @@ namespace Groundfire
                 "AgentCard_" + index);
             LayoutElement cardSize = card.AddComponent<LayoutElement>();
             cardSize.flexibleWidth = 1f;
-            cardSize.minHeight = 178f;
+            cardSize.minHeight = 226f;
             VerticalLayoutGroup layout = card.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 4f;
             layout.padding = new RectOffset(8, 8, 8, 8);
@@ -117,10 +139,37 @@ namespace Groundfire
             LayoutElement raceSize = raceText.gameObject.AddComponent<LayoutElement>();
             raceSize.flexibleWidth = 1f;
             raceSize.preferredHeight = 20f;
-            Text offerText = garage.CreateText(card.transform, agent.OfferLine, 13, new Color(0.72f, 0.72f, 0.72f), TextAnchor.MiddleCenter);
+            // The specific sale (item + price), not just the category.
+            // 2026-12-08 (build #293): the card used to show only
+            // agent.OfferLine ("Wingman for hire", "Weapons", ...),
+            // which names no item and no price — the specifics lived
+            // only in agent.OfferLabel, shown solely on the detail
+            // panel's offer button. The card now shows the OfferLabel
+            // itself (e.g. "Hire Spike Shephard — 5,000 cr"), two
+            // lines tall so long item names wrap instead of clipping.
+            string offerLine = !string.IsNullOrEmpty(agent.OfferLabel) ? agent.OfferLabel : agent.OfferLine;
+            Text offerText = garage.CreateText(card.transform, offerLine, 13, new Color(0.72f, 0.72f, 0.72f), TextAnchor.MiddleCenter);
             LayoutElement offerSize = offerText.gameObject.AddComponent<LayoutElement>();
             offerSize.flexibleWidth = 1f;
-            offerSize.preferredHeight = 20f;
+            offerSize.preferredHeight = 40f;
+
+            // Purchase button on the card itself, so the sale is
+            // buyable even if the detail panel below is ever hidden
+            // or fails to build. Same AcceptOffer path as the detail
+            // button (prices, cargo, ownership, mission limits).
+            // The tapped agent becomes the selected one first, so a
+            // mission offer rebuilds for the right slot.
+            LoungeAgent capturedAgent = agent;
+            int capturedIndex = index;
+            Button buyButton = garage.CreateButton(card.transform, CardBuyLabel(agent.OfferKind), 16, GarageUI.tabActiveColor,
+                delegate
+                {
+                    selectedIndex = capturedIndex;
+                    AcceptOffer(capturedAgent, town, garage);
+                });
+            LayoutElement buySize = buyButton.gameObject.AddComponent<LayoutElement>();
+            buySize.flexibleWidth = 1f;
+            buySize.preferredHeight = 40f;
 
             Button button = card.AddComponent<Button>();
             // Default ColorBlock: the card's Image colour (buttonNormal
@@ -226,7 +275,23 @@ namespace Groundfire
                 sizeElement.preferredHeight = size;
                 sizeElement.flexibleWidth = 0f;
                 sizeElement.flexibleHeight = 0f;
-                Text label = silhouette.AddComponent<Text>();
+                // Race-name label as a child that fills the silhouette.
+                // 2026-12-08 (build #293): the previous label was a
+                // Text component on the silhouette GameObject itself
+                // (sharing it with the Image), and it did not show in
+                // Jesse's Koiss screenshot — the dark square was bare.
+                // A child Text with stretch anchors is the pattern
+                // every other label in the garage uses (CreateButton
+                // does the same), so the race name is centred on the
+                // dark square.
+                GameObject labelGO = new GameObject("RaceLabel", typeof(RectTransform));
+                labelGO.transform.SetParent(silhouette.transform, false);
+                RectTransform labelRect = labelGO.GetComponent<RectTransform>();
+                labelRect.anchorMin = Vector2.zero;
+                labelRect.anchorMax = Vector2.one;
+                labelRect.offsetMin = Vector2.zero;
+                labelRect.offsetMax = Vector2.zero;
+                Text label = labelGO.AddComponent<Text>();
                 label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
                 label.fontSize = 13;
                 label.color = new Color(0.72f, 0.72f, 0.72f);
@@ -234,6 +299,19 @@ namespace Groundfire
                 label.horizontalOverflow = HorizontalWrapMode.Wrap;
                 label.verticalOverflow = VerticalWrapMode.Truncate;
                 label.text = raceLabel;
+            }
+        }
+
+        /// <summary>Short verb for the card purchase button (build
+        /// #293). The item + price are already on the card's offer
+        /// line, so the button only needs the action word.</summary>
+        private static string CardBuyLabel(LoungeOfferKind kind)
+        {
+            switch (kind)
+            {
+                case LoungeOfferKind.Wingman: return "HIRE";
+                case LoungeOfferKind.Mission: return "ACCEPT";
+                default: return "BUY";
             }
         }
 
