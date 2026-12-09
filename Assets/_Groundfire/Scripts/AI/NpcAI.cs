@@ -1049,8 +1049,12 @@ namespace Groundfire
         // the passes are always friendly flybys, because a
         // hostile proximity NPC cannot exist in Kaamo (the
         // spawner never starts one hostile — see
-        // KaamoNoRetaliation in NpcSpawner.cs). No
-        // per-world branch is
+        // KaamoNoRetaliation in NpcSpawner.cs). 2026-12-09
+        // (build #309): the spawner still never starts one
+        // hostile, but a Kaamo NPC CAN now turn hostile after
+        // 3 hits (OnHit provoke gate removed, Jesse: "Yes,
+        // Kaamo turns hostile too") — the flybys stay friendly
+        // until the player shoots one. No per-world branch is
         // needed here: the steering, the anchor and the clamps
         // are all world-agnostic.
         // 2026-12-08 (build #266 — Water World, design §6.5,
@@ -1646,27 +1650,31 @@ namespace Groundfire
             // NpcSpawner.cs) covers the WORLD-level paths: no
             // retaliation on a Kaamo kill, no police response,
             // no raider roll, no fresh spawn starting hostile.
-            // The individual 3-hit provoke gate below also
-            // excludes Kaamo: a Kaamo NPC never turns hostile,
-            // not on entry, not on provocation, not ever (the
-            // survive-heal is skipped at/after the threshold so
-            // the damage stands and the player can destroy it,
-            // design §6.3). CheckFactionHostility still returns
+            // 2026-12-09 (build #309 — Jesse: "Yes, Kaamo turns
+            // hostile too"): the 3-hit individual provoke gate
+            // that used to sit below is REMOVED — a Kaamo NPC
+            // now turns hostile on its 3rd hit like every other
+            // neutral NPC. The old exception is SUPERSEDED, not
+            // erased from history: under it a Kaamo NPC never
+            // turned hostile, not on entry, not on provocation,
+            // not ever (the survive-heal was skipped at/after
+            // the threshold so the damage stood and the player
+            // could destroy it, design §6.3). What stays
+            // Kaamo-only: CheckFactionHostility still returns
             // false for a Kaamo spawner (a Kaamo NPC never
-            // attacks ON SIGHT via faction standing). The world
-            // routing (clamps, roam targets, pass steering) is
-            // already generic via WorldForX and needs no change
-            // for Kaamo.
+            // attacks ON SIGHT via faction standing), and
+            // KaamoNoRetaliation still covers kill-retaliation.
+            // Jesse's 2026-12-09 decision was about being shot
+            // 3 times only. The world routing (clamps, roam
+            // targets, pass steering) is already generic via
+            // WorldForX and needs no change for Kaamo.
 
             playerHitCount++;
 
             if (playerHitCount >= HitsToProvoke && !wasHostile)
             {
-                if (OwningSpawner == null || OwningSpawner.World != WorldId.Kaamo)
-                {
-                    BecomeHostile();
-                    return;
-                }
+                BecomeHostile();
+                return;
             }
 
             if (playerHitCount < HitsToProvoke)
