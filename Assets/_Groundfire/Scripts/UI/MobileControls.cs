@@ -5453,12 +5453,38 @@ namespace Groundfire
             // Update poll shows them only while the player
             // vehicle is diving. Editor keys X / C live in
             // InputProvider.
+            // 2026-12-09 (build #307): Jesse's "DIVE above
+            // TURRET, ASCEND above DRIVE" (y 520, at TURRET's
+            // and DRIVE's x) passes every gap check but lands
+            // fully inside the tracker panel, covering mission
+            // rows 1-2 — NOT built. 2026-12-09 (build #311,
+            // Jesse: "Pick another spot"): the pair moves to
+            // the TURRET/DRIVE row itself (y 430), on the left
+            // side of the screen — DIVE (216, 430) / ASCEND
+            // (310, 430), side by side, DIVE left, ASCEND
+            // right, same row as TURRET / DRIVE / FLY. The
+            // right side has no valid spot: above the row is
+            // the tracker panel, the centre-right column is
+            // PAY / REFUSE, and every row below is packed
+            // (USE / TASK / STEALTH / MISSILE / TARGET, then
+            // AUTODOCK / BOOST / AUTO FIRE). Measured gaps
+            // (HUD layout check, 1280x720, safe insets 0):
+            // pair gap 10 px; ASCEND 10 px clear of the WATER
+            // stunt options (HYDROPLANE / BOTTOM DRIVE, left
+            // edge 362); the pair 10 px clear above the
+            // AIR / SPACE / GROUND option rows (top 380) and
+            // above the sonar / radar panel (top 380); clear
+            // of the left column, the joystick, the tracker
+            // panel, the modal buttons and the speed slider.
+            // Right-anchored, like TURRET / DRIVE, so the
+            // gaps survive safe-area insets. This supersedes
+            // the top-strip row.
             diveButtonObj = CreateHoldButton("DiveButton", "DIVE", 64f,
                 new Color(0.05f, 0.35f, 0.65f, 0.85f), 18);
             RectTransform diveRect = diveButtonObj.GetComponent<RectTransform>();
             diveRect.anchorMin = new Vector2(1f, 0f);
             diveRect.anchorMax = new Vector2(1f, 0f);
-            diveRect.anchoredPosition = new Vector2(-(safeRight + 598f), safeBottom + 652f);
+            diveRect.anchoredPosition = new Vector2(-(safeRight + 1064f), safeBottom + 430f);
             HoldButtonHandler diveHold = diveButtonObj.AddComponent<HoldButtonHandler>();
             diveHold.onHoldChanged = OnDiveChanged;
             diveButtonObj.SetActive(false);
@@ -5468,7 +5494,7 @@ namespace Groundfire
             RectTransform ascendRect = ascendButtonObj.GetComponent<RectTransform>();
             ascendRect.anchorMin = new Vector2(1f, 0f);
             ascendRect.anchorMax = new Vector2(1f, 0f);
-            ascendRect.anchoredPosition = new Vector2(-(safeRight + 504f), safeBottom + 652f);
+            ascendRect.anchoredPosition = new Vector2(-(safeRight + 970f), safeBottom + 430f);
             HoldButtonHandler ascendHold = ascendButtonObj.AddComponent<HoldButtonHandler>();
             ascendHold.onHoldChanged = OnAscendChanged;
             ascendButtonObj.SetActive(false);
