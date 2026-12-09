@@ -2570,7 +2570,7 @@ namespace Groundfire
                 : world == WorldId.OldOnes ? "Occular Gate"
                 : world == WorldId.Kaamo ? "Old Ones Gate"
                 : world == WorldId.Water ? "Kaamo Gate"
-                : world == WorldId.Vossk2 ? "Water Gate"
+                : world == WorldId.Vossk2 ? "Aqua Gate"
                 : world == WorldId.Nivelian2 ? "Vossk Gate"
                 : world == WorldId.Midorian2 ? "Nivelian Gate"
                 : world == WorldId.Pirate2 ? "Midorian Gate" : "Vossk Gate";
@@ -2589,9 +2589,12 @@ namespace Groundfire
         /// world now. Before this they all fell through to the
         /// "Eden Prime Gate" default, which is why Terran space
         /// showed so many of them. Terran keeps the default:
-        /// its display name IS Eden Prime. Water is "Water Gate"
-        /// — the world is "Water World"; "Aqua" is only the
-        /// station / system name, not the world.
+        /// its display name IS Eden Prime. Water is "Aqua Gate"
+        /// — 2026-12-09 (build #312, Jesse: "I like Aquagate
+        /// to go and keep that"): the gate label is "Aqua Gate",
+        /// superseding the old "Water Gate". The world is still
+        /// "Water World" and the system is still "Aqua System";
+        /// only the gate label changed.
         /// 2026-12-09 (build #307): the four copy worlds name
         /// their source world's gate (Vossk2 → "Vossk Gate",
         /// Nivelian2 → "Nivelian Gate", Midorian2 → "Midorian
@@ -2613,7 +2616,7 @@ namespace Groundfire
                 : to == WorldId.Occular ? "Occular Gate"
                 : to == WorldId.OldOnes ? "Old Ones Gate"
                 : to == WorldId.Kaamo ? "Kaamo Gate"
-                : to == WorldId.Water ? "Water Gate"
+                : to == WorldId.Water ? "Aqua Gate"
                 : to == WorldId.Vossk2 ? "Vossk Gate"
                 : to == WorldId.Nivelian2 ? "Nivelian Gate"
                 : to == WorldId.Midorian2 ? "Midorian Gate"
