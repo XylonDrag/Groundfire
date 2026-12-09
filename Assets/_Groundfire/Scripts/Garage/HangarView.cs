@@ -209,18 +209,41 @@ namespace Groundfire
         // dark-hull + pink-glow language (build #160).
         private const string TerranHangarBasePath = "Hangar/TerranHangar";
         private const string TerranHangarLightsPath = "Hangar/TerranHangar_Lights";
+        private const string TerranHangarAlphaPath = "Hangar/TerranHangar_Alpha";
         private const string TerranHangarTexPath = "Hangar/TerranHangar_tex0";
+        private const string MidorianHangarBasePath = "Hangar/MidorianHangar";
+        private const string MidorianHangarLightsPath = "Hangar/MidorianHangar_Lights";
+        private const string MidorianHangarAlphaPath = "Hangar/MidorianHangar_Alpha";
+        private const string MidorianHangarTexPath = "Hangar/MidorianHangar_tex0";
+        private const string NivelianHangarBasePath = "Hangar/NivelianHangar";
+        private const string NivelianHangarLightsPath = "Hangar/NivelianHangar_Lights";
+        private const string NivelianHangarAlphaPath = "Hangar/NivelianHangar_Alpha";
+        private const string NivelianHangarTexPath = "Hangar/NivelianHangar_tex0";
         private const string VosskHangarBasePath = "Hangar/VosskHangar";
         private const string VosskHangarLightsPath = "Hangar/VosskHangar_Lights";
         private const string VosskHangarTexPath = "Hangar/VosskHangar_tex0";
         private const string VoidHangarTexPath = "Hangar/VoidHangar_tex0";
-        // Terran room floor offset (m): floor top at local y -3.13.
-        private const float SpaceHangarTerranFloorOffset = 3.13f;
+        // Terran room floor offset (m): floor top at local y -0.66.
+        private const float SpaceHangarTerranFloorOffset = 0.66f;
         // Terran room flat ceiling (m above the floor): camera max.
-        private const float SpaceHangarTerranCeiling = 7.04f;
+        private const float SpaceHangarTerranCeiling = 7.0f;
         private const float SpaceHangarTerranCameraMaxY = 6.0f;
+        // Midorian room (build #305): floor offset, flat ceiling,
+        // camera max. Its secondary ceiling sits 6.15 m above the
+        // floor over the centre, so the camera caps at 5.5 m.
+        private const float SpaceHangarMidorianFloorOffset = 3.0f;
+        private const float SpaceHangarMidorianCeiling = 7.0f;
+        private const float SpaceHangarMidorianCameraMaxY = 5.5f;
+        // Nivelian room (build #305): floor offset, flat ceiling,
+        // camera max (same 6.0 m as the Terran room).
+        private const float SpaceHangarNivelianFloorOffset = 2.67f;
+        private const float SpaceHangarNivelianCeiling = 7.0f;
+        private const float SpaceHangarNivelianCameraMaxY = 6.0f;
         // Vossk/Void wall: bottom-bay floor offset + wall setback.
-        private const float SpaceHangarWallFloorOffset = 4.0f;
+        // Build #305: the new Vossk wall's bottom-bay floor is
+        // 10.51 m below its centre (measured from the converted
+        // mesh; the old wall's was 4.0 m).
+        private const float SpaceHangarWallFloorOffset = 10.51f;
         private const float SpaceHangarWallSetback = 20f;
         private const float SpaceHangarWallYaw = 90f;
         // Light-strip emission colours, sampled from the converted
@@ -230,15 +253,23 @@ namespace Groundfire
         // meshes' UVs sample near-black texture regions, so the
         // strips are lit by these flat emission colours, not by a
         // texture (see BuildSpaceHangarLightsMaterial).
+        // Build #305: Midorian amber (112,64,32) and Nivelian blue
+        // (0,128,224), sampled the same way from the new diffuses.
         private static readonly Color SpaceHangarTerranLightsEmission =
             new Color(0.82f, 0.55f, 0.27f);
         private static readonly Color SpaceHangarVosskLightsEmission =
             new Color(0.27f, 1.0f, 0.42f);
         private static readonly Color SpaceHangarVoidLightsEmission =
             new Color(0.75f, 0.13f, 0.50f);
+        private static readonly Color SpaceHangarMidorianLightsEmission =
+            new Color(0.88f, 0.50f, 0.25f);
+        private static readonly Color SpaceHangarNivelianLightsEmission =
+            new Color(0.0f, 1.0f, 1.0f);
         private Transform spaceHangarTerran;
         private Transform spaceHangarVossk;
         private Transform spaceHangarVoid;
+        private Transform spaceHangarMidorian;
+        private Transform spaceHangarNivelian;
         private Transform hangarModel;
         private bool hangarBuilt;
         private bool hangarFailed;
@@ -1472,11 +1503,27 @@ namespace Groundfire
             // it and the vault pull must NOT drag the camera down
             // for a roof that isn't there. The GLB path is
             // byte-identical to before.
+            // 2026-12-08 (build #305): Midorian and Nivelian are
+            // rooms too, each with its own flat camera max
+            // (Midorian 5.5 m — its secondary ceiling is 6.15 m
+            // above the floor over the centre; Nivelian 6.0 m).
             bool spaceHangar = SpaceHangarActive;
             float maxY = PanCameraMaxY;
-            if (spaceHangar && GameManager.CurrentWorld == WorldId.Terran)
+            if (spaceHangar)
             {
-                maxY = SpaceHangarTerranCameraMaxY;
+                WorldId world = GameManager.CurrentWorld;
+                if (world == WorldId.Terran)
+                {
+                    maxY = SpaceHangarTerranCameraMaxY;
+                }
+                else if (world == WorldId.Midorian)
+                {
+                    maxY = SpaceHangarMidorianCameraMaxY;
+                }
+                else if (world == WorldId.Nivelian)
+                {
+                    maxY = SpaceHangarNivelianCameraMaxY;
+                }
             }
             local.y = Mathf.Clamp(local.y, PanCameraMinY, maxY);
             local.z = Mathf.Clamp(local.z, -PanCameraMaxZ, PanCameraMaxZ);
@@ -2248,6 +2295,17 @@ namespace Groundfire
             {
                 return spaceHangarVossk;
             }
+            // Build #305: Midorian and Nivelian have their own
+            // GoF2 hangars; every other world keeps the Terran
+            // room as the default space hangar.
+            if (world == WorldId.Midorian)
+            {
+                return spaceHangarMidorian;
+            }
+            if (world == WorldId.Nivelian)
+            {
+                return spaceHangarNivelian;
+            }
             return spaceHangarTerran;
         }
 
@@ -2290,24 +2348,46 @@ namespace Groundfire
             {
                 spaceHangarVoid.gameObject.SetActive(spaceHangarVoid == root);
             }
+            if (spaceHangarMidorian != null)
+            {
+                spaceHangarMidorian.gameObject.SetActive(spaceHangarMidorian == root);
+            }
+            if (spaceHangarNivelian != null)
+            {
+                spaceHangarNivelian.gameObject.SetActive(spaceHangarNivelian == root);
+            }
         }
 
         /// <summary>
-        /// Builds the three GoF2 station hangars under the hangar
+        /// Builds the five GoF2 station hangars under the hangar
         /// root (all inactive — ApplySpaceHangarVisibility picks one
-        /// per visit). Terran is the low wide room (floor at the
-        /// root origin, flat 7.04 m ceiling); Vossk/Void are the bay
-        /// wall yawed +90 deg (flush arch face toward the vehicle)
-        /// and set 20 m behind it, bottom-bay floor at the root
-        /// origin. Void reuses the Vossk geometry with the
-        /// pink-shifted texture and pink light strips.
+        /// per visit). Terran, Midorian and Nivelian are rooms
+        /// (floor at the root origin, flat 7.0 m ceiling);
+        /// Vossk/Void are the bay wall yawed +90 deg (flush arch
+        /// face toward the vehicle) and set 20 m behind it,
+        /// bottom-bay floor at the root origin. Void reuses the
+        /// Vossk geometry with the pink-shifted texture and pink
+        /// light strips. Terran, Midorian and Nivelian also carry a
+        /// transparent alpha mesh (grates / railings); Vossk has
+        /// none (its diffuse is fully opaque).
         /// </summary>
         private void EnsureSpaceHangarsBuilt()
         {
             spaceHangarTerran = BuildSpaceHangarRoot("SpaceHangarTerran",
                 TerranHangarBasePath, TerranHangarLightsPath, TerranHangarTexPath,
                 SpaceHangarTerranLightsEmission,
-                new Vector3(0f, SpaceHangarTerranFloorOffset, 0f), 0f);
+                new Vector3(0f, SpaceHangarTerranFloorOffset, 0f), 0f,
+                TerranHangarAlphaPath);
+            spaceHangarMidorian = BuildSpaceHangarRoot("SpaceHangarMidorian",
+                MidorianHangarBasePath, MidorianHangarLightsPath, MidorianHangarTexPath,
+                SpaceHangarMidorianLightsEmission,
+                new Vector3(0f, SpaceHangarMidorianFloorOffset, 0f), 0f,
+                MidorianHangarAlphaPath);
+            spaceHangarNivelian = BuildSpaceHangarRoot("SpaceHangarNivelian",
+                NivelianHangarBasePath, NivelianHangarLightsPath, NivelianHangarTexPath,
+                SpaceHangarNivelianLightsEmission,
+                new Vector3(0f, SpaceHangarNivelianFloorOffset, 0f), 0f,
+                NivelianHangarAlphaPath);
             spaceHangarVossk = BuildSpaceHangarRoot("SpaceHangarVossk",
                 VosskHangarBasePath, VosskHangarLightsPath, VosskHangarTexPath,
                 SpaceHangarVosskLightsEmission,
@@ -2321,19 +2401,24 @@ namespace Groundfire
             Debug.Log("[HangarView] Space hangars built: Terran "
                 + (spaceHangarTerran != null ? "ok" : "MISSING")
                 + ", Vossk " + (spaceHangarVossk != null ? "ok" : "MISSING")
-                + ", Void " + (spaceHangarVoid != null ? "ok" : "MISSING") + ".");
+                + ", Void " + (spaceHangarVoid != null ? "ok" : "MISSING")
+                + ", Midorian " + (spaceHangarMidorian != null ? "ok" : "MISSING")
+                + ", Nivelian " + (spaceHangarNivelian != null ? "ok" : "MISSING") + ".");
         }
 
         /// <summary>
         /// One GoF2 station hangar: base mesh + emissive light
-        /// strips, both double-sided, no shadow casting (the
-        /// showroom rig lights the interior, like the GLB shelter).
-        /// Returns null when the base mesh or texture is missing —
-        /// the caller falls back to the GLB shelter for that world.
+        /// strips + optional transparent alpha mesh (grates /
+        /// railings, whose UVs sample the diffuse texture's
+        /// transparent texels), all double-sided, no shadow
+        /// casting (the showroom rig lights the interior, like
+        /// the GLB shelter). Returns null when the base mesh or
+        /// texture is missing — the caller falls back to the GLB
+        /// shelter for that world.
         /// </summary>
         private Transform BuildSpaceHangarRoot(string name, string baseMeshPath,
             string lightsMeshPath, string texPath, Color lightsEmission,
-            Vector3 localPos, float yawDeg)
+            Vector3 localPos, float yawDeg, string alphaMeshPath = null)
         {
             Mesh baseMesh = Resources.Load<Mesh>(baseMeshPath);
             if (baseMesh == null)
@@ -2378,6 +2463,26 @@ namespace Groundfire
                 Debug.LogWarning("[HangarView] Space hangar lights mesh not found at Resources/"
                     + lightsMeshPath + " — " + name + " has no light strips.");
             }
+            if (!string.IsNullOrEmpty(alphaMeshPath))
+            {
+                Mesh alphaMesh = Resources.Load<Mesh>(alphaMeshPath);
+                if (alphaMesh != null)
+                {
+                    GameObject alphaGO = new GameObject(name + "_Alpha");
+                    alphaGO.transform.SetParent(rootGO.transform, false);
+                    MeshFilter alphaFilter = alphaGO.AddComponent<MeshFilter>();
+                    alphaFilter.mesh = alphaMesh;
+                    MeshRenderer alphaRenderer = alphaGO.AddComponent<MeshRenderer>();
+                    alphaRenderer.sharedMaterial = BuildSpaceHangarAlphaMaterial(tex);
+                    alphaRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    alphaRenderer.receiveShadows = false;
+                }
+                else
+                {
+                    Debug.LogWarning("[HangarView] Space hangar alpha mesh not found at Resources/"
+                        + alphaMeshPath + " — " + name + " has no alpha parts.");
+                }
+            }
             rootGO.SetActive(false);
             return rootGO.transform;
         }
@@ -2412,7 +2517,7 @@ namespace Groundfire
         /// emission in the world's strip colour. The strips' UVs
         /// sample near-black texture regions, so no base map — the
         /// glow is the emission colour alone (Terran amber, Vossk
-        /// green, Void pink).
+        /// green, Void pink, Midorian amber, Nivelian blue).
         /// </summary>
         internal static Material BuildSpaceHangarLightsMaterial(Color emission)
         {
@@ -2426,6 +2531,46 @@ namespace Groundfire
             mat.SetColor("_BaseColor", Color.black);
             mat.EnableKeyword("_EMISSION");
             mat.SetColor("_EmissionColor", emission);
+            mat.SetInt("_CullMode", (int)UnityEngine.Rendering.CullMode.Off);
+            return mat;
+        }
+
+        /// <summary>
+        /// URP Lit transparent material for a GoF2 hangar alpha mesh
+        /// (grates / railings): the hangar's diffuse texture, whose
+        /// alpha channel carries the transparency — the alpha mesh's
+        /// UVs sample transparent texels (45–85% of sampled texels
+        /// have alpha &lt; 128), while the base mesh's UVs sample
+        /// fully opaque texels. Same BLEND setup as the GLB
+        /// shelter's transparent parts (see BuildHangarMaterial):
+        /// SrcAlpha / OneMinusSrcAlpha, no Z-write, Transparent
+        /// queue, double-sided (thin parts are viewed from either
+        /// side).
+        /// </summary>
+        internal static Material BuildSpaceHangarAlphaMaterial(Texture2D tex)
+        {
+            Shader shader = VehicleBuilder.FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[HangarView] No usable shader found (URP Lit/Unlit missing).");
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", Color.white);
+            if (tex != null)
+            {
+                mat.SetTexture("_BaseMap", tex);
+            }
+            mat.SetFloat("_Metallic", 0.25f);
+            mat.SetFloat("_Smoothness", 0.5f);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             mat.SetInt("_CullMode", (int)UnityEngine.Rendering.CullMode.Off);
             return mat;
         }
