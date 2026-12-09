@@ -836,6 +836,19 @@ namespace Groundfire
             switch (type)
             {
                 case MissionType.Delivery:
+                    // 2026-12-08 (build #297 — cross-world missions):
+                    // a delivery to another world says so in the
+                    // title — the player must know the run needs
+                    // travel. The world name is derived from from/to
+                    // (same fields the save rebuild uses), so titles
+                    // rebuilt on load agree with the board. Ocean
+                    // boards overwrite the title with their own
+                    // Deep text, so this never leaks there.
+                    if (WorldData.WorldOf(from) != WorldData.WorldOf(to))
+                    {
+                        return "Deliver " + qty + " " + CommodityName(commodity)
+                            + " to " + GalaxyTravel.DisplayName(WorldData.WorldOf(to));
+                    }
                     return "Deliver " + qty + " " + CommodityName(commodity);
                 case MissionType.Bounty:
                     return "Destroy " + qty + " raiders";
@@ -869,6 +882,17 @@ namespace Groundfire
             switch (type)
             {
                 case MissionType.Delivery:
+                    // 2026-12-08 (build #297 — cross-world missions):
+                    // a delivery to another world names the town AND
+                    // the world, and says how to get there — the
+                    // player must never guess. Same derivation as the
+                    // title (from/to), so load-rebuilt text agrees.
+                    if (WorldData.WorldOf(from) != WorldData.WorldOf(to))
+                    {
+                        return "Carry " + qty + " " + CommodityName(commodity) + " to the hangar in "
+                            + TownName(to) + " on " + GalaxyTravel.DisplayName(WorldData.WorldOf(to))
+                            + " — a cross-world run. Travel by jump gate or Khador Drive. Completes on arrival with the cargo aboard.";
+                    }
                     return "Carry " + qty + " " + CommodityName(commodity) + " to the hangar in "
                         + TownName(to) + ". Completes on arrival with the cargo aboard.";
                 case MissionType.Bounty:

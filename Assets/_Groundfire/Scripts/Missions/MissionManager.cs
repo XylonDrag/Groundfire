@@ -345,8 +345,76 @@ namespace Groundfire
             return board;
         }
 
+        /// <summary>
+        /// 2026-12-08 (build #297 — cross-world missions, Jesse:
+        /// "Also have missions that require you to go to other
+        /// worlds"): the first TownId of a world's delivery range
+        /// (the first six towns — ground hubs + OilRig +
+        /// SkyStation + WaterStation, all with hangars). Factored
+        /// out of MakeDelivery so the local and cross-world picks
+        /// share one source of truth.
+        /// </summary>
+        private static int BaseTownFor(WorldId world)
+        {
+            return world == WorldId.Water
+                ? WorldData.WaterTownOffset
+                : world == WorldId.Kaamo
+                ? WorldData.KaamoTownOffset
+                : world == WorldId.OldOnes
+                ? WorldData.OldOnesTownOffset
+                : world == WorldId.Occular
+                ? WorldData.OccularTownOffset
+                : world == WorldId.Leonid
+                ? WorldData.LeonidTownOffset
+                : world == WorldId.Ceti
+                ? WorldData.CetiTownOffset
+                : world == WorldId.Bobolian
+                ? WorldData.BobolianTownOffset
+                : world == WorldId.Grey
+                ? WorldData.GreyTownOffset
+                : world == WorldId.Octopod
+                ? WorldData.OctopodTownOffset
+                : world == WorldId.Pirate
+                ? WorldData.PirateTownOffset
+                : world == WorldId.Midorian
+                ? WorldData.MidorianTownOffset
+                : world == WorldId.Nivelian
+                ? WorldData.NivelianTownOffset
+                : world == WorldId.Void
+                ? WorldData.VoidTownOffset
+                : world == WorldId.Vossk
+                ? WorldData.VosskTownOffset
+                : world == WorldId.Mars
+                ? WorldData.MarsTownOffset : 0;
+        }
+
         private MissionTemplate MakeDelivery(TownId town, System.Random rng, int visits, int slot)
         {
+            // 2026-12-08 (build #297 — cross-world missions,
+            // Jesse: "Also have missions that require you to
+            // go to other worlds"): 1 in 3 deliveries is
+            // CROSS-WORLD — the destination is a town in a
+            // different world (picked uniformly from the other
+            // 15, same first-6 hangar towns, so it still
+            // completes on garage entry there, Water stations
+            // included — they act as garages). Each delivery
+            // slot rolls independently, so a 1-delivery board
+            // carries a cross-world run about a third of the
+            // time and a 2-delivery board about half the time.
+            // The destination world is never the board's own
+            // world. The cross-world roll sits OUTSIDE the
+            // dest==town re-roll loop below, so the share is
+            // exactly 1 in 3 for every board town.
+            WorldId boardWorld = WorldData.WorldOf(town);
+            WorldId destWorld = boardWorld;
+            if (rng.Next(0, 3) == 0)
+            {
+                // WorldId is contiguous 0..15 (Terran..Water):
+                // roll over the 15 other worlds, skipping the
+                // board's own.
+                int roll = rng.Next(0, 15);
+                destWorld = (WorldId)(roll >= (int)boardWorld ? roll + 1 : roll);
+            }
             TownId dest = town;
             while (dest == town)
             {
@@ -384,38 +452,7 @@ namespace Groundfire
                 // already worked; widening to all 22 towns would
                 // send deliveries to deep stations (-1000 m, dive
                 // to deliver) and dormant mine slots.
-                WorldId boardWorld = WorldData.WorldOf(town);
-                int baseTown = boardWorld == WorldId.Water
-                    ? WorldData.WaterTownOffset
-                    : boardWorld == WorldId.Kaamo
-                    ? WorldData.KaamoTownOffset
-                    : boardWorld == WorldId.OldOnes
-                    ? WorldData.OldOnesTownOffset
-                    : boardWorld == WorldId.Occular
-                    ? WorldData.OccularTownOffset
-                    : boardWorld == WorldId.Leonid
-                    ? WorldData.LeonidTownOffset
-                    : boardWorld == WorldId.Ceti
-                    ? WorldData.CetiTownOffset
-                    : boardWorld == WorldId.Bobolian
-                    ? WorldData.BobolianTownOffset
-                    : boardWorld == WorldId.Grey
-                    ? WorldData.GreyTownOffset
-                    : boardWorld == WorldId.Octopod
-                    ? WorldData.OctopodTownOffset
-                    : boardWorld == WorldId.Pirate
-                    ? WorldData.PirateTownOffset
-                    : boardWorld == WorldId.Midorian
-                    ? WorldData.MidorianTownOffset
-                    : boardWorld == WorldId.Nivelian
-                    ? WorldData.NivelianTownOffset
-                    : boardWorld == WorldId.Void
-                    ? WorldData.VoidTownOffset
-                    : boardWorld == WorldId.Vossk
-                    ? WorldData.VosskTownOffset
-                    : boardWorld == WorldId.Mars
-                    ? WorldData.MarsTownOffset : 0;
-                dest = (TownId)(baseTown + rng.Next(0, 6));
+                dest = (TownId)(BaseTownFor(destWorld) + rng.Next(0, 6));
             }
             // 2026-11-30: deliberately 0..8, NOT 0..CommodityCount.
             // Delivery missions stay on the 8 legacy goods: delivery
@@ -424,9 +461,19 @@ namespace Groundfire
             // e.g. 8 x Chromo Plasma (775,000 cr each) for a ~310 cr
             // reward. Jesse's call if the full list is ever wanted here
             // (it would need reward scaling with the cargo's value).
+            // 2026-12-08 (build #297 — cross-world missions): a
+            // cross-world run is a much longer trip (gate or Khador
+            // Drive), so it pays 3x the local base — 630-930 cr
+            // before the reputation multiplier, vs 210-310 local.
+            // The local formula is unchanged.
             CommodityId commodity = (CommodityId)rng.Next(0, 8);
             int qty = rng.Next(3, 9);
-            int reward = ApplyReputationMultiplier(150 + 20 * qty);
+            int baseReward = 150 + 20 * qty;
+            if (WorldData.WorldOf(dest) != WorldData.WorldOf(town))
+            {
+                baseReward *= 3;
+            }
+            int reward = ApplyReputationMultiplier(baseReward);
             string id = "board_" + (int)town + "_" + visits + "_" + slot + "_delivery";
             return new MissionTemplate(id, MissionType.Delivery, town, dest,
                 commodity, qty, reward, WorldData.TownPos(dest), false, 0);
