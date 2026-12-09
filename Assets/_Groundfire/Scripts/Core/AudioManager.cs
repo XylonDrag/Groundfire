@@ -411,6 +411,24 @@ namespace Groundfire
         // one-shot over the ducked music, never looped. Terran and
         // Vossk keep the Space Commander line.
         private AudioClip voidDockingClip;
+        // 2026-12-08 (build #304, Jesse): the periodic Void vocal —
+        // the same Void vocal (RADIO_24_0, voidDockingClip) plays
+        // every minute while the player is in the Void homeworld,
+        // planet or space. A dedicated source (voidCallSource) so a
+        // periodic play can be stopped cleanly when the player leaves
+        // Void or opens the garage, without touching the shared
+        // one-shot source (docking line, fire, chimes). voidCallTimer
+        // counts down to the next play; voidCallWasInVoid resets it
+        // to the 5 s first delay on entering Void. The interval is
+        // 60 s of silence between the end of one play and the start
+        // of the next — the timer only runs while nothing is playing,
+        // so plays can never stack.
+        private AudioSource voidCallSource;
+        private float voidCallTimer;
+        private bool voidCallWasInVoid;
+        private const float VoidCallIntervalSeconds = 60f;
+        private const float VoidCallFirstDelaySeconds = 5f;
+        private const float VoidCallVolume = 0.9f;
         // 2026-12-04 (build #98, Jesse): the water splashes,
         // REPLACED — two downloaded sounds instead of the one
         // vinish cannonball splash: SplashIn for entering the water
@@ -586,6 +604,14 @@ namespace Groundfire
             sfxSource = gameObject.AddComponent<AudioSource>();
             sfxSource.loop = false;
             sfxSource.playOnAwake = false;
+            // 2026-12-08 (build #304, Jesse): one dedicated source
+            // for the periodic Void vocal — separate from sfxSource
+            // so a periodic play can be stopped cleanly when the
+            // player leaves Void or opens the garage, without
+            // touching one-shots (docking line, fire, chimes).
+            voidCallSource = gameObject.AddComponent<AudioSource>();
+            voidCallSource.loop = false;
+            voidCallSource.playOnAwake = false;
             // 2026-12-01 (Jesse): Options menu — restore the user's
             // volume / mute choices (defaults: full volume, unmuted).
             musicVolumeUser = PlayerPrefs.GetFloat(MusicVolumeKey, 1f);
@@ -1447,6 +1473,97 @@ namespace Groundfire
             manager.sfxSource.PlayOneShot(manager.welcomeHomeClip, 0.9f);
         }
 
+        /// <summary>2026-12-08 (build #304, Jesse): the periodic Void
+        /// vocal — the Void vocal (RADIO_24_0, the same clip as the
+        /// Void docking line) plays every minute while the player is
+        /// in the Void homeworld, planet or space (CurrentWorld ==
+        /// WorldId.Void, no IsInSpace gate — "Void Homeworld and Void
+        /// Space" is the whole Void world). First play 5 s after
+        /// entering Void, then 60 s of silence between the end of one
+        /// play and the start of the next. Polled every frame from
+        /// Update (Time.deltaTime, so the timer pauses with the game).
+        /// A dedicated source (voidCallSource) so the play can be
+        /// stopped cleanly; never stacks (the timer only runs while
+        /// nothing is playing). Never plays while the main menu is
+        /// showing or the garage is open — the docking line covers
+        /// docking. Leaving Void, opening the menu, or opening the
+        /// garage stops the audio and hides the overlay at once.
+        /// The overlay (portrait + purple glyph text, no panel) shows
+        /// for the clip's duration — it is hidden the frame the clip
+        /// ends (isPlaying false) or the frame the player leaves
+        /// Void. Re-entering Void restarts the 5 s first delay.</summary>
+        private void UpdateVoidCall(float dt, bool menuShowing)
+        {
+            if (voidCallSource == null)
+            {
+                return;
+            }
+            bool inVoid = GameManager.CurrentWorld == WorldId.Void;
+            bool garageOpen = GarageUI.Instance != null && GarageUI.Instance.IsOpen;
+            if (!inVoid || menuShowing || garageOpen)
+            {
+                if (voidCallSource.isPlaying)
+                {
+                    voidCallSource.Stop();
+                }
+                HideVoidCallOverlay();
+                voidCallWasInVoid = false;
+                return;
+            }
+            if (!voidCallWasInVoid)
+            {
+                voidCallTimer = VoidCallFirstDelaySeconds;
+                voidCallWasInVoid = true;
+            }
+            if (voidCallSource.isPlaying)
+            {
+                return;
+            }
+            HideVoidCallOverlay();
+            if (dt <= 0f)
+            {
+                return;
+            }
+            voidCallTimer -= dt;
+            if (voidCallTimer <= 0f)
+            {
+                PlayVoidCall();
+                voidCallTimer = VoidCallIntervalSeconds;
+            }
+        }
+
+        private void PlayVoidCall()
+        {
+            if (voidDockingClip == null)
+            {
+                voidDockingClip = Resources.Load<AudioClip>("Audio/Gof2VoidDocking");
+                if (voidDockingClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] Gof2VoidDocking not found — periodic Void vocal skipped.");
+                    return;
+                }
+            }
+            voidCallSource.clip = voidDockingClip;
+            voidCallSource.Play();
+            ShowVoidCallOverlay();
+        }
+
+        private static void ShowVoidCallOverlay()
+        {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowVoidCall();
+            }
+        }
+
+        private static void HideVoidCallOverlay()
+        {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.HideVoidCall();
+            }
+        }
+
         /// <summary>2026-12-04 (build #98, Jesse): the water
         /// splashes, REPLACED — the old single cannonball splash
         /// (vinish.dev "Water - Big Splash") is gone; two downloaded
@@ -1530,6 +1647,10 @@ namespace Groundfire
             {
                 sfxSource.volume = SfxFactor();
             }
+            if (voidCallSource != null)
+            {
+                voidCallSource.volume = SfxFactor() * VoidCallVolume;
+            }
 
             // Battle hold decays in real gameplay time only.
             if (battleTimer > 0f && dt > 0f)
@@ -1550,6 +1671,7 @@ namespace Groundfire
             }
 
             UpdateMusic(dt, vehicle, menuShowing, paused);
+            UpdateVoidCall(dt, menuShowing);
             // 2026-12-04 (build #98): the downloaded engine loops
             // run before UpdateEngine so the hum-suppression flag
             // (downloadedLoopActive) is fresh when the hum reads it.

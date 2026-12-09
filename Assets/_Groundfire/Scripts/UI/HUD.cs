@@ -102,6 +102,27 @@ namespace Groundfire
         private bool drivePanelHasShield;
         private Text objectiveText;
         private Text toastText;
+        // 2026-12-08 (build #304, Jesse): the Void radio-call overlay —
+        // the Void agent portrait + purple glyph text, floating directly
+        // on the game view with NO panel, border, or background rectangle
+        // (Jesse, 2026-12-08: "Without it, just the character and
+        // text"). The portrait keeps its own baked-in dark backing —
+        // that is part of the portrait image, not a panel. Both images
+        // are display-only (raycastTarget false) and live in an
+        // invisible positioning container (voidCallRoot — a bare
+        // RectTransform, no Image), shown/hidden as one unit.
+        private GameObject voidCallRoot;
+        private RawImage voidCallPortraitImage;
+        private RawImage voidCallTextImage;
+        private Texture2D voidCallPortraitTexture;
+        private Texture2D voidCallTextTexture;
+        private bool voidCallPortraitWarned;
+        private bool voidCallTextWarned;
+        // 1280x720 reference space: top-centre, 8 px below the toast
+        // band (toast bottom -168), portrait left, text right.
+        private const float VoidCallWidth = 620f;
+        private const float VoidCallHeight = 160f;
+        private const float VoidCallTopOffset = -176f;
         private Text lockText;
         private Text diveText;
         private Text crushText;
@@ -1611,6 +1632,113 @@ namespace Groundfire
             toastText.text = message ?? string.Empty;
             toastText.gameObject.SetActive(true);
             toastTimer = Mathf.Max(0.5f, seconds);
+        }
+
+        /// <summary>2026-12-08 (build #304, Jesse): the Void radio-call
+        /// overlay — the Void agent portrait (left) and the purple Void
+        /// glyph text (right), floating directly on the game view with
+        /// NO panel, border, or background rectangle. Built lazily on
+        /// first show; textures load lazily with a one-time warning
+        /// each if missing (never a crash — a missing texture just
+        /// leaves that image blank). Drawn above every other HUD
+        /// element (SetAsLastSibling, like the toast) and display-only
+        /// (raycastTarget false on every element), so it never blocks
+        /// taps. Position (1280x720 reference): top-centre, top edge
+        /// 176 px below the top — 8 px below the toast band, 24 px
+        /// above the centre crosshair, 10 px clear of TURRET (the
+        /// text image clears it by 20 px), 6 px clear of TASK at the
+        /// portrait's bottom edge. The portrait clears the tracker
+        /// panel; the text image's transparent right end crosses the
+        /// tracker's left edge, where only magenta glyphs draw over
+        /// it. The portrait's top 22 px overlap HIDE BUTTONS' top
+        /// edge — display-only and transient (the vocal's ~7.7 s),
+        /// taps pass through, same precedent as the toast. PAY/REFUSE
+        /// sit inside the rect but are Pirate-only and never
+        /// co-visible with this Void-only overlay.</summary>
+        public void ShowVoidCall()
+        {
+            if (voidCallRoot == null)
+            {
+                BuildVoidCallPanel();
+            }
+            if (voidCallRoot == null)
+            {
+                return;
+            }
+            voidCallRoot.transform.SetAsLastSibling();
+            voidCallRoot.SetActive(true);
+        }
+
+        public void HideVoidCall()
+        {
+            if (voidCallRoot != null && voidCallRoot.activeSelf)
+            {
+                voidCallRoot.SetActive(false);
+            }
+        }
+
+        private void BuildVoidCallPanel()
+        {
+            if (canvasObj == null)
+            {
+                return;
+            }
+            if (voidCallPortraitTexture == null && !voidCallPortraitWarned)
+            {
+                voidCallPortraitTexture = Resources.Load<Texture2D>("VoidCall/VoidAgentPortrait");
+                if (voidCallPortraitTexture == null)
+                {
+                    Debug.LogWarning("[HUD] VoidCall/VoidAgentPortrait not found — Void call shows the text only.");
+                    voidCallPortraitWarned = true;
+                }
+            }
+            if (voidCallTextTexture == null && !voidCallTextWarned)
+            {
+                voidCallTextTexture = Resources.Load<Texture2D>("VoidCall/VoidAgentText");
+                if (voidCallTextTexture == null)
+                {
+                    Debug.LogWarning("[HUD] VoidCall/VoidAgentText not found — Void call shows the portrait only.");
+                    voidCallTextWarned = true;
+                }
+            }
+            // No panel, no border, no background rectangle (Jesse,
+            // 2026-12-08) — a bare positioning container only. It
+            // carries no Image component, so nothing paints behind
+            // the portrait and text.
+            voidCallRoot = new GameObject("VoidCall");
+            voidCallRoot.transform.SetParent(canvasObj.transform, false);
+            RectTransform rootRect = voidCallRoot.AddComponent<RectTransform>();
+            rootRect.anchorMin = new Vector2(0.5f, 1f);
+            rootRect.anchorMax = new Vector2(0.5f, 1f);
+            rootRect.pivot = new Vector2(0.5f, 1f);
+            rootRect.anchoredPosition = new Vector2(0f, VoidCallTopOffset);
+            rootRect.sizeDelta = new Vector2(VoidCallWidth, VoidCallHeight);
+
+            GameObject portraitObj = new GameObject("VoidCallPortrait");
+            portraitObj.transform.SetParent(voidCallRoot.transform, false);
+            voidCallPortraitImage = portraitObj.AddComponent<RawImage>();
+            voidCallPortraitImage.texture = voidCallPortraitTexture;
+            voidCallPortraitImage.raycastTarget = false;
+            RectTransform portraitRect = portraitObj.GetComponent<RectTransform>();
+            portraitRect.anchorMin = new Vector2(0f, 0f);
+            portraitRect.anchorMax = new Vector2(0f, 0f);
+            portraitRect.pivot = new Vector2(0f, 0f);
+            portraitRect.anchoredPosition = new Vector2(10f, 0f);
+            portraitRect.sizeDelta = new Vector2(61f, 160f);
+
+            GameObject textObj = new GameObject("VoidCallText");
+            textObj.transform.SetParent(voidCallRoot.transform, false);
+            voidCallTextImage = textObj.AddComponent<RawImage>();
+            voidCallTextImage.texture = voidCallTextTexture;
+            voidCallTextImage.raycastTarget = false;
+            RectTransform textRect = textObj.GetComponent<RectTransform>();
+            textRect.anchorMin = new Vector2(0f, 0f);
+            textRect.anchorMax = new Vector2(0f, 0f);
+            textRect.pivot = new Vector2(0f, 0f);
+            textRect.anchoredPosition = new Vector2(81f, 53f);
+            textRect.sizeDelta = new Vector2(529f, 54f);
+
+            voidCallRoot.SetActive(false);
         }
 
         /// <summary>
