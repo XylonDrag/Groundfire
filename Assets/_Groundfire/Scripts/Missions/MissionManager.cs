@@ -247,6 +247,32 @@ namespace Groundfire
         // ---------- board ----------
 
         /// <summary>
+        /// 2026-12-08 (build #296 — per-world missions, Jesse:
+        /// "each world has its own separate missions"): whether
+        /// a bounty taken in this world can be completed there.
+        /// Only Terran and Mars have a local raider population
+        /// whose kills count (NpcAI.StartHostile sets IsRaider,
+        /// and OnRaiderKilled counts (IsDriveOnly || IsWater) &&
+        /// IsRaider): Terran has the RaiderSpawner ground
+        /// raiders, the NpcSpawner 15% raider roll and the
+        /// hostile water subs; Mars has the NpcSpawner roll.
+        /// Every other world has none — the roll is skipped
+        /// there by design (NpcSpawner ScheduleRespawn guard),
+        /// the RaiderSpawner spawns at Terran points only (and
+        /// defers in Void/Mars), Void hostiles use
+        /// StartHostileOnSight (no IsRaider), retaliating
+        /// neutrals use StartRetaliation (no IsRaider), and
+        /// Kaamo has no hostiles at all. A bounty board in one
+        /// of those worlds could only complete on a kill in
+        /// Terran/Mars — not a separate mission. Those worlds
+        /// get a second Delivery instead (see GenerateBoard),
+        /// and ocean boards there skip the bounty Deep types
+        /// (see DeepOceanMissions.GenerateOceanBoard).
+        public static bool WorldHasBountyTargets(WorldId world)
+        {
+            return world == WorldId.Terran || world == WorldId.Mars;
+        }
+
         /// §10 API. Regenerates this town's board: exactly 3 missions —
         /// 1 Delivery, 1 Bounty, 1 Scan, shuffled — seeded by town + visit
         /// count so the board is stable within a visit.
@@ -275,7 +301,24 @@ namespace Groundfire
 
             List<MissionTemplate> board = new List<MissionTemplate>(3);
             board.Add(MakeDelivery(town, rng, visits, 0));
-            board.Add(MakeBounty(town, rng, visits, 1));
+            // 2026-12-08 (build #296 — per-world missions):
+            // a bounty is offered only where it can be completed
+            // in this world (WorldHasBountyTargets — Terran and
+            // Mars). Everywhere else the board's second slot is a
+            // second Delivery (different slot, so a different
+            // seeded dest/commodity), not an uncompletable
+            // bounty: the board stays 3 missions, all local.
+            // Kaamo gets the second Delivery too — it has no
+            // hostiles at all, so no bounty of any kind could
+            // complete there, and no NPC is made hostile for it.
+            if (WorldHasBountyTargets(WorldData.WorldOf(town)))
+            {
+                board.Add(MakeBounty(town, rng, visits, 1));
+            }
+            else
+            {
+                board.Add(MakeDelivery(town, rng, visits, 1));
+            }
             board.Add(MakeScan(town, rng, visits, 2));
 
             // Fisher-Yates shuffle with the same seeded RNG.
@@ -326,8 +369,41 @@ namespace Groundfire
                 // Nivelian (100..105), Midorian (122..127), Pirate
                 // (144..149). Before this fix a Nivelian/Midorian/
                 // Pirate board delivered to a Terran town (base 0).
+                // 2026-12-08 (build #296 — per-world missions,
+                // Jesse: "each world has its own separate
+                // missions"): the same rule for the nine newer
+                // worlds — Octopod (174..179), Grey (196..201),
+                // Bobolian (218..223), Ceti (240..245), Leonid
+                // (262..267), Occular (284..289), Old Ones
+                // (306..311), Kaamo (328..333), Water (350..355).
+                // Before this fix all nine delivered to a Terran
+                // town (base 0). The range stays 0..6 (the first
+                // six towns — the world's ground hubs + OilRig +
+                // SkyStation + WaterStation, all with hangars), the
+                // established pattern for the seven worlds that
+                // already worked; widening to all 22 towns would
+                // send deliveries to deep stations (-1000 m, dive
+                // to deliver) and dormant mine slots.
                 WorldId boardWorld = WorldData.WorldOf(town);
-                int baseTown = boardWorld == WorldId.Pirate
+                int baseTown = boardWorld == WorldId.Water
+                    ? WorldData.WaterTownOffset
+                    : boardWorld == WorldId.Kaamo
+                    ? WorldData.KaamoTownOffset
+                    : boardWorld == WorldId.OldOnes
+                    ? WorldData.OldOnesTownOffset
+                    : boardWorld == WorldId.Occular
+                    ? WorldData.OccularTownOffset
+                    : boardWorld == WorldId.Leonid
+                    ? WorldData.LeonidTownOffset
+                    : boardWorld == WorldId.Ceti
+                    ? WorldData.CetiTownOffset
+                    : boardWorld == WorldId.Bobolian
+                    ? WorldData.BobolianTownOffset
+                    : boardWorld == WorldId.Grey
+                    ? WorldData.GreyTownOffset
+                    : boardWorld == WorldId.Octopod
+                    ? WorldData.OctopodTownOffset
+                    : boardWorld == WorldId.Pirate
                     ? WorldData.PirateTownOffset
                     : boardWorld == WorldId.Midorian
                     ? WorldData.MidorianTownOffset
@@ -576,12 +652,30 @@ namespace Groundfire
 
         // ---------- progress events (§10) ----------
 
-        /// <summary>§10 API. Called by RaiderAI / VehicleHealth when a raider dies.</summary>
-        public void OnRaiderKilled()
+        /// <summary>§10 API. Called by RaiderAI / VehicleHealth when a raider dies.
+        /// 2026-12-08 (build #296 — per-world missions): the kill
+        /// counts only for bounties taken in the SAME world the
+        /// kill happened in (killWorld from the kill position's X
+        /// band, mission world from the board town it was taken
+        /// in). Before this fix ANY raider death anywhere counted
+        /// toward every active bounty — a Vossk / Void / Kaamo /
+        /// Water bounty completed on a Terran raider kill. The
+        /// hunt-area marker still points at the board world's
+        /// road; the world gate is the locality rule, not a tight
+        /// radius, so a raider that roams off the marked road
+        /// still counts as long as it dies in the right world.
+        /// Story bounties (steps 2, 5, 6 phase 2) are Terran, so
+        /// they still complete on Terran kills.</summary>
+        public void OnRaiderKilled(Vector3 killPosition)
         {
+            WorldId killWorld = WorldData.WorldForX(killPosition.x);
             for (int i = activeMissions.Count - 1; i >= 0; i--)
             {
                 MissionInstance mission = activeMissions[i];
+                if (WorldData.WorldOf(mission.from) != killWorld)
+                {
+                    continue;
+                }
                 if (mission.hasSecondPhase && mission.secondPhaseActive)
                 {
                     mission.secondProgress += 1;

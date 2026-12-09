@@ -5376,7 +5376,11 @@ namespace Groundfire
                 MissionManager missionManager = MissionManager.Instance;
                 if (missionManager != null)
                 {
-                    missionManager.OnRaiderKilled();
+                    // 2026-12-08 (build #296 — per-world
+                    // missions): the kill position gates which
+                    // world's bounties this counts toward (see
+                    // OnRaiderKilled).
+                    missionManager.OnRaiderKilled(transform.position);
                 }
             }
 

@@ -142,6 +142,102 @@ namespace Groundfire
             TownId.PirateWaterStation, TownId.PirateOilRig
         };
 
+        // 2026-12-08 (build #296 — per-world missions, Jesse:
+        // "each world has its own separate missions"): the seven
+        // #260 worlds and Kaamo build only the main WaterStation
+        // each (OceanBuilder.Build<World>World calls
+        // BuildWaterStation once — the North/East/West and Deep
+        // stations exist as TownIds but are never built, and
+        // OceanStations.Ensure<World> is unwired), so each gets
+        // a one-town ocean array and a two-member dest pool
+        // (WaterStation + OilRig), the Nivelian/Midorian/Pirate
+        // pattern. Before this fix IsOceanTown knew none of
+        // them, so their WaterStation hangars showed a ground
+        // board whose delivery sent the player to a Terran town.
+        private static readonly TownId[] OctopodOceanTowns = new TownId[]
+        {
+            TownId.OctopodWaterStation
+        };
+        private static readonly TownId[] OctopodOceanDestPool = new TownId[]
+        {
+            TownId.OctopodWaterStation, TownId.OctopodOilRig
+        };
+        private static readonly TownId[] GreyOceanTowns = new TownId[]
+        {
+            TownId.GreyWaterStation
+        };
+        private static readonly TownId[] GreyOceanDestPool = new TownId[]
+        {
+            TownId.GreyWaterStation, TownId.GreyOilRig
+        };
+        private static readonly TownId[] BobolianOceanTowns = new TownId[]
+        {
+            TownId.BobolianWaterStation
+        };
+        private static readonly TownId[] BobolianOceanDestPool = new TownId[]
+        {
+            TownId.BobolianWaterStation, TownId.BobolianOilRig
+        };
+        private static readonly TownId[] CetiOceanTowns = new TownId[]
+        {
+            TownId.CetiWaterStation
+        };
+        private static readonly TownId[] CetiOceanDestPool = new TownId[]
+        {
+            TownId.CetiWaterStation, TownId.CetiOilRig
+        };
+        private static readonly TownId[] LeonidOceanTowns = new TownId[]
+        {
+            TownId.LeonidWaterStation
+        };
+        private static readonly TownId[] LeonidOceanDestPool = new TownId[]
+        {
+            TownId.LeonidWaterStation, TownId.LeonidOilRig
+        };
+        private static readonly TownId[] OccularOceanTowns = new TownId[]
+        {
+            TownId.OccularWaterStation
+        };
+        private static readonly TownId[] OccularOceanDestPool = new TownId[]
+        {
+            TownId.OccularWaterStation, TownId.OccularOilRig
+        };
+        private static readonly TownId[] OldOnesOceanTowns = new TownId[]
+        {
+            TownId.OldOnesWaterStation
+        };
+        private static readonly TownId[] OldOnesOceanDestPool = new TownId[]
+        {
+            TownId.OldOnesWaterStation, TownId.OldOnesOilRig
+        };
+        private static readonly TownId[] KaamoOceanTowns = new TownId[]
+        {
+            TownId.KaamoWaterStation
+        };
+        private static readonly TownId[] KaamoOceanDestPool = new TownId[]
+        {
+            TownId.KaamoWaterStation, TownId.KaamoOilRig
+        };
+
+        // 2026-12-08 (build #296): Water is entirely water —
+        // all 19 underwater stations are ocean towns, and the
+        // dest pool is the stations themselves (deliveries run
+        // station to station). The 3 dormant mine slots are NOT
+        // in the pool — they have no hangar. Before this fix
+        // Water boards were ground boards (Delivery to a Terran
+        // town, an uncompletable bounty, a scan over dry land
+        // that does not exist there).
+        private static readonly TownId[] WaterOceanTowns = new TownId[]
+        {
+            TownId.WaterAbyss, TownId.WaterCoral, TownId.WaterReef,
+            TownId.WaterKelp, TownId.WaterMarina, TownId.WaterLagoon,
+            TownId.WaterAtoll, TownId.WaterNautilus, TownId.WaterBenthic,
+            TownId.WaterShoal, TownId.WaterTrench, TownId.WaterMariana,
+            TownId.WaterHydro, TownId.WaterPelagic, TownId.WaterHadal,
+            TownId.WaterBrine, TownId.WaterVent, TownId.WaterChasm,
+            TownId.WaterNadir
+        };
+
         /// <summary>The ocean towns of one world — the dest pool for ocean boards (a Vossk board never sends the player to a Terran station).</summary>
         private static TownId[] OceanTownsFor(WorldId world)
         {
@@ -149,6 +245,15 @@ namespace Groundfire
             if (world == WorldId.Nivelian) return NivelianOceanDestPool;
             if (world == WorldId.Midorian) return MidorianOceanDestPool;
             if (world == WorldId.Pirate) return PirateOceanDestPool;
+            if (world == WorldId.Octopod) return OctopodOceanDestPool;
+            if (world == WorldId.Grey) return GreyOceanDestPool;
+            if (world == WorldId.Bobolian) return BobolianOceanDestPool;
+            if (world == WorldId.Ceti) return CetiOceanDestPool;
+            if (world == WorldId.Leonid) return LeonidOceanDestPool;
+            if (world == WorldId.Occular) return OccularOceanDestPool;
+            if (world == WorldId.OldOnes) return OldOnesOceanDestPool;
+            if (world == WorldId.Kaamo) return KaamoOceanDestPool;
+            if (world == WorldId.Water) return WaterOceanTowns;
             return OceanTowns;
         }
 
@@ -189,6 +294,69 @@ namespace Groundfire
                     return true;
                 }
             }
+            for (int i = 0; i < OctopodOceanTowns.Length; i++)
+            {
+                if (OctopodOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < GreyOceanTowns.Length; i++)
+            {
+                if (GreyOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < BobolianOceanTowns.Length; i++)
+            {
+                if (BobolianOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < CetiOceanTowns.Length; i++)
+            {
+                if (CetiOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < LeonidOceanTowns.Length; i++)
+            {
+                if (LeonidOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < OccularOceanTowns.Length; i++)
+            {
+                if (OccularOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < OldOnesOceanTowns.Length; i++)
+            {
+                if (OldOnesOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < KaamoOceanTowns.Length; i++)
+            {
+                if (KaamoOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < WaterOceanTowns.Length; i++)
+            {
+                if (WaterOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
             return false;
         }
 
@@ -225,6 +393,12 @@ namespace Groundfire
         // 2026-12-08 (build #260): the three #257 worlds offer it
         // at their main WaterStation each (the only floating water
         // station they build).
+        // 2026-12-08 (build #296 — per-world missions): the seven
+        // #260 worlds and Kaamo offer it at their main
+        // WaterStation each, and Water offers it at all 19 of its
+        // underwater stations. The hunt is a Scan over the
+        // board world's own whale grounds (RandomGround), so it
+        // is completable locally everywhere it is offered.
         public static bool IsNautilusOffered(TownId town)
         {
             return town == TownId.WaterStation
@@ -237,7 +411,34 @@ namespace Groundfire
                 || town == TownId.VosskWaterStationWest
                 || town == TownId.NivelianWaterStation
                 || town == TownId.MidorianWaterStation
-                || town == TownId.PirateWaterStation;
+                || town == TownId.PirateWaterStation
+                || town == TownId.OctopodWaterStation
+                || town == TownId.GreyWaterStation
+                || town == TownId.BobolianWaterStation
+                || town == TownId.CetiWaterStation
+                || town == TownId.LeonidWaterStation
+                || town == TownId.OccularWaterStation
+                || town == TownId.OldOnesWaterStation
+                || town == TownId.KaamoWaterStation
+                || town == TownId.WaterAbyss
+                || town == TownId.WaterCoral
+                || town == TownId.WaterReef
+                || town == TownId.WaterKelp
+                || town == TownId.WaterMarina
+                || town == TownId.WaterLagoon
+                || town == TownId.WaterAtoll
+                || town == TownId.WaterNautilus
+                || town == TownId.WaterBenthic
+                || town == TownId.WaterShoal
+                || town == TownId.WaterTrench
+                || town == TownId.WaterMariana
+                || town == TownId.WaterHydro
+                || town == TownId.WaterPelagic
+                || town == TownId.WaterHadal
+                || town == TownId.WaterBrine
+                || town == TownId.WaterVent
+                || town == TownId.WaterChasm
+                || town == TownId.WaterNadir;
         }
 
         public static string DeepName(DeepType type)
@@ -282,6 +483,27 @@ namespace Groundfire
             {
                 types.Add((DeepType)i);
             }
+            // 2026-12-08 (build #296 — per-world missions):
+            // the 8 bounty Deep types (Pirates, Salvage, Wanted,
+            // Escort, Intercept, DefendFishes, Defence, Stop
+            // Supplies) all complete through OnRaiderKilled,
+            // which now counts only kills in the board's own
+            // world — and only Terran has local raiders. In any
+            // other world's ocean board those 8 would be
+            // uncompletable (a Vossk Pirates mission could only
+            // complete on a Terran raider kill), so they are not
+            // offered there. The board then draws from the 7
+            // non-bounty types, so the count is clamped to what
+            // is available (1-8 freelance asked, at most 7 here).
+            // Terran boards are unchanged (all 15 types).
+            if (!MissionManager.WorldHasBountyTargets(WorldData.WorldOf(town)))
+            {
+                types.RemoveAll(IsBountyType);
+                if (count > types.Count)
+                {
+                    count = types.Count;
+                }
+            }
             for (int i = types.Count - 1; i > 0; i--)
             {
                 int j = rng.Next(i + 1);
@@ -305,7 +527,12 @@ namespace Groundfire
             // "Merc for a day": Deep story step 3 — the gate is 3
             // completed ocean job-board missions, tracked by the
             // manager from completed ids (no save-shape change).
+            // 2026-12-08 (build #296): the contract itself is a
+            // bounty (destroy 3 raiders), so it is offered only
+            // where raiders exist to kill — Terran. Anywhere else
+            // it would be an uncompletable special.
             if (manager != null
+                && MissionManager.WorldHasBountyTargets(WorldData.WorldOf(town))
                 && manager.OceanMissionsCompleted >= MercRequiredCompletions
                 && !manager.IsMissionCompleted(MercMissionId)
                 && !manager.IsMissionActive(MercMissionId))
@@ -314,6 +541,22 @@ namespace Groundfire
             }
 
             return board;
+        }
+
+        /// <summary>Whether a Deep freelance type completes
+        /// through OnRaiderKilled (a Bounty) — see
+        /// GenerateOceanBoard. The other 7 types are Scan or
+        /// Delivery and complete locally in every world.</summary>
+        private static bool IsBountyType(DeepType type)
+        {
+            return type == DeepType.Pirates
+                || type == DeepType.Salvage
+                || type == DeepType.Wanted
+                || type == DeepType.Escort
+                || type == DeepType.Intercept
+                || type == DeepType.DefendFishes
+                || type == DeepType.Defence
+                || type == DeepType.StopSupplies;
         }
 
         /// <summary>Board meta line: type + fee + salary + difficulty.</summary>
