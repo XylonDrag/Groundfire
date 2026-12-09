@@ -89,6 +89,8 @@ namespace Groundfire
         private GameObject canvasObj;
         private Image barFill;
         private Text statusText;
+        private Text loadingLabel;
+        private Text errorText;
 
         private void Awake()
         {
@@ -112,8 +114,105 @@ namespace Groundfire
         public void Show(string status)
         {
             IsShowing = true;
+            ResetErrorState();
             SetProgress(0.25f, status);
             SetVisible(true);
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #314 — the v312 save/load failure):
+        /// a load that throws used to hide and leave the menu up
+        /// with no sign of what failed — the error lived only in
+        /// LastError / logcat, which Jesse cannot read on his
+        /// phone. Show the failure on the screen itself (red
+        /// exception + "tap anywhere to return") and hold it
+        /// until WaitForErrorDismiss returns, so the exact error
+        /// is readable / screenshot-able on the device.
+        /// </summary>
+        public void ShowError(string error)
+        {
+            try
+            {
+                if (loadingLabel != null)
+                {
+                    loadingLabel.text = "LOAD FAILED";
+                }
+                if (barFill != null)
+                {
+                    barFill.fillAmount = 0f;
+                    barFill.color = new Color(0.85f, 0.15f, 0.10f, 1f);
+                }
+                if (statusText != null)
+                {
+                    statusText.gameObject.SetActive(false);
+                }
+                if (errorText != null)
+                {
+                    errorText.text = (error ?? "Unknown error")
+                        + "\nTap anywhere to return to the menu.";
+                    errorText.gameObject.SetActive(true);
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[LoadingScreen] ShowError failed: " + FormatError(e));
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #314): waits for the player to tap
+        /// the error away, or 30 s — so the error screen can
+        /// never stick. The 0.5 s minimum keeps a rapid
+        /// double-tap on the slot from dismissing the error
+        /// before it is readable. Polled input, not a UI button:
+        /// the backdrop blocks raycasts, so a Button here would
+        /// never fire. realtimeSinceStartup, so the timeout
+        /// works even if the game is paused.
+        /// </summary>
+        public IEnumerator WaitForErrorDismiss()
+        {
+            float shownAt = Time.realtimeSinceStartup;
+            while (true)
+            {
+                float shownFor = Time.realtimeSinceStartup - shownAt;
+                if (shownFor > 0.5f)
+                {
+                    if (Input.GetMouseButtonDown(0))
+                    {
+                        yield break;
+                    }
+                    if (Input.touchCount > 0
+                        && Input.GetTouch(0).phase == TouchPhase.Began)
+                    {
+                        yield break;
+                    }
+                }
+                if (shownFor > 30f)
+                {
+                    yield break;
+                }
+                yield return null;
+            }
+        }
+
+        private void ResetErrorState()
+        {
+            if (errorText != null)
+            {
+                errorText.gameObject.SetActive(false);
+            }
+            if (statusText != null)
+            {
+                statusText.gameObject.SetActive(true);
+            }
+            if (loadingLabel != null)
+            {
+                loadingLabel.text = "LOADING";
+            }
+            if (barFill != null)
+            {
+                barFill.color = new Color(0.85f, 0.55f, 0.10f, 1f);
+            }
         }
 
         public void SetProgress(float progress, string status)
@@ -156,6 +255,11 @@ namespace Groundfire
         /// LastError (2026-12-04, build 89 — the swallow used to
         /// be silent except for the log, so a caller that had to
         /// act on the failure had no signal to read).
+        /// 2026-12-09 (build #314 — the v312 save/load failure):
+        /// the swallow was still invisible on the phone
+        /// (LastError only in logcat), so a failed load now
+        /// shows the error on the screen itself until tapped
+        /// (or 30 s) — see ShowError / WaitForErrorDismiss.
         /// </summary>
         public static IEnumerator Run(Action work, string status)
         {
@@ -164,6 +268,7 @@ namespace Groundfire
             // One frame so the splash + bar actually render before
             // the synchronous load work blocks the main thread.
             yield return null;
+            bool failed = false;
             try
             {
                 if (work != null)
@@ -175,11 +280,45 @@ namespace Groundfire
             {
                 LastError = FormatError(e);
                 Debug.LogException(e);
+                failed = true;
             }
-            finally
+            if (failed)
             {
-                HideSafely();
+                // 2026-12-09 (build #314 — the v312 save/load
+                // failure): the throw used to hide here and leave
+                // the menu up with no sign of what failed, so the
+                // exact exception was invisible on the phone.
+                // Show it on the screen until tapped (or 30 s)
+                // so Jesse can read / screenshot it and report
+                // it. Driven manually (MoveNext in a try) like
+                // RunAsync: a throw in the dismiss wait is
+                // caught and the screen still hides (the build-24
+                // guarantee), and the yield stays outside the
+                // try — C# forbids yield inside a try with a
+                // catch.
+                Instance.ShowError(LastError);
+                IEnumerator dismiss = Instance.WaitForErrorDismiss();
+                while (true)
+                {
+                    bool moved;
+                    try
+                    {
+                        moved = dismiss.MoveNext();
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError("[LoadingScreen] Error dismiss wait failed: "
+                            + FormatError(e));
+                        break;
+                    }
+                    if (!moved)
+                    {
+                        break;
+                    }
+                    yield return dismiss.Current;
+                }
             }
+            HideSafely();
             yield return null;
         }
 
@@ -315,9 +454,9 @@ namespace Groundfire
             // LOADING + bar + status sit in the art's dark lower
             // third (bottom 240 of the 720-tall image -> anchored
             // y -360..-120, centred).
-            Text loadingText = CreateText(canvasObj.transform, "LoadingLabel", "LOADING", 26,
+            loadingLabel = CreateText(canvasObj.transform, "LoadingLabel", "LOADING", 26,
                 new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
-            RectTransform loadingRect = loadingText.rectTransform;
+            RectTransform loadingRect = loadingLabel.rectTransform;
             loadingRect.anchorMin = new Vector2(0.5f, 0.5f);
             loadingRect.anchorMax = new Vector2(0.5f, 0.5f);
             loadingRect.anchoredPosition = new Vector2(0f, -205f);
@@ -354,6 +493,20 @@ namespace Groundfire
             statusRect.anchorMax = new Vector2(0.5f, 0.5f);
             statusRect.anchoredPosition = new Vector2(0f, -295f);
             statusRect.sizeDelta = new Vector2(600f, 26f);
+
+            // 2026-12-09 (build #314): the load-failure text —
+            // red, wide, wraps to ~3 lines (the error is up to
+            // ~140 chars). Hidden by default; ShowError fills
+            // it and hides the status line. Centred at -310 so
+            // it clears the bar above (-250) and stays on screen.
+            errorText = CreateText(canvasObj.transform, "ErrorText", string.Empty, 20,
+                new Color(1f, 0.35f, 0.30f, 1f), TextAnchor.MiddleCenter);
+            RectTransform errorRect = errorText.rectTransform;
+            errorRect.anchorMin = new Vector2(0.5f, 0.5f);
+            errorRect.anchorMax = new Vector2(0.5f, 0.5f);
+            errorRect.anchoredPosition = new Vector2(0f, -310f);
+            errorRect.sizeDelta = new Vector2(1000f, 80f);
+            errorText.gameObject.SetActive(false);
         }
 
         private static Text CreateText(Transform parent, string name, string content,
