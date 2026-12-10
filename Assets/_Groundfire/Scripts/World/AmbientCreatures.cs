@@ -2724,6 +2724,35 @@ namespace Groundfire
                         }
                     }
                 }
+                // 2026-12-10 (build #331 — Jesse: sharks STILL on
+                // land in v324, flying in the air over the desert):
+                // the v324 clamp above only moves the creature in
+                // X/Z — a sea creature whose Y is above the surface
+                // stays flying over land. The dive-band clamp above
+                // caps the orbit Y, but it only runs for creatures
+                // with a dive band, and it cannot fix a Y that was
+                // set after Update (OceanFishing's LateUpdate flee /
+                // returning offset — see that file). This is the
+                // backstop: no water kind ever sits above the surface
+                // after Update, whatever put it there. The seabed
+                // floor keeps it from sinking under the terrain where
+                // the water is shallow; over land (no water column)
+                // it pins just under the surface so it never reads
+                // as flying — the X/Z clamp already pulled it toward
+                // water, and the roamer re-home moves it on.
+                if (IsWaterKind(c.kind))
+                {
+                    float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z) + 1f;
+                    float surface = OceanBuilder.WaterY - 2f;
+                    if (seabed > surface)
+                    {
+                        pos.y = surface;
+                    }
+                    else
+                    {
+                        pos.y = Mathf.Clamp(pos.y, seabed, surface);
+                    }
+                }
                 c.transform.position = pos;
                 // Face the direction of travel: d/dAngle = (-sin, 0, cos).
                 // yawOffset turns models whose nose is not +Z (the

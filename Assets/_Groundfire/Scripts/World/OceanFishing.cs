@@ -417,6 +417,20 @@ namespace Groundfire
             if (huntTarget != null)
             {
                 huntTarget.position += fleeOffset;
+                // 2026-12-10 (build #331 — Jesse: sharks flying in
+                // the air over land in v324): the flee offset is a
+                // stale displacement from an older orbit position —
+                // as the orbit rises in its dive cycle the sum can
+                // lift the fish above the surface, and the v324 X/Z
+                // clamp in AmbientCreatures cannot fix a Y set after
+                // Update. A water creature never sits above the
+                // surface: pin it back under. The offset itself is
+                // left alone (TickHunt keeps steering it); only the
+                // rendered height is capped, so the fish can still
+                // dive deep — it just cannot leave the water.
+                Vector3 hp = huntTarget.position;
+                hp.y = Mathf.Min(hp.y, OceanBuilder.WaterY - 2f);
+                huntTarget.position = hp;
                 huntTarget.rotation = Quaternion.Euler(0f,
                     Mathf.Atan2(fleeDirection.x, fleeDirection.z) * Mathf.Rad2Deg, 0f);
                 UpdateBeam(huntTarget);
@@ -433,6 +447,16 @@ namespace Groundfire
                 Vector3 offset = returningOffsets[i];
                 offset = Vector3.MoveTowards(offset, Vector3.zero, 15f * Time.deltaTime);
                 t.position += offset;
+                // 2026-12-10 (build #331): same pin as the hunt
+                // target — a returning fish's offset is stale (it
+                // was computed against an older, deeper orbit), so
+                // as the orbit rises the sum can put the fish in the
+                // air over land, and the offset only decays over
+                // seconds (not at all in PhotoMode, where deltaTime
+                // is 0). Never above the surface.
+                Vector3 rp = t.position;
+                rp.y = Mathf.Min(rp.y, OceanBuilder.WaterY - 2f);
+                t.position = rp;
                 if (offset.sqrMagnitude < 0.01f)
                 {
                     returningFish.RemoveAt(i);
