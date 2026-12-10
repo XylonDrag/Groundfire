@@ -286,6 +286,25 @@ namespace Groundfire
                 || kind == Kind.DeepGreenAlgae;
         }
 
+        /// <summary>True when (x, z) is over real water: outside the
+        /// land rect AND the terrain below the surface. A height-only
+        /// test is WRONG — 29.8% of the land rect sits below WaterY
+        /// (measured, build #170) and OceanCarve never touches the
+        /// land rect, so a dry hollow on land reads as "water" to
+        /// SampleHeight alone. That is the bug that put sharks on
+        /// land in v324/v325 (build #332): the X/Z clamp, the Y
+        /// backstop and the roamer re-home all used the height test,
+        /// so a shark over a hollow kept its dive depth and floated
+        /// above dry sand. OceanBuilder.IsInOcean is the same rule
+        /// for a 3D position (its doc warns about land hollows);
+        /// this is its 2D form — the creature's own Y is what is
+        /// being decided, so the test must not depend on it.</summary>
+        private static bool IsWaterAt(float x, float z)
+        {
+            return OceanBuilder.IsOutsideLandRect(x, z)
+                && TerrainGenerator.SampleHeight(x, z) < OceanBuilder.WaterY;
+        }
+
         private static string PrettyKindName(Kind kind)
         {
             switch (kind)
@@ -2696,7 +2715,17 @@ namespace Groundfire
                     // (y <= -50 m) are skipped — they are far below
                     // any beach and cannot read as beached.
                     float groundH = TerrainGenerator.SampleHeight(pos.x, pos.z);
-                    if (groundH >= OceanBuilder.WaterY || groundH > pos.y - 1f)
+                    // 2026-12-10 (build #332 — Jesse: sharks STILL on
+                    // land in v325): the old trigger read "water"
+                    // from height alone, but a dry hollow on land can
+                    // sit below WaterY — the land-rect check (same
+                    // rule as IsWaterAt / OceanBuilder.IsInOcean) is
+                    // what makes a low spot ocean. Without it a shark
+                    // over a hollow was left floating at its dive
+                    // depth above dry sand. groundH is reused here so
+                    // the rect check adds no extra terrain sample.
+                    if (!OceanBuilder.IsOutsideLandRect(pos.x, pos.z)
+                        || groundH >= OceanBuilder.WaterY || groundH > pos.y - 1f)
                     {
                         float r = c.radius;
                         bool found = false;
@@ -2706,7 +2735,12 @@ namespace Groundfire
                             float tx = c.centre.x + cos * r;
                             float tz = c.centre.z + sin * r;
                             float th = TerrainGenerator.SampleHeight(tx, tz);
-                            if (th < OceanBuilder.WaterY && th <= pos.y - 1f)
+                            // 2026-12-10 (build #332): the candidate
+                            // must be over real water, not a dry hollow
+                            // — the land-rect check (th is reused, so
+                            // no extra sample). See IsWaterAt.
+                            if (OceanBuilder.IsOutsideLandRect(tx, tz)
+                                && th < OceanBuilder.WaterY && th <= pos.y - 1f)
                             {
                                 pos.x = tx;
                                 pos.z = tz;
@@ -2742,15 +2776,38 @@ namespace Groundfire
                 // water, and the roamer re-home moves it on.
                 if (IsWaterKind(c.kind))
                 {
-                    float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z) + 1f;
-                    float surface = OceanBuilder.WaterY - 2f;
-                    if (seabed > surface)
+                    // 2026-12-10 (build #332 — Jesse: sharks STILL on
+                    // land in v325): the v325 backstop below assumed
+                    // "terrain below WaterY = water", but a dry hollow
+                    // on land can sit below the waterline — the old
+                    // code clamped the shark into [hollow floor + 1,
+                    // surface - 2], so it kept its dive depth and
+                    // floated above dry sand. The land test is
+                    // IsWaterAt inlined (one sample): outside the
+                    // land rect AND terrain below the surface.
+                    float groundH = TerrainGenerator.SampleHeight(pos.x, pos.z);
+                    if (!OceanBuilder.IsOutsideLandRect(pos.x, pos.z)
+                        || groundH >= OceanBuilder.WaterY)
                     {
-                        pos.y = surface;
+                        // Over dry land — including a hollow below the
+                        // waterline: hide just under the terrain so it
+                        // never reads as flying or beached. The X/Z
+                        // clamp above already pulled it toward real
+                        // water; the roamer re-home moves it on.
+                        pos.y = groundH - 1f;
                     }
                     else
                     {
-                        pos.y = Mathf.Clamp(pos.y, seabed, surface);
+                        float seabed = groundH + 1f;
+                        float surface = OceanBuilder.WaterY - 2f;
+                        if (seabed > surface)
+                        {
+                            pos.y = surface;
+                        }
+                        else
+                        {
+                            pos.y = Mathf.Clamp(pos.y, seabed, surface);
+                        }
                     }
                 }
                 c.transform.position = pos;
@@ -2926,7 +2983,11 @@ namespace Groundfire
             // while they are over water (diving, or flying over the
             // ocean — the schools are visible from above through
             // the transparent surface when they cycle shallow).
-            if (TerrainGenerator.SampleHeight(playerPos.x, playerPos.z) >= OceanBuilder.WaterY)
+            // 2026-12-10 (build #332): the old height-only test let
+            // a roamer re-home into a dry hollow below the waterline
+            // when the player drove over one — IsWaterAt adds the
+            // land-rect check, so the centre is over real water.
+            if (!IsWaterAt(playerPos.x, playerPos.z))
             {
                 return;
             }
@@ -2936,7 +2997,10 @@ namespace Groundfire
                 float dist = SeaRoamMinDistance + Random.value * (SeaRoamMaxDistance - SeaRoamMinDistance);
                 float nx = playerPos.x + Mathf.Cos(ang) * dist;
                 float nz = playerPos.z + Mathf.Sin(ang) * dist;
-                if (TerrainGenerator.SampleHeight(nx, nz) >= OceanBuilder.WaterY)
+                // 2026-12-10 (build #332): the new centre must be
+                // over real water, not a dry hollow below the
+                // waterline — see IsWaterAt.
+                if (!IsWaterAt(nx, nz))
                 {
                     continue;
                 }
