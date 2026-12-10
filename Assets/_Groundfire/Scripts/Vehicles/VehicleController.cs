@@ -641,22 +641,32 @@ namespace Groundfire
         private const float HillJumpFallGravity = 20f;
         // 2026-12-05 (build #141 — Jesse: stall on FLY-off):
         // turning off fly mode while flying cuts the lift — the
-        // vehicle stalls and plunges toward the surface. The
-        // fall reuses the hill-jump fall gravity (20 m/s^2, no
-        // terminal cap — the same fall the game already has),
-        // the forward speed bleeds off at the existing brake
-        // decel (BrakeDecel, 40 m/s^2), and the nose drops to
-        // +25 deg (Euler +X = nose down — the opposite sign of
-        // FollowAir's pitch = -flyPitch, where +flyPitch is
-        // nose up). The stall only ever lives on the player
+        // vehicle descends toward the surface. The forward speed
+        // bleeds off at the existing brake decel (BrakeDecel,
+        // 40 m/s^2). 2026-12-10 (build #328 — Jesse: FLY-off
+        // must not kill): the descent is a controlled
+        // auto-landing, not the old hill-jump plunge (20 m/s^2,
+        // no cap, nose +25 deg, exploding on impact) — the sink
+        // rate is height-proportional (StallDescentGain),
+        // capped between StallDescentMinSink (gentle touchdown)
+        // and StallDescentMaxSink, the nose levels instead of
+        // dropping, and on reaching the surface the vehicle
+        // switches to drive mode (StallLand) instead of
+        // exploding. The stall only ever lives on the player
         // vehicle (ToggleFly is player-only, and the trigger is
         // the player's FLY tap in Update) — NPCs never stall.
         private bool stallActive;
         private float stallVy;
         private float stallWarnTimer;
-        /// <summary>Nose-down attitude held while stalling (deg,
-        // Euler +X = nose down).</summary>
-        private const float StallPitch = 25f;
+        /// <summary>Controlled-descent sink rate (build #328):
+        // sink = clamp(height above the surface * gain, min,
+        // max) m/s — steady from altitude, gentle at touchdown.</summary>
+        private const float StallDescentGain = 0.3f;
+        private const float StallDescentMinSink = 3f;
+        private const float StallDescentMaxSink = 15f;
+        /// <summary>How fast the sink rate is approached (m/s^2)
+        // — the descent eases in instead of snapping.</summary>
+        private const float StallDescentAccel = 30f;
         /// <summary>How often the stall toast re-fires while
         // falling (s) — the toast itself lasts the same long.</summary>
         private const float StallWarnInterval = 2.5f;
@@ -1181,11 +1191,16 @@ namespace Groundfire
         /// input site in Update, when ToggleFly has just turned
         /// flight off while the vehicle was airborne. Lift is
         /// cut: forward speed bleeds off in the speed block
-        /// (target 0 at BrakeDecel) and the vehicle falls in
-        /// StallFall at the hill-jump fall gravity. A running
-        /// maneuver / barrel roll ends at once (the vehicle is
-        /// falling, not performing). The stall warns at once —
-        /// toast, re-fired while falling — naming the two saves.
+        /// (target 0 at BrakeDecel) and the vehicle descends in
+        /// StallFall. 2026-12-10 (build #328 — Jesse: FLY-off
+        /// must not kill): the descent is a controlled
+        /// auto-landing, not a plunge — it sinks gently to the
+        /// surface and switches to drive mode on touchdown
+        /// (StallLand), never exploding. A running maneuver /
+        /// barrel roll ends at once (the vehicle is descending,
+        /// not performing). The landing toast fires at once and
+        /// re-fires while descending; FLY (climb out) and DRIVE
+        /// (land now) still cancel it.
         /// </summary>
         private void StartStall()
         {
@@ -1198,7 +1213,7 @@ namespace Groundfire
             flyPitch = 0f;
             if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage("STALL! Tap FLY or DRIVE!", StallWarnInterval);
+                HUD.Instance.ShowMessage("Landing — descending to drive", StallWarnInterval);
             }
         }
 
@@ -1219,28 +1234,30 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// 2026-12-05 (build #141): the plunge itself — runs
+        /// 2026-12-05 (build #141): the descent itself — runs
         /// in Update's dispatch instead of FollowGround while
-        /// a stall is active. The fall is the hill-jump fall
-        /// gravity (20 m/s^2, no terminal cap — the same fall
-        /// the game already has): from the 14 m hover the
-        /// surface arrives in ~1.2 s, from the 400 m ceiling in
-        /// ~6.3 s, from the 2 m fly floor in ~0.45 s. The nose
-        /// drops to +25 deg (Euler +X = nose down) at the
-        /// existing pitch slew (90 deg/s) and the wings level;
-        /// the heading holds (steering fades with the speed,
-        /// which is bleeding to 0 in the speed block). The
-        /// impact surface is GroundY with the water surface
-        /// floored in over the ocean (a deck over the water
-        /// still counts — GroundY answers it); the mine floor
-        /// in the mine (the WaterY floor must NOT apply there —
-        // the floor is at -500, so the vehicle would otherwise
-        // "impact" at y = -1, above the mine ceiling).
-        /// Hitting the surface explodes the vehicle
-        /// (StallImpact). Pausing freezes the fall (same scaled
-        // dt as everything else); the garage opening or the
-        // vehicle dying cancels the stall instead of exploding
-        // it.
+        /// a stall is active. 2026-12-10 (build #328 — Jesse:
+        /// FLY-off must not kill): the descent is a controlled
+        /// auto-landing, not the old hill-jump plunge. The sink
+        /// rate is height-proportional — clamp(height above the
+        /// surface * StallDescentGain, StallDescentMinSink,
+        /// StallDescentMaxSink) — so it comes down steadily
+        /// from altitude (~16 s from the 400 m ceiling, ~4 s
+        /// from the 14 m hover) and arrives gently (~3 m/s).
+        /// The nose levels instead of dropping, the wings
+        /// level, and the heading holds (steering fades with
+        /// the speed, which is bleeding to 0 in the speed
+        /// block). The landing surface is GroundY with the
+        /// water surface floored in over the ocean (a deck
+        /// over the water still counts — GroundY answers it);
+        /// the mine floor in the mine (the WaterY floor must
+        /// NOT apply there — the floor is at -500, so the
+        /// vehicle would otherwise "land" at y = -1, above the
+        /// mine ceiling). Reaching the surface lands the
+        /// vehicle in drive mode (StallLand) — no damage, no
+        /// explosion. Pausing freezes the descent (same scaled
+        /// dt as everything else); the garage opening or the
+        /// vehicle dying cancels the stall.
         /// </summary>
         private void StallFall(float dt)
         {
@@ -1254,10 +1271,13 @@ namespace Groundfire
                 CancelStall();
                 return;
             }
-            stallVy -= HillJumpFallGravity * dt;
             Vector3 pos = transform.position;
+            float surfaceY = StallSurfaceY(pos);
+            float height = pos.y - surfaceY;
+            float targetSink = Mathf.Clamp(height * StallDescentGain, StallDescentMinSink, StallDescentMaxSink);
+            stallVy = Mathf.MoveTowards(stallVy, -targetSink, StallDescentAccel * dt);
             pos.y += stallVy * dt;
-            pitch = Mathf.MoveTowards(pitch, StallPitch, FlyPitchSlewRate * dt);
+            pitch = Mathf.MoveTowards(pitch, 0f, FlyPitchSlewRate * dt);
             roll = Mathf.Lerp(roll, 0f, 1f - Mathf.Exp(-4f * dt));
             transform.rotation = Quaternion.Euler(pitch, heading, roll);
             stallWarnTimer -= dt;
@@ -1266,18 +1286,50 @@ namespace Groundfire
                 stallWarnTimer = StallWarnInterval;
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("STALL! Tap FLY or DRIVE!", StallWarnInterval);
+                    HUD.Instance.ShowMessage("Landing — descending to drive", StallWarnInterval);
                 }
             }
-            float surfaceY = StallSurfaceY(pos);
             if (pos.y <= surfaceY)
             {
                 pos.y = surfaceY;
                 transform.position = pos;
-                StallImpact();
+                StallLand();
                 return;
             }
             transform.position = pos;
+        }
+
+        /// <summary>
+        /// 2026-12-10 (build #328 — Jesse: FLY-off must not
+        /// kill): the touchdown at the end of a FLY-off
+        /// descent — the vehicle lands in drive mode. The
+        /// stall ends, the attitude is levelled, and the
+        /// vehicle is exactly on the surface; flight is already
+        /// off (ToggleFly cleared it), so the Update dispatch
+        /// resumes FollowGround on the next frame and the
+        /// player is driving. No damage, no explosion — the
+        /// player cannot die from a FLY-off landing. Over open
+        /// water the surface is the water plane and the vehicle
+        /// drives on it (FollowGround holds it at WaterY);
+        /// in the Water World the driving branch then converts
+        /// it to a dive, which is the safe existing behaviour
+        /// there (no land to drive on). In the Void the lava
+        /// surface damage still ticks after landing — the
+        /// landing itself is safe, but the player must drive
+        /// out of the lava as before.
+        /// </summary>
+        private void StallLand()
+        {
+            stallActive = false;
+            stallVy = 0f;
+            stallWarnTimer = 0f;
+            pitch = 0f;
+            roll = 0f;
+            transform.rotation = Quaternion.Euler(pitch, heading, roll);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Landed — driving", 2f);
+            }
         }
 
         /// <summary>
@@ -1321,37 +1373,13 @@ namespace Groundfire
             return surfaceY;
         }
 
-        /// <summary>
-        /// 2026-12-05 (build #141): the surface was hit during
-        /// a stall — the vehicle explodes through the game's
-        /// existing destruction path. The burst is the raiders'
-        /// existing explosion effect (RaiderExplosionFX — an
-        /// expanding sphere + light flash, 0.9 s), spawned at
-        /// the impact point: a player death on its own has no
-        /// visual, only the explosion SFX, so the burst is the
-        /// one addition, reusing an existing effect rather than
-        // inventing one. The kill itself is lethal hull damage
-        // bypassing the shield/armour pools
-        // (ApplyDamageToHull): a stall impact is a crash, not
-        // a weapon hit, and a fitted shield must not absorb a
-        // fatal crash — Jesse said the vehicle explodes. The
-        // death then follows the normal player path exactly:
-        // Destroyed, OnDestroyed, GameManager.RespawnPlayer
-        // (explosion SFX, "Vehicle destroyed" toast, dock
-        // autosave reload after the 1.5 s destroyed beat, or
-        // nearest-garage respawn when there is no autosave).
-        /// </summary>
-        private void StallImpact()
-        {
-            stallActive = false;
-            stallVy = 0f;
-            stallWarnTimer = 0f;
-            RaiderExplosionFX.Spawn(transform.position + Vector3.up * 1f);
-            if (health != null)
-            {
-                health.ApplyDamageToHull(health.MaxHealth * 10f);
-            }
-        }
+        // 2026-12-10 (build #328 — Jesse: FLY-off must not
+        // kill): StallImpact (the #141 FLY-off crash — lethal
+        // hull damage on touchdown) is REMOVED. A FLY-off
+        // descent now ends in StallLand (drive mode, no
+        // damage). Other crash/death mechanics are untouched
+        // — collision damage, lava, and weapon kills still
+        // work exactly as before.
 
         /// <summary>True while a barrel roll is running.</summary>
         public bool IsBarrelRolling
@@ -4322,7 +4350,8 @@ namespace Groundfire
                 bool wasFlying = IsFlying;
                 ToggleFly();
                 // FLY-off while airborne stalls: the lift is cut
-                // and the vehicle plunges (StartStall). wasFlying
+                // and the vehicle descends in a controlled
+                // auto-landing (StartStall). wasFlying
                 // is the guard — a takeoff (was grounded), a dive
                 // surfacing (was diving), and the space refusal
                 // (ToggleFly returned early, still flying) all
@@ -4500,8 +4529,9 @@ namespace Groundfire
             // underground, so the gate costs them nothing.
             // 2026-12-05 (build #141): gated on !stallActive —
             // a stalling vehicle must NOT convert to a dive on
-            // the way down; the stall owns the fall and the
-            // surface impact explodes it. (The flying branch
+            // the way down; the stall owns the descent and the
+            // surface landing switches it to drive mode
+            // (build #328). (The flying branch
             // cannot fire during a stall — IsFlying is already
             // false — but it is gated for the same reason.)
             // 2026-12-05 (build #146 — Void homeworld): both
@@ -5119,8 +5149,8 @@ namespace Groundfire
             // brake decel (40 m/s^2: a 30 m/s cruise stops in
             // ~0.75 s). The stick cannot power out of a stall —
             // the override sits after the maneuver override, so
-            // it wins over every target. The fall itself is in
-            // StallFall, below.
+            // it wins over every target. The descent itself is
+            // in StallFall, below.
             if (stallActive)
             {
                 targetSpeed = 0f;
@@ -5523,7 +5553,7 @@ namespace Groundfire
             // while flight is off. Diving ends it the same way
             // (unreachable in practice — the dive-entry check
             // above is gated on !stallActive — but belt and
-            // braces: a stall must never outlive the fall).
+            // braces: a stall must never outlive the descent).
             if (stallActive && (IsFlying || IsDiving))
             {
                 CancelStall();
