@@ -240,6 +240,37 @@ namespace Groundfire
         // ordered pairs by simulation before this edit:
         // 0 differences (see /tmp/gate_sim266.py).
         //
+        // 2026-12-09 (build #307 — Vossk / Nivelian / Midorian
+        // systems + Pirate copy in Shima): the table extends
+        // to 20 worlds = 190 unordered pairs / 380 ordered
+        // pairs; each world has 19 rings. Ring totals: 20
+        // ground + 20 return + 380 inter-world = 420
+        // BuildGate rings. FOUR new slots: 16–19 (indices
+        // 15–18) at column D, z −150 / 350 / 750 / 1350
+        // (SpaceCenterZ−700 / −200 / +200 / +800) — 200 m
+        // clear of their column-D neighbours except slot 19
+        // (z 1350), which is 100 m clear of slot 12 (z 1450)
+        // — still ~5x the 21 m ring outer radius, and the
+        // only slot that cannot get 200 m on both sides
+        // inside the box. The slot order stays pair-A-first,
+        // then the remaining destinations in Homeworlds
+        // order — the four new worlds sit LAST in Homeworlds
+        // order, so for every existing world the new
+        // destinations occupy slots 16–19 only, and slots
+        // 1–15 are byte-identical to #266; for each new
+        // world, pair-A takes slot 1 and the other eighteen
+        // fill slots 2–19 in Homeworlds order. The table
+        // output was compared against the #266 table output
+        // for all 240 existing ordered pairs by simulation
+        // before this edit: 0 differences (see
+        // build307_vossk_nivelian_midorian_systems/gate_sim307.py).
+        // NOTE on the count: the spec §10 says "342 existing
+        // ordered pairs" — that is 19x18, the count for 19
+        // pre-existing worlds; the live tree has 16 worlds,
+        // so the true existing-pair count is 240 (16x15),
+        // matching spec §0 ("was ... 240 ordered"). The
+        // simulation verified all 240.
+        //
         // SLOT ORDER (design §3, with one correction — see
         // PairSlot): pair-A first, then the remaining
         // destinations in Homeworlds order (Terran, Vossk, Void,
@@ -265,13 +296,25 @@ namespace Groundfire
         // x -2550), z 1150 (SpaceCenterZ+600) — the fourth X
         // column. All 15 ring positions sit inside the space
         // box (local x −2550..−550, z −450..1550).
+        // 2026-12-09 (build #307): slots 16–19 at X−1000
+        // (local x -2550), z −150 / 350 / 750 / 1350
+        // (SpaceCenterZ−700 / −200 / +200 / +800) — the
+        // fourth X column. All 19 ring positions sit inside
+        // the space box; slots 0–14 are unchanged from #266,
+        // so all 240 existing ordered pairs keep their exact
+        // positions (verified by simulation before this edit
+        // — see gate_sim307.py, 0 moved).
         //   Slot: 0 → z SpaceCenterZ-400, 1 → +400, 2 → +900,
         //         3 → z -400 (X+200), 4 → +400, 5 → +900,
         //         6 → z -400 (X-400), 7 → +400, 8 → +900,
         //         9 → z -400 (X-1000), 10 → +400, 11 → +900,
         //         12 → z -350 (X-1000, SpaceCenterZ-900),
         //         13 → z SpaceCenterZ (X-1000, the station's z),
-        //         14 → z SpaceCenterZ+600 (X-1000, z 1150).
+        //         14 → z SpaceCenterZ+600 (X-1000, z 1150),
+        //         15 → z SpaceCenterZ-700 (X-1000, z -150),
+        //         16 → z SpaceCenterZ-200 (X-1000, z 350),
+        //         17 → z SpaceCenterZ+200 (X-1000, z 750),
+        //         18 → z SpaceCenterZ+800 (X-1000, z 1350).
         // Yaw is arithmetic: east (90 deg) when the destination
         // lies east of the origin (higher X offset), west
         // (270 deg) otherwise. Names follow the slot: "" /
@@ -299,11 +342,16 @@ namespace Groundfire
             // (nearest-lower neighbour — proposed, design §3).
             // 2026-12-08 (build #266 — Water World): Water→Kaamo
             // (nearest-lower neighbour — proposed, design §3).
+            // 2026-12-09 (build #307): Vossk2→Water,
+            // Nivelian2→Vossk2, Midorian2→Nivelian2,
+            // Pirate2→Midorian2 (nearest-lower neighbour —
+            // proposed, design §3).
             WorldId.Vossk, WorldId.Terran, WorldId.Vossk, WorldId.Terran,
             WorldId.Mars, WorldId.Nivelian, WorldId.Midorian,
             WorldId.Pirate, WorldId.Octopod, WorldId.Grey, WorldId.Bobolian,
             WorldId.Ceti, WorldId.Leonid, WorldId.Occular, WorldId.OldOnes,
-            WorldId.Kaamo,
+            WorldId.Kaamo, WorldId.Water, WorldId.Vossk2, WorldId.Nivelian2,
+            WorldId.Midorian2,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -323,17 +371,22 @@ namespace Groundfire
         // added. 2026-12-08 (build #266): slot 14 ("West3North")
         // added — APPENDED, not inserted: slots 0–13 are
         // byte-identical to #264, so no existing ring moves.
+        // 2026-12-09 (build #307): slots 15–18 ("West3South2",
+        // "West3Centre2", "West3North2", "West3Far2") added —
+        // APPENDED, not inserted: slots 0–14 are byte-identical
+        // to #266, so no existing ring moves.
         private static readonly string[] PairSlotNameSuffixes = new string[]
         {
             "", "East", "Far", "West", "WestEast", "WestFar",
             "West2", "West2East", "West2Far",
             "West3", "West3East", "West3Far", "West3South", "West3Centre",
-            "West3North",
+            "West3North", "West3South2", "West3Centre2", "West3North2",
+            "West3Far2",
         };
 
         /// <summary>
-        /// The ring slot (0–14) of the pair (from → to): 0 is
-        /// the pair-A ring, 1–14 the remaining destinations in
+        /// The ring slot (0–18) of the pair (from → to): 0 is
+        /// the pair-A ring, 1–18 the remaining destinations in
         /// Homeworlds order. Same-world (from == to) is
         /// degenerate and never called; it returns slot 0 (the
         /// pair-A ring), matching the old behaviour.
@@ -349,6 +402,10 @@ namespace Groundfire
         /// 16 worlds; for the first 15 worlds the answers are
         /// identical to #264 (Water sorts last, so it only
         /// fills slot 14).
+        /// 2026-12-09 (build #307): the loop now runs over all
+        /// 20 worlds; for the first 16 worlds the answers are
+        /// identical to #266 (the four new worlds sort last,
+        /// so they only fill slots 15–18).
         /// </summary>
         private static int PairSlot(WorldId from, WorldId to)
         {
@@ -358,7 +415,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < 20; i++)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -461,6 +518,21 @@ namespace Groundfire
             // pairs keep their exact positions (verified by
             // simulation before this edit — see
             // /tmp/gate_sim266.py, 0 moved).
+            // 2026-12-09 (build #307): slots 15–18 at X-1000,
+            // z SpaceCenterZ−700 / −200 / +200 / +800 (z −150 /
+            // 350 / 750 / 1350) — the sixteenth through
+            // nineteenth rings per world, APPENDED. All 19
+            // positions sit inside the space box; slot 15 is
+            // 200 m clear of slot 12 (z −350) and 300 m clear
+            // of slot 9 (z 150), slot 16 is 200 m clear of
+            // slots 9 and 13 (z 150 / 550), slot 17 is 200 m
+            // clear of slots 13 and 10 (z 550 / 950), slot 18
+            // is 200 m clear of slot 14 (z 1150) and 100 m
+            // clear of slot 11 (z 1450) — ~5x the 21 m ring
+            // outer radius. Slots 0–14 are unchanged from
+            // #266, so all 240 existing ordered pairs keep
+            // their exact positions (verified by simulation
+            // before this edit — see gate_sim307.py, 0 moved).
             if (from == to)
             {
                 to = PairADestinations[(int)from];
@@ -468,7 +540,7 @@ namespace Groundfire
             int slot = PairSlot(from, to);
             float x = SpaceCenterX + (slot < 3 ? 800f : slot < 6 ? 200f : slot < 9 ? -400f : -1000f)
                 + WorldData.WorldOffsetFor(from);
-            float z = slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : slot == 14 ? SpaceCenterZ + 600f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
+            float z = slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : slot == 14 ? SpaceCenterZ + 600f : slot == 15 ? SpaceCenterZ - 700f : slot == 16 ? SpaceCenterZ - 200f : slot == 17 ? SpaceCenterZ + 200f : slot == 18 ? SpaceCenterZ + 800f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
             return new Vector3(x, SpaceCenterY, z);
         }
 
@@ -543,7 +615,7 @@ namespace Groundfire
         /// Do two worlds share a direct inter-world gate pair?
         /// 2026-12-06 (build #186 — Martian Prime, Jesse: every
         /// world gates to every other world): all one-hundred-
-        /// twenty pairs exist now — every world gates to every
+        /// ninety pairs exist now — every world gates to every
         /// other world — so any two different worlds are adjacent.
         /// Same-world is never adjacent.
         /// </summary>
@@ -581,13 +653,17 @@ namespace Groundfire
             // (nearest-lower neighbour — proposed, design §3).
             // 2026-12-08 (build #266): Water→Kaamo
             // (nearest-lower neighbour — proposed, design §3).
+            // 2026-12-09 (build #307): Vossk2→Water,
+            // Nivelian2→Vossk2, Midorian2→Nivelian2,
+            // Pirate2→Midorian2 (nearest-lower neighbour —
+            // proposed, design §3).
             return PairADestinations[(int)world];
         }
 
         /// <summary>
         /// Every inter-world ring standing in `world`, pair-A
         /// first, then the remaining destinations in Homeworlds
-        /// order: 15 rings per world, 240 ordered pairs total.
+        /// order: 19 rings per world, 380 ordered pairs total.
         /// 2026-12-08 (build #260): the per-world if-chains
         /// (7 worlds × 6 calls) are replaced by this loop over
         /// GalaxyTravel.Homeworlds — 14 worlds makes explicit
@@ -604,6 +680,10 @@ namespace Groundfire
         /// worlds — Water appends last, so the first 15 worlds
         /// keep their 14 #264 rings in place and gain Water as
         /// their 15th.
+        /// 2026-12-09 (build #307): the loop now covers 20
+        /// worlds — the four new worlds append last, so the
+        /// first 16 worlds keep their 15 #266 rings in place
+        /// and gain the copies as their 16th–19th.
         /// </summary>
         public static Vector3[] InterWorldGatePositionsFor(WorldId world)
         {
@@ -617,6 +697,10 @@ namespace Groundfire
             // Homeworlds order (after Old Ones).
             // 2026-12-08 (build #266): Water appends last in
             // Homeworlds order (after Kaamo).
+            // 2026-12-09 (build #307): the four new worlds
+            // append last in Homeworlds order (after Water),
+            // in offset order (Vossk2, Nivelian2, Midorian2,
+            // Pirate2).
             Vector3[] positions = new Vector3[GalaxyTravel.Homeworlds.Length - 1];
             int index = 0;
             positions[index++] = InterWorldGatePositionForPair(world, InterWorldGatePairADestinationFor(world));
@@ -755,6 +839,16 @@ namespace Groundfire
         // ground gate's disc, pulsed in Update like the others
         // (water blue — see WorldTheme.GateDiscColor).
         private Material waterGateDiscMat;
+        // 2026-12-09 (build #307 — Vossk / Nivelian / Midorian
+        // systems + Pirate copy in Shima): the four copies'
+        // ground gate discs, pulsed in Update like the others.
+        // Each reuses its source world's disc colour (see
+        // WorldTheme.GateDiscColor — the copy branches live
+        // there, not here).
+        private Material vossk2GateDiscMat;
+        private Material nivelian2GateDiscMat;
+        private Material midorian2GateDiscMat;
+        private Material pirate2GateDiscMat;
 
         // 2026-12-06 (build #195, Jesse — pulsing glow on every
         // jump gate, in the gate's own colour): one additive halo
@@ -1135,6 +1229,91 @@ namespace Groundfire
             s_waterBuilt = true;
         }
 
+        // 2026-12-09 (build #307 — Vossk / Nivelian / Midorian
+        // systems + Pirate copy in Shima): the four copies'
+        // ground gates + light columns, built lazily by
+        // <Copy>World.EnsureBuilt like Water above. Same yaw
+        // and geometry — each gate faces its world's Dusthaven
+        // spawn the same way. GroundGatePositionFor routes
+        // through WorldOffsetFor: Vossk2 (320000, 300, 0),
+        // Nivelian2 (340000, 300, 0), Midorian2 (360000, 300, 0),
+        // Pirate2 (380000, 300, 0).
+        private static bool s_vossk2Built;
+
+        public static void EnsureVossk2()
+        {
+            if (s_vossk2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureVossk2 called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 vossk2Gate = GroundGatePositionFor(WorldId.Vossk2);
+            BuildGate(vossk2Gate, GroundGateYaw, "JumpGateGroundVossk2", false, out instance.vossk2GateDiscMat, WorldId.Vossk2);
+            instance.BuildLightColumn(vossk2Gate, vossk2Gate.y, WorldId.Vossk2);
+            s_vossk2Built = true;
+        }
+
+        private static bool s_nivelian2Built;
+
+        public static void EnsureNivelian2()
+        {
+            if (s_nivelian2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureNivelian2 called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 nivelian2Gate = GroundGatePositionFor(WorldId.Nivelian2);
+            BuildGate(nivelian2Gate, GroundGateYaw, "JumpGateGroundNivelian2", false, out instance.nivelian2GateDiscMat, WorldId.Nivelian2);
+            instance.BuildLightColumn(nivelian2Gate, nivelian2Gate.y, WorldId.Nivelian2);
+            s_nivelian2Built = true;
+        }
+
+        private static bool s_midorian2Built;
+
+        public static void EnsureMidorian2()
+        {
+            if (s_midorian2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureMidorian2 called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 midorian2Gate = GroundGatePositionFor(WorldId.Midorian2);
+            BuildGate(midorian2Gate, GroundGateYaw, "JumpGateGroundMidorian2", false, out instance.midorian2GateDiscMat, WorldId.Midorian2);
+            instance.BuildLightColumn(midorian2Gate, midorian2Gate.y, WorldId.Midorian2);
+            s_midorian2Built = true;
+        }
+
+        private static bool s_pirate2Built;
+
+        public static void EnsurePirate2()
+        {
+            if (s_pirate2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsurePirate2 called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 pirate2Gate = GroundGatePositionFor(WorldId.Pirate2);
+            BuildGate(pirate2Gate, GroundGateYaw, "JumpGateGroundPirate2", false, out instance.pirate2GateDiscMat, WorldId.Pirate2);
+            instance.BuildLightColumn(pirate2Gate, pirate2Gate.y, WorldId.Pirate2);
+            s_pirate2Built = true;
+        }
+
         private static bool s_vosskBuilt;
 
         public static void EnsureVossk()
@@ -1243,6 +1422,12 @@ namespace Groundfire
             // 2026-12-08 (build #266 — Water World): the Water
             // ground gate's disc, same pulse.
             PulseGateDisc(waterGateDiscMat, WorldId.Water, Time.time, 0f);
+            // 2026-12-09 (build #307): the four copies'
+            // ground gate discs, same pulse.
+            PulseGateDisc(vossk2GateDiscMat, WorldId.Vossk2, Time.time, 0f);
+            PulseGateDisc(nivelian2GateDiscMat, WorldId.Nivelian2, Time.time, 0f);
+            PulseGateDisc(midorian2GateDiscMat, WorldId.Midorian2, Time.time, 0f);
+            PulseGateDisc(pirate2GateDiscMat, WorldId.Pirate2, Time.time, 0f);
 
             // 2026-12-06 (build #195): pulse every jump gate's
             // glow — ground gates here, return / inter-world
@@ -2533,6 +2718,31 @@ namespace Groundfire
                 }
                 return s_discTexWater;
             }
+            // 2026-12-09 (build #307): the four copies reuse
+            // their SOURCE world's disc (spec §8 #14 — no new
+            // art in this build). Resolution confirmed: this
+            // per-world if-chain loads
+            // Resources/JumpGates/JumpGateDisc<World>, with a
+            // plain-disc fallback when the texture is missing —
+            // so no JumpGateDiscVossk2 / Nivelian2 / Midorian2 /
+            // Pirate2 files are staged, and the copies show
+            // their source theme's gate image.
+            if (world == WorldId.Vossk2)
+            {
+                return GetGateDiscTexture(WorldId.Vossk);
+            }
+            if (world == WorldId.Nivelian2)
+            {
+                return GetGateDiscTexture(WorldId.Nivelian);
+            }
+            if (world == WorldId.Midorian2)
+            {
+                return GetGateDiscTexture(WorldId.Midorian);
+            }
+            if (world == WorldId.Pirate2)
+            {
+                return GetGateDiscTexture(WorldId.Pirate);
+            }
             if (!s_discTexTriedTerran)
             {
                 s_discTexTerran = Resources.Load<Texture2D>("JumpGates/JumpGateDiscTerran");
@@ -2980,6 +3190,27 @@ namespace Groundfire
                     s_emblemTexTriedWater = true;
                 }
                 return s_emblemTexWater;
+            }
+            // 2026-12-09 (build #307): the four copies reuse
+            // their SOURCE world's emblem (spec §8 #14 — no new
+            // art in this build), same shape as the disc reuse
+            // above; no JumpGateEmblemVossk2 / Nivelian2 /
+            // Midorian2 / Pirate2 files are staged.
+            if (world == WorldId.Vossk2)
+            {
+                return GetGateEmblemTexture(WorldId.Vossk);
+            }
+            if (world == WorldId.Nivelian2)
+            {
+                return GetGateEmblemTexture(WorldId.Nivelian);
+            }
+            if (world == WorldId.Midorian2)
+            {
+                return GetGateEmblemTexture(WorldId.Midorian);
+            }
+            if (world == WorldId.Pirate2)
+            {
+                return GetGateEmblemTexture(WorldId.Pirate);
             }
             if (!s_emblemTexTriedTerran)
             {
