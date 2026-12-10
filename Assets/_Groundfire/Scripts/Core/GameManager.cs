@@ -902,6 +902,29 @@ namespace Groundfire
             {
                 WaterWorld.EnsureBuilt();
             }
+            // 2026-12-09 (build #307 — four duplicate worlds): a
+            // Vossk2 / Nivelian2 / Midorian2 / Pirate2 save loaded
+            // directly must build that world BEFORE anything that
+            // needs it runs — same rule as Water above.
+            // WorldId serializes as an int, so a Vossk2 (16) /
+            // Nivelian2 (17) / Midorian2 (18) / Pirate2 (19) save
+            // loads with no format change.
+            if (data.currentWorld == WorldId.Vossk2 && !Vossk2World.IsBuilt)
+            {
+                Vossk2World.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Nivelian2 && !Nivelian2World.IsBuilt)
+            {
+                Nivelian2World.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Midorian2 && !Midorian2World.IsBuilt)
+            {
+                Midorian2World.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Pirate2 && !Pirate2World.IsBuilt)
+            {
+                Pirate2World.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

@@ -1675,6 +1675,8 @@ namespace Groundfire
                 // the same way.
                 // 2026-12-08 (build #266): Water builds lazily
                 // the same way.
+                // 2026-12-09 (build #307): the four copies build
+                // lazily the same way.
                 if ((destination == WorldId.Vossk && !VosskWorld.IsBuilt)
                     || (destination == WorldId.Void && !VoidWorld.IsBuilt)
                     || (destination == WorldId.Mars && !MarsWorld.IsBuilt)
@@ -1689,7 +1691,11 @@ namespace Groundfire
                     || (destination == WorldId.Occular && !OccularWorld.IsBuilt)
                     || (destination == WorldId.OldOnes && !OldOnesWorld.IsBuilt)
                     || (destination == WorldId.Kaamo && !KaamoWorld.IsBuilt)
-                    || (destination == WorldId.Water && !WaterWorld.IsBuilt))
+                    || (destination == WorldId.Water && !WaterWorld.IsBuilt)
+                    || (destination == WorldId.Vossk2 && !Vossk2World.IsBuilt)
+                    || (destination == WorldId.Nivelian2 && !Nivelian2World.IsBuilt)
+                    || (destination == WorldId.Midorian2 && !Midorian2World.IsBuilt)
+                    || (destination == WorldId.Pirate2 && !Pirate2World.IsBuilt))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
@@ -1705,10 +1711,14 @@ namespace Groundfire
                     bool toOldOnes = destination == WorldId.OldOnes;
                     bool toKaamo = destination == WorldId.Kaamo;
                     bool toWater = destination == WorldId.Water;
-                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : "Vossk";
+                    bool toVossk2 = destination == WorldId.Vossk2;
+                    bool toNivelian2 = destination == WorldId.Nivelian2;
+                    bool toMidorian2 = destination == WorldId.Midorian2;
+                    bool toPirate2 = destination == WorldId.Pirate2;
+                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : toVossk2 ? "Vossk" : toNivelian2 ? "Nivelian" : toMidorian2 ? "Midorian" : toPirate2 ? "Pirate" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : toVossk2 ? Vossk2World.EnsureBuiltAsync() : toNivelian2 ? Nivelian2World.EnsureBuiltAsync() : toMidorian2 ? Midorian2World.EnsureBuiltAsync() : toPirate2 ? Pirate2World.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -1747,7 +1757,15 @@ namespace Groundfire
                                                                         ? KaamoWorld.LastBuildError ?? LoadingScreen.LastError
                                                                         : toWater
                                                                             ? WaterWorld.LastBuildError ?? LoadingScreen.LastError
-                                                                            : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+                                                                            : toVossk2
+                                                                                ? Vossk2World.LastBuildError ?? LoadingScreen.LastError
+                                                                                : toNivelian2
+                                                                                    ? Nivelian2World.LastBuildError ?? LoadingScreen.LastError
+                                                                                    : toMidorian2
+                                                                                        ? Midorian2World.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toPirate2
+                                                                                            ? Pirate2World.LastBuildError ?? LoadingScreen.LastError
+                                                                                            : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
                         // 2026-12-04 (build 84): name the failing
@@ -1761,7 +1779,7 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
-                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater)
+                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater && !toVossk2 && !toNivelian2 && !toMidorian2 && !toPirate2)
                         {
                             VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         }
