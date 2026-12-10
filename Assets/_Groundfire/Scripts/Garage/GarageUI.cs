@@ -2628,7 +2628,13 @@ namespace Groundfire
                 // 2026-12-03 build #55: Tumbler + Tank Tracks, 25,750
                 // cr — price-inserted between the Canon (25,500) and
                 // MoonRover (26,000).
-                VehicleId.Gryphon, VehicleId.Tumbler, VehicleId.TumblerRigged, VehicleId.TumblerCanon, VehicleId.TumblerTracks, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
+                VehicleId.Gryphon, VehicleId.Tumbler, VehicleId.TumblerRigged, VehicleId.TumblerCanon, VehicleId.TumblerTracks,
+                // 2026-12-10 build #323/#327: RoboCop Car, 22,000 cr — Jesse's
+                // RoboCop (1987) police cruiser; sits with the premium
+                // ground cars (Tumbler family). Was missing from the
+                // roster in #323, so it never showed in the hangar.
+                VehicleId.RoboCopCar,
+                VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
                 // (28,900).
