@@ -1,0 +1,4 @@
+newmtl RoboCopCar
+map_Kd diffuse.png
+Kd 1.0 1.0 1.0
+illum 2

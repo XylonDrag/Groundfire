@@ -129,6 +129,13 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Batman Begins & Dark Knight Medley", "Batman", "Non-commercial fan work", "",
                 "Fan-made medley supplied by Jesse, played for the Dark Knight Tumbler, Dark Knight Tumbler II, Tumbler + Canon, Tumbler + Tank Tracks, TDKR THE BAT and the Batpod — the file's own tags name no composer"),
+            // 2026-12-10 build #323: the RoboCop (1987) theme,
+            // supplied by Jesse for the RoboCop Car (3:04, 192 kbps).
+            // The file's own ID3 tags name no composer; the 1987
+            // film score is by Basil Poledouris.
+            new CreditEntry("MUSIC",
+                "RoboCop (1987) Theme", "Basil Poledouris", "Non-commercial fan work", "",
+                "The RoboCop (1987) theme, supplied by Jesse, played for the RoboCop Car — the file's own tags name no composer; the 1987 film score is by Basil Poledouris"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade.
@@ -486,6 +493,20 @@ namespace Groundfire
                 "Batmobile — The Dark Knight Tumbler", "Gravity Jack", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/batmobile-the-dark-knight-tumbler-7ae346a9724a40faa467a3107dfb09e9",
                 "Fan-made model by Gravity Jack — based on the Tumbler from The Dark Knight movie trilogy"),
+            // 2026-12-10 build #323: RoboCop Car — the 1986 Ford
+            // Taurus police cruiser from RoboCop (1987). AUTHOR AND
+            // LICENSE UNKNOWN: the GLB Jesse supplied
+            // (Robocop_car_0_pn0n.glb) was re-exported with trimesh
+            // (generator https://github.com/mikedh/trimesh), which
+            // stripped the author / license / source URL from the
+            // file — no author, copyright or license metadata is
+            // embedded in it, and no matching Sketchfab page could
+            // be confirmed from the file. Jesse to confirm the
+            // source, author and license; the entry must be updated
+            // once he does. 79,957 triangles, 52,439 vertices.
+            new CreditEntry("DOWNLOADED MODELS",
+                "RoboCop Car", "Unknown — to confirm", "Unknown — to confirm", "",
+                "The 1986 Ford Taurus police cruiser from RoboCop (1987) — black, red/blue roof light bar, push bar. Source, author and license to confirm (see build #323 notes)"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —

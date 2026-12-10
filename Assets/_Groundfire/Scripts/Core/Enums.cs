@@ -361,7 +361,8 @@ namespace Groundfire
         SubYellowSubmersible = 343, SubAtlanticExplorer = 344,
         SubTitanSub = 345, SubSciFi = 346, SubConcept = 347,
         SubSword = 348, SubSpiritWalk = 349, SubUlysses = 350,
-        SubUlyssesMiller = 351, SubNautilus = 352, SubCyclops = 353 }
+        SubUlyssesMiller = 351, SubNautilus = 352, SubCyclops = 353,
+        RoboCopCar = 354 }
 
     public static class WorldData
     {

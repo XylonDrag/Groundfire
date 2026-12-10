@@ -276,6 +276,49 @@ namespace Groundfire
                             new Vector3(1.27f, 0.06f, -1.91f),
                         },
                     };
+                case VehicleId.RoboCopCar:
+                    // 2026-12-10 build #323: RoboCop Car.
+                    // All mounts measured from the converted OBJ
+                    // (Arwing scale 1994.4448, builder scale
+                    // 0.00240668 -> 2.125 W x 2.101 H x 4.80 L m;
+                    // ground offset 1.0507 m; frontZ 2.40 m) the same
+                    // way the Tumbler's were: twin-gun muzzles at
+                    // the nose (hood height at the nose ~0.83 m),
+                    // missile rails above them, turrets on the roof
+                    // peak (roof ~1.73 m at the cabin) + rear deck
+                    // (~1.43 m), engine mount ON the rear face low
+                    // (z -2.35 m, just inside the -2.40 m tail),
+                    // underside corners from the spec dims (halfW
+                    // 1.06, halfL 2.40; ports inset to 0.85 / 2.20).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 0.80f, 2.15f),
+                            new Vector3(-0.55f, 0.80f, 2.15f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 0.95f, 1.70f),
+                            new Vector3(-0.55f, 0.95f, 1.70f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.80f, 0.20f),
+                            new Vector3(0f, 1.50f, -1.40f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.30f, -2.35f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.85f, 0.06f, 2.20f),
+                            new Vector3(0.85f, 0.06f, 2.20f),
+                            new Vector3(-0.85f, 0.06f, -2.20f),
+                            new Vector3(0.85f, 0.06f, -2.20f),
+                        },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

@@ -1579,6 +1579,7 @@ namespace Groundfire
             // --- tumbler ---
             case VehicleId.Batpod: return new Vector3(0f, 0.55f, -0.20f);
             case VehicleId.Tumbler: return new Vector3(0f, 1.34f, -0.21f);
+            case VehicleId.RoboCopCar: return new Vector3(0f, 1.55f, -0.21f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

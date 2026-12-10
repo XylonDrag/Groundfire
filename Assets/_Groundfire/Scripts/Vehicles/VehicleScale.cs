@@ -199,6 +199,7 @@ namespace Groundfire
                 case VehicleId.DeLorean: return 4.2f;
                 case VehicleId.Batmobile: return 5.69f;
                 case VehicleId.Tumbler: return 4.62f;
+                case VehicleId.RoboCopCar: return 4.80f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

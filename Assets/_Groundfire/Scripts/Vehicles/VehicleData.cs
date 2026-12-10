@@ -2128,6 +2128,24 @@ namespace Groundfire
                     // below the top CD2 cars (29,000–32,000).
                     return new VehicleData(VehicleId.Tumbler, "Dark Knight Tumbler",
                         25000, 44f, 24f, 1.4f, 600f, 6, "Light MG", 10f, 8f);
+                case VehicleId.RoboCopCar:
+                    // 2026-12-10 build #323: RoboCop Car — the 1986
+                    // Ford Taurus police cruiser from RoboCop (1987),
+                    // black with a red/blue roof light bar, push bar
+                    // and door shield. Model supplied by Jesse as a
+                    // GLB (Robocop_car_0_pn0n.glb); the file carries
+                    // no author or license (trimesh re-export stripped
+                    // them) — see the credits entry, flagged for Jesse
+                    // to confirm. Stats are PROPOSED (agent-proposed,
+                    // not Jesse's decision): a premium armoured
+                    // ground car — slightly slower than the Tumbler
+                    // (42 m/s vs 44), a touch more agile (turn 1.5
+                    // vs 1.4), and a little less tough (500 HP vs
+                    // 600). Price 22,000 cr sits below the Tumbler
+                    // (25,000) and above the premium GLB cars
+                    // (16,000-21,000).
+                    return new VehicleData(VehicleId.RoboCopCar, "RoboCop Car",
+                        22000, 42f, 22f, 1.5f, 500f, 6, "Light MG", 10f, 8f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

@@ -949,6 +949,55 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.50f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.RoboCopCar)
+            {
+                frontZ = 2.40f;
+                // 2026-12-10 build #323: RoboCop Car — the 1986 Ford
+                // Taurus police cruiser from RoboCop (1987). Imported
+                // mesh: 52,439 verts / 79,957 tris (43 degenerate
+                // dropped). Nose +Z, up +Y, centred at origin;
+                // bounds X 882.85 x Y 873.11 x Z 1994.44 in source
+                // units. Scale 0.00240668 makes it 4.80 m long
+                // (2.125 m wide x 2.101 m high — the 1986 Taurus's
+                // ~4.8 m length); child offset +1.0507 m puts the
+                // lowest point (tyre contact patches, -436.55 source
+                // units) on y = 0. No separate wheel objects in the
+                // source mesh, so no WheelFL/FR/RL/RR children. No
+                // thruster bar — the rear exhaust is part of the
+                // mesh, and the rear flame sits on it (engine mount
+                // (0, 0.30, -2.35), measured from the OBJ). Exhaust
+                // is the yellow default (DefaultColorFor: only the
+                // 1989 Batmobile is blue, Batwings red) — isMainThruster
+                // stays false (true is Batmobile-only).
+                Mesh roboCopMesh = Resources.Load<Mesh>("RoboCopCar/RoboCopCar");
+                if (roboCopMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 1.0507f, 0f);
+                    body.transform.localScale = new Vector3(0.00240668f, 0.00240668f, 0.00240668f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = roboCopMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = RoboCopCarMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and drives instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] RoboCop Car mesh not found at Resources/RoboCopCar/RoboCopCar — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 1.05f, 0f),
+                        new Vector3(2.13f, 0.5f, 4.80f),
+                        MatMetal("roboCopFallbackBody", new Color(0.05f, 0.05f, 0.06f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 2.125 m wide x 4.80 m
+                // long, 2.101 m tall; collider centre y 1.05 covers
+                // body + roof + light bar.
+                AddCollider(root, new Vector3(0f, 1.05f, 0f), new Vector3(2.13f, 2.10f, 4.80f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;
@@ -1961,6 +2010,48 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["tumblerBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// RoboCop Car material (2026-12-10 build #323), built in
+        /// code from the single imported texture
+        /// (Resources/RoboCopCar/): diffuse as Base Map only — same
+        /// shape as TumblerMaterial, same reason for the override:
+        /// the runtime world has NO reflection probes, so the
+        /// loader's metallic-0.9 fallback would read as a flat black
+        /// silhouette. This texture actually carries panel detail
+        /// (2048x2048, mean RGB 43.1/45.7/45.7, only 1.2%
+        /// near-black — unlike the 1989 Batmobile's 98.7% pure-black
+        /// texture), and the preview viewer renders this mesh+texture
+        /// correctly at metalness 0.35 / roughness 0.55, so the fix
+        /// matches it: _Metallic 0.35 / _Smoothness 0.45. The
+        /// material is cached — the RoboCop Car is a single built-in
+        /// vehicle.
+        /// </summary>
+        private static Material RoboCopCarMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("roboCopCarBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the RoboCop Car material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("RoboCopCar/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["roboCopCarBody"] = mat;
             return mat;
         }
 

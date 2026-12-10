@@ -330,6 +330,13 @@ namespace Groundfire
         // track while equipped, looped. The TDKR Bat (build #52)
         // plays this same clip — one field, one file, no second copy.
         private AudioClip darkKnightMedleyClip;
+        // 2026-12-10 (Jesse, build #323): the RoboCop (1987) theme
+        // (Resources/Audio/RobocopTheme.mp3, 3:04, 192 kbps,
+        // supplied by Jesse) — the RoboCop Car's track while
+        // equipped, looped. The file's own ID3 tags name no
+        // composer; the 1987 film score is by Basil Poledouris
+        // (see the credits entry).
+        private AudioClip robocopClip;
         // 2026-12-01 (Jesse): his "Ground Fire" tracks (made with
         // Suno) — GroundFireMenu.mp3 is the main-menu music,
         // GroundFireDefault.mp3 is the default gameplay music for
@@ -2458,6 +2465,21 @@ namespace Groundfire
             {
                 return darkKnightMedleyClip != null ? darkKnightMedleyClip : battleClip;
             }
+            // 2026-12-10 (Jesse, build #323): the RoboCop (1987)
+            // theme whenever the built-in RoboCop Car is equipped —
+            // driving or flying. It loops and never swaps back to
+            // the default track (same stay-rule as the Batwing
+            // fanfare and the DeLorean theme). Exact VehicleId
+            // match, and per-mod music (checked above) still wins
+            // over it. Fallback is the synthesized battle loop,
+            // same as the 1989 medley rule.
+            bool isRoboCopCar = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.RoboCopCar
+                && ModManager.SelectedDef == null;
+            if (isRoboCopCar)
+            {
+                return robocopClip != null ? robocopClip : battleClip;
+            }
             // 2026-12-05 (Jesse, build #119; precedence flipped
             // 2026-12-05 per Jesse — "Yes vehicle music wins"):
             // the Vossk homeworld has its own music — "Methodic
@@ -2675,6 +2697,18 @@ namespace Groundfire
                 if (darkKnightMedleyClip == null)
                 {
                     Debug.LogWarning("[AudioManager] TumblerMedley not found — the Tumbler falls back to the synthesized battle loop.");
+                }
+            }
+            if (robocopClip == null)
+            {
+                // 2026-12-10 (Jesse, build #323): his track — the
+                // RoboCop (1987) theme (Resources/Audio/RobocopTheme.mp3,
+                // 3:04, supplied by Jesse) is the RoboCop Car's music,
+                // looped, whenever it is equipped (driving or flying).
+                robocopClip = Resources.Load<AudioClip>("Audio/RobocopTheme");
+                if (robocopClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] RobocopTheme not found — the RoboCop Car falls back to the synthesized battle loop.");
                 }
             }
             if (menuClip == null)
