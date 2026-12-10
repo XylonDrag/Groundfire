@@ -582,6 +582,10 @@ namespace Groundfire
                 case VehicleId.Spitfire:
                 case VehicleId.ShadowScout:
                 case VehicleId.Tinashi:
+                // 2026-12-10 build #323: RoboCop Car — Jesse sent
+                // the GLB + 1987 theme; his own addition, so it
+                // shows under "Made by Jesse" in the hangar.
+                case VehicleId.RoboCopCar:
                     return "Made by Jesse";
 
                 // Drivable moon rovers — 3DAssets.dev "Moon Base
