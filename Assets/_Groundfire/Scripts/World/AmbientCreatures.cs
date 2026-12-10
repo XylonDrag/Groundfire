@@ -2677,6 +2677,53 @@ namespace Groundfire
                     // centre rides at ground + height/2 (scaled).
                     pos.y = TerrainGenerator.SampleHeight(pos.x, pos.z) + c.height * c.scale * 0.5f;
                 }
+                if (IsWaterKind(c.kind) && pos.y > -50f)
+                {
+                    // 2026-12-10 (build #330 — Jesse: ocean animals
+                    // on land): a sea creature orbits a home centre
+                    // at a fixed radius, and nothing kept that orbit
+                    // over water — a centre near the shore let the
+                    // orbit carry a shark onto the beach, where it
+                    // read as beached on the sand next to the car.
+                    // Pull the creature back toward its centre until
+                    // it is over water deep enough to hold it (the
+                    // seabed below the surface and at least 1 m below
+                    // the creature), so it swims along the shore
+                    // instead of beaching. The centre is in the ocean
+                    // by construction (fixed homes are offshore; the
+                    // roamer re-home only picks water), so shrinking
+                    // the radius always finds water. Deep creatures
+                    // (y <= -50 m) are skipped — they are far below
+                    // any beach and cannot read as beached.
+                    float groundH = TerrainGenerator.SampleHeight(pos.x, pos.z);
+                    if (groundH >= OceanBuilder.WaterY || groundH > pos.y - 1f)
+                    {
+                        float r = c.radius;
+                        bool found = false;
+                        for (int attempt = 0; attempt < 5 && !found; attempt++)
+                        {
+                            r *= 0.5f;
+                            float tx = c.centre.x + cos * r;
+                            float tz = c.centre.z + sin * r;
+                            float th = TerrainGenerator.SampleHeight(tx, tz);
+                            if (th < OceanBuilder.WaterY && th <= pos.y - 1f)
+                            {
+                                pos.x = tx;
+                                pos.z = tz;
+                                found = true;
+                            }
+                        }
+                        if (!found)
+                        {
+                            // Even the centre is too shallow / on land
+                            // — park the creature at its centre (the
+                            // home is meant to be offshore; the roamer
+                            // re-home will move it back into the water).
+                            pos.x = c.centre.x;
+                            pos.z = c.centre.z;
+                        }
+                    }
+                }
                 c.transform.position = pos;
                 // Face the direction of travel: d/dAngle = (-sin, 0, cos).
                 // yawOffset turns models whose nose is not +Z (the

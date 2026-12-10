@@ -2446,6 +2446,15 @@ namespace Groundfire
             objectiveRect.anchorMax = new Vector2(0.5f, 1f);
             objectiveRect.anchoredPosition = new Vector2(0f, -72f);
             objectiveRect.sizeDelta = new Vector2(700f, 28f);
+            // 2026-12-10 (build #330 — Jesse: TARGET/LOCKED text
+            // unreadable on bright white terrain): the floating
+            // top-centre status labels get the same black outline
+            // as the toast/crosshair, so they stay readable on any
+            // background — snow, white sand, bright sky. Same text,
+            // same colours, just the outline behind it.
+            Outline objectiveOutline = objectiveText.gameObject.AddComponent<Outline>();
+            objectiveOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            objectiveOutline.effectDistance = new Vector2(2f, -2f);
             objectiveText.gameObject.SetActive(false);
 
             // Toasts under the objective line.
@@ -2482,6 +2491,9 @@ namespace Groundfire
             lockRect.anchorMax = new Vector2(0.5f, 1f);
             lockRect.anchoredPosition = new Vector2(0f, -140f);
             lockRect.sizeDelta = new Vector2(800f, 30f);
+            Outline lockOutline = lockText.gameObject.AddComponent<Outline>();
+            lockOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            lockOutline.effectDistance = new Vector2(2f, -2f);
             lockText.gameObject.SetActive(false);
 
             // 2026-11-29: dive depth line, under the lock line
@@ -2493,6 +2505,9 @@ namespace Groundfire
             diveRect.anchorMax = new Vector2(0.5f, 1f);
             diveRect.anchoredPosition = new Vector2(0f, -172f);
             diveRect.sizeDelta = new Vector2(800f, 30f);
+            Outline diveOutline = diveText.gameObject.AddComponent<Outline>();
+            diveOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            diveOutline.effectDistance = new Vector2(2f, -2f);
             diveText.gameObject.SetActive(false);
 
             // 2026-11-29 (Jesse): altimeter line, under the dive line
@@ -2505,6 +2520,9 @@ namespace Groundfire
             altRect.anchorMax = new Vector2(0.5f, 1f);
             altRect.anchoredPosition = new Vector2(0f, -204f);
             altRect.sizeDelta = new Vector2(800f, 30f);
+            Outline altOutline = altText.gameObject.AddComponent<Outline>();
+            altOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            altOutline.effectDistance = new Vector2(2f, -2f);
             altText.gameObject.SetActive(false);
 
             // 2026-11-30 (Jesse): target-distance gauge, under the
@@ -2517,6 +2535,9 @@ namespace Groundfire
             targetRect.anchorMax = new Vector2(0.5f, 1f);
             targetRect.anchoredPosition = new Vector2(0f, -236f);
             targetRect.sizeDelta = new Vector2(800f, 30f);
+            Outline targetOutline = targetText.gameObject.AddComponent<Outline>();
+            targetOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            targetOutline.effectDistance = new Vector2(2f, -2f);
             targetText.gameObject.SetActive(false);
 
             // 2026-11-30 (Jesse): crush-depth warning line, under the
@@ -2529,6 +2550,9 @@ namespace Groundfire
             crushRect.anchorMax = new Vector2(0.5f, 1f);
             crushRect.anchoredPosition = new Vector2(0f, -268f);
             crushRect.sizeDelta = new Vector2(800f, 30f);
+            Outline crushOutline = crushText.gameObject.AddComponent<Outline>();
+            crushOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            crushOutline.effectDistance = new Vector2(2f, -2f);
             crushText.gameObject.SetActive(false);
 
             // 2026-12-08 (build #275, Jesse): hooked-fish distance,
@@ -2558,6 +2582,9 @@ namespace Groundfire
             huntRect.anchorMax = new Vector2(0.5f, 1f);
             huntRect.anchoredPosition = new Vector2(0f, -480f);
             huntRect.sizeDelta = new Vector2(320f, 30f);
+            Outline huntOutline = huntText.gameObject.AddComponent<Outline>();
+            huntOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            huntOutline.effectDistance = new Vector2(2f, -2f);
             huntText.gameObject.SetActive(false);
 
             // World-bounds warning, centre screen.
