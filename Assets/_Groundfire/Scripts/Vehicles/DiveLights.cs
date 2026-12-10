@@ -117,6 +117,50 @@ namespace Groundfire
     /// vehicle swap or load; the beam meshes/materials are built once
     /// and shared across rebuilds).
     ///
+    /// 2026-12-10 (Jesse: "have the underwater headlights auto
+    /// attach to the front of the vehicle, where the headlights
+    /// actually are, if a vehicle mesh has no headlights, guess"
+    /// — build #329) — the lamps used to sit at the BoxCollider's
+    /// front face + 0.25 m, at centre + 30% of the collider height
+    /// ("near the roofline"). On the RoboCop Car that put them at
+    /// y = 1.68 m (roof height) and z = 2.65 m, while the headlights
+    /// are at y = 0.80 m, z = 2.15-2.40 m — so the beam and the two
+    /// lamp glows floated ahead of and above the nose (Jesse's
+    /// 2026-12-10 screenshot, diving at 9 m). The anchor is now
+    /// per-vehicle:
+    ///   (1) the vehicle's PRIMARY hardpoints, when usable as
+    ///       headlights — a front mount (z > 0, no further ahead
+    ///       than the nose face + 0.25 m, within the hull vertically
+    ///       and laterally) gives the lamps' lateral position and
+    ///       height (the nose guns sit where the headlights are on
+    ///       the measured cars: RoboCop ±0.55 m, 0.80 m; Batmobile
+    ///       ±0.55 m, 0.89 m; Tumbler ±0.55 m, 0.75 m). The lamp Z
+    ///       still comes from the nose face, so a muzzle recessed
+    ///       behind the bumper does not bury the glow inside the
+    ///       body.
+    ///   (2) otherwise the GUESS: front face of the hull bounds at
+    ///       40% of the hull height above the hull bottom, lamps a
+    ///       quarter of the hull width apart each side (0.35 m
+    ///       floor) — the same rule, now measured from the bottom
+    ///       instead of the centre, so it lands at headlight height
+    ///       instead of the roofline. (RoboCop guess: 0.84 m vs the
+    ///       real 0.80 m; Batmobile guess: 0.54 m vs the real 0.89 m
+    ///       — the mount path is used whenever it exists, so the
+    ///       guess only covers vehicles with no usable front mount.)
+    ///   The nose face comes from the root BoxCollider (VehicleBuilder
+    ///   sets it per-vehicle from the mesh footprint), and the lamp
+    ///   clearance ahead of it drops 0.25 m -> 0.10 m so the glow
+    ///   hugs the nose instead of floating ahead of it. The fill
+    ///   light is unchanged (near-field, not a headlight). Mounts
+    ///   that fail validation (the Mammoth fallback primaries at
+    ///   (±0.7, 1.2, 3.85) on a car shorter than ~7 m, a tank's
+    ///   barrel-tip muzzle ahead of its hull) fall through to the
+    ///   guess — nothing can float a lamp off the vehicle.
+    ///   The RoboCop Car's mesh has a single shared material (no
+    ///   separate emissive headlight marker to find), so no
+    ///   material scan is done — the mount / geometry path covers
+    ///   it.
+    ///
     /// The Deep research report (~/workspace/deep_ref/DEEP_OCEAN_DESIGN.md)
     /// had NOT landed when this was written, so no Deep-specific light
     /// numbers were used — cone/range/colour are this game's own
@@ -138,8 +182,12 @@ namespace Groundfire
         private const float FillIntensity = 40f;
         private const float FillRange = 14f;
 
-        // How far ahead of the nose the spot housings sit.
-        private const float NoseClearance = 0.25f;
+        // How far ahead of the nose face the spot housings sit.
+        // Build #329: 0.25 -> 0.10 m — the nose now comes from the
+        // true front face, so the lamp glow hugs the nose instead
+        // of floating ahead of it (the 0.22 m glow overlaps the
+        // nose face by 0.12 m: attached, not adrift).
+        private const float NoseClearance = 0.10f;
 
         // Headlight pair (2026-12-01): each lamp sits this far off
         // the nose centreline — a quarter of the vehicle's width,
@@ -147,6 +195,24 @@ namespace Groundfire
         // distinct lights from the chase camera.
         private const float LampOffsetFraction = 0.25f;
         private const float LampOffsetMin = 0.35f;
+
+        // Guess height (build #329): when no usable primary mount
+        // exists, the lamps sit this far up the hull, measured from
+        // the hull BOTTOM — headlight height, not the roofline the
+        // old centre + 30% rule gave (RoboCop guess: 0.84 m vs the
+        // real 0.80 m; a ship's nose light lands just below centre).
+        private const float HeadlightHeightFraction = 0.40f;
+
+        // A primary mount counts as a headlight only when it is
+        // plausibly at the front of THIS vehicle: in front of the
+        // centre, no further ahead than the nose face + this, within
+        // the hull vertically ± this, and no wider than the hull +
+        // this. Rejects the Mammoth fallback primaries (±0.7, 1.2,
+        // 3.85) on any car shorter than ~7 m, and a tank's
+        // barrel-tip muzzle ahead of its hull.
+        private const float MountForwardTolerance = 0.25f;
+        private const float MountVerticalTolerance = 0.25f;
+        private const float MountLateralTolerance = 0.50f;
 
         // Visible beam (Unlit geometry — renders even though the
         // URP asset has additional lights disabled; see the header).
@@ -297,8 +363,13 @@ namespace Groundfire
             lightsOn = false;
             attachedVehicle = player.transform;
 
-            // Nose position from the vehicle's root collider (the
-            // same BoxCollider the controller's push-out uses).
+            // Headlight anchor (build #329): the lamps sit at the
+            // vehicle's actual headlights, not at a fixed offset
+            // from the collider. The hull bounds come from the
+            // vehicle's root collider (the same BoxCollider the
+            // controller's push-out uses; VehicleBuilder sets it
+            // per-vehicle from the mesh footprint, so it IS the
+            // hull's front / width / height).
             BoxCollider box = player.GetComponent<BoxCollider>();
             if (box == null)
             {
@@ -307,19 +378,45 @@ namespace Groundfire
             Vector3 centre = box != null ? box.center : FallbackColliderCenter;
             Vector3 size = box != null ? box.size : FallbackColliderSize;
 
-            float noseZ = centre.z + size.z * 0.5f + NoseClearance;
-            // Searchlight height: near the roofline at the front.
-            float mountY = centre.y + size.y * 0.3f;
-            // Headlight pair: mirrored about the centreline, a
-            // quarter of the vehicle width apart each side (0.35 m
-            // floor so narrow vehicles still read as two lights).
-            float lampX = Mathf.Max(size.x * LampOffsetFraction, LampOffsetMin);
+            float minY = centre.y - size.y * 0.5f;
+            float maxY = centre.y + size.y * 0.5f;
+            float noseZ = centre.z + size.z * 0.5f;
+            float halfWidth = size.x * 0.5f;
+            float lampZ = noseZ + NoseClearance;
+
+            // (1) Primary hardpoints, when usable as headlights:
+            // the nose guns sit where the headlights are. (2) Else
+            // the guess: front face at 40% of the hull height above
+            // the hull bottom, lamps a quarter of the hull width
+            // apart each side (0.35 m floor so narrow vehicles still
+            // read as two lights).
+            float lampXLeft;
+            float lampXRight;
+            float mountY;
+            VehicleId? vehicleId = player.Data != null
+                ? player.Data.Id
+                : (VehicleId?)null;
+            if (vehicleId.HasValue && TryLampPositionsFromPrimaries(
+                    vehicleId.Value, minY, maxY, noseZ, halfWidth,
+                    out lampXLeft, out lampXRight, out mountY))
+            {
+                // Mounts give X and Y; Z is the nose face, so a
+                // muzzle recessed behind the bumper does not bury
+                // the glow inside the body.
+            }
+            else
+            {
+                float lampX = Mathf.Max(size.x * LampOffsetFraction, LampOffsetMin);
+                lampXLeft = -lampX;
+                lampXRight = lampX;
+                mountY = minY + size.y * HeadlightHeightFraction;
+            }
 
             rig = new GameObject("DiveLightRig");
             rig.transform.SetParent(player.transform, false);
 
-            spotLeft = AddSpotlight("DiveSpotlightLeft", -lampX, mountY, noseZ);
-            spotRight = AddSpotlight("DiveSpotlightRight", lampX, mountY, noseZ);
+            spotLeft = AddSpotlight("DiveSpotlightLeft", lampXLeft, mountY, lampZ);
+            spotRight = AddSpotlight("DiveSpotlightRight", lampXRight, mountY, lampZ);
 
             GameObject fillObject = new GameObject("DiveFillLight");
             fillObject.transform.SetParent(rig.transform, false);
@@ -341,13 +438,149 @@ namespace Groundfire
             EnsureBeamAssets();
             if (beamAssetsReady)
             {
-                beamOuterLeftRenderer = AddBeamCone("DiveBeamOuterLeft", beamOuterMesh, beamOuterMaterial, -lampX, mountY, noseZ);
-                beamOuterRightRenderer = AddBeamCone("DiveBeamOuterRight", beamOuterMesh, beamOuterMaterial, lampX, mountY, noseZ);
-                beamInnerLeftRenderer = AddBeamCone("DiveBeamInnerLeft", beamInnerMesh, beamInnerMaterial, -lampX, mountY, noseZ);
-                beamInnerRightRenderer = AddBeamCone("DiveBeamInnerRight", beamInnerMesh, beamInnerMaterial, lampX, mountY, noseZ);
-                glowLeftRenderer = AddLampGlow("DiveLampGlowLeft", -lampX, mountY, noseZ);
-                glowRightRenderer = AddLampGlow("DiveLampGlowRight", lampX, mountY, noseZ);
+                beamOuterLeftRenderer = AddBeamCone("DiveBeamOuterLeft", beamOuterMesh, beamOuterMaterial, lampXLeft, mountY, lampZ);
+                beamOuterRightRenderer = AddBeamCone("DiveBeamOuterRight", beamOuterMesh, beamOuterMaterial, lampXRight, mountY, lampZ);
+                beamInnerLeftRenderer = AddBeamCone("DiveBeamInnerLeft", beamInnerMesh, beamInnerMaterial, lampXLeft, mountY, lampZ);
+                beamInnerRightRenderer = AddBeamCone("DiveBeamInnerRight", beamInnerMesh, beamInnerMaterial, lampXRight, mountY, lampZ);
+                glowLeftRenderer = AddLampGlow("DiveLampGlowLeft", lampXLeft, mountY, lampZ);
+                glowRightRenderer = AddLampGlow("DiveLampGlowRight", lampXRight, mountY, lampZ);
             }
+        }
+
+        /// <summary>
+        /// Headlight anchor from the vehicle's primary hardpoints
+        /// (build #329). The nose guns sit where the headlights are
+        /// on the measured cars (RoboCop ±0.55 m, 0.80 m; Batmobile
+        /// ±0.55 m, 0.89 m; Tumbler ±0.55 m, 0.75 m), so a usable
+        /// front mount gives the lamps' lateral position and height
+        /// directly. A mount is usable only when it is plausibly at
+        /// the front of THIS vehicle (see IsUsablePrimaryMount) —
+        /// that rejects the Mammoth fallback primaries (±0.7, 1.2,
+        /// 3.85) on any car shorter than ~7 m and a tank's
+        /// barrel-tip muzzle ahead of its hull; those fall through
+        /// to the geometry guess in Attach. Returns the two lamp X
+        /// offsets (left negative, right positive) and their shared
+        /// height; the lamp Z is the nose face, set by the caller.
+        /// A single centreline mount is mirrored across X; a pair
+        /// is levelled to their average height so the beams stay
+        /// parallel. The spread never goes narrower than the
+        /// quarter-width rule, so a centreline mount still reads
+        /// as two distinct lights. Never throws: a bad hardpoint
+        /// set degrades to the guess.
+        /// </summary>
+        private static bool TryLampPositionsFromPrimaries(
+            VehicleId id, float minY, float maxY, float noseZ, float halfWidth,
+            out float lampXLeft, out float lampXRight, out float mountY)
+        {
+            lampXLeft = 0f;
+            lampXRight = 0f;
+            mountY = 0f;
+            HardpointSet hp;
+            try
+            {
+                hp = Hardpoints.ForVehicle(id);
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
+            if (hp == null || hp.PrimaryMounts == null || hp.PrimaryMounts.Length == 0)
+            {
+                return false;
+            }
+            Vector3 widest = Vector3.zero;
+            bool haveWidest = false;
+            foreach (Vector3 m in hp.PrimaryMounts)
+            {
+                if (!IsUsablePrimaryMount(m, minY, maxY, noseZ, halfWidth))
+                {
+                    continue;
+                }
+                if (!haveWidest || Mathf.Abs(m.x) > Mathf.Abs(widest.x))
+                {
+                    widest = m;
+                    haveWidest = true;
+                }
+            }
+            if (!haveWidest)
+            {
+                return false;
+            }
+            Vector3 opposite = Vector3.zero;
+            bool haveOpposite = false;
+            if (Mathf.Abs(widest.x) > 0.01f)
+            {
+                foreach (Vector3 m in hp.PrimaryMounts)
+                {
+                    if (!IsUsablePrimaryMount(m, minY, maxY, noseZ, halfWidth))
+                    {
+                        continue;
+                    }
+                    if (Mathf.Sign(m.x) != Mathf.Sign(widest.x))
+                    {
+                        opposite = m;
+                        haveOpposite = true;
+                        break;
+                    }
+                }
+            }
+            // Lateral spread. A real pair keeps each mount's own
+            // offset (the guns ARE the headlights: RoboCop ±0.55 m,
+            // not the quarter-width ±0.53 m), floored at
+            // LampOffsetMin so a very narrow pair still reads as two
+            // lights. A single centreline mount mirrors out to the
+            // quarter-width rule instead (halfWidth * 2 is the full
+            // width, so * LampOffsetFraction is the usual lampX).
+            if (haveOpposite)
+            {
+                // The opposite mount may sit at a different |x|; use
+                // the wider of the two so the pair stays symmetric.
+                float spread = Mathf.Max(
+                    Mathf.Abs(widest.x), Mathf.Abs(opposite.x), LampOffsetMin);
+                lampXLeft = -spread;
+                lampXRight = spread;
+                mountY = (widest.y + opposite.y) * 0.5f;
+            }
+            else
+            {
+                float spread = Mathf.Max(
+                    Mathf.Abs(widest.x),
+                    halfWidth * 2f * LampOffsetFraction,
+                    LampOffsetMin);
+                lampXLeft = -spread;
+                lampXRight = spread;
+                mountY = widest.y;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// One primary mount is usable as a headlight when it sits
+        /// at the front of this vehicle: in front of the centre,
+        /// no further ahead than the nose face + tolerance, within
+        /// the hull vertically ± tolerance, and no wider than the
+        /// hull + tolerance. Finite components only.
+        /// </summary>
+        private static bool IsUsablePrimaryMount(
+            Vector3 m, float minY, float maxY, float noseZ, float halfWidth)
+        {
+            if (!float.IsFinite(m.x) || !float.IsFinite(m.y) || !float.IsFinite(m.z))
+            {
+                return false;
+            }
+            if (m.z <= 0f || m.z > noseZ + MountForwardTolerance)
+            {
+                return false;
+            }
+            if (m.y < minY - MountVerticalTolerance || m.y > maxY + MountVerticalTolerance)
+            {
+                return false;
+            }
+            if (Mathf.Abs(m.x) > halfWidth + MountLateralTolerance)
+            {
+                return false;
+            }
+            return true;
         }
 
         /// <summary>
