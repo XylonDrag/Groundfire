@@ -2553,8 +2553,14 @@ namespace Groundfire
             // use their nearest-lower neighbour too
             // (Vossk2→Water, Nivelian2→Vossk2,
             // Midorian2→Nivelian2, Pirate2→Midorian2) — same
-            // PairADestinations table. Name duplication is
-            // accepted (the copy's gate reads like its source's).
+            // PairADestinations table.
+            // 2026-12-11 (build #345 — Jesse: Kahdor copy
+            // locations still need renaming): a pair-A gate
+            // whose destination is a copy world names that
+            // copy's display name ("Vossk Home World Gate"),
+            // not its source's gate — the duplicated
+            // "Vossk Gate" / "Nivelian Gate" / "Midorian Gate"
+            // labels were ambiguous next to the originals'.
             return world == WorldId.Void ? "Vossk Gate"
                 : world == WorldId.Vossk ? "Eden Prime Gate"
                 : world == WorldId.Mars ? "Eden Prime Gate"
@@ -2571,9 +2577,9 @@ namespace Groundfire
                 : world == WorldId.Kaamo ? "Old Ones Gate"
                 : world == WorldId.Water ? "Kaamo Gate"
                 : world == WorldId.Vossk2 ? "Water Gate"
-                : world == WorldId.Nivelian2 ? "Vossk Gate"
-                : world == WorldId.Midorian2 ? "Nivelian Gate"
-                : world == WorldId.Pirate2 ? "Midorian Gate" : "Vossk Gate";
+                : world == WorldId.Nivelian2 ? "Vossk Home World Gate"
+                : world == WorldId.Midorian2 ? "Nivelian Home World Gate"
+                : world == WorldId.Pirate2 ? "Midorian Home World Gate" : "Vossk Gate";
         }
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
@@ -2595,8 +2601,14 @@ namespace Groundfire
         /// 2026-12-09 (build #307): the four copy worlds name
         /// their source world's gate (Vossk2 → "Vossk Gate",
         /// Nivelian2 → "Nivelian Gate", Midorian2 → "Midorian
-        /// Gate", Pirate2 → "Pirate Gate") — name duplication
-        /// accepted, like the pair-A form above.</summary>
+        /// Gate", Pirate2 → "Pirate Gate").
+        /// 2026-12-11 (build #345 — Jesse: Kahdor copy
+        /// locations still need renaming): copy destinations
+        /// now name the copy's display name + " Gate"
+        /// ("Vossk Home World Gate", "Nivelian Home World
+        /// Gate", "Midorian Home World Gate", "Pirate
+        /// Outpost Gate") so a copy's gate row no longer
+        /// duplicates its source world's gate row.</summary>
         public static string InterWorldGateDestinationNameForPair(WorldId from, WorldId to)
         {
             return to == WorldId.Void ? "Void Gate"
@@ -2614,10 +2626,10 @@ namespace Groundfire
                 : to == WorldId.OldOnes ? "Old Ones Gate"
                 : to == WorldId.Kaamo ? "Kaamo Gate"
                 : to == WorldId.Water ? "Water Gate"
-                : to == WorldId.Vossk2 ? "Vossk Gate"
-                : to == WorldId.Nivelian2 ? "Nivelian Gate"
-                : to == WorldId.Midorian2 ? "Midorian Gate"
-                : to == WorldId.Pirate2 ? "Pirate Gate" : "Eden Prime Gate";
+                : to == WorldId.Vossk2 ? "Vossk Home World Gate"
+                : to == WorldId.Nivelian2 ? "Nivelian Home World Gate"
+                : to == WorldId.Midorian2 ? "Midorian Home World Gate"
+                : to == WorldId.Pirate2 ? "Pirate Outpost Gate" : "Eden Prime Gate";
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -3453,9 +3465,16 @@ namespace Groundfire
             }
             list.Add(new AutopilotDestination
             {
+                // 2026-12-11 (build #345 — Jesse: Kahdor copy
+                // locations still need renaming): the other
+                // world's return-gate row carries its display
+                // name ("Jumpgate — Vossk Home World"), not
+                // the internal WorldId ("Jumpgate — Vossk2").
+                // DisplayName is the same name the homeworld
+                // row above already uses.
                 Name = world == GameManager.CurrentWorld
                     ? JumpgateDestinationName
-                    : JumpgateDestinationName + " — " + world.ToString(),
+                    : JumpgateDestinationName + " — " + GalaxyTravel.DisplayName(world),
                 Position = JumpGateSystem.ReturnGatePositionFor(world),
                 IsJumpgate = true,
                 IsInterWorldGate = false,
