@@ -356,7 +356,15 @@ namespace Groundfire
         /// </summary>
         private static int BaseTownFor(WorldId world)
         {
-            return world == WorldId.Water
+            return world == WorldId.Pirate2
+                ? WorldData.Pirate2TownOffset
+                : world == WorldId.Midorian2
+                ? WorldData.Midorian2TownOffset
+                : world == WorldId.Nivelian2
+                ? WorldData.Nivelian2TownOffset
+                : world == WorldId.Vossk2
+                ? WorldData.Vossk2TownOffset
+                : world == WorldId.Water
                 ? WorldData.WaterTownOffset
                 : world == WorldId.Kaamo
                 ? WorldData.KaamoTownOffset
@@ -395,7 +403,7 @@ namespace Groundfire
             // go to other worlds"): 1 in 3 deliveries is
             // CROSS-WORLD — the destination is a town in a
             // different world (picked uniformly from the other
-            // 15, same first-6 hangar towns, so it still
+            // 19, same first-6 hangar towns, so it still
             // completes on garage entry there, Water stations
             // included — they act as garages). Each delivery
             // slot rolls independently, so a 1-delivery board
@@ -409,10 +417,10 @@ namespace Groundfire
             WorldId destWorld = boardWorld;
             if (rng.Next(0, 3) == 0)
             {
-                // WorldId is contiguous 0..15 (Terran..Water):
-                // roll over the 15 other worlds, skipping the
+                // WorldId is contiguous 0..19 (Terran..Pirate2):
+                // roll over the 19 other worlds, skipping the
                 // board's own.
-                int roll = rng.Next(0, 15);
+                int roll = rng.Next(0, 19);
                 destWorld = (WorldId)(roll >= (int)boardWorld ? roll + 1 : roll);
             }
             TownId dest = town;
@@ -452,6 +460,10 @@ namespace Groundfire
                 // already worked; widening to all 22 towns would
                 // send deliveries to deep stations (-1000 m, dive
                 // to deliver) and dormant mine slots.
+                // 2026-12-09 (build #307): the same rule for the
+                // four copy worlds — Vossk2 (438..443), Nivelian2
+                // (466..471), Midorian2 (494..499), Pirate2
+                // (522..527) — via BaseTownFor above.
                 dest = (TownId)(BaseTownFor(destWorld) + rng.Next(0, 6));
             }
             // 2026-11-30: deliberately 0..8, NOT 0..CommodityCount.

@@ -3285,12 +3285,25 @@ namespace Groundfire
         // clears the pending flag, so UpdatePirateBribeButtons
         // hides both buttons. Null-safe: no Pirate spawner
         // means no offer is pending, so there is nothing to pay.
+        // 2026-12-09 (build #307 — Pirate2 bribe fix): the
+        // offer can also come from the Pirate2 spawner, so pay
+        // whichever spawner actually has an offer pending —
+        // Pay is a no-op without one, so the pending check is
+        // what picks the right world.
         private void OnPiratePayTapped()
         {
             NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
-            if (pirateSpawner != null)
+            if (pirateSpawner != null && pirateSpawner.PirateBribeOfferPending)
             {
                 pirateSpawner.PayPirateBribe();
+            }
+            else
+            {
+                NpcSpawner pirate2Spawner = NpcSpawner.InstanceFor(WorldId.Pirate2);
+                if (pirate2Spawner != null && pirate2Spawner.PirateBribeOfferPending)
+                {
+                    pirate2Spawner.PayPirateBribe();
+                }
             }
             AudioManager.PlayClick();
         }
@@ -3298,12 +3311,25 @@ namespace Groundfire
         // 2026-12-08 (build #269 — Pirate bribe REFUSE): decline
         // the tribute (NpcSpawner.RefusePirateBribe); the pirates
         // turn hostile and the buttons hide.
+        // 2026-12-09 (build #307 — Pirate2 bribe fix): refuse
+        // only the spawner whose offer is pending — Refuse
+        // triggers hostility even with no offer pending, so
+        // calling the wrong world's spawner would wrongly turn
+        // that world's pirates hostile.
         private void OnPirateRefuseTapped()
         {
             NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
-            if (pirateSpawner != null)
+            if (pirateSpawner != null && pirateSpawner.PirateBribeOfferPending)
             {
                 pirateSpawner.RefusePirateBribe();
+            }
+            else
+            {
+                NpcSpawner pirate2Spawner = NpcSpawner.InstanceFor(WorldId.Pirate2);
+                if (pirate2Spawner != null && pirate2Spawner.PirateBribeOfferPending)
+                {
+                    pirate2Spawner.RefusePirateBribe();
+                }
             }
             AudioManager.PlayClick();
         }
@@ -4536,6 +4562,9 @@ namespace Groundfire
         // Null-safe: the Pirate spawner is created by
         // NpcSpawner.EnsurePirate when the player enters the
         // Pirate world; before that InstanceFor returns null.
+        // 2026-12-09 (build #307 — Pirate2 bribe fix): the
+        // offer can also come from the Pirate2 spawner, so show
+        // the buttons when either world has an offer pending.
         private void UpdatePirateBribeButtons()
         {
             bool show = false;
@@ -4543,6 +4572,14 @@ namespace Groundfire
             if (pirateSpawner != null)
             {
                 show = pirateSpawner.PirateBribeOfferPending;
+            }
+            if (!show)
+            {
+                NpcSpawner pirate2Spawner = NpcSpawner.InstanceFor(WorldId.Pirate2);
+                if (pirate2Spawner != null)
+                {
+                    show = pirate2Spawner.PirateBribeOfferPending;
+                }
             }
             if (piratePayButton != null)
             {
@@ -8563,6 +8600,26 @@ namespace Groundfire
         // top-to-bottom (Astere first; Aqua last — it holds the
         // newest world, offset +300,000). Aqua's disc is water
         // blue ~201° (the Water World's colour, design §7).
+        // 2026-12-09 (build #307 — Vossk / Nivelian / Midorian
+        // Systems + Pirate copy in Shima, SPEC §4): FIFTEEN
+        // systems now — the 4+4+4 layout is REPLACED by three
+        // rows of 5+5+5 (panel stays 920x600; 180 spacing kept,
+        // rows y +170 / 0 / -170, columns x -360 / -180 / 0 /
+        // +180 / +360). Top: Astere, Void, Sol, Jinetali,
+        // Tjeya. Middle: Bobolian, Hydra, Lynx, Occular, Old
+        // Ones. Bottom: Shima, Aqua, Vossk System, Nivelian
+        // System, Midorian System. Fit check (SPEC §4.2):
+        // outer labels to +/-445 vs map-area edge +/-450 (5 px
+        // margin); tap targets to +/-435 (15 px inside); top-row
+        // halo top +227 vs map top +266 (39 px); bottom-row
+        // "YOU ARE HERE" line bottom -256 vs map bottom -266
+        // (10 px). Neighbouring tap targets keep 30 px gaps,
+        // labels 10 px gaps — same density as the shipped
+        // 4-wide rows. Shima holds TWO worlds now (Kaamo +
+        // Pirate2), so its MemberLabel becomes "2 home worlds".
+        // The three new systems use their source worlds'
+        // canonical colours (Vossk green, Nivelian blue,
+        // Midorian yellow).
         private struct GalaxySystemInfo
         {
             public string Name;
@@ -8578,7 +8635,7 @@ namespace Groundfire
             {
                 Name = "Astere System",
                 AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
-                Position = new Vector2(-270f, 170f),
+                Position = new Vector2(-360f, 170f),
                 Worlds = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
                 MemberLabel = "5 home worlds",
             },
@@ -8586,7 +8643,7 @@ namespace Groundfire
             {
                 Name = "Void System",
                 AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
-                Position = new Vector2(-90f, 170f),
+                Position = new Vector2(-180f, 170f),
                 Worlds = new WorldId[] { WorldId.Void },
                 MemberLabel = "1 home world",
             },
@@ -8594,7 +8651,7 @@ namespace Groundfire
             {
                 Name = "Sol System",
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
-                Position = new Vector2(90f, 170f),
+                Position = new Vector2(0f, 170f),
                 Worlds = new WorldId[] { WorldId.Mars },
                 MemberLabel = "1 home world",
             },
@@ -8610,7 +8667,7 @@ namespace Groundfire
             {
                 Name = "Jinetali System",
                 AccentColor = new Color(0.09f, 0.71f, 0.77f, 1f),
-                Position = new Vector2(270f, 170f),
+                Position = new Vector2(180f, 170f),
                 Worlds = new WorldId[] { WorldId.Octopod },
                 MemberLabel = "1 home world",
             },
@@ -8618,7 +8675,7 @@ namespace Groundfire
             {
                 Name = "Tjeya System",
                 AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
-                Position = new Vector2(-270f, 0f),
+                Position = new Vector2(360f, 170f),
                 Worlds = new WorldId[] { WorldId.Grey },
                 MemberLabel = "1 home world",
             },
@@ -8626,7 +8683,7 @@ namespace Groundfire
             {
                 Name = "Bobolian System",
                 AccentColor = new Color(0.44f, 0.28f, 0.91f, 1f),
-                Position = new Vector2(-90f, 0f),
+                Position = new Vector2(-360f, 0f),
                 Worlds = new WorldId[] { WorldId.Bobolian },
                 MemberLabel = "1 home world",
             },
@@ -8634,7 +8691,7 @@ namespace Groundfire
             {
                 Name = "Hydra System",
                 AccentColor = new Color(1.00f, 0.55f, 0.10f, 1f),
-                Position = new Vector2(90f, 0f),
+                Position = new Vector2(-180f, 0f),
                 Worlds = new WorldId[] { WorldId.Ceti },
                 MemberLabel = "1 home world",
             },
@@ -8642,7 +8699,7 @@ namespace Groundfire
             {
                 Name = "Lynx System",
                 AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
-                Position = new Vector2(270f, 0f),
+                Position = new Vector2(0f, 0f),
                 Worlds = new WorldId[] { WorldId.Leonid },
                 MemberLabel = "1 home world",
             },
@@ -8650,7 +8707,7 @@ namespace Groundfire
             {
                 Name = "Occular System",
                 AccentColor = new Color(0.56f, 0.83f, 0.00f, 1f),
-                Position = new Vector2(-270f, -170f),
+                Position = new Vector2(180f, 0f),
                 Worlds = new WorldId[] { WorldId.Occular },
                 MemberLabel = "1 home world",
             },
@@ -8658,7 +8715,7 @@ namespace Groundfire
             {
                 Name = "Old Ones System",
                 AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
-                Position = new Vector2(-90f, -170f),
+                Position = new Vector2(360f, 0f),
                 Worlds = new WorldId[] { WorldId.OldOnes },
                 MemberLabel = "1 home world",
             },
@@ -8666,9 +8723,9 @@ namespace Groundfire
             {
                 Name = "Shima System",
                 AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
-                Position = new Vector2(90f, -170f),
-                Worlds = new WorldId[] { WorldId.Kaamo },
-                MemberLabel = "1 home world",
+                Position = new Vector2(-360f, -170f),
+                Worlds = new WorldId[] { WorldId.Kaamo, WorldId.Pirate2 },
+                MemberLabel = "2 home worlds",
             },
             // 2026-12-08 (build #266 — Aqua System, design
             // §2.2): the 12th system — bottom row, far right
@@ -8678,8 +8735,37 @@ namespace Groundfire
             {
                 Name = "Aqua System",
                 AccentColor = new Color(0.10f, 0.60f, 0.85f, 1f),
-                Position = new Vector2(270f, -170f),
+                Position = new Vector2(-180f, -170f),
                 Worlds = new WorldId[] { WorldId.Water },
+                MemberLabel = "1 home world",
+            },
+            // 2026-12-09 (build #307 — Vossk / Nivelian /
+            // Midorian Systems, SPEC section 4): the 13th, 14th
+            // and 15th systems — bottom row, completing the
+            // 5+5+5 layout. Each holds one duplicate world, in
+            // its source world's canonical colour.
+            new GalaxySystemInfo
+            {
+                Name = "Vossk System",
+                AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
+                Position = new Vector2(0f, -170f),
+                Worlds = new WorldId[] { WorldId.Vossk2 },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Nivelian System",
+                AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
+                Position = new Vector2(180f, -170f),
+                Worlds = new WorldId[] { WorldId.Nivelian2 },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Midorian System",
+                AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
+                Position = new Vector2(360f, -170f),
+                Worlds = new WorldId[] { WorldId.Midorian2 },
                 MemberLabel = "1 home world",
             },
         };
@@ -8709,10 +8795,10 @@ namespace Groundfire
         {
             if (world == WorldId.Mars) return "Martian Home";
             if (world == WorldId.Void) return "Void Home Planet";
-            if (world == WorldId.Vossk) return "Vossk Homeworld";
-            if (world == WorldId.Nivelian) return "Nivelian Home World";
-            if (world == WorldId.Midorian) return "Midorian Planet";
-            if (world == WorldId.Pirate) return "Pirate Home World";
+            if (world == WorldId.Vossk) return "Vossk Outpost";
+            if (world == WorldId.Nivelian) return "Nivelian Outpost";
+            if (world == WorldId.Midorian) return "Midorian Outpost";
+            if (world == WorldId.Pirate) return "Pirate Outpost";
             // 2026-12-08 (build #260): the seven new worlds'
             // map names (the Homeworlds names — see
             // GalaxyTravel.cs).
@@ -8729,6 +8815,15 @@ namespace Groundfire
             // 2026-12-08 (build #266): the Water World's map
             // name (the Homeworlds name — see GalaxyTravel.cs).
             if (world == WorldId.Water) return "Water World";
+            // 2026-12-09 (build #307): the four duplicate
+            // worlds' map names (the Homeworlds names — see
+            // GalaxyTravel.cs). Jesse's spelling: "Vossk Home
+            // World" (two words) / "Nivelian Home World" /
+            // "Midorian Home World" / "Pirate Outpost".
+            if (world == WorldId.Vossk2) return "Vossk Home World";
+            if (world == WorldId.Nivelian2) return "Nivelian Home World";
+            if (world == WorldId.Midorian2) return "Midorian Home World";
+            if (world == WorldId.Pirate2) return "Pirate Outpost";
             return "Eden Prime";
         }
 
@@ -8791,6 +8886,20 @@ namespace Groundfire
                 if (worldIndex == 2) return new Vector2(80f, 130f);
                 if (worldIndex == 3) return new Vector2(250f, 80f);
                 return new Vector2(0f, -135f);
+            }
+            // 2026-12-09 (build #307 — Jesse, 00:58 EST): Shima
+            // has two members now — Kaamo + Pirate Outpost, on
+            // opposite sides of the central sun on the same r 180
+            // ring. Kaamo stays at (180, 0) — UNCHANGED, do not
+            // move it; the Pirate copy sits at (-180, 0), directly
+            // across the sun. Tap targets are 150 wide, so the two
+            // points span 105..255 and -255..-105 (210 px gap, no
+            // overlap); labels are 170 wide, spanning 95..265 and
+            // -265..-95 (inside the +/-450 map edge).
+            if (systemIndex == 10) // Shima: Kaamo + Pirate Outpost, opposite sides of the sun
+            {
+                if (worldIndex == 0) return new Vector2(180f, 0f);   // Kaamo — UNCHANGED, do not move
+                return new Vector2(-180f, 0f);                        // Pirate Outpost — across the sun
             }
             return new Vector2(180f, 0f);
         }
@@ -9381,7 +9490,8 @@ namespace Groundfire
         // order now, so the chain indices ARE sequential:
         // Astere 0, Void 1, Sol 2, Jinetali 3, Tjeya 4,
         // Bobolian 5, Hydra 6, Lynx 7, Occular 8, Old Ones 9,
-        // Shima 10, Aqua 11. Each point / line is guarded on its own
+        // Shima 10, Aqua 11, Vossk System 12, Nivelian System 13,
+        // Midorian System 14. Each point / line is guarded on its own
         // (see RebuildDestPickerRows) — one bad point skips
         // that point instead of emptying the map.
         // 2026-12-08 (build #264): ELEVEN system points + TEN
@@ -9390,6 +9500,9 @@ namespace Groundfire
         // 2026-12-08 (build #266): TWELVE system points +
         // ELEVEN system-connection lines — the chain gains
         // Shima—Aqua.
+        // 2026-12-09 (build #307): FIFTEEN system points +
+        // FOURTEEN system-connection lines — the chain gains
+        // Aqua—Vossk System—Nivelian System—Midorian System.
         private void RebuildGalaxySystemView(WorldId current)
         {
             int currentSystem = GalaxySystemIndexFor(current);
@@ -9441,8 +9554,15 @@ namespace Groundfire
             // Ones—Shima—Aqua). The chain is sequential indices
             // 0—1—…—11. The fully-connected graph has 66 system
             // pairs.
-            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 }, { 10, 11 } };
-            for (int p = 0; p < 11; p++)
+            // 2026-12-09 (build #307): the adjacency chain —
+            // 14 lines in offset order (Astere—Void—Sol—
+            // Jinetali—Tjeya—Bobolian—Hydra—Lynx—Occular—Old
+            // Ones—Shima—Aqua—Vossk System—Nivelian System—
+            // Midorian System). The chain is sequential indices
+            // 0—1—…—14. The fully-connected graph has 105 system
+            // pairs (15x14/2).
+            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 }, { 10, 11 }, { 11, 12 }, { 12, 13 }, { 13, 14 } };
+            for (int p = 0; p < 14; p++)
             {
                 int a = pairs[p, 0];
                 int b = pairs[p, 1];

@@ -2522,7 +2522,9 @@ namespace Groundfire
             // (set by the jump gate on arrival, respawn and save
             // load) — the same check NpcSpawner / WorldMapUI /
             // JumpGateSystem use.
-            if (GameManager.CurrentWorld == WorldId.Vossk && vosskHomeworldClip != null)
+            // 2026-12-09 (build #307): the Vossk2 copy plays the
+            // same Vossk homeworld track (theme inheritance).
+            if ((GameManager.CurrentWorld == WorldId.Vossk || GameManager.CurrentWorld == WorldId.Vossk2) && vosskHomeworldClip != null)
             {
                 return vosskHomeworldClip;
             }

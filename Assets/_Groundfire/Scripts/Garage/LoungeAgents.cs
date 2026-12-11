@@ -319,7 +319,9 @@ namespace Groundfire
             {
                 case WorldId.Terran: return null; // Terran: both genders, handled below
                 case WorldId.Vossk: return LoungeVoiceRace.Vossk;
+                case WorldId.Vossk2: return LoungeVoiceRace.Vossk;
                 case WorldId.Nivelian: return LoungeVoiceRace.Nivelian;
+                case WorldId.Nivelian2: return LoungeVoiceRace.Nivelian;
                 case WorldId.Octopod: return LoungeVoiceRace.Multipod;
                 case WorldId.Grey: return LoungeVoiceRace.Grey;
                 case WorldId.Bobolian: return LoungeVoiceRace.Bobolan;
@@ -378,11 +380,15 @@ namespace Groundfire
             {
                 case WorldId.Terran: return TownId.Dusthaven;
                 case WorldId.Vossk: return TownId.VosskDusthaven;
+                case WorldId.Vossk2: return TownId.Vossk2Dusthaven;
                 case WorldId.Void: return TownId.VoidDusthaven;
                 case WorldId.Mars: return TownId.MarsDusthaven;
                 case WorldId.Nivelian: return TownId.NivelianNehebru;
+                case WorldId.Nivelian2: return TownId.Nivelian2Nehebru;
                 case WorldId.Midorian: return TownId.MidorianVarHastra;
+                case WorldId.Midorian2: return TownId.Midorian2VarHastra;
                 case WorldId.Pirate: return TownId.PirateJackSparrow;
+                case WorldId.Pirate2: return TownId.Pirate2JackSparrow;
                 case WorldId.Octopod: return TownId.OctopodJinetali;
                 case WorldId.Grey: return TownId.GreyTorus;
                 case WorldId.Bobolian: return TownId.BobolianZoboon;

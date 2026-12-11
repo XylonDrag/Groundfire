@@ -154,6 +154,54 @@ namespace Groundfire
             TownId.PirateDeepStationSouthWest, TownId.PirateDeepStationFarSouth
         };
 
+        // 2026-12-09 (build #307): the four copy worlds build
+        // all 15 ocean stations like their sources (main + 14
+        // side/deep, OceanStations.Ensure<Copy> wired in the
+        // *World.cs step lists), so each gets the same 15-town
+        // pool as its source. Public, like the source pools
+        // above; same order (main WaterStation, N/E/W, Deep
+        // N/E/W/S/Abyss, FarNorth, NE/NW/SE/SW, FarSouth).
+        public static readonly TownId[] Vossk2OceanTowns = new TownId[]
+        {
+            TownId.Vossk2WaterStation,
+            TownId.Vossk2WaterStationNorth, TownId.Vossk2WaterStationEast, TownId.Vossk2WaterStationWest,
+            TownId.Vossk2DeepStationNorth, TownId.Vossk2DeepStationEast, TownId.Vossk2DeepStationWest,
+            TownId.Vossk2DeepStationSouth, TownId.Vossk2DeepStationAbyss,
+            TownId.Vossk2WaterStationFarNorth, TownId.Vossk2DeepStationNorthEast,
+            TownId.Vossk2DeepStationNorthWest, TownId.Vossk2DeepStationSouthEast,
+            TownId.Vossk2DeepStationSouthWest, TownId.Vossk2DeepStationFarSouth
+        };
+        public static readonly TownId[] Nivelian2OceanTowns = new TownId[]
+        {
+            TownId.Nivelian2WaterStation,
+            TownId.Nivelian2WaterStationNorth, TownId.Nivelian2WaterStationEast, TownId.Nivelian2WaterStationWest,
+            TownId.Nivelian2DeepStationNorth, TownId.Nivelian2DeepStationEast, TownId.Nivelian2DeepStationWest,
+            TownId.Nivelian2DeepStationSouth, TownId.Nivelian2DeepStationAbyss,
+            TownId.Nivelian2WaterStationFarNorth, TownId.Nivelian2DeepStationNorthEast,
+            TownId.Nivelian2DeepStationNorthWest, TownId.Nivelian2DeepStationSouthEast,
+            TownId.Nivelian2DeepStationSouthWest, TownId.Nivelian2DeepStationFarSouth
+        };
+        public static readonly TownId[] Midorian2OceanTowns = new TownId[]
+        {
+            TownId.Midorian2WaterStation,
+            TownId.Midorian2WaterStationNorth, TownId.Midorian2WaterStationEast, TownId.Midorian2WaterStationWest,
+            TownId.Midorian2DeepStationNorth, TownId.Midorian2DeepStationEast, TownId.Midorian2DeepStationWest,
+            TownId.Midorian2DeepStationSouth, TownId.Midorian2DeepStationAbyss,
+            TownId.Midorian2WaterStationFarNorth, TownId.Midorian2DeepStationNorthEast,
+            TownId.Midorian2DeepStationNorthWest, TownId.Midorian2DeepStationSouthEast,
+            TownId.Midorian2DeepStationSouthWest, TownId.Midorian2DeepStationFarSouth
+        };
+        public static readonly TownId[] Pirate2OceanTowns = new TownId[]
+        {
+            TownId.Pirate2WaterStation,
+            TownId.Pirate2WaterStationNorth, TownId.Pirate2WaterStationEast, TownId.Pirate2WaterStationWest,
+            TownId.Pirate2DeepStationNorth, TownId.Pirate2DeepStationEast, TownId.Pirate2DeepStationWest,
+            TownId.Pirate2DeepStationSouth, TownId.Pirate2DeepStationAbyss,
+            TownId.Pirate2WaterStationFarNorth, TownId.Pirate2DeepStationNorthEast,
+            TownId.Pirate2DeepStationNorthWest, TownId.Pirate2DeepStationSouthEast,
+            TownId.Pirate2DeepStationSouthWest, TownId.Pirate2DeepStationFarSouth
+        };
+
         // 2026-12-08 (build #306 — Jesse: same underwater
         // stations for every ocean world): the seven #260
         // worlds and Kaamo now build all 15 ocean stations
@@ -269,6 +317,10 @@ namespace Groundfire
             if (world == WorldId.Nivelian) return NivelianOceanTowns;
             if (world == WorldId.Midorian) return MidorianOceanTowns;
             if (world == WorldId.Pirate) return PirateOceanTowns;
+            if (world == WorldId.Vossk2) return Vossk2OceanTowns;
+            if (world == WorldId.Nivelian2) return Nivelian2OceanTowns;
+            if (world == WorldId.Midorian2) return Midorian2OceanTowns;
+            if (world == WorldId.Pirate2) return Pirate2OceanTowns;
             if (world == WorldId.Octopod) return OctopodOceanTowns;
             if (world == WorldId.Grey) return GreyOceanTowns;
             if (world == WorldId.Bobolian) return BobolianOceanTowns;
@@ -314,6 +366,34 @@ namespace Groundfire
             for (int i = 0; i < PirateOceanTowns.Length; i++)
             {
                 if (PirateOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < Vossk2OceanTowns.Length; i++)
+            {
+                if (Vossk2OceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < Nivelian2OceanTowns.Length; i++)
+            {
+                if (Nivelian2OceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < Midorian2OceanTowns.Length; i++)
+            {
+                if (Midorian2OceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < Pirate2OceanTowns.Length; i++)
+            {
+                if (Pirate2OceanTowns[i] == town)
                 {
                     return true;
                 }
