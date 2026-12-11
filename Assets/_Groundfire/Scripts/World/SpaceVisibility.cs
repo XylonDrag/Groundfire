@@ -119,6 +119,13 @@ namespace Groundfire
         // have TownBuilderWater / PropPlacerWater. GameObject.Find
         // returns null for any root that does not exist yet, so
         // listing a root before its builder lands is a no-op.
+        // 2026-12-11 (build #343 — Rebuild Piece 10): the four
+        // copy worlds' land roots, missing since v306 — without
+        // these, a built copy world's terrain/towns/roads/props
+        // stayed visible from its space beside the planet sphere.
+        // Names verified against the builders (TerrainGenerator
+        // "Terrain"+suffix; TownBuilder/RoadBuilder/PropPlacer
+        // "<Builder><Copy>" GameObjects).
         private static readonly string[] s_landRoots = new string[]
         {
             "Terrain",
@@ -136,6 +143,10 @@ namespace Groundfire
             "TerrainOccular",
             "TerrainOldOnes",
             "TerrainKaamo",
+            "TerrainVossk2",
+            "TerrainNivelian2",
+            "TerrainMidorian2",
+            "TerrainPirate2",
             "TerrainStunt",
             "TerrainMarsRect",
             "OceanBuilder",
@@ -156,6 +167,10 @@ namespace Groundfire
             "TownBuilderOldOnes",
             "TownBuilderKaamo",
             "TownBuilderWater",
+            "TownBuilderVossk2",
+            "TownBuilderNivelian2",
+            "TownBuilderMidorian2",
+            "TownBuilderPirate2",
             "RoadBuilder",
             "RoadBuilderVossk",
             "RoadBuilderVoid",
@@ -171,6 +186,10 @@ namespace Groundfire
             "RoadBuilderOccular",
             "RoadBuilderOldOnes",
             "RoadBuilderKaamo",
+            "RoadBuilderVossk2",
+            "RoadBuilderNivelian2",
+            "RoadBuilderMidorian2",
+            "RoadBuilderPirate2",
             "PropPlacer",
             "PropPlacerVossk",
             "PropPlacerVoid",
@@ -187,6 +206,10 @@ namespace Groundfire
             "PropPlacerOldOnes",
             "PropPlacerKaamo",
             "PropPlacerWater",
+            "PropPlacerVossk2",
+            "PropPlacerNivelian2",
+            "PropPlacerMidorian2",
+            "PropPlacerPirate2",
             "StuntArea",
             "StuntVolcano",
             "StuntGateTerran",
