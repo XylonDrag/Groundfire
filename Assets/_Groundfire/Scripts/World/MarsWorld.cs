@@ -98,7 +98,7 @@ namespace Groundfire
         private static readonly string[] s_stepNames = new string[]
         {
             "Terrain", "Ocean", "Towns", "Roads", "Props",
-            "Space", "JumpGate", "NPCs",
+            "Bases", "Space", "JumpGate", "NPCs",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -108,6 +108,7 @@ namespace Groundfire
             TownBuilder.EnsureMars,
             RoadBuilder.EnsureMars,
             PropPlacer.EnsureMars,
+            MarsOneBaseScatter.EnsureBuilt,
             SpaceEnvironment.EnsureMars,
             JumpGateSystem.EnsureMars,
             NpcSpawner.EnsureMars,
@@ -129,7 +130,7 @@ namespace Groundfire
                 }
             }
             s_built = true;
-            Debug.Log("[MarsWorld] Mars world terrain + towns + roads + props + space + ground gate + NPCs built (no sea, no creatures by spec, music is the Terran world-default).");
+            Debug.Log("[MarsWorld] Mars world terrain + towns + roads + props + Mars One bases + space + ground gate + NPCs built (no sea, no creatures by spec, music is the Terran world-default).");
         }
 
         /// <summary>
@@ -161,7 +162,7 @@ namespace Groundfire
             }
             SafeSetProgress(1f, "Building the Martian Prime homeworld…");
             s_built = true;
-            Debug.Log("[MarsWorld] Mars world terrain + towns + roads + props + space + ground gate + NPCs built (no sea, no creatures by spec, music is the Terran world-default).");
+            Debug.Log("[MarsWorld] Mars world terrain + towns + roads + props + Mars One bases + space + ground gate + NPCs built (no sea, no creatures by spec, music is the Terran world-default).");
         }
 
         // One builder, with its name and timing in the log — so a

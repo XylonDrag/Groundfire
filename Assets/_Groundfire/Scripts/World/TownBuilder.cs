@@ -1165,6 +1165,16 @@ namespace Groundfire
         public static readonly Color MarsRustAccent = new Color(1.00f, 0.45f, 0.12f); // bright rust
         public static readonly Color MarsRustDark = new Color(0.45f, 0.16f, 0.04f);   // dark rust
 
+        // 2026-12-09 (build #310 — Mars roadway neon + gate rings
+        // go RED, Jesse: "All the roadway neon colors on Mars
+        // should be red instead of the cyan and also the rings on
+        // Mars should be red."): a bright emissive red that reads
+        // as RED, not the rust-brown terrain #c1440e. Same RGB as
+        // PirateRedAccent (1.00, 0.15, 0.15) — a distinct name so
+        // the Mars red is not coupled to the Pirate palette.
+        public static readonly Color MarsNeonRed = new Color(1.00f, 0.15f, 0.15f); // bright red (roadway neon)
+        public static readonly Color MarsGateRed = new Color(1.00f, 0.15f, 0.15f);  // bright red (gate rings)
+
         // 2026-12-08 (build #257 — Nivelian / Midorian / Pirate
         // homeworlds): canonical colours per world (Jesse: Nivelian
         // BLUE, Midorian YELLOW, Pirate RED sky and space). Mid is
@@ -1347,7 +1357,13 @@ namespace Groundfire
         {
             if (world == WorldId.Mars)
             {
-                return new Color(MarsRustAccent.r, MarsRustAccent.g, MarsRustAccent.b, alpha);
+                // 2026-12-09 (build #310): Mars gate disc + halo go
+                // bright RED (was bright rust MarsRustAccent). The
+                // textured disc still shows its own dark-red image
+                // (ApplyGateDiscTexture overrides the base colour to
+                // white); this branch drives the #195 glow halo and
+                // the plain-disc fallback.
+                return new Color(MarsGateRed.r, MarsGateRed.g, MarsGateRed.b, alpha);
             }
             if (world == WorldId.Void)
             {

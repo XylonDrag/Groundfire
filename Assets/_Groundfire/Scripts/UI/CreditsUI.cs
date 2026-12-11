@@ -1232,6 +1232,18 @@ namespace Groundfire
                 "Low-poly Mars Diorama (animated)", "Jungle Jim", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/low-poly-mars-diorama-animated-7d90ecf094534cdf84f3f2c6ab5ad123",
                 "Isometric Mars diorama scene (habitats, biodome, rocket, shuttle, drill rig, solar farm, astronauts, rovers) — the town mesh for every town in the Martian Prime homeworld (build #186). Made with Claude and Blender per the author's own description; 27,322 triangles in the shipped GLB, animation baked to its static t = 0 frame."),
+            // 2026-12-09 (build #310): "Mars One" Mission - Base —
+            // Sketchfab by admone, CC-BY-4.0 (author + licence +
+            // source from the GLB's own asset extras). One base
+            // assembly, 30 meshes / 30 materials, 231,755 triangles,
+            // scattered as 16 scenery copies across the Martian
+            // Prime landscape (MarsOneBaseScatter). Sketchfab
+            // exported it in millimetres — the scatter scales it
+            // 0.001 to 49.3 m x 46.2 m x 7.3 m.
+            new CreditEntry("DOWNLOADED MODELS",
+                "\"Mars One\" Mission - Base", "admone", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/mars-one-mission-base-83ced347037f47aba8473147d65df074",
+                "Mars base assembly (habitat modules, landing pad, structures) — scattered as 16 scenery copies across the Martian Prime landscape (build #310)."),
             // 2026-11-30 (Jesse: ground textures from online, credit
             // each). All seven terrain layers now use real CC0 textures
             // from ambientCG (verified from the source pages' own HTML:
