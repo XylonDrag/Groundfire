@@ -151,13 +151,24 @@ namespace Groundfire
         // The old target-altitude mechanism (FlyAltitudeAdjustSpeed)
         // is gone with the level-flight climb.
         // 2026-12-10 (build #334 — Jesse: full vertical flight):
-        // manual flight is RATE control now, not a 30° target
-        // angle — holding the stick pitches the nose continuously
+        // manual flight became RATE control, not a 30° target
+        // angle — holding the stick pitched the nose continuously
         // (FlyPitchLoopRate at full deflection), so a held pull
-        // loops the vehicle vertically 360°, the same way holding
-        // the turn yaws it 360° horizontally. Stick centred eases
-        // back to the nearest level. Diving and the autopilot keep
+        // looped the vehicle vertically 360°, the same way holding
+        // the turn yaws it 360° horizontally. Stick centred eased
+        // back to the nearest level. Diving and the autopilot kept
         // the old 30° target-angle control (FlyMaxPitchAngle).
+        // 2026-12-11 (build #342 — Jesse): the sky / space split.
+        // In the SKY the stick is back to its original function —
+        // stick position sets a target pitch capped at
+        // FlyMaxPitchAngle, centred = level — and the flight-pair
+        // buttons are PITCH UP / PITCH DOWN: holding one drives
+        // flyPitch at FlyPitchLoopRate through the full 360°
+        // vertical turn. SPACE is unaffected: the stick still
+        // rate-controls the 360° loop and the pair still reads
+        // ALT UP / ALT DOWN (straight altitude, below). The mine
+        // fly band was not part of the request and keeps the
+        // build-#334 stick loop (the pair never shows underground).
         public const float FlyDefaultAltitude = 14f;
         public const float FlyMinAltitude = 2f;
         public const float FlyMaxAltitude = 400f;
@@ -165,13 +176,14 @@ namespace Groundfire
         public const float FlyPitchSlewRate = 90f;
         public const float FlyPitchLoopRate = 90f;
         // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN
-        // buttons — straight vertical climb / descend while flying
-        // in the sky or space, independent of pitch (a helicopter
-        // collective). Fixed rate, not tied to forward speed: at
-        // 20 m/s the full sky band (2-400 m) takes ~20 s and the
-        // space band (60-500 m) ~22 s — faster than the ~14 m/s a
-        // full-pitch cruise climb gives a car, slow enough to stop
-        // on a deck or a station ring. FollowAir's existing
+        // buttons — straight vertical climb / descend while flying,
+        // independent of pitch (a helicopter collective). Fixed
+        // rate, not tied to forward speed. Build #342 narrows the
+        // altitude function to SPACE only (the 60-500 m band takes
+        // ~22 s at 20 m/s — slow enough to stop on a deck or a
+        // station ring); in the sky the same physical pair is
+        // PITCH UP / PITCH DOWN and drives flyPitch instead (see
+        // the pitch block in Update). FollowAir's existing
         // ceiling / floor clamps still own the limits, so the
         // buttons can never push past them.
         public const float AltitudeButtonSpeed = 20f;
@@ -536,10 +548,13 @@ namespace Groundfire
         // it runs past ±90°/±180° through a vertical loop (the
         // air maneuvers already set it to ±180°/360° the same
         // way); FollowAir's rotation + move direction read it
-        // unwrapped. Manual stick input integrates it at
-        // FlyPitchLoopRate; centred stick eases it to the nearest
-        // level (multiple of 360°). Diving / autopilot still use
-        // it as a ±30° target angle (FlyMaxPitchAngle).
+        // unwrapped. Build #342: in SPACE (and the mine band) the
+        // stick integrates it at FlyPitchLoopRate and a centred
+        // stick eases it to the nearest level (multiple of 360°);
+        // in the SKY the stick targets the nearest equivalent
+        // ±30° attitude (FlyMaxPitchAngle) and the PITCH UP /
+        // PITCH DOWN buttons integrate it at FlyPitchLoopRate.
+        // Diving / autopilot still use it as a ±30° target angle.
         private float flyPitch;
         // 2026-11-29 flight banking: target roll (deg) for this
         // frame, computed in Update from the turn input and applied
@@ -4762,26 +4777,25 @@ namespace Groundfire
             }
 
             // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN —
-            // straight vertical climb / descend while flying in the
-            // sky or space, independent of pitch (the nose keeps
-            // whatever attitude the stick gives it; this only adds
-            // vertical velocity in the movement step below, at
-            // AltitudeButtonSpeed). Flight-only: not while driving,
-            // diving, underground in the mine, blocked, stopped, on
-            // autopilot (a fresh press disengages it first — see
-            // FreshAutopilotInput), or while a maneuver owns the
-            // vehicle. The limits are FollowAir's existing clamps —
-            // sky 2-400 m above the terrain / water surface, space
-            // band 60-500 m (moon floor included) — applied after
-            // the move, so holding a button at a limit just holds
-            // there. Over the ocean ALT DOWN stops at the surface
-            // floor like level flight does; pushing through into a
-            // dive stays the pitch-down move. A press also cancels
-            // the takeoff assist, like pitch input does.
+            // straight vertical climb / descend while flying,
+            // independent of pitch (the nose keeps whatever attitude
+            // the stick gives it; this only adds vertical velocity
+            // in the movement step below, at AltitudeButtonSpeed).
+            // 2026-12-11 (build #342 — Jesse): SPACE ONLY. In the
+            // sky the same physical pair is PITCH UP / PITCH DOWN
+            // and is read by the pitch block below instead, so no
+            // altitude velocity is added there. Flight-only: not
+            // while driving, diving, underground in the mine,
+            // blocked, stopped, on autopilot (a fresh press
+            // disengages it first — see FreshAutopilotInput), or
+            // while a maneuver owns the vehicle. The limits are
+            // FollowAir's existing space-band clamp (60-500 m, moon
+            // floor included), applied after the move, so holding a
+            // button at a limit just holds there.
             float verticalFly = 0f;
             if (IsPlayerVehicle && flying && !diving && !inputBlocked
                 && !stopLatched && !autopilotActive && maneuverTimer <= 0f
-                && !MineGateway.IsUnderground)
+                && JumpGateSystem.IsInSpace && !MineGateway.IsUnderground)
             {
                 if (InputProvider.AltitudeUpHeld)
                 {
@@ -4815,22 +4829,32 @@ namespace Groundfire
             // as climb/descend (full pitch up/down). The pause
             // menu's "Invert pitch" option flips the mapping.
             // 2026-12-10 (build #334 — Jesse: full vertical
-            // flight): manual flight is RATE control — holding the
-            // stick pitches the nose continuously at
-            // FlyPitchLoopRate, so a held pull loops the vehicle
-            // vertically 360° (straight up, over the top,
-            // inverted, straight down) the same as holding the
-            // turn yaws it horizontally. Stick centred eases back
-            // to the nearest level. Diving and the autopilot keep
-            // the old 30° target-angle control below.
-            // Input blocked (dialogue / garage / destroyed) also
-            // eases level — the vehicle hovers instead of cruising.
-            // 2026-12-03 (build #82): gated off while a maneuver
-            // runs — the maneuver owns flyPitch (AdvanceManeuver
-            // sets it directly), so the stick must not fight it.
+            // flight): manual flight became RATE control — holding
+            // the stick pitched the nose continuously at
+            // FlyPitchLoopRate through a full 360° vertical loop.
+            // 2026-12-11 (build #342 — Jesse): SKY / SPACE SPLIT.
+            // Sky: the stick is back to its original function
+            // (position = target pitch, capped at ±30°, centred =
+            // level) and the PITCH UP / PITCH DOWN buttons own the
+            // 360° loop while held. Space: unchanged — stick rate
+            // control loops 360°, centred eases to the nearest
+            // level, and the pair stays ALT UP / ALT DOWN above.
+            // The mine band keeps the build-#334 stick loop (not
+            // part of the request; the pair never shows there).
+            // Diving and the autopilot keep the old 30°
+            // target-angle control below. Input blocked (dialogue /
+            // garage / destroyed) also eases level — the vehicle
+            // hovers instead of cruising. 2026-12-03 (build #82):
+            // gated off while a maneuver runs — the maneuver owns
+            // flyPitch (AdvanceManeuver sets it directly), so
+            // neither stick nor buttons may fight it.
             if (IsPlayerVehicle && airborne && maneuverTimer <= 0f)
             {
                 float pitchInput = 0f;
+                float skyPitchButtonInput = 0f;
+                bool inSpace = JumpGateSystem.IsInSpace;
+                bool inSky = flying && !diving && !inSpace
+                    && !MineGateway.IsUnderground;
                 if (!inputBlocked && !stopLatched)
                 {
                     pitchInput = throttle;
@@ -4846,13 +4870,34 @@ namespace Groundfire
                     {
                         pitchInput = -pitchInput;
                     }
+                    // Build #342: the raw AltitudeUpHeld /
+                    // AltitudeDownHeld pair is PITCH UP / PITCH
+                    // DOWN in the sky (MobileControls relabels it;
+                    // in space the verticalFly block above reads
+                    // the same holds as altitude). Literal
+                    // direction — INVERT PITCH flips the stick
+                    // only. A fresh press has already disengaged
+                    // the autopilot (FreshAutopilotInput); a hold
+                    // baselined at engagement stays ignored until
+                    // released, exactly as ALT behaved.
+                    if (inSky && !autopilotActive)
+                    {
+                        if (InputProvider.AltitudeUpHeld)
+                        {
+                            skyPitchButtonInput = 1f;
+                        }
+                        else if (InputProvider.AltitudeDownHeld)
+                        {
+                            skyPitchButtonInput = -1f;
+                        }
+                    }
                 }
                 // Any real stick / key input takes over from the
                 // takeoff assist — checked on the raw input, before
                 // the ceiling/floor suppression below (at takeoff the
                 // vehicle sits under the 2 m floor, where a pull-down
                 // is suppressed to 0 but must still cancel the rise).
-                if (Mathf.Abs(pitchInput) > 0.05f)
+                if (Mathf.Abs(pitchInput) > 0.05f || skyPitchButtonInput != 0f)
                 {
                     flyTakeoffAssist = false;
                 }
@@ -4879,7 +4924,6 @@ namespace Groundfire
                     // 2026-11-29 jump gate: in space the ceiling/floor
                     // are the space band (60–500 m absolute), not 2–400 m
                     // above the terrain — there is no terrain out there.
-                    bool inSpace = IsPlayerVehicle && JumpGateSystem.IsInSpace;
                     float altitude;
                     float climbAltitude;
                     float altMax;
@@ -4976,34 +5020,95 @@ namespace Groundfire
                             - TerrainGenerator.SampleHeight(
                                 transform.position.x, transform.position.z);
                     }
-                    if (climbAltitude >= altMax - 0.05f && pitchInput > 0f)
+                    // Build #342: suppress stick and sky PITCH
+                    // button independently — at the ceiling a held
+                    // PITCH UP levels off instead of fighting
+                    // FollowAir's clamp (the build-#334 stick-loop
+                    // behaviour), while a stick push-down (or the
+                    // reverse at the floor) still answers. In space
+                    // skyPitchButtonInput is always 0, so this is
+                    // the old suppression unchanged.
+                    if (climbAltitude >= altMax - 0.05f)
                     {
-                        pitchInput = 0f;
+                        if (pitchInput > 0f)
+                        {
+                            pitchInput = 0f;
+                        }
+                        if (skyPitchButtonInput > 0f)
+                        {
+                            skyPitchButtonInput = 0f;
+                        }
                     }
-                    else if (altitude <= altMin + 0.05f && pitchInput < 0f)
+                    if (altitude <= altMin + 0.05f)
                     {
-                        pitchInput = 0f;
+                        if (pitchInput < 0f)
+                        {
+                            pitchInput = 0f;
+                        }
+                        if (skyPitchButtonInput < 0f)
+                        {
+                            skyPitchButtonInput = 0f;
+                        }
                     }
                 }
                 if (flying && !autopilotActive)
                 {
-                    // Manual flight: rate control (see above). A
-                    // held stick integrates flyPitch, so the nose
-                    // keeps rising/falling through vertical and
-                    // around the full loop; centred stick eases to
-                    // the nearest level. The ceiling/floor
-                    // suppression above already zeroed pitchInput
-                    // at the limits, so the level-off there still
-                    // holds. ClimbHeld / DescendHeld (PageUp /
-                    // PageDown) are full-deflection rate inputs.
-                    if (Mathf.Abs(pitchInput) > 0.05f)
+                    if (skyPitchButtonInput != 0f)
                     {
-                        flyPitch += pitchInput * FlyPitchLoopRate * dt;
+                        // Build #342, sky PITCH UP / PITCH DOWN:
+                        // while held the button owns pitch outright
+                        // (the stick is ignored) and integrates the
+                        // unwrapped flyPitch at the build-#334 loop
+                        // rate — straight up, over the top inverted,
+                        // straight down, a full 360° turn in 4 s.
+                        // The ceiling/floor suppression above has
+                        // already zeroed the button at a limit, so
+                        // the loop flattens there instead of pushing
+                        // through, exactly as the stick loop did.
+                        flyPitch += skyPitchButtonInput * FlyPitchLoopRate * dt;
+                    }
+                    else if (inSpace || MineGateway.IsUnderground)
+                    {
+                        // Space (unaffected) and the mine band:
+                        // build-#334 stick rate control. A held
+                        // stick integrates flyPitch around the full
+                        // loop; centred stick eases to the nearest
+                        // level. ClimbHeld / DescendHeld (PageUp /
+                        // PageDown) are full-deflection rate inputs.
+                        if (Mathf.Abs(pitchInput) > 0.05f)
+                        {
+                            flyPitch += pitchInput * FlyPitchLoopRate * dt;
+                        }
+                        else
+                        {
+                            float level = NearestLevelPitch(flyPitch);
+                            flyPitch = Mathf.MoveTowards(flyPitch, level, FlyPitchSlewRate * dt);
+                        }
                     }
                     else
                     {
-                        float level = NearestLevelPitch(flyPitch);
-                        flyPitch = Mathf.MoveTowards(flyPitch, level, FlyPitchSlewRate * dt);
+                        // Build #342, sky stick: the original
+                        // target-angle control — stick position sets
+                        // a target pitch capped at FlyMaxPitchAngle
+                        // (±30°), centred = level, slewed at
+                        // FlyPitchSlewRate (PageUp / PageDown are
+                        // full-deflection targets again). The target
+                        // is taken at the equivalent attitude NEAREST
+                        // the current unwrapped flyPitch (DeltaAngle
+                        // is the shortest signed difference), so
+                        // releasing a PITCH button mid-loop hands
+                        // back to the stick with no snap and no
+                        // long-way tumble: released at 200° with the
+                        // stick centred it eases 200° -> 360° (the
+                        // nearest level); released at 170° it eases
+                        // back 170° -> 0°. While the button is held
+                        // this branch never runs, so the two inputs
+                        // cannot fight.
+                        float stickTargetPitch = pitchInput * FlyMaxPitchAngle;
+                        float nearestStickTargetPitch = flyPitch
+                            + Mathf.DeltaAngle(flyPitch, stickTargetPitch);
+                        flyPitch = Mathf.MoveTowards(
+                            flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
                     }
                 }
                 else
@@ -5466,9 +5571,11 @@ namespace Groundfire
             // the vertical velocity rides ON TOP of the pitched
             // forward move (unlike verticalDive, which replaces
             // it): the vehicle keeps cruising and steering while
-            // it climbs / descends level. FollowAir clamps Y to
-            // the sky / space limits right after this, so the
-            // buttons stop at the ceiling / floor on their own.
+            // it climbs / descends level. Build #342: space only
+            // (verticalFly is never set in the sky, where the pair
+            // pitches instead). FollowAir clamps Y to the space
+            // band right after this, so the buttons stop at the
+            // ceiling / floor on their own.
             if (verticalFly != 0f)
             {
                 pos.y += verticalFly * AltitudeButtonSpeed * dt;

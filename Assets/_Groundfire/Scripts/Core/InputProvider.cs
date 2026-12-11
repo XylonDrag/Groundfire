@@ -29,8 +29,10 @@
 //   (2026-11-30) MobileControls.Instance.DiveHeld / AscendHeld
 //                                             (DIVE / ASCEND buttons held)
 //   (2026-12-11) MobileControls.Instance.AltitudeUpHeld /
-//                AltitudeDownHeld (ALT UP / ALT DOWN buttons held —
-//                straight vertical climb / descend while flying)
+//                AltitudeDownHeld (flight-pair buttons held —
+//                PITCH UP / PITCH DOWN in the sky, ALT UP / ALT
+//                DOWN in space since build #342; raw holds,
+//                VehicleController routes by environment)
 //   (2026-12-01) MobileControls.Instance.ConsumeRollPressed()
 //                                             (edge: ROLL tapped)
 //   (2026-12-01) MobileControls.Instance.ConsumeStealthPressed()
@@ -500,11 +502,12 @@ namespace Groundfire
         }
 
         /// <summary>2026-12-11 (build #337, Jesse): True while the
-        /// ALT UP button is held. Flight-only: straight vertical
-        /// climb in the sky or space, independent of pitch
-        /// (VehicleController) — NOT ClimbHeld, which is the editor
-        /// PageUp pitch input. Touch only; no editor key (PageUp /
-        /// PageDown stay pitch, and E is INTERACT).</summary>
+        /// upper flight-pair button is held. Build #342: PITCH UP
+        /// in the sky (continuous 360° vertical pitch), ALT UP in
+        /// space (straight vertical climb) — VehicleController
+        /// routes the raw hold by environment. NOT ClimbHeld,
+        /// which is the editor PageUp pitch input. Touch only; no
+        /// editor key (PageUp / PageDown stay stick pitch).</summary>
         public static bool AltitudeUpHeld
         {
             get
@@ -519,9 +522,9 @@ namespace Groundfire
         }
 
         /// <summary>2026-12-11 (build #337, Jesse): True while the
-        /// ALT DOWN button is held. Flight-only: straight vertical
-        /// descend in the sky or space, independent of pitch
-        /// (same note as AltitudeUpHeld).</summary>
+        /// lower flight-pair button is held — PITCH DOWN in the
+        /// sky, ALT DOWN in space (same note as
+        /// AltitudeUpHeld).</summary>
         public static bool AltitudeDownHeld
         {
             get

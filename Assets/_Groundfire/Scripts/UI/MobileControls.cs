@@ -75,16 +75,23 @@ namespace Groundfire
     /// the old left-edge pitch UP / DOWN buttons are gone.
     /// (2026-12-11, build #337 — Jesse) ALT UP / ALT DOWN — hold
     /// buttons vertically stacked to the RIGHT of AUTO / KAHDOR
-    /// (centres (123,452) / (123,362), 84x80): straight vertical
-    /// climb / descend while flying in the sky or space, independent
-    /// of pitch (VehicleController reads AltitudeUpHeld /
-    /// AltitudeDownHeld via InputProvider). Flight-only (Update
+    /// (centres (123,452) / (123,362), 84x80), flight-only (Update
     /// poll, same pattern as DIVE / ASCEND) — hidden while driving
     /// or diving. In the GoF2 / Space Commander schemes BRAKE /
-    /// TARGET takes the (204,340) spot the ALT DOWN button would
+    /// TARGET takes the (204,340) spot the lower button would
     /// cover, so there the pair shifts one row up, to (123,542) /
     /// (123,452) — still stacked, still right of the left column
     /// (ApplySchemeButtonPositions).
+    /// (2026-12-11, build #342 — Jesse) the same physical pair
+    /// changes label + function by environment: PITCH UP / PITCH
+    /// DOWN in the sky (hold = continuous 360° vertical pitch;
+    /// the stick is back to its original ±30° target pitch there)
+    /// and ALT UP / ALT DOWN in space (hold = straight vertical
+    /// climb / descend; space stick loop unaffected). The Update
+    /// poll relabels the pair from JumpGateSystem.IsInSpace;
+    /// VehicleController reads the raw AltitudeUpHeld /
+    /// AltitudeDownHeld holds via InputProvider and routes them
+    /// by the same flag, so label and function cannot disagree.
     /// (2026-11-29) LOOK — tap toggle, bottom-centre-left beside USE
     /// (2026-12-02, was the right-edge column above USE): turns
     /// ChaseCamera free-look on/off (drag to orbit, pinch to
@@ -242,13 +249,17 @@ namespace Groundfire
         public bool AscendHeld { get { return ascendHeld || driveAscendHeld; } private set { ascendHeld = value; } }
 
         /// <summary>2026-12-11 (build #337, Jesse): InputProvider
-        /// reads: ALT UP button held — straight vertical climb
-        /// while flying in the sky or space, independent of pitch.</summary>
+        /// reads: upper flight-pair button held. Build #342: the
+        /// pair is PITCH UP in the sky (continuous vertical pitch)
+        /// and ALT UP in space (straight vertical climb) — the raw
+        /// hold is environment-neutral; VehicleController routes
+        /// it by JumpGateSystem.IsInSpace.</summary>
         public bool AltitudeUpHeld { get; private set; }
 
         /// <summary>2026-12-11 (build #337, Jesse): InputProvider
-        /// reads: ALT DOWN button held — straight vertical descend
-        /// while flying in the sky or space, independent of pitch.</summary>
+        /// reads: lower flight-pair button held — PITCH DOWN in
+        /// the sky, ALT DOWN in space (same note as
+        /// AltitudeUpHeld).</summary>
         public bool AltitudeDownHeld { get; private set; }
 
         /// <summary>2026-11-30 (Jesse): GoF2-style speed slider —
@@ -1202,18 +1213,19 @@ namespace Groundfire
             {
                 SetSchemeButtonPosition(schemeTargetRect, 1f, 0.5f, 1235f, 338f);
             }
-            // ALT UP / ALT DOWN (2026-12-11, build #337 — Jesse) —
-            // default stacked right of AUTO / KAHDOR at (123,452) /
-            // (123,362), 10 px clear of the left column. GoF2 BRAKE
-            // and Space Commander TARGET sit at (204,340)
-            // (x 162-246, y 300-380), which the default ALT DOWN
+            // Flight pair (2026-12-11, build #337 — Jesse; PITCH
+            // UP/DOWN in the sky, ALT UP/DOWN in space since build
+            // #342) — default stacked right of AUTO / KAHDOR at
+            // (123,452) / (123,362), 10 px clear of the left column.
+            // GoF2 BRAKE and Space Commander TARGET sit at (204,340)
+            // (x 162-246, y 300-380), which the default lower button
             // (x 81-165, y 322-402) would cover by 3 px — so in
             // those two schemes the pair shifts one row up, to
-            // (123,542) / (123,452): ALT DOWN then sits right of
-            // AUTO, ALT UP right of DEST, still stacked and clear
-            // of BRAKE / TARGET (32 px), DEST (10 px) and the
-            // stats panel (30 px). hud_layout_check.py verifies
-            // both placements in every scheme.
+            // (123,542) / (123,452): the lower button then sits
+            // right of AUTO, the upper right of DEST, still stacked
+            // and clear of BRAKE / TARGET (32 px), DEST (10 px) and
+            // the stats panel (30 px). hud_layout_check.py verifies
+            // both placements and both label sets in every scheme.
             if (scheme == ControlScheme.GalaxyOnFire2
                 || scheme == ControlScheme.SpaceCommander)
             {
@@ -1430,9 +1442,11 @@ namespace Groundfire
         private RectTransform schemeBrakeRect;
         private RectTransform schemeLockRect;
         private RectTransform schemeTargetRect;
-        // 2026-12-11 (build #337, Jesse): ALT UP / ALT DOWN rects —
-        // ApplySchemeButtonPositions shifts the pair one row up in
-        // the GoF2 / Space Commander schemes (see the header note).
+        // 2026-12-11 (build #337, Jesse): flight-pair rects
+        // (PITCH UP/DOWN in the sky, ALT UP/DOWN in space since
+        // build #342) — ApplySchemeButtonPositions shifts the pair
+        // one row up in the GoF2 / Space Commander schemes (see
+        // the header note).
         private RectTransform schemeAltitudeUpRect;
         private RectTransform schemeAltitudeDownRect;
         private float safeLeftInset;
@@ -1487,12 +1501,18 @@ namespace Groundfire
         private GameObject diveButtonObj;
         private GameObject ascendButtonObj;
         private bool diveButtonsVisible;
-        // 2026-12-11 (build #337, Jesse): ALT UP / ALT DOWN buttons
-        // (hold, flight-only) — hidden unless the player vehicle is
-        // flying in the sky or space (Update poll).
+        // 2026-12-11 (build #337, Jesse): flight-pair buttons
+        // (hold, flight-only) — hidden unless the player vehicle
+        // is flying in the sky or space (Update poll). Build #342:
+        // the cached labels switch PITCH UP/DOWN (sky) vs ALT
+        // UP/DOWN (space) in that poll; altitudeButtonsInSpace is
+        // the last environment the labels were set for.
         private GameObject altitudeUpButtonObj;
         private GameObject altitudeDownButtonObj;
+        private Text altitudeUpLabel;
+        private Text altitudeDownLabel;
         private bool altitudeButtonsVisible;
+        private bool altitudeButtonsInSpace;
         // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
         // radials): the old single ROLL button is gone — replaced by
         // radial mains. AIR STUNT A / AIR STUNT B opened fly-only
@@ -2060,7 +2080,7 @@ namespace Groundfire
                     }
                 }
             }
-            // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN —
+            // 2026-12-11 (build #337 — Jesse): flight pair —
             // flight-only, same poll pattern as DIVE / ASCEND above
             // (the pair is NOT in hideableButtons; the poll gates it
             // with !ButtonsHidden so hiding can never fight the
@@ -2071,11 +2091,36 @@ namespace Groundfire
             // counts as flying) — and never while diving, driving,
             // or underground in the mine (the buttons are for sky /
             // space flight; VehicleController gates the input the
-            // same way).
+            // same way). Build #342: the labels follow the
+            // environment — PITCH UP / PITCH DOWN in the sky, ALT
+            // UP / ALT DOWN in space — switched here from the same
+            // JumpGateSystem.IsInSpace flag VehicleController
+            // routes the holds by, before the pair is shown, so a
+            // visible label always matches the function. No
+            // re-fit on switch: the widest lines ("PITCH" 48.0 px,
+            // "DOWN" 50.7 px at 16 pt) both sit inside the 73.9 px
+            // round fill of the unchanged 84x80 buttons.
             if (altitudeUpButtonObj != null && altitudeDownButtonObj != null)
             {
                 GameManager gameManager = GameManager.Instance;
                 VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                bool inSpace = JumpGateSystem.IsInSpace;
+                string upLabel = inSpace ? "ALT\nUP" : "PITCH\nUP";
+                string downLabel = inSpace ? "ALT\nDOWN" : "PITCH\nDOWN";
+                if (inSpace != altitudeButtonsInSpace
+                    || (altitudeUpLabel != null && altitudeUpLabel.text != upLabel)
+                    || (altitudeDownLabel != null && altitudeDownLabel.text != downLabel))
+                {
+                    altitudeButtonsInSpace = inSpace;
+                    if (altitudeUpLabel != null)
+                    {
+                        altitudeUpLabel.text = upLabel;
+                    }
+                    if (altitudeDownLabel != null)
+                    {
+                        altitudeDownLabel.text = downLabel;
+                    }
+                }
                 bool flying = vehicle != null && vehicle.IsFlying && !vehicle.IsDiving
                     && !MineGateway.IsUnderground && !ButtonsHidden;
                 if (flying != altitudeButtonsVisible
@@ -5283,11 +5328,12 @@ namespace Groundfire
             }
         }
 
-        // 2026-12-11 (build #337, Jesse): ALT UP / ALT DOWN hold
-        // buttons — straight vertical climb / descend while flying
-        // in the sky or space (VehicleController reads
-        // AltitudeUpHeld / AltitudeDownHeld via InputProvider; the
-        // buttons only exist while flying, see the Update poll).
+        // 2026-12-11 (build #337, Jesse): flight-pair hold
+        // buttons. Build #342: PITCH UP / PITCH DOWN in the sky,
+        // ALT UP / ALT DOWN in space (VehicleController reads the
+        // raw AltitudeUpHeld / AltitudeDownHeld holds via
+        // InputProvider and routes by environment; the buttons
+        // only exist while flying, see the Update poll).
         internal void OnAltitudeUpChanged(bool held)
         {
             AltitudeUpHeld = held;
@@ -5504,22 +5550,26 @@ namespace Groundfire
             // 2026-12-11 (build #337 — Jesse: "an altitude up and
             // altitude down button for flying in sky or space, put
             // vertically stacked to the right of Auto & Kahdor
-            // buttons"): ALT UP (top, centre (123,452), right of
-            // AUTO) and ALT DOWN (bottom, centre (123,362), right
-            // of KAHDOR), both 84x80 hold buttons in the same dark
+            // buttons"): upper button (centre (123,452), right of
+            // AUTO) and lower button (centre (123,362), right of
+            // KAHDOR), both 84x80 hold buttons in the same dark
             // round / chrome-rim style as the rest of the HUD,
             // 10 px clear of the left column (its right edge is
             // x 71, theirs starts at x 81) and 10 px apart
-            // vertically. Two-line labels at 16 pt ("ALT" over
-            // "UP" / "DOWN"; wider line "DOWN" is 50.7 px, inside
-            // the 73.9 px round fill) so the text never touches
-            // the ring. Sky-blue fill + rim, the flight family.
-            // Flight-only: they start hidden and the Update poll
-            // shows them only while flying in the sky or space.
-            // In the GoF2 / Space Commander schemes the pair shifts
-            // one row up (ApplySchemeButtonPositions) so ALT DOWN
+            // vertically. Build #342: labels switch by environment
+            // — PITCH UP / PITCH DOWN in the sky (built with those
+            // labels), ALT UP / ALT DOWN in space (Update poll).
+            // Two-line labels at 16 pt; widest lines "PITCH"
+            // (48.0 px) and "DOWN" (50.7 px) both sit inside the
+            // 73.9 px round fill, so the text never touches the
+            // ring in either environment. Sky-blue fill + rim, the
+            // flight family. Flight-only: they start hidden and
+            // the Update poll shows them only while flying in the
+            // sky or space. In the GoF2 / Space Commander schemes
+            // the pair shifts one row up
+            // (ApplySchemeButtonPositions) so the lower button
             // never covers BRAKE / TARGET at (204,340).
-            altitudeUpButtonObj = CreateHoldButton("AltitudeUpButton", "ALT\nUP", 64f,
+            altitudeUpButtonObj = CreateHoldButton("AltitudeUpButton", "PITCH\nUP", 64f,
                 new Color(0.10f, 0.30f, 0.55f, 0.85f), 16);
             RectTransform altitudeUpRect = altitudeUpButtonObj.GetComponent<RectTransform>();
             schemeAltitudeUpRect = altitudeUpRect;
@@ -5529,9 +5579,10 @@ namespace Groundfire
             HoldButtonHandler altitudeUpHold = altitudeUpButtonObj.AddComponent<HoldButtonHandler>();
             altitudeUpHold.onHoldChanged = OnAltitudeUpChanged;
             SetRimColor(altitudeUpButtonObj, RimSkyBlue);
+            altitudeUpLabel = altitudeUpButtonObj.GetComponentInChildren<Text>();
             altitudeUpButtonObj.SetActive(false);
 
-            altitudeDownButtonObj = CreateHoldButton("AltitudeDownButton", "ALT\nDOWN", 64f,
+            altitudeDownButtonObj = CreateHoldButton("AltitudeDownButton", "PITCH\nDOWN", 64f,
                 new Color(0.10f, 0.30f, 0.55f, 0.85f), 16);
             RectTransform altitudeDownRect = altitudeDownButtonObj.GetComponent<RectTransform>();
             schemeAltitudeDownRect = altitudeDownRect;
@@ -5541,6 +5592,7 @@ namespace Groundfire
             HoldButtonHandler altitudeDownHold = altitudeDownButtonObj.AddComponent<HoldButtonHandler>();
             altitudeDownHold.onHoldChanged = OnAltitudeDownChanged;
             SetRimColor(altitudeDownButtonObj, RimSkyBlue);
+            altitudeDownLabel = altitudeDownButtonObj.GetComponentInChildren<Text>();
             altitudeDownButtonObj.SetActive(false);
 
             // 2026-12-02 (Jesse): DIVE + ASCEND are 84x80 now (the
