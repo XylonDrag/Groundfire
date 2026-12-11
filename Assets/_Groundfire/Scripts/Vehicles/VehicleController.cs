@@ -115,6 +115,21 @@ namespace Groundfire
         // raiders too, drive through this Update). Displayed TurnRate
         // values are unchanged; the actual heading rate is x1.5.
         public const float TurnSharpness = 1.5f;
+        // 2026-12-11 (build #352 — Jesse): turn at zero speed.
+        // Heading normally integrates steer x speedRatio, so at
+        // Speed 0 the player could not yaw in space, air, land,
+        // or sea. When the player has commanded zero forward
+        // speed (slider 0% airborne/diving, centred throttle or
+        // slider-capped-to-0 on land, BRAKE in flight), manual
+        // steering gets this full top-speed turn authority
+        // instead: the vehicle rotates in place at
+        // Data.TurnRate x TurnSharpness, while Speed/targetSpeed
+        // stay 0 and the movement step adds no forward travel.
+        // Pitch was already speed-independent (space stick loop,
+        // sky stick/buttons, dive target angle). Autopilot,
+        // external-input NPCs/raiders, maneuvers, stalls, hill
+        // jumps, and stunt loops keep the old speedRatio rule.
+        public const float ZeroSpeedTurnAuthority = 1f;
         // v5: BOOST (hold) — top speed x1.75, accel x1.5. (Fuel drain
         // x3 was here until 2026-11-29: fuel never runs out now, so
         // there is no drain at all — see the FuelCapacity note above.)
@@ -5310,8 +5325,10 @@ namespace Groundfire
                 // in place in the air (and in space, which shares
                 // this path), hold still at depth while diving.
                 // Pitch already eased level above, so the hover is
-                // level; steering cannot turn it either (heading
-                // integrates speedRatio, which is 0 at Speed 0).
+                // level. STOP itself still blocks turning (build
+                // #352's zero-speed turn authority excludes the
+                // latch; steer past the dead zone resumes as
+                // before, slider 0% is the turn-in-place route).
                 if (inputBlocked || stopLatched)
                 {
                     targetSpeed = 0f;
@@ -5432,7 +5449,34 @@ namespace Groundfire
             float speedRatio = topSpeed > 0.001f
                 ? Mathf.Clamp(Speed / topSpeed, -1f, 1f)
                 : 0f;
-            heading += steer * Data.TurnRate * TurnSharpness * speedRatio * dt * Mathf.Rad2Deg;
+            // Build #352 (Jesse): manual zero-speed turning in
+            // space, air, land, and sea. This single heading
+            // integrator serves all four modes, and pitch above
+            // already ignores forward speed, so yaw was the only
+            // frozen axis. A commanded targetSpeed of 0 (after
+            // slider/throttle/brake and the overrides above)
+            // gives the player full turn authority in place;
+            // any nonzero command keeps the exact old speedRatio
+            // handling, including inverted steering in reverse.
+            // The floor is positive even while residual reverse
+            // speed bleeds off, so steer-right always turns the
+            // nose right once zero is commanded. No propulsion is
+            // added: Speed still moves toward targetSpeed 0 and
+            // the position step below is moveDir * Speed * dt.
+            // Excluded so their behaviour is preserved exactly:
+            // autopilot, external-input NPCs/raiders, blocked
+            // input, STOP latch, maneuvers, FLY-off stall, hill
+            // jumps, and stunt loops.
+            float turnAuthority = speedRatio;
+            if (IsPlayerVehicle && !useExternalInput
+                && !autopilotActive && !inputBlocked && !stopLatched
+                && maneuverTimer <= 0f && !stallActive
+                && !airJumping && !loopActive
+                && Mathf.Abs(targetSpeed) <= 0.001f)
+            {
+                turnAuthority = ZeroSpeedTurnAuthority;
+            }
+            heading += steer * Data.TurnRate * TurnSharpness * turnAuthority * dt * Mathf.Rad2Deg;
             heading = Mathf.Repeat(heading, 360f);
 
             // 2026-11-29 flight banking (Jesse): while flying or
