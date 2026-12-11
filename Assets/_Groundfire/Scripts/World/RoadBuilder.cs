@@ -207,13 +207,6 @@ namespace Groundfire
         private static readonly Vector2[][] Midorian2RoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.Midorian2OffsetX);
 
-        // The full Pirate2 graph: the Terran graph at +380,000 m X
-        // PLUS the same nine intersecting extra links as Pirate.
-        private static readonly Vector2[][] Pirate2RoadPolylines =
-            ConcatPolylines(
-                OffsetPolylines(RoadPolylines, WorldData.Pirate2OffsetX),
-                OffsetPolylines(PirateExtraRoadPolylines, WorldData.Pirate2OffsetX));
-
         // 2026-12-08 (build #257 — Jesse, 01:02 EST: the Pirate
         // world has SIXTEEN towns, connected by intersecting
         // roads): the Pirate extra-8 towns sit OFF the Terran
@@ -307,6 +300,13 @@ namespace Groundfire
             ConcatPolylines(
                 OffsetPolylines(RoadPolylines, WorldData.PirateOffsetX),
                 OffsetPolylines(PirateExtraRoadPolylines, WorldData.PirateOffsetX));
+
+        // The full Pirate2 graph: the Terran graph at +380,000 m X
+        // PLUS the same nine intersecting extra links as Pirate.
+        private static readonly Vector2[][] Pirate2RoadPolylines =
+            ConcatPolylines(
+                OffsetPolylines(RoadPolylines, WorldData.Pirate2OffsetX),
+                OffsetPolylines(PirateExtraRoadPolylines, WorldData.Pirate2OffsetX));
 
         private static Vector2[][] ConcatPolylines(Vector2[][] first, Vector2[][] second)
         {
