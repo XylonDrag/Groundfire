@@ -357,6 +357,78 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-09 (build #307 — Vossk System): creates
+        /// the Vossk2 instance (same pattern as EnsureNivelian).
+        /// Called by the Vossk2World NPCs step; idempotent. The
+        /// population itself is presence-gated in Update and only
+        /// seeds once the player is in the Vossk2 world.
+        /// </summary>
+        public static void EnsureVossk2()
+        {
+            if (InstanceFor(WorldId.Vossk2) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Vossk2;
+            GameObject go = new GameObject("NpcSpawnerVossk2");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #307 — Nivelian System): creates
+        /// the Nivelian2 instance (same pattern as EnsureNivelian).
+        /// Called by the Nivelian2World NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Nivelian2 world.
+        /// </summary>
+        public static void EnsureNivelian2()
+        {
+            if (InstanceFor(WorldId.Nivelian2) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Nivelian2;
+            GameObject go = new GameObject("NpcSpawnerNivelian2");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #307 — Midorian System): creates
+        /// the Midorian2 instance (same pattern as EnsureNivelian).
+        /// Called by the Midorian2World NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Midorian2 world.
+        /// </summary>
+        public static void EnsureMidorian2()
+        {
+            if (InstanceFor(WorldId.Midorian2) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Midorian2;
+            GameObject go = new GameObject("NpcSpawnerMidorian2");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #307 — Shima System): creates
+        /// the Pirate2 instance (same pattern as EnsureNivelian).
+        /// Called by the Pirate2World NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Pirate2 world.
+        /// </summary>
+        public static void EnsurePirate2()
+        {
+            if (InstanceFor(WorldId.Pirate2) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Pirate2;
+            GameObject go = new GameObject("NpcSpawnerPirate2");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -639,6 +711,25 @@ namespace Groundfire
         public const int MidorianSpaceNpcCount = 40;
         public const int PirateSpaceNpcCount = 40;
 
+        // 2026-12-09 (build #307 — four copy worlds): 40 neutral
+        // ships of the world's own faction in each copy world's
+        // space — the same separate population as #257 (own cap,
+        // NOT inside the 200 air+land NPCs, NOT counted against
+        // the max-2 raider cap — see SpawnSpaceNpc). All 40 use
+        // the world's own picker (PickVosskShipId /
+        // PickNivelianShipId / PickMidorianShipId /
+        // PickPirateShipId — the Nivelian2 pick carries the 30%
+        // Spectre roll inside PickNivelianShipId) — no
+        // other-faction ship — and the world's hostility rule
+        // applies in space exactly as on the ground (Vossk2 /
+        // Nivelian2 / Midorian2: neutral until provoked,
+        // retaliation; Pirate2: neutral until the bribe is
+        // refused or a pirate is shot, then all hostile).
+        public const int Vossk2SpaceNpcCount = 40;
+        public const int Nivelian2SpaceNpcCount = 40;
+        public const int Midorian2SpaceNpcCount = 40;
+        public const int Pirate2SpaceNpcCount = 40;
+
         // 2026-12-08 (build #260 — seven new home worlds):
         // 40 neutral ships of the world's own roster in each
         // new world's space — the same separate population as
@@ -713,6 +804,13 @@ namespace Groundfire
                 if (World == WorldId.Nivelian) return NivelianSpaceNpcCount;
                 if (World == WorldId.Midorian) return MidorianSpaceNpcCount;
                 if (World == WorldId.Pirate) return PirateSpaceNpcCount;
+                // 2026-12-09 (build #307): the four copy worlds
+                // each carry 40 space NPCs (see the
+                // <Copy>SpaceNpcCount consts above).
+                if (World == WorldId.Vossk2) return Vossk2SpaceNpcCount;
+                if (World == WorldId.Nivelian2) return Nivelian2SpaceNpcCount;
+                if (World == WorldId.Midorian2) return Midorian2SpaceNpcCount;
+                if (World == WorldId.Pirate2) return Pirate2SpaceNpcCount;
                 // 2026-12-08 (build #260): the seven new worlds
                 // each carry 40 space NPCs (see the
                 // <World>SpaceNpcCount consts above).
@@ -2225,13 +2323,13 @@ namespace Groundfire
             npcAI.ApplyDarkGlow(World);
             npcAI.SetFaction(World == WorldId.Void
                 ? FactionId.Voids
-                : World == WorldId.Vossk
+                : World == WorldId.Vossk || World == WorldId.Vossk2
                     ? FactionId.VosskEmpire
-                    : World == WorldId.Nivelian
+                    : World == WorldId.Nivelian || World == WorldId.Nivelian2
                         ? FactionId.NivelianRepublic
-                        : World == WorldId.Midorian
+                        : World == WorldId.Midorian || World == WorldId.Midorian2
                             ? FactionId.MidorianConfederation
-                            : World == WorldId.Pirate
+                            : World == WorldId.Pirate || World == WorldId.Pirate2
                                 ? FactionId.Pirates
                                 : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
@@ -2796,6 +2894,120 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-09 (build #307 — Vossk System): presence
+            // gate, Vossk2 mirror of the Vossk gate above.
+            // Population only while the player is in the Vossk2
+            // world; leaving clears it quietly and resets the
+            // retaliation flag (the Vossk provisional reset —
+            // the copy inherits the source's rule: neutral until
+            // provoked, then ALL attack). No police, no raider
+            // roll.
+            if (World == WorldId.Vossk2)
+            {
+                if (GameManager.CurrentWorld != WorldId.Vossk2)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (vosskRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-09 (build #307 — Nivelian System): presence
+            // gate, Nivelian2 mirror of the Nivelian gate above.
+            // Same rules: population only while the player is in
+            // the Nivelian2 world; leaving clears it quietly and
+            // resets the retaliation flag (the Vossk provisional
+            // reset — see TriggerNivelianRetaliation).
+            if (World == WorldId.Nivelian2)
+            {
+                if (GameManager.CurrentWorld != WorldId.Nivelian2)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (nivelianRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-09 (build #307 — Midorian System): presence
+            // gate, Midorian2 mirror of the Midorian gate above.
+            // Same rules: population only while the player is in
+            // the Midorian2 world; leaving clears it quietly and
+            // resets the retaliation flag (the Vossk provisional
+            // reset — see TriggerMidorianRetaliation).
+            if (World == WorldId.Midorian2)
+            {
+                if (GameManager.CurrentWorld != WorldId.Midorian2)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (midorianRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-09 (build #307 — Shima System): presence
+            // gate, Pirate2 mirror of the Pirate gate above.
+            // Leaving clears the population quietly and resets
+            // the whole bribe state (offered / paid / hostile),
+            // so re-entering shows a fresh offer computed from
+            // the player's current credits. The first presence
+            // also shows the bribe offer (the copy inherits the
+            // source's bribe rule). No police in the Pirate2
+            // world (police = 0) and no raider roll (a pirate
+            // NPC is already a pirate).
+            if (World == WorldId.Pirate2)
+            {
+                if (GameManager.CurrentWorld != WorldId.Pirate2)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (pirateBribeOffered || pirateBribePaid || pirateHostile)
+                    {
+                        ClearPirateBribeState();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+                if (!pirateBribeOffered)
+                {
+                    OfferPirateBribe();
+                }
+            }
+
             // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
             // buttons, Jesse, 2026-12-08 10:45 EST "Yes make the
             // pirate pay/refuse button"): the pay / refuse window.
@@ -2806,7 +3018,11 @@ namespace Groundfire
             // accidentally pay). Silence past the deadline counts
             // as a refusal. Runs only while the player is in the
             // Pirate world (the gate above returns otherwise).
-            if (World == WorldId.Pirate && pirateBribeOfferPending)
+            // 2026-12-09 (build #307): the Pirate2 copy inherits
+            // the same window — the gate above covers both
+            // worlds, and the per-spawner instance state carries
+            // the copy's own bribe state.
+            if ((World == WorldId.Pirate || World == WorldId.Pirate2) && pirateBribeOfferPending)
             {
                 if (Time.time > pirateBribeDueTime)
                 {
@@ -3321,6 +3537,42 @@ namespace Groundfire
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
                 }
+                // 2026-12-09 (build #307): the four copy worlds'
+                // space manifests — 40 neutral ships of the
+                // world's own faction around its station
+                // (Vossk2SpaceNpcCount / Nivelian2SpaceNpcCount /
+                // Midorian2SpaceNpcCount / Pirate2SpaceNpcCount).
+                // Same 200 air+land + 4 water counts as every
+                // other world, so each copy's opening population
+                // is 244 live NpcAI + 6 proximity NPCs on top.
+                if (World == WorldId.Vossk2)
+                {
+                    for (int i = 0; i < Vossk2SpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Nivelian2)
+                {
+                    for (int i = 0; i < Nivelian2SpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Midorian2)
+                {
+                    for (int i = 0; i < Midorian2SpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Pirate2)
+                {
+                    for (int i = 0; i < Pirate2SpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
                 initialSpawnStarted = true;
             }
             catch (Exception e)
@@ -3562,15 +3814,21 @@ namespace Groundfire
                             ? PickMidorianShipId()
                             : World == WorldId.Pirate
                                 ? PickPirateShipId()
-                                : World == WorldId.Grey
-                                    ? PickGreyShipId()
-                                    : World == WorldId.Leonid
-                                        ? PickLeonidShipId()
-                                        : IsMixtureWorld(World)
-                                            ? PickMixtureShipId()
-                                            : (World == WorldId.Vossk && isFlyer)
-                                                ? PickVosskShipId()
-                                                : PickRandomVehicleId();
+                                : World == WorldId.Nivelian2
+                                    ? PickNivelianShipId()
+                                    : World == WorldId.Midorian2
+                                        ? PickMidorianShipId()
+                                        : World == WorldId.Pirate2
+                                            ? PickPirateShipId()
+                                            : World == WorldId.Grey
+                                                ? PickGreyShipId()
+                                                : World == WorldId.Leonid
+                                                    ? PickLeonidShipId()
+                                                    : IsMixtureWorld(World)
+                                                        ? PickMixtureShipId()
+                                                        : ((World == WorldId.Vossk || World == WorldId.Vossk2) && isFlyer)
+                                                            ? PickVosskShipId()
+                                                            : PickRandomVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -3638,13 +3896,13 @@ namespace Groundfire
             // retaliate from and no retaliation flag to check.
             npcAI.SetFaction(World == WorldId.Void
                 ? FactionId.Voids
-                : World == WorldId.Vossk
+                : World == WorldId.Vossk || World == WorldId.Vossk2
                     ? FactionId.VosskEmpire
-                    : World == WorldId.Nivelian
+                    : World == WorldId.Nivelian || World == WorldId.Nivelian2
                         ? FactionId.NivelianRepublic
-                        : World == WorldId.Midorian
+                        : World == WorldId.Midorian || World == WorldId.Midorian2
                             ? FactionId.MidorianConfederation
-                            : World == WorldId.Pirate
+                            : World == WorldId.Pirate || World == WorldId.Pirate2
                                 ? FactionId.Pirates
                                 : IsNewWorld(World)
                                     ? FactionForNewWorld()
@@ -4010,7 +4268,13 @@ namespace Groundfire
                         ? PickMidorianShipId()
                         : World == WorldId.Pirate
                             ? PickPirateShipId()
-                            : World == WorldId.Grey
+                            : World == WorldId.Nivelian2
+                                ? PickNivelianShipId()
+                                : World == WorldId.Midorian2
+                                    ? PickMidorianShipId()
+                                    : World == WorldId.Pirate2
+                                        ? PickPirateShipId()
+                                        : World == WorldId.Grey
                                 ? PickGreyShipId()
                                 : World == WorldId.Leonid
                                     ? PickLeonidShipId()
@@ -4071,13 +4335,13 @@ namespace Groundfire
             // set (RetaliationActiveForWorld).
             npcAI.SetFaction(World == WorldId.Void
                 ? FactionId.Voids
-                : World == WorldId.Vossk
+                : World == WorldId.Vossk || World == WorldId.Vossk2
                     ? FactionId.VosskEmpire
-                    : World == WorldId.Nivelian
+                    : World == WorldId.Nivelian || World == WorldId.Nivelian2
                         ? FactionId.NivelianRepublic
-                        : World == WorldId.Midorian
+                        : World == WorldId.Midorian || World == WorldId.Midorian2
                             ? FactionId.MidorianConfederation
-                            : World == WorldId.Pirate
+                            : World == WorldId.Pirate || World == WorldId.Pirate2
                                 ? FactionId.Pirates
                                 : IsNewWorld(World)
                                     ? FactionForNewWorld()
@@ -4294,21 +4558,25 @@ namespace Groundfire
                 || World == WorldId.Nivelian
                 || World == WorldId.Midorian
                 || World == WorldId.Pirate
+                || World == WorldId.Vossk2
+                || World == WorldId.Nivelian2
+                || World == WorldId.Midorian2
+                || World == WorldId.Pirate2
                 || IsMixtureWorld(World);
             FactionId faction;
-            if (World == WorldId.Nivelian)
+            if (World == WorldId.Nivelian || World == WorldId.Nivelian2)
             {
                 faction = FactionId.NivelianRepublic;
             }
-            else if (World == WorldId.Midorian)
+            else if (World == WorldId.Midorian || World == WorldId.Midorian2)
             {
                 faction = FactionId.MidorianConfederation;
             }
-            else if (World == WorldId.Pirate)
+            else if (World == WorldId.Pirate || World == WorldId.Pirate2)
             {
                 faction = FactionId.Pirates;
             }
-            else if (World == WorldId.Vossk)
+            else if (World == WorldId.Vossk || World == WorldId.Vossk2)
             {
                 faction = FactionId.VosskEmpire;
             }
@@ -4443,7 +4711,7 @@ namespace Groundfire
             // it in the pick below, so the 40 slots are
             // PickMixtureShipId picks (no exclusions).
             VehicleId id;
-            if (World == WorldId.Vossk)
+            if (World == WorldId.Vossk || World == WorldId.Vossk2)
             {
                 id = PickVosskShipId();
             }
@@ -4455,15 +4723,15 @@ namespace Groundfire
             {
                 id = PickTerranShipId();
             }
-            else if (World == WorldId.Nivelian)
+            else if (World == WorldId.Nivelian || World == WorldId.Nivelian2)
             {
                 id = PickNivelianShipId();
             }
-            else if (World == WorldId.Midorian)
+            else if (World == WorldId.Midorian || World == WorldId.Midorian2)
             {
                 id = PickMidorianShipId();
             }
-            else if (World == WorldId.Pirate)
+            else if (World == WorldId.Pirate || World == WorldId.Pirate2)
             {
                 id = PickPirateShipId();
             }
@@ -4530,7 +4798,7 @@ namespace Groundfire
             // fresh space spawn starts hostile only while its
             // world's retaliation / bribe-hostile flag is set
             // (RetaliationActiveForWorld — same as SpawnOne).
-            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : World == WorldId.Terran ? FactionId.TerranFederation : World == WorldId.Nivelian ? FactionId.NivelianRepublic : World == WorldId.Midorian ? FactionId.MidorianConfederation : World == WorldId.Pirate ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
+            npcAI.SetFaction(World == WorldId.Vossk || World == WorldId.Vossk2 ? FactionId.VosskEmpire : World == WorldId.Terran ? FactionId.TerranFederation : World == WorldId.Nivelian || World == WorldId.Nivelian2 ? FactionId.NivelianRepublic : World == WorldId.Midorian || World == WorldId.Midorian2 ? FactionId.MidorianConfederation : World == WorldId.Pirate || World == WorldId.Pirate2 ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
@@ -5074,9 +5342,14 @@ namespace Groundfire
                 case WorldId.Void: return PickVoidShipId();
                 case WorldId.Vossk:
                     return kind == ProximityKind.Fly ? PickVosskShipId() : PickGroundVehicleId();
+                case WorldId.Vossk2:
+                    return kind == ProximityKind.Fly ? PickVosskShipId() : PickGroundVehicleId();
                 case WorldId.Nivelian: return PickNivelianShipId();
+                case WorldId.Nivelian2: return PickNivelianShipId();
                 case WorldId.Midorian: return PickMidorianShipId();
+                case WorldId.Midorian2: return PickMidorianShipId();
                 case WorldId.Pirate: return PickPirateShipId();
+                case WorldId.Pirate2: return PickPirateShipId();
                 case WorldId.Grey: return PickGreyShipId();
                 case WorldId.Leonid: return PickLeonidShipId();
                 case WorldId.Octopod: return PickMixtureShipId();
@@ -5101,9 +5374,13 @@ namespace Groundfire
             {
                 case WorldId.Void: return FactionId.Voids;
                 case WorldId.Vossk: return FactionId.VosskEmpire;
+                case WorldId.Vossk2: return FactionId.VosskEmpire;
                 case WorldId.Nivelian: return FactionId.NivelianRepublic;
+                case WorldId.Nivelian2: return FactionId.NivelianRepublic;
                 case WorldId.Midorian: return FactionId.MidorianConfederation;
+                case WorldId.Midorian2: return FactionId.MidorianConfederation;
                 case WorldId.Pirate: return FactionId.Pirates;
+                case WorldId.Pirate2: return FactionId.Pirates;
                 default:
                     // 2026-12-08 (build #260): the seven new
                     // worlds fly the placeholder faction (see
@@ -5244,7 +5521,12 @@ namespace Groundfire
         /// </summary>
         public void OnNeutralNpcDestroyed(NpcAI npc)
         {
-            if (World == WorldId.Vossk)
+            // 2026-12-09 (build #307): the four copy worlds
+            // inherit their source world's retaliation — the
+            // copies reuse the source world's flag and Trigger
+            // method (per-spawner instance state, so each copy
+            // tracks its own hostility).
+            if (World == WorldId.Vossk || World == WorldId.Vossk2)
             {
                 TriggerVosskRetaliation();
                 return;
@@ -5258,12 +5540,12 @@ namespace Groundfire
             // TriggerMidorianRetaliation). No police response
             // in either world (police = 0, task brief;
             // Vossk/Void precedent).
-            if (World == WorldId.Nivelian)
+            if (World == WorldId.Nivelian || World == WorldId.Nivelian2)
             {
                 TriggerNivelianRetaliation();
                 return;
             }
-            if (World == WorldId.Midorian)
+            if (World == WorldId.Midorian || World == WorldId.Midorian2)
             {
                 TriggerMidorianRetaliation();
                 return;
@@ -5360,7 +5642,7 @@ namespace Groundfire
             // neutral pirate breaks the deal — they ALL turn
             // hostile. No police response in the Pirate world
             // either (police = 0, task brief).
-            if (World == WorldId.Pirate)
+            if (World == WorldId.Pirate || World == WorldId.Pirate2)
             {
                 TriggerPirateHostility();
                 return;
@@ -5615,9 +5897,13 @@ namespace Groundfire
             switch (World)
             {
                 case WorldId.Vossk: return vosskRetaliationActive;
+                case WorldId.Vossk2: return vosskRetaliationActive;
                 case WorldId.Nivelian: return nivelianRetaliationActive;
+                case WorldId.Nivelian2: return nivelianRetaliationActive;
                 case WorldId.Midorian: return midorianRetaliationActive;
+                case WorldId.Midorian2: return midorianRetaliationActive;
                 case WorldId.Pirate: return pirateHostile;
+                case WorldId.Pirate2: return pirateHostile;
                 // 2026-12-08 (build #260): the seven new worlds
                 // read their own flag (see the Trigger<World>-
                 // Retaliation methods below).
@@ -6353,6 +6639,17 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-09 (build #307): the four copy worlds too
+            // (police = 0) — the copies are NOT IsNewWorld
+            // worlds (spec §3.17), so the guard above does not
+            // cover them; OnNeutralNpcDestroyed returns before
+            // arming a response in all four, and this is the
+            // guard for any other caller.
+            if (World == WorldId.Vossk2 || World == WorldId.Nivelian2
+                || World == WorldId.Midorian2 || World == WorldId.Pirate2)
+            {
+                return;
+            }
 
             // The player may have switched into the police car during
             // the 4 s response delay: then there is no response.
@@ -6858,6 +7155,14 @@ namespace Groundfire
             // is a fresh neutral mixture NPC (or a hostile one
             // while the world's retaliation flag is set —
             // SpawnOne handles that).
+            // 2026-12-09 (build #307): NO raider roll in the
+            // four copy worlds either — same precedent as their
+            // sources (a raider is a hostile-from-spawn Pirate /
+            // Void / Black Guard, none of them an NPC of these
+            // worlds). Every copy respawn is a fresh neutral NPC
+            // of the world's own roster (or a hostile one while
+            // the world's retaliation flag is set — SpawnOne
+            // handles that).
             if (World == WorldId.Vossk || World == WorldId.Void
                 || World == WorldId.Nivelian || World == WorldId.Midorian
                 || World == WorldId.Pirate
@@ -6865,7 +7170,9 @@ namespace Groundfire
                 || World == WorldId.Bobolian || World == WorldId.Ceti
                 || World == WorldId.Leonid || World == WorldId.Occular
                 || World == WorldId.OldOnes || World == WorldId.Kaamo
-                || World == WorldId.Water)
+                || World == WorldId.Water
+                || World == WorldId.Vossk2 || World == WorldId.Nivelian2
+                || World == WorldId.Midorian2 || World == WorldId.Pirate2)
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;

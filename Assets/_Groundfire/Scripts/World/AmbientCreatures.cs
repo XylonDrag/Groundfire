@@ -587,6 +587,62 @@ namespace Groundfire
             go.AddComponent<CreatureSpawner>();
         }
 
+        // 2026-12-09 (build #307 — Vossk System): the Vossk2
+        // ambient population — same sea counts, same homes,
+        // offset +Vossk2OffsetX. Sea-only (see SpawnAll).
+        public static void EnsureVossk2()
+        {
+            if (InstanceFor(WorldId.Vossk2) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Vossk2;
+            GameObject go = new GameObject("CreatureSpawnerVossk2");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-09 (build #307 — Nivelian System): the
+        // Nivelian2 ambient population — same sea counts, same
+        // homes, offset +Nivelian2OffsetX. Sea-only (see SpawnAll).
+        public static void EnsureNivelian2()
+        {
+            if (InstanceFor(WorldId.Nivelian2) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Nivelian2;
+            GameObject go = new GameObject("CreatureSpawnerNivelian2");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-09 (build #307 — Midorian System): the
+        // Midorian2 ambient population — same sea counts, same
+        // homes, offset +Midorian2OffsetX. Sea-only (see SpawnAll).
+        public static void EnsureMidorian2()
+        {
+            if (InstanceFor(WorldId.Midorian2) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Midorian2;
+            GameObject go = new GameObject("CreatureSpawnerMidorian2");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-09 (build #307 — Shima System): the Pirate2
+        // ambient population — same sea counts, same homes,
+        // offset +Pirate2OffsetX. Sea-only (see SpawnAll).
+        public static void EnsurePirate2()
+        {
+            if (InstanceFor(WorldId.Pirate2) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Pirate2;
+            GameObject go = new GameObject("CreatureSpawnerPirate2");
+            go.AddComponent<CreatureSpawner>();
+        }
+
 
         // 2026-12-05 (build #151 — Void homeworld): there is
         // deliberately NO EnsureVoid. The Void homeworld has NO

@@ -80,6 +80,7 @@ namespace Groundfire
             {
                 case WorldId.Void: return WorldTheme.VoidPinkGlow;
                 case WorldId.Vossk: return WorldTheme.VosskGreenAccent;
+                case WorldId.Vossk2: return WorldTheme.VosskGreenAccent;
                 case WorldId.Mars: return WorldTheme.MarsRustAccent;
                 default: return new Color(1.00f, 0.95f, 0.85f);
             }

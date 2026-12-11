@@ -117,17 +117,15 @@ namespace Groundfire
         // build safely before their terrain exists.
         // 2026-12-11 (build #336 — rebuild Piece 8): Terrain,
         // Ocean, Roads, Props and OceanStations join, in
-        // v306 relative order. Only NPCs and Creatures remain
-        // for Piece 9; restore those final two entries then
-        // to complete the full v306 10-step list. Until then
-        // the flag means the copy world's terrain, ocean,
-        // towns, roads, props, ocean stations, space and
-        // ground gate are built, but its NPCs/creatures are
-        // not built yet.
+        // v306 relative order.
+        // 2026-12-11 (build #341 — rebuild Piece 9): NPCs and
+        // Creatures join as the final two entries, completing
+        // the full v306 10-step list; the flag again means a
+        // complete world.
         private static readonly string[] s_stepNames = new string[]
         {
             "Terrain", "Ocean", "Towns", "Roads", "Props",
-            "OceanStations", "Space", "JumpGate",
+            "OceanStations", "Space", "JumpGate", "NPCs", "Creatures",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -140,6 +138,8 @@ namespace Groundfire
             OceanStations.EnsureNivelian2,
             SpaceEnvironment.EnsureNivelian2,
             JumpGateSystem.EnsureNivelian2,
+            NpcSpawner.EnsureNivelian2,
+            CreatureSpawner.EnsureNivelian2,
         };
 
         public static void EnsureBuilt()
