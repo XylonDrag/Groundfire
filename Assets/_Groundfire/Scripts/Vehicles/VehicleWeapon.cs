@@ -590,6 +590,32 @@ namespace Groundfire
                     }
                 }
             }
+            // 2026-12-09 (build #308): Kaamo pirate outpost aim
+            // assist — baseline, no toggle (an outpost is a
+            // hostile, like a locked NPC). With no lock assist
+            // applied, the ray bends onto the nearest live outpost
+            // in the crosshairs (same 15° / range / forward-
+            // hemisphere gates as the NPC lock), so a primary shot
+            // lands on an outpost without pixel-perfect aim. It
+            // runs before the asteroid bend: combat beats mining
+            // when both are in the crosshairs. The raycast below
+            // then hits the outpost's BoxCollider and damages its
+            // VehicleHealth (GetComponentInParent, line ~811).
+            if (!MobileControls.ManualAimOn && !aimAssisted)
+            {
+                KaamoPirateOutpost outpost = KaamoPirateOutposts.NearestLiveOutpostInArc(
+                    ray.origin, ray.direction, CurrentRange, AimAssistMaxAngle);
+                if (outpost != null)
+                {
+                    Vector3 toOutpost = outpost.transform.position - ray.origin;
+                    if (toOutpost.sqrMagnitude > 0.001f
+                        && Vector3.Dot(toOutpost, transform.forward) > 0f)
+                    {
+                        dir = toOutpost.normalized;
+                        aimAssisted = true;
+                    }
+                }
+            }
             // Build #206 (Jesse): AUTO TARGET — MINING ASTEROIDS.
             // With no lock assist applied, bend the ray onto the
             // nearest intact rock in the crosshairs (same 15° as

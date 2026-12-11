@@ -691,6 +691,42 @@ namespace Groundfire
                     bestDist = dist;
                 }
             }
+            // 2026-12-09 (build #308): Kaamo pirate outposts —
+            // hostile structures, always turret targets under the
+            // #299 hostile-only rule (an outpost is hostile by
+            // definition, like a raider). The nearest live
+            // outpost competes on distance with the nearest
+            // hostile NPC/raider. Only live outposts are ever in
+            // the list (Kaamo space only), so no world check is
+            // needed. The outpost pirates need no branch of their
+            // own: they are hostile NpcAI pirates, so the NPC
+            // scan above already engages them. Fire() damages an
+            // outpost through its root VehicleHealth, same as an
+            // NPC — no change needed there.
+            List<KaamoPirateOutpost> outposts = KaamoPirateOutposts.LiveOutposts;
+            if (outposts != null)
+            {
+                for (int i = 0; i < outposts.Count; i++)
+                {
+                    KaamoPirateOutpost outpost = outposts[i];
+                    if (outpost == null)
+                    {
+                        continue;
+                    }
+                    VehicleHealth health = outpost.GetComponent<VehicleHealth>();
+                    if (health != null && health.Destroyed)
+                    {
+                        continue;
+                    }
+                    float dist = Vector3.Distance(transform.position, outpost.transform.position);
+                    if (dist > range || dist >= bestDist)
+                    {
+                        continue;
+                    }
+                    best = outpost.transform;
+                    bestDist = dist;
+                }
+            }
             // Build #206 (Jesse): AUTO TARGET — MINING ASTEROIDS.
             // The nearest intact rock in the crosshairs (15° arc,
             // the gun's aim-assist angle — one definition of "in

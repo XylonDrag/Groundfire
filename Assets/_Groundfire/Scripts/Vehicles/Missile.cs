@@ -68,6 +68,11 @@ namespace Groundfire
         private float explosionMaxScale = 4f;
 
         private NpcAI target;
+        // 2026-12-09 (build #308): a GameObject target — a Kaamo
+        // pirate outpost, which has no NpcAI. Only one of target /
+        // targetTransform is ever set; targetHealth is the
+        // target's VehicleHealth either way.
+        private Transform targetTransform;
         private VehicleHealth targetHealth;
         private float damage;
         private float speed = DefaultSpeed;
@@ -100,8 +105,36 @@ namespace Groundfire
             float blastRadiusValue = 0f)
         {
             target = lockedTarget;
+            targetTransform = null;
             targetHealth = lockedTarget != null
                 ? lockedTarget.GetComponent<VehicleHealth>()
+                : null;
+            damage = Mathf.Max(0f, damageAmount);
+            speed = speedValue > 0f ? speedValue : DefaultSpeed;
+            lifetime = lifetimeValue > 0f ? lifetimeValue : DefaultLifetime;
+            behaviour = behaviourValue;
+            blastRadius = Mathf.Max(0f, blastRadiusValue);
+            direction = transform.forward;
+            BuildVisuals();
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #308): GameObject-target launch — a
+        /// Kaamo pirate outpost, which has a VehicleHealth but no
+        /// NpcAI. The missile steers onto the object's centre and
+        /// damages its VehicleHealth on detonation, exactly like
+        /// the NpcAI launch above. The outpost's health bar, death
+        /// explosion and destroyed flag all come from that same
+        /// VehicleHealth.</summary>
+        public void Launch(GameObject targetObject, float damageAmount,
+            float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime,
+            SecondaryBehaviour behaviourValue = SecondaryBehaviour.Homing,
+            float blastRadiusValue = 0f)
+        {
+            target = null;
+            targetTransform = targetObject != null ? targetObject.transform : null;
+            targetHealth = targetObject != null
+                ? targetObject.GetComponent<VehicleHealth>()
                 : null;
             damage = Mathf.Max(0f, damageAmount);
             speed = speedValue > 0f ? speedValue : DefaultSpeed;
@@ -124,6 +157,7 @@ namespace Groundfire
             float blastRadiusValue)
         {
             target = null;
+            targetTransform = null;
             targetHealth = null;
             damage = Mathf.Max(0f, damageAmount);
             speed = 0f;
@@ -307,9 +341,18 @@ namespace Groundfire
         {
             get
             {
-                return target != null && targetHealth != null
-                    && !targetHealth.Destroyed
-                    && target.CurrentState != NpcState.Dead;
+                if (targetHealth == null || targetHealth.Destroyed)
+                {
+                    return false;
+                }
+                if (target != null)
+                {
+                    return target.CurrentState != NpcState.Dead;
+                }
+                // 2026-12-09 (build #308): GameObject target (a
+                // Kaamo pirate outpost) — alive while its
+                // transform and health both exist.
+                return targetTransform != null;
             }
         }
 
@@ -337,9 +380,20 @@ namespace Groundfire
 
         private Vector3 AimPoint()
         {
-            // Vehicle root sits at ground level; aim at the body
-            // centre so ground and air targets are both hittable.
-            return target.transform.position + Vector3.up * 1.2f;
+            // NPC: vehicle root sits at ground level; aim at the
+            // body centre so ground and air targets are both
+            // hittable. Outpost (GameObject target): aim at its
+            // centre — it is a 25 m structure, so the centre is
+            // the middle of the hull.
+            if (target != null)
+            {
+                return target.transform.position + Vector3.up * 1.2f;
+            }
+            if (targetTransform != null)
+            {
+                return targetTransform.position;
+            }
+            return transform.position + transform.forward;
         }
 
         private void Update()
@@ -535,6 +589,32 @@ namespace Groundfire
                     health.ApplyDamage(damage);
                 }
             }
+            // 2026-12-09 (build #308): a blast that catches a
+            // live Kaamo pirate outpost damages it too — a mine,
+            // shock blast or blast missile detonating next to an
+            // outpost is a hit on it, same as on an NPC.
+            List<KaamoPirateOutpost> outposts = KaamoPirateOutposts.LiveOutposts;
+            if (outposts != null)
+            {
+                for (int i = 0; i < outposts.Count; i++)
+                {
+                    KaamoPirateOutpost outpost = outposts[i];
+                    if (outpost == null)
+                    {
+                        continue;
+                    }
+                    VehicleHealth health = outpost.GetComponent<VehicleHealth>();
+                    if (health == null || health.Destroyed)
+                    {
+                        continue;
+                    }
+                    if ((outpost.transform.position - centre).sqrMagnitude > radiusSq)
+                    {
+                        continue;
+                    }
+                    health.ApplyDamage(damage);
+                }
+            }
         }
 
         private void Detonate()
@@ -565,6 +645,16 @@ namespace Groundfire
             if (blastRadius > 0f)
             {
                 DamageAllInRadius(blastRadius);
+                // 2026-12-09 (build #308): a blast weapon's locked
+                // target is damaged by DamageAllInRadius only when
+                // it is an NPC — a locked outpost is in neither NPC
+                // list, so it takes its damage here (once, only
+                // when the detonation is inside its blast radius).
+                if (target == null && HasLiveTarget
+                    && Vector3.Distance(targetTransform.position, transform.position) <= blastRadius)
+                {
+                    targetHealth.ApplyDamage(damage);
+                }
             }
             else if (HasLiveTarget)
             {
