@@ -2108,6 +2108,21 @@ namespace Groundfire
         // Owned: the count CAN change, and the clamped restore lands
         // on a nearby row instead. Tab switches still reset to the
         // top — only in-tab refreshes preserve.
+        /// <summary>Build #353: the Kaamo storage dialog calls
+        /// this after every store/take so the hangar tabs behind
+        /// it never show stale ownership/cargo (the recorded v307
+        /// tab-refresh follow-up).</summary>
+        public void RefreshAfterStorageChange()
+        {
+            if (!GarageOpen)
+            {
+                return;
+            }
+            RefreshHeader();
+            RefreshTabPreservingScroll();
+            RefreshTradingBar();
+        }
+
         private void RefreshTabPreservingScroll()
         {
             float scrollPos = contentScroll != null ? contentScroll.verticalNormalizedPosition : 1f;
@@ -3031,7 +3046,10 @@ namespace Groundfire
                     AddFixedSize(switchButton.gameObject, 150f, 64f);
                 }
                 VehicleId sellId = vehicleId;
-                Button sellButton = CreateButton(rowGO.transform, "SELL", 22, sellColor,
+                // Build #353 (Jesse): at the owned Kaamo Club the
+                // action stores the vehicle free — label it STORE.
+                Button sellButton = CreateButton(rowGO.transform,
+                    AtOwnedKaamoClub ? "STORE" : "SELL", 22, sellColor,
                     delegate { SellVehicle(sellId); });
                 AddFixedSize(sellButton.gameObject, 130f, 64f);
                 // Original rule kept: a built-in can only be sold
@@ -3126,7 +3144,8 @@ namespace Groundfire
                         delegate { SwitchModVehicle(rowDef); });
                     AddFixedSize(switchButton.gameObject, 150f, 64f);
                 }
-                Button sellButton = CreateButton(rowGO.transform, "SELL", 22, sellColor,
+                Button sellButton = CreateButton(rowGO.transform,
+                    AtOwnedKaamoClub ? "STORE" : "SELL", 22, sellColor,
                     delegate { SellModVehicle(rowDef); });
                 AddFixedSize(sellButton.gameObject, 130f, 64f);
                 sellButton.interactable = TotalOwnedVehicles() > 1;
@@ -5406,6 +5425,17 @@ namespace Groundfire
             tradingSelectionText.text = CommodityData.DisplayName(selectedCommodity)
                 + " — " + economy.GetPrice(selectedCommodity, currentTown) + " cr  (" + qtyLabel + ")"
                 + "   Owned: " + economy.GetCargo(selectedCommodity);
+            // Build #353 (Jesse): at the owned Kaamo Club, SELL
+            // stores the selected quantity free — label it STORE
+            // (x1 / x5 / MAX quantities unchanged).
+            if (tradeSellButton != null)
+            {
+                Text sellLabel = tradeSellButton.GetComponentInChildren<Text>();
+                if (sellLabel != null)
+                {
+                    sellLabel.text = AtOwnedKaamoClub ? "STORE" : "SELL";
+                }
+            }
             SetButtonColor(qty1Button, selectedQtyMode == 1 ? tabActiveColor : buttonNormal);
             SetButtonColor(qty5Button, selectedQtyMode == 5 ? tabActiveColor : buttonNormal);
             SetButtonColor(qtyMaxButton, selectedQtyMode == QtyMax ? tabActiveColor : buttonNormal);

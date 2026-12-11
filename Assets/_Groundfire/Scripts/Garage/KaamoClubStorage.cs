@@ -19,8 +19,7 @@ namespace Groundfire
     ///   * weapons — same rule, owned and unfitted;
     ///   * ships — owned built-in vehicles except the current one
     ///     (full VehicleSaveData, engine/armour/cargo levels kept);
-    ///     mod vehicles are NOT storable (their identity is a Mods
-    ///     folder name, not a VehicleSaveData);
+    ///     mod vehicles by mod id (build #349/#353);
     ///   * commodities — a whole carried stack at a time.
     /// Taking back restores the item exactly (same id / same levels /
     /// same qty). Taking a commodity back refuses with a message when
@@ -120,57 +119,108 @@ namespace Groundfire
 
         public static bool IsEquipmentFittedAnywhere(string equipmentId)
         {
+            return FittedEquipmentCount(equipmentId) > 0;
+        }
+
+        // Build #353 (Jesse): ownership is a COUNT of copies, so a
+        // spare copy can be stored even while another copy is
+        // fitted. Fitted copies are counted across every owned
+        // built-in AND mod vehicle (the old guard missed mod
+        // loadouts entirely).
+        public static int FittedEquipmentCount(string equipmentId)
+        {
+            int count = 0;
             GameManager gm = GameManager.Instance;
-            if (gm == null || gm.OwnedVehicles == null)
+            if (gm != null && gm.OwnedVehicles != null)
             {
-                return false;
-            }
-            for (int i = 0; i < gm.OwnedVehicles.Count; i++)
-            {
-                if (EquipmentLoadoutStore.IsFitted(gm.OwnedVehicles[i].id.ToString(), equipmentId))
+                for (int i = 0; i < gm.OwnedVehicles.Count; i++)
                 {
-                    return true;
+                    if (gm.OwnedVehicles[i] == null) continue;
+                    List<string> fitted = EquipmentLoadoutStore.FittedIds(
+                        EquipmentLoadoutStore.KeyFor(gm.OwnedVehicles[i].id));
+                    for (int j = 0; j < fitted.Count; j++)
+                    {
+                        if (fitted[j] == equipmentId) count++;
+                    }
                 }
             }
-            return false;
+            List<string> modIds = ModManager.OwnedModIds;
+            if (modIds != null)
+            {
+                for (int i = 0; i < modIds.Count; i++)
+                {
+                    List<string> fitted = EquipmentLoadoutStore.FittedIds(
+                        EquipmentLoadoutStore.KeyForMod(modIds[i]));
+                    for (int j = 0; j < fitted.Count; j++)
+                    {
+                        if (fitted[j] == equipmentId) count++;
+                    }
+                }
+            }
+            return count;
+        }
+
+        public static int SpareEquipmentCount(string equipmentId)
+        {
+            return EquipmentLoadoutStore.OwnedCount(equipmentId)
+                - FittedEquipmentCount(equipmentId);
         }
 
         public static bool IsWeaponFittedAnywhere(string weaponId)
         {
+            return FittedWeaponCount(weaponId) > 0;
+        }
+
+        // Build #353: fitted weapon copies across every owned
+        // built-in and mod vehicle (primary + secondary slot
+        // quantities + turret slots).
+        public static int FittedWeaponCount(string weaponId)
+        {
+            int count = 0;
             GameManager gm = GameManager.Instance;
-            if (gm == null || gm.OwnedVehicles == null)
+            if (gm != null && gm.OwnedVehicles != null)
             {
-                return false;
-            }
-            for (int i = 0; i < gm.OwnedVehicles.Count; i++)
-            {
-                string key = gm.OwnedVehicles[i].id.ToString();
-                List<string> primaries = WeaponLoadoutStore.FittedPrimaries(key);
-                if (primaries != null && primaries.Contains(weaponId))
+                for (int i = 0; i < gm.OwnedVehicles.Count; i++)
                 {
-                    return true;
-                }
-                List<string> secondaries = WeaponLoadoutStore.FittedSecondaries(key);
-                if (secondaries != null && secondaries.Contains(weaponId))
-                {
-                    return true;
-                }
-                if (WeaponLoadoutStore.FittedTurretCopies(key, weaponId) > 0)
-                {
-                    return true;
+                    if (gm.OwnedVehicles[i] == null) continue;
+                    count += FittedWeaponCountForKey(
+                        WeaponLoadoutStore.KeyFor(gm.OwnedVehicles[i].id), weaponId);
                 }
             }
-            return false;
+            List<string> modIds = ModManager.OwnedModIds;
+            if (modIds != null)
+            {
+                for (int i = 0; i < modIds.Count; i++)
+                {
+                    count += FittedWeaponCountForKey(
+                        WeaponLoadoutStore.KeyForMod(modIds[i]), weaponId);
+                }
+            }
+            return count;
+        }
+
+        private static int FittedWeaponCountForKey(string key, string weaponId)
+        {
+            return WeaponLoadoutStore.FittedPrimaryCopies(key, weaponId)
+                + WeaponLoadoutStore.FittedSecondaryCopies(key, weaponId)
+                + WeaponLoadoutStore.FittedTurretCopies(key, weaponId);
+        }
+
+        public static int SpareWeaponCount(string weaponId)
+        {
+            return WeaponLoadoutStore.OwnedCount(weaponId)
+                - FittedWeaponCount(weaponId);
         }
 
         // ---- equipment ----
 
         public static bool CanStoreEquipment(string equipmentId)
         {
+            // Build #353: a spare (unfitted) copy may be stored
+            // even if another copy is fitted or already stored —
+            // storage holds one list entry per copy.
             return !string.IsNullOrEmpty(equipmentId)
-                && EquipmentLoadoutStore.IsOwned(equipmentId)
-                && !IsEquipmentFittedAnywhere(equipmentId)
-                && !s_equipment.Contains(equipmentId);
+                && SpareEquipmentCount(equipmentId) > 0;
         }
 
         public static bool StoreEquipment(string equipmentId)
@@ -190,10 +240,10 @@ namespace Groundfire
             {
                 return false;
             }
-            if (!EquipmentLoadoutStore.IsOwned(equipmentId))
-            {
-                EquipmentLoadoutStore.Own(equipmentId);
-            }
+            // Build #353: Own() adds one copy entry — always call
+            // it, or taking back while another copy is owned would
+            // silently lose the stored copy.
+            EquipmentLoadoutStore.Own(equipmentId);
             s_equipment.Remove(equipmentId);
             return true;
         }
@@ -203,9 +253,7 @@ namespace Groundfire
         public static bool CanStoreWeapon(string weaponId)
         {
             return !string.IsNullOrEmpty(weaponId)
-                && WeaponLoadoutStore.IsOwned(weaponId)
-                && !IsWeaponFittedAnywhere(weaponId)
-                && !s_weapons.Contains(weaponId);
+                && SpareWeaponCount(weaponId) > 0;
         }
 
         public static bool StoreWeapon(string weaponId)
@@ -225,10 +273,7 @@ namespace Groundfire
             {
                 return false;
             }
-            if (!WeaponLoadoutStore.IsOwned(weaponId))
-            {
-                WeaponLoadoutStore.Own(weaponId);
-            }
+            WeaponLoadoutStore.Own(weaponId);
             s_weapons.Remove(weaponId);
             return true;
         }
@@ -306,18 +351,9 @@ namespace Groundfire
             {
                 return false;
             }
-            if (economy.GetCargo(commodity) <= 0)
-            {
-                return false;
-            }
-            for (int i = 0; i < s_commodities.Count; i++)
-            {
-                if (s_commodities[i].commodity == commodity)
-                {
-                    return false;
-                }
-            }
-            return true;
+            // Build #353: storing merges into an existing stored
+            // stack (same as sell-to-storage), it is not refused.
+            return economy.GetCargo(commodity) > 0;
         }
 
         public static bool StoreCommodity(CommodityId commodity)
@@ -333,6 +369,14 @@ namespace Groundfire
                 return false;
             }
             economy.AddCargo(commodity, -qty);
+            for (int i = 0; i < s_commodities.Count; i++)
+            {
+                if (s_commodities[i].commodity == commodity)
+                {
+                    s_commodities[i].qty += qty;
+                    return true;
+                }
+            }
             s_commodities.Add(new CargoEntry { commodity = commodity, qty = qty });
             return true;
         }
@@ -428,6 +472,20 @@ namespace Groundfire
             ModManager.MarkNotOwned(modId);
             s_modVehicles.Add(modId);
             return true;
+        }
+
+        /// <summary>Build #353 (Jesse): explicit STORE for a mod
+        /// vehicle from the hangar / storage dialog. Same move as
+        /// sell-to-storage, free. Caller swaps the current vehicle
+        /// first/after when storing the selected mod.</summary>
+        public static bool CanStoreModVehicle(string modId)
+        {
+            return !string.IsNullOrEmpty(modId) && ModManager.IsOwned(modId);
+        }
+
+        public static bool StoreModVehicle(string modId)
+        {
+            return CanStoreModVehicle(modId) && StoreSoldModVehicle(modId);
         }
 
         /// <summary>Take a stored mod ship back — free, like every

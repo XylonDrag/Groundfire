@@ -36,6 +36,7 @@ namespace Groundfire
         private GameObject storageButtonGO;
         private GameObject panelGO;
         private Transform contentRoot;
+        private ScrollRect contentScroll;
         private Font font;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -175,18 +176,32 @@ namespace Groundfire
             viewportRect.anchorMax = Vector2.one;
             viewportRect.offsetMin = Vector2.zero;
             viewportRect.offsetMax = Vector2.zero;
-            viewportGO.AddComponent<Mask>().showMaskGraphic = false;
             Image viewportImage = viewportGO.AddComponent<Image>();
-            viewportImage.color = new Color(0f, 0f, 0f, 0f);
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            // Build #353 ROOT CAUSE (Jesse: stored items not
+            // showing): this viewport used a stencil-based Mask —
+            // the exact failure GarageUI documented 2026-11-29,
+            // where the ENTIRE scroll content drew nothing on
+            // Jesse's phone while unmasked siblings rendered fine.
+            // The rows were built; the Mask's stencil path clipped
+            // them all away. RectMask2D clips by rectangle and
+            // needs no stencil buffer. The alpha-0 Image stays as
+            // the ScrollRect drag/raycast target.
+            viewportGO.AddComponent<RectMask2D>();
             scroll.viewport = viewportRect;
+            contentScroll = scroll;
 
             GameObject contentGO = new GameObject("Content", typeof(RectTransform));
             contentGO.transform.SetParent(viewportGO.transform, false);
             RectTransform contentRect = contentGO.GetComponent<RectTransform>();
             contentRect.anchorMin = new Vector2(0f, 1f);
             contentRect.anchorMax = new Vector2(1f, 1f);
-            contentRect.offsetMin = new Vector2(0f, 0f);
-            contentRect.offsetMax = new Vector2(0f, 0f);
+            // Build #353: top pivot + zero anchored position, the
+            // GarageUI/CreditsUI scroll pattern — the default
+            // centre pivot grew the list half above the viewport.
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 0f);
             VerticalLayoutGroup contentLayout = contentGO.AddComponent<VerticalLayoutGroup>();
             contentLayout.spacing = 4f;
             contentLayout.childControlWidth = true;
@@ -209,10 +224,21 @@ namespace Groundfire
 
         private void OpenPanel()
         {
-            RebuildRows();
+            // Activate first so layout runs on a live hierarchy,
+            // then build rows and pin the list to the top.
             if (panelGO != null)
             {
                 panelGO.SetActive(true);
+            }
+            RebuildRows();
+        }
+
+        private void RefreshAfterChange()
+        {
+            RebuildRows();
+            if (GarageUI.Instance != null)
+            {
+                GarageUI.Instance.RefreshAfterStorageChange();
             }
         }
 
@@ -228,34 +254,27 @@ namespace Groundfire
             }
 
             // Stored first (TAKE), then storable (STORE), per section.
-            AddSection("STORED — EQUIPMENT");
-            for (int i = 0; i < KaamoClubStorage.StoredEquipment.Count; i++)
-            {
-                string id = KaamoClubStorage.StoredEquipment[i];
-                AddRow(KaamoClubStorage.EquipmentDisplayName(id), "TAKE",
-                    delegate { KaamoClubStorage.TakeEquipment(id); RebuildRows(); });
-            }
-            AddSection("STORED — WEAPONS");
-            for (int i = 0; i < KaamoClubStorage.StoredWeapons.Count; i++)
-            {
-                string id = KaamoClubStorage.StoredWeapons[i];
-                AddRow(KaamoClubStorage.WeaponDisplayName(id), "TAKE",
-                    delegate { KaamoClubStorage.TakeWeapon(id); RebuildRows(); });
-            }
-            AddSection("STORED — SHIPS");
+            // Build #353: stored equipment/weapons aggregate by id
+            // with a copy count (one TAKE moves one copy); STORE
+            // rows list each id once with its spare-copy count.
+            AddSection("STORED \u2014 EQUIPMENT");
+            AddStoredIdRows(KaamoClubStorage.StoredEquipment, true);
+            AddSection("STORED \u2014 WEAPONS");
+            AddStoredIdRows(KaamoClubStorage.StoredWeapons, false);
+            AddSection("STORED \u2014 SHIPS");
             for (int i = 0; i < KaamoClubStorage.StoredVehicles.Count; i++)
             {
                 VehicleSaveData entry = KaamoClubStorage.StoredVehicles[i];
                 AddRow(KaamoClubStorage.VehicleDisplayName(entry.id), "TAKE",
-                    delegate { KaamoClubStorage.TakeVehicle(entry.id); RebuildRows(); });
+                    delegate { KaamoClubStorage.TakeVehicle(entry.id); RefreshAfterChange(); });
             }
             for (int i = 0; i < KaamoClubStorage.StoredModVehicles.Count; i++)
             {
                 string modId = KaamoClubStorage.StoredModVehicles[i];
                 AddRow(KaamoClubStorage.ModVehicleDisplayName(modId), "TAKE",
-                    delegate { KaamoClubStorage.TakeModVehicle(modId); RebuildRows(); });
+                    delegate { KaamoClubStorage.TakeModVehicle(modId); RefreshAfterChange(); });
             }
-            AddSection("STORED — COMMODITIES");
+            AddSection("STORED \u2014 COMMODITIES");
             for (int i = 0; i < KaamoClubStorage.StoredCommodities.Count; i++)
             {
                 CargoEntry entry = KaamoClubStorage.StoredCommodities[i];
@@ -266,56 +285,46 @@ namespace Groundfire
                         {
                             HUD.Instance.ShowMessage("Not enough cargo room to take that back.", 3f);
                         }
-                        RebuildRows();
+                        RefreshAfterChange();
                     });
             }
 
-            AddSection("STORE — EQUIPMENT (owned, not fitted)");
-            List<string> ownedEquipment = EquipmentLoadoutStore.OwnedIds;
-            if (ownedEquipment != null)
-            {
-                for (int i = 0; i < ownedEquipment.Count; i++)
-                {
-                    string id = ownedEquipment[i];
-                    if (!KaamoClubStorage.CanStoreEquipment(id))
-                    {
-                        continue;
-                    }
-                    AddRow(KaamoClubStorage.EquipmentDisplayName(id), "STORE",
-                        delegate { KaamoClubStorage.StoreEquipment(id); RebuildRows(); });
-                }
-            }
-            AddSection("STORE — WEAPONS (owned, not fitted)");
-            List<string> ownedWeapons = WeaponLoadoutStore.OwnedIds;
-            if (ownedWeapons != null)
-            {
-                for (int i = 0; i < ownedWeapons.Count; i++)
-                {
-                    string id = ownedWeapons[i];
-                    if (!KaamoClubStorage.CanStoreWeapon(id))
-                    {
-                        continue;
-                    }
-                    AddRow(KaamoClubStorage.WeaponDisplayName(id), "STORE",
-                        delegate { KaamoClubStorage.StoreWeapon(id); RebuildRows(); });
-                }
-            }
-            AddSection("STORE — SHIPS (owned, not the current one)");
+            AddSection("STORE \u2014 EQUIPMENT (spare copies, free)");
+            AddStoreIdRows(EquipmentLoadoutStore.OwnedIds, true);
+            AddSection("STORE \u2014 WEAPONS (spare copies, free)");
+            AddStoreIdRows(WeaponLoadoutStore.OwnedIds, false);
+            AddSection("STORE \u2014 SHIPS (free; fitted gear stays fitted)");
             GameManager gm = GameManager.Instance;
             if (gm != null && gm.OwnedVehicles != null)
             {
                 for (int i = 0; i < gm.OwnedVehicles.Count; i++)
                 {
-                    VehicleId vehicleId = gm.OwnedVehicles[i].id;
-                    if (!KaamoClubStorage.CanStoreVehicle(vehicleId))
+                    if (gm.OwnedVehicles[i] == null)
                     {
                         continue;
                     }
-                    AddRow(KaamoClubStorage.VehicleDisplayName(vehicleId), "STORE",
-                        delegate { KaamoClubStorage.StoreVehicle(vehicleId); RebuildRows(); });
+                    VehicleId vehicleId = gm.OwnedVehicles[i].id;
+                    bool isCurrent = gm.CurrentVehicle == vehicleId
+                        && string.IsNullOrEmpty(ModManager.SelectedModId);
+                    string label = KaamoClubStorage.VehicleDisplayName(vehicleId)
+                        + (isCurrent ? " (current)" : "");
+                    AddRow(label, "STORE",
+                        delegate { StoreVehicleFromDialog(vehicleId); });
+                }
+                List<string> ownedMods = ModManager.OwnedModIds;
+                if (ownedMods != null)
+                {
+                    for (int i = 0; i < ownedMods.Count; i++)
+                    {
+                        string modId = ownedMods[i];
+                        string label = KaamoClubStorage.ModVehicleDisplayName(modId)
+                            + (ModManager.SelectedModId == modId ? " (current)" : "");
+                        AddRow(label, "STORE",
+                            delegate { StoreModVehicleFromDialog(modId); });
+                    }
                 }
             }
-            AddSection("STORE — COMMODITIES (whole stack)");
+            AddSection("STORE \u2014 COMMODITIES (whole stack, free)");
             EconomyManager economy = EconomyManager.Instance;
             if (economy != null)
             {
@@ -327,7 +336,7 @@ namespace Groundfire
                     }
                     int qty = economy.GetCargo(commodity);
                     AddRow(CommodityData.DisplayName(commodity) + " x" + qty, "STORE",
-                        delegate { KaamoClubStorage.StoreCommodity(commodity); RebuildRows(); });
+                        delegate { KaamoClubStorage.StoreCommodity(commodity); RefreshAfterChange(); });
                 }
             }
 
@@ -335,6 +344,179 @@ namespace Groundfire
             {
                 AddRow("Nothing stored, nothing to store.", null, null);
             }
+            // Build #353: force the layout now (rows built this
+            // frame) and start at the top — stored items first.
+            RectTransform contentRect = contentRoot as RectTransform;
+            if (contentRect != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
+            }
+            if (contentScroll != null)
+            {
+                contentScroll.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void AddStoredIdRows(List<string> stored, bool equipment)
+        {
+            List<string> seen = new List<string>();
+            for (int i = 0; i < stored.Count; i++)
+            {
+                string id = stored[i];
+                if (seen.Contains(id))
+                {
+                    continue;
+                }
+                seen.Add(id);
+                int copies = 0;
+                for (int j = 0; j < stored.Count; j++)
+                {
+                    if (stored[j] == id) copies++;
+                }
+                string name = equipment
+                    ? KaamoClubStorage.EquipmentDisplayName(id)
+                    : KaamoClubStorage.WeaponDisplayName(id);
+                if (copies > 1)
+                {
+                    name += " x" + copies;
+                }
+                AddRow(name, "TAKE", delegate
+                {
+                    if (equipment) KaamoClubStorage.TakeEquipment(id);
+                    else KaamoClubStorage.TakeWeapon(id);
+                    RefreshAfterChange();
+                });
+            }
+        }
+
+        private void AddStoreIdRows(List<string> owned, bool equipment)
+        {
+            if (owned == null)
+            {
+                return;
+            }
+            List<string> seen = new List<string>();
+            for (int i = 0; i < owned.Count; i++)
+            {
+                string id = owned[i];
+                if (seen.Contains(id))
+                {
+                    continue;
+                }
+                seen.Add(id);
+                int spare = equipment
+                    ? KaamoClubStorage.SpareEquipmentCount(id)
+                    : KaamoClubStorage.SpareWeaponCount(id);
+                if (spare <= 0)
+                {
+                    continue;
+                }
+                string name = equipment
+                    ? KaamoClubStorage.EquipmentDisplayName(id)
+                    : KaamoClubStorage.WeaponDisplayName(id);
+                if (spare > 1)
+                {
+                    name += " (spare x" + spare + ")";
+                }
+                AddRow(name, "STORE", delegate
+                {
+                    if (equipment) KaamoClubStorage.StoreEquipment(id);
+                    else KaamoClubStorage.StoreWeapon(id);
+                    RefreshAfterChange();
+                });
+            }
+        }
+
+        // Build #353 (Jesse): store any owned vehicle from the
+        // hangar, including the current one — storing the current
+        // vehicle swaps to another owned vehicle first, so the
+        // player is never vehicle-less. Refuses only when it is
+        // the player's ONLY vehicle. Fitted equipment/weapons stay
+        // fitted to the stored vehicle (loadout is keyed by
+        // vehicle id and returns with it on TAKE).
+        private void StoreVehicleFromDialog(VehicleId vehicleId)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.OwnedVehicles == null)
+            {
+                return;
+            }
+            bool isCurrent = gm.CurrentVehicle == vehicleId
+                && string.IsNullOrEmpty(ModManager.SelectedModId);
+            if (isCurrent)
+            {
+                VehicleSaveData fallback = null;
+                for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                {
+                    if (gm.OwnedVehicles[i] != null && gm.OwnedVehicles[i].id != vehicleId)
+                    {
+                        fallback = gm.OwnedVehicles[i];
+                        break;
+                    }
+                }
+                if (fallback == null)
+                {
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Cannot store your only vehicle.", 3f);
+                    }
+                    return;
+                }
+                if (!KaamoClubStorage.StoreSoldVehicle(vehicleId))
+                {
+                    return;
+                }
+                gm.SetCurrentVehicle(fallback.id);
+            }
+            else if (!KaamoClubStorage.StoreVehicle(vehicleId))
+            {
+                return;
+            }
+            RefreshAfterChange();
+        }
+
+        private void StoreModVehicleFromDialog(string modId)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || !KaamoClubStorage.CanStoreModVehicle(modId))
+            {
+                return;
+            }
+            bool isCurrent = ModManager.SelectedModId == modId;
+            if (isCurrent)
+            {
+                VehicleSaveData fallback = null;
+                if (gm.OwnedVehicles != null)
+                {
+                    for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                    {
+                        if (gm.OwnedVehicles[i] != null)
+                        {
+                            fallback = gm.OwnedVehicles[i];
+                            break;
+                        }
+                    }
+                }
+                if (fallback == null)
+                {
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Cannot store your only vehicle.", 3f);
+                    }
+                    return;
+                }
+                if (!KaamoClubStorage.StoreModVehicle(modId))
+                {
+                    return;
+                }
+                gm.SetCurrentVehicle(fallback.id);
+            }
+            else if (!KaamoClubStorage.StoreModVehicle(modId))
+            {
+                return;
+            }
+            RefreshAfterChange();
         }
 
         private void AddSection(string title)
