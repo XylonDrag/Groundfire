@@ -165,7 +165,8 @@ namespace Groundfire
         // buttons are PITCH UP / PITCH DOWN: holding one drives
         // flyPitch at FlyPitchLoopRate through the full 360°
         // vertical turn. SPACE is unaffected: the stick still
-        // rate-controls the 360° loop and the pair still reads
+        // rate-controls the 360° loop (build #351: at half
+        // speed, SpaceFlyPitchLoopRate) and the pair still reads
         // ALT UP / ALT DOWN (straight altitude, below). The mine
         // fly band was not part of the request and keeps the
         // build-#334 stick loop (the pair never shows underground).
@@ -175,6 +176,16 @@ namespace Groundfire
         public const float FlyMaxPitchAngle = 30f;
         public const float FlyPitchSlewRate = 90f;
         public const float FlyPitchLoopRate = 90f;
+        // 2026-12-11 (build #351 — Jesse): in SPACE the stick
+        // still loops the full 360°, just slower — half the
+        // old rate (45°/s, a full loop in ~8 s instead of ~4 s)
+        // so the up/down increments less drastically. Split
+        // from FlyPitchLoopRate so the sky PITCH UP / PITCH
+        // DOWN buttons (build #342, "334 is perfect") and the
+        // mine band keep looping at 90°/s exactly as before.
+        // Centred-stick easing to level still slews at
+        // FlyPitchSlewRate, unchanged.
+        public const float SpaceFlyPitchLoopRate = 45f;
         // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN
         // buttons — straight vertical climb / descend while flying,
         // independent of pitch (a helicopter collective). Fixed
@@ -549,7 +560,9 @@ namespace Groundfire
         // air maneuvers already set it to ±180°/360° the same
         // way); FollowAir's rotation + move direction read it
         // unwrapped. Build #342: in SPACE (and the mine band) the
-        // stick integrates it at FlyPitchLoopRate and a centred
+        // stick integrates it at the loop rate (build #351:
+        // SpaceFlyPitchLoopRate in space, FlyPitchLoopRate in
+        // the mine) and a centred
         // stick eases it to the nearest level (multiple of 360°);
         // in the SKY the stick targets the nearest equivalent
         // ±30° attitude (FlyMaxPitchAngle) and the PITCH UP /
@@ -5069,15 +5082,22 @@ namespace Groundfire
                     }
                     else if (inSpace || MineGateway.IsUnderground)
                     {
-                        // Space (unaffected) and the mine band:
-                        // build-#334 stick rate control. A held
-                        // stick integrates flyPitch around the full
+                        // Space and the mine band: build-#334
+                        // stick rate control. A held stick
+                        // integrates flyPitch around the full
                         // loop; centred stick eases to the nearest
                         // level. ClimbHeld / DescendHeld (PageUp /
                         // PageDown) are full-deflection rate inputs.
+                        // Build #351 (Jesse): space loops at half
+                        // speed (SpaceFlyPitchLoopRate, 45°/s);
+                        // the mine band was not part of the
+                        // request and keeps FlyPitchLoopRate.
                         if (Mathf.Abs(pitchInput) > 0.05f)
                         {
-                            flyPitch += pitchInput * FlyPitchLoopRate * dt;
+                            float loopRate = inSpace
+                                ? SpaceFlyPitchLoopRate
+                                : FlyPitchLoopRate;
+                            flyPitch += pitchInput * loopRate * dt;
                         }
                         else
                         {
