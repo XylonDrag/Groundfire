@@ -45,6 +45,18 @@ namespace Groundfire
             Ensure();
         }
 
+        // Build #354: GarageUI's GoF2 Storage tab opens this same
+        // dialog (the old bottom-left STORAGE button would cover
+        // the new bottom bar, so the tab replaces it).
+        public static void OpenStoragePanel()
+        {
+            Ensure();
+            if (s_instance != null)
+            {
+                s_instance.OpenPanel();
+            }
+        }
+
         public static void Ensure()
         {
             if (s_instance != null)
@@ -71,18 +83,18 @@ namespace Groundfire
 
         private void Update()
         {
+            // Build #354: no standalone button — GarageUI's Storage
+            // tab (owned Kaamo only) opens the panel instead.
             bool showButton = false;
-            if (KaamoPirateOutposts.IsOwned && GarageUI.GarageOpen && GarageUI.Instance != null
-                && GameManager.Instance != null && GameManager.CurrentWorld == WorldId.Kaamo
-                && GarageUI.Instance.CurrentGarageTown == TownId.KaamoJackpot)
-            {
-                showButton = true;
-            }
+            bool atOwnedClub = KaamoPirateOutposts.IsOwned && GarageUI.GarageOpen
+                && GarageUI.Instance != null && GameManager.Instance != null
+                && GameManager.CurrentWorld == WorldId.Kaamo
+                && GarageUI.Instance.CurrentGarageTown == TownId.KaamoJackpot;
             if (storageButtonGO != null && storageButtonGO.activeSelf != showButton)
             {
                 storageButtonGO.SetActive(showButton);
             }
-            if (!showButton && panelGO != null && panelGO.activeSelf)
+            if (!atOwnedClub && panelGO != null && panelGO.activeSelf)
             {
                 panelGO.SetActive(false);
             }
@@ -110,7 +122,7 @@ namespace Groundfire
             // garage is open, so this corner is clear of every other
             // button (Jesse's button rule).
             storageButtonGO = CreateButton(canvasGO.transform, "STORAGE", 24,
-                new Color(0.12f, 0.12f, 0.18f, 0.95f), new Color(0.85f, 0.65f, 0.15f),
+                new Color(0.045f, 0.14f, 0.29f, 0.98f), new Color(0.85f, 0.65f, 0.15f),
                 delegate { OpenPanel(); });
             RectTransform buttonRect = storageButtonGO.GetComponent<RectTransform>();
             buttonRect.anchorMin = new Vector2(0f, 0f);
@@ -135,7 +147,7 @@ namespace Groundfire
             dimRect.offsetMin = Vector2.zero;
             dimRect.offsetMax = Vector2.zero;
 
-            GameObject panel = CreatePanel(panelGO.transform, new Color(0.08f, 0.08f, 0.12f, 0.98f), "Panel");
+            GameObject panel = CreatePanel(panelGO.transform, new Color(0.015f, 0.035f, 0.075f, 0.985f), "Panel");
             RectTransform panelRect = panel.GetComponent<RectTransform>();
             panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -214,7 +226,7 @@ namespace Groundfire
             contentRoot = contentGO.transform;
 
             GameObject closeGO = CreateButton(panel.transform, "CLOSE", 22,
-                new Color(0.12f, 0.12f, 0.18f, 0.95f), Color.white,
+                new Color(0.045f, 0.14f, 0.29f, 0.98f), Color.white,
                 delegate { panelGO.SetActive(false); });
             LayoutElement closeSize = closeGO.AddComponent<LayoutElement>();
             closeSize.minHeight = 56f;
@@ -547,7 +559,7 @@ namespace Groundfire
             if (buttonLabel != null && onTap != null)
             {
                 GameObject buttonGO = CreateButton(rowGO.transform, buttonLabel, 20,
-                    new Color(0.12f, 0.12f, 0.18f, 0.95f), Color.white, onTap);
+                    new Color(0.045f, 0.14f, 0.29f, 0.98f), Color.white, onTap);
                 LayoutElement buttonSize = buttonGO.AddComponent<LayoutElement>();
                 buttonSize.minWidth = 110f;
                 buttonSize.minHeight = 48f;

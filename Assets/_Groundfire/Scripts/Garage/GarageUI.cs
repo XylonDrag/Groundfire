@@ -10,7 +10,16 @@ namespace Groundfire
     /// <summary>
     /// Garage UI (DESIGN.md section 3). Builds its whole Canvas in code at
     /// Awake (legacy UnityEngine.UI only, no TextMeshPro, no prefabs).
-    /// Tabs: Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods.
+    /// Build #354 (Jesse, 2026-12-11): Galaxy on Fire 2 look and
+    /// layout, all features kept. Docking opens a GoF2 station
+    /// screen (Hangar / Space Lounge / Map / Missions / Status,
+    /// 3D vehicle prominent, cargo + credits bottom bar); Hangar
+    /// opens the full-width navy hangar with gold-selected top
+    /// tabs (Ship / Store / Trading / Blueprints=Mods / Paint /
+    /// Wingmen / Services / Storage when owned). Store groups
+    /// Vehicles+Weapons+Equip and Services groups
+    /// Repair+Upgrades+Refuel behind category rows; every old
+    /// builder/action below is reused, not duplicated.
     /// The Missions tab delegates to MissionBoardUI (W4) — it is embedded
     /// into this garage's content via MissionBoardUI.BuildInto(parent, town);
     /// see ShowMissionsTab. This class never duplicates board logic.
@@ -60,7 +69,7 @@ namespace Groundfire
         // order is the UI order and reordering would shuffle it.
         // 2026-12-08 (build #262 — wingmen store, Jesse): WINGMEN
         // is appended after LOUNGE the same way — the 12th tab.
-        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge, Wingmen }
+        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge, Wingmen, Ship, Status }
 
         private enum UpgradeKind { Engine, Armor, Cargo }
 
@@ -78,42 +87,41 @@ namespace Groundfire
         // WithUpgrades(save) for the upgrade-adjusted values.
 
         // UI colours (flat, high contrast for a phone screen).
-        private static readonly Color panelColor = new Color(0.10f, 0.10f, 0.12f, 0.97f);
-        private static readonly Color rowColor = new Color(0.16f, 0.16f, 0.19f, 1.0f);
-        private static readonly Color rowSelectedColor = new Color(0.25f, 0.35f, 0.45f, 1.0f);
+        private static readonly Color panelColor = new Color(0.015f, 0.035f, 0.075f, 0.985f);
+        private static readonly Color rowColor = new Color(0.035f, 0.075f, 0.13f, 1.0f);
+        private static readonly Color rowSelectedColor = new Color(0.08f, 0.22f, 0.42f, 1.0f);
         private static readonly Color dimColor = new Color(0.0f, 0.0f, 0.0f, 0.55f);
         // 2026-12-08 (build #261 — hangar lounges): internal, not
         // private, so LoungeUI (same assembly, no asmdefs) can build
         // lounge rows with the exact garage styling. No behaviour
         // change — the fields are still readonly.
         internal static readonly Color textColor = new Color(0.92f, 0.92f, 0.90f, 1.0f);
-        private static readonly Color mutedColor = new Color(0.65f, 0.65f, 0.62f, 1.0f);
+        private static readonly Color mutedColor = new Color(0.62f, 0.72f, 0.84f, 1.0f);
         private static readonly Color messageColor = new Color(1.0f, 0.85f, 0.30f, 1.0f);
-        internal static readonly Color buttonNormal = new Color(0.22f, 0.24f, 0.28f, 1.0f);
-        private static readonly Color buttonHighlighted = new Color(0.32f, 0.35f, 0.42f, 1.0f);
-        private static readonly Color buttonPressed = new Color(0.15f, 0.17f, 0.21f, 1.0f);
-        private static readonly Color buttonDisabled = new Color(0.13f, 0.13f, 0.14f, 1.0f);
+        internal static readonly Color buttonNormal = new Color(0.045f, 0.14f, 0.29f, 1.0f);
+        private static readonly Color buttonHighlighted = new Color(0.10f, 0.28f, 0.52f, 1.0f);
+        private static readonly Color buttonPressed = new Color(0.55f, 0.36f, 0.08f, 1.0f);
+        private static readonly Color buttonDisabled = new Color(0.03f, 0.05f, 0.09f, 1.0f);
         private static readonly Color buyColor = new Color(0.15f, 0.45f, 0.25f, 1.0f);
         private static readonly Color sellColor = new Color(0.55f, 0.35f, 0.12f, 1.0f);
         private static readonly Color closeColor = new Color(0.50f, 0.18f, 0.16f, 1.0f);
         // 2026-11-29: LEAVE button (exits the hangar, same as CLOSE).
         private static readonly Color leaveColor = new Color(0.15f, 0.45f, 0.25f, 1.0f);
-        internal static readonly Color tabActiveColor = new Color(0.30f, 0.42f, 0.55f, 1.0f);
+        internal static readonly Color tabActiveColor = new Color(0.62f, 0.42f, 0.10f, 1.0f);
         // 2026-11-28: featured-vehicle row background (DeLorean, first
         // row of the Vehicles tab) — distinct gold, vs rowColor grey.
-        private static readonly Color featuredRowColor = new Color(0.45f, 0.35f, 0.10f, 1.0f);
+        private static readonly Color featuredRowColor = new Color(0.38f, 0.27f, 0.06f, 1.0f);
 
         // 2026-11-30 (Jesse): try-before-you-buy — the row of the
         // vehicle currently previewed in the hangar. Distinct teal,
         // vs featured gold and row grey.
-        private static readonly Color previewRowColor = new Color(0.10f, 0.38f, 0.42f, 1.0f);
+        private static readonly Color previewRowColor = new Color(0.04f, 0.30f, 0.42f, 1.0f);
 
         private Canvas garageCanvas;
         private Image dimImage;
         private HangarView hangarView;
         private Font defaultFont;
         private Text headerText;
-        private Text creditsText;
         private Text messageText;
         private Transform contentRoot;
         // 2026-11-29 fix3: the ScrollRect + viewport for the tab
@@ -142,6 +150,23 @@ namespace Groundfire
         // dirty stores and rebuilds the tab once. A tap never sets
         // them — its full buy saves and refreshes immediately.
         private readonly List<Button> tabButtons = new List<Button>();
+        // Build #354 GoF2 shell state. stationMode shows the
+        // station menu over the 3D hangar; hangar mode shows the
+        // full-width tab panel. Primary tab targets are parallel
+        // to tabButtons (Store/Services are groups, Storage is an
+        // action opening KaamoClubStorageUI).
+        private readonly List<GarageTab> primaryTabTargets = new List<GarageTab>();
+        private GameObject stationPanel;
+        private GameObject mainPanelGO;
+        private GameObject gof2BottomBar;
+        private GameObject categoryBar;
+        private Button backButton;
+        private Button storageTabButton;
+        private Text stationTitleText;
+        private Text stationSystemText;
+        private Text bottomCargoText;
+        private Text bottomCreditsText;
+        private bool stationMode = true;
 
         // 2026-11-30 (Jesse): origin filter on the Vehicles tab —
         // chips above the list so the user can view ships by origin
@@ -419,7 +444,9 @@ namespace Groundfire
             // 2026-12-01 (Jesse): a ship-stats panel left open from
             // the last visit never survives into the next one.
             shipStatsOpen = false;
-            ShowTab(GarageTab.Vehicles);
+            stationMode = true;
+            ShowTab(GarageTab.Ship);
+            ShowStationScreen();
             RefreshHeader();
             ShowMessage("Welcome to the " + DisplayTownName(town) + " hangar.");
         }
@@ -611,9 +638,13 @@ namespace Groundfire
             // the hangar, camera viewport rect 0–0.5). Landscape
             // phone friendly; header/tabs/fonts sized for ~600 px.
             GameObject mainGO = CreatePanel(dimGO.transform, panelColor, "MainPanel");
+            mainPanelGO = mainGO;
             RectTransform mainRect = mainGO.GetComponent<RectTransform>();
-            mainRect.anchorMin = new Vector2(0.50f, 0.03f);
-            mainRect.anchorMax = new Vector2(0.98f, 0.97f);
+            // Build #354: GoF2 hangar list is full-width above the
+            // bottom cargo/credits bar. SHIP VIEW (SetFullScreen)
+            // narrows it to reveal the 3D preview strip.
+            mainRect.anchorMin = new Vector2(0.015f, 0.095f);
+            mainRect.anchorMax = new Vector2(0.985f, 0.985f);
             mainRect.offsetMin = Vector2.zero;
             mainRect.offsetMax = Vector2.zero;
             // 2026-12-02 (Jesse, build #33): kept so the full-screen
@@ -629,6 +660,7 @@ namespace Groundfire
 
             BuildHeader(mainGO.transform);
             BuildTabRow(mainGO.transform);
+            BuildCategoryRow(mainGO.transform);
             BuildVehicleFilterBar(mainGO.transform);
             BuildItemFilterBar(mainGO.transform);
             // 2026-12-02 (Jesse, build #33): subcategory chip rows
@@ -637,60 +669,217 @@ namespace Groundfire
             BuildContentScroll(mainGO.transform);
             BuildTradingBar(mainGO.transform);
             BuildMessageBar(mainGO.transform);
-            BuildBottomRow(mainGO.transform);
+            BuildStationPanel(dimGO.transform);
+            BuildGoF2BottomBar(dimGO.transform);
         }
 
-        private void BuildBottomRow(Transform parent)
+        // Build #354: GoF2 station screen — title/system top-left,
+        // blue menu down the left, 3D hangar fills the rest. The
+        // panel itself is transparent; only its chrome draws.
+        private void BuildStationPanel(Transform parent)
         {
-            // 2026-12-02 (Jesse): DEST from inside the hangar —
-            // the same destination button as the HUD, next to
-            // LEAVE. Tapping it opens the HUD's destination picker
-            // above the garage; picking a row closes the garage
-            // and the autopilot drives / flies / dives the player
-            // there (see MobileControls.OpenDestPickerFromGarage
-            // and OnDestRowTapped). Cancelling the picker leaves
-            // the player in the garage. The row shares the panel
-            // width with LEAVE so both stay tappable whatever tab
-            // is open.
-            GameObject rowGO = new GameObject("BottomRow", typeof(RectTransform));
-            rowGO.transform.SetParent(parent, false);
-            HorizontalLayoutGroup rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
-            rowLayout.spacing = 10f;
-            rowLayout.childControlWidth = true;
-            rowLayout.childControlHeight = true;
-            rowLayout.childForceExpandWidth = true;
-            rowLayout.childForceExpandHeight = true;
-            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
-            rowSize.minHeight = 64f;
-            rowSize.flexibleHeight = 0f;
+            stationPanel = CreatePanel(parent, new Color(0f, 0f, 0f, 0f), "StationPanel");
+            RectTransform rect = stationPanel.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            Image image = stationPanel.GetComponent<Image>();
+            if (image != null) image.raycastTarget = false;
 
-            Button destButton = CreateButton(rowGO.transform, "DEST", 24, buttonNormal, OnDestClicked);
-            LayoutElement destSize = destButton.gameObject.AddComponent<LayoutElement>();
-            destSize.flexibleWidth = 1f;
-            destSize.minHeight = 64f;
+            GameObject titleBar = CreatePanel(stationPanel.transform,
+                new Color(0.02f, 0.08f, 0.18f, 0.92f), "StationTitleBar");
+            RectTransform titleBarRect = titleBar.GetComponent<RectTransform>();
+            titleBarRect.anchorMin = new Vector2(0f, 1f);
+            titleBarRect.anchorMax = new Vector2(0f, 1f);
+            titleBarRect.pivot = new Vector2(0f, 1f);
+            titleBarRect.anchoredPosition = new Vector2(36f, 0f);
+            titleBarRect.sizeDelta = new Vector2(360f, 54f);
+            stationTitleText = CreateText(titleBar.transform, "Station", 26,
+                textColor, TextAnchor.MiddleLeft);
+            RectTransform stationTitleRect = stationTitleText.GetComponent<RectTransform>();
+            stationTitleRect.anchorMin = Vector2.zero;
+            stationTitleRect.anchorMax = Vector2.one;
+            stationTitleRect.offsetMin = new Vector2(16f, 0f);
+            stationTitleRect.offsetMax = Vector2.zero;
 
-            // 2026-12-02 (Jesse, build #33): FULL SCREEN lives here,
-            // not the header — the header is already over-full (its
-            // fixed widths leave ~84 px for the title, which already
-            // wraps to two lines in Jesse's screenshots) and the tab
-            // row holds 10 tabs with wrapping labels, so neither has
-            // room for another button. The bottom row has two flex
-            // buttons with room for a third. Font 20, not 24: at
-            // three-across, "NORMAL SCREEN" (~170 px at 24 pt) would
-            // clip in the ~184 px slot; at 20 pt it fits with room.
-            fullScreenButton = CreateButton(rowGO.transform, "FULL SCREEN", 20, buttonNormal,
-                delegate { SetFullScreen(!isFullScreen); });
-            LayoutElement fullScreenSize = fullScreenButton.gameObject.AddComponent<LayoutElement>();
-            fullScreenSize.flexibleWidth = 1f;
-            fullScreenSize.minHeight = 64f;
+            stationSystemText = CreateText(stationPanel.transform, "", 22,
+                textColor, TextAnchor.UpperLeft);
+            RectTransform systemRect = stationSystemText.GetComponent<RectTransform>();
+            systemRect.anchorMin = new Vector2(0f, 1f);
+            systemRect.anchorMax = new Vector2(0f, 1f);
+            systemRect.pivot = new Vector2(0f, 1f);
+            systemRect.anchoredPosition = new Vector2(72f, -76f);
+            systemRect.sizeDelta = new Vector2(330f, 76f);
+
+            string[] labels = new string[] { "Hangar", "Space Lounge", "Map", "Missions", "Status" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                int index = i;
+                Button button = CreateButton(stationPanel.transform, labels[i], 24,
+                    buttonNormal, delegate { OnStationMenu(index); });
+                RectTransform buttonRect = button.GetComponent<RectTransform>();
+                buttonRect.anchorMin = new Vector2(0f, 0f);
+                buttonRect.anchorMax = new Vector2(0f, 0f);
+                buttonRect.pivot = new Vector2(0f, 0f);
+                // Bottom bar occupies y 0..61; menu sits above it,
+                // Hangar highest (GoF2 order top-to-bottom).
+                buttonRect.anchoredPosition = new Vector2(14f, 76f + (labels.Length - 1 - i) * 66f);
+                buttonRect.sizeDelta = new Vector2(252f, 58f);
+                Text label = button.GetComponentInChildren<Text>();
+                if (label != null)
+                {
+                    label.alignment = TextAnchor.MiddleLeft;
+                    RectTransform labelRect = label.GetComponent<RectTransform>();
+                    labelRect.offsetMin = new Vector2(22f, 0f);
+                }
+            }
+        }
+
+        private void OnStationMenu(int index)
+        {
+            if (index == 2)
+            {
+                // Map: existing world map opens over the garage
+                // (WorldMapUI raises its canvas itself).
+                if (!WorldMapUI.Instance.Open())
+                {
+                    ShowMessage("WORLD MAP unavailable.");
+                }
+                return;
+            }
+            stationMode = false;
+            GarageTab tab = index == 0 ? GarageTab.Ship
+                : index == 1 ? GarageTab.Lounge
+                : index == 3 ? GarageTab.Missions
+                : GarageTab.Status;
+            ShowTab(tab);
+        }
+
+        private void ShowStationScreen()
+        {
+            stationMode = true;
+            if (stationPanel != null) stationPanel.SetActive(true);
+            if (mainPanelGO != null) mainPanelGO.SetActive(false);
+            if (backButton != null) backButton.gameObject.SetActive(false);
+            if (fullScreenButton != null) fullScreenButton.gameObject.SetActive(false);
+            RefreshHeader();
+        }
+
+        private void ShowHangarScreen()
+        {
+            stationMode = false;
+            if (stationPanel != null) stationPanel.SetActive(false);
+            if (mainPanelGO != null) mainPanelGO.SetActive(true);
+            if (backButton != null) backButton.gameObject.SetActive(true);
+            if (fullScreenButton != null) fullScreenButton.gameObject.SetActive(true);
+        }
+
+        // Build #354: GoF2 bottom bar, shared by station + hangar:
+        // Back | SAVE (gear slot) | DEST | SHIP VIEW/FULL SCREEN |
+        // cargo centre | credits | green LEAVE. Every old bottom /
+        // header action lives here (CLOSE also stays in header).
+        private void BuildGoF2BottomBar(Transform parent)
+        {
+            gof2BottomBar = CreatePanel(parent,
+                new Color(0.01f, 0.03f, 0.07f, 0.97f), "GoF2BottomBar");
+            RectTransform barRect = gof2BottomBar.GetComponent<RectTransform>();
+            barRect.anchorMin = new Vector2(0f, 0f);
+            barRect.anchorMax = new Vector2(1f, 0f);
+            barRect.pivot = new Vector2(0.5f, 0f);
+            barRect.anchoredPosition = Vector2.zero;
+            barRect.sizeDelta = new Vector2(0f, 61f);
+            HorizontalLayoutGroup layout = gof2BottomBar.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 8f;
+            layout.padding = new RectOffset(160, 10, 5, 5); // left slot is HangarView SPIN
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+
+            backButton = CreateButton(gof2BottomBar.transform, "Back", 22,
+                buttonNormal, ShowStationScreen);
+            AddFixedSize(backButton.gameObject, 150f, 51f);
+            Button saveButton = CreateButton(gof2BottomBar.transform, "SAVE", 20,
+                buttonNormal, OnSaveClicked);
+            AddFixedSize(saveButton.gameObject, 120f, 51f);
+            Button destButton = CreateButton(gof2BottomBar.transform, "DEST", 20,
+                buttonNormal, OnDestClicked);
+            AddFixedSize(destButton.gameObject, 110f, 51f);
+            fullScreenButton = CreateButton(gof2BottomBar.transform, "SHIP VIEW", 18,
+                buttonNormal, delegate { SetFullScreen(!isFullScreen); });
+            AddFixedSize(fullScreenButton.gameObject, 150f, 51f);
             fullScreenButtonText = fullScreenButton.GetComponentInChildren<Text>();
 
-            // 2026-11-29: LEAVE exits the hangar (same as CLOSE).
-            Button leaveButton = CreateButton(rowGO.transform, "LEAVE", 24, leaveColor, CloseGarage);
-            LayoutElement leaveSize = leaveButton.gameObject.AddComponent<LayoutElement>();
-            leaveSize.flexibleWidth = 1f;
-            leaveSize.minHeight = 64f;
+            bottomCargoText = CreateText(gof2BottomBar.transform, "", 20,
+                textColor, TextAnchor.MiddleCenter);
+            LayoutElement cargoSize = bottomCargoText.gameObject.AddComponent<LayoutElement>();
+            cargoSize.flexibleWidth = 1f;
+            cargoSize.minHeight = 51f;
+            bottomCreditsText = CreateText(gof2BottomBar.transform, "", 20,
+                textColor, TextAnchor.MiddleRight);
+            LayoutElement creditsSize = bottomCreditsText.gameObject.AddComponent<LayoutElement>();
+            creditsSize.minWidth = 250f;
+            creditsSize.minHeight = 51f;
+            Button leaveButton = CreateButton(gof2BottomBar.transform, "LEAVE", 22,
+                leaveColor, CloseGarage);
+            AddFixedSize(leaveButton.gameObject, 150f, 51f);
         }
+
+        // Build #354: contextual category row under the GoF2 top
+        // tabs — Store: Vehicles/Weapons/Equip; Services:
+        // Repair/Upgrades/Refuel. Hidden on every other tab.
+        private void BuildCategoryRow(Transform parent)
+        {
+            categoryBar = new GameObject("CategoryRow", typeof(RectTransform));
+            categoryBar.transform.SetParent(parent, false);
+            HorizontalLayoutGroup layout = categoryBar.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 6f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = true;
+            LayoutElement size = categoryBar.AddComponent<LayoutElement>();
+            size.minHeight = 52f;
+            size.flexibleHeight = 0f;
+            categoryBar.SetActive(false);
+        }
+
+        private void RefreshCategoryRow()
+        {
+            if (categoryBar == null) return;
+            string[] labels = null;
+            GarageTab[] targets = null;
+            if (currentTab == GarageTab.Vehicles || currentTab == GarageTab.Weapons
+                || currentTab == GarageTab.Equipment)
+            {
+                labels = new string[] { "Vehicles", "Weapons", "Equip" };
+                targets = new GarageTab[] { GarageTab.Vehicles, GarageTab.Weapons, GarageTab.Equipment };
+            }
+            else if (currentTab == GarageTab.Repair || currentTab == GarageTab.Upgrades
+                || currentTab == GarageTab.Refuel)
+            {
+                labels = new string[] { "Repair", "Upgrades", "Refuel" };
+                targets = new GarageTab[] { GarageTab.Repair, GarageTab.Upgrades, GarageTab.Refuel };
+            }
+            categoryBar.SetActive(labels != null);
+            ClearChildren(categoryBar.transform);
+            if (labels == null) return;
+            for (int i = 0; i < labels.Length; i++)
+            {
+                GarageTab target = targets[i];
+                Button button = CreateButton(categoryBar.transform, labels[i], 20,
+                    target == currentTab ? tabActiveColor : buttonNormal,
+                    delegate { ShowTab(target); });
+                LayoutElement size = button.gameObject.AddComponent<LayoutElement>();
+                size.minHeight = 48f;
+                size.flexibleWidth = 1f;
+            }
+        }
+
+
+        // Build #354: old bottom row removed — DEST / SHIP VIEW /
+        // LEAVE live in BuildGoF2BottomBar.
 
         // 2026-12-02 (Jesse): DEST from inside the hangar — opens
         // the HUD's destination picker (MobileControls). The click
@@ -717,20 +906,12 @@ namespace Groundfire
             headerSize.minHeight = 60f;
             headerSize.flexibleHeight = 0f;
 
-            headerText = CreateText(headerGO.transform, "Hangar", 22, textColor, TextAnchor.MiddleLeft);
+            headerText = CreateText(headerGO.transform, "Hangar", 26, textColor, TextAnchor.MiddleLeft);
             LayoutElement titleSize = headerText.gameObject.AddComponent<LayoutElement>();
             titleSize.flexibleWidth = 1f;
             titleSize.minHeight = 56f;
-
-            creditsText = CreateText(headerGO.transform, "", 18, textColor, TextAnchor.MiddleRight);
-            LayoutElement creditsSize = creditsText.gameObject.AddComponent<LayoutElement>();
-            creditsSize.minWidth = 230f;
-            creditsSize.minHeight = 56f;
-
-            Button saveButton = CreateButton(headerGO.transform, "SAVE", 20, buyColor, OnSaveClicked);
-            LayoutElement saveSize = saveButton.gameObject.AddComponent<LayoutElement>();
-            saveSize.minWidth = 120f;
-            saveSize.minHeight = 56f;
+            // Build #354: credits/cargo + SAVE moved to the GoF2
+            // bottom bar; header keeps title + CLOSE.
 
             Button closeButton = CreateButton(headerGO.transform, "CLOSE", 20, closeColor, CloseGarage);
             LayoutElement closeSize = closeButton.gameObject.AddComponent<LayoutElement>();
@@ -766,31 +947,38 @@ namespace Groundfire
             tabSize.minHeight = 64f;
             tabSize.flexibleHeight = 0f;
 
-            // "Equip" is the short tab label — ten tabs at font 18 in
-            // ~600 px leave ~55 px each, and "Equipment" would wrap/clip
-            // (CreateText wraps + truncates, no best-fit). The full word
-            // "Equipment" is used in the tab's headers and info text.
-            // 2026-12-08 (build #261): eleven tabs now (LOUNGE
-            // appended last, matching the enum) — ~50 px each at
-            // font 18; "Lounge" (6 chars) fits the same way "Repair"
-            // does. The HorizontalLayoutGroup shrinks them evenly.
-            // 2026-12-08 (build #262): twelve tabs now (WINGMEN
-            // appended last, matching the enum) — ~44 px each at
-            // font 18. "Wingmen" (7 chars) is the longest label;
-            // it may clip a pixel at the narrowest widths, the
-            // same way the 6-char labels sit tight — the row
-            // shrinks them evenly and no tab overlaps another.
-            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons", "Equip", "Paint", "Lounge", "Wingmen" };
+            // Build #354 GoF2 top tabs. Blueprints is Groundfire's
+            // Mods tab (mod browser/import — the closest real
+            // feature; no empty tab). Store and Services group the
+            // old tabs behind RefreshCategoryRow. Storage only
+            // shows at the owned Kaamo Club and opens the storage
+            // dialog (same panel/store/take rules as before).
+            string[] labels = new string[] { "Ship", "Store", "Trading", "Blueprints", "Paint", "Wingmen", "Services", "Storage" };
+            GarageTab[] targets = new GarageTab[] {
+                GarageTab.Ship, GarageTab.Vehicles, GarageTab.Trading, GarageTab.Mods,
+                GarageTab.Paint, GarageTab.Wingmen, GarageTab.Repair, GarageTab.Ship };
             for (int i = 0; i < labels.Length; i++)
             {
-                GarageTab tab = (GarageTab)i;
-                // 2026-11-29: font 18 — the panel is the right half of
-                // the screen now (~600 px), ten tabs must fit it.
-                Button button = CreateButton(tabGO.transform, labels[i], 18, buttonNormal, delegate { ShowTab(tab); });
+                GarageTab tab = targets[i];
+                bool isStorage = labels[i] == "Storage";
+                Button button = CreateButton(tabGO.transform, labels[i], 20, buttonNormal,
+                    delegate
+                    {
+                        if (isStorage)
+                        {
+                            KaamoClubStorageUI.OpenStoragePanel();
+                        }
+                        else
+                        {
+                            ShowTab(tab);
+                        }
+                    });
                 LayoutElement size = button.gameObject.AddComponent<LayoutElement>();
                 size.minHeight = 60f;
                 size.flexibleWidth = 1f;
                 tabButtons.Add(button);
+                primaryTabTargets.Add(tab);
+                if (isStorage) storageTabButton = button;
             }
         }
 
@@ -1978,11 +2166,11 @@ namespace Groundfire
             isFullScreen = fullScreen;
             if (mainPanelRect != null)
             {
-                mainPanelRect.anchorMin = new Vector2(fullScreen ? 0.32f : 0.50f, 0.03f);
+                mainPanelRect.anchorMin = new Vector2(fullScreen ? 0.32f : 0.015f, 0.095f);
             }
             if (fullScreenButtonText != null)
             {
-                fullScreenButtonText.text = fullScreen ? "NORMAL SCREEN" : "FULL SCREEN";
+                fullScreenButtonText.text = fullScreen ? "FULL SCREEN" : "SHIP VIEW";
             }
             if (hangarView != null)
             {
@@ -2017,10 +2205,23 @@ namespace Groundfire
                 AudioManager.StopLoungeAmbience();
             }
             currentTab = tab;
+            if (!stationMode)
+            {
+                ShowHangarScreen();
+            }
             for (int i = 0; i < tabButtons.Count; i++)
             {
-                SetButtonColor(tabButtons[i], (GarageTab)i == tab ? tabActiveColor : buttonNormal);
+                GarageTab target = i < primaryTabTargets.Count ? primaryTabTargets[i] : tab;
+                bool active = target == tab
+                    || (target == GarageTab.Vehicles
+                        && (tab == GarageTab.Weapons || tab == GarageTab.Equipment))
+                    || (target == GarageTab.Repair
+                        && (tab == GarageTab.Upgrades || tab == GarageTab.Refuel));
+                // Storage is an action, never the active tab.
+                if (tabButtons[i] == storageTabButton) active = false;
+                SetButtonColor(tabButtons[i], active ? tabActiveColor : buttonNormal);
             }
+            RefreshCategoryRow();
             tradingBar.SetActive(tab == GarageTab.Trading);
             vehicleFilterBar.SetActive(tab == GarageTab.Vehicles);
             RefreshVehicleFilterChips();
@@ -2082,6 +2283,12 @@ namespace Groundfire
                 case GarageTab.Wingmen:
                     ShowWingmenTab();
                     break;
+                case GarageTab.Ship:
+                    ShowShipTab();
+                    break;
+                case GarageTab.Status:
+                    ShowStatusTab();
+                    break;
             }
             // 2026-11-29 fix3: force the new content to lay out and
             // scroll to the top in this same frame (see FinalizeContent).
@@ -2135,22 +2342,53 @@ namespace Groundfire
 
         private void RefreshHeader()
         {
+            string town = DisplayTownName(currentTown);
             if (headerText != null)
             {
-                headerText.text = "Hangar — " + DisplayTownName(currentTown);
+                headerText.text = "Hangar — " + town;
+            }
+            if (stationTitleText != null)
+            {
+                stationTitleText.text = town;
+            }
+            if (stationSystemText != null)
+            {
+                stationSystemText.text = GalaxyTravel.SystemFor(GameManager.CurrentWorld)
+                    + "\n" + GalaxyTravel.DisplayName(GameManager.CurrentWorld);
+            }
+            if (storageTabButton != null)
+            {
+                storageTabButton.gameObject.SetActive(AtOwnedKaamoClub);
             }
             GameManager gameManager = GameManager.Instance;
-            if (creditsText != null && gameManager != null)
+            if (gameManager != null)
             {
-                string cargoText = "";
-                if (EconomyManager.Instance != null)
+                int cargoUsed = EconomyManager.Instance != null ? EconomyManager.Instance.CargoUsed : 0;
+                int cargoCap = EconomyManager.Instance != null ? EconomyManager.Instance.CargoCapacity : 0;
+                if (bottomCargoText != null)
                 {
-                    cargoText = "   Cargo: " + EconomyManager.Instance.CargoUsed + "/" + EconomyManager.Instance.CargoCapacity;
+                    bottomCargoText.text = cargoUsed + " / " + cargoCap + "t";
                 }
-                creditsText.text = "Credits: " + gameManager.Credits + " cr" + cargoText;
+                if (bottomCreditsText != null)
+                {
+                    bottomCreditsText.text = gameManager.Credits.ToString("N0") + " cr";
+                }
             }
         }
 
+        // 2026-11-30: buying/switching/selling a vehicle rebuilds the
+        // tab, and FinalizeContent scrolls the list back to the top, so
+        // the user lost their place after every purchase. Capture the
+        // ScrollRect position before the rebuild and restore it after
+        // FinalizeContent has forced the new layout to settle (same
+        // frame), clamped to 0..1. The row count never changes on
+        // these actions (a bought row just swaps BUY for SWITCH/SELL),
+        // so the restored position lands on the same row — except
+        // with an ownership filter active (2026-12-03, build #78),
+        // where a bought row leaves For Sale and a sold row leaves
+        // Owned: the count CAN change, and the clamped restore lands
+        // on a nearby row instead. Tab switches still reset to the
+        // top — only in-tab refreshes preserve.
         // 2026-12-08 (build #261): internal so LoungeUI can report
         // purchase/accept results in the garage message bar.
         internal void ShowMessage(string message)
@@ -2559,6 +2797,136 @@ namespace Groundfire
             // the slot cap allows another copy — including a second
             // copy of an already-fitted item.
             fitButton.interactable = EquipmentLoadoutStore.CanFit(key, def.Id);
+        }
+
+        // Build #354: GoF2 section header row (Ships / Primary
+        // weapons style) — lighter navy bar, white label.
+        private void AddSectionRow(string title)
+        {
+            GameObject rowGO = AddRow(44f);
+            Image image = rowGO.GetComponent<Image>();
+            if (image != null) image.color = new Color(0.07f, 0.16f, 0.30f, 1f);
+            Text info = CreateText(rowGO.transform, title, 21, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+        }
+
+        // Build #354: GoF2 Ship tab — current vehicle row, then
+        // fitted primary/secondary/turret weapons and fitted
+        // equipment, reusing the exact fitted-row builders (and
+        // UNEQUIP handlers) from the Weapons/Equip tabs.
+        private void ShowShipTab()
+        {
+            ClearContent();
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                AddInfoRow("Game data is not available yet.");
+                return;
+            }
+            if (shipStatsOpen)
+            {
+                ShowShipStatsPanel();
+                return;
+            }
+            VehicleData data = gameManager.EffectiveVehicleData();
+            ModVehicleDef modDef = ModManager.SelectedDef;
+            AddSectionRow("Ship");
+            GameObject rowGO = AddRow(96f);
+            if (modDef != null)
+            {
+                VehicleIcons.AddIconChip(rowGO.transform, VehicleIcons.ForMod(modDef));
+            }
+            else
+            {
+                VehicleIcons.AddIconChip(rowGO.transform, VehicleIcons.ForVehicle(gameManager.CurrentVehicle));
+            }
+            int price = modDef != null ? modDef.Price : VehicleData.Get(gameManager.CurrentVehicle).Price;
+            Text info = CreateText(rowGO.transform,
+                data.DisplayName + "\n" + price.ToString("N0") + " cr   Top speed "
+                + data.TopSpeed + " m/s   Armor " + data.MaxHealth + " HP   Cargo "
+                + data.CargoCapacity,
+                20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+            Button statsButton = CreateButton(rowGO.transform, "SHIP STATS", 20,
+                buttonNormal, delegate { OpenShipStats(); });
+            AddFixedSize(statsButton.gameObject, 190f, 64f);
+
+            string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+            AddSectionRow("Primary weapons");
+            bool anyPrimary = false;
+            for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
+            {
+                if (slot == 0 || WeaponLoadoutStore.FittedPrimary(weaponKey, slot) != null)
+                {
+                    AddFittedWeaponRow(weaponKey, WeaponRole.Primary, slot, gameManager);
+                    anyPrimary = true;
+                }
+            }
+            if (!anyPrimary) AddInfoRow("No primary weapons fitted.");
+            AddSectionRow("Secondary weapons");
+            bool anySecondary = false;
+            for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
+            {
+                if (slot == 0 || WeaponLoadoutStore.FittedSecondary(weaponKey, slot) != null)
+                {
+                    AddFittedWeaponRow(weaponKey, WeaponRole.Secondary, slot, gameManager);
+                    anySecondary = true;
+                }
+            }
+            if (!anySecondary) AddInfoRow("No secondary weapons fitted.");
+            AddSectionRow("Turrets");
+            bool anyTurret = false;
+            for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
+            {
+                if (WeaponLoadoutStore.FittedTurret(weaponKey, slot) != null)
+                {
+                    AddFittedWeaponRow(weaponKey, WeaponRole.Turret, slot, gameManager);
+                    anyTurret = true;
+                }
+            }
+            if (!anyTurret) AddInfoRow("No turrets fitted.");
+            AddSectionRow("Equipment");
+            string equipKey = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            List<string> fitted = EquipmentLoadoutStore.FittedIds(equipKey);
+            if (fitted.Count == 0) AddInfoRow("Nothing fitted.");
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def != null) AddFittedEquipmentRow(equipKey, def);
+            }
+        }
+
+        // Build #354: GoF2 Status menu target — existing player
+        // state only (credits/reputation/cargo/vehicle/fleet).
+        private void ShowStatusTab()
+        {
+            ClearContent();
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                AddInfoRow("Game data is not available yet.");
+                return;
+            }
+            AddSectionRow("Status");
+            AddInfoRow("Station: " + DisplayTownName(currentTown)
+                + "\n" + GalaxyTravel.SystemFor(GameManager.CurrentWorld)
+                + " — " + GalaxyTravel.DisplayName(GameManager.CurrentWorld));
+            AddInfoRow("Current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
+            AddInfoRow("Credits: " + gameManager.Credits.ToString("N0") + " cr"
+                + "\nReputation: " + gameManager.Reputation);
+            if (EconomyManager.Instance != null)
+            {
+                AddInfoRow("Cargo: " + EconomyManager.Instance.CargoUsed
+                    + " / " + EconomyManager.Instance.CargoCapacity + "t");
+            }
+            AddInfoRow("Owned vehicles: " + TotalOwnedVehicles()
+                + "\nWingmen: " + ReadWingmanRoster().Count);
+            if (KaamoPirateOutposts.IsOwned)
+            {
+                AddInfoRow("Kaamo Club: yours — storage available at the club.");
+            }
         }
 
         private void ShowVehiclesTab()
@@ -7782,6 +8150,18 @@ namespace Groundfire
             image.color = normalColor;
             Button button = buttonGO.AddComponent<Button>();
             button.colors = ButtonColorBlock(normalColor);
+            // Build #354: GoF2-style top highlight (flat-colour
+            // gradient illusion) on every garage button.
+            GameObject sheenGO = new GameObject("Sheen", typeof(RectTransform));
+            sheenGO.transform.SetParent(buttonGO.transform, false);
+            Image sheen = sheenGO.AddComponent<Image>();
+            sheen.color = new Color(1f, 1f, 1f, 0.13f);
+            sheen.raycastTarget = false;
+            RectTransform sheenRect = sheenGO.GetComponent<RectTransform>();
+            sheenRect.anchorMin = new Vector2(0f, 0.55f);
+            sheenRect.anchorMax = Vector2.one;
+            sheenRect.offsetMin = Vector2.zero;
+            sheenRect.offsetMax = Vector2.zero;
             // v6: button click SFX (covers every garage button: tabs,
             // close, trading qty/buy/sell, vehicle buy/switch/sell,
             // repair, upgrades, refuel, commodity rows).
