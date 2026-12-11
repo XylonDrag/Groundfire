@@ -311,8 +311,14 @@ namespace Groundfire
             // and the look-up follows the ship's up (see below).
             // Free-look stays player-owned (blend 0); ground
             // maneuvers never move the camera (air only).
+            // 2026-12-10 (build #334): the same blend while the
+            // player flies steeply pitched — a manual vertical
+            // loop follows the ship's orientation through the
+            // loop, instead of the camera sitting level while
+            // the ship goes over it.
             bool maneuverCam = targetVehicle != null && !FreeLookEnabled
-                && (targetVehicle.IsBarrelRolling || targetVehicle.IsAirManeuverRunning);
+                && (targetVehicle.IsBarrelRolling || targetVehicle.IsAirManeuverRunning
+                    || targetVehicle.IsSteepPitchFlying);
             maneuverCamBlend = Mathf.MoveTowards(maneuverCamBlend,
                 maneuverCam ? 1f : 0f, dt / 0.35f);
 

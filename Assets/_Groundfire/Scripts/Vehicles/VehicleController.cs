@@ -139,24 +139,31 @@ namespace Groundfire
         // gone 2026-11-29: fuel never runs out.)
         // 2026-11-29 (Jesse): pitch changes the VEHICLE'S ANGLE while
         // flying — push the stick up and the nose points up, pull down
-        // and the nose points down. The stick sets a target pitch
-        // angle (max 30°, proportional to deflection); the vehicle
-        // visibly tilts and climb/descent follows from the pitch:
-        // vertical speed = forward speed x sin(pitch). At cruise
-        // (60% of top speed) full pitch climbs ~14 m/s for the
-        // Batmobile — about the old 12 m/s adjust rate, so 14→400 m
-        // takes ~27 s. Altitude stays clamped 2–400 m above the
-        // terrain: at the ceiling/floor the vehicle levels off
-        // instead of pushing through. Stick centred eases back to
-        // level. Takeoff still rises to the 14 m hover on its own
+        // and the nose points down. The vehicle visibly tilts and
+        // climb/descent follows from the pitch: vertical speed =
+        // forward speed x sin(pitch). At cruise (60% of top speed)
+        // full pitch climbs ~14 m/s for the Batmobile — about the old
+        // 12 m/s adjust rate, so 14→400 m takes ~27 s. Altitude
+        // stays clamped 2–400 m above the terrain: at the
+        // ceiling/floor the vehicle levels off instead of pushing
+        // through. Takeoff still rises to the 14 m hover on its own
         // (takeoff assist) until the player gives pitch input.
         // The old target-altitude mechanism (FlyAltitudeAdjustSpeed)
         // is gone with the level-flight climb.
+        // 2026-12-10 (build #334 — Jesse: full vertical flight):
+        // manual flight is RATE control now, not a 30° target
+        // angle — holding the stick pitches the nose continuously
+        // (FlyPitchLoopRate at full deflection), so a held pull
+        // loops the vehicle vertically 360°, the same way holding
+        // the turn yaws it 360° horizontally. Stick centred eases
+        // back to the nearest level. Diving and the autopilot keep
+        // the old 30° target-angle control (FlyMaxPitchAngle).
         public const float FlyDefaultAltitude = 14f;
         public const float FlyMinAltitude = 2f;
         public const float FlyMaxAltitude = 400f;
         public const float FlyMaxPitchAngle = 30f;
         public const float FlyPitchSlewRate = 90f;
+        public const float FlyPitchLoopRate = 90f;
         // 2026-11-29 (Jesse): flight banking — while flying, turning
         // left/right rolls the vehicle into the turn (aircraft-style
         // bank). The bank target is proportional to the actual yaw
@@ -513,9 +520,15 @@ namespace Groundfire
         private Material glowSpillMaterial;
         // 2026-11-29 fly pitch: current smoothed pitch angle in
         // degrees, positive = nose up (the transform's Euler X is
-        // the negation — Unity +X pitches the nose down). Target is
-        // stick deflection x FlyMaxPitchAngle; slews at
-        // FlyPitchSlewRate so the tilt eases in and out, never snaps.
+        // the negation — Unity +X pitches the nose down).
+        // 2026-12-10 (build #334): UNWRAPPED in manual flight —
+        // it runs past ±90°/±180° through a vertical loop (the
+        // air maneuvers already set it to ±180°/360° the same
+        // way); FollowAir's rotation + move direction read it
+        // unwrapped. Manual stick input integrates it at
+        // FlyPitchLoopRate; centred stick eases it to the nearest
+        // level (multiple of 360°). Diving / autopilot still use
+        // it as a ±30° target angle (FlyMaxPitchAngle).
         private float flyPitch;
         // 2026-11-29 flight banking: target roll (deg) for this
         // frame, computed in Update from the turn input and applied
@@ -1211,6 +1224,15 @@ namespace Groundfire
             barrelRollTimer = 0f;
             barrelRollAngle = 0f;
             flyPitch = 0f;
+            // 2026-12-10 (build #334): the stall levels the nose
+            // from the attitude it starts in — but the attitude
+            // (pitch, Euler X) may be unwrapped after a vertical
+            // loop (e.g. -200°), and easing that to 0 would tumble
+            // the vehicle the long way round. Normalise it to the
+            // equivalent angle in [-180°, 180°] first, so the
+            // StallFall ease to level takes the short path. A
+            // no-op for normal flight (|pitch| <= 30°).
+            pitch = Mathf.DeltaAngle(0f, pitch);
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Landing — descending to drive", StallWarnInterval);
@@ -1512,6 +1534,19 @@ namespace Groundfire
         public bool IsAirManeuverRunning
         {
             get { return maneuverTimer > 0f && (IsAirManeuver(maneuverKind) || IsSpaceManeuver(maneuverKind)); }
+        }
+
+        /// <summary>2026-12-10 (build #334 — Jesse: full vertical
+        /// flight): true while the player is flying pitched steeply
+        /// — more than 45° from level, either way — so the chase
+        /// camera follows the ship's orientation through a manual
+        /// vertical loop the same way it does through an air
+        /// maneuver (ChaseCamera maneuverCamBlend). DeltaAngle
+        /// reads the unwrapped flyPitch against the nearest level.
+        /// </summary>
+        public bool IsSteepPitchFlying
+        {
+            get { return IsFlying && Mathf.Abs(Mathf.DeltaAngle(0f, flyPitch)) > 45f; }
         }
 
         /// <summary>
@@ -4551,7 +4586,13 @@ namespace Groundfire
             {
                 IsFlying = false;
                 IsDiving = true;
-                flyPitch = 0f;
+                // 2026-12-10 (build #334): keep the equivalent
+                // attitude instead of snapping level — a vehicle
+                // looping down into the water keeps its nose
+                // attitude and the dive control eases it level
+                // from there. A no-op for normal flight
+                // (|flyPitch| <= 30°).
+                flyPitch = Mathf.DeltaAngle(0f, flyPitch);
                 flyTakeoffAssist = false;
                 // 2026-12-01 (Jesse): splash — flying into the
                 // water. Player only, once per transition (this
@@ -4702,15 +4743,22 @@ namespace Groundfire
             AdvanceManeuver(dt, ref steer);
 
             // 2026-11-29 (Jesse): fly pitch changes the VEHICLE'S
-            // ANGLE — the move stick's vertical axis sets a target
-            // pitch angle while flying (push up = nose up, pull down
-            // = nose down, proportional to deflection, max 30°); the
-            // vehicle visibly tilts and climb/descent follows from
-            // the pitch (vertical speed = forward speed x sin(pitch),
-            // applied in the movement step below). Editor-only
-            // PageUp/PageDown still work as climb/descend (full
-            // pitch up/down). The pause menu's "Invert pitch" option
-            // flips the mapping. Stick centred eases back to level.
+            // ANGLE — the move stick's vertical axis pitches the
+            // nose (push up = nose up, pull down = nose down) and
+            // climb/descent follows from the pitch (vertical speed
+            // = forward speed x sin(pitch), applied in the movement
+            // step below). Editor-only PageUp/PageDown still work
+            // as climb/descend (full pitch up/down). The pause
+            // menu's "Invert pitch" option flips the mapping.
+            // 2026-12-10 (build #334 — Jesse: full vertical
+            // flight): manual flight is RATE control — holding the
+            // stick pitches the nose continuously at
+            // FlyPitchLoopRate, so a held pull loops the vehicle
+            // vertically 360° (straight up, over the top,
+            // inverted, straight down) the same as holding the
+            // turn yaws it horizontally. Stick centred eases back
+            // to the nearest level. Diving and the autopilot keep
+            // the old 30° target-angle control below.
             // Input blocked (dialogue / garage / destroyed) also
             // eases level — the vehicle hovers instead of cruising.
             // 2026-12-03 (build #82): gated off while a maneuver
@@ -4873,9 +4921,41 @@ namespace Groundfire
                         pitchInput = 0f;
                     }
                 }
-                float targetPitch = pitchInput * FlyMaxPitchAngle;
-                flyPitch = Mathf.MoveTowards(
-                    flyPitch, targetPitch, FlyPitchSlewRate * dt);
+                if (flying && !autopilotActive)
+                {
+                    // Manual flight: rate control (see above). A
+                    // held stick integrates flyPitch, so the nose
+                    // keeps rising/falling through vertical and
+                    // around the full loop; centred stick eases to
+                    // the nearest level. The ceiling/floor
+                    // suppression above already zeroed pitchInput
+                    // at the limits, so the level-off there still
+                    // holds. ClimbHeld / DescendHeld (PageUp /
+                    // PageDown) are full-deflection rate inputs.
+                    if (Mathf.Abs(pitchInput) > 0.05f)
+                    {
+                        flyPitch += pitchInput * FlyPitchLoopRate * dt;
+                    }
+                    else
+                    {
+                        float level = NearestLevelPitch(flyPitch);
+                        flyPitch = Mathf.MoveTowards(flyPitch, level, FlyPitchSlewRate * dt);
+                    }
+                }
+                else
+                {
+                    // Diving and autopilot: the old 30° target
+                    // angle. The autopilot's pitchInput is an
+                    // elevation error, not a stick hold — rate
+                    // control would overshoot the waypoint
+                    // altitude, so it keeps position control.
+                    // From an unwrapped flyPitch (a loop just
+                    // ended) this slews back to ±30° at the same
+                    // 90°/s.
+                    float targetPitch = pitchInput * FlyMaxPitchAngle;
+                    flyPitch = Mathf.MoveTowards(
+                        flyPitch, targetPitch, FlyPitchSlewRate * dt);
+                }
             }
 
             // v5: BOOST (hold, player only). While boosting the
@@ -5652,6 +5732,28 @@ namespace Groundfire
             // and the garage Refuel tab is a no-op.
         }
 
+        /// <summary>2026-12-10 (build #334): flyPitch is unwrapped
+        /// in manual flight, so a bare sign test on it no longer
+        /// says whether the nose is climbing or descending
+        /// (270° is nose-down but &gt; 0). These read the actual
+        /// vertical direction from sin(pitch), and the nearest
+        /// level attitude (a multiple of 360°) for easing level.
+        /// </summary>
+        private static bool FlyPitchClimbing(float p)
+        {
+            return Mathf.Sin(p * Mathf.Deg2Rad) > 0f;
+        }
+
+        private static bool FlyPitchDescending(float p)
+        {
+            return Mathf.Sin(p * Mathf.Deg2Rad) < 0f;
+        }
+
+        private static float NearestLevelPitch(float p)
+        {
+            return 360f * Mathf.Round(p / 360f);
+        }
+
         /// <summary>
         /// v5: airborne follow — the vehicle flies along its pitched
         /// nose direction (see Update: vertical speed = forward speed
@@ -5711,13 +5813,13 @@ namespace Groundfire
                 {
                     spaceFloorY = Mathf.Max(spaceFloorY, moonY + FlyMinAltitude);
                 }
-                if (pos.y >= JumpGateSystem.SpaceMaxY && flyPitch > 0f)
+                if (pos.y >= JumpGateSystem.SpaceMaxY && FlyPitchClimbing(flyPitch))
                 {
-                    flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                    flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
-                else if (pos.y <= spaceFloorY && flyPitch < 0f)
+                else if (pos.y <= spaceFloorY && FlyPitchDescending(flyPitch))
                 {
-                    flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                    flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
                 pos.y = Mathf.Clamp(pos.y, spaceFloorY, JumpGateSystem.SpaceMaxY);
                 transform.position = pos;
@@ -5769,13 +5871,13 @@ namespace Groundfire
                 }
                 else
                 {
-                    if (pos.y >= mineMaxY && flyPitch > 0f)
+                    if (pos.y >= mineMaxY && FlyPitchClimbing(flyPitch))
                     {
-                        flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                        flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                     }
-                    else if (pos.y <= mineMinY && flyPitch < 0f)
+                    else if (pos.y <= mineMinY && FlyPitchDescending(flyPitch))
                     {
-                        flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                        flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                     }
                     pos.y = Mathf.Clamp(pos.y, mineMinY, mineMaxY);
                 }
@@ -5879,7 +5981,7 @@ namespace Groundfire
                 // 2026-12-05 (build #162) — the rig approach only counts
                 // when it fires; the sub-lava floor below needs
                 // to know, so it can keep the deck floor.
-                bool nearRigDeck = overOcean && flyPitch < 0f
+                bool nearRigDeck = overOcean && FlyPitchDescending(flyPitch)
                     && OceanBuilder.TryRigApproachHeight(pos.x, pos.z, pos.y, out rigDeckY);
                 if (nearRigDeck)
                 {
@@ -5908,7 +6010,7 @@ namespace Groundfire
                     voidSeabedY = TerrainGenerator.SampleHeight(pos.x, pos.z);
                 }
                 float minY;
-                if (overVoidLava && (pos.y < OceanBuilder.WaterY || flyPitch < 0f))
+                if (overVoidLava && (pos.y < OceanBuilder.WaterY || FlyPitchDescending(flyPitch)))
                 {
                     // Below the plane, or pushing down toward
                     // it: the floor is the seabed. Near a rig
@@ -5923,7 +6025,7 @@ namespace Groundfire
                 }
                 else
                 {
-                    minY = (overOcean && flyPitch < 0f)
+                    minY = (overOcean && FlyPitchDescending(flyPitch))
                         ? descendBaseY + FlyMinAltitude
                         : groundY + FlyMinAltitude;
                 }
@@ -5935,13 +6037,13 @@ namespace Groundfire
                 // at most 2 m, one frame, mid-takeoff. Every other
                 // arrival at the floor comes from above, where the
                 // clamp only trims a centimetre-scale overshoot.)
-                if (pos.y >= maxY && flyPitch > 0f)
+                if (pos.y >= maxY && FlyPitchClimbing(flyPitch))
                 {
-                    flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                    flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
-                else if (pos.y <= minY && flyPitch < 0f)
+                else if (pos.y <= minY && FlyPitchDescending(flyPitch))
                 {
-                    flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                    flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
                 pos.y = Mathf.Clamp(pos.y, minY, maxY);
             }
@@ -6038,8 +6140,9 @@ namespace Groundfire
             // ceiling in open water exits the dive and switches fly
             // mode on, so the player can fly away from the surface.
             // Either ascent input counts: the ASCEND button / C key
-            // (InputProvider.AscendHeld) or a pitch-up (flyPitch > 0,
-            // stick up / PageUp — still positive for a few frames at
+            // (InputProvider.AscendHeld) or a pitch-up (climbing,
+            // sin(flyPitch) > 0 — stick up / PageUp, still climbing
+            // for a few frames at
             // the ceiling, where the pitch block has already eased
             // it toward 0). Player only: NPCs/raiders have no ascent
             // input and cruise at entry depth. The vehicle is lifted
@@ -6053,7 +6156,7 @@ namespace Groundfire
             // ascent input disengages it in Update, and its dive leg
             // only ever descends.
             if (IsPlayerVehicle && pos.y >= ceilingY - 0.05f
-                && (InputProvider.AscendHeld || flyPitch > 0f
+                && (InputProvider.AscendHeld || FlyPitchClimbing(flyPitch)
                     // 2026-12-01 (Jesse): DEST / AUTO from
                     // underwater — the autopilot's current waypoint
                     // needs the air (ground pad, sky pad, mine
@@ -6079,13 +6182,13 @@ namespace Groundfire
                 FollowAir(forward, dt);
                 return;
             }
-            if (pos.y >= ceilingY && flyPitch > 0f)
+            if (pos.y >= ceilingY && FlyPitchClimbing(flyPitch))
             {
-                flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
             }
-            else if (pos.y <= floorY && flyPitch < 0f)
+            else if (pos.y <= floorY && FlyPitchDescending(flyPitch))
             {
-                flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
             }
             pos.y = Mathf.Clamp(pos.y, floorY, ceilingY);
             transform.position = pos;
