@@ -105,23 +105,30 @@ namespace Groundfire
         // 2026-12-09 (build #307): OceanStations and Creatures
         // are in the list from the start (see the header).
         // 2026-12-10 (build #333 — rebuild Piece 6): only the
-        // Space and JumpGate steps run yet — their builders
+        // Space and JumpGate steps ran — their builders
         // (SpaceEnvironment, JumpGateSystem) landed in Pieces
-        // 5 and 4. The other eight steps (Terrain, Ocean,
-        // Towns, Roads, Props, OceanStations, NPCs, Creatures)
-        // join this list in Pieces 7-9 when their builders
-        // land; restore the full v306 10-step list (in v306
-        // order) at that point. Until then the flag means the
-        // copy world's space + ground gate are built, not a
+        // 5 and 4.
+        // 2026-12-11 (build #335 — rebuild Piece 7): the Towns
+        // step joins, in v306 relative order (Towns before
+        // Space/JumpGate; Terrain/Ocean still precede it in the
+        // full v306 list and land in Piece 8). Town placement
+        // comes from WorldData.TownPos constants, so the towns
+        // build safely before their terrain exists. The other
+        // seven steps (Terrain, Ocean, Roads, Props,
+        // OceanStations, NPCs, Creatures) join in Pieces 8-9;
+        // restore the full v306 10-step list (in v306 order)
+        // at that point. Until then the flag means the copy
+        // world's towns + space + ground gate are built, not a
         // complete world — travel routes to the copy world,
-        // but its terrain/towns/NPCs are not built yet.
+        // but its terrain/ocean/NPCs are not built yet.
         private static readonly string[] s_stepNames = new string[]
         {
-            "Space", "JumpGate",
+            "Towns", "Space", "JumpGate",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
         {
+            TownBuilder.EnsureMidorian2,
             SpaceEnvironment.EnsureMidorian2,
             JumpGateSystem.EnsureMidorian2,
         };
