@@ -2079,8 +2079,12 @@ namespace Groundfire
         /// "Attack my target", "Secure next waypoint",
         /// "Use EMP blaster" and "Use Laser" (the last two are the
         /// gun toggle, WingmanManager.CurrentGun — one shows at a
-        /// time). A submarine ship (204–214) spawns as a water NPC so it can
-        /// dive with the player; every other ship spawns as a flyer.
+        /// time). A submarine ship (204–214) spawns as a water NPC;
+        /// every other ship spawns as a flyer — and since build
+        /// #337 (Jesse) every wingman dives with the player
+        /// whatever it flies (NpcAI.UpdateWingman), so a launch
+        /// from an underwater hangar simply starts in Formation at
+        /// the player's depth.
         /// Returns null when the vehicle could not be built.
         /// </summary>
         public GameObject SpawnWingman(WingmanRuntime runtime)

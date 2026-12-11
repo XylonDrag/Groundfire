@@ -3557,7 +3557,7 @@ namespace Groundfire
         {
             float bandSpan = WaterDiveTopY - WaterDiveBottomY;
             float minDelta = bandSpan * 0.2f;
-            float seabed = TerrainGenerator.SampleHeight(transform.position.x, transform.position.z) + 3f;
+            float seabed = WaterSeabedY(transform.position.x, transform.position.z) + 3f;
             float top = OceanBuilder.WaterY - 2f;
             for (int attempt = 0; attempt < 3; attempt++)
             {
@@ -3606,7 +3606,7 @@ namespace Groundfire
             Vector3 pos = waterHomeCentre + new Vector3(
                 Mathf.Cos(waterOrbitAngle) * waterOrbitRadius, 0f,
                 Mathf.Sin(waterOrbitAngle) * waterOrbitRadius);
-            float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z) + 3f;
+            float seabed = WaterSeabedY(pos.x, pos.z) + 3f;
             float top = OceanBuilder.WaterY - 2f;
             waterDiveY = Mathf.Clamp(waterDiveY, seabed, top);
             pos.y = waterDiveY;
@@ -3621,6 +3621,21 @@ namespace Groundfire
                 -Mathf.Atan2(waterVerticalRate, Mathf.Max(speed, 0.1f)) * Mathf.Rad2Deg,
                 -25f, 25f);
             transform.rotation = Quaternion.Euler(pitch, waterYaw, 0f);
+        }
+
+        /// <summary>2026-12-11 (build #337): the seabed under a
+        /// water NPC / wingman. Water World is the flat -30,000 m
+        /// floor (OceanBuilder.SeabedDepth) — SampleHeight answers
+        /// phantom Terran-mirror hills inside its land rect, which
+        /// would clamp a deep wingman up toward the surface (the
+        /// same special case VehicleController.DiveFloorY already
+        /// makes for the player). Everywhere else the sampled
+        /// terrain, as before.</summary>
+        private static float WaterSeabedY(float x, float z)
+        {
+            return WorldData.WorldForX(x) == WorldId.Water
+                ? OceanBuilder.SeabedDepth
+                : TerrainGenerator.SampleHeight(x, z);
         }
 
         /// <summary>
@@ -3643,7 +3658,7 @@ namespace Groundfire
 
             Vector3 pos = transform.position;
             pos.y = Mathf.Lerp(pos.y, target.y, Mathf.Clamp01(2f * dt));
-            float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z) + 3f;
+            float seabed = WaterSeabedY(pos.x, pos.z) + 3f;
             pos.y = Mathf.Clamp(pos.y, seabed, OceanBuilder.WaterY - 2f);
             transform.position = pos;
 
@@ -3749,7 +3764,7 @@ namespace Groundfire
                 // face them, but do not close.
                 Vector3 pos = transform.position;
                 pos.y = Mathf.Lerp(pos.y, playerTransform.position.y, Mathf.Clamp01(2f * dt));
-                float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z) + 3f;
+                float seabed = WaterSeabedY(pos.x, pos.z) + 3f;
                 pos.y = Mathf.Clamp(pos.y, seabed, OceanBuilder.WaterY - 2f);
                 transform.position = pos;
                 transform.rotation = Quaternion.Slerp(transform.rotation,
@@ -4509,13 +4524,21 @@ namespace Groundfire
             bool diving = playerController.IsDiving;
             int slotIndex = Wingman != null ? Wingman.rosterIndex : 0;
             Vector3 slot;
-            if (diving && !wingmanIsSubmarine)
-            {
-                // Water mode (design §4.4): hold at the surface above
-                // the dive point — ships cannot dive, submarines aside.
-                slot = new Vector3(playerPos.x, OceanBuilder.WaterY + 2f, playerPos.z);
-            }
-            else if (!diving && wingmanIsSubmarine)
+            // 2026-12-11 (build #337 — Jesse: "wingmen should be
+            // available in the water too not just on the land sky
+            // or space"): EVERY wingman dives with the player now,
+            // whatever ship it flies — the old design §4.4 surface
+            // hold (non-submarine wingmen parked at WaterY + 2
+            // above the dive point, all on the same spot) is gone.
+            // A diving squad holds its Formation slot at the
+            // player's depth (+4 m) and steers with the water
+            // movement (MoveWingmanToPoint), exactly as submarine
+            // wingmen already did; orders, manoeuvres and firing
+            // are unchanged and already work in 3D. The one
+            // asymmetry left is the submarine wingman in the air:
+            // it still cannot fly, so it holds at the surface
+            // under the player's slot (next branch).
+            if (!diving && wingmanIsSubmarine)
             {
                 // A submarine wingman cannot fly: hold at the surface
                 // under the player's Formation slot while the player
@@ -4528,8 +4551,9 @@ namespace Groundfire
             {
                 // Air / space: Formation slot around the player.
                 // Land (player driving): fly above the player — air
-                // cover at +30 m (design §4.4). A diving submarine
-                // holds Formation at the player's depth (+4 m).
+                // cover at +30 m (design §4.4). Diving (build #337):
+                // every wingman holds Formation at the player's
+                // depth (+4 m), submarine or not.
                 float height = diving ? 4f
                     : (playerController.IsFlying || JumpGateSystem.IsInSpace)
                         ? WingmanFormationHeight
@@ -4589,13 +4613,9 @@ namespace Groundfire
                 {
                     WingmanFiring(dt, HasLineOfSightTo(closeHostile.transform), closeHostile);
                 }
-                else if (wingmanIsSubmarine)
-                {
-                    MoveWaterToPoint(slot, chaseSpeed, dt);
-                }
                 else
                 {
-                    MoveAirToPoint(slot, chaseSpeed, dt);
+                    MoveWingmanToPoint(slot, chaseSpeed, diving, dt);
                 }
                 return;
             }
@@ -4607,14 +4627,8 @@ namespace Groundfire
                 float dist = Vector3.Distance(transform.position, targetPos);
                 if (dist > AttackRange)
                 {
-                    if (wingmanIsSubmarine && diving)
-                    {
-                        MoveWaterToPoint(SeparatedAimPoint(targetPos), chaseSpeed, dt);
-                    }
-                    else
-                    {
-                        MoveAirToPoint(SeparatedAimPoint(targetPos), chaseSpeed, dt);
-                    }
+                    MoveWingmanToPoint(SeparatedAimPoint(targetPos),
+                        chaseSpeed, diving, dt);
                 }
                 else
                 {
@@ -4626,14 +4640,7 @@ namespace Groundfire
             // No target: hold Formation (chase speed to catch up
             // after a world change, cruise once in slot).
             float followSpeed = slotDist > 100f ? chaseSpeed : cruiseSpeed;
-            if (wingmanIsSubmarine)
-            {
-                MoveWaterToPoint(slot, followSpeed, dt);
-            }
-            else
-            {
-                MoveAirToPoint(slot, followSpeed, dt);
-            }
+            MoveWingmanToPoint(slot, followSpeed, diving, dt);
         }
 
         /// <summary>Manoeuvre steering for one frame (#263, design
@@ -4793,29 +4800,59 @@ namespace Groundfire
         }
 
         /// <summary>Move to a manoeuvre point, water or air as
-        /// appropriate. A submarine wingman cannot fly: diving, it
-        /// holds the point's x/z at the player's depth (+4 m, as in
-        /// the formation slot); in the air, it holds at the surface
-        /// under the point. Chase speed far away, cruise close in.</summary>
+        /// appropriate. Diving (build #337 — every wingman dives
+        /// with the player now): the point's x/z at the player's
+        /// depth (+4 m, as in the formation slot), so a weave /
+        /// split point computed from the player's position never
+        /// pulls the squad out of the water. A submarine wingman
+        /// in the air cannot fly: it holds at the surface under
+        /// the point. Chase speed far away, cruise close in.</summary>
         private void MoveToWingmanPoint(Vector3 point, bool diving, float dt)
         {
             Vector3 p = point;
-            if (wingmanIsSubmarine)
+            if (diving)
             {
-                if (diving)
-                {
-                    p = new Vector3(p.x, playerTransform.position.y + 4f, p.z);
-                }
-                else
-                {
-                    p = new Vector3(p.x, OceanBuilder.WaterY - 2f, p.z);
-                }
-                float waterDist = Vector3.Distance(transform.position, p);
-                MoveWaterToPoint(p, waterDist > 100f ? chaseSpeed : cruiseSpeed, dt);
-                return;
+                p = new Vector3(p.x, playerTransform.position.y + 4f, p.z);
+            }
+            else if (wingmanIsSubmarine)
+            {
+                p = new Vector3(p.x, OceanBuilder.WaterY - 2f, p.z);
             }
             float dist = Vector3.Distance(transform.position, p);
-            MoveAirToPoint(p, dist > 100f ? chaseSpeed : cruiseSpeed, dt);
+            MoveWingmanToPoint(p, dist > 100f ? chaseSpeed : cruiseSpeed,
+                diving, dt);
+        }
+
+        /// <summary>2026-12-11 (build #337 — Jesse: wingmen in the
+        /// water): the one movement router for wingmen. Diving, or
+        /// a submarine wingman holding at the surface, steers with
+        /// the water movement (MoveWaterToPoint — depth lerp,
+        /// seabed / surface clamp, ocean-rect clamp); everything
+        /// else flies (MoveAirToPoint). The surface crossing is
+        /// the careful part: MoveWaterToPoint clamps Y to
+        /// WaterY - 2, so a ship wingman still well above the
+        /// surface when the player dives would snap straight down
+        /// to the waterline — instead it keeps flying (air
+        /// steering toward the underwater point) until it is
+        /// within 2 m of the surface, then the water steering
+        /// takes over and carries it down to the player's depth.
+        /// Surfacing needs no such guard: MoveAirToPoint lerps Y
+        /// up to the airborne slot through the surface.</summary>
+        private void MoveWingmanToPoint(Vector3 point, float speed,
+            bool diving, float dt)
+        {
+            if (diving || wingmanIsSubmarine)
+            {
+                if (!wingmanIsSubmarine
+                    && transform.position.y > OceanBuilder.WaterY + 2f)
+                {
+                    MoveAirToPoint(point, speed, dt);
+                    return;
+                }
+                MoveWaterToPoint(point, speed, dt);
+                return;
+            }
+            MoveAirToPoint(point, speed, dt);
         }
 
         /// <summary>The nearest hostile within this wingman's fire

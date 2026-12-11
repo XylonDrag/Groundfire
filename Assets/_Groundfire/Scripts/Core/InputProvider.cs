@@ -28,6 +28,9 @@
 //                                             cleared on read)
 //   (2026-11-30) MobileControls.Instance.DiveHeld / AscendHeld
 //                                             (DIVE / ASCEND buttons held)
+//   (2026-12-11) MobileControls.Instance.AltitudeUpHeld /
+//                AltitudeDownHeld (ALT UP / ALT DOWN buttons held —
+//                straight vertical climb / descend while flying)
 //   (2026-12-01) MobileControls.Instance.ConsumeRollPressed()
 //                                             (edge: ROLL tapped)
 //   (2026-12-01) MobileControls.Instance.ConsumeStealthPressed()
@@ -493,6 +496,42 @@ namespace Groundfire
 #else
                 return false;
 #endif
+            }
+        }
+
+        /// <summary>2026-12-11 (build #337, Jesse): True while the
+        /// ALT UP button is held. Flight-only: straight vertical
+        /// climb in the sky or space, independent of pitch
+        /// (VehicleController) — NOT ClimbHeld, which is the editor
+        /// PageUp pitch input. Touch only; no editor key (PageUp /
+        /// PageDown stay pitch, and E is INTERACT).</summary>
+        public static bool AltitudeUpHeld
+        {
+            get
+            {
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    return controls != null && controls.AltitudeUpHeld;
+                }
+                return false;
+            }
+        }
+
+        /// <summary>2026-12-11 (build #337, Jesse): True while the
+        /// ALT DOWN button is held. Flight-only: straight vertical
+        /// descend in the sky or space, independent of pitch
+        /// (same note as AltitudeUpHeld).</summary>
+        public static bool AltitudeDownHeld
+        {
+            get
+            {
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    return controls != null && controls.AltitudeDownHeld;
+                }
+                return false;
             }
         }
 

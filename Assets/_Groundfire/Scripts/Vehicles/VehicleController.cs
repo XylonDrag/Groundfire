@@ -164,6 +164,17 @@ namespace Groundfire
         public const float FlyMaxPitchAngle = 30f;
         public const float FlyPitchSlewRate = 90f;
         public const float FlyPitchLoopRate = 90f;
+        // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN
+        // buttons — straight vertical climb / descend while flying
+        // in the sky or space, independent of pitch (a helicopter
+        // collective). Fixed rate, not tied to forward speed: at
+        // 20 m/s the full sky band (2-400 m) takes ~20 s and the
+        // space band (60-500 m) ~22 s — faster than the ~14 m/s a
+        // full-pitch cruise climb gives a car, slow enough to stop
+        // on a deck or a station ring. FollowAir's existing
+        // ceiling / floor clamps still own the limits, so the
+        // buttons can never push past them.
+        public const float AltitudeButtonSpeed = 20f;
         // 2026-11-29 (Jesse): flight banking — while flying, turning
         // left/right rolls the vehicle into the turn (aircraft-style
         // bank). The bank target is proportional to the actual yaw
@@ -607,6 +618,8 @@ namespace Groundfire
         private bool autopilotBaseDescend;
         private bool autopilotBaseDive;
         private bool autopilotBaseAscend;
+        private bool autopilotBaseAltitudeUp;
+        private bool autopilotBaseAltitudeDown;
         /// <summary>Disengage dead zone — the same 0.2 the guard
         // used as a literal before this snapshot existed.</summary>
         private const float AutopilotInputDeadZone = 0.2f;
@@ -3841,6 +3854,8 @@ namespace Groundfire
             autopilotBaseDescend = InputProvider.DescendHeld;
             autopilotBaseDive = InputProvider.DiveHeld;
             autopilotBaseAscend = InputProvider.AscendHeld;
+            autopilotBaseAltitudeUp = InputProvider.AltitudeUpHeld;
+            autopilotBaseAltitudeDown = InputProvider.AltitudeDownHeld;
         }
 
         /// <summary>2026-11-30: drops the autopilot (player input,
@@ -3861,6 +3876,8 @@ namespace Groundfire
             autopilotBaseDescend = false;
             autopilotBaseDive = false;
             autopilotBaseAscend = false;
+            autopilotBaseAltitudeUp = false;
+            autopilotBaseAltitudeDown = false;
             autopilotWaypoints = null;
             autopilotWaypointIndex = 0;
             autopilotGateIndex = -1;
@@ -3913,6 +3930,14 @@ namespace Groundfire
             {
                 autopilotBaseAscend = false;
             }
+            if (!InputProvider.AltitudeUpHeld)
+            {
+                autopilotBaseAltitudeUp = false;
+            }
+            if (!InputProvider.AltitudeDownHeld)
+            {
+                autopilotBaseAltitudeDown = false;
+            }
             return (Mathf.Abs(steer) > AutopilotInputDeadZone && !autopilotBaseSteerActive)
                 || (Mathf.Abs(throttle) > AutopilotInputDeadZone && !autopilotBaseThrottleActive)
                 || (brake && !autopilotBaseBrake)
@@ -3920,7 +3945,9 @@ namespace Groundfire
                 || (InputProvider.ClimbHeld && !autopilotBaseClimb)
                 || (InputProvider.DescendHeld && !autopilotBaseDescend)
                 || (InputProvider.DiveHeld && !autopilotBaseDive)
-                || (InputProvider.AscendHeld && !autopilotBaseAscend);
+                || (InputProvider.AscendHeld && !autopilotBaseAscend)
+                || (InputProvider.AltitudeUpHeld && !autopilotBaseAltitudeUp)
+                || (InputProvider.AltitudeDownHeld && !autopilotBaseAltitudeDown);
         }
 
         /// <summary>
@@ -4341,7 +4368,8 @@ namespace Groundfire
             if (stopLatched && (Mathf.Abs(steer) > 0.2f || Mathf.Abs(throttle) > 0.2f
                 || InputProvider.BoostHeld
                 || InputProvider.ClimbHeld || InputProvider.DescendHeld
-                || InputProvider.DiveHeld || InputProvider.AscendHeld))
+                || InputProvider.DiveHeld || InputProvider.AscendHeld
+                || InputProvider.AltitudeUpHeld || InputProvider.AltitudeDownHeld))
             {
                 MobileControls.ClearStopLatch();
                 stopLatched = false;
@@ -4731,6 +4759,42 @@ namespace Groundfire
             if (stopLatched)
             {
                 verticalDive = 0f;
+            }
+
+            // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN —
+            // straight vertical climb / descend while flying in the
+            // sky or space, independent of pitch (the nose keeps
+            // whatever attitude the stick gives it; this only adds
+            // vertical velocity in the movement step below, at
+            // AltitudeButtonSpeed). Flight-only: not while driving,
+            // diving, underground in the mine, blocked, stopped, on
+            // autopilot (a fresh press disengages it first — see
+            // FreshAutopilotInput), or while a maneuver owns the
+            // vehicle. The limits are FollowAir's existing clamps —
+            // sky 2-400 m above the terrain / water surface, space
+            // band 60-500 m (moon floor included) — applied after
+            // the move, so holding a button at a limit just holds
+            // there. Over the ocean ALT DOWN stops at the surface
+            // floor like level flight does; pushing through into a
+            // dive stays the pitch-down move. A press also cancels
+            // the takeoff assist, like pitch input does.
+            float verticalFly = 0f;
+            if (IsPlayerVehicle && flying && !diving && !inputBlocked
+                && !stopLatched && !autopilotActive && maneuverTimer <= 0f
+                && !MineGateway.IsUnderground)
+            {
+                if (InputProvider.AltitudeUpHeld)
+                {
+                    verticalFly = 1f;
+                }
+                else if (InputProvider.AltitudeDownHeld)
+                {
+                    verticalFly = -1f;
+                }
+                if (verticalFly != 0f)
+                {
+                    flyTakeoffAssist = false;
+                }
             }
 
             // 2026-12-03 (build #82): advance the special maneuver
@@ -5396,6 +5460,19 @@ namespace Groundfire
             {
                 pos = transform.position + new Vector3(0f, verticalDive, 0f) * Speed * dt;
                 Velocity = new Vector3(0f, verticalDive, 0f) * Speed;
+            }
+
+            // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN —
+            // the vertical velocity rides ON TOP of the pitched
+            // forward move (unlike verticalDive, which replaces
+            // it): the vehicle keeps cruising and steering while
+            // it climbs / descends level. FollowAir clamps Y to
+            // the sky / space limits right after this, so the
+            // buttons stop at the ceiling / floor on their own.
+            if (verticalFly != 0f)
+            {
+                pos.y += verticalFly * AltitudeButtonSpeed * dt;
+                Velocity += new Vector3(0f, verticalFly * AltitudeButtonSpeed, 0f);
             }
 
             // 2026-12-01 (Jesse): swipe to dodge — the lateral

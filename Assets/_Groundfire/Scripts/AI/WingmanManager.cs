@@ -25,8 +25,11 @@
 // only (no secondaries / turrets / equipment); do NOT enter the mine,
 // do NOT follow below crush depth or into the Void lava sea (hold
 // outside and rejoin on exit); land mode — fly above the player (air
-// cover); water mode — hold at the surface above the dive point,
-// except a submarine wingman ship dives with the player; wingmen never
+// cover); water mode — every wingman dives with the player and holds
+// Formation at the player's depth (2026-12-11, build #337, Jesse:
+// "wingmen should be available in the water too"; the old surface
+// hold for non-submarine ships is gone — a submarine wingman in the
+// air still holds at the surface, it cannot fly); wingmen never
 // independently start a war the player has not started; a wingman shot
 // by the player does not retaliate and does not turn hostile (but costs
 // standing as destroying a neutral does — see NpcAI.Die).
