@@ -2649,6 +2649,19 @@ namespace Groundfire
             public string Name;
             public Vector3 Position;
             public bool IsJumpgate;
+            // 2026-12-11 (build #347 — Jesse: the local jump
+            // gate must be listed while he is IN that world, so
+            // the ship can head for the gate above the Sky
+            // Station): true only for the CURRENT world's gate
+            // row outside space — it points at the ground gate
+            // (local (0, 300, 0) + world offset, 100 m above
+            // the Sky Station). DEST dispatches it through
+            // EngageJumpgate like any IsJumpgate row; Kahdor
+            // uses the flag to arrive 40 m short of the GROUND
+            // gate, facing it, instead of the return-gate
+            // space arrival every other IsJumpgate row takes.
+            // Default false everywhere else.
+            public bool IsGroundJumpgate;
             // 2026-12-02 (galaxy map, build 20 — inter-world
             // gate): this world's end of the inter-world link.
             // NOT IsJumpgate — the autopilot flies TO the ring
@@ -2955,21 +2968,37 @@ namespace Groundfire
             // 2026-12-09 (build #307): the four copy worlds join
             // too — same shape as their sources (gate rows show
             // on land, not just in space).
-            if (!underground
-                && (JumpGateSystem.IsInSpace || GameManager.CurrentWorld == WorldId.Mars
-                    || GameManager.CurrentWorld == WorldId.Vossk
-                    || GameManager.CurrentWorld == WorldId.Nivelian
-                    || GameManager.CurrentWorld == WorldId.Midorian
-                    || GameManager.CurrentWorld == WorldId.Pirate
-                    || GameManager.CurrentWorld == WorldId.Water
-                    || GameManager.CurrentWorld == WorldId.Vossk2
-                    || GameManager.CurrentWorld == WorldId.Nivelian2
-                    || GameManager.CurrentWorld == WorldId.Midorian2
-                    || GameManager.CurrentWorld == WorldId.Pirate2))
+            // 2026-12-11 (build #347 — Jesse: "I still need the
+            // jump gate when I'm at Eden Prime. So that I can
+            // have the ship head towards the jump gate that's
+            // above the sky station"): the CURRENT world's own
+            // jump gate is now listed in EVERY world, land/sea
+            // included — the whitelist below no longer gates
+            // the local row, only the inter-world ring rows
+            // (their land visibility is unchanged: Jesse asked
+            // for the gate above the Sky Station, not for the
+            // space rings on land). Outside space the row
+            // points at the ground gate (local (0, 300, 0) +
+            // world offset — 100 m above the Sky Station at
+            // (0, 200, 0)); in space at the return gate, as
+            // before. Label carries the display name
+            // ("Jumpgate — Eden Prime") so it reads the same
+            // in-world as the return-gate row reads from other
+            // worlds. Inserted by distance among the
+            // current-world rows (stations nearest-first, then
+            // the Stunt Area row) — it sorts naturally beside
+            // the Sky Station instead of trailing every town.
+            // Kind stays Space, so the HUD marker filter keeps
+            // it off the land markers and sonar skips it
+            // (y 300 >= WaterY); only the picker gains the row.
+            // Underground (Terran mine) still gets no row: no
+            // route, EngageJumpgate refuses there.
+            if (!underground)
             {
-                list.Add(new AutopilotDestination
+                InsertDestinationByDistance(list, new AutopilotDestination
                 {
-                    Name = JumpgateDestinationName,
+                    Name = JumpgateDestinationName + " — "
+                        + GalaxyTravel.DisplayName(GameManager.CurrentWorld),
                     // 2026-12-02 (galaxy map, build 18): the return
                     // gate of THIS world's space — Terran (-1300,
                     // 250, 370) or Vossk (18700, 250, 370).
@@ -2992,9 +3021,23 @@ namespace Groundfire
                         ? JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
                         : JumpGateSystem.GroundGatePositionFor(GameManager.CurrentWorld),
                     IsJumpgate = true,
+                    IsGroundJumpgate = !JumpGateSystem.IsInSpace,
                     Kind = StationKind.Space,
                     World = GameManager.CurrentWorld
-                });
+                }, myPos);
+            }
+            if (!underground
+                && (JumpGateSystem.IsInSpace || GameManager.CurrentWorld == WorldId.Mars
+                    || GameManager.CurrentWorld == WorldId.Vossk
+                    || GameManager.CurrentWorld == WorldId.Nivelian
+                    || GameManager.CurrentWorld == WorldId.Midorian
+                    || GameManager.CurrentWorld == WorldId.Pirate
+                    || GameManager.CurrentWorld == WorldId.Water
+                    || GameManager.CurrentWorld == WorldId.Vossk2
+                    || GameManager.CurrentWorld == WorldId.Nivelian2
+                    || GameManager.CurrentWorld == WorldId.Midorian2
+                    || GameManager.CurrentWorld == WorldId.Pirate2))
+            {
                 // 2026-12-02 (galaxy map, build 20 — inter-world
                 // gate): this world's end of the inter-world link
                 // ("Vossk Gate" in Terran space, "Eden Prime Gate" in
@@ -3124,12 +3167,47 @@ namespace Groundfire
                 }
                 list.Add(dest[i]);
             }
-            // Return-gate row for the current world: DEST's
-            // space-only rule (see AddKahdorJumpgateRow). The
-            // other worlds' rows are added inside the loop below
-            // — always offered, once their world is built.
+            // Jump-gate row for the current world (build #347
+            // — Jesse: listed while he is IN that world, same
+            // as DEST): outside space it is the ground gate
+            // above the Sky Station (IsGroundJumpgate — Kahdor
+            // arrives 40 m short of it, facing it); in space
+            // the return gate, as before. Label carries the
+            // display name in both zones ("Jumpgate — Eden
+            // Prime"), matching the other worlds' rows.
+            // Inserted by distance among the current-world
+            // rows above, before the other worlds' rows are
+            // appended. Underground (Terran mine) gets no row
+            // — BeginJump refuses same-world non-mine jumps
+            // from the mine, so the row would be dead. The
+            // other worlds' rows are added inside the loop
+            // below — always offered, once their world is
+            // built, unchanged from v337.
             bool inSpace = JumpGateSystem.IsInSpace;
-            AddKahdorJumpgateRow(list, GameManager.CurrentWorld, inSpace);
+            bool undergroundHere = MineGateway.IsUnderground
+                && GameManager.CurrentWorld == WorldId.Terran;
+            if (!undergroundHere)
+            {
+                GameManager kahdorGameManager = GameManager.Instance;
+                Vector3 kahdorMyPos = kahdorGameManager != null
+                    && kahdorGameManager.PlayerVehicle != null
+                    ? kahdorGameManager.PlayerVehicle.transform.position
+                    : Vector3.zero;
+                InsertDestinationByDistance(list, new AutopilotDestination
+                {
+                    Name = JumpgateDestinationName + " — "
+                        + GalaxyTravel.DisplayName(GameManager.CurrentWorld),
+                    Position = inSpace
+                        ? JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
+                        : JumpGateSystem.GroundGatePositionFor(GameManager.CurrentWorld),
+                    IsJumpgate = true,
+                    IsGroundJumpgate = !inSpace,
+                    IsInterWorldGate = false,
+                    Kind = StationKind.Space,
+                    World = GameManager.CurrentWorld,
+                    IsMineExit = false
+                }, kahdorMyPos);
+            }
             // 2026-12-05 (build #145 — Void homeworld): THREE
             // homeworlds now — the other worlds are a loop, not a
             // single `otherWorld`. Each other world contributes
@@ -3457,6 +3535,31 @@ namespace Groundfire
             });
         }
 
+        /// <summary>
+        /// 2026-12-11 (build #347): insert one row into a
+        /// nearest-first list at its distance position —
+        /// before the first row farther from the player, else
+        /// appended. Used for the current world's jump-gate
+        /// row in both pickers so the local gate sorts among
+        /// the nearby towns (beside the Sky Station it sits
+        /// above) instead of trailing the whole list. No
+        /// other row moves.
+        /// </summary>
+        private static void InsertDestinationByDistance(
+            List<AutopilotDestination> list, AutopilotDestination row, Vector3 myPos)
+        {
+            float rowDistance = Vector3.Distance(row.Position, myPos);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (Vector3.Distance(list[i].Position, myPos) > rowDistance)
+                {
+                    list.Insert(i, row);
+                    return;
+                }
+            }
+            list.Add(row);
+        }
+
         private static void AddKahdorJumpgateRow(List<AutopilotDestination> list, WorldId world, bool include)
         {
             if (!include)
@@ -3472,9 +3575,13 @@ namespace Groundfire
                 // the internal WorldId ("Jumpgate — Vossk2").
                 // DisplayName is the same name the homeworld
                 // row above already uses.
-                Name = world == GameManager.CurrentWorld
-                    ? JumpgateDestinationName
-                    : JumpgateDestinationName + " — " + GalaxyTravel.DisplayName(world),
+                // Build #347: this helper now serves only the
+                // OTHER worlds' return-gate rows (the current
+                // world's row is built in GetKahdorDestinations
+                // above, ground gate included), so the display
+                // name suffix is unconditional — identical
+                // output to v337 for every row it still makes.
+                Name = JumpgateDestinationName + " — " + GalaxyTravel.DisplayName(world),
                 Position = JumpGateSystem.ReturnGatePositionFor(world),
                 IsJumpgate = true,
                 IsInterWorldGate = false,
@@ -4063,7 +4170,10 @@ namespace Groundfire
                 }
                 return;
             }
-            SetStationLock(JumpgateDestinationName, gatePos);
+            // Build #347: the lock reads the row's label
+            // ("Jumpgate — Eden Prime"), not the bare word.
+            SetStationLock(JumpgateDestinationName + " — "
+                + GalaxyTravel.DisplayName(world), gatePos);
         }
 
         /// <summary>

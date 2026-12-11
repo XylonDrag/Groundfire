@@ -51,13 +51,21 @@ namespace Groundfire
     /// (Jesse): when on, entering any garage/station zone opens the
     /// garage by itself (GarageZone reads the flag); autopilot
     /// arrivals auto-dock whether it is on or off. Persisted.
-    /// (2026-11-30) DIVE + ASCEND — hold buttons side by side above
-    /// AUTO on the left (2026-12-02, was stacked): straight vertical
+    /// (2026-11-30) DIVE + ASCEND — hold buttons: straight vertical
     /// movement while diving, at the dive cruise speed (DIVE = down,
     /// ASCEND = up). Hidden unless the player vehicle is diving
     /// (polled in Update, same pattern as the FLY recolor) — on the
     /// ground or in the air they do not exist. Editor keys X / C
-    /// live in InputProvider.
+    /// live in InputProvider. (2026-12-11, build #347 — Jesse:
+    /// "have dive and ascend buttons show up in the same placement
+    /// as pitch up or down when underwater") the pair now occupies
+    /// the flight-pair stack right of AUTO / KAHDOR — ASCEND on
+    /// top, DIVE below, same centres and same GoF2 / Space
+    /// Commander one-row-up shift as PITCH / ALT. The three pairs
+    /// are mutually exclusive by the Update polls (diving vs
+    /// flying), so one stack spot serves sky (PITCH UP/DOWN),
+    /// space (ALT UP/DOWN) and underwater (ASCEND/DIVE); the old
+    /// top-strip spot is gone — no duplicate pair.
     /// (2026-11-30) SPEED SLIDER — GoF2-style throttle, vertical on
     /// the right edge (left of the STOP button): drag up to go faster,
     /// down to slow down, bottom = stop. It sets the target speed as
@@ -1226,16 +1234,24 @@ namespace Groundfire
             // and clear of BRAKE / TARGET (32 px), DEST (10 px) and
             // the stats panel (30 px). hud_layout_check.py verifies
             // both placements and both label sets in every scheme.
+            // Build #347: ASCEND / DIVE ride the same stack
+            // while diving (ASCEND = up spot, DIVE = down
+            // spot) — same centres, same shift, so the stack
+            // never moves between sky / space / underwater.
             if (scheme == ControlScheme.GalaxyOnFire2
                 || scheme == ControlScheme.SpaceCommander)
             {
                 SetSchemeButtonPosition(schemeAltitudeUpRect, 0f, 0f, 123f, 542f);
                 SetSchemeButtonPosition(schemeAltitudeDownRect, 0f, 0f, 123f, 452f);
+                SetSchemeButtonPosition(schemeAscendRect, 0f, 0f, 123f, 542f);
+                SetSchemeButtonPosition(schemeDiveRect, 0f, 0f, 123f, 452f);
             }
             else
             {
                 SetSchemeButtonPosition(schemeAltitudeUpRect, 0f, 0f, 123f, 452f);
                 SetSchemeButtonPosition(schemeAltitudeDownRect, 0f, 0f, 123f, 362f);
+                SetSchemeButtonPosition(schemeAscendRect, 0f, 0f, 123f, 452f);
+                SetSchemeButtonPosition(schemeDiveRect, 0f, 0f, 123f, 362f);
             }
         }
 
@@ -1449,6 +1465,13 @@ namespace Groundfire
         // the header note).
         private RectTransform schemeAltitudeUpRect;
         private RectTransform schemeAltitudeDownRect;
+        // 2026-12-11 (build #347, Jesse): DIVE / ASCEND rects —
+        // the pair sits in the flight-pair stack while diving
+        // (ASCEND top = altitude-up spot, DIVE below =
+        // altitude-down spot), so ApplySchemeButtonPositions
+        // shifts it with the flight pair.
+        private RectTransform schemeAscendRect;
+        private RectTransform schemeDiveRect;
         private float safeLeftInset;
         private float safeRightInset;
         private float safeBottomInset;
@@ -5662,25 +5685,51 @@ namespace Groundfire
             // Update poll shows them only while the player
             // vehicle is diving. Editor keys X / C live in
             // InputProvider.
-            diveButtonObj = CreateHoldButton("DiveButton", "DIVE", 64f,
-                new Color(0.05f, 0.35f, 0.65f, 0.85f), 18);
-            RectTransform diveRect = diveButtonObj.GetComponent<RectTransform>();
-            diveRect.anchorMin = new Vector2(1f, 0f);
-            diveRect.anchorMax = new Vector2(1f, 0f);
-            diveRect.anchoredPosition = new Vector2(-(safeRight + 598f), safeBottom + 652f);
-            HoldButtonHandler diveHold = diveButtonObj.AddComponent<HoldButtonHandler>();
-            diveHold.onHoldChanged = OnDiveChanged;
-            diveButtonObj.SetActive(false);
-
+            // 2026-12-11 (build #347 — Jesse: "have dive and
+            // ascend buttons show up in the same placement as
+            // pitch up or down when underwater"): the top-strip
+            // placement above is SUPERSEDED. The pair moves
+            // into the flight-pair stack right of AUTO /
+            // KAHDOR — ASCEND on top (centre (123,452), the
+            // PITCH UP / ALT UP spot), DIVE below (centre
+            // (123,362), the PITCH DOWN / ALT DOWN spot) — up
+            // = top, down = bottom, same 84x80 size. The
+            // Update polls make the pairs mutually exclusive
+            // (ASCEND/DIVE only while diving, PITCH/ALT only
+            // while flying and not diving), so the stack shows
+            // exactly one pair per environment and the old
+            // spot holds nothing. In the GoF2 / Space
+            // Commander schemes the pair shifts one row up
+            // with the flight pair
+            // (ApplySchemeButtonPositions), so DIVE never
+            // covers BRAKE / TARGET at (204,340) either.
+            // Wiring is unchanged: same objects, same
+            // OnDiveChanged / OnAscendChanged holds, same
+            // dive-only poll (Void / Mars still excluded).
+            // Labels: "ASCEND" 66.7 px at 16 pt and "DIVE"
+            // 42.0 px at 18 pt both sit inside the 73.9 px
+            // round fill (hud_layout_check.py verifies).
             ascendButtonObj = CreateHoldButton("AscendButton", "ASCEND", 64f,
                 new Color(0.05f, 0.65f, 0.55f, 0.85f), 16);
             RectTransform ascendRect = ascendButtonObj.GetComponent<RectTransform>();
-            ascendRect.anchorMin = new Vector2(1f, 0f);
-            ascendRect.anchorMax = new Vector2(1f, 0f);
-            ascendRect.anchoredPosition = new Vector2(-(safeRight + 504f), safeBottom + 652f);
+            schemeAscendRect = ascendRect;
+            ascendRect.anchorMin = new Vector2(0f, 0f);
+            ascendRect.anchorMax = new Vector2(0f, 0f);
+            ascendRect.anchoredPosition = new Vector2(safeLeft + 123f, safeBottom + 452f);
             HoldButtonHandler ascendHold = ascendButtonObj.AddComponent<HoldButtonHandler>();
             ascendHold.onHoldChanged = OnAscendChanged;
             ascendButtonObj.SetActive(false);
+
+            diveButtonObj = CreateHoldButton("DiveButton", "DIVE", 64f,
+                new Color(0.05f, 0.35f, 0.65f, 0.85f), 18);
+            RectTransform diveRect = diveButtonObj.GetComponent<RectTransform>();
+            schemeDiveRect = diveRect;
+            diveRect.anchorMin = new Vector2(0f, 0f);
+            diveRect.anchorMax = new Vector2(0f, 0f);
+            diveRect.anchoredPosition = new Vector2(safeLeft + 123f, safeBottom + 362f);
+            HoldButtonHandler diveHold = diveButtonObj.AddComponent<HoldButtonHandler>();
+            diveHold.onHoldChanged = OnDiveChanged;
+            diveButtonObj.SetActive(false);
 
             // 2026-11-30 (Jesse): DEST — GoF2-style destination
             // picker, tap button at the top of the left column.

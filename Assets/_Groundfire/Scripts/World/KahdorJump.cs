@@ -1763,9 +1763,41 @@ public class KahdorJump : MonoBehaviour
             JumpGateSystem.RearmInterWorldCooldown();
             return true;
         }
+        if (target.IsJumpgate && target.IsGroundJumpgate)
+        {
+            // 2026-12-11 (build #347 — Jesse: the local jump
+            // gate listed while he is IN that world): the
+            // current world's GROUND gate row — arrive 40 m
+            // short of the gate above the Sky Station, on its
+            // forward axis (GroundGateYaw 225°, so local
+            // (-28.3, 300, -28.3) + world offset), facing the
+            // gate (yaw 45°). Flying, on the ground side
+            // (toSpace false) — the same arrival shape as the
+            // Stunt Area row. NO cooldown re-arm, unlike the
+            // return-gate arrival below: cruising forward
+            // through the ring must fire the jump to space,
+            // and the shared 10 s cooldown would block it.
+            // Arriving 40 m short keeps the r14 trigger from
+            // firing on arrival itself.
+            if (vc.IsDiving)
+            {
+                vc.ExitDiveToFly();
+            }
+            if (!vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            Vector3 groundGateForward = new Vector3(
+                Mathf.Sin(JumpGateSystem.GroundGateYaw * Mathf.Deg2Rad), 0f,
+                Mathf.Cos(JumpGateSystem.GroundGateYaw * Mathf.Deg2Rad));
+            Vector3 groundGatePos = JumpGateSystem.GroundGatePositionFor(GameManager.CurrentWorld)
+                + groundGateForward * 40f;
+            JumpGateSystem.TeleportPlayer(groundGatePos, JumpGateSystem.GroundGateYaw + 180f, false);
+            return true;
+        }
         if (target.IsJumpgate)
         {
-            // The jumpgate row (space only): arrive 40 m short
+            // The jumpgate row (return gate): arrive 40 m short
             // of the return gate, on the station side, facing
             // the gate — arriving AT the gate centre would fire
             // its trigger (sphere r14) and jump the player
