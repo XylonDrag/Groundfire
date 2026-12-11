@@ -368,6 +368,7 @@ namespace Groundfire
         // Edge-triggered flags: set on tap, cleared when InputProvider
         // consumes them. Never read directly by gameplay code.
         private bool interactPressed;
+        private bool fishPressed;
         private bool pausePressed;
         // 2026-11-30 (Jesse): speed slider state — one fraction per
         // mode (see SpeedSliderFraction). Instance fields on this
@@ -445,6 +446,7 @@ namespace Groundfire
         // 2026-11-30: LOCK / AUTO buttons, recolored while their
         // lock holds (polled from TargetLockSystem, same pattern
         // as FLY / LOOK).
+        private Button fishButton;
         private Button lockButton;
         private bool lockButtonActive;
         private Button autoButton;
@@ -1892,6 +1894,7 @@ namespace Groundfire
             // either press (the spawner clears the pending flag).
             // Same cached poll pattern as FLY / SEC TOGGLE.
             UpdatePirateBribeButtons();
+            UpdateFishButton();
             if (lookButton != null)
             {
                 if (cachedCamera == null)
@@ -3301,6 +3304,42 @@ namespace Groundfire
         {
             interactPressed = true;
             AudioManager.PlayClick();
+        }
+
+        /// <summary>InputProvider reads + clears: FISH was tapped.</summary>
+        public bool ConsumeFishPressed()
+        {
+            bool value = fishPressed;
+            fishPressed = false;
+            return value;
+        }
+
+        private void OnFishTapped()
+        {
+            fishPressed = true;
+            AudioManager.PlayClick();
+        }
+
+        /// <summary>2026-12-11 (build #349, Jesse): FISH shows only
+        /// while OceanFishing says a fish is aimed in range (or a
+        /// hunt is running), directly below USE. Poll-gated like
+        /// WINGMEN (not in hideableButtons): HIDE BUTTONS hides it,
+        /// and it also hides while the self-destruct dialog is open
+        /// so it can never cover that modal's NO button (its rect
+        /// sits in the dialog's row). SetVisible(false) hides the
+        /// whole canvas for pause/garage/menu/photo mode.</summary>
+        private void UpdateFishButton()
+        {
+            if (fishButton == null)
+            {
+                return;
+            }
+            bool show = !ButtonsHidden && selfDestructStep == 0
+                && OceanFishing.FishButtonAvailable;
+            if (fishButton.gameObject.activeSelf != show)
+            {
+                fishButton.gameObject.SetActive(show);
+            }
         }
 
         // 2026-12-08 (build #269 — Pirate bribe PAY): pay the
@@ -6459,6 +6498,23 @@ namespace Groundfire
             interactButton.onClick.AddListener(OnInteractTapped);
             FitButtonToLabel(interactButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(interactButton.gameObject, RimAmber);
+
+            // 2026-12-11 (build #349, Jesse): FISH directly below
+            // USE — same x centre (856), centre y 248 (USE bottom
+            // edge 298, 10 px gap, FISH top edge 288), 84x80 after
+            // the BRAKE floor. Conditional (UpdateFishButton):
+            // only while a fish is aimed in range / a hunt runs,
+            // so it never sits over the self-destruct modal row
+            // in normal play and hides if that dialog opens.
+            fishButton = CreateTapButton("FishButton", "FISH", 64f);
+            RectTransform fishRect = fishButton.GetComponent<RectTransform>();
+            fishRect.anchorMin = new Vector2(1f, 0f);
+            fishRect.anchorMax = new Vector2(1f, 0f);
+            fishRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 248f);
+            fishButton.onClick.AddListener(OnFishTapped);
+            FitButtonToLabel(fishButton.gameObject, 120f, ButtonLabelPad);
+            SetRimColor(fishButton.gameObject, RimAmber);
+            fishButton.gameObject.SetActive(false);
 
             // 2026-12-05 (build #138 — Jesse: 360 buttons): 360 H
             // + 360 V — tap to pan the camera a full 360° around

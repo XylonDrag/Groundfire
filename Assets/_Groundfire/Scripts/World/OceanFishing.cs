@@ -93,6 +93,14 @@ namespace Groundfire
         /// <summary>How far away a fish can be aimed at / harpooned.</summary>
         public const float FishRange = 120f;
 
+        /// <summary>2026-12-11 (build #349, Jesse): true while the
+        /// FISH button should show — aimed at a fish in range with a
+        /// harpoon fitted, or while a hunt is running (tap FISH to
+        /// stop, mirroring the old USE behaviour). MobileControls
+        /// polls this; it is refreshed every Update below and
+        /// cleared on every early-out path.</summary>
+        public static bool FishButtonAvailable { get; private set; }
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
         // world's ocean this fishes. Set by OceanBuilder when the
         // instance is added (Terran in Awake, Vossk in
@@ -301,6 +309,7 @@ namespace Groundfire
 
         private void Update()
         {
+            FishButtonAvailable = false;
             UpdateHiddenFish();
             GameManager gm = GameManager.Instance;
             if (gm == null || gm.PlayerVehicle == null)
@@ -371,10 +380,16 @@ namespace Groundfire
             // anywhere else is never stolen. Fish schools sit 90+
             // m from the nearest garage, so the prompts cannot
             // overlap either.
+            FishButtonAvailable = huntTarget != null
+                || (nearest != null && harpoon.HasValue);
             bool interact = false;
             if (huntTarget != null || nearest != null)
             {
-                interact = InputProvider.InteractPressed;
+                // FISH is the dedicated button (build #349); USE
+                // still works too. Read both only when fishing
+                // could consume the press.
+                bool fish = InputProvider.FishPressed;
+                interact = fish || InputProvider.InteractPressed;
             }
             if (huntTarget != null)
             {
@@ -397,7 +412,7 @@ namespace Groundfire
                 ShowPrompt("No harpoon fitted", nearest);
                 return;
             }
-            ShowPrompt("Press USE to fish — " + nearestSpecies.DisplayName, nearest);
+            ShowPrompt("Press FISH to fish — " + nearestSpecies.DisplayName, nearest);
             if (interact && !DialogueUI.IsDialogueOpen)
             {
                 if (Time.time < nextFireTime)

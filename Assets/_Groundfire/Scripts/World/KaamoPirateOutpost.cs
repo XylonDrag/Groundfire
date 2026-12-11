@@ -31,8 +31,15 @@ namespace Groundfire
     /// </summary>
     public class KaamoPirateOutpost : MonoBehaviour
     {
-        /// <summary>Hit points, Jesse's number — 5,000 per outpost.</summary>
+        /// <summary>Total hit points, Jesse's number — 5,000 per
+        /// outpost, split shield / armour / hull (build #349,
+        /// Jesse: the bars deplete shield first, then armour,
+        /// then hull). The split preserves the 5,000 total:
+        /// 1,250 shield + 1,250 armour + 2,500 hull.</summary>
         public const float MaxHitPoints = 5000f;
+        public const float ShieldHitPoints = 1250f;
+        public const float ArmourHitPoints = 1250f;
+        public const float HullHitPoints = 2500f;
 
         /// <summary>Outpost mesh scale: the Pirate station mesh is a
         /// 1x1x1 m cube at scale 1, so scale 25 is a 25 m outpost —
@@ -118,7 +125,14 @@ namespace Groundfire
 
             health = gameObject.AddComponent<VehicleHealth>();
             health.IsPlayer = false;
-            health.SetMaxHealth(MaxHitPoints, true);
+            health.SetMaxHealth(HullHitPoints, true);
+            // Shield/armour pools (build #349): without these the
+            // outpost's shield and armour bars sat empty and only
+            // the hull bar moved. Damage drains shield -> armour
+            // -> hull in VehicleHealth.ApplyDamage, and
+            // NpcHealthBars reads each pool, so the three bars
+            // deplete in that order.
+            health.SetPools(ShieldHitPoints, ArmourHitPoints, true);
             health.OnHit += OnDamaged;
             health.OnDestroyed += OnDestroyed;
 

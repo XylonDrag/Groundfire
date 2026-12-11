@@ -50,11 +50,13 @@ namespace Groundfire
         public static List<string> StoredWeapons { get { return s_weapons; } }
         public static List<VehicleSaveData> StoredVehicles { get { return s_vehicles; } }
         public static List<CargoEntry> StoredCommodities { get { return s_commodities; } }
+        public static List<string> StoredModVehicles { get { return s_modVehicles; } }
 
         private static readonly List<string> s_equipment = new List<string>();
         private static readonly List<string> s_weapons = new List<string>();
         private static readonly List<VehicleSaveData> s_vehicles = new List<VehicleSaveData>();
         private static readonly List<CargoEntry> s_commodities = new List<CargoEntry>();
+        private static readonly List<string> s_modVehicles = new List<string>();
         private static bool s_saveSubscribed;
 
         public static void EnsureSubscribed()
@@ -78,6 +80,7 @@ namespace Groundfire
             data.kaamoStoredWeapons = new List<string>(s_weapons);
             data.kaamoStoredVehicles = new List<VehicleSaveData>(s_vehicles);
             data.kaamoStoredCommodities = new List<CargoEntry>(s_commodities);
+            data.kaamoStoredModVehicles = new List<string>(s_modVehicles);
         }
 
         private static void OnApplySaveData(SaveData data)
@@ -90,6 +93,7 @@ namespace Groundfire
             s_weapons.Clear();
             s_vehicles.Clear();
             s_commodities.Clear();
+            s_modVehicles.Clear();
             if (data.kaamoStoredEquipment != null)
             {
                 s_equipment.AddRange(data.kaamoStoredEquipment);
@@ -105,6 +109,10 @@ namespace Groundfire
             if (data.kaamoStoredCommodities != null)
             {
                 s_commodities.AddRange(data.kaamoStoredCommodities);
+            }
+            if (data.kaamoStoredModVehicles != null)
+            {
+                s_modVehicles.AddRange(data.kaamoStoredModVehicles);
             }
         }
 
@@ -354,6 +362,93 @@ namespace Groundfire
                 }
             }
             return false;
+        }
+
+        // ---- sold at the owned club (build #349, Jesse) ----
+        // Selling at your own station moves the item into storage
+        // instead of vanishing, and NO credits change hands either
+        // way: the sell pays nothing and taking/buying back from
+        // storage is free (the Take* methods above never touch
+        // credits — verified build #349). GarageUI routes its
+        // SELL actions here only at the owned Kaamo Club.
+
+        /// <summary>Sold commodity qty moves into storage (merged
+        /// into any existing stored stack). No credits.</summary>
+        public static bool StoreSoldCommodity(CommodityId commodity, int qty)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null || qty <= 0 || economy.GetCargo(commodity) < qty)
+            {
+                return false;
+            }
+            economy.AddCargo(commodity, -qty);
+            for (int i = 0; i < s_commodities.Count; i++)
+            {
+                if (s_commodities[i].commodity == commodity)
+                {
+                    s_commodities[i].qty += qty;
+                    return true;
+                }
+            }
+            s_commodities.Add(new CargoEntry { commodity = commodity, qty = qty });
+            return true;
+        }
+
+        /// <summary>Sold built-in ship moves into storage with its
+        /// levels. Unlike StoreVehicle this allows the CURRENT
+        /// ship (GarageUI switches to another owned ship after).
+        /// No credits.</summary>
+        public static bool StoreSoldVehicle(VehicleId vehicleId)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.OwnedVehicles == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+            {
+                if (gm.OwnedVehicles[i] != null && gm.OwnedVehicles[i].id == vehicleId)
+                {
+                    s_vehicles.Add(gm.OwnedVehicles[i]);
+                    gm.OwnedVehicles.RemoveAt(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Sold mod ship moves into storage by mod id.
+        /// No credits. Caller clears selection/fallback.</summary>
+        public static bool StoreSoldModVehicle(string modId)
+        {
+            if (string.IsNullOrEmpty(modId) || !ModManager.IsOwned(modId))
+            {
+                return false;
+            }
+            ModManager.MarkNotOwned(modId);
+            s_modVehicles.Add(modId);
+            return true;
+        }
+
+        /// <summary>Take a stored mod ship back — free, like every
+        /// storage take-back. Refuses when already owned (no
+        /// duplication), same rule as built-in ships.</summary>
+        public static bool TakeModVehicle(string modId)
+        {
+            if (!s_modVehicles.Contains(modId) || ModManager.IsOwned(modId))
+            {
+                return false;
+            }
+            ModManager.MarkOwned(modId);
+            s_modVehicles.Remove(modId);
+            return true;
+        }
+
+        public static string ModVehicleDisplayName(string modId)
+        {
+            ModVehicleDef def = ModManager.FindDef(modId);
+            return def != null && !string.IsNullOrEmpty(def.DisplayName)
+                ? def.DisplayName : modId;
         }
 
         // ---- display names ----

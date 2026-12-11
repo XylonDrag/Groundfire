@@ -445,6 +445,20 @@ namespace Groundfire
                     live.AddRange(spawner.GetLiveNpcs());
                 }
             }
+            // 2026-12-11 (build #349): Kaamo quest pirates live in
+            // the outpost manager, not a spawner list. Include them
+            // so LOCK, turret, missiles, wingmen and defenders can
+            // see/attack them like every other hostile NPC.
+            List<NpcAI> questPirates = KaamoPirateOutposts.LivePirates;
+            for (int i = 0; i < questPirates.Count; i++)
+            {
+                NpcAI pirate = questPirates[i];
+                if (pirate != null && pirate.CurrentState != NpcState.Dead
+                    && !live.Contains(pirate))
+                {
+                    live.Add(pirate);
+                }
+            }
             return live;
         }
 
@@ -6480,7 +6494,7 @@ namespace Groundfire
                     FactionStanding.NeutralDestroyedDelta);
             }
 
-            if (!npc.IsPolice)
+            if (!npc.IsPolice && !npc.IsKaamoQuestPirate)
             {
                 // 2026-12-08 (build #257 — proximity NPCs): a
                 // proximity slot never rides the respawn queue —
@@ -6566,7 +6580,7 @@ namespace Groundfire
             // with its slot — its respawn below comes back as a
             // B5 NPC (no raider roll, ever).
             bool isB5Npc = b5Npcs.Remove(npc);
-            if (!npc.IsPolice)
+            if (!npc.IsPolice && !npc.IsKaamoQuestPirate)
             {
                 // 2026-12-08 (build #257 — proximity NPCs): a
                 // proximity slot never rides the respawn queue —

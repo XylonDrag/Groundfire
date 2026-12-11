@@ -70,6 +70,7 @@ namespace Groundfire
         }
 
         private static int interactConsumedFrame = -1;
+        private static int fishConsumedFrame = -1;
         private static int pauseConsumedFrame = -1;
         // v5: FLY tap edge frame guard (same pattern as Interact/Pause).
         private static int flyConsumedFrame = -1;
@@ -386,6 +387,37 @@ namespace Groundfire
                 if (pressed)
                 {
                     interactConsumedFrame = Time.frameCount;
+                }
+                return pressed;
+            }
+        }
+
+        /// <summary>2026-12-11 (build #349, Jesse): FISH button
+        /// tapped (edge, single-consume — same pattern as
+        /// InteractPressed). OceanFishing is the only reader, so a
+        /// FISH tap can never trigger garage/dialogue/mining USE
+        /// actions. No editor key (F is primary fire; E/USE still
+        /// fishes in the editor).</summary>
+        public static bool FishPressed
+        {
+            get
+            {
+                if (Time.frameCount == fishConsumedFrame)
+                {
+                    return false;
+                }
+                bool pressed = false;
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    if (controls != null)
+                    {
+                        pressed = controls.ConsumeFishPressed();
+                    }
+                }
+                if (pressed)
+                {
+                    fishConsumedFrame = Time.frameCount;
                 }
                 return pressed;
             }

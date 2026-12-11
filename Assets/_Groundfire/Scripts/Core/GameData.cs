@@ -389,5 +389,8 @@ namespace Groundfire
         public List<string> kaamoStoredWeapons = new List<string>();
         public List<VehicleSaveData> kaamoStoredVehicles = new List<VehicleSaveData>();
         public List<CargoEntry> kaamoStoredCommodities = new List<CargoEntry>();
+        // Build #349: mod ships sold at the owned Kaamo Club move
+        // to storage by mod id (take-back is free, like all storage).
+        public List<string> kaamoStoredModVehicles = new List<string>();
     }
 }

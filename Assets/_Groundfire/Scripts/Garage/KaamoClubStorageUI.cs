@@ -154,7 +154,7 @@ namespace Groundfire
             titleSize.minHeight = 36f;
 
             GameObject subGO = CreateLabel(panel.transform,
-                "Stored items stay here until you take them back.", 18, Color.white);
+                "Stored items stay here until you take them back. Taking back is free.", 18, Color.white);
             LayoutElement subSize = subGO.AddComponent<LayoutElement>();
             subSize.minHeight = 28f;
 
@@ -248,6 +248,12 @@ namespace Groundfire
                 VehicleSaveData entry = KaamoClubStorage.StoredVehicles[i];
                 AddRow(KaamoClubStorage.VehicleDisplayName(entry.id), "TAKE",
                     delegate { KaamoClubStorage.TakeVehicle(entry.id); RebuildRows(); });
+            }
+            for (int i = 0; i < KaamoClubStorage.StoredModVehicles.Count; i++)
+            {
+                string modId = KaamoClubStorage.StoredModVehicles[i];
+                AddRow(KaamoClubStorage.ModVehicleDisplayName(modId), "TAKE",
+                    delegate { KaamoClubStorage.TakeModVehicle(modId); RebuildRows(); });
             }
             AddSection("STORED — COMMODITIES");
             for (int i = 0; i < KaamoClubStorage.StoredCommodities.Count; i++)

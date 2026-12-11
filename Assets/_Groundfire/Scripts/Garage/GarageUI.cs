@@ -5466,6 +5466,21 @@ namespace Groundfire
             RefreshHeader();
         }
 
+        /// <summary>2026-12-11 (build #349, Jesse): true while the
+        /// garage is open at the player's OWN Kaamo Club. Selling
+        /// there moves the item into Kaamo storage with no credits
+        /// either way (sell pays nothing, take-back is free).
+        /// Everywhere else selling is unchanged.</summary>
+        private bool AtOwnedKaamoClub
+        {
+            get
+            {
+                return KaamoPirateOutposts.IsOwned
+                    && currentTown == TownId.KaamoJackpot
+                    && GameManager.CurrentWorld == WorldId.Kaamo;
+            }
+        }
+
         private void TradeSell()
         {
             EconomyManager economy = EconomyManager.Instance;
@@ -5479,7 +5494,19 @@ namespace Groundfire
                 ShowMessage("Nothing to sell.");
                 return;
             }
-            if (economy.Sell(selectedCommodity, currentTown, qty))
+            if (AtOwnedKaamoClub)
+            {
+                if (KaamoClubStorage.StoreSoldCommodity(selectedCommodity, qty))
+                {
+                    ShowMessage("Moved " + qty + "x " + CommodityData.DisplayName(selectedCommodity)
+                        + " to your Kaamo Club storage. No credits — it's your station.");
+                }
+                else
+                {
+                    ShowMessage("Could not move " + CommodityData.DisplayName(selectedCommodity) + " to storage.");
+                }
+            }
+            else if (economy.Sell(selectedCommodity, currentTown, qty))
             {
                 ShowMessage("Sold " + qty + "x " + CommodityData.DisplayName(selectedCommodity) + ".");
             }
@@ -5739,15 +5766,29 @@ namespace Groundfire
                 ShowMessage("Cannot sell your only vehicle.");
                 return;
             }
-            int refund = Mathf.RoundToInt(VehicleData.Get(id).Price * SellRefundFraction);
-            gameManager.AddCredits(refund);
-            for (int i = 0; i < gameManager.OwnedVehicles.Count; i++)
+            bool toStorage = AtOwnedKaamoClub;
+            int refund = 0;
+            if (toStorage)
             {
-                // fix1: skip null entries (bad save) instead of NREing.
-                if (gameManager.OwnedVehicles[i] != null && gameManager.OwnedVehicles[i].id == id)
+                // Own station: ship moves to storage, no credits.
+                if (!KaamoClubStorage.StoreSoldVehicle(id))
                 {
-                    gameManager.OwnedVehicles.RemoveAt(i);
-                    break;
+                    ShowMessage("Could not move the " + VehicleData.Get(id).DisplayName + " to storage.");
+                    return;
+                }
+            }
+            else
+            {
+                refund = Mathf.RoundToInt(VehicleData.Get(id).Price * SellRefundFraction);
+                gameManager.AddCredits(refund);
+                for (int i = 0; i < gameManager.OwnedVehicles.Count; i++)
+                {
+                    // fix1: skip null entries (bad save) instead of NREing.
+                    if (gameManager.OwnedVehicles[i] != null && gameManager.OwnedVehicles[i].id == id)
+                    {
+                        gameManager.OwnedVehicles.RemoveAt(i);
+                        break;
+                    }
                 }
             }
             if (gameManager.CurrentVehicle == id)
@@ -5760,7 +5801,9 @@ namespace Groundfire
                 }
             }
             ClearHangarPreview();
-            ShowMessage("Sold the " + VehicleData.Get(id).DisplayName + " for " + refund + " cr.");
+            ShowMessage(toStorage
+                ? "Moved the " + VehicleData.Get(id).DisplayName + " to your Kaamo Club storage. No credits — it's your station."
+                : "Sold the " + VehicleData.Get(id).DisplayName + " for " + refund + " cr.");
             RefreshHeader();
             RefreshTabPreservingScroll();
         }
@@ -5830,10 +5873,23 @@ namespace Groundfire
                 ShowMessage("Cannot sell your only vehicle.");
                 return;
             }
-            int refund = Mathf.RoundToInt(def.Price * SellRefundFraction);
-            gameManager.AddCredits(refund);
+            bool toStorage = AtOwnedKaamoClub;
+            int refund = 0;
             bool wasSelected = ModManager.SelectedModId == def.Id;
-            ModManager.MarkNotOwned(def.Id);
+            if (toStorage)
+            {
+                if (!KaamoClubStorage.StoreSoldModVehicle(def.Id))
+                {
+                    ShowMessage("Could not move the " + def.DisplayName + " to storage.");
+                    return;
+                }
+            }
+            else
+            {
+                refund = Mathf.RoundToInt(def.Price * SellRefundFraction);
+                gameManager.AddCredits(refund);
+                ModManager.MarkNotOwned(def.Id);
+            }
             if (wasSelected)
             {
                 // Fall back to the first owned built-in (at least one
@@ -5846,7 +5902,9 @@ namespace Groundfire
                 }
             }
             ClearHangarPreview();
-            ShowMessage("Sold the " + def.DisplayName + " for " + refund + " cr.");
+            ShowMessage(toStorage
+                ? "Moved the " + def.DisplayName + " to your Kaamo Club storage. No credits — it's your station."
+                : "Sold the " + def.DisplayName + " for " + refund + " cr.");
             RefreshHeader();
             RefreshTabPreservingScroll();
         }

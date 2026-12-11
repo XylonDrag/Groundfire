@@ -143,6 +143,7 @@ namespace Groundfire
             public BarGroup Group;
         }
 
+        private static Sprite s_fillSprite;
         private GameObject canvasObj;
         private Canvas canvas;
         private Camera mainCamera;
@@ -511,9 +512,9 @@ namespace Groundfire
         /// <summary>
         /// 2026-12-09 (build #308): Kaamo pirate outpost entry —
         /// same bar group and collider-bottom anchor as an NPC,
-        /// but no AI and forced hostile (red bars). The outpost's
-        /// hull fill is its 5,000 HP; shield/armour pools are 0,
-        /// so those two bars stay empty.
+        /// but no AI and forced hostile (red bars). Build #349:
+        /// the outpost's 5,000 HP is split shield/armour/hull
+        /// pools, so all three bars deplete in order.
         /// </summary>
         private void RegisterOutpostInternal(Transform outpostTransform, VehicleHealth health)
         {
@@ -688,6 +689,19 @@ namespace Groundfire
             GameObject fillObj = new GameObject(name + "Fill");
             fillObj.transform.SetParent(bgObj.transform, false);
             Image fill = fillObj.AddComponent<Image>();
+            // A real (1x1 white) sprite so Type.Filled/fillAmount
+            // geometry is unambiguous on every Unity version —
+            // the bar must visibly shrink as its pool drains
+            // (build #349).
+            if (s_fillSprite == null)
+            {
+                Texture2D tex = new Texture2D(1, 1);
+                tex.SetPixel(0, 0, Color.white);
+                tex.Apply();
+                s_fillSprite = Sprite.Create(tex, new Rect(0f, 0f, 1f, 1f),
+                    new Vector2(0.5f, 0.5f));
+            }
+            fill.sprite = s_fillSprite;
             fill.color = fillColor;
             fill.type = Image.Type.Filled;
             fill.fillMethod = Image.FillMethod.Horizontal;

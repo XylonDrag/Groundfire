@@ -60,6 +60,14 @@ namespace Groundfire
         /// whichever comes first. Once per outpost, no respawns.</summary>
         public const float WingLaunchRange = 500f;
 
+        /// <summary>2026-12-11 (build #349, Jesse): hostile pirates
+        /// that spawn when the player enters Kaamo space while any
+        /// outpost is still present. Re-entering tops the entry
+        /// wave back up to this many (never stacks duplicates);
+        /// once every outpost is destroyed / the club is owned,
+        /// no entry wave spawns.</summary>
+        public const int EntryWaveSize = 15;
+
         /// <summary>Clearance from the station's edge to the outpost
         /// centre, Jesse's "about 20 meters". Measured from the
         /// station's bounds-box edge, not its centre.</summary>
@@ -89,11 +97,13 @@ namespace Groundfire
         private static readonly HashSet<int> s_destroyedIndices = new HashSet<int>();
         private static readonly List<KaamoPirateOutpost> s_liveOutposts = new List<KaamoPirateOutpost>();
         private static readonly List<NpcAI> s_livePirates = new List<NpcAI>();
+        private static readonly List<NpcAI> s_entryPirates = new List<NpcAI>();
         private static KaamoPirateOutposts s_instance;
         private static bool s_saveSubscribed;
 
         private bool spawned;
         private float stationPollTimer;
+        private bool wasInKaamoSpace;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -191,9 +201,11 @@ namespace Groundfire
             // destroyed indices never respawn.
             s_liveOutposts.Clear();
             s_livePirates.Clear();
+            s_entryPirates.Clear();
             if (s_instance != null)
             {
                 s_instance.spawned = false;
+                s_instance.wasInKaamoSpace = false;
             }
         }
 
@@ -206,8 +218,11 @@ namespace Groundfire
             }
             if (GameManager.CurrentWorld != WorldId.Kaamo || !JumpGateSystem.IsInSpace)
             {
+                wasInKaamoSpace = false;
                 return;
             }
+            bool enteredKaamoSpace = !wasInKaamoSpace;
+            wasInKaamoSpace = true;
 
             if (!spawned)
             {
@@ -225,7 +240,16 @@ namespace Groundfire
                     return;
                 }
                 SpawnOutposts();
+                if (enteredKaamoSpace)
+                {
+                    SpawnEntryWave();
+                }
                 return;
+            }
+
+            if (enteredKaamoSpace)
+            {
+                SpawnEntryWave();
             }
 
             Vector3 playerPos = gm.PlayerVehicle.transform.position;
@@ -296,88 +320,150 @@ namespace Groundfire
         }
 
         /// <summary>Launches one outpost's wing: WingSize hostile
-        /// pirate ships from a shell around the outpost. Spectre-squad
-        /// pattern (build #302): build the vehicle, Setup, dark glow,
-        /// pirate faction, space mark, StartHostile. The pirates are
-        /// tracked here (not in any spawner) so the win condition can
-        /// count them; the turret / missile scans read LivePirates.
-        /// Respects the NPC cap like the Spectre squad does.</summary>
+        /// pirate ships from a shell around the outpost. Once per
+        /// outpost; the wing is only marked launched when at least
+        /// one pirate actually spawned, so a failed build retries
+        /// on the next approach/hit instead of silently eating the
+        /// wing (build #349 root-cause fix — see SpawnPirate).</summary>
         public void LaunchWing(KaamoPirateOutpost outpost)
         {
             if (outpost == null || outpost.IsDestroyed || outpost.WingLaunched)
             {
                 return;
             }
-            outpost.MarkWingLaunched();
+            int spawned = 0;
+            for (int i = 0; i < WingSize; i++)
+            {
+                Vector3 dir = UnityEngine.Random.onUnitSphere;
+                float dist = UnityEngine.Random.Range(PirateSpawnMin, PirateSpawnMax);
+                if (SpawnPirate(outpost.transform.position + dir * dist, false) != null)
+                {
+                    spawned++;
+                }
+            }
+            if (spawned > 0)
+            {
+                outpost.MarkWingLaunched();
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("PIRATE WING — Hostile pirates inbound!", 3f);
+                }
+            }
+        }
 
-            GameManager gm = GameManager.Instance;
-            if (gm == null || gm.PlayerVehicle == null)
+        /// <summary>2026-12-11 (build #349, Jesse): entering Kaamo
+        /// space while pirate outposts are present spawns 15
+        /// hostile pirates around the club. They ring the station
+        /// at 190–260 m (clear of the station and outposts, inside
+        /// the space box), at staggered heights, already hostile.
+        /// Re-entry tops the wave back up to 15 rather than
+        /// stacking a second wave on survivors. No wave once all
+        /// outposts are destroyed or the club is owned. The wave
+        /// counts toward the award: every pirate must die.</summary>
+        private void SpawnEntryWave()
+        {
+            if (s_owned || s_destroyedIndices.Count >= OutpostCount)
             {
                 return;
             }
-            NpcSpawner kaamoSpawner = NpcSpawner.InstanceFor(WorldId.Kaamo);
+            PruneDeadPirates();
+            int needed = EntryWaveSize - s_entryPirates.Count;
+            if (needed <= 0)
+            {
+                return;
+            }
+            Vector3 station = JumpGateSystem.StationPositionFor(WorldId.Kaamo);
+            int spawned = 0;
+            for (int i = 0; i < needed; i++)
+            {
+                float angle = (s_entryPirates.Count + i) * (Mathf.PI * 2f / EntryWaveSize)
+                    + UnityEngine.Random.Range(-0.08f, 0.08f);
+                float radius = UnityEngine.Random.Range(190f, 260f);
+                Vector3 pos = station + new Vector3(
+                    Mathf.Cos(angle) * radius,
+                    UnityEngine.Random.Range(-45f, 65f),
+                    Mathf.Sin(angle) * radius);
+                if (SpawnPirate(pos, true) != null)
+                {
+                    spawned++;
+                }
+            }
+            if (spawned > 0 && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("PIRATES — Hostile pirates around the Kaamo Club!", 3f);
+            }
+        }
 
+        /// <summary>Builds one hostile Kaamo quest pirate at a
+        /// position (Spectre-squad pattern: build, Setup, dark
+        /// glow, pirate faction, space mark, StartHostile) and
+        /// tracks it for the win check. Returns null on build
+        /// failure.
+        ///
+        /// Build #349 root-cause fix: this deliberately does NOT
+        /// gate on NpcSpawner.MaxActiveNpcs. The old wing code
+        /// compared GetAllLiveNpcs().Count (every world's air +
+        /// land + water + space + proximity population — Kaamo
+        /// alone fields 200 air/land plus space/proximity NPCs)
+        /// against the 200 cap, so the count was always over the
+        /// cap, every wing broke out of its loop on the first
+        /// pirate, and MarkWingLaunched had already run — the
+        /// outposts were present but could never generate a
+        /// single hostile. Quest pirates are a bounded set
+        /// (5 wings x 4 + 15 entry = 35 max) on top of the
+        /// ambient population, exactly like the Spectre squad
+        /// rides on top of Nivelian traffic.</summary>
+        private NpcAI SpawnPirate(Vector3 spawnPosition, bool entryWave)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                return null;
+            }
             float playerMaxHealth = 3000f;
             VehicleHealth playerHealth = gm.PlayerVehicle.GetComponent<VehicleHealth>();
             if (playerHealth != null && playerHealth.MaxHealth > 0f)
             {
                 playerMaxHealth = playerHealth.MaxHealth;
             }
-
-            int spawned = 0;
-            for (int i = 0; i < WingSize; i++)
+            VehicleId shipId = NpcSpawner.PickPirateShipId();
+            GameObject npcObject = null;
+            try
             {
-                // NPC cap (200, global — GetAllLiveNpcs spans every
-                // world's spawner): the wing respects it like the
-                // Spectre squad does.
-                int liveCount = NpcSpawner.GetAllLiveNpcs().Count + s_livePirates.Count;
-                if (liveCount >= NpcSpawner.MaxActiveNpcs)
-                {
-                    break;
-                }
-                VehicleId shipId = NpcSpawner.PickPirateShipId();
-                GameObject npcObject = null;
-                try
-                {
-                    npcObject = VehicleBuilder.BuildVehicle(shipId, false);
-                }
-                catch (Exception e)
-                {
-                    Debug.LogWarning("[KaamoPirateOutposts] Build failed for pirate wing vehicle (skipped): " + e.Message);
-                    continue;
-                }
-                if (npcObject == null)
-                {
-                    continue;
-                }
-                Vector3 dir = UnityEngine.Random.onUnitSphere;
-                float dist = UnityEngine.Random.Range(PirateSpawnMin, PirateSpawnMax);
-                Vector3 spawnPosition = outpost.transform.position + dir * dist;
-                npcObject.name = "KaamoOutpostPirate";
-                npcObject.transform.position = spawnPosition;
-                npcObject.transform.rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
-
-                NpcAI npcAI = npcObject.GetComponent<NpcAI>();
-                if (npcAI == null)
-                {
-                    npcAI = npcObject.AddComponent<NpcAI>();
-                }
-                npcAI.Setup(spawnPosition, true, false, shipId,
-                    NpcAI.HullForNpcVehicle(shipId),
-                    NpcAI.HostileDamageFraction * playerMaxHealth);
-                npcAI.ApplyDarkGlow(WorldId.Kaamo);
-                npcAI.SetFaction(FactionId.Pirates);
-                npcAI.OwningSpawner = kaamoSpawner;
-                npcAI.MarkSpaceNpc();
-                npcAI.StartHostile();
-                s_livePirates.Add(npcAI);
-                spawned++;
+                npcObject = VehicleBuilder.BuildVehicle(shipId, false);
             }
-
-            if (spawned > 0 && HUD.IsCreated)
+            catch (Exception e)
             {
-                HUD.Instance.ShowMessage("PIRATE WING — Hostile pirates inbound!", 3f);
+                Debug.LogWarning("[KaamoPirateOutposts] Build failed for pirate vehicle (skipped): " + e.Message);
+                return null;
             }
+            if (npcObject == null)
+            {
+                return null;
+            }
+            npcObject.name = entryWave ? "KaamoEntryPirate" : "KaamoOutpostPirate";
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+            npcAI.Setup(spawnPosition, true, false, shipId,
+                NpcAI.HullForNpcVehicle(shipId),
+                NpcAI.HostileDamageFraction * playerMaxHealth);
+            npcAI.ApplyDarkGlow(WorldId.Kaamo);
+            npcAI.SetFaction(FactionId.Pirates);
+            npcAI.OwningSpawner = NpcSpawner.InstanceFor(WorldId.Kaamo);
+            npcAI.MarkSpaceNpc();
+            npcAI.MarkKaamoQuestPirate();
+            npcAI.StartHostile();
+            s_livePirates.Add(npcAI);
+            if (entryWave)
+            {
+                s_entryPirates.Add(npcAI);
+            }
+            return npcAI;
         }
 
         /// <summary>Called by an outpost when its HP reaches 0.
@@ -401,6 +487,14 @@ namespace Groundfire
                 if (pirate == null || pirate.CurrentState == NpcState.Dead)
                 {
                     s_livePirates.RemoveAt(i);
+                }
+            }
+            for (int i = s_entryPirates.Count - 1; i >= 0; i--)
+            {
+                NpcAI pirate = s_entryPirates[i];
+                if (pirate == null || pirate.CurrentState == NpcState.Dead)
+                {
+                    s_entryPirates.RemoveAt(i);
                 }
             }
         }
