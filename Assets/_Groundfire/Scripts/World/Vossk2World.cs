@@ -117,22 +117,30 @@ namespace Groundfire
         // Space/JumpGate; Terrain/Ocean still precede it in the
         // full v306 list and land in Piece 8). Town placement
         // comes from WorldData.TownPos constants, so the towns
-        // build safely before their terrain exists. The other
-        // seven steps (Terrain, Ocean, Roads, Props,
-        // OceanStations, NPCs, Creatures) join in Pieces 8-9;
-        // restore the full v306 10-step list (in v306 order)
-        // at that point. Until then the flag means the copy
-        // world's towns + space + ground gate are built, not a
-        // complete world — travel routes to the copy world,
-        // but its terrain/ocean/NPCs are not built yet.
+        // build safely before their terrain exists.
+        // 2026-12-11 (build #336 — rebuild Piece 8): Terrain,
+        // Ocean, Roads, Props and OceanStations join, in
+        // v306 relative order. Only NPCs and Creatures remain
+        // for Piece 9; restore those final two entries then
+        // to complete the full v306 10-step list. Until then
+        // the flag means the copy world's terrain, ocean,
+        // towns, roads, props, ocean stations, space and
+        // ground gate are built, but its NPCs/creatures are
+        // not built yet.
         private static readonly string[] s_stepNames = new string[]
         {
-            "Towns", "Space", "JumpGate",
+            "Terrain", "Ocean", "Towns", "Roads", "Props",
+            "OceanStations", "Space", "JumpGate",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
         {
+            TerrainGenerator.EnsureVossk2,
+            OceanBuilder.EnsureVossk2,
             TownBuilder.EnsureVossk2,
+            RoadBuilder.EnsureVossk2,
+            PropPlacer.EnsureVossk2,
+            OceanStations.EnsureVossk2,
             SpaceEnvironment.EnsureVossk2,
             JumpGateSystem.EnsureVossk2,
         };

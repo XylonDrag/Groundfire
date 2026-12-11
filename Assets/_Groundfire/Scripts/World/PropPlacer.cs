@@ -525,6 +525,81 @@ namespace Groundfire
             s_waterBuilt = true;
         }
 
+        // 2026-12-09 (build #307): the four copy worlds' props —
+        // same scatter as their sources (ScatterForWorld routes
+        // by WorldForX, so the copy palettes follow ThemeColor).
+        private static bool s_vossk2Built;
+        public static void EnsureVossk2()
+        {
+            if (s_vossk2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureVossk2 before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerVossk2");
+            instance.ScatterForWorld(go.transform, WorldData.Vossk2OffsetX, "Vossk2");
+            s_vossk2Built = true;
+        }
+
+        private static bool s_nivelian2Built;
+        public static void EnsureNivelian2()
+        {
+            if (s_nivelian2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureNivelian2 before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerNivelian2");
+            instance.ScatterForWorld(go.transform, WorldData.Nivelian2OffsetX, "Nivelian2");
+            s_nivelian2Built = true;
+        }
+
+        private static bool s_midorian2Built;
+        public static void EnsureMidorian2()
+        {
+            if (s_midorian2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureMidorian2 before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerMidorian2");
+            instance.ScatterForWorld(go.transform, WorldData.Midorian2OffsetX, "Midorian2");
+            s_midorian2Built = true;
+        }
+
+        private static bool s_pirate2Built;
+        public static void EnsurePirate2()
+        {
+            if (s_pirate2Built)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsurePirate2 before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerPirate2");
+            instance.ScatterForWorld(go.transform, WorldData.Pirate2OffsetX, "Pirate2");
+            s_pirate2Built = true;
+        }
+
         // Coral + kelp only (see EnsureWater): the shelf/trench/
         // side-shelf zones of ScatterCoral, translated to the
         // Water offset — same lists, same combine calls as the
