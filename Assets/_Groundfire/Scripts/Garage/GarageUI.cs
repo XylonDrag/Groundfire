@@ -73,8 +73,14 @@ namespace Groundfire
 
         private enum UpgradeKind { Engine, Armor, Cargo }
 
-        // Quantities for the trading action bar: 1, 5, or Max (-1).
+        // Quantities for hangar purchases (build #365, Jesse):
+        // 1, 5, 10, or Max (-1). Commodities cap MAX by cargo
+        // room; weapons/equipment have no cargo cap, so their
+        // MAX is the max affordable, capped per tap so a huge
+        // credit balance cannot buy millions of copies at once
+        // (hold-to-buy repeats the chosen quantity).
         private const int QtyMax = -1;
+        private const int GearQtyMaxCap = 1000;
 
         private const int RepairCostPerHp = 2;      // DESIGN.md section 3: 2 cr per HP missing.
         private const int RefuelCostPerUnit = 1;    // DESIGN.md section 3: 1 cr per fuel unit.
@@ -134,6 +140,7 @@ namespace Groundfire
         private Text tradingSelectionText;
         private Button qty1Button;
         private Button qty5Button;
+        private Button qty10Button;
         private Button qtyMaxButton;
         private Button tradeBuyButton;
         private Button tradeSellButton;
@@ -1894,6 +1901,84 @@ namespace Groundfire
             AddCompactFilterRow(labels, active, actions);
         }
 
+        // Build #365 (Jesse, 2026-12-11): choose the quantity of
+        // any hangar purchase except vehicles — "Allow the user
+        // to choose quantity of any purchase from the hangar
+        // except for vehicles". One shared mode (x1 / x5 / x10 /
+        // MAX, the commodities selector extended with x10) drives
+        // weapons, equipment, commodities and upgrade levels.
+        // Wingmen already have their own quantity stepper;
+        // vehicles and mod vehicles stay single purchases with
+        // no quantity control. The row scrolls with the list
+        // (compact filter-row pattern), so the list stays tall.
+        private void AddPurchaseQuantityRow()
+        {
+            int[] modes = new int[] { 1, 5, 10, QtyMax };
+            string[] labels = new string[]
+            {
+                "Buy qty x1", "x5", "x10", "MAX"
+            };
+            System.Action<int>[] actions = new System.Action<int>[modes.Length];
+            int active = 0;
+            for (int i = 0; i < modes.Length; i++)
+            {
+                int mode = modes[i];
+                actions[i] = delegate { SetPurchaseQtyMode(mode); };
+                if (mode == selectedQtyMode) active = i;
+            }
+            AddCompactFilterRow(labels, active, actions);
+        }
+
+        private void SetPurchaseQtyMode(int mode)
+        {
+            selectedQtyMode = mode;
+            // Rebuild so every BUY label shows the chosen
+            // quantity and its total price.
+            RefreshTab();
+        }
+
+        /// <summary>Build #365: copies of a weapon/equipment item
+        /// one BUY tap purchases at the chosen quantity. MAX is
+        /// the max affordable, capped at GearQtyMaxCap per tap
+        /// (gear cargo has no tonnage cap). A fixed quantity the
+        /// player cannot fully afford buys the affordable subset
+        /// — credits are charged only per copy received.</summary>
+        private int GearQtyForBuy(int price)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || price <= 0)
+            {
+                return price <= 0 ? 1 : 0;
+            }
+            long affordable = gameManager.Credits / price;
+            if (selectedQtyMode == QtyMax)
+            {
+                return (int)Math.Min(affordable, GearQtyMaxCap);
+            }
+            return (int)Math.Min(selectedQtyMode, affordable);
+        }
+
+        /// <summary>Build #365: BUY button label with the chosen
+        /// quantity and total price ("BUY x5 · 500 cr"). x1 keeps
+        /// the plain label; MAX shows the copy count it resolves
+        /// to right now.</summary>
+        private string GearBuyLabel(int price)
+        {
+            if (selectedQtyMode == 1)
+            {
+                return "BUY " + price + " cr";
+            }
+            if (selectedQtyMode == QtyMax)
+            {
+                int qty = GearQtyForBuy(price);
+                return qty > 0
+                    ? "BUY MAX x" + qty + " · " + ((long)qty * price) + " cr"
+                    : "BUY MAX · " + price + " cr ea";
+            }
+            return "BUY x" + selectedQtyMode + " · "
+                + ((long)selectedQtyMode * price) + " cr";
+        }
+
         // Build #354: old bottom row removed — DEST / SHIP VIEW /
         // LEAVE live in BuildGoF2BottomBar.
 
@@ -2166,6 +2251,8 @@ namespace Groundfire
             AddFixedSize(qty1Button.gameObject, 64f, 64f);
             qty5Button = CreateButton(tradingBar.transform, "x5", 22, buttonNormal, delegate { SetQtyMode(5); });
             AddFixedSize(qty5Button.gameObject, 64f, 64f);
+            qty10Button = CreateButton(tradingBar.transform, "x10", 22, buttonNormal, delegate { SetQtyMode(10); });
+            AddFixedSize(qty10Button.gameObject, 64f, 64f);
             qtyMaxButton = CreateButton(tradingBar.transform, "MAX", 22, buttonNormal, delegate { SetQtyMode(QtyMax); });
             AddFixedSize(qtyMaxButton.gameObject, 80f, 64f);
 
@@ -4682,6 +4769,7 @@ namespace Groundfire
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             AddWeaponOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
+            AddPurchaseQuantityRow();
             AddInfoRow("Weapons for " + gameManager.EffectiveVehicleData().DisplayName
                 + " · Slots: 10 primary, 4 secondary, 2 turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo.");
 
@@ -5047,8 +5135,8 @@ namespace Groundfire
             // player can afford it, and stops at the credits, not
             // at "already owned".
             WeaponDef buyDef = def;
-            Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
-            AddFixedSize(buyButton.gameObject, 200f, 64f);
+            Button buyButton = CreateButton(rowGO.transform, GearBuyLabel(def.Price), 20, buyColor, null);
+            AddFixedSize(buyButton.gameObject, 250f, 64f);
             buyButton.interactable = gameManager.Credits >= def.Price;
             Button fitButton = null;
             Button fit1Button = null;
@@ -5082,8 +5170,8 @@ namespace Groundfire
             // tab. A tap still runs the full buy; the hold flushes
             // once at the end (FlushHoldBuys).
             AttachHoldToBuy(buyButton,
-                () => BuyWeapon(buyDef),
-                () => { BuyWeaponQuiet(buyDef); UpdateWeaponRowLive(buyDef, key, info, buyButton, fitButton, fit1Button, fit2Button); },
+                () => BuyWeaponQuantity(buyDef),
+                () => { BuyWeaponQuantityQuiet(buyDef); UpdateWeaponRowLive(buyDef, key, info, buyButton, fitButton, fit1Button, fit2Button); },
                 () => GameManager.Instance != null
                     && GameManager.Instance.Credits >= buyDef.Price,
                 FlushHoldBuys);
@@ -5334,6 +5422,107 @@ namespace Groundfire
             holdDirtyWeapons = true;
             RefreshHeader();
             ShowBuyWeaponMessage(def, fittedNow);
+        }
+
+        /// <summary>Build #365 (Jesse): buy the chosen quantity
+        /// of a weapon in one tap. Each copy runs the same core
+        /// (fit what fits, remainder to cargo, credits per copy
+        /// received); the tally reports fitted vs cargo. A fixed
+        /// quantity beyond the credits buys the affordable
+        /// subset and says so. BuyWeapon (single) stays the
+        /// lounge-offer path — quantity applies to the catalogue
+        /// rows only.</summary>
+        private int BuyWeaponQuantityCore(WeaponDef def, out int requested)
+        {
+            requested = selectedQtyMode == QtyMax
+                ? GearQtyForBuy(def.Price) : selectedQtyMode;
+            int qty = GearQtyForBuy(def.Price);
+            int bought = 0;
+            for (int i = 0; i < qty; i++)
+            {
+                if (!BuyWeaponCore(def, out bool fittedNow))
+                {
+                    break;
+                }
+                NoteBuyTally(def.Name, fittedNow, null);
+                bought++;
+            }
+            return bought;
+        }
+
+        private void ShowBuyWeaponQuantityMessage(WeaponDef def, int bought, int requested)
+        {
+            if (bought <= 0)
+            {
+                ShowMessage("Not enough credits for " + def.Name + ".");
+                return;
+            }
+            if (bought == 1 && requested == 1)
+            {
+                // Single-copy wording, tally already noted.
+                if (buyTallyFitted > 0)
+                {
+                    ShowMessage("Bought and fitted " + def.Name + ".");
+                }
+                else if (def.Role == WeaponRole.Primary)
+                {
+                    ShowMessage("Bought " + def.Name + " — primary slots are full (10/10). It's in your cargo — unequip one to fit it.");
+                }
+                else if (def.Role == WeaponRole.Secondary)
+                {
+                    ShowMessage("Bought " + def.Name + " — secondary slots are full (4/4). It's in your cargo — unequip one to fit it.");
+                }
+                else
+                {
+                    ShowMessage("Bought " + def.Name + " — turret slots are full (2/2). It's in your cargo — unequip one to fit it.");
+                }
+                return;
+            }
+            string message = BuyTallyAggregate(def.Name);
+            if (bought < requested)
+            {
+                message += " Only " + bought + " affordable.";
+            }
+            ShowMessage(message);
+        }
+
+        private void BuyWeaponQuantity(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            ResetBuyTally();
+            int bought = BuyWeaponQuantityCore(def, out int requested);
+            if (bought <= 0)
+            {
+                ShowBuyWeaponQuantityMessage(def, bought, requested);
+                return;
+            }
+            GameManager.Instance.PersistWeapons();
+            RefreshHeader();
+            RefreshTab();
+            ShowBuyWeaponQuantityMessage(def, bought, requested);
+        }
+
+        /// <summary>Build #365: hold repeat buys the chosen
+        /// quantity per repeat, quietly (flush saves/rebuilds
+        /// once, tally keeps counting across repeats).</summary>
+        private void BuyWeaponQuantityQuiet(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            int bought = BuyWeaponQuantityCore(def, out int requested);
+            if (bought <= 0)
+            {
+                ShowBuyWeaponQuantityMessage(def, bought, requested);
+                return;
+            }
+            holdDirtyWeapons = true;
+            RefreshHeader();
+            ShowBuyWeaponQuantityMessage(def, bought, requested);
         }
 
         private void FitWeapon(WeaponDef def, int turretSlot)
@@ -6318,6 +6507,7 @@ namespace Groundfire
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
             AddEquipmentOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
+            AddPurchaseQuantityRow();
             List<string> fitted = EquipmentLoadoutStore.FittedIds(key);
             // 2026-12-02 (Jesse, build #33): a subcategory filter
             // shows only its own rows — the info rows and the fitted
@@ -6515,8 +6705,8 @@ namespace Groundfire
             // player can afford it, and stops at the credits, not
             // at "already owned".
             EquipmentDef buyDef = def;
-            Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
-            AddFixedSize(buyButton.gameObject, 200f, 64f);
+            Button buyButton = CreateButton(rowGO.transform, GearBuyLabel(def.Price), 20, buyColor, null);
+            AddFixedSize(buyButton.gameObject, 250f, 64f);
             buyButton.interactable = gameManager.Credits >= def.Price;
             EquipmentDef fitDef = def;
             Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
@@ -6539,8 +6729,8 @@ namespace Groundfire
             // tab. A tap still runs the full buy; the hold flushes
             // once at the end (FlushHoldBuys).
             AttachHoldToBuy(buyButton,
-                () => BuyEquipment(buyDef),
-                () => { BuyEquipmentQuiet(buyDef); UpdateEquipmentRowLive(buyDef, key, info, buyButton, fitButton); },
+                () => BuyEquipmentQuantity(buyDef),
+                () => { BuyEquipmentQuantityQuiet(buyDef); UpdateEquipmentRowLive(buyDef, key, info, buyButton, fitButton); },
                 () => GameManager.Instance != null
                     && GameManager.Instance.Credits >= buyDef.Price,
                 FlushHoldBuys);
@@ -6751,6 +6941,96 @@ namespace Groundfire
             ShowBuyEquipmentMessage(def, fittedNow, replaced);
         }
 
+        /// <summary>Build #365 (Jesse): buy the chosen quantity
+        /// of an equipment item in one tap — same rules as
+        /// weapons (fit what fits, remainder to cargo, credits
+        /// per copy received, affordable subset when short).
+        /// BuyEquipment (single) stays the lounge-offer path.</summary>
+        private int BuyEquipmentQuantityCore(EquipmentDef def, out int requested)
+        {
+            requested = selectedQtyMode == QtyMax
+                ? GearQtyForBuy(def.Price) : selectedQtyMode;
+            int qty = GearQtyForBuy(def.Price);
+            int bought = 0;
+            for (int i = 0; i < qty; i++)
+            {
+                if (!BuyEquipmentCore(def, out bool fittedNow, out EquipmentDef replaced))
+                {
+                    break;
+                }
+                NoteBuyTally(def.Name, fittedNow,
+                    replaced != null ? replaced.Name : null);
+                bought++;
+            }
+            return bought;
+        }
+
+        private void ShowBuyEquipmentQuantityMessage(EquipmentDef def, int bought, int requested)
+        {
+            if (bought <= 0)
+            {
+                ShowMessage("Not enough credits for " + def.Name + ".");
+                return;
+            }
+            if (bought == 1 && requested == 1)
+            {
+                if (buyTallyFitted > 0)
+                {
+                    ShowMessage(buyTallyReplaced != null
+                        ? "Bought and fitted " + def.Name + " — replaced " + buyTallyReplaced + " (it goes to cargo)."
+                        : "Bought and fitted " + def.Name + ".");
+                }
+                else
+                {
+                    ShowMessage("Bought " + def.Name + " — equipment slots are full (20/20). It's in your cargo — fit it from the Equip tab after unequipping something.");
+                }
+                return;
+            }
+            string message = BuyTallyAggregate(def.Name);
+            if (bought < requested)
+            {
+                message += " Only " + bought + " affordable.";
+            }
+            ShowMessage(message);
+        }
+
+        private void BuyEquipmentQuantity(EquipmentDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            ResetBuyTally();
+            int bought = BuyEquipmentQuantityCore(def, out int requested);
+            if (bought <= 0)
+            {
+                ShowBuyEquipmentQuantityMessage(def, bought, requested);
+                return;
+            }
+            GameManager.Instance.PersistEquipment();
+            ReapplyEquipmentToLiveVehicle();
+            RefreshHeader();
+            RefreshTab();
+            ShowBuyEquipmentQuantityMessage(def, bought, requested);
+        }
+
+        private void BuyEquipmentQuantityQuiet(EquipmentDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            int bought = BuyEquipmentQuantityCore(def, out int requested);
+            if (bought <= 0)
+            {
+                ShowBuyEquipmentQuantityMessage(def, bought, requested);
+                return;
+            }
+            holdDirtyEquipment = true;
+            RefreshHeader();
+            ShowBuyEquipmentQuantityMessage(def, bought, requested);
+        }
+
         private void FitEquipment(EquipmentDef def)
         {
             FitEquipmentForKey(def, EquipmentLoadoutStore.KeyForCurrentVehicle());
@@ -6884,6 +7164,7 @@ namespace Groundfire
                 AddInfoRow("Mod vehicles cannot be upgraded in the hangar — edit the mod's mod.json stats instead.");
                 return;
             }
+            AddPurchaseQuantityRow();
             AddUpgradeRow(UpgradeKind.Engine, "Engine", "+12% top speed per level");
             AddUpgradeRow(UpgradeKind.Armor, "Armor", "+25% max HP per level");
             AddUpgradeRow(UpgradeKind.Cargo, "Cargo", "+4 cargo capacity per level");
@@ -6908,10 +7189,24 @@ namespace Groundfire
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
 
+            // Build #365 (Jesse): quantity applies to upgrade
+            // levels too — the button shows how many levels the
+            // chosen quantity buys (capped at the remaining
+            // levels) and their total price.
+            int levelsToBuy = UpgradeLevelsForBuy(level);
+            int levelsCost = 0;
+            for (int i = 0; i < levelsToBuy; i++)
+            {
+                levelsCost += UpgradeCosts[level + i];
+            }
+            string upgradeLabel = level >= UpgradeMaxLevel ? "MAXED"
+                : levelsToBuy > 1
+                    ? "UPGRADE x" + levelsToBuy + " — " + levelsCost + " cr"
+                    : "UPGRADE — " + UpgradeCosts[level] + " cr";
             Button buyButton = CreateButton(rowGO.transform,
-                level < UpgradeMaxLevel ? "UPGRADE — " + UpgradeCosts[level] + " cr" : "MAXED", 22, buyColor,
+                upgradeLabel, 20, buyColor,
                 delegate { BuyUpgrade(kind); });
-            AddFixedSize(buyButton.gameObject, 260f, 64f);
+            AddFixedSize(buyButton.gameObject, 300f, 64f);
             buyButton.interactable = level < UpgradeMaxLevel && gameManager != null
                 && gameManager.Credits >= UpgradeCosts[level];
         }
@@ -7090,6 +7385,7 @@ namespace Groundfire
             }
             SetButtonColor(qty1Button, selectedQtyMode == 1 ? tabActiveColor : buttonNormal);
             SetButtonColor(qty5Button, selectedQtyMode == 5 ? tabActiveColor : buttonNormal);
+            SetButtonColor(qty10Button, selectedQtyMode == 10 ? tabActiveColor : buttonNormal);
             SetButtonColor(qtyMaxButton, selectedQtyMode == QtyMax ? tabActiveColor : buttonNormal);
         }
 
@@ -7223,20 +7519,22 @@ namespace Groundfire
             {
                 return 0;
             }
-            if (selectedQtyMode == QtyMax)
+            int price = economy.GetPrice(selectedCommodity, currentTown);
+            if (price <= 0)
             {
-                int price = economy.GetPrice(selectedCommodity, currentTown);
-                if (price <= 0)
-                {
-                    return 0;
-                }
-                // 2026-11-29: Credits is long now; clamp the quotient to
-                // int range (cargo capacity caps it anyway a line below).
-                int affordable = (int)Math.Min(gameManager.Credits / price, int.MaxValue);
-                int freeSpace = economy.CargoCapacity - economy.CargoUsed;
-                return Mathf.Max(0, Mathf.Min(affordable, freeSpace));
+                return 0;
             }
-            return selectedQtyMode;
+            // 2026-11-29: Credits is long now; clamp the quotient to
+            // int range (cargo capacity caps it anyway a line below).
+            int affordable = (int)Math.Min(gameManager.Credits / price, int.MaxValue);
+            int freeSpace = economy.CargoCapacity - economy.CargoUsed;
+            int maxBuyable = Mathf.Max(0, Math.Min(affordable, freeSpace));
+            // Build #365: a fixed quantity (x5 / x10) the player
+            // cannot fully afford or stow buys the buyable subset
+            // instead of failing outright; MAX buys all buyable.
+            return selectedQtyMode == QtyMax
+                ? maxBuyable
+                : Math.Min(selectedQtyMode, maxBuyable);
         }
 
         private int TradeQtyForSell()
@@ -7649,6 +7947,21 @@ namespace Groundfire
             RefreshTab();
         }
 
+        /// <summary>Build #365: upgrade levels one UPGRADE tap
+        /// buys at the chosen quantity — capped at the levels
+        /// remaining (MAX buys every remaining level).</summary>
+        private int UpgradeLevelsForBuy(int level)
+        {
+            int remaining = UpgradeMaxLevel - level;
+            if (remaining <= 0)
+            {
+                return 0;
+            }
+            return selectedQtyMode == QtyMax
+                ? remaining
+                : Math.Min(selectedQtyMode, remaining);
+        }
+
         private void BuyUpgrade(UpgradeKind kind)
         {
             GameManager gameManager = GameManager.Instance;
@@ -7679,22 +7992,39 @@ namespace Groundfire
                 ShowMessage("Already at max level.");
                 return;
             }
-            int cost = UpgradeCosts[level];
-            if (!gameManager.SpendCredits(cost))
+            // Build #365 (Jesse): buy the chosen quantity of
+            // levels in one tap; each level is charged only as
+            // it is received, so a short balance installs the
+            // affordable levels and stops.
+            int levelsWanted = UpgradeLevelsForBuy(level);
+            int levelsBought = 0;
+            int spent = 0;
+            while (levelsBought < levelsWanted)
             {
-                ShowMessage("Not enough credits for that upgrade (" + cost + " cr).");
+                int cost = UpgradeCosts[level + levelsBought];
+                if (!gameManager.SpendCredits(cost))
+                {
+                    break;
+                }
+                spent += cost;
+                levelsBought++;
+            }
+            if (levelsBought <= 0)
+            {
+                ShowMessage("Not enough credits for that upgrade (" + UpgradeCosts[level] + " cr).");
                 return;
             }
+            int newLevel = level + levelsBought;
             switch (kind)
             {
                 case UpgradeKind.Engine:
-                    entry.engineLv = level + 1;
+                    entry.engineLv = newLevel;
                     break;
                 case UpgradeKind.Armor:
-                    entry.armorLv = level + 1;
+                    entry.armorLv = newLevel;
                     break;
                 case UpgradeKind.Cargo:
-                    entry.cargoLv = level + 1;
+                    entry.cargoLv = newLevel;
                     break;
             }
             gameManager.OwnedVehicles[index] = entry;
@@ -7711,7 +8041,10 @@ namespace Groundfire
                 liveVehicle.SetData(VehicleData.Get(gameManager.CurrentVehicle).WithUpgrades(entry)
                     .WithEquipment(EquipmentLoadoutStore.KeyForCurrentVehicle()));
             }
-            ShowMessage("Upgrade installed — " + kind + " level " + (level + 1) + ".");
+            ShowMessage(levelsBought > 1
+                ? "Upgrades installed — " + kind + " level " + newLevel
+                    + " (+" + levelsBought + " levels, " + spent + " cr)."
+                : "Upgrade installed — " + kind + " level " + newLevel + ".");
             RefreshHeader();
             RefreshTab();
         }
