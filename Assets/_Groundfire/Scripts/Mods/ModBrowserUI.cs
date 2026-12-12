@@ -49,6 +49,10 @@ namespace Groundfire
         private Text statusText;
         private Text pathText;
         private Font defaultFont;
+        // Build #360 (Jesse): Owned / For Sale filter, like the
+        // hangar lists. 0 = All, 1 = Owned, 2 = For Sale (not
+        // owned yet — BUY / GET (FREE) rows). Reset on Show.
+        private int ownershipFilter;
 
         private static readonly Color panelColor = new Color(0.10f, 0.10f, 0.12f, 0.97f);
         private static readonly Color rowColor = new Color(0.16f, 0.16f, 0.19f, 1.0f);
@@ -75,6 +79,7 @@ namespace Groundfire
 
         public void Show()
         {
+            ownershipFilter = 0;
             IsShowing = true;
             ModManager.Scan();
             Refresh();
@@ -114,10 +119,38 @@ namespace Groundfire
                 AddInfoRow("No mods installed yet. Drop a mod folder into the Mods folder above, then tap RESCAN.");
                 return;
             }
+            // Build #360 (Jesse): All / Owned / For Sale chips
+            // with counts.
+            int ownedMods = 0;
+            for (int i = 0; i < ModManager.Mods.Count; i++)
+            {
+                if (ModManager.IsOwned(ModManager.Mods[i].Id)) ownedMods++;
+            }
+            string[] filterLabels = new string[]
+            {
+                "All (" + ModManager.Mods.Count + ")",
+                "Owned (" + ownedMods + ")",
+                "For Sale (" + (ModManager.Mods.Count - ownedMods) + ")"
+            };
+            GameObject filterRow = AddRow(rowColor, 64f);
+            for (int f = 0; f < filterLabels.Length; f++)
+            {
+                int filter = f;
+                Button chip = CreateButton(filterRow.transform, filterLabels[f], 18,
+                    f == ownershipFilter ? rowSelectedColor : buttonNormal,
+                    delegate { ownershipFilter = filter; Refresh(); });
+                LayoutElement chipSize = chip.gameObject.AddComponent<LayoutElement>();
+                chipSize.minHeight = 56f;
+                chipSize.flexibleWidth = 1f;
+            }
+            int shownMods = 0;
             for (int i = 0; i < ModManager.Mods.Count; i++)
             {
                 ModVehicleDef def = ModManager.Mods[i];
                 bool owned = ModManager.IsOwned(def.Id);
+                if (ownershipFilter == 1 && !owned) continue;
+                if (ownershipFilter == 2 && owned) continue;
+                shownMods++;
                 bool selected = ModManager.SelectedModId == def.Id;
                 string stats = def.DisplayName
                     + "\nTop speed " + def.TopSpeed + " m/s   Armor " + def.MaxHealth
@@ -172,6 +205,12 @@ namespace Groundfire
                     Text current = CreateText(rowGO.transform, "EQUIPPED", 22, messageColor, TextAnchor.MiddleCenter);
                     AddFixedSize(current.gameObject, 150f, 64f);
                 }
+            }
+            if (shownMods == 0)
+            {
+                AddInfoRow(ownershipFilter == 1
+                    ? "No owned mods yet — tap All or For Sale."
+                    : "Every installed mod is already owned.");
             }
         }
 

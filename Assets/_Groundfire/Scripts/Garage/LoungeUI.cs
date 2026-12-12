@@ -35,6 +35,12 @@ namespace Groundfire
         private static TownId selectedTown = (TownId)(-1);
         private static TownId greetedTown = (TownId)(-1);
         private static LoungeAgent[] roster;
+        // Build #360 (Jesse): Owned / For Sale filter over the
+        // agents' offers, like every purchasable hangar list.
+        // 0 = All, 1 = Owned (offer item already held),
+        // 2 = For Sale (every offer — copies/hires repeat).
+        // Reset when the lounge town changes.
+        private static int ownershipFilter;
         private static System.Random voiceRng = new System.Random();
 
         private const int CardPortraitSize = 72;
@@ -48,6 +54,7 @@ namespace Groundfire
             if (town != selectedTown)
             {
                 selectedIndex = 0;
+                ownershipFilter = 0;
                 selectedTown = town;
             }
             roster = LoungeAgents.GetRoster(town);
@@ -67,10 +74,61 @@ namespace Groundfire
                 "SPACE LOUNGE — " + MissionText.TownName(town),
                 22, GarageUI.textColor, TextAnchor.MiddleLeft);
 
+            // Build #360 (Jesse): All / Owned / For Sale chips
+            // with counts over this lounge's offers.
+            int ownedOffers = 0;
+            for (int i = 0; i < roster.Length; i++)
+            {
+                if (OfferOwned(roster[i])) ownedOffers++;
+            }
+            string[] filterLabels = new string[]
+            {
+                "All (" + roster.Length + ")",
+                "Owned (" + ownedOffers + ")",
+                "For Sale (" + roster.Length + ")"
+            };
+            GameObject filterRow = garage.AddRow(64f);
+            for (int f = 0; f < filterLabels.Length; f++)
+            {
+                int filter = f;
+                Button chip = garage.CreateButton(filterRow.transform,
+                    filterLabels[f], 18,
+                    f == ownershipFilter ? GarageUI.tabActiveColor : GarageUI.buttonNormal,
+                    delegate
+                    {
+                        ownershipFilter = filter;
+                        garage.RefreshTab();
+                    });
+                LayoutElement chipSize = chip.gameObject.AddComponent<LayoutElement>();
+                chipSize.minHeight = 56f;
+                chipSize.flexibleWidth = 1f;
+            }
+            // Keep the detail on a visible agent.
+            if (!OfferVisible(roster[selectedIndex]))
+            {
+                for (int i = 0; i < roster.Length; i++)
+                {
+                    if (OfferVisible(roster[i]))
+                    {
+                        selectedIndex = i;
+                        break;
+                    }
+                }
+            }
+            if (!OfferVisible(roster[selectedIndex]))
+            {
+                garage.AddInfoRow("No owned offers in this lounge yet — tap All or For Sale.");
+                return;
+            }
+
             // Agent cards row.
             GameObject cardRow = garage.AddRow(226f);
             for (int i = 0; i < roster.Length; i++)
             {
+                if (!OfferVisible(roster[i]))
+                {
+                    continue;
+                }
                 // 2026-12-08 (build #293 — lounge offers): one bad
                 // agent must not abort the whole panel. Jesse's Koiss
                 // screenshot showed only 2 of 4 cards (card 1 portrait
@@ -106,6 +164,54 @@ namespace Groundfire
                 greetedTown = town;
                 LoungeAgent selected = roster[selectedIndex];
                 AudioManager.PlayLoungeVoice(LoungeAgents.RandomVoiceClip(selected.VoiceRace, "GENERIC", voiceRng));
+            }
+        }
+
+        private static bool OfferVisible(LoungeAgent agent)
+        {
+            return ownershipFilter != 1 || OfferOwned(agent);
+        }
+
+        // Build #360 (Jesse): an offer counts as Owned when its
+        // item is already held — ship in the fleet, weapon /
+        // equipment copies owned, commodity in cargo, wingman
+        // of that name on the roster. Missions are accepted,
+        // not owned, so they never count as Owned.
+        private static bool OfferOwned(LoungeAgent agent)
+        {
+            if (agent == null)
+            {
+                return false;
+            }
+            switch (agent.OfferKind)
+            {
+                case LoungeOfferKind.SpecialShip:
+                    return LoungeAgents.IsVehicleOwned(agent.SpecialShipId);
+                case LoungeOfferKind.Weapon:
+                    return WeaponLoadoutStore.OwnedCount(agent.WeaponId) > 0;
+                case LoungeOfferKind.Equipment:
+                    return EquipmentLoadoutStore.OwnedCount(agent.EquipmentId) > 0;
+                case LoungeOfferKind.Commodity:
+                    return EconomyManager.Instance != null
+                        && EconomyManager.Instance.GetCargo(agent.Commodity) > 0;
+                case LoungeOfferKind.Wingman:
+                {
+                    List<WingmanSaveData> wingmen = WingmanStore.Roster;
+                    if (wingmen == null)
+                    {
+                        return false;
+                    }
+                    for (int i = 0; i < wingmen.Count; i++)
+                    {
+                        if (wingmen[i] != null && wingmen[i].name == agent.Name)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                default:
+                    return false;
             }
         }
 

@@ -15,7 +15,7 @@ namespace Groundfire
     /// screen (Hangar / Space Lounge / Map / Missions / Status,
     /// 3D vehicle prominent, cargo + credits bottom bar); Hangar
     /// opens the full-width navy hangar with gold-selected top
-    /// tabs (Ship/Vehicle / Store / Trading / Mods / Paint /
+    /// tabs (Ship/Vehicle / Store / Commodities / Mods / Paint /
     /// Wingmen / Services / Storage when owned). Store groups
     /// Vehicles+Weapons+Equip and Services groups
     /// Repair+Upgrades+Refuel behind category rows; every old
@@ -312,6 +312,29 @@ namespace Groundfire
         private bool equipmentFittedOnly = false;
         private CommodityData.TradeCategory? selectedTradingCategory = null;
 
+        // Build #360 (Jesse): Owned / For Sale filter on the
+        // Commodities, Equip and Weapons category pages, like the
+        // Vehicles ownership row. Owned = held (commodities in
+        // cargo; equipment/weapons fitted or in cargo — the
+        // loadout stores' OwnedCount covers both). For Sale =
+        // buyable here: every priced commodity and every
+        // catalogue weapon/equipment item can be bought (more
+        // copies included) at every station, so For Sale lists
+        // the full category and Owned narrows it to what the
+        // user already holds. One filter per tab, kept across
+        // tab switches, reset by OpenGarage.
+        private VehicleOrigin.OwnershipFilter commodityOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+        private VehicleOrigin.OwnershipFilter equipmentOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+        private VehicleOrigin.OwnershipFilter weaponOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+        // Build #360 (Jesse, generalized): every purchasable
+        // hangar list carries Owned / For Sale — wingmen Ship
+        // picker (Owned = ship in your fleet, For Sale = every
+        // eligible ship wingmen can be hired in) and Services
+        // Upgrades (Owned = level bought, For Sale = next level
+        // still buyable, i.e. not maxed).
+        private VehicleOrigin.OwnershipFilter wingmanShipOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+        private VehicleOrigin.OwnershipFilter upgradeOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+
         // 2026-12-05 (Jesse, build #137): collapsible filter/category
         // rows. The three filter rows above the vehicle list ate so
         // much vertical space that only ONE vehicle row was visible
@@ -482,6 +505,13 @@ namespace Groundfire
             selectedEquipmentCategory = null;
             equipmentFittedOnly = false;
             selectedTradingCategory = null;
+            // Build #360 (Jesse): same reset for the Owned / For
+            // Sale filters — every garage visit starts at All.
+            commodityOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+            equipmentOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+            weaponOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+            wingmanShipOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+            upgradeOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
             // 2026-12-08 (build #262 — wingmen store): every
             // garage visit starts a fresh squad pick — a half-built
             // pick from the last visit never survives into the
@@ -1114,7 +1144,7 @@ namespace Groundfire
                 case GarageTab.Vehicles: return "Vehicles";
                 case GarageTab.Weapons: return "Weapons";
                 case GarageTab.Equipment: return "Equip";
-                case GarageTab.Trading: return "Trading";
+                case GarageTab.Trading: return "Commodities";
                 case GarageTab.Mods: return "Mods";
                 case GarageTab.Paint: return "Paint";
                 case GarageTab.Wingmen: return "Wingmen";
@@ -1315,7 +1345,10 @@ namespace Groundfire
                     {
                         foreach (WeaponDef def in WeaponCatalogue.ByRole(roles[r]))
                         {
-                            if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def)))
+                            if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
+                                && PassesBuyableOwnership(
+                                    WeaponLoadoutStore.OwnedCount(def.Id) > 0,
+                                    weaponOwnershipFilter))
                             {
                                 counts[r]++;
                                 total++;
@@ -1374,7 +1407,10 @@ namespace Groundfire
                     for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
                     {
                         EquipmentDef def = EquipmentCatalogue.All[i];
-                        if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                        if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def))
+                            || !PassesBuyableOwnership(
+                                EquipmentLoadoutStore.OwnedCount(def.Id) > 0,
+                                equipmentOwnershipFilter))
                         {
                             continue;
                         }
@@ -1437,7 +1473,11 @@ namespace Groundfire
                         CommodityId commodity = (CommodityId)c;
                         if (CommodityData.BasePrice(commodity) <= 0
                             || !ItemOrigin.Passes(tradingFilter,
-                                ItemOrigin.ForCommodity(commodity)))
+                                ItemOrigin.ForCommodity(commodity))
+                            || !PassesBuyableOwnership(
+                                EconomyManager.Instance != null
+                                    && EconomyManager.Instance.GetCargo(commodity) > 0,
+                                commodityOwnershipFilter))
                         {
                             continue;
                         }
@@ -1684,6 +1724,153 @@ namespace Groundfire
             AddCompactFilterRow(labels, active, actions);
         }
 
+        // Build #360 (Jesse): Owned passes only when held; All
+        // and For Sale pass everything buyable (see the filter
+        // fields — copies stay buyable, so an owned item is
+        // still for sale here).
+        private static bool PassesBuyableOwnership(bool owned,
+            VehicleOrigin.OwnershipFilter filter)
+        {
+            return filter != VehicleOrigin.OwnershipFilter.Owned || owned;
+        }
+
+        // Build #360 (Jesse): All / Owned / For Sale compact row
+        // with counts scoped to the current category page and
+        // origin filter, so the numbers match the list below.
+        private void AddBuyableOwnershipCompactFilterRow(
+            VehicleOrigin.OwnershipFilter active, int allCount,
+            int ownedCount, int forSaleCount,
+            System.Action<VehicleOrigin.OwnershipFilter> apply)
+        {
+            VehicleOrigin.OwnershipFilter[] filters = new VehicleOrigin.OwnershipFilter[]
+            {
+                VehicleOrigin.OwnershipFilter.All,
+                VehicleOrigin.OwnershipFilter.Owned,
+                VehicleOrigin.OwnershipFilter.ForSale
+            };
+            string[] labels = new string[]
+            {
+                "All (" + allCount + ")",
+                "Owned (" + ownedCount + ")",
+                "For Sale (" + forSaleCount + ")"
+            };
+            System.Action<int>[] actions = new System.Action<int>[filters.Length];
+            int activeIndex = 0;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                VehicleOrigin.OwnershipFilter filter = filters[i];
+                actions[i] = delegate { apply(filter); };
+                if (filter == active) activeIndex = i;
+            }
+            AddCompactFilterRow(labels, activeIndex, actions);
+        }
+
+        private void AddCommodityOwnershipCompactFilterRow()
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            int allCount = 0;
+            int ownedCount = 0;
+            for (int c = 0; c < CommodityData.CommodityCount; c++)
+            {
+                CommodityId commodity = (CommodityId)c;
+                if (CommodityData.BasePrice(commodity) <= 0
+                    || !ItemOrigin.Passes(tradingFilter,
+                        ItemOrigin.ForCommodity(commodity)))
+                {
+                    continue;
+                }
+                if (selectedTradingCategory.HasValue
+                    && CommodityData.CategoryOf(commodity) != selectedTradingCategory.Value)
+                {
+                    continue;
+                }
+                allCount++;
+                if (economy != null && economy.GetCargo(commodity) > 0)
+                {
+                    ownedCount++;
+                }
+            }
+            AddBuyableOwnershipCompactFilterRow(commodityOwnershipFilter,
+                allCount, ownedCount, allCount, delegate (VehicleOrigin.OwnershipFilter filter)
+                {
+                    commodityOwnershipFilter = filter;
+                    if (filter == VehicleOrigin.OwnershipFilter.Owned
+                        && ownedCount == 0)
+                    {
+                        selectedTradingCategory = null;
+                    }
+                    RefreshTab();
+                });
+        }
+
+        private void AddEquipmentOwnershipCompactFilterRow()
+        {
+            int allCount = 0;
+            int ownedCount = 0;
+            for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.All[i];
+                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                {
+                    continue;
+                }
+                if (selectedEquipmentCategory.HasValue
+                    && def.Category != selectedEquipmentCategory.Value)
+                {
+                    continue;
+                }
+                allCount++;
+                if (EquipmentLoadoutStore.OwnedCount(def.Id) > 0)
+                {
+                    ownedCount++;
+                }
+            }
+            AddBuyableOwnershipCompactFilterRow(equipmentOwnershipFilter,
+                allCount, ownedCount, allCount, delegate (VehicleOrigin.OwnershipFilter filter)
+                {
+                    equipmentOwnershipFilter = filter;
+                    if (filter == VehicleOrigin.OwnershipFilter.Owned
+                        && ownedCount == 0)
+                    {
+                        selectedEquipmentCategory = null;
+                    }
+                    RefreshTab();
+                });
+        }
+
+        private void AddWeaponOwnershipCompactFilterRow()
+        {
+            int allCount = 0;
+            int ownedCount = 0;
+            foreach (WeaponDef def in WeaponCatalogue.All)
+            {
+                if (!ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def)))
+                {
+                    continue;
+                }
+                if (selectedWeaponRole.HasValue && def.Role != selectedWeaponRole.Value)
+                {
+                    continue;
+                }
+                allCount++;
+                if (WeaponLoadoutStore.OwnedCount(def.Id) > 0)
+                {
+                    ownedCount++;
+                }
+            }
+            AddBuyableOwnershipCompactFilterRow(weaponOwnershipFilter,
+                allCount, ownedCount, allCount, delegate (VehicleOrigin.OwnershipFilter filter)
+                {
+                    weaponOwnershipFilter = filter;
+                    if (filter == VehicleOrigin.OwnershipFilter.Owned
+                        && ownedCount == 0)
+                    {
+                        selectedWeaponRole = null;
+                    }
+                    RefreshTab();
+                });
+        }
+
         private void AddItemOriginCompactFilterRow()
         {
             ItemOriginFilter[] options = currentTab == GarageTab.Trading
@@ -1786,7 +1973,7 @@ namespace Groundfire
             // RefreshCategoryRow. Storage only
             // shows at the owned Kaamo Club and opens the storage
             // dialog (same panel/store/take rules as before).
-            string[] labels = new string[] { "Ship/Vehicle", "Store", "Trading", "Mods", "Paint", "Wingmen", "Services", "Storage" };
+            string[] labels = new string[] { "Ship/Vehicle", "Store", "Commodities", "Mods", "Paint", "Wingmen", "Services", "Storage" };
             GarageTab[] targets = new GarageTab[] {
                 GarageTab.Ship, GarageTab.Vehicles, GarageTab.Trading, GarageTab.Mods,
                 GarageTab.Paint, GarageTab.Wingmen, GarageTab.Repair, GarageTab.Ship };
@@ -1815,7 +2002,9 @@ namespace Groundfire
                 // rest (1.45x) so its label fits at 18 px in both
                 // panel widths (full ~202 px, SHIP VIEW ~135 px;
                 // other tabs ~140 / ~93 px, widest label Wingmen).
-                size.flexibleWidth = i == 0 ? 1.45f : 1f;
+                // Build #360: Commodities (was Trading) is wider
+                // too (1.35x) for the same reason.
+                size.flexibleWidth = i == 0 ? 1.45f : (i == 2 ? 1.35f : 1f);
                 tabButtons.Add(button);
                 primaryTabTargets.Add(tab);
                 if (isStorage) storageTabButton = button;
@@ -4484,6 +4673,7 @@ namespace Groundfire
                 return;
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            AddWeaponOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
             AddInfoRow("Weapons for " + gameManager.EffectiveVehicleData().DisplayName
                 + " · Slots: 10 primary, 4 secondary, 2 turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo.");
@@ -4554,7 +4744,8 @@ namespace Groundfire
                 + ", catalogue " + WeaponCatalogue.All.Length + " weapons)");
             if (!weaponFittedOnly && catalogueRows == 0)
             {
-                AddInfoRow("No weapons match the current filter (origin "
+                AddInfoRow("No weapons match the current filter (ownership "
+                    + weaponOwnershipFilter + ", origin "
                     + weaponsFilter + ", role "
                     + (selectedWeaponRole.HasValue ? selectedWeaponRole.Value.ToString() : "All")
                     + "). Reset the filters to see all " + WeaponCatalogue.All.Length + " weapons.");
@@ -4595,7 +4786,10 @@ namespace Groundfire
             List<WeaponDef> shown = new List<WeaponDef>();
             foreach (WeaponDef def in WeaponCatalogue.ByRole(role))
             {
-                if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def)))
+                if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
+                    && PassesBuyableOwnership(
+                        WeaponLoadoutStore.OwnedCount(def.Id) > 0,
+                        weaponOwnershipFilter))
                 {
                     shown.Add(def);
                 }
@@ -4636,6 +4830,15 @@ namespace Groundfire
                     break;
             }
             hasFitted = fitted != null;
+            // Build #360 (Jesse): under Owned, only fitted slots
+            // list — empty slots and the stock fallback are not
+            // owned catalogue weapons.
+            if (currentTab == GarageTab.Weapons
+                && weaponOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
+                && !hasFitted)
+            {
+                return;
+            }
             string stats;
             if (hasFitted)
             {
@@ -5565,11 +5768,34 @@ namespace Groundfire
             }
             if (categoryPageIndex == 1)
             {
+            // Build #360 (Jesse): Owned / For Sale on the ship
+            // picker — Owned narrows to ships in your fleet;
+            // For Sale is every eligible ship (wingmen are hired
+            // per head, the ship itself is not bought here).
+            int ownedShips = 0;
+            foreach (VehicleId ship in ships)
+            {
+                if (IsOwned(ship)) ownedShips++;
+            }
+            AddBuyableOwnershipCompactFilterRow(wingmanShipOwnershipFilter,
+                ships.Count, ownedShips, ships.Count,
+                delegate (VehicleOrigin.OwnershipFilter filter)
+                {
+                    wingmanShipOwnershipFilter = filter;
+                    RefreshTab();
+                });
             AddInfoRow(wingmanRaceAll
                 ? "SHIP — tap to pick (any ship in the game):"
                 : "SHIP — tap to pick (the race's eligible ships):");
+            int shownShips = 0;
             foreach (VehicleId ship in ships)
             {
+                if (!PassesBuyableOwnership(IsOwned(ship),
+                        wingmanShipOwnershipFilter))
+                {
+                    continue;
+                }
+                shownShips++;
                 VehicleId rowShip = ship;
                 GameObject rowGO = AddRow(56f);
                 Button rowButton = rowGO.AddComponent<Button>();
@@ -5591,6 +5817,10 @@ namespace Groundfire
             if (ships.Count == 0)
             {
                 AddInfoRow("No eligible ship for this race — pick another race.");
+            }
+            else if (shownShips == 0)
+            {
+                AddInfoRow("No owned ship is eligible for this race — tap All or For Sale to see every eligible ship.");
             }
 
             // Ship eligibility, in the player's words (GoF2 rules,
@@ -6079,6 +6309,8 @@ namespace Groundfire
                 return;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            AddEquipmentOwnershipCompactFilterRow();
+            AddItemOriginCompactFilterRow();
             List<string> fitted = EquipmentLoadoutStore.FittedIds(key);
             // 2026-12-02 (Jesse, build #33): a subcategory filter
             // shows only its own rows — the info rows and the fitted
@@ -6109,6 +6341,7 @@ namespace Groundfire
             }
 
             int lastCategory = -1;
+            int catalogueRows = 0;
             for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.All[i];
@@ -6125,12 +6358,27 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // Build #360 (Jesse): Owned / For Sale filter —
+                // Owned is fitted + in cargo (OwnedCount).
+                if (!PassesBuyableOwnership(
+                        EquipmentLoadoutStore.OwnedCount(def.Id) > 0,
+                        equipmentOwnershipFilter))
+                {
+                    continue;
+                }
                 if ((int)def.Category != lastCategory)
                 {
                     lastCategory = (int)def.Category;
                     AddInfoRow("— " + EquipmentCategoryLabel(def.Category) + " —");
                 }
                 AddEquipmentCatalogueRow(def, key, gameManager);
+                catalogueRows++;
+            }
+            if (catalogueRows == 0)
+            {
+                AddInfoRow(equipmentOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
+                    ? "No owned equipment in this category yet — buy a copy under All or For Sale."
+                    : "No equipment matches the current filter.");
             }
         }
 
@@ -6611,6 +6859,20 @@ namespace Groundfire
             repairButton.interactable = missing > 0 && gameManager.Credits >= cost;
         }
 
+        private bool PassesUpgradeOwnership(UpgradeKind kind)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null
+                || upgradeOwnershipFilter == VehicleOrigin.OwnershipFilter.All)
+            {
+                return true;
+            }
+            int level = UpgradeLevel(gameManager.CurrentVehicle, kind);
+            return upgradeOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
+                ? level > 0
+                : level < UpgradeMaxLevel;
+        }
+
         private void ShowUpgradesTab()
         {
             ClearContent();
@@ -6629,9 +6891,39 @@ namespace Groundfire
                 AddInfoRow("Mod vehicles cannot be upgraded in the hangar — edit the mod's mod.json stats instead.");
                 return;
             }
-            AddUpgradeRow(UpgradeKind.Engine, "Engine", "+12% top speed per level");
-            AddUpgradeRow(UpgradeKind.Armor, "Armor", "+25% max HP per level");
-            AddUpgradeRow(UpgradeKind.Cargo, "Cargo", "+4 cargo capacity per level");
+            // Build #360 (Jesse): Owned / For Sale on the
+            // itemised upgrades — Owned = a level already
+            // bought, For Sale = next level still buyable
+            // (not maxed).
+            UpgradeKind[] upgradeKinds = new UpgradeKind[]
+            {
+                UpgradeKind.Engine, UpgradeKind.Armor, UpgradeKind.Cargo
+            };
+            int ownedUpgrades = 0;
+            int forSaleUpgrades = 0;
+            foreach (UpgradeKind kind in upgradeKinds)
+            {
+                int level = UpgradeLevel(gameManager.CurrentVehicle, kind);
+                if (level > 0) ownedUpgrades++;
+                if (level < UpgradeMaxLevel) forSaleUpgrades++;
+            }
+            AddBuyableOwnershipCompactFilterRow(upgradeOwnershipFilter,
+                upgradeKinds.Length, ownedUpgrades, forSaleUpgrades,
+                delegate (VehicleOrigin.OwnershipFilter filter)
+                {
+                    upgradeOwnershipFilter = filter;
+                    RefreshTab();
+                });
+            int shownUpgrades = 0;
+            if (PassesUpgradeOwnership(UpgradeKind.Engine)) { AddUpgradeRow(UpgradeKind.Engine, "Engine", "+12% top speed per level"); shownUpgrades++; }
+            if (PassesUpgradeOwnership(UpgradeKind.Armor)) { AddUpgradeRow(UpgradeKind.Armor, "Armor", "+25% max HP per level"); shownUpgrades++; }
+            if (PassesUpgradeOwnership(UpgradeKind.Cargo)) { AddUpgradeRow(UpgradeKind.Cargo, "Cargo", "+4 cargo capacity per level"); shownUpgrades++; }
+            if (shownUpgrades == 0)
+            {
+                AddInfoRow(upgradeOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
+                    ? "No upgrade levels bought for this vehicle yet — tap All or For Sale."
+                    : "Every upgrade is maxed on this vehicle.");
+            }
         }
 
         private void AddUpgradeRow(UpgradeKind kind, string title, string effect)
@@ -6700,8 +6992,10 @@ namespace Groundfire
                 AddInfoRow("Economy data is not available yet.");
                 return;
             }
+            AddCommodityOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
             AddInfoRow("Prices here in " + DisplayTownName(currentTown) + ". Tap a commodity, pick a quantity below, then BUY or SELL.");
+            int commodityRows = 0;
             for (int c = 0; c < CommodityData.CommodityCount; c++)
             {
                 CommodityId commodity = (CommodityId)c;
@@ -6723,6 +7017,14 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // Build #360 (Jesse): Owned / For Sale filter —
+                // Owned is held in cargo (qty > 0).
+                if (!PassesBuyableOwnership(economy.GetCargo(commodity) > 0,
+                        commodityOwnershipFilter))
+                {
+                    continue;
+                }
+                commodityRows++;
                 int priceHere = economy.GetPrice(commodity, currentTown);
                 TownId bestBuy = economy.BestBuyTown(commodity);
                 TownId bestSell = economy.BestSellTown(commodity);
@@ -6746,6 +7048,12 @@ namespace Groundfire
                 Text info = CreateText(rowGO.transform, label, 20, textColor, TextAnchor.MiddleLeft);
                 LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
                 infoSize.flexibleWidth = 1f;
+            }
+            if (commodityRows == 0)
+            {
+                AddInfoRow(commodityOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
+                    ? "No owned commodities in this category yet — buy some under All or For Sale."
+                    : "No commodities match the current filter.");
             }
             RefreshTradingBar();
         }
