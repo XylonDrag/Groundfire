@@ -585,6 +585,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Vossk, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Vossk, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Vossk, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Pluto);
             BuildDockZone(WorldId.Vossk);
             SpaceTraffic.EnsureVossk();
             SpaceAsteroids.EnsureVossk();
@@ -691,6 +699,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Void, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Void, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Void, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Void, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Void, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Void, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Void, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Void, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Void, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Void, WorldId.Pluto);
             BuildDockZone(WorldId.Void);
             StationDockEnvironment.EnsureVoid();
         }
@@ -781,6 +797,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Mars, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Mars, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Mars, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Mars, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Pluto);
             BuildDockZone(WorldId.Mars);
             // 2026-12-12 (build #375 — Jesse): the Sol System
             // planets in Mars (Sol) space.
@@ -866,6 +890,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Nivelian, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Nivelian, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Nivelian, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Pluto);
             BuildDockZone(WorldId.Nivelian);
             SpaceTraffic.EnsureNivelian();
             SpaceAsteroids.EnsureNivelian();
@@ -925,6 +957,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Midorian, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Midorian, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Midorian, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Pluto);
             BuildDockZone(WorldId.Midorian);
             SpaceTraffic.EnsureMidorian();
             SpaceAsteroids.EnsureMidorian();
@@ -984,6 +1024,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Pirate, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Pirate, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Pirate, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Pluto);
             BuildDockZone(WorldId.Pirate);
             SpaceTraffic.EnsurePirate();
             SpaceAsteroids.EnsurePirate();
@@ -1042,6 +1090,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Octopod, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Octopod, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Octopod, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Pluto);
             BuildDockZone(WorldId.Octopod);
             SpaceTraffic.EnsureOctopod();
             SpaceAsteroids.EnsureOctopod();
@@ -1100,6 +1156,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Grey, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Grey, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Grey, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Grey, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Pluto);
             BuildDockZone(WorldId.Grey);
             SpaceTraffic.EnsureGrey();
             SpaceAsteroids.EnsureGrey();
@@ -1158,6 +1222,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Bobolian, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Bobolian, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Bobolian, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Pluto);
             BuildDockZone(WorldId.Bobolian);
             SpaceTraffic.EnsureBobolian();
             SpaceAsteroids.EnsureBobolian();
@@ -1216,6 +1288,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Ceti, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Ceti, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Ceti, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Pluto);
             BuildDockZone(WorldId.Ceti);
             SpaceTraffic.EnsureCeti();
             SpaceAsteroids.EnsureCeti();
@@ -1274,6 +1354,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Leonid, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Leonid, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Leonid, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Pluto);
             BuildDockZone(WorldId.Leonid);
             SpaceTraffic.EnsureLeonid();
             SpaceAsteroids.EnsureLeonid();
@@ -1332,6 +1420,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Occular, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Occular, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Occular, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Occular, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Pluto);
             BuildDockZone(WorldId.Occular);
             SpaceTraffic.EnsureOccular();
             SpaceAsteroids.EnsureOccular();
@@ -1395,6 +1491,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Venus);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Pluto);
             BuildDockZone(WorldId.OldOnes);
             SpaceTraffic.EnsureOldOnes();
             SpaceAsteroids.EnsureOldOnes();
@@ -1454,6 +1558,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Kaamo, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Kaamo, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Kaamo, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Pluto);
             BuildDockZone(WorldId.Kaamo);
             SpaceTraffic.EnsureKaamo();
             SpaceAsteroids.EnsureKaamo();
@@ -1514,6 +1626,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Water, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Water, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Water, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Water, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Water, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Water, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Water, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Water, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Water, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Water, WorldId.Pluto);
             BuildDockZone(WorldId.Water);
             SpaceTraffic.EnsureWater();
             SpaceAsteroids.EnsureWater();
@@ -1571,6 +1691,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Vossk2, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Vossk2, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Vossk2, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Vossk2, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Vossk2, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Vossk2, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Vossk2, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Vossk2, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Vossk2, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Vossk2, WorldId.Pluto);
             BuildDockZone(WorldId.Vossk2);
             SpaceTraffic.EnsureVossk2();
             SpaceAsteroids.EnsureVossk2();
@@ -1627,6 +1755,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Nivelian2, WorldId.Vossk2);
             BuildInterWorldGate(WorldId.Nivelian2, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Nivelian2, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Nivelian2, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Nivelian2, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Nivelian2, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Nivelian2, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Nivelian2, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Nivelian2, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Nivelian2, WorldId.Pluto);
             BuildDockZone(WorldId.Nivelian2);
             SpaceTraffic.EnsureNivelian2();
             SpaceAsteroids.EnsureNivelian2();
@@ -1683,6 +1819,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Midorian2, WorldId.Vossk2);
             BuildInterWorldGate(WorldId.Midorian2, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Midorian2, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Midorian2, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Midorian2, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Midorian2, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Midorian2, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Midorian2, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Midorian2, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Midorian2, WorldId.Pluto);
             BuildDockZone(WorldId.Midorian2);
             SpaceTraffic.EnsureMidorian2();
             SpaceAsteroids.EnsureMidorian2();
@@ -1739,10 +1883,473 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Pirate2, WorldId.Vossk2);
             BuildInterWorldGate(WorldId.Pirate2, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Pirate2, WorldId.Midorian2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Pirate2, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Pirate2, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Pirate2, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Pirate2, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Pirate2, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Pirate2, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Pirate2, WorldId.Pluto);
             BuildDockZone(WorldId.Pirate2);
             SpaceTraffic.EnsurePirate2();
             SpaceAsteroids.EnsurePirate2();
             StationDockEnvironment.EnsurePirate2();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Mercury
+        // world's space zone — star shell, nebula shell, planet
+        // (themed palette), station (GreyStation mesh
+        // reused, see BuildStation), return gate, the twenty-six
+        // inter-world rings (one per other world), dock zone (town =
+        // Caloris, the first ground town), space traffic + asteroids
+        // (Terran template). DELIBERATELY OMITTED: no moon, no space
+        // creatures — same as Kaamo.
+        private static bool s_mercuryBuilt;
+
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureMercury called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildMercury();
+            s_mercuryBuilt = true;
+        }
+
+        private void BuildMercury()
+        {
+            BuildStarShell(WorldId.Mercury);
+            BuildNebulaShell(WorldId.Mercury);
+            BuildPlanet(WorldId.Mercury);
+            BuildStation(WorldId.Mercury);
+            BuildReturnGate(WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Void);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Kaamo);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Water);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Vossk2);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Nivelian2);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Midorian2);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Pirate2);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Mercury, WorldId.Pluto);
+            BuildDockZone(WorldId.Mercury);
+            SpaceTraffic.EnsureMercury();
+            SpaceAsteroids.EnsureMercury();
+            StationDockEnvironment.EnsureMercury();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Venus
+        // world's space zone — star shell, nebula shell, planet
+        // (themed palette), station (MidorianStation mesh
+        // reused, see BuildStation), return gate, the twenty-six
+        // inter-world rings (one per other world), dock zone (town =
+        // Aphrodite, the first ground town), space traffic + asteroids
+        // (Terran template). DELIBERATELY OMITTED: no moon, no space
+        // creatures — same as Kaamo.
+        private static bool s_venusBuilt;
+
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureVenus called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildVenus();
+            s_venusBuilt = true;
+        }
+
+        private void BuildVenus()
+        {
+            BuildStarShell(WorldId.Venus);
+            BuildNebulaShell(WorldId.Venus);
+            BuildPlanet(WorldId.Venus);
+            BuildStation(WorldId.Venus);
+            BuildReturnGate(WorldId.Venus);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Void);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Venus, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Kaamo);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Water);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Vossk2);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Nivelian2);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Midorian2);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Pirate2);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Venus, WorldId.Pluto);
+            BuildDockZone(WorldId.Venus);
+            SpaceTraffic.EnsureVenus();
+            SpaceAsteroids.EnsureVenus();
+            StationDockEnvironment.EnsureVenus();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter
+        // world's space zone — star shell, nebula shell, planet
+        // (themed palette), station (BobolianStation mesh
+        // reused, see BuildStation), return gate, the twenty-six
+        // inter-world rings (one per other world), dock zone (town =
+        // Io, the first ground town), space traffic + asteroids
+        // (Terran template). DELIBERATELY OMITTED: no moon, no space
+        // creatures — same as Kaamo.
+        private static bool s_jupiterBuilt;
+
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureJupiter called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildJupiter();
+            s_jupiterBuilt = true;
+        }
+
+        private void BuildJupiter()
+        {
+            BuildStarShell(WorldId.Jupiter);
+            BuildNebulaShell(WorldId.Jupiter);
+            BuildPlanet(WorldId.Jupiter);
+            BuildStation(WorldId.Jupiter);
+            BuildReturnGate(WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Void);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Kaamo);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Water);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Vossk2);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Nivelian2);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Midorian2);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Pirate2);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Jupiter, WorldId.Pluto);
+            BuildDockZone(WorldId.Jupiter);
+            SpaceTraffic.EnsureJupiter();
+            SpaceAsteroids.EnsureJupiter();
+            StationDockEnvironment.EnsureJupiter();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Saturn
+        // world's space zone — star shell, nebula shell, planet
+        // (themed palette, with its ring), station (LeonidStation mesh
+        // reused, see BuildStation), return gate, the twenty-six
+        // inter-world rings (one per other world), dock zone (town =
+        // Titan, the first ground town), space traffic + asteroids
+        // (Terran template). DELIBERATELY OMITTED: no moon, no space
+        // creatures — same as Kaamo.
+        private static bool s_saturnBuilt;
+
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureSaturn called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildSaturn();
+            s_saturnBuilt = true;
+        }
+
+        private void BuildSaturn()
+        {
+            BuildStarShell(WorldId.Saturn);
+            BuildNebulaShell(WorldId.Saturn);
+            BuildPlanet(WorldId.Saturn);
+            BuildStation(WorldId.Saturn);
+            BuildReturnGate(WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Void);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Kaamo);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Water);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Vossk2);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Nivelian2);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Midorian2);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Pirate2);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Saturn, WorldId.Pluto);
+            BuildDockZone(WorldId.Saturn);
+            SpaceTraffic.EnsureSaturn();
+            SpaceAsteroids.EnsureSaturn();
+            StationDockEnvironment.EnsureSaturn();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Uranus
+        // world's space zone — star shell, nebula shell, planet
+        // (themed palette), station (NivelianStation mesh
+        // reused, see BuildStation), return gate, the twenty-six
+        // inter-world rings (one per other world), dock zone (town =
+        // Titania, the first ground town), space traffic + asteroids
+        // (Terran template). DELIBERATELY OMITTED: no moon, no space
+        // creatures — same as Kaamo.
+        private static bool s_uranusBuilt;
+
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureUranus called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildUranus();
+            s_uranusBuilt = true;
+        }
+
+        private void BuildUranus()
+        {
+            BuildStarShell(WorldId.Uranus);
+            BuildNebulaShell(WorldId.Uranus);
+            BuildPlanet(WorldId.Uranus);
+            BuildStation(WorldId.Uranus);
+            BuildReturnGate(WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Void);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Kaamo);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Water);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Vossk2);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Nivelian2);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Midorian2);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Pirate2);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Uranus, WorldId.Pluto);
+            BuildDockZone(WorldId.Uranus);
+            SpaceTraffic.EnsureUranus();
+            SpaceAsteroids.EnsureUranus();
+            StationDockEnvironment.EnsureUranus();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Neptune
+        // world's space zone — star shell, nebula shell, planet
+        // (themed palette), station (CetiStation mesh
+        // reused, see BuildStation), return gate, the twenty-six
+        // inter-world rings (one per other world), dock zone (town =
+        // Triton, the first ground town), space traffic + asteroids
+        // (Terran template). DELIBERATELY OMITTED: no moon, no space
+        // creatures — same as Kaamo.
+        private static bool s_neptuneBuilt;
+
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureNeptune called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildNeptune();
+            s_neptuneBuilt = true;
+        }
+
+        private void BuildNeptune()
+        {
+            BuildStarShell(WorldId.Neptune);
+            BuildNebulaShell(WorldId.Neptune);
+            BuildPlanet(WorldId.Neptune);
+            BuildStation(WorldId.Neptune);
+            BuildReturnGate(WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Void);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Kaamo);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Water);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Vossk2);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Nivelian2);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Midorian2);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Pirate2);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Neptune, WorldId.Pluto);
+            BuildDockZone(WorldId.Neptune);
+            SpaceTraffic.EnsureNeptune();
+            SpaceAsteroids.EnsureNeptune();
+            StationDockEnvironment.EnsureNeptune();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Pluto
+        // world's space zone — star shell, nebula shell, planet
+        // (themed palette), station (OccularStation mesh
+        // reused, see BuildStation), return gate, the twenty-six
+        // inter-world rings (one per other world), dock zone (town =
+        // Charon, the first ground town), space traffic + asteroids
+        // (Terran template). DELIBERATELY OMITTED: no moon, no space
+        // creatures — same as Kaamo.
+        private static bool s_plutoBuilt;
+
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsurePluto called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildPluto();
+            s_plutoBuilt = true;
+        }
+
+        private void BuildPluto()
+        {
+            BuildStarShell(WorldId.Pluto);
+            BuildNebulaShell(WorldId.Pluto);
+            BuildPlanet(WorldId.Pluto);
+            BuildStation(WorldId.Pluto);
+            BuildReturnGate(WorldId.Pluto);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Void);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Kaamo);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Water);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Vossk2);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Nivelian2);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Midorian2);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Pirate2);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Pluto, WorldId.Neptune);
+            BuildDockZone(WorldId.Pluto);
+            SpaceTraffic.EnsurePluto();
+            SpaceAsteroids.EnsurePluto();
+            StationDockEnvironment.EnsurePluto();
         }
         private void Awake()
         {
@@ -1815,6 +2422,14 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Terran, WorldId.Nivelian2);
             BuildInterWorldGate(WorldId.Terran, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Terran, WorldId.Pirate2);
+            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
+            BuildInterWorldGate(WorldId.Terran, WorldId.Mercury);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Venus);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Jupiter);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Saturn);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Uranus);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Neptune);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Pluto);
             BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
@@ -1842,7 +2457,7 @@ namespace Groundfire
 
         private void BuildStarShell(WorldId world)
         {
-            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : world == WorldId.Mars ? "StarShellMars" : world == WorldId.Nivelian ? "StarShellNivelian" : world == WorldId.Midorian ? "StarShellMidorian" : world == WorldId.Pirate ? "StarShellPirate" : world == WorldId.Octopod ? "StarShellOctopod" : world == WorldId.Grey ? "StarShellGrey" : world == WorldId.Bobolian ? "StarShellBobolian" : world == WorldId.Ceti ? "StarShellCeti" : world == WorldId.Leonid ? "StarShellLeonid" : world == WorldId.Occular ? "StarShellOccular" : world == WorldId.OldOnes ? "StarShellOldOnes" : world == WorldId.Kaamo ? "StarShellKaamo" : world == WorldId.Water ? "StarShellWater" : world == WorldId.Vossk2 ? "StarShellVossk2" : world == WorldId.Nivelian2 ? "StarShellNivelian2" : world == WorldId.Midorian2 ? "StarShellMidorian2" : world == WorldId.Pirate2 ? "StarShellPirate2" : "StarShell");
+            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : world == WorldId.Mars ? "StarShellMars" : world == WorldId.Nivelian ? "StarShellNivelian" : world == WorldId.Midorian ? "StarShellMidorian" : world == WorldId.Pirate ? "StarShellPirate" : world == WorldId.Octopod ? "StarShellOctopod" : world == WorldId.Grey ? "StarShellGrey" : world == WorldId.Bobolian ? "StarShellBobolian" : world == WorldId.Ceti ? "StarShellCeti" : world == WorldId.Leonid ? "StarShellLeonid" : world == WorldId.Occular ? "StarShellOccular" : world == WorldId.OldOnes ? "StarShellOldOnes" : world == WorldId.Kaamo ? "StarShellKaamo" : world == WorldId.Water ? "StarShellWater" : world == WorldId.Vossk2 ? "StarShellVossk2" : world == WorldId.Nivelian2 ? "StarShellNivelian2" : world == WorldId.Midorian2 ? "StarShellMidorian2" : world == WorldId.Pirate2 ? "StarShellPirate2" : world == WorldId.Mercury ? "StarShellMercury" : world == WorldId.Venus ? "StarShellVenus" : world == WorldId.Jupiter ? "StarShellJupiter" : world == WorldId.Saturn ? "StarShellSaturn" : world == WorldId.Uranus ? "StarShellUranus" : world == WorldId.Neptune ? "StarShellNeptune" : world == WorldId.Pluto ? "StarShellPluto" : "StarShell");
             shell.transform.SetParent(transform, false);
             shell.transform.position = JumpGateSystem.StationPositionFor(world);
             System.Random rng = new System.Random(4242);
@@ -2087,6 +2702,69 @@ namespace Groundfire
                 p.bright = new Color(0.08f, 0.35f, 0.55f);
                 p.hot = new Color(0.15f, 0.60f, 0.90f);
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): Mercury nebula.
+            else if (world == WorldId.Mercury)
+            {
+                p.floorCol = new Color(0.06f, 0.06f, 0.05f);
+                p.baseCol = new Color(0.17f, 0.15f, 0.13f);
+                p.mid = new Color(0.30f, 0.26f, 0.23f);
+                p.bright = new Color(0.48f, 0.43f, 0.37f);
+                p.hot = new Color(0.71f, 0.63f, 0.55f);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): Venus nebula.
+            else if (world == WorldId.Venus)
+            {
+                p.floorCol = new Color(0.09f, 0.08f, 0.05f);
+                p.baseCol = new Color(0.26f, 0.22f, 0.14f);
+                p.mid = new Color(0.44f, 0.37f, 0.24f);
+                p.bright = new Color(0.72f, 0.61f, 0.39f);
+                p.hot = new Color(1.00f, 0.90f, 0.57f);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): Jupiter nebula.
+            else if (world == WorldId.Jupiter)
+            {
+                p.floorCol = new Color(0.09f, 0.06f, 0.03f);
+                p.baseCol = new Color(0.24f, 0.15f, 0.08f);
+                p.mid = new Color(0.41f, 0.26f, 0.14f);
+                p.bright = new Color(0.66f, 0.43f, 0.23f);
+                p.hot = new Color(0.98f, 0.63f, 0.34f);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): Saturn nebula.
+            else if (world == WorldId.Saturn)
+            {
+                p.floorCol = new Color(0.09f, 0.08f, 0.06f);
+                p.baseCol = new Color(0.25f, 0.22f, 0.15f);
+                p.mid = new Color(0.42f, 0.37f, 0.26f);
+                p.bright = new Color(0.69f, 0.61f, 0.43f);
+                p.hot = new Color(1.00f, 0.90f, 0.63f);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): Uranus nebula.
+            else if (world == WorldId.Uranus)
+            {
+                p.floorCol = new Color(0.05f, 0.09f, 0.09f);
+                p.baseCol = new Color(0.13f, 0.24f, 0.25f);
+                p.mid = new Color(0.22f, 0.41f, 0.42f);
+                p.bright = new Color(0.35f, 0.66f, 0.69f);
+                p.hot = new Color(0.52f, 0.98f, 1.00f);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): Neptune nebula.
+            else if (world == WorldId.Neptune)
+            {
+                p.floorCol = new Color(0.02f, 0.03f, 0.09f);
+                p.baseCol = new Color(0.06f, 0.10f, 0.25f);
+                p.mid = new Color(0.10f, 0.17f, 0.43f);
+                p.bright = new Color(0.16f, 0.27f, 0.70f);
+                p.hot = new Color(0.23f, 0.40f, 1.00f);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): Pluto nebula.
+            else if (world == WorldId.Pluto)
+            {
+                p.floorCol = new Color(0.08f, 0.08f, 0.09f);
+                p.baseCol = new Color(0.21f, 0.22f, 0.24f);
+                p.mid = new Color(0.36f, 0.38f, 0.41f);
+                p.bright = new Color(0.58f, 0.62f, 0.66f);
+                p.hot = new Color(0.86f, 0.92f, 0.98f);
+            }
             else
             {
                 p.floorCol = new Color(0.00f, 0.03f, 0.07f);
@@ -2161,7 +2839,7 @@ namespace Groundfire
                 return;
             }
             Vector3 station = JumpGateSystem.StationPositionFor(world);
-            GameObject shell = new GameObject(world == WorldId.Void ? "NebulaShellVoid" : world == WorldId.Vossk ? "NebulaShellVossk" : world == WorldId.Mars ? "NebulaShellMars" : world == WorldId.Nivelian ? "NebulaShellNivelian" : world == WorldId.Midorian ? "NebulaShellMidorian" : world == WorldId.Pirate ? "NebulaShellPirate" : world == WorldId.Octopod ? "NebulaShellOctopod" : world == WorldId.Grey ? "NebulaShellGrey" : world == WorldId.Bobolian ? "NebulaShellBobolian" : world == WorldId.Ceti ? "NebulaShellCeti" : world == WorldId.Leonid ? "NebulaShellLeonid" : world == WorldId.Occular ? "NebulaShellOccular" : world == WorldId.OldOnes ? "NebulaShellOldOnes" : world == WorldId.Kaamo ? "NebulaShellKaamo" : world == WorldId.Water ? "NebulaShellWater" : world == WorldId.Vossk2 ? "NebulaShellVossk2" : world == WorldId.Nivelian2 ? "NebulaShellNivelian2" : world == WorldId.Midorian2 ? "NebulaShellMidorian2" : world == WorldId.Pirate2 ? "NebulaShellPirate2" : "NebulaShell");
+            GameObject shell = new GameObject(world == WorldId.Void ? "NebulaShellVoid" : world == WorldId.Vossk ? "NebulaShellVossk" : world == WorldId.Mars ? "NebulaShellMars" : world == WorldId.Nivelian ? "NebulaShellNivelian" : world == WorldId.Midorian ? "NebulaShellMidorian" : world == WorldId.Pirate ? "NebulaShellPirate" : world == WorldId.Octopod ? "NebulaShellOctopod" : world == WorldId.Grey ? "NebulaShellGrey" : world == WorldId.Bobolian ? "NebulaShellBobolian" : world == WorldId.Ceti ? "NebulaShellCeti" : world == WorldId.Leonid ? "NebulaShellLeonid" : world == WorldId.Occular ? "NebulaShellOccular" : world == WorldId.OldOnes ? "NebulaShellOldOnes" : world == WorldId.Kaamo ? "NebulaShellKaamo" : world == WorldId.Water ? "NebulaShellWater" : world == WorldId.Vossk2 ? "NebulaShellVossk2" : world == WorldId.Nivelian2 ? "NebulaShellNivelian2" : world == WorldId.Midorian2 ? "NebulaShellMidorian2" : world == WorldId.Pirate2 ? "NebulaShellPirate2" : world == WorldId.Mercury ? "NebulaShellMercury" : world == WorldId.Venus ? "NebulaShellVenus" : world == WorldId.Jupiter ? "NebulaShellJupiter" : world == WorldId.Saturn ? "NebulaShellSaturn" : world == WorldId.Uranus ? "NebulaShellUranus" : world == WorldId.Neptune ? "NebulaShellNeptune" : world == WorldId.Pluto ? "NebulaShellPluto" : "NebulaShell");
             shell.transform.SetParent(transform, false);
             shell.transform.position = station;
             Mesh mesh = BuildSphereMesh(NebulaShellRadius, 48, 24);
@@ -2316,6 +2994,36 @@ namespace Groundfire
                 WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightPirate2", 359450f, 377450f);
             BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
                 WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimPirate2", 359450f, 377450f);
+            // 2026-12-12 (build #377 — Sol planet worlds): seven more gaps —
+            // Pirate2<->Mercury through Neptune<->Pluto, same recipe.
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightMercury", 379450f, 397450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimMercury", 379450f, 397450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightVenus", 399450f, 417450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimVenus", 399450f, 417450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightJupiter", 419450f, 437450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimJupiter", 419450f, 437450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightSaturn", 439450f, 457450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimSaturn", 439450f, 457450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightUranus", 459450f, 477450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimUranus", 459450f, 477450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightNeptune", 479450f, 497450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimNeptune", 479450f, 497450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightPluto", 499450f, 517450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimPluto", 499450f, 517450f);
         }
 
         private void BuildCorridorStarTier(Transform parent, System.Random rng, int count, float minSize, float maxSize, Material mat, string name, float minX, float maxX)
@@ -2391,6 +3099,12 @@ namespace Groundfire
         // south of the sphere), not a landing surface, and a
         // collider could only wedge a ship against it.
         // Saturn gets its ring (flattened transparent disc).
+        // 2026-12-12 (build #377 — Sol planet worlds): the seven are
+        // homeworlds now (SolPlanets IsHomeWorld=true, World=<own>), so
+        // the IsHomeWorld skip below means NO spheres are built for
+        // them in Mars space any more — each planet's own BuildPlanet
+        // (Saturn's ring included) is its space presence. Verified:
+        // the skip is the only gate and it covers all seven.
         private void BuildSolPlanets()
         {
             for (int i = 0; i < GalaxyTravel.SolPlanets.Length; i++)
@@ -2431,7 +3145,7 @@ namespace Groundfire
             // Surface: UV sphere, 48 x 24 segments, procedural
             // texture (ocean blue, green/brown continents, white
             // polar ice + cloud swirls baked into the albedo).
-            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : world == WorldId.Mars ? "PlanetMars" : world == WorldId.Nivelian ? "PlanetNivelian" : world == WorldId.Midorian ? "PlanetMidorian" : world == WorldId.Pirate ? "PlanetPirate" : world == WorldId.Octopod ? "PlanetOctopod" : world == WorldId.Grey ? "PlanetGrey" : world == WorldId.Bobolian ? "PlanetBobolian" : world == WorldId.Ceti ? "PlanetCeti" : world == WorldId.Leonid ? "PlanetLeonid" : world == WorldId.Occular ? "PlanetOccular" : world == WorldId.OldOnes ? "PlanetOldOnes" : world == WorldId.Kaamo ? "PlanetKaamo" : world == WorldId.Water ? "PlanetWater" : world == WorldId.Vossk2 ? "PlanetVossk2" : world == WorldId.Nivelian2 ? "PlanetNivelian2" : world == WorldId.Midorian2 ? "PlanetMidorian2" : world == WorldId.Pirate2 ? "PlanetPirate2" : "Planet");
+            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : world == WorldId.Mars ? "PlanetMars" : world == WorldId.Nivelian ? "PlanetNivelian" : world == WorldId.Midorian ? "PlanetMidorian" : world == WorldId.Pirate ? "PlanetPirate" : world == WorldId.Octopod ? "PlanetOctopod" : world == WorldId.Grey ? "PlanetGrey" : world == WorldId.Bobolian ? "PlanetBobolian" : world == WorldId.Ceti ? "PlanetCeti" : world == WorldId.Leonid ? "PlanetLeonid" : world == WorldId.Occular ? "PlanetOccular" : world == WorldId.OldOnes ? "PlanetOldOnes" : world == WorldId.Kaamo ? "PlanetKaamo" : world == WorldId.Water ? "PlanetWater" : world == WorldId.Vossk2 ? "PlanetVossk2" : world == WorldId.Nivelian2 ? "PlanetNivelian2" : world == WorldId.Midorian2 ? "PlanetMidorian2" : world == WorldId.Pirate2 ? "PlanetPirate2" : world == WorldId.Mercury ? "PlanetMercury" : world == WorldId.Venus ? "PlanetVenus" : world == WorldId.Jupiter ? "PlanetJupiter" : world == WorldId.Saturn ? "PlanetSaturn" : world == WorldId.Uranus ? "PlanetUranus" : world == WorldId.Neptune ? "PlanetNeptune" : world == WorldId.Pluto ? "PlanetPluto" : "Planet");
             planet.transform.position = centre;
             MeshFilter mf = planet.AddComponent<MeshFilter>();
             mf.sharedMesh = BuildSphereMesh(PlanetRadius, 48, 24);
@@ -2465,7 +3179,7 @@ namespace Groundfire
             // cyan in Terran, green in Vossk. Double-sided, no
             // depth write (the planet shows through; the shell
             // just tints the limb).
-            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : world == WorldId.Mars ? "PlanetAtmosphereMars" : world == WorldId.Nivelian ? "PlanetAtmosphereNivelian" : world == WorldId.Midorian ? "PlanetAtmosphereMidorian" : world == WorldId.Pirate ? "PlanetAtmospherePirate" : world == WorldId.Octopod ? "PlanetAtmosphereOctopod" : world == WorldId.Grey ? "PlanetAtmosphereGrey" : world == WorldId.Bobolian ? "PlanetAtmosphereBobolian" : world == WorldId.Ceti ? "PlanetAtmosphereCeti" : world == WorldId.Leonid ? "PlanetAtmosphereLeonid" : world == WorldId.Occular ? "PlanetAtmosphereOccular" : world == WorldId.OldOnes ? "PlanetAtmosphereOldOnes" : world == WorldId.Kaamo ? "PlanetAtmosphereKaamo" : world == WorldId.Water ? "PlanetAtmosphereWater" : world == WorldId.Vossk2 ? "PlanetAtmosphereVossk2" : world == WorldId.Nivelian2 ? "PlanetAtmosphereNivelian2" : world == WorldId.Midorian2 ? "PlanetAtmosphereMidorian2" : world == WorldId.Pirate2 ? "PlanetAtmospherePirate2" : "PlanetAtmosphere");
+            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : world == WorldId.Mars ? "PlanetAtmosphereMars" : world == WorldId.Nivelian ? "PlanetAtmosphereNivelian" : world == WorldId.Midorian ? "PlanetAtmosphereMidorian" : world == WorldId.Pirate ? "PlanetAtmospherePirate" : world == WorldId.Octopod ? "PlanetAtmosphereOctopod" : world == WorldId.Grey ? "PlanetAtmosphereGrey" : world == WorldId.Bobolian ? "PlanetAtmosphereBobolian" : world == WorldId.Ceti ? "PlanetAtmosphereCeti" : world == WorldId.Leonid ? "PlanetAtmosphereLeonid" : world == WorldId.Occular ? "PlanetAtmosphereOccular" : world == WorldId.OldOnes ? "PlanetAtmosphereOldOnes" : world == WorldId.Kaamo ? "PlanetAtmosphereKaamo" : world == WorldId.Water ? "PlanetAtmosphereWater" : world == WorldId.Vossk2 ? "PlanetAtmosphereVossk2" : world == WorldId.Nivelian2 ? "PlanetAtmosphereNivelian2" : world == WorldId.Midorian2 ? "PlanetAtmosphereMidorian2" : world == WorldId.Pirate2 ? "PlanetAtmospherePirate2" : world == WorldId.Mercury ? "PlanetAtmosphereMercury" : world == WorldId.Venus ? "PlanetAtmosphereVenus" : world == WorldId.Jupiter ? "PlanetAtmosphereJupiter" : world == WorldId.Saturn ? "PlanetAtmosphereSaturn" : world == WorldId.Uranus ? "PlanetAtmosphereUranus" : world == WorldId.Neptune ? "PlanetAtmosphereNeptune" : world == WorldId.Pluto ? "PlanetAtmospherePluto" : "PlanetAtmosphere");
             atmo.transform.position = centre;
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
@@ -2473,6 +3187,22 @@ namespace Groundfire
             amr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(world == WorldId.Void
                 ? new Color(1.00f, 0.40f, 0.80f, 0.08f)
                 : WorldTheme.ThemeColor(new Color(0.4f, 0.7f, 1.0f, 0.08f), world));
+
+            // 2026-12-12 (build #377 — Sol planet worlds): Saturn's ring
+            // on its homeworld planet — the same flattened transparent
+            // disc the old Sol sphere wore (pale gold, radius x1.7),
+            // scaled to PlanetRadius.
+            if (world == WorldId.Saturn)
+            {
+                GameObject ring = new GameObject("PlanetSaturnRing");
+                ring.transform.position = centre;
+                ring.transform.localScale = new Vector3(1f, 0.06f, 1f);
+                MeshFilter rmf = ring.AddComponent<MeshFilter>();
+                rmf.sharedMesh = BuildSphereMesh(PlanetRadius * 1.7f, 64, 8);
+                MeshRenderer rmr = ring.AddComponent<MeshRenderer>();
+                rmr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(
+                    new Color(0.88f, 0.78f, 0.55f, 0.55f));
+            }
         }
 
         private Texture2D BuildPlanetTexture(WorldId world)
@@ -2520,10 +3250,10 @@ namespace Groundfire
             // disc is ALL water — there is no land, so the land
             // colour IS the ocean colour (#0E3042); desert reads
             // as lighter shallows, ice as pale blue-white.
-            Color ocean = world == WorldId.Nivelian || world == WorldId.Nivelian2 ? new Color(0.02f, 0.22f, 0.62f) : world == WorldId.Midorian || world == WorldId.Midorian2 ? new Color(0.45f, 0.38f, 0.10f) : world == WorldId.Pirate || world == WorldId.Pirate2 ? new Color(0.50f, 0.08f, 0.08f) : world == WorldId.Octopod ? new Color(0.02f, 0.35f, 0.40f) : world == WorldId.Grey ? new Color(0.30f, 0.32f, 0.35f) : world == WorldId.Bobolian ? new Color(0.20f, 0.12f, 0.55f) : world == WorldId.Ceti ? new Color(0.55f, 0.30f, 0.05f) : world == WorldId.Leonid ? new Color(0.55f, 0.45f, 0.08f) : world == WorldId.Occular ? new Color(0.30f, 0.50f, 0.05f) : world == WorldId.OldOnes ? new Color(0.45f, 0.10f, 0.55f) : world == WorldId.Kaamo ? new Color(0.35f, 0.04f, 0.06f) : world == WorldId.Water ? new Color(0.05f, 0.19f, 0.26f) : world == WorldId.Vossk || world == WorldId.Vossk2 ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
-            Color land = world == WorldId.Nivelian || world == WorldId.Nivelian2 ? new Color(0.12f, 0.42f, 0.38f) : world == WorldId.Midorian || world == WorldId.Midorian2 ? new Color(0.55f, 0.48f, 0.15f) : world == WorldId.Pirate || world == WorldId.Pirate2 ? new Color(0.55f, 0.15f, 0.10f) : world == WorldId.Octopod ? new Color(0.10f, 0.45f, 0.42f) : world == WorldId.Grey ? new Color(0.45f, 0.45f, 0.45f) : world == WorldId.Bobolian ? new Color(0.35f, 0.25f, 0.55f) : world == WorldId.Ceti ? new Color(0.60f, 0.40f, 0.15f) : world == WorldId.Leonid ? new Color(0.60f, 0.50f, 0.15f) : world == WorldId.Occular ? new Color(0.40f, 0.55f, 0.12f) : world == WorldId.OldOnes ? new Color(0.50f, 0.20f, 0.60f) : world == WorldId.Kaamo ? new Color(0.42f, 0.08f, 0.10f) : world == WorldId.Water ? new Color(0.05f, 0.19f, 0.26f) : world == WorldId.Vossk || world == WorldId.Vossk2 ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
-            Color desert = world == WorldId.Nivelian || world == WorldId.Nivelian2 ? new Color(0.40f, 0.50f, 0.30f) : world == WorldId.Midorian || world == WorldId.Midorian2 ? new Color(0.75f, 0.62f, 0.20f) : world == WorldId.Pirate || world == WorldId.Pirate2 ? new Color(0.60f, 0.25f, 0.12f) : world == WorldId.Octopod ? new Color(0.30f, 0.55f, 0.50f) : world == WorldId.Grey ? new Color(0.55f, 0.55f, 0.55f) : world == WorldId.Bobolian ? new Color(0.50f, 0.42f, 0.65f) : world == WorldId.Ceti ? new Color(0.75f, 0.55f, 0.25f) : world == WorldId.Leonid ? new Color(0.78f, 0.65f, 0.25f) : world == WorldId.Occular ? new Color(0.55f, 0.65f, 0.25f) : world == WorldId.OldOnes ? new Color(0.62f, 0.35f, 0.70f) : world == WorldId.Kaamo ? new Color(0.55f, 0.15f, 0.12f) : world == WorldId.Water ? new Color(0.10f, 0.35f, 0.50f) : world == WorldId.Vossk || world == WorldId.Vossk2 ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
-            Color ice = world == WorldId.Nivelian || world == WorldId.Nivelian2 ? new Color(0.88f, 0.93f, 0.97f) : world == WorldId.Midorian || world == WorldId.Midorian2 ? new Color(0.95f, 0.92f, 0.80f) : world == WorldId.Pirate || world == WorldId.Pirate2 ? new Color(0.95f, 0.85f, 0.82f) : world == WorldId.Octopod ? new Color(0.88f, 0.95f, 0.96f) : world == WorldId.Grey ? new Color(0.92f, 0.92f, 0.92f) : world == WorldId.Bobolian ? new Color(0.92f, 0.90f, 0.97f) : world == WorldId.Ceti ? new Color(0.97f, 0.93f, 0.85f) : world == WorldId.Leonid ? new Color(0.96f, 0.94f, 0.82f) : world == WorldId.Occular ? new Color(0.93f, 0.96f, 0.85f) : world == WorldId.OldOnes ? new Color(0.95f, 0.88f, 0.97f) : world == WorldId.Kaamo ? new Color(0.95f, 0.88f, 0.88f) : world == WorldId.Water ? new Color(0.85f, 0.92f, 0.96f) : world == WorldId.Vossk || world == WorldId.Vossk2 ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
+            Color ocean = world == WorldId.Nivelian || world == WorldId.Nivelian2 ? new Color(0.02f, 0.22f, 0.62f) : world == WorldId.Midorian || world == WorldId.Midorian2 ? new Color(0.45f, 0.38f, 0.10f) : world == WorldId.Pirate || world == WorldId.Pirate2 ? new Color(0.50f, 0.08f, 0.08f) : world == WorldId.Octopod ? new Color(0.02f, 0.35f, 0.40f) : world == WorldId.Grey ? new Color(0.30f, 0.32f, 0.35f) : world == WorldId.Bobolian ? new Color(0.20f, 0.12f, 0.55f) : world == WorldId.Ceti ? new Color(0.55f, 0.30f, 0.05f) : world == WorldId.Leonid ? new Color(0.55f, 0.45f, 0.08f) : world == WorldId.Occular ? new Color(0.30f, 0.50f, 0.05f) : world == WorldId.OldOnes ? new Color(0.45f, 0.10f, 0.55f) : world == WorldId.Kaamo ? new Color(0.35f, 0.04f, 0.06f) : world == WorldId.Water ? new Color(0.05f, 0.19f, 0.26f) : world == WorldId.Mercury ? new Color(0.30f, 0.27f, 0.24f) : world == WorldId.Venus ? new Color(0.62f, 0.50f, 0.26f) : world == WorldId.Jupiter ? new Color(0.55f, 0.34f, 0.18f) : world == WorldId.Saturn ? new Color(0.60f, 0.50f, 0.32f) : world == WorldId.Uranus ? new Color(0.10f, 0.45f, 0.52f) : world == WorldId.Neptune ? new Color(0.04f, 0.12f, 0.48f) : world == WorldId.Pluto ? new Color(0.35f, 0.45f, 0.58f) : world == WorldId.Vossk || world == WorldId.Vossk2 ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
+            Color land = world == WorldId.Nivelian || world == WorldId.Nivelian2 ? new Color(0.12f, 0.42f, 0.38f) : world == WorldId.Midorian || world == WorldId.Midorian2 ? new Color(0.55f, 0.48f, 0.15f) : world == WorldId.Pirate || world == WorldId.Pirate2 ? new Color(0.55f, 0.15f, 0.10f) : world == WorldId.Octopod ? new Color(0.10f, 0.45f, 0.42f) : world == WorldId.Grey ? new Color(0.45f, 0.45f, 0.45f) : world == WorldId.Bobolian ? new Color(0.35f, 0.25f, 0.55f) : world == WorldId.Ceti ? new Color(0.60f, 0.40f, 0.15f) : world == WorldId.Leonid ? new Color(0.60f, 0.50f, 0.15f) : world == WorldId.Occular ? new Color(0.40f, 0.55f, 0.12f) : world == WorldId.OldOnes ? new Color(0.50f, 0.20f, 0.60f) : world == WorldId.Kaamo ? new Color(0.42f, 0.08f, 0.10f) : world == WorldId.Water ? new Color(0.05f, 0.19f, 0.26f) : world == WorldId.Mercury ? new Color(0.50f, 0.45f, 0.40f) : world == WorldId.Venus ? new Color(0.78f, 0.64f, 0.38f) : world == WorldId.Jupiter ? new Color(0.72f, 0.48f, 0.28f) : world == WorldId.Saturn ? new Color(0.76f, 0.66f, 0.45f) : world == WorldId.Uranus ? new Color(0.32f, 0.68f, 0.72f) : world == WorldId.Neptune ? new Color(0.14f, 0.26f, 0.68f) : world == WorldId.Pluto ? new Color(0.58f, 0.63f, 0.68f) : world == WorldId.Vossk || world == WorldId.Vossk2 ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
+            Color desert = world == WorldId.Nivelian || world == WorldId.Nivelian2 ? new Color(0.40f, 0.50f, 0.30f) : world == WorldId.Midorian || world == WorldId.Midorian2 ? new Color(0.75f, 0.62f, 0.20f) : world == WorldId.Pirate || world == WorldId.Pirate2 ? new Color(0.60f, 0.25f, 0.12f) : world == WorldId.Octopod ? new Color(0.30f, 0.55f, 0.50f) : world == WorldId.Grey ? new Color(0.55f, 0.55f, 0.55f) : world == WorldId.Bobolian ? new Color(0.50f, 0.42f, 0.65f) : world == WorldId.Ceti ? new Color(0.75f, 0.55f, 0.25f) : world == WorldId.Leonid ? new Color(0.78f, 0.65f, 0.25f) : world == WorldId.Occular ? new Color(0.55f, 0.65f, 0.25f) : world == WorldId.OldOnes ? new Color(0.62f, 0.35f, 0.70f) : world == WorldId.Kaamo ? new Color(0.55f, 0.15f, 0.12f) : world == WorldId.Water ? new Color(0.10f, 0.35f, 0.50f) : world == WorldId.Mercury ? new Color(0.62f, 0.55f, 0.48f) : world == WorldId.Venus ? new Color(0.92f, 0.78f, 0.50f) : world == WorldId.Jupiter ? new Color(0.85f, 0.55f, 0.30f) : world == WorldId.Saturn ? new Color(0.88f, 0.78f, 0.55f) : world == WorldId.Uranus ? new Color(0.55f, 0.82f, 0.84f) : world == WorldId.Neptune ? new Color(0.30f, 0.45f, 0.85f) : world == WorldId.Pluto ? new Color(0.75f, 0.80f, 0.85f) : world == WorldId.Vossk || world == WorldId.Vossk2 ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
+            Color ice = world == WorldId.Nivelian || world == WorldId.Nivelian2 ? new Color(0.88f, 0.93f, 0.97f) : world == WorldId.Midorian || world == WorldId.Midorian2 ? new Color(0.95f, 0.92f, 0.80f) : world == WorldId.Pirate || world == WorldId.Pirate2 ? new Color(0.95f, 0.85f, 0.82f) : world == WorldId.Octopod ? new Color(0.88f, 0.95f, 0.96f) : world == WorldId.Grey ? new Color(0.92f, 0.92f, 0.92f) : world == WorldId.Bobolian ? new Color(0.92f, 0.90f, 0.97f) : world == WorldId.Ceti ? new Color(0.97f, 0.93f, 0.85f) : world == WorldId.Leonid ? new Color(0.96f, 0.94f, 0.82f) : world == WorldId.Occular ? new Color(0.93f, 0.96f, 0.85f) : world == WorldId.OldOnes ? new Color(0.95f, 0.88f, 0.97f) : world == WorldId.Kaamo ? new Color(0.95f, 0.88f, 0.88f) : world == WorldId.Water ? new Color(0.85f, 0.92f, 0.96f) : world == WorldId.Mercury ? new Color(0.85f, 0.83f, 0.80f) : world == WorldId.Venus ? new Color(0.97f, 0.93f, 0.85f) : world == WorldId.Jupiter ? new Color(0.95f, 0.88f, 0.80f) : world == WorldId.Saturn ? new Color(0.96f, 0.93f, 0.86f) : world == WorldId.Uranus ? new Color(0.88f, 0.96f, 0.97f) : world == WorldId.Neptune ? new Color(0.85f, 0.90f, 0.98f) : world == WorldId.Pluto ? new Color(0.94f, 0.96f, 0.98f) : world == WorldId.Vossk || world == WorldId.Vossk2 ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
             Color cloud = new Color(0.95f, 0.95f, 0.97f);
             Color[] pixels = new Color[w * h];
             for (int y = 0; y < h; y++)
@@ -3055,7 +3785,7 @@ namespace Groundfire
         private void BuildStation(WorldId world)
         {
             Vector3 s = JumpGateSystem.StationPositionFor(world);
-            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : world == WorldId.Mars ? "SpaceStationMars" : world == WorldId.Nivelian ? "SpaceStationNivelian" : world == WorldId.Midorian ? "SpaceStationMidorian" : world == WorldId.Pirate ? "SpaceStationPirate" : world == WorldId.Octopod ? "SpaceStationOctopod" : world == WorldId.Grey ? "SpaceStationGrey" : world == WorldId.Bobolian ? "SpaceStationBobolian" : world == WorldId.Ceti ? "SpaceStationCeti" : world == WorldId.Leonid ? "SpaceStationLeonid" : world == WorldId.Occular ? "SpaceStationOccular" : world == WorldId.OldOnes ? "SpaceStationOldOnes" : world == WorldId.Kaamo ? "SpaceStationKaamo" : world == WorldId.Water ? "SpaceStationWater" : world == WorldId.Vossk2 ? "SpaceStationVossk2" : world == WorldId.Nivelian2 ? "SpaceStationNivelian2" : world == WorldId.Midorian2 ? "SpaceStationMidorian2" : world == WorldId.Pirate2 ? "SpaceStationPirate2" : "SpaceStation");
+            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : world == WorldId.Mars ? "SpaceStationMars" : world == WorldId.Nivelian ? "SpaceStationNivelian" : world == WorldId.Midorian ? "SpaceStationMidorian" : world == WorldId.Pirate ? "SpaceStationPirate" : world == WorldId.Octopod ? "SpaceStationOctopod" : world == WorldId.Grey ? "SpaceStationGrey" : world == WorldId.Bobolian ? "SpaceStationBobolian" : world == WorldId.Ceti ? "SpaceStationCeti" : world == WorldId.Leonid ? "SpaceStationLeonid" : world == WorldId.Occular ? "SpaceStationOccular" : world == WorldId.OldOnes ? "SpaceStationOldOnes" : world == WorldId.Kaamo ? "SpaceStationKaamo" : world == WorldId.Water ? "SpaceStationWater" : world == WorldId.Vossk2 ? "SpaceStationVossk2" : world == WorldId.Nivelian2 ? "SpaceStationNivelian2" : world == WorldId.Midorian2 ? "SpaceStationMidorian2" : world == WorldId.Pirate2 ? "SpaceStationPirate2" : world == WorldId.Mercury ? "SpaceStationMercury" : world == WorldId.Venus ? "SpaceStationVenus" : world == WorldId.Jupiter ? "SpaceStationJupiter" : world == WorldId.Saturn ? "SpaceStationSaturn" : world == WorldId.Uranus ? "SpaceStationUranus" : world == WorldId.Neptune ? "SpaceStationNeptune" : world == WorldId.Pluto ? "SpaceStationPluto" : "SpaceStation");
             root.transform.position = s;
 
             // 2026-12-05 (build #160 — Void mothership): the
@@ -3081,18 +3811,22 @@ namespace Groundfire
             bool isVoid = world == WorldId.Void;
             bool isVossk = world == WorldId.Vossk || world == WorldId.Vossk2;
             bool isMars = world == WorldId.Mars;
-            bool isNivelian = world == WorldId.Nivelian || world == WorldId.Nivelian2;
-            bool isMidorian = world == WorldId.Midorian || world == WorldId.Midorian2;
+            bool isNivelian = world == WorldId.Nivelian || world == WorldId.Nivelian2 || world == WorldId.Uranus; // #377 Uranus reuses NivelianStation
+            bool isMidorian = world == WorldId.Midorian || world == WorldId.Midorian2 || world == WorldId.Venus; // #377 Venus reuses MidorianStation
             bool isPirate = world == WorldId.Pirate || world == WorldId.Pirate2;
             bool isOctopod = world == WorldId.Octopod;
-            bool isGrey = world == WorldId.Grey;
-            bool isBobolian = world == WorldId.Bobolian;
-            bool isCeti = world == WorldId.Ceti;
-            bool isLeonid = world == WorldId.Leonid;
-            bool isOccular = world == WorldId.Occular;
+            bool isGrey = world == WorldId.Grey || world == WorldId.Mercury; // #377 Mercury reuses GreyStation
+            bool isBobolian = world == WorldId.Bobolian || world == WorldId.Jupiter; // #377 Jupiter reuses BobolianStation
+            bool isCeti = world == WorldId.Ceti || world == WorldId.Neptune; // #377 Neptune reuses CetiStation (ISS, base-only tolerance)
+            bool isLeonid = world == WorldId.Leonid || world == WorldId.Saturn; // #377 Saturn reuses LeonidStation
+            bool isOccular = world == WorldId.Occular || world == WorldId.Pluto; // #377 Pluto reuses OccularStation
             bool isOldOnes = world == WorldId.OldOnes;
             bool isKaamo = world == WorldId.Kaamo;
             bool isWater = world == WorldId.Water;
+            // 2026-12-12 (build #377 — Sol planet worlds): Sol planets fold
+            // into their reused mesh's bool above, so mesh + base/emissive/
+            // lights materials + Ceti tolerance all resolve to the source
+            // station — sane materials, no crash, no new mesh.
             // 2026-12-08 (build #260): the seven new worlds are
             // named explicitly here so the Binon fallback is a
             // deliberate wiring, not an accidental fall-through —
@@ -3378,7 +4112,7 @@ namespace Groundfire
         {
             Material discMat;
             JumpGateSystem.BuildGate(JumpGateSystem.ReturnGatePositionFor(world), JumpGateSystem.ReturnGateYaw,
-                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : world == WorldId.Mars ? "JumpGateSpaceMars" : world == WorldId.Nivelian ? "JumpGateSpaceNivelian" : world == WorldId.Midorian ? "JumpGateSpaceMidorian" : world == WorldId.Pirate ? "JumpGateSpacePirate" : world == WorldId.Octopod ? "JumpGateSpaceOctopod" : world == WorldId.Grey ? "JumpGateSpaceGrey" : world == WorldId.Bobolian ? "JumpGateSpaceBobolian" : world == WorldId.Ceti ? "JumpGateSpaceCeti" : world == WorldId.Leonid ? "JumpGateSpaceLeonid" : world == WorldId.Occular ? "JumpGateSpaceOccular" : world == WorldId.OldOnes ? "JumpGateSpaceOldOnes" : world == WorldId.Kaamo ? "JumpGateSpaceKaamo" : world == WorldId.Water ? "JumpGateSpaceWater" : world == WorldId.Vossk2 ? "JumpGateSpaceVossk2" : world == WorldId.Nivelian2 ? "JumpGateSpaceNivelian2" : world == WorldId.Midorian2 ? "JumpGateSpaceMidorian2" : world == WorldId.Pirate2 ? "JumpGateSpacePirate2" : "JumpGateSpace", true, out discMat, world);
+                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : world == WorldId.Mars ? "JumpGateSpaceMars" : world == WorldId.Nivelian ? "JumpGateSpaceNivelian" : world == WorldId.Midorian ? "JumpGateSpaceMidorian" : world == WorldId.Pirate ? "JumpGateSpacePirate" : world == WorldId.Octopod ? "JumpGateSpaceOctopod" : world == WorldId.Grey ? "JumpGateSpaceGrey" : world == WorldId.Bobolian ? "JumpGateSpaceBobolian" : world == WorldId.Ceti ? "JumpGateSpaceCeti" : world == WorldId.Leonid ? "JumpGateSpaceLeonid" : world == WorldId.Occular ? "JumpGateSpaceOccular" : world == WorldId.OldOnes ? "JumpGateSpaceOldOnes" : world == WorldId.Kaamo ? "JumpGateSpaceKaamo" : world == WorldId.Water ? "JumpGateSpaceWater" : world == WorldId.Vossk2 ? "JumpGateSpaceVossk2" : world == WorldId.Nivelian2 ? "JumpGateSpaceNivelian2" : world == WorldId.Midorian2 ? "JumpGateSpaceMidorian2" : world == WorldId.Pirate2 ? "JumpGateSpacePirate2" : world == WorldId.Mercury ? "JumpGateSpaceMercury" : world == WorldId.Venus ? "JumpGateSpaceVenus" : world == WorldId.Jupiter ? "JumpGateSpaceJupiter" : world == WorldId.Saturn ? "JumpGateSpaceSaturn" : world == WorldId.Uranus ? "JumpGateSpaceUranus" : world == WorldId.Neptune ? "JumpGateSpaceNeptune" : world == WorldId.Pluto ? "JumpGateSpacePluto" : "JumpGateSpace", true, out discMat, world);
             if (discMat != null)
             {
                 returnGateDiscMats.Add(discMat);
@@ -3493,7 +4227,7 @@ namespace Groundfire
             // VoidDusthaven, so the station shows as "Zhar'vox"
             // in the DEST/KAHDOR pickers (TargetLockSystem) and
             // on the radar (RadarScope).
-            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : world == WorldId.Nivelian ? "StationDockZoneNivelian" : world == WorldId.Midorian ? "StationDockZoneMidorian" : world == WorldId.Pirate ? "StationDockZonePirate" : world == WorldId.Octopod ? "StationDockZoneOctopod" : world == WorldId.Grey ? "StationDockZoneGrey" : world == WorldId.Bobolian ? "StationDockZoneBobolian" : world == WorldId.Ceti ? "StationDockZoneCeti" : world == WorldId.Leonid ? "StationDockZoneLeonid" : world == WorldId.Occular ? "StationDockZoneOccular" : world == WorldId.OldOnes ? "StationDockZoneOldOnes" : world == WorldId.Kaamo ? "StationDockZoneKaamo" : world == WorldId.Water ? "StationDockZoneWater" : world == WorldId.Vossk2 ? "StationDockZoneVossk2" : world == WorldId.Nivelian2 ? "StationDockZoneNivelian2" : world == WorldId.Midorian2 ? "StationDockZoneMidorian2" : world == WorldId.Pirate2 ? "StationDockZonePirate2" : "StationDockZone");
+            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : world == WorldId.Nivelian ? "StationDockZoneNivelian" : world == WorldId.Midorian ? "StationDockZoneMidorian" : world == WorldId.Pirate ? "StationDockZonePirate" : world == WorldId.Octopod ? "StationDockZoneOctopod" : world == WorldId.Grey ? "StationDockZoneGrey" : world == WorldId.Bobolian ? "StationDockZoneBobolian" : world == WorldId.Ceti ? "StationDockZoneCeti" : world == WorldId.Leonid ? "StationDockZoneLeonid" : world == WorldId.Occular ? "StationDockZoneOccular" : world == WorldId.OldOnes ? "StationDockZoneOldOnes" : world == WorldId.Kaamo ? "StationDockZoneKaamo" : world == WorldId.Water ? "StationDockZoneWater" : world == WorldId.Vossk2 ? "StationDockZoneVossk2" : world == WorldId.Nivelian2 ? "StationDockZoneNivelian2" : world == WorldId.Midorian2 ? "StationDockZoneMidorian2" : world == WorldId.Pirate2 ? "StationDockZonePirate2" : world == WorldId.Mercury ? "StationDockZoneMercury" : world == WorldId.Venus ? "StationDockZoneVenus" : world == WorldId.Jupiter ? "StationDockZoneJupiter" : world == WorldId.Saturn ? "StationDockZoneSaturn" : world == WorldId.Uranus ? "StationDockZoneUranus" : world == WorldId.Neptune ? "StationDockZoneNeptune" : world == WorldId.Pluto ? "StationDockZonePluto" : "StationDockZone");
             zone.transform.position = StationMaterials.StationDockPositionFor(world);
             GarageZone gz = zone.AddComponent<GarageZone>();
             // 2026-12-06 (build #189): the Void dock zone is 125 m
@@ -3518,7 +4252,7 @@ namespace Groundfire
             // itself ("Pirate Outpost", proposal) is set by the
             // TargetLockSystem proximity case for that town, the
             // same way "Lowell" is set for MarsDusthaven.
-            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Vossk2 ? TownId.Vossk2Dusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Nivelian2 ? TownId.Nivelian2Nehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Midorian2 ? TownId.Midorian2VarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Pirate2 ? TownId.Pirate2JackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : world == WorldId.Water ? TownId.WaterAbyss : TownId.Dusthaven;
+            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Vossk2 ? TownId.Vossk2Dusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Nivelian2 ? TownId.Nivelian2Nehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Midorian2 ? TownId.Midorian2VarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Pirate2 ? TownId.Pirate2JackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : world == WorldId.Water ? TownId.WaterAbyss : world == WorldId.Mercury ? TownId.MercuryCaloris : world == WorldId.Venus ? TownId.VenusAphrodite : world == WorldId.Jupiter ? TownId.JupiterIo : world == WorldId.Saturn ? TownId.SaturnTitan : world == WorldId.Uranus ? TownId.UranusTitania : world == WorldId.Neptune ? TownId.NeptuneTriton : world == WorldId.Pluto ? TownId.PlutoCharon : TownId.Dusthaven; // #377 first ground town twin
         }
     }
 
@@ -3796,6 +4530,97 @@ namespace Groundfire
             }
             s_createWorld = WorldId.Pirate2;
             GameObject go = new GameObject("SpaceTrafficPirate2");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Mercury traffic
+        // (same pattern as EnsureKaamo).
+        public static void EnsureMercury()
+        {
+            if (InstanceFor(WorldId.Mercury) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Mercury;
+            GameObject go = new GameObject("SpaceTrafficMercury");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Venus traffic
+        // (same pattern as EnsureKaamo).
+        public static void EnsureVenus()
+        {
+            if (InstanceFor(WorldId.Venus) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Venus;
+            GameObject go = new GameObject("SpaceTrafficVenus");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Jupiter traffic
+        // (same pattern as EnsureKaamo).
+        public static void EnsureJupiter()
+        {
+            if (InstanceFor(WorldId.Jupiter) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Jupiter;
+            GameObject go = new GameObject("SpaceTrafficJupiter");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Saturn traffic
+        // (same pattern as EnsureKaamo).
+        public static void EnsureSaturn()
+        {
+            if (InstanceFor(WorldId.Saturn) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Saturn;
+            GameObject go = new GameObject("SpaceTrafficSaturn");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Uranus traffic
+        // (same pattern as EnsureKaamo).
+        public static void EnsureUranus()
+        {
+            if (InstanceFor(WorldId.Uranus) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Uranus;
+            GameObject go = new GameObject("SpaceTrafficUranus");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Neptune traffic
+        // (same pattern as EnsureKaamo).
+        public static void EnsureNeptune()
+        {
+            if (InstanceFor(WorldId.Neptune) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Neptune;
+            GameObject go = new GameObject("SpaceTrafficNeptune");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Pluto traffic
+        // (same pattern as EnsureKaamo).
+        public static void EnsurePluto()
+        {
+            if (InstanceFor(WorldId.Pluto) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Pluto;
+            GameObject go = new GameObject("SpaceTrafficPluto");
             go.AddComponent<SpaceTraffic>();
         }
 
@@ -4449,6 +5274,118 @@ namespace Groundfire
             s_pirate2Built = true;
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): Mercury asteroids
+        // (same pattern as EnsureKaamo).
+        private static bool s_mercuryBuilt;
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Mercury;
+            GameObject go = new GameObject("SpaceAsteroidsMercury");
+            go.AddComponent<SpaceAsteroids>();
+            s_mercuryBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Venus asteroids
+        // (same pattern as EnsureKaamo).
+        private static bool s_venusBuilt;
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Venus;
+            GameObject go = new GameObject("SpaceAsteroidsVenus");
+            go.AddComponent<SpaceAsteroids>();
+            s_venusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Jupiter asteroids
+        // (same pattern as EnsureKaamo).
+        private static bool s_jupiterBuilt;
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Jupiter;
+            GameObject go = new GameObject("SpaceAsteroidsJupiter");
+            go.AddComponent<SpaceAsteroids>();
+            s_jupiterBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Saturn asteroids
+        // (same pattern as EnsureKaamo).
+        private static bool s_saturnBuilt;
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Saturn;
+            GameObject go = new GameObject("SpaceAsteroidsSaturn");
+            go.AddComponent<SpaceAsteroids>();
+            s_saturnBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Uranus asteroids
+        // (same pattern as EnsureKaamo).
+        private static bool s_uranusBuilt;
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Uranus;
+            GameObject go = new GameObject("SpaceAsteroidsUranus");
+            go.AddComponent<SpaceAsteroids>();
+            s_uranusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Neptune asteroids
+        // (same pattern as EnsureKaamo).
+        private static bool s_neptuneBuilt;
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Neptune;
+            GameObject go = new GameObject("SpaceAsteroidsNeptune");
+            go.AddComponent<SpaceAsteroids>();
+            s_neptuneBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Pluto asteroids
+        // (same pattern as EnsureKaamo).
+        private static bool s_plutoBuilt;
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Pluto;
+            GameObject go = new GameObject("SpaceAsteroidsPluto");
+            go.AddComponent<SpaceAsteroids>();
+            s_plutoBuilt = true;
+        }
+
         // 2026-12-05 (build #130): a read-only snapshot of one
         // world's live asteroids for the radar scope. Read-only by
         // construction — it copies class + position into the
@@ -4529,7 +5466,7 @@ namespace Groundfire
             Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < AsteroidCount; i++)
             {
-                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : World == WorldId.Kaamo ? "Kaamo" : World == WorldId.Water ? "Water" : World == WorldId.Vossk2 ? "Vossk2" : World == WorldId.Nivelian2 ? "Nivelian2" : World == WorldId.Midorian2 ? "Midorian2" : World == WorldId.Pirate2 ? "Pirate2" : ""));
+                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : World == WorldId.Kaamo ? "Kaamo" : World == WorldId.Water ? "Water" : World == WorldId.Vossk2 ? "Vossk2" : World == WorldId.Nivelian2 ? "Nivelian2" : World == WorldId.Midorian2 ? "Midorian2" : World == WorldId.Pirate2 ? "Pirate2" : World == WorldId.Mercury ? "Mercury" : World == WorldId.Venus ? "Venus" : World == WorldId.Jupiter ? "Jupiter" : World == WorldId.Saturn ? "Saturn" : World == WorldId.Uranus ? "Uranus" : World == WorldId.Neptune ? "Neptune" : World == WorldId.Pluto ? "Pluto" : ""));
                 go.transform.SetParent(transform, false);
                 MeshFilter mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = mesh;
@@ -5466,6 +6403,118 @@ namespace Groundfire
             GameObject go = new GameObject("StationDockEnvironmentPirate2");
             go.AddComponent<StationDockEnvironment>();
             s_pirate2Built = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Mercury dock
+        // environment (same pattern as EnsureKaamo) — watches its pad.
+        private static bool s_mercuryBuilt;
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Mercury;
+            GameObject go = new GameObject("StationDockEnvironmentMercury");
+            go.AddComponent<StationDockEnvironment>();
+            s_mercuryBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Venus dock
+        // environment (same pattern as EnsureKaamo) — watches its pad.
+        private static bool s_venusBuilt;
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Venus;
+            GameObject go = new GameObject("StationDockEnvironmentVenus");
+            go.AddComponent<StationDockEnvironment>();
+            s_venusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Jupiter dock
+        // environment (same pattern as EnsureKaamo) — watches its pad.
+        private static bool s_jupiterBuilt;
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Jupiter;
+            GameObject go = new GameObject("StationDockEnvironmentJupiter");
+            go.AddComponent<StationDockEnvironment>();
+            s_jupiterBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Saturn dock
+        // environment (same pattern as EnsureKaamo) — watches its pad.
+        private static bool s_saturnBuilt;
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Saturn;
+            GameObject go = new GameObject("StationDockEnvironmentSaturn");
+            go.AddComponent<StationDockEnvironment>();
+            s_saturnBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Uranus dock
+        // environment (same pattern as EnsureKaamo) — watches its pad.
+        private static bool s_uranusBuilt;
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Uranus;
+            GameObject go = new GameObject("StationDockEnvironmentUranus");
+            go.AddComponent<StationDockEnvironment>();
+            s_uranusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Neptune dock
+        // environment (same pattern as EnsureKaamo) — watches its pad.
+        private static bool s_neptuneBuilt;
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Neptune;
+            GameObject go = new GameObject("StationDockEnvironmentNeptune");
+            go.AddComponent<StationDockEnvironment>();
+            s_neptuneBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): Pluto dock
+        // environment (same pattern as EnsureKaamo) — watches its pad.
+        private static bool s_plutoBuilt;
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Pluto;
+            GameObject go = new GameObject("StationDockEnvironmentPluto");
+            go.AddComponent<StationDockEnvironment>();
+            s_plutoBuilt = true;
         }
 
         private void Awake()

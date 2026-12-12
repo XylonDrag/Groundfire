@@ -693,6 +693,14 @@ namespace Groundfire
         private Material waterMaterialNivelian2;
         private Material waterMaterialMidorian2;
         private Material waterMaterialPirate2;
+        // 2026-12-12 (build #377 — Sol planet worlds): one per planet.
+        private Material waterMaterialMercury;
+        private Material waterMaterialVenus;
+        private Material waterMaterialJupiter;
+        private Material waterMaterialSaturn;
+        private Material waterMaterialUranus;
+        private Material waterMaterialNeptune;
+        private Material waterMaterialPluto;
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -721,6 +729,14 @@ namespace Groundfire
         private static readonly Color UnderwaterFogLeonid = new Color(0.14f, 0.11f, 0.02f);
         private static readonly Color UnderwaterFogOccular = new Color(0.08f, 0.13f, 0.02f);
         private static readonly Color UnderwaterFogOldOnes = new Color(0.13f, 0.04f, 0.16f);
+        // 2026-12-12 (build #377 — Sol planet worlds): themed underwater fog.
+        private static readonly Color UnderwaterFogMercury = new Color(0.11f, 0.10f, 0.08f);
+        private static readonly Color UnderwaterFogVenus = new Color(0.20f, 0.16f, 0.08f);
+        private static readonly Color UnderwaterFogJupiter = new Color(0.19f, 0.12f, 0.06f);
+        private static readonly Color UnderwaterFogSaturn = new Color(0.20f, 0.17f, 0.11f);
+        private static readonly Color UnderwaterFogUranus = new Color(0.06f, 0.17f, 0.19f);
+        private static readonly Color UnderwaterFogNeptune = new Color(0.02f, 0.05f, 0.17f);
+        private static readonly Color UnderwaterFogPluto = new Color(0.13f, 0.15f, 0.18f);
 
         // 2026-12-08 (build #257): underwater fog + ambient per
         // world, following the camera's world (see UpdateEnvironment).
@@ -738,6 +754,14 @@ namespace Groundfire
             if (world == WorldId.Leonid) return UnderwaterFogLeonid;
             if (world == WorldId.Occular) return UnderwaterFogOccular;
             if (world == WorldId.OldOnes) return UnderwaterFogOldOnes;
+            // 2026-12-12 (build #377 — Sol planet worlds)
+            if (world == WorldId.Mercury) return UnderwaterFogMercury;
+            if (world == WorldId.Venus) return UnderwaterFogVenus;
+            if (world == WorldId.Jupiter) return UnderwaterFogJupiter;
+            if (world == WorldId.Saturn) return UnderwaterFogSaturn;
+            if (world == WorldId.Uranus) return UnderwaterFogUranus;
+            if (world == WorldId.Neptune) return UnderwaterFogNeptune;
+            if (world == WorldId.Pluto) return UnderwaterFogPluto;
             return UnderwaterFog;
         }
 
@@ -755,6 +779,14 @@ namespace Groundfire
             if (world == WorldId.Leonid) return new Color(0.12f, 0.10f, 0.02f);
             if (world == WorldId.Occular) return new Color(0.07f, 0.11f, 0.02f);
             if (world == WorldId.OldOnes) return new Color(0.11f, 0.03f, 0.14f);
+            // 2026-12-12 (build #377 — Sol planet worlds)
+            if (world == WorldId.Mercury) return new Color(0.08f, 0.07f, 0.07f);
+            if (world == WorldId.Venus) return new Color(0.16f, 0.13f, 0.07f);
+            if (world == WorldId.Jupiter) return new Color(0.15f, 0.09f, 0.05f);
+            if (world == WorldId.Saturn) return new Color(0.16f, 0.13f, 0.08f);
+            if (world == WorldId.Uranus) return new Color(0.04f, 0.14f, 0.15f);
+            if (world == WorldId.Neptune) return new Color(0.02f, 0.04f, 0.14f);
+            if (world == WorldId.Pluto) return new Color(0.10f, 0.12f, 0.14f);
             return new Color(0.02f, 0.06f, 0.12f);
         }
 
@@ -772,6 +804,14 @@ namespace Groundfire
             if (world == WorldId.Leonid) return new Color(0.10f, 0.08f, 0.02f);
             if (world == WorldId.Occular) return new Color(0.06f, 0.09f, 0.02f);
             if (world == WorldId.OldOnes) return new Color(0.09f, 0.03f, 0.12f);
+            // 2026-12-12 (build #377 — Sol planet worlds)
+            if (world == WorldId.Mercury) return new Color(0.07f, 0.06f, 0.05f);
+            if (world == WorldId.Venus) return new Color(0.13f, 0.10f, 0.05f);
+            if (world == WorldId.Jupiter) return new Color(0.12f, 0.08f, 0.04f);
+            if (world == WorldId.Saturn) return new Color(0.13f, 0.11f, 0.07f);
+            if (world == WorldId.Uranus) return new Color(0.04f, 0.11f, 0.12f);
+            if (world == WorldId.Neptune) return new Color(0.01f, 0.03f, 0.11f);
+            if (world == WorldId.Pluto) return new Color(0.08f, 0.10f, 0.12f);
             return new Color(0.02f, 0.05f, 0.10f);
         }
 
@@ -789,6 +829,14 @@ namespace Groundfire
             if (world == WorldId.Leonid) return new Color(0.04f, 0.03f, 0.01f);
             if (world == WorldId.Occular) return new Color(0.02f, 0.04f, 0.01f);
             if (world == WorldId.OldOnes) return new Color(0.04f, 0.01f, 0.05f);
+            // 2026-12-12 (build #377 — Sol planet worlds)
+            if (world == WorldId.Mercury) return new Color(0.03f, 0.03f, 0.03f);
+            if (world == WorldId.Venus) return new Color(0.07f, 0.05f, 0.03f);
+            if (world == WorldId.Jupiter) return new Color(0.06f, 0.04f, 0.02f);
+            if (world == WorldId.Saturn) return new Color(0.07f, 0.05f, 0.03f);
+            if (world == WorldId.Uranus) return new Color(0.02f, 0.06f, 0.06f);
+            if (world == WorldId.Neptune) return new Color(0.01f, 0.02f, 0.06f);
+            if (world == WorldId.Pluto) return new Color(0.04f, 0.05f, 0.06f);
             return new Color(0.01f, 0.02f, 0.04f);
         }
         private const float UnderwaterFogStart = 0f;
@@ -1465,6 +1513,251 @@ namespace Groundfire
             BuildGuideBeacons(offsetX, "Pirate2");
             OceanFishing pirate2Fishing = gameObject.AddComponent<OceanFishing>();
             pirate2Fishing.World = WorldId.Pirate2;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the whole
+        // Mercury ocean (water + seabed + bridge + rig + water station +
+        // beacons + fishing), themed water. Same pattern as EnsureKaamo;
+        // sky station is TownBuilder's. Idempotent; called by
+        // MercuryWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_mercuryBuilt;
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureMercury before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildMercuryWorld();
+            s_mercuryBuilt = true;
+        }
+
+        private void BuildMercuryWorld()
+        {
+            float offsetX = WorldData.MercuryOffsetX;
+            BuildWater(offsetX, "Mercury");
+            BuildSeabedExtension(offsetX, "Mercury");
+            BuildBridge(offsetX, "Mercury");
+            BuildRig(offsetX, "Mercury", TownId.MercuryOilRig);
+            BuildWaterStation(offsetX, "Mercury", TownId.MercuryWaterStation);
+            BuildGuideBeacons(offsetX, "Mercury");
+            OceanFishing mercuryFishing = gameObject.AddComponent<OceanFishing>();
+            mercuryFishing.World = WorldId.Mercury;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the whole
+        // Venus ocean (water + seabed + bridge + rig + water station +
+        // beacons + fishing), themed water. Same pattern as EnsureKaamo;
+        // sky station is TownBuilder's. Idempotent; called by
+        // VenusWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_venusBuilt;
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureVenus before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildVenusWorld();
+            s_venusBuilt = true;
+        }
+
+        private void BuildVenusWorld()
+        {
+            float offsetX = WorldData.VenusOffsetX;
+            BuildWater(offsetX, "Venus");
+            BuildSeabedExtension(offsetX, "Venus");
+            BuildBridge(offsetX, "Venus");
+            BuildRig(offsetX, "Venus", TownId.VenusOilRig);
+            BuildWaterStation(offsetX, "Venus", TownId.VenusWaterStation);
+            BuildGuideBeacons(offsetX, "Venus");
+            OceanFishing venusFishing = gameObject.AddComponent<OceanFishing>();
+            venusFishing.World = WorldId.Venus;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the whole
+        // Jupiter ocean (water + seabed + bridge + rig + water station +
+        // beacons + fishing), themed water. Same pattern as EnsureKaamo;
+        // sky station is TownBuilder's. Idempotent; called by
+        // JupiterWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_jupiterBuilt;
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureJupiter before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildJupiterWorld();
+            s_jupiterBuilt = true;
+        }
+
+        private void BuildJupiterWorld()
+        {
+            float offsetX = WorldData.JupiterOffsetX;
+            BuildWater(offsetX, "Jupiter");
+            BuildSeabedExtension(offsetX, "Jupiter");
+            BuildBridge(offsetX, "Jupiter");
+            BuildRig(offsetX, "Jupiter", TownId.JupiterOilRig);
+            BuildWaterStation(offsetX, "Jupiter", TownId.JupiterWaterStation);
+            BuildGuideBeacons(offsetX, "Jupiter");
+            OceanFishing jupiterFishing = gameObject.AddComponent<OceanFishing>();
+            jupiterFishing.World = WorldId.Jupiter;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the whole
+        // Saturn ocean (water + seabed + bridge + rig + water station +
+        // beacons + fishing), themed water. Same pattern as EnsureKaamo;
+        // sky station is TownBuilder's. Idempotent; called by
+        // SaturnWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_saturnBuilt;
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureSaturn before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildSaturnWorld();
+            s_saturnBuilt = true;
+        }
+
+        private void BuildSaturnWorld()
+        {
+            float offsetX = WorldData.SaturnOffsetX;
+            BuildWater(offsetX, "Saturn");
+            BuildSeabedExtension(offsetX, "Saturn");
+            BuildBridge(offsetX, "Saturn");
+            BuildRig(offsetX, "Saturn", TownId.SaturnOilRig);
+            BuildWaterStation(offsetX, "Saturn", TownId.SaturnWaterStation);
+            BuildGuideBeacons(offsetX, "Saturn");
+            OceanFishing saturnFishing = gameObject.AddComponent<OceanFishing>();
+            saturnFishing.World = WorldId.Saturn;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the whole
+        // Uranus ocean (water + seabed + bridge + rig + water station +
+        // beacons + fishing), themed water. Same pattern as EnsureKaamo;
+        // sky station is TownBuilder's. Idempotent; called by
+        // UranusWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_uranusBuilt;
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureUranus before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildUranusWorld();
+            s_uranusBuilt = true;
+        }
+
+        private void BuildUranusWorld()
+        {
+            float offsetX = WorldData.UranusOffsetX;
+            BuildWater(offsetX, "Uranus");
+            BuildSeabedExtension(offsetX, "Uranus");
+            BuildBridge(offsetX, "Uranus");
+            BuildRig(offsetX, "Uranus", TownId.UranusOilRig);
+            BuildWaterStation(offsetX, "Uranus", TownId.UranusWaterStation);
+            BuildGuideBeacons(offsetX, "Uranus");
+            OceanFishing uranusFishing = gameObject.AddComponent<OceanFishing>();
+            uranusFishing.World = WorldId.Uranus;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the whole
+        // Neptune ocean (water + seabed + bridge + rig + water station +
+        // beacons + fishing), themed water. Same pattern as EnsureKaamo;
+        // sky station is TownBuilder's. Idempotent; called by
+        // NeptuneWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_neptuneBuilt;
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureNeptune before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildNeptuneWorld();
+            s_neptuneBuilt = true;
+        }
+
+        private void BuildNeptuneWorld()
+        {
+            float offsetX = WorldData.NeptuneOffsetX;
+            BuildWater(offsetX, "Neptune");
+            BuildSeabedExtension(offsetX, "Neptune");
+            BuildBridge(offsetX, "Neptune");
+            BuildRig(offsetX, "Neptune", TownId.NeptuneOilRig);
+            BuildWaterStation(offsetX, "Neptune", TownId.NeptuneWaterStation);
+            BuildGuideBeacons(offsetX, "Neptune");
+            OceanFishing neptuneFishing = gameObject.AddComponent<OceanFishing>();
+            neptuneFishing.World = WorldId.Neptune;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the whole
+        // Pluto ocean (water + seabed + bridge + rig + water station +
+        // beacons + fishing), themed water. Same pattern as EnsureKaamo;
+        // sky station is TownBuilder's. Idempotent; called by
+        // PlutoWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_plutoBuilt;
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsurePluto before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildPlutoWorld();
+            s_plutoBuilt = true;
+        }
+
+        private void BuildPlutoWorld()
+        {
+            float offsetX = WorldData.PlutoOffsetX;
+            BuildWater(offsetX, "Pluto");
+            BuildSeabedExtension(offsetX, "Pluto");
+            BuildBridge(offsetX, "Pluto");
+            BuildRig(offsetX, "Pluto", TownId.PlutoOilRig);
+            BuildWaterStation(offsetX, "Pluto", TownId.PlutoWaterStation);
+            BuildGuideBeacons(offsetX, "Pluto");
+            OceanFishing plutoFishing = gameObject.AddComponent<OceanFishing>();
+            plutoFishing.World = WorldId.Pluto;
         }
 
         // 2026-12-08 (build #266 — Water World): the flat seabed
@@ -2146,6 +2439,35 @@ namespace Groundfire
             {
                 return new Color(0.05f, 0.19f, 0.26f);
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): themed water.
+            if (world == WorldId.Mercury)
+            {
+                return new Color(0.38f, 0.34f, 0.30f);
+            }
+            if (world == WorldId.Venus)
+            {
+                return new Color(0.72f, 0.58f, 0.30f);
+            }
+            if (world == WorldId.Jupiter)
+            {
+                return new Color(0.68f, 0.42f, 0.22f);
+            }
+            if (world == WorldId.Saturn)
+            {
+                return new Color(0.72f, 0.60f, 0.38f);
+            }
+            if (world == WorldId.Uranus)
+            {
+                return new Color(0.20f, 0.62f, 0.68f);
+            }
+            if (world == WorldId.Neptune)
+            {
+                return new Color(0.08f, 0.18f, 0.62f);
+            }
+            if (world == WorldId.Pluto)
+            {
+                return new Color(0.45f, 0.55f, 0.65f);
+            }
             return new Color(0.04f, 0.22f, 0.45f);
         }
 
@@ -2272,6 +2594,35 @@ namespace Groundfire
             else if (world == WorldId.Pirate2)
             {
                 waterMaterialPirate2 = mat;
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds)
+            else if (world == WorldId.Mercury)
+            {
+                waterMaterialMercury = mat;
+            }
+            else if (world == WorldId.Venus)
+            {
+                waterMaterialVenus = mat;
+            }
+            else if (world == WorldId.Jupiter)
+            {
+                waterMaterialJupiter = mat;
+            }
+            else if (world == WorldId.Saturn)
+            {
+                waterMaterialSaturn = mat;
+            }
+            else if (world == WorldId.Uranus)
+            {
+                waterMaterialUranus = mat;
+            }
+            else if (world == WorldId.Neptune)
+            {
+                waterMaterialNeptune = mat;
+            }
+            else if (world == WorldId.Pluto)
+            {
+                waterMaterialPluto = mat;
             }
 
             // 2026-12-08 (build #266 — Water World, marker
@@ -3235,7 +3586,9 @@ namespace Groundfire
                 || waterMaterialKaamo != null
                 || waterMaterialWater != null
                 || waterMaterialVossk2 != null || waterMaterialNivelian2 != null
-                || waterMaterialMidorian2 != null || waterMaterialPirate2 != null)
+                || waterMaterialMidorian2 != null || waterMaterialPirate2 != null
+                // 2026-12-12 (build #377 — Sol planet worlds)
+                || waterMaterialMercury != null || waterMaterialVenus != null || waterMaterialJupiter != null || waterMaterialSaturn != null || waterMaterialUranus != null || waterMaterialNeptune != null || waterMaterialPluto != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -3316,6 +3669,35 @@ namespace Groundfire
                 {
                     waterMaterialPirate2.mainTextureOffset = offset;
                 }
+                // 2026-12-12 (build #377 — Sol planet worlds): the Sol oceans scroll too.
+                if (waterMaterialMercury != null)
+                {
+                    waterMaterialMercury.mainTextureOffset = offset;
+                }
+                if (waterMaterialVenus != null)
+                {
+                    waterMaterialVenus.mainTextureOffset = offset;
+                }
+                if (waterMaterialJupiter != null)
+                {
+                    waterMaterialJupiter.mainTextureOffset = offset;
+                }
+                if (waterMaterialSaturn != null)
+                {
+                    waterMaterialSaturn.mainTextureOffset = offset;
+                }
+                if (waterMaterialUranus != null)
+                {
+                    waterMaterialUranus.mainTextureOffset = offset;
+                }
+                if (waterMaterialNeptune != null)
+                {
+                    waterMaterialNeptune.mainTextureOffset = offset;
+                }
+                if (waterMaterialPluto != null)
+                {
+                    waterMaterialPluto.mainTextureOffset = offset;
+                }
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise
                 // shimmer moves like the water's.
@@ -3348,15 +3730,18 @@ namespace Groundfire
             Vector3 p = GameManager.Instance.PlayerVehicle.transform.position;
             // 2026-12-02 (build 17): both worlds' pads — the Vossk
             // sky/water pads are the Terran pads +20,000 m on X.
-            Vector3 skyVossk = SkyStationCentre + WorldData.WorldOffset;
-            Vector3 waterVossk = new Vector3(WaterPadCentre.x + WorldData.WorldOffsetX, WaterPadY, WaterPadCentre.y);
-            if (Vector3.Distance(p, SkyStationCentre) <= WorldData.GarageRadius
-                || Vector3.Distance(p, skyVossk) <= WorldData.GarageRadius)
+            // 2026-12-12 (build #377 — Sol planet worlds): generalised
+            // to the player's own world offset, so every world's sky /
+            // south water pad (Sol planets included) sets the hangar
+            // environment — the old form only knew Terran/Vossk.
+            float padOffsetX = WorldData.WorldOffsetFor(WorldData.WorldForX(p.x));
+            Vector3 skyPad = SkyStationCentre + new Vector3(padOffsetX, 0f, 0f);
+            Vector3 waterPad = new Vector3(WaterPadCentre.x + padOffsetX, WaterPadY, WaterPadCentre.y);
+            if (Vector3.Distance(p, skyPad) <= WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Sky);
             }
-            else if (Vector3.Distance(p, new Vector3(WaterPadCentre.x, WaterPadY, WaterPadCentre.y)) <= WorldData.GarageRadius
-                || Vector3.Distance(p, waterVossk) <= WorldData.GarageRadius)
+            else if (Vector3.Distance(p, waterPad) <= WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
             }

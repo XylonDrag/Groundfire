@@ -8735,18 +8735,18 @@ namespace Groundfire
             },
             // 2026-12-12 (build #375 — Jesse): Sol lists all
             // nine planets in its detail view (GalaxyTravel.
-            // SolPlanets — Earth [Terran Home World] and Mars
-            // [Martian Home] are the two homeworlds below; the
-            // other seven are destinations in Mars space).
-            // Worlds keeps the homeworlds so system lookup by
-            // world still works; Astere precedes Sol, so
-            // Terran still resolves to Astere.
+            // SolPlanets).
+            // 2026-12-12 (build #377 — Sol planet worlds): all
+            // nine are homeworlds now, listed in planet order
+            // so system lookup by world resolves every planet
+            // to Sol; Astere precedes Sol, so Terran still
+            // resolves to Astere.
             new GalaxySystemInfo
             {
                 Name = "Sol System",
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
                 Position = new Vector2(0f, 170f),
-                Worlds = new WorldId[] { WorldId.Terran, WorldId.Mars },
+                Worlds = new WorldId[] { WorldId.Mercury, WorldId.Venus, WorldId.Terran, WorldId.Mars, WorldId.Jupiter, WorldId.Saturn, WorldId.Uranus, WorldId.Neptune, WorldId.Pluto },
                 MemberLabel = "9 planets",
             },
             // 2026-12-08 (build #264): the three-row layout —
@@ -8918,6 +8918,15 @@ namespace Groundfire
             if (world == WorldId.Nivelian2) return "Nivelian Home World";
             if (world == WorldId.Midorian2) return "Midorian Home World";
             if (world == WorldId.Pirate2) return "Pirate Outpost";
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // seven planets' map names (the SolPlanets names).
+            if (world == WorldId.Mercury) return "Mercury";
+            if (world == WorldId.Venus) return "Venus";
+            if (world == WorldId.Jupiter) return "Jupiter";
+            if (world == WorldId.Saturn) return "Saturn";
+            if (world == WorldId.Uranus) return "Uranus";
+            if (world == WorldId.Neptune) return "Neptune";
+            if (world == WorldId.Pluto) return "Pluto";
             return "Eden Prime";
         }
 
@@ -10204,7 +10213,11 @@ namespace Groundfire
         private void AddGalaxySolPlanetPoint(int index, Vector2 pos, WorldId current)
         {
             GalaxyTravel.SolPlanetInfo planet = GalaxyTravel.SolPlanets[index];
-            bool isCurrent = planet.IsHomeWorld && planet.World == current;
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // every planet is its own homeworld, so current is
+            // a plain world match (Earth Terran, Mars, and the
+            // seven new worlds alike).
+            bool isCurrent = planet.World == current;
             GameObject pointObj = new GameObject("GalaxySolPoint_" + index);
             pointObj.transform.SetParent(galaxyMapContent, false);
             Image hitImage = pointObj.AddComponent<Image>();
@@ -10293,7 +10306,11 @@ namespace Groundfire
             AudioManager.PlayClick();
             galaxySelectedSolPlanet = index;
             GalaxyTravel.SolPlanetInfo planet = GalaxyTravel.SolPlanets[index];
-            if (planet.IsHomeWorld && planet.World == GameManager.CurrentWorld)
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // tapping the planet the player is on closes the
+            // map; any other planet opens the travel prompt
+            // for its own world (fly / gates / Khador).
+            if (planet.World == GameManager.CurrentWorld)
             {
                 CloseGalaxyMap();
                 return;

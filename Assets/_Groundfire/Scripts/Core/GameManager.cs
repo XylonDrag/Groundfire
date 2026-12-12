@@ -925,6 +925,43 @@ namespace Groundfire
             {
                 Pirate2World.EnsureBuilt();
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): a
+            // Mercury / Venus / Jupiter / Saturn / Uranus /
+            // Neptune / Pluto save loaded directly must build
+            // that world BEFORE anything that needs it runs —
+            // same rule as Pirate2 above. WorldId serializes
+            // as an int, so a Mercury (20) / Venus (21) /
+            // Jupiter (22) / Saturn (23) / Uranus (24) /
+            // Neptune (25) / Pluto (26) save loads with no
+            // format change.
+            if (data.currentWorld == WorldId.Mercury && !MercuryWorld.IsBuilt)
+            {
+                MercuryWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Venus && !VenusWorld.IsBuilt)
+            {
+                VenusWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Jupiter && !JupiterWorld.IsBuilt)
+            {
+                JupiterWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Saturn && !SaturnWorld.IsBuilt)
+            {
+                SaturnWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Uranus && !UranusWorld.IsBuilt)
+            {
+                UranusWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Neptune && !NeptuneWorld.IsBuilt)
+            {
+                NeptuneWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Pluto && !PlutoWorld.IsBuilt)
+            {
+                PlutoWorld.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

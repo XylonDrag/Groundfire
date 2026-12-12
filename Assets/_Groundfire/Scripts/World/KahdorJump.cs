@@ -133,6 +133,19 @@ public class KahdorJump : MonoBehaviour
     private static Texture2D spiralTextureNivelian2;
     private static Texture2D spiralTextureMidorian2;
     private static Texture2D spiralTexturePirate2;
+    // 2026-12-12 (build #377 — Sol planet worlds): seven
+    // more cached spirals, generated at runtime by the same
+    // pipeline (no asset invented) — each in its planet's
+    // accent colour (Mercury grey-brown, Venus yellow acid,
+    // Jupiter banded orange, Saturn pale gold, Uranus cyan,
+    // Neptune deep blue, Pluto icy pale).
+    private static Texture2D spiralTextureMercury;
+    private static Texture2D spiralTextureVenus;
+    private static Texture2D spiralTextureJupiter;
+    private static Texture2D spiralTextureSaturn;
+    private static Texture2D spiralTextureUranus;
+    private static Texture2D spiralTextureNeptune;
+    private static Texture2D spiralTexturePluto;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -287,6 +300,43 @@ public class KahdorJump : MonoBehaviour
         if (dest.World == WorldId.Pirate2 && !Pirate2World.IsBuilt)
         {
             StartCoroutine(BuildPirate2ThenJump(dest));
+            return;
+        }
+        // 2026-12-12 (build #377 — Sol planet worlds): same
+        // safety net for the seven planets.
+        if (dest.World == WorldId.Mercury && !MercuryWorld.IsBuilt)
+        {
+            StartCoroutine(BuildMercuryThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Venus && !VenusWorld.IsBuilt)
+        {
+            StartCoroutine(BuildVenusThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Jupiter && !JupiterWorld.IsBuilt)
+        {
+            StartCoroutine(BuildJupiterThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Saturn && !SaturnWorld.IsBuilt)
+        {
+            StartCoroutine(BuildSaturnThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Uranus && !UranusWorld.IsBuilt)
+        {
+            StartCoroutine(BuildUranusThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Neptune && !NeptuneWorld.IsBuilt)
+        {
+            StartCoroutine(BuildNeptuneThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Pluto && !PlutoWorld.IsBuilt)
+        {
+            StartCoroutine(BuildPlutoThenJump(dest));
             return;
         }
         BeginJumpNow(dest);
@@ -686,6 +736,146 @@ public class KahdorJump : MonoBehaviour
         BeginJumpNow(dest);
     }
 
+    // 2026-12-12 (build #377 — Sol planet worlds): the Mercury
+    // mirror of BuildPirate2ThenJump.
+    private IEnumerator BuildMercuryThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => MercuryWorld.EnsureBuilt(), "Building the Mercury homeworld…"));
+        string buildError = MercuryWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Mercury build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Mercury homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-12 (build #377 — Sol planet worlds): the Venus
+    // mirror of BuildPirate2ThenJump.
+    private IEnumerator BuildVenusThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => VenusWorld.EnsureBuilt(), "Building the Venus homeworld…"));
+        string buildError = VenusWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Venus build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Venus homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter
+    // mirror of BuildPirate2ThenJump.
+    private IEnumerator BuildJupiterThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => JupiterWorld.EnsureBuilt(), "Building the Jupiter homeworld…"));
+        string buildError = JupiterWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Jupiter build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Jupiter homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-12 (build #377 — Sol planet worlds): the Saturn
+    // mirror of BuildPirate2ThenJump.
+    private IEnumerator BuildSaturnThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => SaturnWorld.EnsureBuilt(), "Building the Saturn homeworld…"));
+        string buildError = SaturnWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Saturn build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Saturn homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-12 (build #377 — Sol planet worlds): the Uranus
+    // mirror of BuildPirate2ThenJump.
+    private IEnumerator BuildUranusThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => UranusWorld.EnsureBuilt(), "Building the Uranus homeworld…"));
+        string buildError = UranusWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Uranus build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Uranus homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-12 (build #377 — Sol planet worlds): the Neptune
+    // mirror of BuildPirate2ThenJump.
+    private IEnumerator BuildNeptuneThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => NeptuneWorld.EnsureBuilt(), "Building the Neptune homeworld…"));
+        string buildError = NeptuneWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Neptune build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Neptune homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-12 (build #377 — Sol planet worlds): the Pluto
+    // mirror of BuildPirate2ThenJump.
+    private IEnumerator BuildPlutoThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => PlutoWorld.EnsureBuilt(), "Building the Pluto homeworld…"));
+        string buildError = PlutoWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Pluto build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Pluto homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
     /// <summary>
     /// The portal flight itself. The two reachability refusals
     /// are the DEST autopilot's own (see EngageStation): from
@@ -871,7 +1061,11 @@ public class KahdorJump : MonoBehaviour
                 // 2026-12-09 (build #307): the widest span now
                 // ends at the Pirate2 clamp (Water was the
                 // easternmost world before the four duplicates).
-                spaceMaxX = GalaxyTravel.TransitClampMaxXPirate2;
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the widest span now ends at the Pluto clamp
+                // (Pirate2 was the easternmost world before the
+                // seven planets).
+                spaceMaxX = GalaxyTravel.TransitClampMaxXPluto;
             }
             else
             {
@@ -1232,6 +1426,37 @@ public class KahdorJump : MonoBehaviour
         {
             return new Color(2.0f, 0.3f, 0.25f);
         }
+        // 2026-12-12 (build #377 — Sol planet worlds): HDR
+        // accents in each planet's accent colour, lifted to
+        // emissive strength like the worlds above.
+        if (world == WorldId.Mercury)
+        {
+            return new Color(1.55f, 1.38f, 1.20f);
+        }
+        if (world == WorldId.Venus)
+        {
+            return new Color(2.0f, 1.70f, 1.09f);
+        }
+        if (world == WorldId.Jupiter)
+        {
+            return new Color(2.0f, 1.29f, 0.71f);
+        }
+        if (world == WorldId.Saturn)
+        {
+            return new Color(2.0f, 1.77f, 1.25f);
+        }
+        if (world == WorldId.Uranus)
+        {
+            return new Color(1.02f, 1.93f, 2.0f);
+        }
+        if (world == WorldId.Neptune)
+        {
+            return new Color(0.44f, 0.78f, 2.0f);
+        }
+        if (world == WorldId.Pluto)
+        {
+            return new Color(1.76f, 1.88f, 2.0f);
+        }
         return WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world);
     }
 
@@ -1401,6 +1626,55 @@ public class KahdorJump : MonoBehaviour
                 return spiralTexturePirate2;
             }
         }
+        else if (world == WorldId.Mercury)
+        {
+            if (spiralTextureMercury != null)
+            {
+                return spiralTextureMercury;
+            }
+        }
+        else if (world == WorldId.Venus)
+        {
+            if (spiralTextureVenus != null)
+            {
+                return spiralTextureVenus;
+            }
+        }
+        else if (world == WorldId.Jupiter)
+        {
+            if (spiralTextureJupiter != null)
+            {
+                return spiralTextureJupiter;
+            }
+        }
+        else if (world == WorldId.Saturn)
+        {
+            if (spiralTextureSaturn != null)
+            {
+                return spiralTextureSaturn;
+            }
+        }
+        else if (world == WorldId.Uranus)
+        {
+            if (spiralTextureUranus != null)
+            {
+                return spiralTextureUranus;
+            }
+        }
+        else if (world == WorldId.Neptune)
+        {
+            if (spiralTextureNeptune != null)
+            {
+                return spiralTextureNeptune;
+            }
+        }
+        else if (world == WorldId.Pluto)
+        {
+            if (spiralTexturePluto != null)
+            {
+                return spiralTexturePluto;
+            }
+        }
         else if (world == WorldId.Vossk)
         {
             if (spiralTextureVossk != null)
@@ -1470,6 +1744,20 @@ public class KahdorJump : MonoBehaviour
                     ? Color.Lerp(new Color(1.0f, 0.90f, 0.30f), new Color(0.60f, 0.45f, 0.05f), r)
                     : world == WorldId.Pirate2
                     ? Color.Lerp(new Color(1.0f, 0.25f, 0.20f), new Color(0.50f, 0.05f, 0.05f), r)
+                    : world == WorldId.Mercury
+                    ? Color.Lerp(new Color(0.85f, 0.76f, 0.66f), new Color(0.30f, 0.26f, 0.22f), r)
+                    : world == WorldId.Venus
+                    ? Color.Lerp(new Color(1.0f, 0.85f, 0.55f), new Color(0.55f, 0.42f, 0.18f), r)
+                    : world == WorldId.Jupiter
+                    ? Color.Lerp(new Color(1.0f, 0.65f, 0.35f), new Color(0.50f, 0.28f, 0.12f), r)
+                    : world == WorldId.Saturn
+                    ? Color.Lerp(new Color(1.0f, 0.88f, 0.62f), new Color(0.55f, 0.45f, 0.25f), r)
+                    : world == WorldId.Uranus
+                    ? Color.Lerp(new Color(0.50f, 0.95f, 1.0f), new Color(0.15f, 0.45f, 0.50f), r)
+                    : world == WorldId.Neptune
+                    ? Color.Lerp(new Color(0.25f, 0.45f, 1.0f), new Color(0.05f, 0.12f, 0.50f), r)
+                    : world == WorldId.Pluto
+                    ? Color.Lerp(new Color(0.85f, 0.90f, 1.0f), new Color(0.35f, 0.40f, 0.48f), r)
                     : world == WorldId.Vossk
                     ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
                     : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
@@ -1554,6 +1842,34 @@ public class KahdorJump : MonoBehaviour
         else if (world == WorldId.Pirate2)
         {
             spiralTexturePirate2 = tex;
+        }
+        else if (world == WorldId.Mercury)
+        {
+            spiralTextureMercury = tex;
+        }
+        else if (world == WorldId.Venus)
+        {
+            spiralTextureVenus = tex;
+        }
+        else if (world == WorldId.Jupiter)
+        {
+            spiralTextureJupiter = tex;
+        }
+        else if (world == WorldId.Saturn)
+        {
+            spiralTextureSaturn = tex;
+        }
+        else if (world == WorldId.Uranus)
+        {
+            spiralTextureUranus = tex;
+        }
+        else if (world == WorldId.Neptune)
+        {
+            spiralTextureNeptune = tex;
+        }
+        else if (world == WorldId.Pluto)
+        {
+            spiralTexturePluto = tex;
         }
         else if (world == WorldId.Vossk)
         {

@@ -291,6 +291,84 @@ namespace Groundfire
             TownId.KaamoDeepStationSouthWest, TownId.KaamoDeepStationFarSouth
         };
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // seven Sol worlds build all 15 ocean stations like
+        // Kaamo (main + 14 side/deep), so each gets the same
+        // 15-town pool — station-to-station deliveries, the
+        // Kaamo pattern. Private, like the Kaamo pool above;
+        // same order (main WaterStation, N/E/W, Deep
+        // N/E/W/S/Abyss, FarNorth, NE/NW/SE/SW, FarSouth).
+        private static readonly TownId[] MercuryOceanTowns = new TownId[]
+        {
+            TownId.MercuryWaterStation,
+            TownId.MercuryWaterStationNorth, TownId.MercuryWaterStationEast, TownId.MercuryWaterStationWest,
+            TownId.MercuryDeepStationNorth, TownId.MercuryDeepStationEast, TownId.MercuryDeepStationWest,
+            TownId.MercuryDeepStationSouth, TownId.MercuryDeepStationAbyss,
+            TownId.MercuryWaterStationFarNorth, TownId.MercuryDeepStationNorthEast,
+            TownId.MercuryDeepStationNorthWest, TownId.MercuryDeepStationSouthEast,
+            TownId.MercuryDeepStationSouthWest, TownId.MercuryDeepStationFarSouth
+        };
+        private static readonly TownId[] VenusOceanTowns = new TownId[]
+        {
+            TownId.VenusWaterStation,
+            TownId.VenusWaterStationNorth, TownId.VenusWaterStationEast, TownId.VenusWaterStationWest,
+            TownId.VenusDeepStationNorth, TownId.VenusDeepStationEast, TownId.VenusDeepStationWest,
+            TownId.VenusDeepStationSouth, TownId.VenusDeepStationAbyss,
+            TownId.VenusWaterStationFarNorth, TownId.VenusDeepStationNorthEast,
+            TownId.VenusDeepStationNorthWest, TownId.VenusDeepStationSouthEast,
+            TownId.VenusDeepStationSouthWest, TownId.VenusDeepStationFarSouth
+        };
+        private static readonly TownId[] JupiterOceanTowns = new TownId[]
+        {
+            TownId.JupiterWaterStation,
+            TownId.JupiterWaterStationNorth, TownId.JupiterWaterStationEast, TownId.JupiterWaterStationWest,
+            TownId.JupiterDeepStationNorth, TownId.JupiterDeepStationEast, TownId.JupiterDeepStationWest,
+            TownId.JupiterDeepStationSouth, TownId.JupiterDeepStationAbyss,
+            TownId.JupiterWaterStationFarNorth, TownId.JupiterDeepStationNorthEast,
+            TownId.JupiterDeepStationNorthWest, TownId.JupiterDeepStationSouthEast,
+            TownId.JupiterDeepStationSouthWest, TownId.JupiterDeepStationFarSouth
+        };
+        private static readonly TownId[] SaturnOceanTowns = new TownId[]
+        {
+            TownId.SaturnWaterStation,
+            TownId.SaturnWaterStationNorth, TownId.SaturnWaterStationEast, TownId.SaturnWaterStationWest,
+            TownId.SaturnDeepStationNorth, TownId.SaturnDeepStationEast, TownId.SaturnDeepStationWest,
+            TownId.SaturnDeepStationSouth, TownId.SaturnDeepStationAbyss,
+            TownId.SaturnWaterStationFarNorth, TownId.SaturnDeepStationNorthEast,
+            TownId.SaturnDeepStationNorthWest, TownId.SaturnDeepStationSouthEast,
+            TownId.SaturnDeepStationSouthWest, TownId.SaturnDeepStationFarSouth
+        };
+        private static readonly TownId[] UranusOceanTowns = new TownId[]
+        {
+            TownId.UranusWaterStation,
+            TownId.UranusWaterStationNorth, TownId.UranusWaterStationEast, TownId.UranusWaterStationWest,
+            TownId.UranusDeepStationNorth, TownId.UranusDeepStationEast, TownId.UranusDeepStationWest,
+            TownId.UranusDeepStationSouth, TownId.UranusDeepStationAbyss,
+            TownId.UranusWaterStationFarNorth, TownId.UranusDeepStationNorthEast,
+            TownId.UranusDeepStationNorthWest, TownId.UranusDeepStationSouthEast,
+            TownId.UranusDeepStationSouthWest, TownId.UranusDeepStationFarSouth
+        };
+        private static readonly TownId[] NeptuneOceanTowns = new TownId[]
+        {
+            TownId.NeptuneWaterStation,
+            TownId.NeptuneWaterStationNorth, TownId.NeptuneWaterStationEast, TownId.NeptuneWaterStationWest,
+            TownId.NeptuneDeepStationNorth, TownId.NeptuneDeepStationEast, TownId.NeptuneDeepStationWest,
+            TownId.NeptuneDeepStationSouth, TownId.NeptuneDeepStationAbyss,
+            TownId.NeptuneWaterStationFarNorth, TownId.NeptuneDeepStationNorthEast,
+            TownId.NeptuneDeepStationNorthWest, TownId.NeptuneDeepStationSouthEast,
+            TownId.NeptuneDeepStationSouthWest, TownId.NeptuneDeepStationFarSouth
+        };
+        private static readonly TownId[] PlutoOceanTowns = new TownId[]
+        {
+            TownId.PlutoWaterStation,
+            TownId.PlutoWaterStationNorth, TownId.PlutoWaterStationEast, TownId.PlutoWaterStationWest,
+            TownId.PlutoDeepStationNorth, TownId.PlutoDeepStationEast, TownId.PlutoDeepStationWest,
+            TownId.PlutoDeepStationSouth, TownId.PlutoDeepStationAbyss,
+            TownId.PlutoWaterStationFarNorth, TownId.PlutoDeepStationNorthEast,
+            TownId.PlutoDeepStationNorthWest, TownId.PlutoDeepStationSouthEast,
+            TownId.PlutoDeepStationSouthWest, TownId.PlutoDeepStationFarSouth
+        };
+
         // 2026-12-08 (build #296): Water is entirely water —
         // all 19 underwater stations are ocean towns, and the
         // dest pool is the stations themselves (deliveries run
@@ -329,6 +407,14 @@ namespace Groundfire
             if (world == WorldId.Occular) return OccularOceanTowns;
             if (world == WorldId.OldOnes) return OldOnesOceanTowns;
             if (world == WorldId.Kaamo) return KaamoOceanTowns;
+            // 2026-12-12 (build #377 — Sol planet worlds).
+            if (world == WorldId.Mercury) return MercuryOceanTowns;
+            if (world == WorldId.Venus) return VenusOceanTowns;
+            if (world == WorldId.Jupiter) return JupiterOceanTowns;
+            if (world == WorldId.Saturn) return SaturnOceanTowns;
+            if (world == WorldId.Uranus) return UranusOceanTowns;
+            if (world == WorldId.Neptune) return NeptuneOceanTowns;
+            if (world == WorldId.Pluto) return PlutoOceanTowns;
             if (world == WorldId.Water) return WaterOceanTowns;
             return OceanTowns;
         }
@@ -454,6 +540,56 @@ namespace Groundfire
                     return true;
                 }
             }
+            // 2026-12-12 (build #377 — Sol planet worlds).
+            for (int i = 0; i < MercuryOceanTowns.Length; i++)
+            {
+                if (MercuryOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < VenusOceanTowns.Length; i++)
+            {
+                if (VenusOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < JupiterOceanTowns.Length; i++)
+            {
+                if (JupiterOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < SaturnOceanTowns.Length; i++)
+            {
+                if (SaturnOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < UranusOceanTowns.Length; i++)
+            {
+                if (UranusOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < NeptuneOceanTowns.Length; i++)
+            {
+                if (NeptuneOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < PlutoOceanTowns.Length; i++)
+            {
+                if (PlutoOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
             for (int i = 0; i < WaterOceanTowns.Length; i++)
             {
                 if (WaterOceanTowns[i] == town)
@@ -500,7 +636,11 @@ namespace Groundfire
         // 2026-12-08 (build #296 — per-world missions): the seven
         // #260 worlds and Kaamo offer it at their main
         // WaterStation each, and Water offers it at all 19 of its
-        // underwater stations. The hunt is a Scan over the
+        // underwater stations.
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // seven Sol worlds offer it at their main WaterStation
+        // each (the Kaamo precedent).
+        // The hunt is a Scan over the
         // board world's own whale grounds (RandomGround), so it
         // is completable locally everywhere it is offered.
         public static bool IsNautilusOffered(TownId town)
@@ -524,6 +664,13 @@ namespace Groundfire
                 || town == TownId.OccularWaterStation
                 || town == TownId.OldOnesWaterStation
                 || town == TownId.KaamoWaterStation
+                || town == TownId.MercuryWaterStation
+                || town == TownId.VenusWaterStation
+                || town == TownId.JupiterWaterStation
+                || town == TownId.SaturnWaterStation
+                || town == TownId.UranusWaterStation
+                || town == TownId.NeptuneWaterStation
+                || town == TownId.PlutoWaterStation
                 || town == TownId.WaterAbyss
                 || town == TownId.WaterCoral
                 || town == TownId.WaterReef

@@ -643,6 +643,111 @@ namespace Groundfire
             go.AddComponent<CreatureSpawner>();
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the Mercury
+        // ambient population — same sea counts, same homes, offset
+        // +MercuryOffsetX. Sea-only (see SpawnAll: seaOnly is every
+        // world but Terran/Vossk), like Kaamo.
+        public static void EnsureMercury()
+        {
+            if (InstanceFor(WorldId.Mercury) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Mercury;
+            GameObject go = new GameObject("CreatureSpawnerMercury");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Venus
+        // ambient population — same sea counts, same homes, offset
+        // +VenusOffsetX. Sea-only (see SpawnAll: seaOnly is every
+        // world but Terran/Vossk), like Kaamo.
+        public static void EnsureVenus()
+        {
+            if (InstanceFor(WorldId.Venus) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Venus;
+            GameObject go = new GameObject("CreatureSpawnerVenus");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter
+        // ambient population — same sea counts, same homes, offset
+        // +JupiterOffsetX. Sea-only (see SpawnAll: seaOnly is every
+        // world but Terran/Vossk), like Kaamo.
+        public static void EnsureJupiter()
+        {
+            if (InstanceFor(WorldId.Jupiter) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Jupiter;
+            GameObject go = new GameObject("CreatureSpawnerJupiter");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Saturn
+        // ambient population — same sea counts, same homes, offset
+        // +SaturnOffsetX. Sea-only (see SpawnAll: seaOnly is every
+        // world but Terran/Vossk), like Kaamo.
+        public static void EnsureSaturn()
+        {
+            if (InstanceFor(WorldId.Saturn) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Saturn;
+            GameObject go = new GameObject("CreatureSpawnerSaturn");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Uranus
+        // ambient population — same sea counts, same homes, offset
+        // +UranusOffsetX. Sea-only (see SpawnAll: seaOnly is every
+        // world but Terran/Vossk), like Kaamo.
+        public static void EnsureUranus()
+        {
+            if (InstanceFor(WorldId.Uranus) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Uranus;
+            GameObject go = new GameObject("CreatureSpawnerUranus");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Neptune
+        // ambient population — same sea counts, same homes, offset
+        // +NeptuneOffsetX. Sea-only (see SpawnAll: seaOnly is every
+        // world but Terran/Vossk), like Kaamo.
+        public static void EnsureNeptune()
+        {
+            if (InstanceFor(WorldId.Neptune) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Neptune;
+            GameObject go = new GameObject("CreatureSpawnerNeptune");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Pluto
+        // ambient population — same sea counts, same homes, offset
+        // +PlutoOffsetX. Sea-only (see SpawnAll: seaOnly is every
+        // world but Terran/Vossk), like Kaamo.
+        public static void EnsurePluto()
+        {
+            if (InstanceFor(WorldId.Pluto) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Pluto;
+            GameObject go = new GameObject("CreatureSpawnerPluto");
+            go.AddComponent<CreatureSpawner>();
+        }
+
 
         // 2026-12-05 (build #151 — Void homeworld): there is
         // deliberately NO EnsureVoid. The Void homeworld has NO

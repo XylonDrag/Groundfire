@@ -429,6 +429,132 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-12 (build #377 — Sol planet worlds): creates
+        /// the Mercury instance (same pattern as EnsureWater).
+        /// Called by the MercuryWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Mercury world. Mixture NPCs (Water model).
+        /// </summary>
+        public static void EnsureMercury()
+        {
+            if (InstanceFor(WorldId.Mercury) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Mercury;
+            GameObject go = new GameObject("NpcSpawnerMercury");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #377 — Sol planet worlds): creates
+        /// the Venus instance (same pattern as EnsureWater).
+        /// Called by the VenusWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Venus world. Mixture NPCs (Water model).
+        /// </summary>
+        public static void EnsureVenus()
+        {
+            if (InstanceFor(WorldId.Venus) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Venus;
+            GameObject go = new GameObject("NpcSpawnerVenus");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #377 — Sol planet worlds): creates
+        /// the Jupiter instance (same pattern as EnsureWater).
+        /// Called by the JupiterWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Jupiter world. Mixture NPCs (Water model).
+        /// </summary>
+        public static void EnsureJupiter()
+        {
+            if (InstanceFor(WorldId.Jupiter) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Jupiter;
+            GameObject go = new GameObject("NpcSpawnerJupiter");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #377 — Sol planet worlds): creates
+        /// the Saturn instance (same pattern as EnsureWater).
+        /// Called by the SaturnWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Saturn world. Mixture NPCs (Water model).
+        /// </summary>
+        public static void EnsureSaturn()
+        {
+            if (InstanceFor(WorldId.Saturn) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Saturn;
+            GameObject go = new GameObject("NpcSpawnerSaturn");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #377 — Sol planet worlds): creates
+        /// the Uranus instance (same pattern as EnsureWater).
+        /// Called by the UranusWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Uranus world. Mixture NPCs (Water model).
+        /// </summary>
+        public static void EnsureUranus()
+        {
+            if (InstanceFor(WorldId.Uranus) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Uranus;
+            GameObject go = new GameObject("NpcSpawnerUranus");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #377 — Sol planet worlds): creates
+        /// the Neptune instance (same pattern as EnsureWater).
+        /// Called by the NeptuneWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Neptune world. Mixture NPCs (Water model).
+        /// </summary>
+        public static void EnsureNeptune()
+        {
+            if (InstanceFor(WorldId.Neptune) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Neptune;
+            GameObject go = new GameObject("NpcSpawnerNeptune");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #377 — Sol planet worlds): creates
+        /// the Pluto instance (same pattern as EnsureWater).
+        /// Called by the PlutoWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Pluto world. Mixture NPCs (Water model).
+        /// </summary>
+        public static void EnsurePluto()
+        {
+            if (InstanceFor(WorldId.Pluto) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Pluto;
+            GameObject go = new GameObject("NpcSpawnerPluto");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -791,6 +917,16 @@ namespace Groundfire
         // (PROPOSED, design §6.3, not Jesse's decision).
         public const int WaterSpaceNpcCount = 40;
 
+        // 2026-12-12 (build #377 — Sol planet worlds): 40
+        // neutral mixture ships in each Sol planet world's
+        // space (Mercury..Pluto) — the same separate
+        // population as Water/Kaamo (own cap, NOT inside the
+        // 200 air+land NPCs, NOT counted against the max-2
+        // raider cap — see SpawnSpaceNpc). PickMixtureShipId
+        // via IsMixtureWorld; neutral-until-provoked under
+        // the world's retaliation rule (TriggerSolRetaliation).
+        public const int SolSpaceNpcCount = 40;
+
         // 2026-12-08 (build #266 — Water World): the sea count
         // — 12 Deep submarines in Water (PROPOSED, design §6.1:
         // 3x the standard 4, because the world is all water).
@@ -841,6 +977,10 @@ namespace Groundfire
                 // 2026-12-08 (build #266): Water carries 40 space
                 // NPCs (see WaterSpaceNpcCount above).
                 if (World == WorldId.Water) return WaterSpaceNpcCount;
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // each Sol world carries 40 space NPCs (see
+                // SolSpaceNpcCount above).
+                if (IsSolWorld(World)) return SolSpaceNpcCount;
                 return SpaceNpcCount;
             }
         }
@@ -1741,21 +1881,39 @@ namespace Groundfire
         // purity cannot apply here). IsNewWorld is now the
         // nine worlds Octopod 7 .. Water 15; IsMixtureWorld
         // is now the seven with no ship of their own.
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // seven Sol worlds are appended contiguously
+        // (Mercury 20 .. Pluto 26), so one range test covers
+        // them all instead of seven copies at every gate.
+        private static bool IsSolWorld(WorldId world)
+        {
+            return (int)world >= 20 && (int)world <= 26;
+        }
+
         private static bool IsNewWorld(WorldId world)
         {
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // Mercury..Pluto join — police suppressed and the
+            // placeholder faction apply via this list.
             return world == WorldId.Octopod || world == WorldId.Grey
                 || world == WorldId.Bobolian || world == WorldId.Ceti
                 || world == WorldId.Leonid || world == WorldId.Occular
                 || world == WorldId.OldOnes || world == WorldId.Kaamo
-                || world == WorldId.Water;
+                || world == WorldId.Water || IsSolWorld(world);
         }
 
         private static bool IsMixtureWorld(WorldId world)
         {
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // Mercury..Pluto are mixture worlds (Water model:
+            // neutral, 3-hit provoke, world retaliation on a
+            // neutral kill, no police/raiders) — air, ground,
+            // drive, sea, space and proximity all take the
+            // PickMixtureShipId / neutral-sub branches below.
             return world == WorldId.Octopod || world == WorldId.Bobolian
                 || world == WorldId.Ceti || world == WorldId.Occular
                 || world == WorldId.OldOnes || world == WorldId.Kaamo
-                || world == WorldId.Water;
+                || world == WorldId.Water || IsSolWorld(world);
         }
 
         // 2026-12-08 (build #260): the faction placeholder for
@@ -1783,6 +1941,36 @@ namespace Groundfire
         private static FactionId FactionForNewWorld()
         {
             return FactionData.PickRandomMajorFaction();
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds, Earth
+        // 30/70, Jesse: Earth NPCs 30% Terran, mixture of the
+        // rest): one coherent Earth traffic pick — the faction
+        // is rolled ONCE (FactionData.PickRandomMajorFaction:
+        // 30% Terran / 20% Vossk / 20% Nivelian / 30%
+        // Midorian, i.e. 30% Terran and 70% the other major
+        // factions) and the hull comes from THAT faction's
+        // own picker, so hull and faction marker/tracer always
+        // agree (no re-roll at SetFaction — callers thread the
+        // out faction through). Wired for Earth (WorldId.
+        // Terran, not the stunt area) flyers in SpawnOne
+        // (regular + extra air), SpawnSpaceNpc and proximity
+        // flyers. Ground/drive keep cars (PickRandomVehicleId
+        // ground roster / PickGroundVehicleId) with the
+        // existing PickRandomMajorFaction faction roll, sea
+        // hostile subs, B5, raiders and police are unchanged.
+        // The Nivelian pick carries its 30% Spectre roll
+        // inside PickNivelianShipId, as in Nivelian space.
+        private static VehicleId PickEarthTrafficShip(out FactionId faction)
+        {
+            faction = FactionData.PickRandomMajorFaction();
+            switch (faction)
+            {
+                case FactionId.VosskEmpire: return PickVosskShipId();
+                case FactionId.NivelianRepublic: return PickNivelianShipId();
+                case FactionId.MidorianConfederation: return PickMidorianShipId();
+                default: return PickTerranShipId();
+            }
         }
 
         // 2026-12-08 (build #260, Jesse, SETTLED — Grey have
@@ -3054,6 +3242,37 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // presence gate, one block for all seven Sol
+            // worlds (IsSolWorld) instead of seven copies —
+            // each spawner instance only ever owns its own
+            // World, so comparing CurrentWorld to World is
+            // the same test the per-world gates above make.
+            // Population only while the player is in this
+            // Sol world; leaving clears it quietly and resets
+            // the retaliation flag (the Vossk provisional
+            // reset — see TriggerSolRetaliation). No police,
+            // no raider roll (mixture worlds, Water model).
+            if (IsSolWorld(World))
+            {
+                if (GameManager.CurrentWorld != World)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (solRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
             // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
             // buttons, Jesse, 2026-12-08 10:45 EST "Yes make the
             // pirate pay/refuse button"): the pay / refuse window.
@@ -3619,6 +3838,21 @@ namespace Groundfire
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
                 }
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // each Sol world's space manifest — 40 neutral
+                // mixture ships around its station
+                // (SolSpaceNpcCount). Same 200 air+land + 4
+                // water counts as every other mixture world, so
+                // the opening population is 244 live NpcAI + 6
+                // proximity NPCs on top. Neutral-until-provoked
+                // — see TriggerSolRetaliation.
+                if (IsSolWorld(World))
+                {
+                    for (int i = 0; i < SolSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
                 initialSpawnStarted = true;
             }
             catch (Exception e)
@@ -3850,7 +4084,19 @@ namespace Groundfire
             bool forceVoidX = World == WorldId.Void && (isFlyer
                 ? initialAirSpawned + initialExtraSpawned < 5
                 : initialGroundSpawned < 3);
-            VehicleId id = forceVoidX
+            // 2026-12-12 (build #377 — Earth 30/70): an Earth
+            // flyer (regular + extra air both come through
+            // here) is a coherent faction pick — 30% Terran
+            // hull+faction, 70% Vossk/Nivelian/Midorian
+            // hull+faction (PickEarthTrafficShip). Ground
+            // NPCs keep the mixed car roster and the existing
+            // faction roll below; the stunt area is excluded
+            // (its manifest is unchanged).
+            bool earthFlyer = World == WorldId.Terran && isFlyer && !isStunt;
+            FactionId earthFaction = FactionId.TerranFederation;
+            VehicleId id = earthFlyer
+                ? PickEarthTrafficShip(out earthFaction)
+                : forceVoidX
                 ? VehicleId.Gof2VoidX
                 : World == WorldId.Void
                     ? PickVoidShipId()
@@ -3940,7 +4186,12 @@ namespace Groundfire
             // the Vossk "neutral until destroyed" rule does NOT
             // apply in Void, so there is no neutral state to
             // retaliate from and no retaliation flag to check.
-            npcAI.SetFaction(World == WorldId.Void
+            // 2026-12-12 (build #377 — Earth 30/70): the
+            // flyer's faction is the one rolled with its hull
+            // (earthFaction) — never re-rolled here.
+            npcAI.SetFaction(earthFlyer
+                ? earthFaction
+                : World == WorldId.Void
                 ? FactionId.Voids
                 : World == WorldId.Vossk || World == WorldId.Vossk2
                     ? FactionId.VosskEmpire
@@ -4756,6 +5007,14 @@ namespace Groundfire
             // the seventh mixture world — IsMixtureWorld covers
             // it in the pick below, so the 40 slots are
             // PickMixtureShipId picks (no exclusions).
+            // 2026-12-12 (build #377 — Earth 30/70): Earth
+            // space traffic is the same coherent pick as the
+            // air (30% Terran / 70% other major factions,
+            // hull+faction together — PickEarthTrafficShip);
+            // earthFaction is threaded to SetFaction below,
+            // never re-rolled. Sol space takes the mixture
+            // branch (IsMixtureWorld) further down.
+            FactionId earthFaction = FactionId.TerranFederation;
             VehicleId id;
             if (World == WorldId.Vossk || World == WorldId.Vossk2)
             {
@@ -4767,7 +5026,7 @@ namespace Groundfire
             }
             else if (World == WorldId.Terran)
             {
-                id = PickTerranShipId();
+                id = PickEarthTrafficShip(out earthFaction);
             }
             else if (World == WorldId.Nivelian || World == WorldId.Nivelian2)
             {
@@ -4844,7 +5103,7 @@ namespace Groundfire
             // fresh space spawn starts hostile only while its
             // world's retaliation / bribe-hostile flag is set
             // (RetaliationActiveForWorld — same as SpawnOne).
-            npcAI.SetFaction(World == WorldId.Vossk || World == WorldId.Vossk2 ? FactionId.VosskEmpire : World == WorldId.Terran ? FactionId.TerranFederation : World == WorldId.Nivelian || World == WorldId.Nivelian2 ? FactionId.NivelianRepublic : World == WorldId.Midorian || World == WorldId.Midorian2 ? FactionId.MidorianConfederation : World == WorldId.Pirate || World == WorldId.Pirate2 ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
+            npcAI.SetFaction(World == WorldId.Vossk || World == WorldId.Vossk2 ? FactionId.VosskEmpire : World == WorldId.Terran ? earthFaction : World == WorldId.Nivelian || World == WorldId.Nivelian2 ? FactionId.NivelianRepublic : World == WorldId.Midorian || World == WorldId.Midorian2 ? FactionId.MidorianConfederation : World == WorldId.Pirate || World == WorldId.Pirate2 ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
@@ -5275,7 +5534,19 @@ namespace Groundfire
             {
                 return null;
             }
-            VehicleId id = PickProximityVehicleId(kind);
+            // 2026-12-12 (build #377 — Earth 30/70): an Earth
+            // proximity flyer is the coherent faction pick
+            // (PickEarthTrafficShip, hull+faction together);
+            // drivers keep cars + the existing faction roll
+            // and divers keep Deep subs. Proximity never
+            // spawns in the stunt area (CurrentPlayerDomain
+            // returns None there), so no stunt gate is needed.
+            bool earthFlyer = World == WorldId.Terran
+                && kind == ProximityKind.Fly;
+            FactionId earthFaction = FactionId.TerranFederation;
+            VehicleId id = earthFlyer
+                ? PickEarthTrafficShip(out earthFaction)
+                : PickProximityVehicleId(kind);
             GameObject npcObject = null;
             try
             {
@@ -5323,7 +5594,7 @@ namespace Groundfire
             // 2026-12-06 (build #191): dark glow — visible in
             // space and at night, off by day (NpcDarkGlow).
             npcAI.ApplyDarkGlow(World);
-            npcAI.SetFaction(ProximityFactionForWorld());
+            npcAI.SetFaction(earthFlyer ? earthFaction : ProximityFactionForWorld());
             npcAI.OwningSpawner = this;
             if (isSpaceFlyer)
             {
@@ -5660,6 +5931,18 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // the Water model — destroying one neutral turns
+            // the whole Sol world's population hostile (see
+            // TriggerSolRetaliation). No police response in
+            // any Sol world (police = 0; Vossk/Water
+            // precedent) — this return arms none.
+            if (IsSolWorld(World))
+            {
+                TriggerSolRetaliation();
+                return;
+            }
+
             // 2026-12-08 (build #264 — Kaamo World, Jesse,
             // SETTLED 2026-12-08 ~01:44 EST: "All neutral npcs,
             // no hostiles" — design §6.3 proposal (a), the
@@ -5854,6 +6137,23 @@ namespace Groundfire
             get { return waterRetaliationActive; }
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // Water pattern, one flag shared by all seven Sol
+        // worlds — each spawner instance owns only its own
+        // world, so the single field is per-planet in
+        // practice. Neutral at spawn; destroying one calls
+        // OnNeutralNpcDestroyed -> TriggerSolRetaliation
+        // (all live air/ground/water/space/proximity NPCs
+        // hostile, fresh spawns start hostile while the flag
+        // is set). Reset: clears when the player leaves the
+        // world (the Vossk provisional reset).
+        private bool solRetaliationActive;
+
+        public bool SolRetaliationActive
+        {
+            get { return solRetaliationActive; }
+        }
+
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
         // SETTLED 2026-12-08 00:55 EST: "neutral when the
         // player enters; the pirates offer a bribe of 5% of
@@ -5940,6 +6240,12 @@ namespace Groundfire
         // hostile from spawn), so they read false.
         private bool RetaliationActiveForWorld()
         {
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // all seven Sol worlds read the shared flag.
+            if (IsSolWorld(World))
+            {
+                return solRetaliationActive;
+            }
             switch (World)
             {
                 case WorldId.Vossk: return vosskRetaliationActive;
@@ -6116,6 +6422,45 @@ namespace Groundfire
             RetaliateLiveNpcs("WATER — the seas turn on you!");
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // Water pattern for Mercury..Pluto — every live NPC
+        // of this planet's world turns hostile at once
+        // (ground / water / space / proximity, via
+        // RetaliateLiveNpcs), and every fresh spawn starts
+        // hostile while the flag is set (RetaliationActive-
+        // ForWorld). Reset is PROVISIONAL (the Vossk
+        // provisional reset): the flag clears when the
+        // player leaves the world.
+        private void TriggerSolRetaliation()
+        {
+            if (solRetaliationActive)
+            {
+                return;
+            }
+            solRetaliationActive = true;
+            string planet = SolPlanetName();
+            RetaliateLiveNpcs(planet.ToUpperInvariant()
+                + " — " + planet + " forces retaliate!");
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // display name of this spawner's Sol planet, for the
+        // retaliation toast.
+        private string SolPlanetName()
+        {
+            switch (World)
+            {
+                case WorldId.Mercury: return "Mercury";
+                case WorldId.Venus: return "Venus";
+                case WorldId.Jupiter: return "Jupiter";
+                case WorldId.Saturn: return "Saturn";
+                case WorldId.Uranus: return "Uranus";
+                case WorldId.Neptune: return "Neptune";
+                case WorldId.Pluto: return "Pluto";
+                default: return "Sol";
+            }
+        }
+
         // 2026-12-08 (build #264 — Kaamo World, Jesse,
         // SETTLED 2026-12-08 ~01:44 EST: "All neutral npcs,
         // no hostiles" — design §6.3 proposal (a)).
@@ -6243,6 +6588,10 @@ namespace Groundfire
             // the same way (its presence gate calls this when
             // the player leaves the world).
             waterRetaliationActive = false;
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // the shared Sol flag clears the same way (the
+            // Sol presence gate calls this on leaving).
+            solRetaliationActive = false;
         }
 
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
@@ -6681,6 +7030,11 @@ namespace Groundfire
             // — IsNewWorld covers Water, and OnNeutralNpc-
             // Destroyed returns via TriggerWaterRetaliation
             // before arming a response.
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // Mercury..Pluto too (police = 0) — IsNewWorld
+            // covers them via IsSolWorld, and
+            // OnNeutralNpcDestroyed returns via
+            // TriggerSolRetaliation before arming a response.
             if (IsNewWorld(World))
             {
                 return;
@@ -7209,6 +7563,10 @@ namespace Groundfire
             // of the world's own roster (or a hostile one while
             // the world's retaliation flag is set — SpawnOne
             // handles that).
+            // 2026-12-12 (build #377 — Sol planet worlds): NO
+            // raider roll in Mercury..Pluto either (Water
+            // model — a roll would add hostile raiders on top
+            // of the neutral-until-provoked rule).
             if (World == WorldId.Vossk || World == WorldId.Void
                 || World == WorldId.Nivelian || World == WorldId.Midorian
                 || World == WorldId.Pirate
@@ -7218,7 +7576,8 @@ namespace Groundfire
                 || World == WorldId.OldOnes || World == WorldId.Kaamo
                 || World == WorldId.Water
                 || World == WorldId.Vossk2 || World == WorldId.Nivelian2
-                || World == WorldId.Midorian2 || World == WorldId.Pirate2)
+                || World == WorldId.Midorian2 || World == WorldId.Pirate2
+                || IsSolWorld(World))
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;

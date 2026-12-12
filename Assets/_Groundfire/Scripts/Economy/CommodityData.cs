@@ -100,10 +100,12 @@ namespace Groundfire
         public const int CommodityCount = 145;
 
         // 2026-12-08 (build #292 — Trading freeze): total towns in
-        // the TownId enum (0..562). Must match EconomyManager.TownCount.
+        // the TownId enum. Must match EconomyManager.TownCount.
         // TownMultiplier's old bound was 65 (the 66-town era), so every
         // town past Void warned on every price lookup — see below.
-        private const int TownCount = 563;
+        // 2026-12-12 (build #377 — Sol planet worlds): 563 -> 759
+        // (the seven Sol planet worlds, TownIds 563..758).
+        private const int TownCount = 759;
 
         private static readonly int[] basePrices = new int[]
         {
@@ -644,6 +646,10 @@ namespace Groundfire
             // multiplier 1.0 via the t > 65 branch below. Only the
             // Terran OilRig (t = 3) ever reads the OilRig price
             // column (index 3); Vossk/Void rigs read column 5.
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // 196 Sol planet towns (563..758) are valid towns
+            // the same way — multiplier 1.0 via the t > 65
+            // branch, no warning.
             if (c < 0 || c >= basePrices.Length || t < 0 || t >= TownCount)
             {
                 Debug.LogWarning("[CommodityData] Unknown commodity/town: " + c + "/" + t);

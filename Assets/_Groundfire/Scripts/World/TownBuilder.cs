@@ -34,7 +34,11 @@ namespace Groundfire
                 || world == WorldId.Nivelian2 || world == WorldId.Midorian2 || world == WorldId.Pirate2
                 || world == WorldId.Octopod || world == WorldId.Grey || world == WorldId.Bobolian
                 || world == WorldId.Ceti || world == WorldId.Leonid || world == WorldId.Occular
-                || world == WorldId.OldOnes || world == WorldId.Kaamo || world == WorldId.Water;
+                || world == WorldId.OldOnes || world == WorldId.Kaamo || world == WorldId.Water
+                // 2026-12-12 (build #377 — Sol planet worlds)
+                || world == WorldId.Mercury || world == WorldId.Venus || world == WorldId.Jupiter
+                || world == WorldId.Saturn || world == WorldId.Uranus || world == WorldId.Neptune
+                || world == WorldId.Pluto;
         }
 
         private static Color NewWorldAccent(WorldId world)
@@ -53,6 +57,14 @@ namespace Groundfire
             if (world == WorldId.Kaamo) return WorldTheme.KaamoDarkRedAccent;
             if (world == WorldId.Water) return WorldTheme.WaterBlueAccent;
             if (world == WorldId.Pirate2) return WorldTheme.PirateRedAccent;
+            // 2026-12-12 (build #377 — Sol planet worlds)
+            if (world == WorldId.Mercury) return WorldTheme.MercuryAccent;
+            if (world == WorldId.Venus) return WorldTheme.VenusAccent;
+            if (world == WorldId.Jupiter) return WorldTheme.JupiterAccent;
+            if (world == WorldId.Saturn) return WorldTheme.SaturnAccent;
+            if (world == WorldId.Uranus) return WorldTheme.UranusAccent;
+            if (world == WorldId.Neptune) return WorldTheme.NeptuneAccent;
+            if (world == WorldId.Pluto) return WorldTheme.PlutoAccent;
             return WorldTheme.PirateRedAccent;
         }
 
@@ -662,6 +674,14 @@ namespace Groundfire
         private static Material polyTowerMaterialOccular;
         private static Material polyTowerMaterialOldOnes;
         private static Material polyTowerMaterialKaamo;
+        // 2026-12-12 (build #377 — Sol planet worlds): one tinted copy per planet.
+        private static Material polyTowerMaterialMercury;
+        private static Material polyTowerMaterialVenus;
+        private static Material polyTowerMaterialJupiter;
+        private static Material polyTowerMaterialSaturn;
+        private static Material polyTowerMaterialUranus;
+        private static Material polyTowerMaterialNeptune;
+        private static Material polyTowerMaterialPluto;
         public static Material PolyTowerFor(WorldId world)
         {
             if (world == WorldId.Void)
@@ -712,7 +732,14 @@ namespace Groundfire
                     : world == WorldId.Leonid ? polyTowerMaterialLeonid
                     : world == WorldId.Occular ? polyTowerMaterialOccular
                     : world == WorldId.OldOnes ? polyTowerMaterialOldOnes
-                    : world == WorldId.Kaamo ? polyTowerMaterialKaamo : polyTowerMaterialPirate;
+                    : world == WorldId.Kaamo ? polyTowerMaterialKaamo
+                    : world == WorldId.Mercury ? polyTowerMaterialMercury
+                    : world == WorldId.Venus ? polyTowerMaterialVenus
+                    : world == WorldId.Jupiter ? polyTowerMaterialJupiter
+                    : world == WorldId.Saturn ? polyTowerMaterialSaturn
+                    : world == WorldId.Uranus ? polyTowerMaterialUranus
+                    : world == WorldId.Neptune ? polyTowerMaterialNeptune
+                    : world == WorldId.Pluto ? polyTowerMaterialPluto : polyTowerMaterialPirate;
                 if (tinted != null)
                 {
                     return tinted;
@@ -735,7 +762,14 @@ namespace Groundfire
                     : world == WorldId.Leonid ? new Color(1.0f, 0.9f, 0.65f)
                     : world == WorldId.Occular ? new Color(0.85f, 1.0f, 0.7f)
                     : world == WorldId.OldOnes ? new Color(1.0f, 0.75f, 1.0f)
-                    : world == WorldId.Kaamo ? new Color(0.85f, 0.10f, 0.14f) : new Color(1.0f, 0.7f, 0.7f));
+                    : world == WorldId.Kaamo ? new Color(0.85f, 0.10f, 0.14f)
+                    : world == WorldId.Mercury ? new Color(0.85f, 0.80f, 0.75f)
+                    : world == WorldId.Venus ? new Color(1.00f, 0.92f, 0.75f)
+                    : world == WorldId.Jupiter ? new Color(1.00f, 0.85f, 0.70f)
+                    : world == WorldId.Saturn ? new Color(1.00f, 0.93f, 0.80f)
+                    : world == WorldId.Uranus ? new Color(0.75f, 0.97f, 1.00f)
+                    : world == WorldId.Neptune ? new Color(0.70f, 0.80f, 1.00f)
+                    : world == WorldId.Pluto ? new Color(0.90f, 0.93f, 0.97f) : new Color(1.0f, 0.7f, 0.7f));
                 if (world == WorldId.Nivelian || world == WorldId.Nivelian2) polyTowerMaterialNivelian = tinted;
                 else if (world == WorldId.Midorian || world == WorldId.Midorian2) polyTowerMaterialMidorian = tinted;
                 else if (world == WorldId.Octopod) polyTowerMaterialOctopod = tinted;
@@ -746,6 +780,13 @@ namespace Groundfire
                 else if (world == WorldId.Occular) polyTowerMaterialOccular = tinted;
                 else if (world == WorldId.OldOnes) polyTowerMaterialOldOnes = tinted;
                 else if (world == WorldId.Kaamo) polyTowerMaterialKaamo = tinted;
+                else if (world == WorldId.Mercury) polyTowerMaterialMercury = tinted;
+                else if (world == WorldId.Venus) polyTowerMaterialVenus = tinted;
+                else if (world == WorldId.Jupiter) polyTowerMaterialJupiter = tinted;
+                else if (world == WorldId.Saturn) polyTowerMaterialSaturn = tinted;
+                else if (world == WorldId.Uranus) polyTowerMaterialUranus = tinted;
+                else if (world == WorldId.Neptune) polyTowerMaterialNeptune = tinted;
+                else if (world == WorldId.Pluto) polyTowerMaterialPluto = tinted;
                 else polyTowerMaterialPirate = tinted;
                 return tinted;
             }
@@ -1248,6 +1289,33 @@ namespace Groundfire
         public static readonly Color WaterBlueAccent = new Color(0.10f, 0.62f, 1.00f); // bright water blue
         public static readonly Color WaterBlueDark = new Color(0.03f, 0.10f, 0.16f);   // dark water blue
 
+        // 2026-12-12 (build #377 — Sol planet worlds): canonical colours per
+        // planet (SPEC themes). Mid is the world colour, accent the same hue
+        // lifted for beacons/discs/neon, dark the shadow tone. Mercury is
+        // grey-brown cratered, Venus yellow acid, Jupiter banded tan/orange,
+        // Saturn pale gold, Uranus cyan, Neptune deep blue, Pluto icy pale.
+        public static readonly Color MercuryMid = new Color(0.50f, 0.45f, 0.40f);
+        public static readonly Color MercuryAccent = new Color(0.62f, 0.55f, 0.48f);
+        public static readonly Color MercuryDark = new Color(0.28f, 0.25f, 0.22f);
+        public static readonly Color VenusMid = new Color(0.78f, 0.64f, 0.38f);
+        public static readonly Color VenusAccent = new Color(0.92f, 0.78f, 0.50f);
+        public static readonly Color VenusDark = new Color(0.45f, 0.36f, 0.20f);
+        public static readonly Color JupiterMid = new Color(0.72f, 0.48f, 0.28f);
+        public static readonly Color JupiterAccent = new Color(0.85f, 0.55f, 0.30f);
+        public static readonly Color JupiterDark = new Color(0.42f, 0.27f, 0.15f);
+        public static readonly Color SaturnMid = new Color(0.76f, 0.66f, 0.45f);
+        public static readonly Color SaturnAccent = new Color(0.88f, 0.78f, 0.55f);
+        public static readonly Color SaturnDark = new Color(0.44f, 0.38f, 0.25f);
+        public static readonly Color UranusMid = new Color(0.32f, 0.68f, 0.72f);
+        public static readonly Color UranusAccent = new Color(0.45f, 0.85f, 0.88f);
+        public static readonly Color UranusDark = new Color(0.16f, 0.38f, 0.42f);
+        public static readonly Color NeptuneMid = new Color(0.14f, 0.26f, 0.68f);
+        public static readonly Color NeptuneAccent = new Color(0.20f, 0.35f, 0.90f);
+        public static readonly Color NeptuneDark = new Color(0.07f, 0.13f, 0.38f);
+        public static readonly Color PlutoMid = new Color(0.58f, 0.63f, 0.68f);
+        public static readonly Color PlutoAccent = new Color(0.75f, 0.80f, 0.85f);
+        public static readonly Color PlutoDark = new Color(0.32f, 0.36f, 0.40f);
+
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
         /// hue rotates toward the world's theme hue (Vossk green
@@ -1319,7 +1387,16 @@ namespace Groundfire
                 : world == WorldId.Occular ? 85f / 360f
                 : world == WorldId.OldOnes ? 300f / 360f
                 : world == WorldId.Kaamo ? 355f / 360f
-                : world == WorldId.Water ? 201f / 360f : 120f / 360f;
+                : world == WorldId.Water ? 201f / 360f
+                // 2026-12-12 (build #377 — Sol planet worlds): target hues per
+                // planet, so no Sol world falls into the 120 deg green default.
+                : world == WorldId.Mercury ? 30f / 360f
+                : world == WorldId.Venus ? 42f / 360f
+                : world == WorldId.Jupiter ? 25f / 360f
+                : world == WorldId.Saturn ? 45f / 360f
+                : world == WorldId.Uranus ? 185f / 360f
+                : world == WorldId.Neptune ? 225f / 360f
+                : world == WorldId.Pluto ? 200f / 360f : 120f / 360f;
             float d = target - h;
             while (d > 0.5f) d -= 1f;
             while (d < -0.5f) d += 1f;
@@ -1339,6 +1416,15 @@ namespace Groundfire
             {
                 Color.RGBToHSV(shifted, out float sh, out float ss, out float sv);
                 shifted = Color.HSVToRGB(sh, ss, Mathf.Min(sv, 0.45f));
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): Mercury (grey
+            // cratered) and Pluto (icy pale) are desaturated worlds — cap
+            // saturation after the hue shift, like Grey's branch, so they
+            // read grey-brown / icy instead of saturated brown / blue.
+            if (world == WorldId.Mercury || world == WorldId.Pluto)
+            {
+                Color.RGBToHSV(shifted, out float ph, out float ps, out float pv);
+                shifted = Color.HSVToRGB(ph, Mathf.Min(ps, 0.28f), pv);
             }
             shifted.a = color.a;
             return shifted;
@@ -1422,6 +1508,35 @@ namespace Groundfire
             if (world == WorldId.Water)
             {
                 return new Color(WaterBlueAccent.r, WaterBlueAccent.g, WaterBlueAccent.b, alpha);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): accent discs.
+            if (world == WorldId.Mercury)
+            {
+                return new Color(MercuryAccent.r, MercuryAccent.g, MercuryAccent.b, alpha);
+            }
+            if (world == WorldId.Venus)
+            {
+                return new Color(VenusAccent.r, VenusAccent.g, VenusAccent.b, alpha);
+            }
+            if (world == WorldId.Jupiter)
+            {
+                return new Color(JupiterAccent.r, JupiterAccent.g, JupiterAccent.b, alpha);
+            }
+            if (world == WorldId.Saturn)
+            {
+                return new Color(SaturnAccent.r, SaturnAccent.g, SaturnAccent.b, alpha);
+            }
+            if (world == WorldId.Uranus)
+            {
+                return new Color(UranusAccent.r, UranusAccent.g, UranusAccent.b, alpha);
+            }
+            if (world == WorldId.Neptune)
+            {
+                return new Color(NeptuneAccent.r, NeptuneAccent.g, NeptuneAccent.b, alpha);
+            }
+            if (world == WorldId.Pluto)
+            {
+                return new Color(PlutoAccent.r, PlutoAccent.g, PlutoAccent.b, alpha);
             }
             return world == WorldId.Vossk || world == WorldId.Vossk2
                 ? new Color(VosskGreenAccent.r, VosskGreenAccent.g, VosskGreenAccent.b, alpha)
@@ -1525,6 +1640,14 @@ namespace Groundfire
             // 2026-12-08 (build #266): Water's water-blue sunset
             // state — same pattern (design #266 §7, ~201 deg).
             bool waterWorld = world == WorldId.Water;
+            // 2026-12-12 (build #377 — Sol planet worlds): sunset states.
+            bool mercuryWorld = world == WorldId.Mercury;
+            bool venusWorld = world == WorldId.Venus;
+            bool jupiterWorld = world == WorldId.Jupiter;
+            bool saturnWorld = world == WorldId.Saturn;
+            bool uranusWorld = world == WorldId.Uranus;
+            bool neptuneWorld = world == WorldId.Neptune;
+            bool plutoWorld = world == WorldId.Pluto;
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -1554,6 +1677,13 @@ namespace Groundfire
                     : oldOnesWorld ? new Color(0.65f, 0.20f, 0.80f)
                     : kaamoWorld ? new Color(0.48f, 0.05f, 0.08f)
                     : waterWorld ? new Color(0.06f, 0.28f, 0.45f)
+                    : mercuryWorld ? new Color(0.55f, 0.48f, 0.42f)
+                    : venusWorld ? new Color(0.80f, 0.66f, 0.38f)
+                    : jupiterWorld ? new Color(0.78f, 0.52f, 0.30f)
+                    : saturnWorld ? new Color(0.80f, 0.68f, 0.46f)
+                    : uranusWorld ? new Color(0.30f, 0.66f, 0.72f)
+                    : neptuneWorld ? new Color(0.14f, 0.26f, 0.70f)
+                    : plutoWorld ? new Color(0.62f, 0.68f, 0.74f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
                     ? new Color(0.55f, 0.22f, 0.48f)
@@ -1570,6 +1700,13 @@ namespace Groundfire
                     : oldOnesWorld ? new Color(0.45f, 0.15f, 0.55f)
                     : kaamoWorld ? new Color(0.35f, 0.04f, 0.06f)
                     : waterWorld ? new Color(0.05f, 0.19f, 0.26f)
+                    : mercuryWorld ? new Color(0.38f, 0.33f, 0.28f)
+                    : venusWorld ? new Color(0.58f, 0.46f, 0.26f)
+                    : jupiterWorld ? new Color(0.55f, 0.36f, 0.20f)
+                    : saturnWorld ? new Color(0.58f, 0.48f, 0.32f)
+                    : uranusWorld ? new Color(0.20f, 0.46f, 0.52f)
+                    : neptuneWorld ? new Color(0.10f, 0.18f, 0.48f)
+                    : plutoWorld ? new Color(0.45f, 0.50f, 0.56f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", voidWorld ? 1.30f : 1.3f);
                 RenderSettings.skybox = sky;
@@ -1603,6 +1740,13 @@ namespace Groundfire
                 : oldOnesWorld ? new Color(0.38f, 0.12f, 0.48f)
                 : kaamoWorld ? new Color(0.16f, 0.04f, 0.05f)
                 : waterWorld ? new Color(0.04f, 0.15f, 0.22f)
+                : mercuryWorld ? new Color(0.35f, 0.30f, 0.26f)
+                : venusWorld ? new Color(0.52f, 0.42f, 0.24f)
+                : jupiterWorld ? new Color(0.48f, 0.32f, 0.18f)
+                : saturnWorld ? new Color(0.52f, 0.44f, 0.30f)
+                : uranusWorld ? new Color(0.18f, 0.42f, 0.48f)
+                : neptuneWorld ? new Color(0.08f, 0.16f, 0.44f)
+                : plutoWorld ? new Color(0.42f, 0.47f, 0.53f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -1635,6 +1779,13 @@ namespace Groundfire
                 : oldOnesWorld ? new Color(0.38f, 0.14f, 0.45f)
                 : kaamoWorld ? new Color(0.30f, 0.06f, 0.08f)
                 : waterWorld ? new Color(0.10f, 0.25f, 0.38f)
+                : mercuryWorld ? new Color(0.42f, 0.38f, 0.34f)
+                : venusWorld ? new Color(0.55f, 0.46f, 0.28f)
+                : jupiterWorld ? new Color(0.52f, 0.36f, 0.22f)
+                : saturnWorld ? new Color(0.54f, 0.47f, 0.33f)
+                : uranusWorld ? new Color(0.24f, 0.50f, 0.55f)
+                : neptuneWorld ? new Color(0.14f, 0.24f, 0.55f)
+                : plutoWorld ? new Color(0.48f, 0.53f, 0.60f)
                 : vossk ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
             RenderSettings.ambientEquatorColor = voidWorld
                 ? new Color(0.02f, 0.03f, 0.07f)
@@ -1650,6 +1801,13 @@ namespace Groundfire
                 : oldOnesWorld ? new Color(0.48f, 0.20f, 0.55f)
                 : kaamoWorld ? new Color(0.40f, 0.10f, 0.12f)
                 : waterWorld ? new Color(0.15f, 0.35f, 0.48f)
+                : mercuryWorld ? new Color(0.55f, 0.50f, 0.44f)
+                : venusWorld ? new Color(0.68f, 0.56f, 0.34f)
+                : jupiterWorld ? new Color(0.66f, 0.46f, 0.28f)
+                : saturnWorld ? new Color(0.68f, 0.59f, 0.42f)
+                : uranusWorld ? new Color(0.34f, 0.62f, 0.68f)
+                : neptuneWorld ? new Color(0.20f, 0.32f, 0.68f)
+                : plutoWorld ? new Color(0.60f, 0.66f, 0.72f)
                 : vossk ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
             RenderSettings.ambientGroundColor = voidWorld
                 ? new Color(0.01f, 0.01f, 0.02f)
@@ -1665,6 +1823,13 @@ namespace Groundfire
                 : oldOnesWorld ? new Color(0.14f, 0.06f, 0.16f)
                 : kaamoWorld ? new Color(0.12f, 0.03f, 0.04f)
                 : waterWorld ? new Color(0.05f, 0.10f, 0.15f)
+                : mercuryWorld ? new Color(0.16f, 0.14f, 0.12f)
+                : venusWorld ? new Color(0.22f, 0.18f, 0.10f)
+                : jupiterWorld ? new Color(0.20f, 0.14f, 0.08f)
+                : saturnWorld ? new Color(0.22f, 0.19f, 0.13f)
+                : uranusWorld ? new Color(0.08f, 0.20f, 0.22f)
+                : neptuneWorld ? new Color(0.05f, 0.09f, 0.22f)
+                : plutoWorld ? new Color(0.18f, 0.20f, 0.24f)
                 : vossk ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
             Light sun = Object.FindFirstObjectByType<Light>();
             if (sun != null)
@@ -1683,6 +1848,13 @@ namespace Groundfire
                     : oldOnesWorld ? new Color(0.90f, 0.45f, 1.00f)
                     : kaamoWorld ? new Color(1.00f, 0.45f, 0.40f)
                     : waterWorld ? new Color(0.65f, 0.85f, 1.00f)
+                    : mercuryWorld ? new Color(1.00f, 0.88f, 0.75f)
+                    : venusWorld ? new Color(1.00f, 0.90f, 0.62f)
+                    : jupiterWorld ? new Color(1.00f, 0.78f, 0.55f)
+                    : saturnWorld ? new Color(1.00f, 0.92f, 0.72f)
+                    : uranusWorld ? new Color(0.70f, 0.97f, 1.00f)
+                    : neptuneWorld ? new Color(0.60f, 0.72f, 1.00f)
+                    : plutoWorld ? new Color(0.90f, 0.95f, 1.00f)
                     : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
@@ -2025,6 +2197,14 @@ namespace Groundfire
         // the deep-ocean darkness comes from the image-measured
         // palette itself (mean value 0.26), not a value pin.
         private static readonly Keyframe[] waterKeys = ShiftKeys(keys, WorldId.Water);
+        // 2026-12-12 (build #377 — Sol planet worlds): ShiftKeys like Kaamo/Water.
+        private static readonly Keyframe[] mercuryKeys = ShiftKeys(keys, WorldId.Mercury);
+        private static readonly Keyframe[] venusKeys = ShiftKeys(keys, WorldId.Venus);
+        private static readonly Keyframe[] jupiterKeys = ShiftKeys(keys, WorldId.Jupiter);
+        private static readonly Keyframe[] saturnKeys = ShiftKeys(keys, WorldId.Saturn);
+        private static readonly Keyframe[] uranusKeys = ShiftKeys(keys, WorldId.Uranus);
+        private static readonly Keyframe[] neptuneKeys = ShiftKeys(keys, WorldId.Neptune);
+        private static readonly Keyframe[] plutoKeys = ShiftKeys(keys, WorldId.Pluto);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -2152,6 +2332,14 @@ namespace Groundfire
                 if (world == WorldId.OldOnes) return oldOnesKeys;
                 if (world == WorldId.Kaamo) return kaamoKeys;
                 if (world == WorldId.Water) return waterKeys;
+                // 2026-12-12 (build #377 — Sol planet worlds)
+                if (world == WorldId.Mercury) return mercuryKeys;
+                if (world == WorldId.Venus) return venusKeys;
+                if (world == WorldId.Jupiter) return jupiterKeys;
+                if (world == WorldId.Saturn) return saturnKeys;
+                if (world == WorldId.Uranus) return uranusKeys;
+                if (world == WorldId.Neptune) return neptuneKeys;
+                if (world == WorldId.Pluto) return plutoKeys;
                 if (world == WorldId.Vossk2) return vossk2Keys;
                 return world == WorldId.Vossk ? vosskKeys : keys;
             }
@@ -2412,6 +2600,14 @@ namespace Groundfire
             {
                 return WorldTheme.KaamoDarkRedAccent;
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): windows glow in the planet accent.
+            if (world == WorldId.Mercury) return WorldTheme.MercuryAccent;
+            if (world == WorldId.Venus) return WorldTheme.VenusAccent;
+            if (world == WorldId.Jupiter) return WorldTheme.JupiterAccent;
+            if (world == WorldId.Saturn) return WorldTheme.SaturnAccent;
+            if (world == WorldId.Uranus) return WorldTheme.UranusAccent;
+            if (world == WorldId.Neptune) return WorldTheme.NeptuneAccent;
+            if (world == WorldId.Pluto) return WorldTheme.PlutoAccent;
             return world == WorldId.Vossk || world == WorldId.Vossk2
                 ? WorldTheme.VosskGreenAccent
                 : new Color(0.10f, 0.85f, 1.0f);
@@ -2489,6 +2685,14 @@ namespace Groundfire
             {
                 return new Color(0.85f, 0.10f, 0.14f);
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): lamps glow in the planet accent.
+            if (world == WorldId.Mercury) return WorldTheme.MercuryAccent;
+            if (world == WorldId.Venus) return WorldTheme.VenusAccent;
+            if (world == WorldId.Jupiter) return WorldTheme.JupiterAccent;
+            if (world == WorldId.Saturn) return WorldTheme.SaturnAccent;
+            if (world == WorldId.Uranus) return WorldTheme.UranusAccent;
+            if (world == WorldId.Neptune) return WorldTheme.NeptuneAccent;
+            if (world == WorldId.Pluto) return WorldTheme.PlutoAccent;
             return world == WorldId.Vossk || world == WorldId.Vossk2
                 ? new Color(0.20f, 0.95f, 0.45f)
                 : new Color(0.20f, 0.90f, 1.0f);
@@ -2555,6 +2759,14 @@ namespace Groundfire
             {
                 return new Color(1.00f, 0.80f, 0.80f);
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): signs read pale planet accent.
+            if (world == WorldId.Mercury) return new Color(0.90f, 0.85f, 0.80f);
+            if (world == WorldId.Venus) return new Color(1.00f, 0.95f, 0.82f);
+            if (world == WorldId.Jupiter) return new Color(1.00f, 0.88f, 0.75f);
+            if (world == WorldId.Saturn) return new Color(1.00f, 0.95f, 0.85f);
+            if (world == WorldId.Uranus) return new Color(0.80f, 0.97f, 1.00f);
+            if (world == WorldId.Neptune) return new Color(0.75f, 0.82f, 1.00f);
+            if (world == WorldId.Pluto) return new Color(0.92f, 0.95f, 1.00f);
             return world == WorldId.Vossk || world == WorldId.Vossk2
                 ? new Color(0.75f, 1.0f, 0.80f)
                 : new Color(0.75f, 0.95f, 1.0f);
@@ -2643,6 +2855,14 @@ namespace Groundfire
             {
                 return WorldTheme.KaamoDarkRedAccent;
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): neon is the planet accent.
+            if (WorldData.WorldOf(town) == WorldId.Mercury) return WorldTheme.MercuryAccent;
+            if (WorldData.WorldOf(town) == WorldId.Venus) return WorldTheme.VenusAccent;
+            if (WorldData.WorldOf(town) == WorldId.Jupiter) return WorldTheme.JupiterAccent;
+            if (WorldData.WorldOf(town) == WorldId.Saturn) return WorldTheme.SaturnAccent;
+            if (WorldData.WorldOf(town) == WorldId.Uranus) return WorldTheme.UranusAccent;
+            if (WorldData.WorldOf(town) == WorldId.Neptune) return WorldTheme.NeptuneAccent;
+            if (WorldData.WorldOf(town) == WorldId.Pluto) return WorldTheme.PlutoAccent;
             switch (town)
             {
                 case TownId.Dusthaven: return new Color(0.05f, 0.70f, 0.90f);
@@ -2923,6 +3143,14 @@ namespace Groundfire
         public const string OccularSkyStationName = "Ocula Orbital";
         public const string OldOnesSkyStationName = "Old Ones Station";
         public const string KaamoSkyStationName = "The House";
+        // 2026-12-12 (build #377 — Sol planet worlds): sky-station names (SPEC).
+        public const string MercurySkyStationName = "Hermes Ring";
+        public const string VenusSkyStationName = "Hesperus Ring";
+        public const string JupiterSkyStationName = "Red Spot Station";
+        public const string SaturnSkyStationName = "Ring Station";
+        public const string UranusSkyStationName = "Miranda Ring";
+        public const string NeptuneSkyStationName = "Triton Ring";
+        public const string PlutoSkyStationName = "Charon Ring";
 
         // 2026-12-08 (build #257 — Nivelian Home World): builds
         // the eight Nivelian ground towns (same builder, same
@@ -3313,6 +3541,174 @@ namespace Groundfire
             s_pirate2Built = true;
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the eight
+        // Mercury ground towns (Caloris, Hermes, Cinder, Scorch, Twilight, Umbra, Perihelion, Swift) + the Mercury
+        // SkyStation "Hermes Ring", same pattern as EnsureKaamo. Idempotent;
+        // called by MercuryWorld.EnsureBuilt on first travel, never at
+        // startup. No mine, no stunt area, no Target Range.
+        private static bool s_mercuryBuilt;
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureMercury before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderMercury");
+            instance.BuildTownsForWorld(WorldId.Mercury, go.transform, "Mercury");
+            instance.BuildMercurySkyStation(go.transform);
+            s_mercuryBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the eight
+        // Venus ground towns (Aphrodite, Ishtar, Veil, Acidia, Hesperus, Phosphor, Sulphur, Cythera) + the Venus
+        // SkyStation "Hesperus Ring", same pattern as EnsureKaamo. Idempotent;
+        // called by VenusWorld.EnsureBuilt on first travel, never at
+        // startup. No mine, no stunt area, no Target Range.
+        private static bool s_venusBuilt;
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureVenus before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderVenus");
+            instance.BuildTownsForWorld(WorldId.Venus, go.transform, "Venus");
+            instance.BuildVenusSkyStation(go.transform);
+            s_venusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the eight
+        // Jupiter ground towns (Io, Europa, Ganymede, Callisto, Amalthea, Himalia, Elara, Pasiphae) + the Jupiter
+        // SkyStation "Red Spot Station", same pattern as EnsureKaamo. Idempotent;
+        // called by JupiterWorld.EnsureBuilt on first travel, never at
+        // startup. No mine, no stunt area, no Target Range.
+        private static bool s_jupiterBuilt;
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureJupiter before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderJupiter");
+            instance.BuildTownsForWorld(WorldId.Jupiter, go.transform, "Jupiter");
+            instance.BuildJupiterSkyStation(go.transform);
+            s_jupiterBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the eight
+        // Saturn ground towns (Titan, Enceladus, Rhea, Iapetus, Dione, Tethys, Mimas, Phoebe) + the Saturn
+        // SkyStation "Ring Station", same pattern as EnsureKaamo. Idempotent;
+        // called by SaturnWorld.EnsureBuilt on first travel, never at
+        // startup. No mine, no stunt area, no Target Range.
+        private static bool s_saturnBuilt;
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureSaturn before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderSaturn");
+            instance.BuildTownsForWorld(WorldId.Saturn, go.transform, "Saturn");
+            instance.BuildSaturnSkyStation(go.transform);
+            s_saturnBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the eight
+        // Uranus ground towns (Titania, Oberon, Umbriel, Ariel, Miranda, Puck, Portia, Rosalind) + the Uranus
+        // SkyStation "Miranda Ring", same pattern as EnsureKaamo. Idempotent;
+        // called by UranusWorld.EnsureBuilt on first travel, never at
+        // startup. No mine, no stunt area, no Target Range.
+        private static bool s_uranusBuilt;
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureUranus before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderUranus");
+            instance.BuildTownsForWorld(WorldId.Uranus, go.transform, "Uranus");
+            instance.BuildUranusSkyStation(go.transform);
+            s_uranusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the eight
+        // Neptune ground towns (Triton, Proteus, Nereid, Larissa, Despina, Galatea, Naiad, Sao) + the Neptune
+        // SkyStation "Triton Ring", same pattern as EnsureKaamo. Idempotent;
+        // called by NeptuneWorld.EnsureBuilt on first travel, never at
+        // startup. No mine, no stunt area, no Target Range.
+        private static bool s_neptuneBuilt;
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureNeptune before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderNeptune");
+            instance.BuildTownsForWorld(WorldId.Neptune, go.transform, "Neptune");
+            instance.BuildNeptuneSkyStation(go.transform);
+            s_neptuneBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the eight
+        // Pluto ground towns (Charon, Styx, Nix, Kerberos, Hydra, Tombaugh, Heart, Kuiper) + the Pluto
+        // SkyStation "Charon Ring", same pattern as EnsureKaamo. Idempotent;
+        // called by PlutoWorld.EnsureBuilt on first travel, never at
+        // startup. No mine, no stunt area, no Target Range.
+        private static bool s_plutoBuilt;
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsurePluto before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderPluto");
+            instance.BuildTownsForWorld(WorldId.Pluto, go.transform, "Pluto");
+            instance.BuildPlutoSkyStation(go.transform);
+            s_plutoBuilt = true;
+        }
+
         // 2026-12-08 (build #257): the towns that are actually
         // built in each new world — the ground towns plus the sky
         // station. Everything else in the world's mirror (oil rig,
@@ -3617,6 +4013,132 @@ namespace Groundfire
             return false;
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): ground towns + sky station.
+        public static bool IsMercuryBuiltTown(TownId town)
+        {
+            if (town == TownId.MercurySkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Mercury);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): ground towns + sky station.
+        public static bool IsVenusBuiltTown(TownId town)
+        {
+            if (town == TownId.VenusSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Venus);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): ground towns + sky station.
+        public static bool IsJupiterBuiltTown(TownId town)
+        {
+            if (town == TownId.JupiterSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Jupiter);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): ground towns + sky station.
+        public static bool IsSaturnBuiltTown(TownId town)
+        {
+            if (town == TownId.SaturnSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Saturn);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): ground towns + sky station.
+        public static bool IsUranusBuiltTown(TownId town)
+        {
+            if (town == TownId.UranusSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Uranus);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): ground towns + sky station.
+        public static bool IsNeptuneBuiltTown(TownId town)
+        {
+            if (town == TownId.NeptuneSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Neptune);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): ground towns + sky station.
+        public static bool IsPlutoBuiltTown(TownId town)
+        {
+            if (town == TownId.PlutoSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Pluto);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // 2026-12-08 (build #257): the three new sky stations —
         // one shared builder (same 36 m disc, neon rim, Cupola
         // turret, mast + beacon + beam, 8 rim lights, GarageZone
@@ -3759,6 +4281,62 @@ namespace Groundfire
         {
             BuildSkyStationForWorld(parent, WorldId.Kaamo, TownId.KaamoSkyStation,
                 "Kaamo", WorldTheme.KaamoDarkRedAccent);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Mercury sky
+        // station ("Hermes Ring") — same shared builder, planet accent.
+        private void BuildMercurySkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Mercury, TownId.MercurySkyStation,
+                "Mercury", WorldTheme.MercuryAccent);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Venus sky
+        // station ("Hesperus Ring") — same shared builder, planet accent.
+        private void BuildVenusSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Venus, TownId.VenusSkyStation,
+                "Venus", WorldTheme.VenusAccent);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter sky
+        // station ("Red Spot Station") — same shared builder, planet accent.
+        private void BuildJupiterSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Jupiter, TownId.JupiterSkyStation,
+                "Jupiter", WorldTheme.JupiterAccent);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Saturn sky
+        // station ("Ring Station") — same shared builder, planet accent.
+        private void BuildSaturnSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Saturn, TownId.SaturnSkyStation,
+                "Saturn", WorldTheme.SaturnAccent);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Uranus sky
+        // station ("Miranda Ring") — same shared builder, planet accent.
+        private void BuildUranusSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Uranus, TownId.UranusSkyStation,
+                "Uranus", WorldTheme.UranusAccent);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Neptune sky
+        // station ("Triton Ring") — same shared builder, planet accent.
+        private void BuildNeptuneSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Neptune, TownId.NeptuneSkyStation,
+                "Neptune", WorldTheme.NeptuneAccent);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Pluto sky
+        // station ("Charon Ring") — same shared builder, planet accent.
+        private void BuildPlutoSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Pluto, TownId.PlutoSkyStation,
+                "Pluto", WorldTheme.PlutoAccent);
         }
 
         private void BuildSkyStationForWorld(Transform parent, WorldId world, TownId skyTown,
@@ -4270,7 +4848,7 @@ namespace Groundfire
             // 372, so building any duplicate world threw
             // IndexOutOfRangeException here (confirmed in build
             // #318). Same guard as above, for the full TownId range.
-            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[563];
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[759]; // 2026-12-12 (build #377): 563 + 7x28 Sol towns
             for (int i = 0; i < neonByTown.Length; i++)
             {
                 neonByTown[i] = new List<Matrix4x4>();
@@ -4297,15 +4875,16 @@ namespace Groundfire
 
             // 2026-12-05 (build #166 — Jesse: the entire Void surface
             // covered in buildings wherever there are no roads).
-            // Void only — Terran/Vossk keep their 8 towns + open land.
+            // 2026-12-12 (build #377): infill parameterized by
+            // world (Earth joins in the next piece).
             // Runs after the town loop (the lists exist) and before the
             // CreateCombined calls below, so the infill matrices join
             // the same combined meshes — no new draw calls, no new
             // GameObjects; the glass colliders inherit the infill.
             if (world == WorldId.Void)
             {
-                BuildVoidInfill(glassByTaper, warmWindows, warmGold, warmRose);
-                BuildVoidCityBlocks(glassByTaper, warmWindows, warmGold, warmRose);
+                BuildCityInfill(world, glassByTaper, warmWindows, warmGold, warmRose);
+                BuildCityBlocks(world, glassByTaper, warmWindows, warmGold, warmRose);
             }
 
             // Glass bodies, one combined mesh per (taper, material).
@@ -4494,18 +5073,18 @@ namespace Groundfire
         // collision (ResolveCollisions is player-only), so the infill
         // cannot strand them — they clip through infill towers exactly
         // as they already do through town ring towers.
-        private void BuildVoidInfill(List<Matrix4x4>[,] glassByTaper,
+        private void BuildCityInfill(WorldId world, List<Matrix4x4>[,] glassByTaper,
             List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose)
         {
             const float spacing = 30f;
             const float townExclusion = 150f;
             const float skyExclusion = 30f;
             const float roadClearance = 12f;
-            float xMin = WorldData.LandMinXFor(WorldId.Void);
-            float xMax = WorldData.LandMaxXFor(WorldId.Void);
+            float xMin = WorldData.LandMinXFor(world);
+            float xMax = WorldData.LandMaxXFor(world);
             float zMin = WorldData.LandMinZ;
             float zMax = WorldData.LandMaxZ;
-            TownId[] towns = WorldData.GroundTownsFor(WorldId.Void);
+            TownId[] towns = WorldData.GroundTownsFor(world);
             Vector2[] townCentres = new Vector2[towns.Length];
             for (int i = 0; i < towns.Length; i++)
             {
@@ -4515,7 +5094,7 @@ namespace Groundfire
             // SkyStation ground projection — the find-me beam drops from
             // the floating platform, so keep its footprint clear.
             Vector2 skyGround = new Vector2(
-                WorldData.VoidOffsetX + OceanBuilder.SkyStationCentre.x,
+                WorldData.WorldOffsetFor(world) + OceanBuilder.SkyStationCentre.x,
                 OceanBuilder.SkyStationCentre.z);
             int nx = Mathf.FloorToInt((xMax - xMin) / spacing) + 1;
             int nz = Mathf.FloorToInt((zMax - zMin) / spacing) + 1;
@@ -4600,7 +5179,7 @@ namespace Groundfire
                     placed++;
                 }
             }
-            Debug.Log("[TownBuilder] Void infill: " + placed + " buildings over the landmass.");
+            Debug.Log("[TownBuilder] " + world + " infill: " + placed + " buildings over the landmass.");
         }
 
         // 2026-12-05 (build #170 — Jesse: keep the buildings where
@@ -4620,7 +5199,7 @@ namespace Groundfire
         // zero new draw calls, zero new GameObjects. Hash salts
         // 101–109 so the second pass's random values never collide
         // with the first pass's salts 1–9 at the same cell.
-        private void BuildVoidCityBlocks(List<Matrix4x4>[,] glassByTaper,
+        private void BuildCityBlocks(WorldId world, List<Matrix4x4>[,] glassByTaper,
             List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose)
         {
             const float spacing = 30f;
@@ -4629,11 +5208,11 @@ namespace Groundfire
             const float skyExclusion = 30f;
             const float roadClearance = 12f;
             const float minGap = 2f;
-            float xMin = WorldData.LandMinXFor(WorldId.Void);
-            float xMax = WorldData.LandMaxXFor(WorldId.Void);
+            float xMin = WorldData.LandMinXFor(world);
+            float xMax = WorldData.LandMaxXFor(world);
             float zMin = WorldData.LandMinZ;
             float zMax = WorldData.LandMaxZ;
-            TownId[] towns = WorldData.GroundTownsFor(WorldId.Void);
+            TownId[] towns = WorldData.GroundTownsFor(world);
             Vector2[] townCentres = new Vector2[towns.Length];
             for (int i = 0; i < towns.Length; i++)
             {
@@ -4643,7 +5222,7 @@ namespace Groundfire
             // SkyStation ground projection — the find-me beam drops from
             // the floating platform, so keep its footprint clear.
             Vector2 skyGround = new Vector2(
-                WorldData.VoidOffsetX + OceanBuilder.SkyStationCentre.x,
+                WorldData.WorldOffsetFor(world) + OceanBuilder.SkyStationCentre.x,
                 OceanBuilder.SkyStationCentre.z);
             int nx = Mathf.FloorToInt((xMax - xMin) / spacing) + 1;
             int nz = Mathf.FloorToInt((zMax - zMin) / spacing) + 1;
@@ -4700,7 +5279,7 @@ namespace Groundfire
                     // the four cells around this one — without it the
                     // 21 m diagonal spacing would let the blocks
                     // intersect the (up to 24 m wide) towers.
-                    if (!ClearOfFirstPassTowers(jx, jz, x, z, w, minGap, townCentres, skyGround))
+                    if (!ClearOfFirstPassTowers(world, jx, jz, x, z, w, minGap, townCentres, skyGround))
                     {
                         continue;
                     }
@@ -4733,7 +5312,7 @@ namespace Groundfire
                     placed++;
                 }
             }
-            Debug.Log("[TownBuilder] Void city blocks: " + placed + " second-pass buildings.");
+            Debug.Log("[TownBuilder] " + world + " city blocks: " + placed + " second-pass buildings.");
         }
 
         // Was the first-pass tower at grid cell (ix, iz) kept, and if
@@ -4743,11 +5322,11 @@ namespace Groundfire
         // rules) — the first pass itself is untouched, so this always
         // agrees with what it placed. Cells outside the first pass's
         // grid fall outside the rect and return false.
-        private bool FirstPassTowerKept(int ix, int iz, out float x, out float z, out float w,
+        private bool FirstPassTowerKept(WorldId world, int ix, int iz, out float x, out float z, out float w,
             Vector2[] townCentres, Vector2 skyGround)
         {
-            float xMin = WorldData.LandMinXFor(WorldId.Void);
-            float xMax = WorldData.LandMaxXFor(WorldId.Void);
+            float xMin = WorldData.LandMinXFor(world);
+            float xMax = WorldData.LandMaxXFor(world);
             float zMin = WorldData.LandMinZ;
             float zMax = WorldData.LandMaxZ;
             x = xMin + ix * 30f + (InfillHash(ix, iz, 1) - 0.5f) * 8f;
@@ -4783,14 +5362,14 @@ namespace Groundfire
         // of every kept first-pass tower in the four cells around
         // it? Gap = centre distance minus half-widths, the same
         // measure the first pass's gap notes use.
-        private bool ClearOfFirstPassTowers(int jx, int jz, float x, float z, float w, float minGap,
+        private bool ClearOfFirstPassTowers(WorldId world, int jx, int jz, float x, float z, float w, float minGap,
             Vector2[] townCentres, Vector2 skyGround)
         {
             for (int ox = jx; ox <= jx + 1; ox++)
             {
                 for (int oz = jz; oz <= jz + 1; oz++)
                 {
-                    if (!FirstPassTowerKept(ox, oz, out float tx, out float tz, out float tw,
+                    if (!FirstPassTowerKept(world, ox, oz, out float tx, out float tz, out float tw,
                         townCentres, skyGround))
                     {
                         continue;
@@ -4905,6 +5484,40 @@ namespace Groundfire
         //     (2070,2270): (70, 270)
         public static Vector2 ArriveDir(TownId town)
         {
+            // 2026-12-12 (build #377 — Sol planet worlds): slot-based
+            // arrive directions. GroundTownsFor order is the Terran slot
+            // order (Dusthaven, IronFlats, Rustport, Timberfall, Goldfield,
+            // Canopy, Frostholm, Stonepeak twins), so slots 3-7 take the
+            // connector final-leg directions below and slots 0-2 orient
+            // from their predecessor town in the loop (2->0->1->2), exactly
+            // like the per-town cases for the older worlds.
+            WorldId arriveWorld = WorldData.WorldOf(town);
+            if (arriveWorld == WorldId.Mercury || arriveWorld == WorldId.Venus
+                || arriveWorld == WorldId.Jupiter || arriveWorld == WorldId.Saturn
+                || arriveWorld == WorldId.Uranus || arriveWorld == WorldId.Neptune
+                || arriveWorld == WorldId.Pluto)
+            {
+                TownId[] solGround = WorldData.GroundTownsFor(arriveWorld);
+                for (int i = 0; i < solGround.Length; i++)
+                {
+                    if (solGround[i] != town)
+                    {
+                        continue;
+                    }
+                    switch (i)
+                    {
+                        case 3: return new Vector2(-1f, 0f);
+                        case 4: return new Vector2(1700f, -50f).normalized;
+                        case 5: return new Vector2(0f, 1f);
+                        case 6: return new Vector2(0f, 1f);
+                        case 7: return new Vector2(70f, 270f).normalized;
+                        default:
+                            Vector3 solFrom = WorldData.TownPos(solGround[i == 0 ? 2 : i - 1]);
+                            Vector3 solTo = WorldData.TownPos(town);
+                            return new Vector2(solTo.x - solFrom.x, solTo.z - solFrom.z).normalized;
+                    }
+                }
+            }
             // The new-region directions are pure directions (the
             // connector's final leg) — identical in both worlds.
             switch (town)

@@ -116,6 +116,18 @@ namespace Groundfire
             if (world == WorldId.OldOnes) return "OldOnesStation";
             if (world == WorldId.Kaamo) return "KaamoClubStation";
             if (world == WorldId.Water) return "CoppoliteStation";
+            // 2026-12-12 (build #377 — Sol planet worlds): reused existing
+            // station meshes, distinct per planet (SPEC): Mercury Grey,
+            // Venus Midorian (Var Hastra), Jupiter Bobolian, Saturn Leonid,
+            // Uranus Nivelian, Neptune Ceti (ISS — base only, see the Ceti
+            // tolerance below), Pluto Occular. No new mesh, no new credit.
+            if (world == WorldId.Mercury) return "GreyStation";
+            if (world == WorldId.Venus) return "MidorianStation";
+            if (world == WorldId.Jupiter) return "BobolianStation";
+            if (world == WorldId.Saturn) return "LeonidStation";
+            if (world == WorldId.Uranus) return "NivelianStation";
+            if (world == WorldId.Neptune) return "CetiStation";
+            if (world == WorldId.Pluto) return "OccularStation";
             return "BinonStation";
         }
 
@@ -158,9 +170,12 @@ namespace Groundfire
             Mesh lightsMesh = world == WorldId.Kaamo
                 ? null
                 : Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
+            // 2026-12-12 (build #377 — Sol planet worlds): Neptune reuses
+            // the Ceti ISS mesh (base only), so it gets Ceti's tolerance.
             bool stationReady = baseMesh != null
-                && (emissiveMesh != null || world == WorldId.Ceti)
-                && (lightsMesh != null || world == WorldId.Kaamo || world == WorldId.Ceti);
+                && (emissiveMesh != null || world == WorldId.Ceti || world == WorldId.Neptune)
+                && (lightsMesh != null || world == WorldId.Kaamo || world == WorldId.Ceti
+                    || world == WorldId.Neptune);
 
             Vector3 dock;
             if (stationReady)

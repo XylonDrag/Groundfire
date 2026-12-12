@@ -282,6 +282,73 @@ namespace Groundfire
                 RowColor = new Color(0.30f, 0.05f, 0.05f, 0.85f),
                 AccentColor = new Color(1.00f, 0.20f, 0.20f, 1f),
             },
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // seven real landable Sol planet worlds, in planet
+            // order. 19 stations in the subtitle follows the
+            // Kaamo precedent (8 ground towns + OilRig +
+            // SkyStation + 9 water/deep stations, no mine);
+            // the 6 far ocean stations are built too (25 built
+            // in all) but precedent subtitles do not count
+            // them. AccentColor is the planet's theme accent
+            // (build #377 spec); RowColor is a darker muted
+            // version of the accent, following the #260
+            // pattern.
+            new HomeworldInfo
+            {
+                Id = WorldId.Mercury,
+                Name = "Mercury",
+                Subtitle = "19 stations — mixed ships, grey skies",
+                RowColor = new Color(0.22f, 0.19f, 0.17f, 0.85f),
+                AccentColor = new Color(0.62f, 0.55f, 0.48f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Venus,
+                Name = "Venus",
+                Subtitle = "19 stations — mixed ships, yellow skies",
+                RowColor = new Color(0.32f, 0.27f, 0.18f, 0.85f),
+                AccentColor = new Color(0.92f, 0.78f, 0.50f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Jupiter,
+                Name = "Jupiter",
+                Subtitle = "19 stations — mixed ships, orange skies",
+                RowColor = new Color(0.30f, 0.19f, 0.11f, 0.85f),
+                AccentColor = new Color(0.85f, 0.55f, 0.30f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Saturn,
+                Name = "Saturn",
+                Subtitle = "19 stations — mixed ships, pale gold skies",
+                RowColor = new Color(0.31f, 0.27f, 0.19f, 0.85f),
+                AccentColor = new Color(0.88f, 0.78f, 0.55f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Uranus,
+                Name = "Uranus",
+                Subtitle = "19 stations — mixed ships, cyan skies",
+                RowColor = new Color(0.16f, 0.30f, 0.31f, 0.85f),
+                AccentColor = new Color(0.45f, 0.85f, 0.88f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Neptune,
+                Name = "Neptune",
+                Subtitle = "19 stations — mixed ships, deep blue skies",
+                RowColor = new Color(0.07f, 0.12f, 0.32f, 0.85f),
+                AccentColor = new Color(0.20f, 0.35f, 0.90f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Pluto,
+                Name = "Pluto",
+                Subtitle = "19 stations — mixed ships, icy skies",
+                RowColor = new Color(0.26f, 0.28f, 0.30f, 0.85f),
+                AccentColor = new Color(0.75f, 0.80f, 0.85f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
@@ -369,15 +436,17 @@ namespace Groundfire
             // same world Astere lists as Eden Prime; Astere is
             // earlier in Systems, so SystemFor(Terran) still
             // answers "Astere System" and station headers are
-            // unchanged) beside Mars. The other seven planets
-            // (Mercury, Venus, Jupiter, Saturn, Uranus,
-            // Neptune, Pluto) are SolPlanets below — reachable
-            // destinations in Mars (Sol) space, not new worlds.
+            // unchanged) beside Mars.
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // other seven planets are real worlds now, so Sol
+            // lists all nine planets in planet order. Astere
+            // is still earlier in Systems, so SystemFor(Terran)
+            // still answers "Astere System".
             new SystemInfo
             {
                 Name = "Sol System",
-                Members = new WorldId[] { WorldId.Terran, WorldId.Mars },
-                MemberNames = new string[] { "Earth [Terran Home World]", "Mars [Martian Home]" },
+                Members = new WorldId[] { WorldId.Mercury, WorldId.Venus, WorldId.Terran, WorldId.Mars, WorldId.Jupiter, WorldId.Saturn, WorldId.Uranus, WorldId.Neptune, WorldId.Pluto },
+                MemberNames = new string[] { "Mercury", "Venus", "Earth [Terran Home World]", "Mars [Martian Home]", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto" },
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
             },
             // 2026-12-08 (build #260 — seven new systems, design
@@ -511,19 +580,17 @@ namespace Groundfire
         //
         // Earth and Mars are the existing Terran / Mars worlds
         // (IsHomeWorld — travel is the normal world travel).
-        // Mercury, Venus, Jupiter, Saturn, Uranus, Neptune and
-        // Pluto are planet destinations anchored in Mars (Sol)
-        // space: a coloured sphere (SpaceEnvironment
-        // BuildSolPlanets) with an arrival point south of it,
-        // reachable by Galaxy Map fly / gates / Khador, by
-        // DEST while in Mars space, and by KAHDOR from
-        // anywhere — and leaveable the same ways (no landing,
-        // no station: they are planets in Sol space, not new
-        // homeworlds with towns of their own). AnchorLocal is
-        // the sphere centre in Mars-local space coords (box
-        // x -2550..-550, z -450..1550, y 60..500); y 420 keeps
-        // every sphere clear above the station / rings plane
-        // (y 250).
+        // 2026-12-12 (build #377 — Sol planet worlds):
+        // Mercury, Venus, Jupiter, Saturn, Uranus, Neptune
+        // and Pluto are real landable worlds now (World =
+        // their own WorldId, IsHomeWorld — travel is the
+        // normal world travel, same as Earth / Mars). The
+        // #375 Mars-space anchor spheres are gone:
+        // AnchorLocal / Radius are zero for every entry, as
+        // they already were for Earth / Mars, and
+        // SpaceEnvironment.BuildSolPlanets skips homeworlds.
+        // The nine entries stay in planet order so existing
+        // index-based callers keep their indices.
         public struct SolPlanetInfo
         {
             public string Name;
@@ -536,32 +603,35 @@ namespace Groundfire
 
         public static readonly SolPlanetInfo[] SolPlanets = new SolPlanetInfo[]
         {
-            new SolPlanetInfo { Name = "Mercury", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-2250f, 420f, -250f), Radius = 38f, AccentColor = new Color(0.62f, 0.55f, 0.48f, 1f) },
-            new SolPlanetInfo { Name = "Venus", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-850f, 420f, -250f), Radius = 48f, AccentColor = new Color(0.92f, 0.78f, 0.50f, 1f) },
+            new SolPlanetInfo { Name = "Mercury", World = WorldId.Mercury, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.62f, 0.55f, 0.48f, 1f) },
+            new SolPlanetInfo { Name = "Venus", World = WorldId.Venus, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.92f, 0.78f, 0.50f, 1f) },
             new SolPlanetInfo { Name = "Earth [Terran Home World]", World = WorldId.Terran, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.25f, 0.55f, 0.90f, 1f) },
             new SolPlanetInfo { Name = "Mars [Martian Home]", World = WorldId.Mars, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f) },
-            new SolPlanetInfo { Name = "Jupiter", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-2250f, 420f, 1350f), Radius = 72f, AccentColor = new Color(0.82f, 0.64f, 0.44f, 1f) },
-            new SolPlanetInfo { Name = "Saturn", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-850f, 420f, 1350f), Radius = 62f, AccentColor = new Color(0.88f, 0.78f, 0.55f, 1f) },
-            new SolPlanetInfo { Name = "Uranus", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-2250f, 420f, 550f), Radius = 52f, AccentColor = new Color(0.45f, 0.85f, 0.88f, 1f) },
-            new SolPlanetInfo { Name = "Neptune", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-850f, 420f, 550f), Radius = 52f, AccentColor = new Color(0.20f, 0.35f, 0.90f, 1f) },
-            new SolPlanetInfo { Name = "Pluto", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-1550f, 420f, -250f), Radius = 30f, AccentColor = new Color(0.72f, 0.62f, 0.52f, 1f) },
+            new SolPlanetInfo { Name = "Jupiter", World = WorldId.Jupiter, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.85f, 0.55f, 0.30f, 1f) },
+            new SolPlanetInfo { Name = "Saturn", World = WorldId.Saturn, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.88f, 0.78f, 0.55f, 1f) },
+            new SolPlanetInfo { Name = "Uranus", World = WorldId.Uranus, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.45f, 0.85f, 0.88f, 1f) },
+            new SolPlanetInfo { Name = "Neptune", World = WorldId.Neptune, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.20f, 0.35f, 0.90f, 1f) },
+            new SolPlanetInfo { Name = "Pluto", World = WorldId.Pluto, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.75f, 0.80f, 0.85f, 1f) },
         };
 
-        /// <summary>World-space centre of a Sol planet sphere
-        /// (anchor planets only — Earth / Mars are worlds).</summary>
+        /// <summary>2026-12-12 (build #377 — Sol planet
+        /// worlds): every Sol planet is a world now, so the
+        /// planet's centre is its own world's space arrival
+        /// point. Kept (not deleted) so existing index-based
+        /// callers keep compiling; the #375 Mars-anchor sphere
+        /// centre is gone.</summary>
         public static Vector3 SolPlanetCenter(int index)
         {
-            return SolPlanets[index].AnchorLocal
-                + new Vector3(WorldData.WorldOffsetFor(WorldId.Mars), 0f, 0f);
+            return JumpGateSystem.SpaceArrivalPositionFor(SolPlanets[index].World);
         }
 
-        /// <summary>Arrival point for a Sol planet: south of
-        /// the sphere, facing it — inside the Mars space box
-        /// for every planet.</summary>
+        /// <summary>2026-12-12 (build #377 — Sol planet
+        /// worlds): arrival point for a Sol planet — its own
+        /// world's space arrival point, same as every other
+        /// homeworld. Kept for existing callers.</summary>
         public static Vector3 SolPlanetArrival(int index)
         {
-            return SolPlanetCenter(index)
-                + new Vector3(0f, 0f, -(SolPlanets[index].Radius + 90f));
+            return JumpGateSystem.SpaceArrivalPositionFor(SolPlanets[index].World);
         }
 
         /// <summary>The system a world belongs to, by name.
@@ -748,6 +818,48 @@ namespace Groundfire
         public const float CorridorMaxXPirate2 = 377450f;
         public const float TransitClampMinXPirate2 = 357450f;
         public const float TransitClampMaxXPirate2 = 379450f;
+        // 2026-12-12 (build #377 — Sol planet worlds): seven
+        // more corridors, same 18,000 m gaps.
+        // Pirate2↔Mercury 379450..397450, Mercury↔Venus
+        // 399450..417450, Venus↔Jupiter 419450..437450,
+        // Jupiter↔Saturn 439450..457450, Saturn↔Uranus
+        // 459450..477450, Uranus↔Neptune 479450..497450,
+        // Neptune↔Pluto 499450..517450. Consts are named
+        // after the UPPER world of each gap (same rule as the
+        // existing consts). SpaceEnvironment.BuildCorridorStars
+        // needs the same seven gaps — it lives in
+        // SpaceEnvironment.cs, owned by another agent.
+        // CorridorMin/MaxXFor and TransitClampMin/MaxXFor are
+        // arithmetic (see below), so they cover the new worlds
+        // with no new branches.
+        public const float CorridorMinXMercury = 379450f;
+        public const float CorridorMaxXMercury = 397450f;
+        public const float TransitClampMinXMercury = 377450f;
+        public const float TransitClampMaxXMercury = 399450f;
+        public const float CorridorMinXVenus = 399450f;
+        public const float CorridorMaxXVenus = 417450f;
+        public const float TransitClampMinXVenus = 397450f;
+        public const float TransitClampMaxXVenus = 419450f;
+        public const float CorridorMinXJupiter = 419450f;
+        public const float CorridorMaxXJupiter = 437450f;
+        public const float TransitClampMinXJupiter = 417450f;
+        public const float TransitClampMaxXJupiter = 439450f;
+        public const float CorridorMinXSaturn = 439450f;
+        public const float CorridorMaxXSaturn = 457450f;
+        public const float TransitClampMinXSaturn = 437450f;
+        public const float TransitClampMaxXSaturn = 459450f;
+        public const float CorridorMinXUranus = 459450f;
+        public const float CorridorMaxXUranus = 477450f;
+        public const float TransitClampMinXUranus = 457450f;
+        public const float TransitClampMaxXUranus = 479450f;
+        public const float CorridorMinXNeptune = 479450f;
+        public const float CorridorMaxXNeptune = 497450f;
+        public const float TransitClampMinXNeptune = 477450f;
+        public const float TransitClampMaxXNeptune = 499450f;
+        public const float CorridorMinXPluto = 499450f;
+        public const float CorridorMaxXPluto = 517450f;
+        public const float TransitClampMinXPluto = 497450f;
+        public const float TransitClampMaxXPluto = 519450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -887,6 +999,15 @@ namespace Groundfire
             // Nivelian2↔Midorian2 (339450..357450) and
             // Midorian2↔Pirate2 (359450..377450) join the
             // fifteen, same shape.
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // TWENTY-SIX gaps now — Pirate2↔Mercury
+            // (379450..397450), Mercury↔Venus
+            // (399450..417450), Venus↔Jupiter
+            // (419450..437450), Jupiter↔Saturn
+            // (439450..457450), Saturn↔Uranus
+            // (459450..477450), Uranus↔Neptune
+            // (479450..497450) and Neptune↔Pluto
+            // (499450..517450) join the nineteen, same shape.
             return JumpGateSystem.IsInSpace
                 && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
                     || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid)
@@ -906,7 +1027,14 @@ namespace Groundfire
                     || (pos.x > CorridorMinXVossk2 && pos.x < CorridorMaxXVossk2)
                     || (pos.x > CorridorMinXNivelian2 && pos.x < CorridorMaxXNivelian2)
                     || (pos.x > CorridorMinXMidorian2 && pos.x < CorridorMaxXMidorian2)
-                    || (pos.x > CorridorMinXPirate2 && pos.x < CorridorMaxXPirate2));
+                    || (pos.x > CorridorMinXPirate2 && pos.x < CorridorMaxXPirate2)
+                    || (pos.x > CorridorMinXMercury && pos.x < CorridorMaxXMercury)
+                    || (pos.x > CorridorMinXVenus && pos.x < CorridorMaxXVenus)
+                    || (pos.x > CorridorMinXJupiter && pos.x < CorridorMaxXJupiter)
+                    || (pos.x > CorridorMinXSaturn && pos.x < CorridorMaxXSaturn)
+                    || (pos.x > CorridorMinXUranus && pos.x < CorridorMaxXUranus)
+                    || (pos.x > CorridorMinXNeptune && pos.x < CorridorMaxXNeptune)
+                    || (pos.x > CorridorMinXPluto && pos.x < CorridorMaxXPluto));
         }
 
         /// <summary>Is this position in the corridor for one

@@ -562,6 +562,153 @@ namespace Groundfire
             new StationDef(TownId.Pirate2DeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.Pirate2Offset),
         };
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the fourteen
+        // Mercury side/deep pads (8 + the six #253 stations; the main
+        // WaterStation is OceanBuilder's) — Terran positions + MercuryOffset.
+        private static readonly StationDef[] MercuryStations = new StationDef[]
+        {
+            new StationDef(TownId.MercuryWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryWaterStationEast, WorldData.WaterStationEastPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryWaterStationWest, WorldData.WaterStationWestPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationEast, WorldData.DeepStationEastPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationWest, WorldData.DeepStationWestPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.MercuryOffset),
+            new StationDef(TownId.MercuryDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.MercuryOffset),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the fourteen
+        // Venus side/deep pads (8 + the six #253 stations; the main
+        // WaterStation is OceanBuilder's) — Terran positions + VenusOffset.
+        private static readonly StationDef[] VenusStations = new StationDef[]
+        {
+            new StationDef(TownId.VenusWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusWaterStationEast, WorldData.WaterStationEastPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusWaterStationWest, WorldData.WaterStationWestPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationEast, WorldData.DeepStationEastPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationWest, WorldData.DeepStationWestPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.VenusOffset),
+            new StationDef(TownId.VenusDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.VenusOffset),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the fourteen
+        // Jupiter side/deep pads (8 + the six #253 stations; the main
+        // WaterStation is OceanBuilder's) — Terran positions + JupiterOffset.
+        private static readonly StationDef[] JupiterStations = new StationDef[]
+        {
+            new StationDef(TownId.JupiterWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterWaterStationEast, WorldData.WaterStationEastPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterWaterStationWest, WorldData.WaterStationWestPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationEast, WorldData.DeepStationEastPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationWest, WorldData.DeepStationWestPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.JupiterOffset),
+            new StationDef(TownId.JupiterDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.JupiterOffset),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the fourteen
+        // Saturn side/deep pads (8 + the six #253 stations; the main
+        // WaterStation is OceanBuilder's) — Terran positions + SaturnOffset.
+        private static readonly StationDef[] SaturnStations = new StationDef[]
+        {
+            new StationDef(TownId.SaturnWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnWaterStationEast, WorldData.WaterStationEastPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnWaterStationWest, WorldData.WaterStationWestPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationEast, WorldData.DeepStationEastPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationWest, WorldData.DeepStationWestPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.SaturnOffset),
+            new StationDef(TownId.SaturnDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.SaturnOffset),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the fourteen
+        // Uranus side/deep pads (8 + the six #253 stations; the main
+        // WaterStation is OceanBuilder's) — Terran positions + UranusOffset.
+        private static readonly StationDef[] UranusStations = new StationDef[]
+        {
+            new StationDef(TownId.UranusWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusWaterStationEast, WorldData.WaterStationEastPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusWaterStationWest, WorldData.WaterStationWestPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationEast, WorldData.DeepStationEastPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationWest, WorldData.DeepStationWestPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.UranusOffset),
+            new StationDef(TownId.UranusDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.UranusOffset),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the fourteen
+        // Neptune side/deep pads (8 + the six #253 stations; the main
+        // WaterStation is OceanBuilder's) — Terran positions + NeptuneOffset.
+        private static readonly StationDef[] NeptuneStations = new StationDef[]
+        {
+            new StationDef(TownId.NeptuneWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneWaterStationEast, WorldData.WaterStationEastPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneWaterStationWest, WorldData.WaterStationWestPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationEast, WorldData.DeepStationEastPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationWest, WorldData.DeepStationWestPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.NeptuneOffset),
+            new StationDef(TownId.NeptuneDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.NeptuneOffset),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the fourteen
+        // Pluto side/deep pads (8 + the six #253 stations; the main
+        // WaterStation is OceanBuilder's) — Terran positions + PlutoOffset.
+        private static readonly StationDef[] PlutoStations = new StationDef[]
+        {
+            new StationDef(TownId.PlutoWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoWaterStationEast, WorldData.WaterStationEastPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoWaterStationWest, WorldData.WaterStationWestPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationEast, WorldData.DeepStationEastPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationWest, WorldData.DeepStationWestPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.PlutoOffset),
+            new StationDef(TownId.PlutoDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.PlutoOffset),
+        };
+
         // 2026-12-08 (build #266 — Water World): the 19
         // underwater stations (TownIds 350-368, design §5.3) —
         // the world's ONLY towns. Positions/depths are WorldData's
@@ -693,6 +840,14 @@ namespace Groundfire
             if (TryDeckHeightIn(x, z, Nivelian2Stations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, Midorian2Stations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, Pirate2Stations, out deckY)) return true;
+            // 2026-12-12 (build #377 — Sol planet worlds)
+            if (TryDeckHeightIn(x, z, MercuryStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, VenusStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, JupiterStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, SaturnStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, UranusStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, NeptuneStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, PlutoStations, out deckY)) return true;
             // 2026-12-08 (build #266): the 19 Water stations.
             if (TryDeckHeightIn(x, z, WaterStations, out deckY)) return true;
             deckY = 0f;
@@ -1106,6 +1261,167 @@ namespace Groundfire
             s_waterBuilt = true;
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the fourteen
+        // Mercury stations. Idempotent; same pattern as EnsureKaamo.
+        // Called by the MercuryWorld OceanStations step.
+        private static bool s_mercuryBuilt;
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureMercury before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < MercuryStations.Length; i++)
+            {
+                instance.BuildStation(MercuryStations[i].Town, MercuryStations[i].Pos);
+            }
+            s_mercuryBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the fourteen
+        // Venus stations. Idempotent; same pattern as EnsureKaamo.
+        // Called by the VenusWorld OceanStations step.
+        private static bool s_venusBuilt;
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureVenus before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < VenusStations.Length; i++)
+            {
+                instance.BuildStation(VenusStations[i].Town, VenusStations[i].Pos);
+            }
+            s_venusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the fourteen
+        // Jupiter stations. Idempotent; same pattern as EnsureKaamo.
+        // Called by the JupiterWorld OceanStations step.
+        private static bool s_jupiterBuilt;
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureJupiter before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < JupiterStations.Length; i++)
+            {
+                instance.BuildStation(JupiterStations[i].Town, JupiterStations[i].Pos);
+            }
+            s_jupiterBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the fourteen
+        // Saturn stations. Idempotent; same pattern as EnsureKaamo.
+        // Called by the SaturnWorld OceanStations step.
+        private static bool s_saturnBuilt;
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureSaturn before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < SaturnStations.Length; i++)
+            {
+                instance.BuildStation(SaturnStations[i].Town, SaturnStations[i].Pos);
+            }
+            s_saturnBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the fourteen
+        // Uranus stations. Idempotent; same pattern as EnsureKaamo.
+        // Called by the UranusWorld OceanStations step.
+        private static bool s_uranusBuilt;
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureUranus before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < UranusStations.Length; i++)
+            {
+                instance.BuildStation(UranusStations[i].Town, UranusStations[i].Pos);
+            }
+            s_uranusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the fourteen
+        // Neptune stations. Idempotent; same pattern as EnsureKaamo.
+        // Called by the NeptuneWorld OceanStations step.
+        private static bool s_neptuneBuilt;
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureNeptune before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < NeptuneStations.Length; i++)
+            {
+                instance.BuildStation(NeptuneStations[i].Town, NeptuneStations[i].Pos);
+            }
+            s_neptuneBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): builds the fourteen
+        // Pluto stations. Idempotent; same pattern as EnsureKaamo.
+        // Called by the PlutoWorld OceanStations step.
+        private static bool s_plutoBuilt;
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsurePluto before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < PlutoStations.Length; i++)
+            {
+                instance.BuildStation(PlutoStations[i].Town, PlutoStations[i].Pos);
+            }
+            s_plutoBuilt = true;
+        }
+
         private void Awake()
         {
             instance = this;
@@ -1165,6 +1481,8 @@ namespace Groundfire
                 || IsNearPad(p, PirateStations)
                 || IsNearPad(p, Vossk2Stations) || IsNearPad(p, Nivelian2Stations)
                 || IsNearPad(p, Midorian2Stations) || IsNearPad(p, Pirate2Stations)
+                // 2026-12-12 (build #377 — Sol planet worlds)
+                || IsNearPad(p, MercuryStations) || IsNearPad(p, VenusStations) || IsNearPad(p, JupiterStations) || IsNearPad(p, SaturnStations) || IsNearPad(p, UranusStations) || IsNearPad(p, NeptuneStations) || IsNearPad(p, PlutoStations)
                 || IsNearPad(p, WaterStations))
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
@@ -1187,7 +1505,15 @@ namespace Groundfire
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Nivelian2Offset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Midorian2Offset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Pirate2Offset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WaterOffset) > WorldData.GarageRadius)
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WaterOffset) > WorldData.GarageRadius
+                // 2026-12-12 (build #377 — Sol planet worlds): clear of every Sol south pad too.
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.MercuryOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.VenusOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.JupiterOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.SaturnOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.UranusOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.NeptuneOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.PlutoOffset) > WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
             }

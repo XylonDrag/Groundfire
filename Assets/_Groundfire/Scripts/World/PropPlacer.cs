@@ -600,6 +600,160 @@ namespace Groundfire
             s_pirate2Built = true;
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the Mercury
+        // props — same pattern as EnsureKaamo (ScatterForWorld routes
+        // by WorldForX, palette follows ThemeColor). Idempotent;
+        // called by MercuryWorld.EnsureBuilt on first travel.
+        private static bool s_mercuryBuilt;
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureMercury before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerMercury");
+            instance.ScatterForWorld(go.transform, WorldData.MercuryOffsetX, "Mercury");
+            s_mercuryBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Venus
+        // props — same pattern as EnsureKaamo (ScatterForWorld routes
+        // by WorldForX, palette follows ThemeColor). Idempotent;
+        // called by VenusWorld.EnsureBuilt on first travel.
+        private static bool s_venusBuilt;
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureVenus before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerVenus");
+            instance.ScatterForWorld(go.transform, WorldData.VenusOffsetX, "Venus");
+            s_venusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter
+        // props — same pattern as EnsureKaamo (ScatterForWorld routes
+        // by WorldForX, palette follows ThemeColor). Idempotent;
+        // called by JupiterWorld.EnsureBuilt on first travel.
+        private static bool s_jupiterBuilt;
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureJupiter before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerJupiter");
+            instance.ScatterForWorld(go.transform, WorldData.JupiterOffsetX, "Jupiter");
+            s_jupiterBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Saturn
+        // props — same pattern as EnsureKaamo (ScatterForWorld routes
+        // by WorldForX, palette follows ThemeColor). Idempotent;
+        // called by SaturnWorld.EnsureBuilt on first travel.
+        private static bool s_saturnBuilt;
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureSaturn before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerSaturn");
+            instance.ScatterForWorld(go.transform, WorldData.SaturnOffsetX, "Saturn");
+            s_saturnBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Uranus
+        // props — same pattern as EnsureKaamo (ScatterForWorld routes
+        // by WorldForX, palette follows ThemeColor). Idempotent;
+        // called by UranusWorld.EnsureBuilt on first travel.
+        private static bool s_uranusBuilt;
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureUranus before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerUranus");
+            instance.ScatterForWorld(go.transform, WorldData.UranusOffsetX, "Uranus");
+            s_uranusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Neptune
+        // props — same pattern as EnsureKaamo (ScatterForWorld routes
+        // by WorldForX, palette follows ThemeColor). Idempotent;
+        // called by NeptuneWorld.EnsureBuilt on first travel.
+        private static bool s_neptuneBuilt;
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureNeptune before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerNeptune");
+            instance.ScatterForWorld(go.transform, WorldData.NeptuneOffsetX, "Neptune");
+            s_neptuneBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Pluto
+        // props — same pattern as EnsureKaamo (ScatterForWorld routes
+        // by WorldForX, palette follows ThemeColor). Idempotent;
+        // called by PlutoWorld.EnsureBuilt on first travel.
+        private static bool s_plutoBuilt;
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsurePluto before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerPluto");
+            instance.ScatterForWorld(go.transform, WorldData.PlutoOffsetX, "Pluto");
+            s_plutoBuilt = true;
+        }
+
         // Coral + kelp only (see EnsureWater): the shelf/trench/
         // side-shelf zones of ScatterCoral, translated to the
         // Water offset — same lists, same combine calls as the

@@ -9549,6 +9549,433 @@ namespace Groundfire
                     return "Pirate South-West Deep Station";
                 case TownId.Pirate2DeepStationFarSouth:
                     return "Pirate Far South Deep Station";
+                // 2026-12-12 (build #377 — Sol planet worlds): the 28 Mercury towns —
+                // ground towns Caloris, Hermes, Cinder, Scorch, Twilight, Umbra, Perihelion, Swift; sky station "Hermes Ring"
+                // (the Kaamo "The House" proper-name shape); oil rig / water /
+                // deep / mine names follow the Kaamo "<World> ..." style,
+                // matching MissionText.TownName.
+                case TownId.MercuryCaloris:
+                    return "Caloris";
+                case TownId.MercuryHermes:
+                    return "Hermes";
+                case TownId.MercuryCinder:
+                    return "Cinder";
+                case TownId.MercuryOilRig:
+                    return "Mercury Oil Rig";
+                case TownId.MercurySkyStation:
+                    return "Hermes Ring";
+                case TownId.MercuryWaterStation:
+                    return "Mercury Water Station";
+                case TownId.MercuryWaterStationNorth:
+                    return "Mercury North Water Station";
+                case TownId.MercuryWaterStationEast:
+                    return "Mercury East Water Station";
+                case TownId.MercuryWaterStationWest:
+                    return "Mercury West Water Station";
+                case TownId.MercuryDeepStationNorth:
+                    return "Mercury North Deep Station";
+                case TownId.MercuryDeepStationEast:
+                    return "Mercury East Deep Station";
+                case TownId.MercuryDeepStationWest:
+                    return "Mercury West Deep Station";
+                case TownId.MercuryDeepStationSouth:
+                    return "Mercury South Deep Station";
+                case TownId.MercuryDeepStationAbyss:
+                    return "Mercury Abyss Deep Station";
+                case TownId.MercuryWaterStationFarNorth:
+                    return "Mercury Far North Water Station";
+                case TownId.MercuryDeepStationNorthEast:
+                    return "Mercury North-East Deep Station";
+                case TownId.MercuryDeepStationNorthWest:
+                    return "Mercury North-West Deep Station";
+                case TownId.MercuryDeepStationSouthEast:
+                    return "Mercury South-East Deep Station";
+                case TownId.MercuryDeepStationSouthWest:
+                    return "Mercury South-West Deep Station";
+                case TownId.MercuryDeepStationFarSouth:
+                    return "Mercury Far South Deep Station";
+                case TownId.MercuryScorch:
+                    return "Scorch";
+                case TownId.MercuryTwilight:
+                    return "Twilight";
+                case TownId.MercuryUmbra:
+                    return "Umbra";
+                case TownId.MercuryPerihelion:
+                    return "Perihelion";
+                case TownId.MercurySwift:
+                    return "Swift";
+                case TownId.MercuryMineCentral:
+                    return "Mercury Mine Central";
+                case TownId.MercuryMineWestDrift:
+                    return "Mercury West Drift";
+                case TownId.MercuryMineEastDrift:
+                    return "Mercury East Drift";
+                // 2026-12-12 (build #377 — Sol planet worlds): the 28 Venus towns —
+                // ground towns Aphrodite, Ishtar, Veil, Acidia, Hesperus, Phosphor, Sulphur, Cythera; sky station "Hesperus Ring"
+                // (the Kaamo "The House" proper-name shape); oil rig / water /
+                // deep / mine names follow the Kaamo "<World> ..." style,
+                // matching MissionText.TownName.
+                case TownId.VenusAphrodite:
+                    return "Aphrodite";
+                case TownId.VenusIshtar:
+                    return "Ishtar";
+                case TownId.VenusVeil:
+                    return "Veil";
+                case TownId.VenusOilRig:
+                    return "Venus Oil Rig";
+                case TownId.VenusSkyStation:
+                    return "Hesperus Ring";
+                case TownId.VenusWaterStation:
+                    return "Venus Water Station";
+                case TownId.VenusWaterStationNorth:
+                    return "Venus North Water Station";
+                case TownId.VenusWaterStationEast:
+                    return "Venus East Water Station";
+                case TownId.VenusWaterStationWest:
+                    return "Venus West Water Station";
+                case TownId.VenusDeepStationNorth:
+                    return "Venus North Deep Station";
+                case TownId.VenusDeepStationEast:
+                    return "Venus East Deep Station";
+                case TownId.VenusDeepStationWest:
+                    return "Venus West Deep Station";
+                case TownId.VenusDeepStationSouth:
+                    return "Venus South Deep Station";
+                case TownId.VenusDeepStationAbyss:
+                    return "Venus Abyss Deep Station";
+                case TownId.VenusWaterStationFarNorth:
+                    return "Venus Far North Water Station";
+                case TownId.VenusDeepStationNorthEast:
+                    return "Venus North-East Deep Station";
+                case TownId.VenusDeepStationNorthWest:
+                    return "Venus North-West Deep Station";
+                case TownId.VenusDeepStationSouthEast:
+                    return "Venus South-East Deep Station";
+                case TownId.VenusDeepStationSouthWest:
+                    return "Venus South-West Deep Station";
+                case TownId.VenusDeepStationFarSouth:
+                    return "Venus Far South Deep Station";
+                case TownId.VenusAcidia:
+                    return "Acidia";
+                case TownId.VenusHesperus:
+                    return "Hesperus";
+                case TownId.VenusPhosphor:
+                    return "Phosphor";
+                case TownId.VenusSulphur:
+                    return "Sulphur";
+                case TownId.VenusCythera:
+                    return "Cythera";
+                case TownId.VenusMineCentral:
+                    return "Venus Mine Central";
+                case TownId.VenusMineWestDrift:
+                    return "Venus West Drift";
+                case TownId.VenusMineEastDrift:
+                    return "Venus East Drift";
+                // 2026-12-12 (build #377 — Sol planet worlds): the 28 Jupiter towns —
+                // ground towns Io, Europa, Ganymede, Callisto, Amalthea, Himalia, Elara, Pasiphae; sky station "Red Spot Station"
+                // (the Kaamo "The House" proper-name shape); oil rig / water /
+                // deep / mine names follow the Kaamo "<World> ..." style,
+                // matching MissionText.TownName.
+                case TownId.JupiterIo:
+                    return "Io";
+                case TownId.JupiterEuropa:
+                    return "Europa";
+                case TownId.JupiterGanymede:
+                    return "Ganymede";
+                case TownId.JupiterOilRig:
+                    return "Jupiter Oil Rig";
+                case TownId.JupiterSkyStation:
+                    return "Red Spot Station";
+                case TownId.JupiterWaterStation:
+                    return "Jupiter Water Station";
+                case TownId.JupiterWaterStationNorth:
+                    return "Jupiter North Water Station";
+                case TownId.JupiterWaterStationEast:
+                    return "Jupiter East Water Station";
+                case TownId.JupiterWaterStationWest:
+                    return "Jupiter West Water Station";
+                case TownId.JupiterDeepStationNorth:
+                    return "Jupiter North Deep Station";
+                case TownId.JupiterDeepStationEast:
+                    return "Jupiter East Deep Station";
+                case TownId.JupiterDeepStationWest:
+                    return "Jupiter West Deep Station";
+                case TownId.JupiterDeepStationSouth:
+                    return "Jupiter South Deep Station";
+                case TownId.JupiterDeepStationAbyss:
+                    return "Jupiter Abyss Deep Station";
+                case TownId.JupiterWaterStationFarNorth:
+                    return "Jupiter Far North Water Station";
+                case TownId.JupiterDeepStationNorthEast:
+                    return "Jupiter North-East Deep Station";
+                case TownId.JupiterDeepStationNorthWest:
+                    return "Jupiter North-West Deep Station";
+                case TownId.JupiterDeepStationSouthEast:
+                    return "Jupiter South-East Deep Station";
+                case TownId.JupiterDeepStationSouthWest:
+                    return "Jupiter South-West Deep Station";
+                case TownId.JupiterDeepStationFarSouth:
+                    return "Jupiter Far South Deep Station";
+                case TownId.JupiterCallisto:
+                    return "Callisto";
+                case TownId.JupiterAmalthea:
+                    return "Amalthea";
+                case TownId.JupiterHimalia:
+                    return "Himalia";
+                case TownId.JupiterElara:
+                    return "Elara";
+                case TownId.JupiterPasiphae:
+                    return "Pasiphae";
+                case TownId.JupiterMineCentral:
+                    return "Jupiter Mine Central";
+                case TownId.JupiterMineWestDrift:
+                    return "Jupiter West Drift";
+                case TownId.JupiterMineEastDrift:
+                    return "Jupiter East Drift";
+                // 2026-12-12 (build #377 — Sol planet worlds): the 28 Saturn towns —
+                // ground towns Titan, Enceladus, Rhea, Iapetus, Dione, Tethys, Mimas, Phoebe; sky station "Ring Station"
+                // (the Kaamo "The House" proper-name shape); oil rig / water /
+                // deep / mine names follow the Kaamo "<World> ..." style,
+                // matching MissionText.TownName.
+                case TownId.SaturnTitan:
+                    return "Titan";
+                case TownId.SaturnEnceladus:
+                    return "Enceladus";
+                case TownId.SaturnRhea:
+                    return "Rhea";
+                case TownId.SaturnOilRig:
+                    return "Saturn Oil Rig";
+                case TownId.SaturnSkyStation:
+                    return "Ring Station";
+                case TownId.SaturnWaterStation:
+                    return "Saturn Water Station";
+                case TownId.SaturnWaterStationNorth:
+                    return "Saturn North Water Station";
+                case TownId.SaturnWaterStationEast:
+                    return "Saturn East Water Station";
+                case TownId.SaturnWaterStationWest:
+                    return "Saturn West Water Station";
+                case TownId.SaturnDeepStationNorth:
+                    return "Saturn North Deep Station";
+                case TownId.SaturnDeepStationEast:
+                    return "Saturn East Deep Station";
+                case TownId.SaturnDeepStationWest:
+                    return "Saturn West Deep Station";
+                case TownId.SaturnDeepStationSouth:
+                    return "Saturn South Deep Station";
+                case TownId.SaturnDeepStationAbyss:
+                    return "Saturn Abyss Deep Station";
+                case TownId.SaturnWaterStationFarNorth:
+                    return "Saturn Far North Water Station";
+                case TownId.SaturnDeepStationNorthEast:
+                    return "Saturn North-East Deep Station";
+                case TownId.SaturnDeepStationNorthWest:
+                    return "Saturn North-West Deep Station";
+                case TownId.SaturnDeepStationSouthEast:
+                    return "Saturn South-East Deep Station";
+                case TownId.SaturnDeepStationSouthWest:
+                    return "Saturn South-West Deep Station";
+                case TownId.SaturnDeepStationFarSouth:
+                    return "Saturn Far South Deep Station";
+                case TownId.SaturnIapetus:
+                    return "Iapetus";
+                case TownId.SaturnDione:
+                    return "Dione";
+                case TownId.SaturnTethys:
+                    return "Tethys";
+                case TownId.SaturnMimas:
+                    return "Mimas";
+                case TownId.SaturnPhoebe:
+                    return "Phoebe";
+                case TownId.SaturnMineCentral:
+                    return "Saturn Mine Central";
+                case TownId.SaturnMineWestDrift:
+                    return "Saturn West Drift";
+                case TownId.SaturnMineEastDrift:
+                    return "Saturn East Drift";
+                // 2026-12-12 (build #377 — Sol planet worlds): the 28 Uranus towns —
+                // ground towns Titania, Oberon, Umbriel, Ariel, Miranda, Puck, Portia, Rosalind; sky station "Miranda Ring"
+                // (the Kaamo "The House" proper-name shape); oil rig / water /
+                // deep / mine names follow the Kaamo "<World> ..." style,
+                // matching MissionText.TownName.
+                case TownId.UranusTitania:
+                    return "Titania";
+                case TownId.UranusOberon:
+                    return "Oberon";
+                case TownId.UranusUmbriel:
+                    return "Umbriel";
+                case TownId.UranusOilRig:
+                    return "Uranus Oil Rig";
+                case TownId.UranusSkyStation:
+                    return "Miranda Ring";
+                case TownId.UranusWaterStation:
+                    return "Uranus Water Station";
+                case TownId.UranusWaterStationNorth:
+                    return "Uranus North Water Station";
+                case TownId.UranusWaterStationEast:
+                    return "Uranus East Water Station";
+                case TownId.UranusWaterStationWest:
+                    return "Uranus West Water Station";
+                case TownId.UranusDeepStationNorth:
+                    return "Uranus North Deep Station";
+                case TownId.UranusDeepStationEast:
+                    return "Uranus East Deep Station";
+                case TownId.UranusDeepStationWest:
+                    return "Uranus West Deep Station";
+                case TownId.UranusDeepStationSouth:
+                    return "Uranus South Deep Station";
+                case TownId.UranusDeepStationAbyss:
+                    return "Uranus Abyss Deep Station";
+                case TownId.UranusWaterStationFarNorth:
+                    return "Uranus Far North Water Station";
+                case TownId.UranusDeepStationNorthEast:
+                    return "Uranus North-East Deep Station";
+                case TownId.UranusDeepStationNorthWest:
+                    return "Uranus North-West Deep Station";
+                case TownId.UranusDeepStationSouthEast:
+                    return "Uranus South-East Deep Station";
+                case TownId.UranusDeepStationSouthWest:
+                    return "Uranus South-West Deep Station";
+                case TownId.UranusDeepStationFarSouth:
+                    return "Uranus Far South Deep Station";
+                case TownId.UranusAriel:
+                    return "Ariel";
+                case TownId.UranusMiranda:
+                    return "Miranda";
+                case TownId.UranusPuck:
+                    return "Puck";
+                case TownId.UranusPortia:
+                    return "Portia";
+                case TownId.UranusRosalind:
+                    return "Rosalind";
+                case TownId.UranusMineCentral:
+                    return "Uranus Mine Central";
+                case TownId.UranusMineWestDrift:
+                    return "Uranus West Drift";
+                case TownId.UranusMineEastDrift:
+                    return "Uranus East Drift";
+                // 2026-12-12 (build #377 — Sol planet worlds): the 28 Neptune towns —
+                // ground towns Triton, Proteus, Nereid, Larissa, Despina, Galatea, Naiad, Sao; sky station "Triton Ring"
+                // (the Kaamo "The House" proper-name shape); oil rig / water /
+                // deep / mine names follow the Kaamo "<World> ..." style,
+                // matching MissionText.TownName.
+                case TownId.NeptuneTriton:
+                    return "Triton";
+                case TownId.NeptuneProteus:
+                    return "Proteus";
+                case TownId.NeptuneNereid:
+                    return "Nereid";
+                case TownId.NeptuneOilRig:
+                    return "Neptune Oil Rig";
+                case TownId.NeptuneSkyStation:
+                    return "Triton Ring";
+                case TownId.NeptuneWaterStation:
+                    return "Neptune Water Station";
+                case TownId.NeptuneWaterStationNorth:
+                    return "Neptune North Water Station";
+                case TownId.NeptuneWaterStationEast:
+                    return "Neptune East Water Station";
+                case TownId.NeptuneWaterStationWest:
+                    return "Neptune West Water Station";
+                case TownId.NeptuneDeepStationNorth:
+                    return "Neptune North Deep Station";
+                case TownId.NeptuneDeepStationEast:
+                    return "Neptune East Deep Station";
+                case TownId.NeptuneDeepStationWest:
+                    return "Neptune West Deep Station";
+                case TownId.NeptuneDeepStationSouth:
+                    return "Neptune South Deep Station";
+                case TownId.NeptuneDeepStationAbyss:
+                    return "Neptune Abyss Deep Station";
+                case TownId.NeptuneWaterStationFarNorth:
+                    return "Neptune Far North Water Station";
+                case TownId.NeptuneDeepStationNorthEast:
+                    return "Neptune North-East Deep Station";
+                case TownId.NeptuneDeepStationNorthWest:
+                    return "Neptune North-West Deep Station";
+                case TownId.NeptuneDeepStationSouthEast:
+                    return "Neptune South-East Deep Station";
+                case TownId.NeptuneDeepStationSouthWest:
+                    return "Neptune South-West Deep Station";
+                case TownId.NeptuneDeepStationFarSouth:
+                    return "Neptune Far South Deep Station";
+                case TownId.NeptuneLarissa:
+                    return "Larissa";
+                case TownId.NeptuneDespina:
+                    return "Despina";
+                case TownId.NeptuneGalatea:
+                    return "Galatea";
+                case TownId.NeptuneNaiad:
+                    return "Naiad";
+                case TownId.NeptuneSao:
+                    return "Sao";
+                case TownId.NeptuneMineCentral:
+                    return "Neptune Mine Central";
+                case TownId.NeptuneMineWestDrift:
+                    return "Neptune West Drift";
+                case TownId.NeptuneMineEastDrift:
+                    return "Neptune East Drift";
+                // 2026-12-12 (build #377 — Sol planet worlds): the 28 Pluto towns —
+                // ground towns Charon, Styx, Nix, Kerberos, Hydra, Tombaugh, Heart, Kuiper; sky station "Charon Ring"
+                // (the Kaamo "The House" proper-name shape); oil rig / water /
+                // deep / mine names follow the Kaamo "<World> ..." style,
+                // matching MissionText.TownName.
+                case TownId.PlutoCharon:
+                    return "Charon";
+                case TownId.PlutoStyx:
+                    return "Styx";
+                case TownId.PlutoNix:
+                    return "Nix";
+                case TownId.PlutoOilRig:
+                    return "Pluto Oil Rig";
+                case TownId.PlutoSkyStation:
+                    return "Charon Ring";
+                case TownId.PlutoWaterStation:
+                    return "Pluto Water Station";
+                case TownId.PlutoWaterStationNorth:
+                    return "Pluto North Water Station";
+                case TownId.PlutoWaterStationEast:
+                    return "Pluto East Water Station";
+                case TownId.PlutoWaterStationWest:
+                    return "Pluto West Water Station";
+                case TownId.PlutoDeepStationNorth:
+                    return "Pluto North Deep Station";
+                case TownId.PlutoDeepStationEast:
+                    return "Pluto East Deep Station";
+                case TownId.PlutoDeepStationWest:
+                    return "Pluto West Deep Station";
+                case TownId.PlutoDeepStationSouth:
+                    return "Pluto South Deep Station";
+                case TownId.PlutoDeepStationAbyss:
+                    return "Pluto Abyss Deep Station";
+                case TownId.PlutoWaterStationFarNorth:
+                    return "Pluto Far North Water Station";
+                case TownId.PlutoDeepStationNorthEast:
+                    return "Pluto North-East Deep Station";
+                case TownId.PlutoDeepStationNorthWest:
+                    return "Pluto North-West Deep Station";
+                case TownId.PlutoDeepStationSouthEast:
+                    return "Pluto South-East Deep Station";
+                case TownId.PlutoDeepStationSouthWest:
+                    return "Pluto South-West Deep Station";
+                case TownId.PlutoDeepStationFarSouth:
+                    return "Pluto Far South Deep Station";
+                case TownId.PlutoKerberos:
+                    return "Kerberos";
+                case TownId.PlutoHydra:
+                    return "Hydra";
+                case TownId.PlutoTombaugh:
+                    return "Tombaugh";
+                case TownId.PlutoHeart:
+                    return "Heart";
+                case TownId.PlutoKuiper:
+                    return "Kuiper";
+                case TownId.PlutoMineCentral:
+                    return "Pluto Mine Central";
+                case TownId.PlutoMineWestDrift:
+                    return "Pluto West Drift";
+                case TownId.PlutoMineEastDrift:
+                    return "Pluto East Drift";
                 default:
                     return "Dusthaven";
             }

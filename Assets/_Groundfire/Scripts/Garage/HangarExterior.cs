@@ -129,6 +129,12 @@ namespace Groundfire
         // ThemeColor for Void, build #147), so the Void
         // exteriors match the interior.
         private static Material[] cacheMaterialsVoid;
+        // 2026-12-12 (build #377 — Sol planet worlds): themed shelter
+        // material sets per Sol planet, built lazily from the shared
+        // parts through BuildHangarMaterial(part, world) — ThemeColor
+        // does the tinting, same recipe as the Vossk/Void sets.
+        private static readonly Dictionary<WorldId, Material[]> cacheMaterialsSol =
+            new Dictionary<WorldId, Material[]>();
         private static float cacheFloorTop;
 
         /// <summary>
@@ -244,11 +250,14 @@ namespace Groundfire
             Material[] materials = set.FixedMaterials;
             if (materials == null)
             {
+                // 2026-12-12 (build #377 — Sol planet worlds): Sol
+                // planets wear their themed set; other worlds keep
+                // their existing set (Terran default where none).
                 materials = world == WorldId.Void
                     ? cacheMaterialsVoid
                     : world == WorldId.Vossk
                     ? cacheMaterialsVossk
-                    : cacheMaterials;
+                    : SolMaterialsFor(world) ?? cacheMaterials;
             }
             GameObject root = new GameObject(name);
             root.transform.SetParent(parent, false);
@@ -492,6 +501,40 @@ namespace Groundfire
             set.Names.Add(name);
             set.Colliders.Add(collider);
             mats.Add(mat);
+        }
+
+        /// <summary>Loads the hangar GLB once        // 2026-12-12 (build #377 — Sol planet worlds): the themed
+        // shelter set for a Sol planet, or null for any other world
+        // (caller falls back to the Terran set). Built once per planet.
+        private static Material[] SolMaterialsFor(WorldId world)
+        {
+            if (world != WorldId.Mercury && world != WorldId.Venus
+                && world != WorldId.Jupiter && world != WorldId.Saturn
+                && world != WorldId.Uranus && world != WorldId.Neptune
+                && world != WorldId.Pluto)
+            {
+                return null;
+            }
+            Material[] mats;
+            if (cacheMaterialsSol.TryGetValue(world, out mats))
+            {
+                return mats;
+            }
+            EnsureCache();
+            if (cacheFailed || cacheParts == null)
+            {
+                return null;
+            }
+            mats = new Material[cacheParts.Count];
+            for (int i = 0; i < cacheParts.Count; i++)
+            {
+                GlbPart part = cacheParts[i];
+                mats[i] = HangarView.BuildHangarMaterial(
+                    part != null ? part.Material : null,
+                    part != null ? part.Name : null, world);
+            }
+            cacheMaterialsSol[world] = mats;
+            return mats;
         }
 
         /// <summary>Loads the hangar GLB once and builds one shared

@@ -1547,6 +1547,127 @@ namespace Groundfire
                         dest.Name = "The Crow's Nest";
                         dest.Kind = StationKind.Sky;
                         break;
+                    // 2026-12-12 (build #377 — Sol planet
+                    // worlds): the seven planets — only the
+                    // first-town space-dock placeholder and the
+                    // sky station are classified here, like the
+                    // #307 copies above: every other planet town
+                    // falls through to the default below
+                    // (StationDisplayName + IsUnderwaterStation).
+                    // No moon-pad check: the planets have no
+                    // moon station.
+                    case TownId.MercuryCaloris:
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Mercury)) <= 500f)
+                        {
+                            dest.Name = "Mercury Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Caloris";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.MercurySkyStation:
+                        dest.Name = "Hermes Ring";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.VenusAphrodite:
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Venus)) <= 500f)
+                        {
+                            dest.Name = "Venus Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Aphrodite";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.VenusSkyStation:
+                        dest.Name = "Hesperus Ring";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.JupiterIo:
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Jupiter)) <= 500f)
+                        {
+                            dest.Name = "Jupiter Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Io";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.JupiterSkyStation:
+                        dest.Name = "Red Spot Station";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.SaturnTitan:
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Saturn)) <= 500f)
+                        {
+                            dest.Name = "Saturn Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Titan";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.SaturnSkyStation:
+                        dest.Name = "Ring Station";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.UranusTitania:
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Uranus)) <= 500f)
+                        {
+                            dest.Name = "Uranus Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Titania";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.UranusSkyStation:
+                        dest.Name = "Miranda Ring";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.NeptuneTriton:
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Neptune)) <= 500f)
+                        {
+                            dest.Name = "Neptune Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Triton";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.NeptuneSkyStation:
+                        dest.Name = "Triton Ring";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.PlutoCharon:
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Pluto)) <= 500f)
+                        {
+                            dest.Name = "Pluto Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Charon";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.PlutoSkyStation:
+                        dest.Name = "Charon Ring";
+                        dest.Kind = StationKind.Sky;
+                        break;
                     default:
                         // Unknown town (a station added later): name
                         // it from the TownId — names MUST stay unique
@@ -2579,7 +2700,14 @@ namespace Groundfire
                 : world == WorldId.Vossk2 ? "Water Gate"
                 : world == WorldId.Nivelian2 ? "Vossk Home World Gate"
                 : world == WorldId.Midorian2 ? "Nivelian Home World Gate"
-                : world == WorldId.Pirate2 ? "Midorian Home World Gate" : "Vossk Gate";
+                : world == WorldId.Pirate2 ? "Midorian Home World Gate"
+                : world == WorldId.Mercury ? "Pirate Outpost Gate"
+                : world == WorldId.Venus ? "Mercury Gate"
+                : world == WorldId.Jupiter ? "Venus Gate"
+                : world == WorldId.Saturn ? "Jupiter Gate"
+                : world == WorldId.Uranus ? "Saturn Gate"
+                : world == WorldId.Neptune ? "Uranus Gate"
+                : world == WorldId.Pluto ? "Neptune Gate" : "Vossk Gate";
         }
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
@@ -2629,7 +2757,14 @@ namespace Groundfire
                 : to == WorldId.Vossk2 ? "Vossk Home World Gate"
                 : to == WorldId.Nivelian2 ? "Nivelian Home World Gate"
                 : to == WorldId.Midorian2 ? "Midorian Home World Gate"
-                : to == WorldId.Pirate2 ? "Pirate Outpost Gate" : "Eden Prime Gate";
+                : to == WorldId.Pirate2 ? "Pirate Outpost Gate"
+                : to == WorldId.Mercury ? "Mercury Gate"
+                : to == WorldId.Venus ? "Venus Gate"
+                : to == WorldId.Jupiter ? "Jupiter Gate"
+                : to == WorldId.Saturn ? "Saturn Gate"
+                : to == WorldId.Uranus ? "Uranus Gate"
+                : to == WorldId.Neptune ? "Neptune Gate"
+                : to == WorldId.Pluto ? "Pluto Gate" : "Eden Prime Gate";
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -2716,17 +2851,6 @@ namespace Groundfire
             // flag first.
             public bool IsMission;
             public string MissionId;
-            // 2026-12-12 (build #375 — Jesse: Sol System
-            // planets): a Sol planet row (Mercury, Venus,
-            // Jupiter, Saturn, Uranus, Neptune, Pluto —
-            // destinations in Mars space; Earth / Mars are the
-            // homeworld rows). EngageDestination dispatches by
-            // this flag (the position match below would never
-            // find a planet); KahdorJump needs no special case
-            // (Kind Space teleports to Position in Mars space,
-            // building Mars on demand).
-            public bool IsSolPlanet;
-            public int SolPlanetIndex;
         }
 
         /// <summary>
@@ -3047,7 +3171,14 @@ namespace Groundfire
                     || GameManager.CurrentWorld == WorldId.Vossk2
                     || GameManager.CurrentWorld == WorldId.Nivelian2
                     || GameManager.CurrentWorld == WorldId.Midorian2
-                    || GameManager.CurrentWorld == WorldId.Pirate2))
+                    || GameManager.CurrentWorld == WorldId.Pirate2
+                    || GameManager.CurrentWorld == WorldId.Mercury
+                    || GameManager.CurrentWorld == WorldId.Venus
+                    || GameManager.CurrentWorld == WorldId.Jupiter
+                    || GameManager.CurrentWorld == WorldId.Saturn
+                    || GameManager.CurrentWorld == WorldId.Uranus
+                    || GameManager.CurrentWorld == WorldId.Neptune
+                    || GameManager.CurrentWorld == WorldId.Pluto))
             {
                 // 2026-12-02 (galaxy map, build 20 — inter-world
                 // gate): this world's end of the inter-world link
@@ -3099,43 +3230,7 @@ namespace Groundfire
                     });
                 }
             }
-            // 2026-12-12 (build #375 — Jesse: Sol System
-            // planets): in Mars space the seven Sol planets
-            // are DEST destinations (autopilot to the arrival
-            // point south of each sphere). Space only, like
-            // the space station row; KAHDOR reaches them from
-            // anywhere (GetKahdorDestinations).
-            if (inSpace && GameManager.CurrentWorld == WorldId.Mars)
-            {
-                for (int i = 0; i < GalaxyTravel.SolPlanets.Length; i++)
-                {
-                    if (!GalaxyTravel.SolPlanets[i].IsHomeWorld)
-                    {
-                        list.Add(SolPlanetDestination(i));
-                    }
-                }
-            }
             return list;
-        }
-
-        /// <summary>2026-12-12 (build #375): the picker row
-        /// for one Sol planet anchor (see GalaxyTravel.
-        /// SolPlanets). Kind Space, World Mars — DEST engages
-        /// it by flag, KAHDOR teleports to Position.</summary>
-        public static AutopilotDestination SolPlanetDestination(int index)
-        {
-            return new AutopilotDestination
-            {
-                Name = GalaxyTravel.SolPlanets[index].Name,
-                Position = GalaxyTravel.SolPlanetArrival(index),
-                IsJumpgate = false,
-                IsInterWorldGate = false,
-                Kind = StationKind.Space,
-                World = WorldId.Mars,
-                IsMineExit = false,
-                IsSolPlanet = true,
-                SolPlanetIndex = index
-            };
         }
 
         /// <summary>
@@ -3365,21 +3460,6 @@ namespace Groundfire
             // skips the current world when underground). There is
             // no mine outside Terran, so the flag only counts there.
             bool underground = MineGateway.IsUnderground && GameManager.CurrentWorld == WorldId.Terran;
-            // 2026-12-12 (build #375 — Jesse: Sol System
-            // planets): KAHDOR reaches every Sol planet from
-            // anywhere. In Mars space they already ride the
-            // current-world (DEST) portion above, so only add
-            // them here when that portion does not carry them.
-            if (!(inSpace && GameManager.CurrentWorld == WorldId.Mars))
-            {
-                for (int i = 0; i < GalaxyTravel.SolPlanets.Length; i++)
-                {
-                    if (!GalaxyTravel.SolPlanets[i].IsHomeWorld)
-                    {
-                        list.Add(SolPlanetDestination(i));
-                    }
-                }
-            }
             AddHomeworldRow(list, WorldId.Terran, underground);
             AddHomeworldRow(list, WorldId.Vossk, underground);
             // 2026-12-05 (build #145 — Void homeworld): the Void
@@ -3446,6 +3526,23 @@ namespace Groundfire
             AddHomeworldRow(list, WorldId.Nivelian2, underground);
             AddHomeworldRow(list, WorldId.Midorian2, underground);
             AddHomeworldRow(list, WorldId.Pirate2, underground);
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // seven planets' homeworld rows, always shown like
+            // the Pirate2 row — BeginJump builds each on demand
+            // (BuildMercuryThenJump / BuildVenusThenJump /
+            // BuildJupiterThenJump / BuildSaturnThenJump /
+            // BuildUranusThenJump / BuildNeptuneThenJump /
+            // BuildPlutoThenJump), so the rows work before the
+            // first trip. The #375 Sol-planet rows are gone:
+            // the planets are homeworlds now, reached by these
+            // rows (and their station / gate rows above).
+            AddHomeworldRow(list, WorldId.Mercury, underground);
+            AddHomeworldRow(list, WorldId.Venus, underground);
+            AddHomeworldRow(list, WorldId.Jupiter, underground);
+            AddHomeworldRow(list, WorldId.Saturn, underground);
+            AddHomeworldRow(list, WorldId.Uranus, underground);
+            AddHomeworldRow(list, WorldId.Neptune, underground);
+            AddHomeworldRow(list, WorldId.Pluto, underground);
             return list;
         }
 
@@ -3575,6 +3672,37 @@ namespace Groundfire
             if (world == WorldId.Pirate2)
             {
                 return Pirate2World.IsBuilt;
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // planet coordinators report their own built flags,
+            // like the copies above.
+            if (world == WorldId.Mercury)
+            {
+                return MercuryWorld.IsBuilt;
+            }
+            if (world == WorldId.Venus)
+            {
+                return VenusWorld.IsBuilt;
+            }
+            if (world == WorldId.Jupiter)
+            {
+                return JupiterWorld.IsBuilt;
+            }
+            if (world == WorldId.Saturn)
+            {
+                return SaturnWorld.IsBuilt;
+            }
+            if (world == WorldId.Uranus)
+            {
+                return UranusWorld.IsBuilt;
+            }
+            if (world == WorldId.Neptune)
+            {
+                return NeptuneWorld.IsBuilt;
+            }
+            if (world == WorldId.Pluto)
+            {
+                return PlutoWorld.IsBuilt;
             }
             return VoidWorld.IsBuilt;
         }
@@ -3708,14 +3836,6 @@ namespace Groundfire
             if (destination.IsMission)
             {
                 EngageMissionById(destination.MissionId);
-                return;
-            }
-            // 2026-12-12 (build #375): a Sol planet row
-            // engages by flag, like the stunt gate — no
-            // station sits at a planet arrival point.
-            if (destination.IsSolPlanet)
-            {
-                EngageSolPlanet(destination.SolPlanetIndex);
                 return;
             }
             List<StationDestination> stations = BuildStationList();
@@ -3913,81 +4033,6 @@ namespace Groundfire
                 return;
             }
             EngageMission(mission);
-        }
-
-        /// <summary>
-        /// 2026-12-12 (build #375 — Jesse: Sol System planets):
-        /// autopilot to a Sol planet's arrival point in Mars
-        /// space. Synthetic Space station feeds BuildWaypoints
-        /// (ground start routes through the ground gate, space
-        /// start flies straight there); NOT a docking run (no
-        /// 2x, no auto-dock — a planet is not a hangar).
-        /// Mars only: from another world the Galaxy Map /
-        /// KAHDOR paths bring the player to Mars first.
-        /// </summary>
-        public bool EngageSolPlanet(int index)
-        {
-            if (controller == null || controller.Health <= 0f)
-            {
-                if (HUD.IsCreated)
-                {
-                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
-                }
-                return false;
-            }
-            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
-            {
-                if (HUD.IsCreated)
-                {
-                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
-                }
-                return false;
-            }
-            if (MineGateway.IsUnderground)
-            {
-                if (HUD.IsCreated)
-                {
-                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
-                }
-                return false;
-            }
-            if (GameManager.CurrentWorld != WorldId.Mars)
-            {
-                if (HUD.IsCreated)
-                {
-                    HUD.Instance.ShowMessage(GalaxyTravel.SolPlanets[index].Name
-                        + " is in the Sol System — use the Galaxy Map or Kahdor.", 3f);
-                }
-                return false;
-            }
-            Vector3 arrival = GalaxyTravel.SolPlanetArrival(index);
-            StationDestination station = new StationDestination
-            {
-                Name = GalaxyTravel.SolPlanets[index].Name,
-                Kind = StationKind.Space,
-                Position = arrival,
-                ArriveRadius = 25f,
-                Town = TownId.MarsDusthaven,
-                World = WorldId.Mars,
-                IsMineExit = false
-            };
-            bool startInSpace = JumpGateSystem.IsInSpace;
-            bool startGrounded = !controller.IsFlying && !controller.IsDiving;
-            Vector3[] waypoints = BuildWaypoints(station, startInSpace, controller.IsDiving,
-                startGrounded, controller.transform.position);
-            int gateIndex = startInSpace ? -1 : 0;
-            controller.EngageAutopilot(waypoints, station.ArriveRadius,
-                gateIndex, true, false);
-            if (!controller.IsAutopilotActive)
-            {
-                if (HUD.IsCreated)
-                {
-                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
-                }
-                return false;
-            }
-            SetStationLock(station.Name, arrival);
-            return true;
         }
 
         /// <summary>
@@ -4471,6 +4516,20 @@ namespace Groundfire
                     ? TownId.OldOnesCitadel
                     : landWorld == WorldId.Kaamo
                     ? TownId.KaamoJackpot
+                    : landWorld == WorldId.Mercury
+                    ? TownId.MercuryCaloris
+                    : landWorld == WorldId.Venus
+                    ? TownId.VenusAphrodite
+                    : landWorld == WorldId.Jupiter
+                    ? TownId.JupiterIo
+                    : landWorld == WorldId.Saturn
+                    ? TownId.SaturnTitan
+                    : landWorld == WorldId.Uranus
+                    ? TownId.UranusTitania
+                    : landWorld == WorldId.Neptune
+                    ? TownId.NeptuneTriton
+                    : landWorld == WorldId.Pluto
+                    ? TownId.PlutoCharon
                     : TownId.PirateJackSparrow;
                 StationDestination gate = new StationDestination
                 {
@@ -5303,10 +5362,6 @@ namespace Groundfire
 
         private bool galaxyTripArmed;
         private WorldId galaxyTripTarget;
-        // 2026-12-12 (build #375): Sol planet anchor a fly /
-        // gate trip to Mars finishes at (Leg 2 engages the
-        // planet instead of the ground pad). -1 = none.
-        private int pendingSolPlanet = -1;
         private GalaxyPhase galaxyTripPhase = GalaxyPhase.None;
         private GalaxyTripMode galaxyTripMode = GalaxyTripMode.None;
 
@@ -5519,6 +5574,43 @@ namespace Groundfire
             if (target == WorldId.Pirate2 && !Pirate2World.IsBuilt)
             {
                 StartCoroutine(BuildPirate2ThenTravel(target));
+                return;
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): same
+            // lazy build for the seven planets.
+            if (target == WorldId.Mercury && !MercuryWorld.IsBuilt)
+            {
+                StartCoroutine(BuildMercuryThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Venus && !VenusWorld.IsBuilt)
+            {
+                StartCoroutine(BuildVenusThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Jupiter && !JupiterWorld.IsBuilt)
+            {
+                StartCoroutine(BuildJupiterThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Saturn && !SaturnWorld.IsBuilt)
+            {
+                StartCoroutine(BuildSaturnThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Uranus && !UranusWorld.IsBuilt)
+            {
+                StartCoroutine(BuildUranusThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Neptune && !NeptuneWorld.IsBuilt)
+            {
+                StartCoroutine(BuildNeptuneThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Pluto && !PlutoWorld.IsBuilt)
+            {
+                StartCoroutine(BuildPlutoThenTravel(target));
                 return;
             }
             StartGalaxyTrip(target);
@@ -5969,6 +6061,139 @@ namespace Groundfire
             BeginGalaxyTravel(target);
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the Mercury
+        // mirror of BuildPirate2ThenTravel.
+        private System.Collections.IEnumerator BuildMercuryThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                MercuryWorld.EnsureBuiltAsync(), "Building the Mercury homeworld…"));
+            string buildError = MercuryWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Mercury homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Venus
+        // mirror of BuildPirate2ThenTravel.
+        private System.Collections.IEnumerator BuildVenusThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                VenusWorld.EnsureBuiltAsync(), "Building the Venus homeworld…"));
+            string buildError = VenusWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Venus homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter
+        // mirror of BuildPirate2ThenTravel.
+        private System.Collections.IEnumerator BuildJupiterThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                JupiterWorld.EnsureBuiltAsync(), "Building the Jupiter homeworld…"));
+            string buildError = JupiterWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Jupiter homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Saturn
+        // mirror of BuildPirate2ThenTravel.
+        private System.Collections.IEnumerator BuildSaturnThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                SaturnWorld.EnsureBuiltAsync(), "Building the Saturn homeworld…"));
+            string buildError = SaturnWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Saturn homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Uranus
+        // mirror of BuildPirate2ThenTravel.
+        private System.Collections.IEnumerator BuildUranusThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                UranusWorld.EnsureBuiltAsync(), "Building the Uranus homeworld…"));
+            string buildError = UranusWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Uranus homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Neptune
+        // mirror of BuildPirate2ThenTravel.
+        private System.Collections.IEnumerator BuildNeptuneThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                NeptuneWorld.EnsureBuiltAsync(), "Building the Neptune homeworld…"));
+            string buildError = NeptuneWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Neptune homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Pluto
+        // mirror of BuildPirate2ThenTravel.
+        private System.Collections.IEnumerator BuildPlutoThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                PlutoWorld.EnsureBuiltAsync(), "Building the Pluto homeworld…"));
+            string buildError = PlutoWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Pluto homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
         private void StartGalaxyTrip(WorldId target)
         {
             WorldId origin = GameManager.CurrentWorld;
@@ -6118,86 +6343,31 @@ namespace Groundfire
         /// <summary>
         /// 2026-12-12 (build #375 — Jesse: Sol System
         /// planets): Galaxy Map travel to one Sol planet.
-        /// Earth / Mars are the Terran / Mars worlds — the
-        /// normal three modes. The seven anchor planets live
-        /// in Mars space: Khador jumps straight to the planet
-        /// arrival (building Mars on demand); fly / gates
-        /// travel to Mars as usual and Leg 2 finishes at the
-        /// planet instead of the ground pad (pendingSolPlanet,
-        /// ResumeGalaxyTrip). Already in Mars, fly / gates
-        /// autopilot to the planet from here.
+        /// 2026-12-12 (build #377 — Sol planet worlds): all
+        /// nine planets are homeworlds now (Earth Terran, Mars,
+        /// and Mercury / Venus / Jupiter / Saturn / Uranus /
+        /// Neptune / Pluto their own worlds), so every planet
+        /// takes the normal three modes to its own world — the
+        /// #375 Mars-anchor machinery (pendingSolPlanet,
+        /// EngageSolPlanet) is deleted. Earth / Mars travel is
+        /// unchanged.
         /// mode: 0 = fly through normal space, 1 = jump
         /// gates, 2 = Khador Drive.
         /// </summary>
         public void BeginSolPlanetTravel(int index, int mode)
         {
             GalaxyTravel.SolPlanetInfo planet = GalaxyTravel.SolPlanets[index];
-            if (planet.IsHomeWorld)
-            {
-                if (mode == 1)
-                {
-                    BeginGateTrip(planet.World);
-                }
-                else if (mode == 2)
-                {
-                    BeginKhadorTrip(planet.World);
-                }
-                else
-                {
-                    BeginGalaxyTravel(planet.World);
-                }
-                return;
-            }
-            if (mode == 2)
-            {
-                if (controller == null || controller.Health <= 0f)
-                {
-                    if (HUD.IsCreated)
-                    {
-                        HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
-                    }
-                    return;
-                }
-                if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
-                {
-                    if (HUD.IsCreated)
-                    {
-                        HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
-                    }
-                    return;
-                }
-                KahdorJump.Ensure();
-                if (KahdorJump.Instance != null)
-                {
-                    KahdorJump.Instance.BeginJump(SolPlanetDestination(index));
-                }
-                return;
-            }
-            if (GameManager.CurrentWorld == WorldId.Mars)
-            {
-                EngageSolPlanet(index);
-                return;
-            }
-            // Guards first (same toasts as a Mars trip), so a
-            // refused trip never leaves a stale pending planet.
-            if (!GalaxyTripGuardsPass(WorldId.Mars))
-            {
-                return;
-            }
-            pendingSolPlanet = index;
             if (mode == 1)
             {
-                BeginGateTrip(WorldId.Mars);
+                BeginGateTrip(planet.World);
+            }
+            else if (mode == 2)
+            {
+                BeginKhadorTrip(planet.World);
             }
             else
             {
-                BeginGalaxyTravel(WorldId.Mars);
-            }
-            if (!galaxyTripArmed && IsWorldBuilt(WorldId.Mars))
-            {
-                // Trip refused after the guards (autopilot
-                // unavailable) — no Leg 2 is coming.
-                pendingSolPlanet = -1;
+                BeginGalaxyTravel(planet.World);
             }
         }
 
@@ -6325,6 +6495,43 @@ namespace Groundfire
                     lastError = () => Pirate2World.LastBuildError;
                     shortName = "Pirate";
                     break;
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the seven planets, same shape as Pirate2.
+                case WorldId.Mercury:
+                    work = MercuryWorld.EnsureBuiltAsync();
+                    lastError = () => MercuryWorld.LastBuildError;
+                    shortName = "Mercury";
+                    break;
+                case WorldId.Venus:
+                    work = VenusWorld.EnsureBuiltAsync();
+                    lastError = () => VenusWorld.LastBuildError;
+                    shortName = "Venus";
+                    break;
+                case WorldId.Jupiter:
+                    work = JupiterWorld.EnsureBuiltAsync();
+                    lastError = () => JupiterWorld.LastBuildError;
+                    shortName = "Jupiter";
+                    break;
+                case WorldId.Saturn:
+                    work = SaturnWorld.EnsureBuiltAsync();
+                    lastError = () => SaturnWorld.LastBuildError;
+                    shortName = "Saturn";
+                    break;
+                case WorldId.Uranus:
+                    work = UranusWorld.EnsureBuiltAsync();
+                    lastError = () => UranusWorld.LastBuildError;
+                    shortName = "Uranus";
+                    break;
+                case WorldId.Neptune:
+                    work = NeptuneWorld.EnsureBuiltAsync();
+                    lastError = () => NeptuneWorld.LastBuildError;
+                    shortName = "Neptune";
+                    break;
+                case WorldId.Pluto:
+                    work = PlutoWorld.EnsureBuiltAsync();
+                    lastError = () => PlutoWorld.LastBuildError;
+                    shortName = "Pluto";
+                    break;
                 default:
                     // Terran is always built; nothing to build.
                     break;
@@ -6433,18 +6640,7 @@ namespace Groundfire
                         return;
                     }
                     galaxyTripPhase = GalaxyPhase.Leg2;
-                    // 2026-12-12 (build #375): a Sol planet
-                    // trip finishes at the planet arrival in
-                    // Mars space, not the ground pad.
-                    if (pendingSolPlanet >= 0
-                        && galaxyTripTarget == WorldId.Mars)
-                    {
-                        if (!EngageSolPlanet(pendingSolPlanet))
-                        {
-                            CompleteGalaxyTrip();
-                        }
-                    }
-                    else if (!EngageGalaxyLeg2())
+                    if (!EngageGalaxyLeg2())
                     {
                         // In the destination space but no pad
                         // route (should not happen — the world is
@@ -6508,6 +6704,20 @@ namespace Groundfire
                 ? TownId.MidorianVarHastra
                 : galaxyTripTarget == WorldId.Pirate
                 ? TownId.PirateJackSparrow
+                : galaxyTripTarget == WorldId.Mercury
+                ? TownId.MercuryCaloris
+                : galaxyTripTarget == WorldId.Venus
+                ? TownId.VenusAphrodite
+                : galaxyTripTarget == WorldId.Jupiter
+                ? TownId.JupiterIo
+                : galaxyTripTarget == WorldId.Saturn
+                ? TownId.SaturnTitan
+                : galaxyTripTarget == WorldId.Uranus
+                ? TownId.UranusTitania
+                : galaxyTripTarget == WorldId.Neptune
+                ? TownId.NeptuneTriton
+                : galaxyTripTarget == WorldId.Pluto
+                ? TownId.PlutoCharon
                 : TownId.Dusthaven;
             List<StationDestination> stations = BuildStationList();
             for (int i = 0; i < stations.Count; i++)
@@ -6549,19 +6759,14 @@ namespace Groundfire
             GameManager.CurrentWorld = arrived;
             if (HUD.IsCreated)
             {
-                // 2026-12-12 (build #375): a Sol planet trip
-                // welcomes the player to the planet.
-                HUD.Instance.ShowMessage(pendingSolPlanet >= 0
-                    ? "Welcome to " + GalaxyTravel.SolPlanets[pendingSolPlanet].Name
-                    : "Welcome to the " + GalaxyTravel.DisplayName(arrived), 3f);
+                HUD.Instance.ShowMessage(
+                    "Welcome to the " + GalaxyTravel.DisplayName(arrived), 3f);
             }
-            pendingSolPlanet = -1;
             galaxyTripMode = GalaxyTripMode.None;
         }
 
         private void CancelGalaxyTrip()
         {
-            pendingSolPlanet = -1;
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
             galaxyTripMode = GalaxyTripMode.None;

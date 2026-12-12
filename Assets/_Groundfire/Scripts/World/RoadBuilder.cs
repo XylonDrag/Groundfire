@@ -207,6 +207,24 @@ namespace Groundfire
         private static readonly Vector2[][] Midorian2RoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.Midorian2OffsetX);
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the same road graph
+        // at each planet's offset — every polyline offset, same shapes,
+        // standard 8-town layout.
+        private static readonly Vector2[][] MercuryRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.MercuryOffsetX);
+        private static readonly Vector2[][] VenusRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.VenusOffsetX);
+        private static readonly Vector2[][] JupiterRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.JupiterOffsetX);
+        private static readonly Vector2[][] SaturnRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.SaturnOffsetX);
+        private static readonly Vector2[][] UranusRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.UranusOffsetX);
+        private static readonly Vector2[][] NeptuneRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.NeptuneOffsetX);
+        private static readonly Vector2[][] PlutoRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.PlutoOffsetX);
+
         // 2026-12-08 (build #257 — Jesse, 01:02 EST: the Pirate
         // world has SIXTEEN towns, connected by intersecting
         // roads): the Pirate extra-8 towns sit OFF the Terran
@@ -422,6 +440,35 @@ namespace Groundfire
             if (world == WorldId.Pirate2)
             {
                 return Pirate2RoadPolylines;
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds)
+            if (world == WorldId.Mercury)
+            {
+                return MercuryRoadPolylines;
+            }
+            if (world == WorldId.Venus)
+            {
+                return VenusRoadPolylines;
+            }
+            if (world == WorldId.Jupiter)
+            {
+                return JupiterRoadPolylines;
+            }
+            if (world == WorldId.Saturn)
+            {
+                return SaturnRoadPolylines;
+            }
+            if (world == WorldId.Uranus)
+            {
+                return UranusRoadPolylines;
+            }
+            if (world == WorldId.Neptune)
+            {
+                return NeptuneRoadPolylines;
+            }
+            if (world == WorldId.Pluto)
+            {
+                return PlutoRoadPolylines;
             }
             return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
         }
@@ -858,6 +905,167 @@ namespace Groundfire
             s_pirate2Built = true;
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the Mercury
+        // road graph — same pattern as EnsureKaamo (Terran mirror,
+        // planet palette through NeonBlueFor/ThemeColor). Idempotent;
+        // called by MercuryWorld.EnsureBuilt on first travel.
+        private static bool s_mercuryBuilt;
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureMercury before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderMercury");
+            instance.BuildRoadsForWorld(go.transform, MercuryRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Mercury), "Mercury", WorldId.Mercury);
+            s_mercuryBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Venus
+        // road graph — same pattern as EnsureKaamo (Terran mirror,
+        // planet palette through NeonBlueFor/ThemeColor). Idempotent;
+        // called by VenusWorld.EnsureBuilt on first travel.
+        private static bool s_venusBuilt;
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureVenus before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderVenus");
+            instance.BuildRoadsForWorld(go.transform, VenusRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Venus), "Venus", WorldId.Venus);
+            s_venusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter
+        // road graph — same pattern as EnsureKaamo (Terran mirror,
+        // planet palette through NeonBlueFor/ThemeColor). Idempotent;
+        // called by JupiterWorld.EnsureBuilt on first travel.
+        private static bool s_jupiterBuilt;
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureJupiter before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderJupiter");
+            instance.BuildRoadsForWorld(go.transform, JupiterRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Jupiter), "Jupiter", WorldId.Jupiter);
+            s_jupiterBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Saturn
+        // road graph — same pattern as EnsureKaamo (Terran mirror,
+        // planet palette through NeonBlueFor/ThemeColor). Idempotent;
+        // called by SaturnWorld.EnsureBuilt on first travel.
+        private static bool s_saturnBuilt;
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureSaturn before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderSaturn");
+            instance.BuildRoadsForWorld(go.transform, SaturnRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Saturn), "Saturn", WorldId.Saturn);
+            s_saturnBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Uranus
+        // road graph — same pattern as EnsureKaamo (Terran mirror,
+        // planet palette through NeonBlueFor/ThemeColor). Idempotent;
+        // called by UranusWorld.EnsureBuilt on first travel.
+        private static bool s_uranusBuilt;
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureUranus before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderUranus");
+            instance.BuildRoadsForWorld(go.transform, UranusRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Uranus), "Uranus", WorldId.Uranus);
+            s_uranusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Neptune
+        // road graph — same pattern as EnsureKaamo (Terran mirror,
+        // planet palette through NeonBlueFor/ThemeColor). Idempotent;
+        // called by NeptuneWorld.EnsureBuilt on first travel.
+        private static bool s_neptuneBuilt;
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureNeptune before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderNeptune");
+            instance.BuildRoadsForWorld(go.transform, NeptuneRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Neptune), "Neptune", WorldId.Neptune);
+            s_neptuneBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Pluto
+        // road graph — same pattern as EnsureKaamo (Terran mirror,
+        // planet palette through NeonBlueFor/ThemeColor). Idempotent;
+        // called by PlutoWorld.EnsureBuilt on first travel.
+        private static bool s_plutoBuilt;
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsurePluto before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderPluto");
+            instance.BuildRoadsForWorld(go.transform, PlutoRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Pluto), "Pluto", WorldId.Pluto);
+            s_plutoBuilt = true;
+        }
+
         // 2026-12-08 (build #266 — Water World, marker
         // WaterNoLand): NO roads for Water World — there is
         // deliberately NO EnsureWater here. The entire planet is
@@ -1123,6 +1331,104 @@ namespace Groundfire
             DrivewayPoints(TownId.OldOnesAncient),
         };
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the Mercury driveways
+        // (8 — DrivewayPoints is world-aware: TownPos + slot ArriveDir).
+        private static readonly Vector2[][] MercuryDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.MercuryCaloris),
+            DrivewayPoints(TownId.MercuryHermes),
+            DrivewayPoints(TownId.MercuryCinder),
+            DrivewayPoints(TownId.MercuryScorch),
+            DrivewayPoints(TownId.MercuryTwilight),
+            DrivewayPoints(TownId.MercuryUmbra),
+            DrivewayPoints(TownId.MercuryPerihelion),
+            DrivewayPoints(TownId.MercurySwift),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Venus driveways
+        // (8 — DrivewayPoints is world-aware: TownPos + slot ArriveDir).
+        private static readonly Vector2[][] VenusDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.VenusAphrodite),
+            DrivewayPoints(TownId.VenusIshtar),
+            DrivewayPoints(TownId.VenusVeil),
+            DrivewayPoints(TownId.VenusAcidia),
+            DrivewayPoints(TownId.VenusHesperus),
+            DrivewayPoints(TownId.VenusPhosphor),
+            DrivewayPoints(TownId.VenusSulphur),
+            DrivewayPoints(TownId.VenusCythera),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter driveways
+        // (8 — DrivewayPoints is world-aware: TownPos + slot ArriveDir).
+        private static readonly Vector2[][] JupiterDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.JupiterIo),
+            DrivewayPoints(TownId.JupiterEuropa),
+            DrivewayPoints(TownId.JupiterGanymede),
+            DrivewayPoints(TownId.JupiterCallisto),
+            DrivewayPoints(TownId.JupiterAmalthea),
+            DrivewayPoints(TownId.JupiterHimalia),
+            DrivewayPoints(TownId.JupiterElara),
+            DrivewayPoints(TownId.JupiterPasiphae),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Saturn driveways
+        // (8 — DrivewayPoints is world-aware: TownPos + slot ArriveDir).
+        private static readonly Vector2[][] SaturnDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.SaturnTitan),
+            DrivewayPoints(TownId.SaturnEnceladus),
+            DrivewayPoints(TownId.SaturnRhea),
+            DrivewayPoints(TownId.SaturnIapetus),
+            DrivewayPoints(TownId.SaturnDione),
+            DrivewayPoints(TownId.SaturnTethys),
+            DrivewayPoints(TownId.SaturnMimas),
+            DrivewayPoints(TownId.SaturnPhoebe),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Uranus driveways
+        // (8 — DrivewayPoints is world-aware: TownPos + slot ArriveDir).
+        private static readonly Vector2[][] UranusDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.UranusTitania),
+            DrivewayPoints(TownId.UranusOberon),
+            DrivewayPoints(TownId.UranusUmbriel),
+            DrivewayPoints(TownId.UranusAriel),
+            DrivewayPoints(TownId.UranusMiranda),
+            DrivewayPoints(TownId.UranusPuck),
+            DrivewayPoints(TownId.UranusPortia),
+            DrivewayPoints(TownId.UranusRosalind),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Neptune driveways
+        // (8 — DrivewayPoints is world-aware: TownPos + slot ArriveDir).
+        private static readonly Vector2[][] NeptuneDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.NeptuneTriton),
+            DrivewayPoints(TownId.NeptuneProteus),
+            DrivewayPoints(TownId.NeptuneNereid),
+            DrivewayPoints(TownId.NeptuneLarissa),
+            DrivewayPoints(TownId.NeptuneDespina),
+            DrivewayPoints(TownId.NeptuneGalatea),
+            DrivewayPoints(TownId.NeptuneNaiad),
+            DrivewayPoints(TownId.NeptuneSao),
+        };
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Pluto driveways
+        // (8 — DrivewayPoints is world-aware: TownPos + slot ArriveDir).
+        private static readonly Vector2[][] PlutoDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.PlutoCharon),
+            DrivewayPoints(TownId.PlutoStyx),
+            DrivewayPoints(TownId.PlutoNix),
+            DrivewayPoints(TownId.PlutoKerberos),
+            DrivewayPoints(TownId.PlutoHydra),
+            DrivewayPoints(TownId.PlutoTombaugh),
+            DrivewayPoints(TownId.PlutoHeart),
+            DrivewayPoints(TownId.PlutoKuiper),
+        };
+
         public static bool IsOnDriveway(Vector3 pos)
         {
             return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
@@ -1201,6 +1507,38 @@ namespace Groundfire
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): the Sol
+            // driveways — same nearest-wins rule. (Kaamo/Water/copy
+            // worlds were never added to this loop; that older gap is
+            // left as-is, Sol is covered from the start.)
+            foreach (Vector2[] poly in MercuryDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in VenusDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in JupiterDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in SaturnDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in UranusDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in NeptuneDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in PlutoDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
             return bestDist;
         }
 
@@ -1274,6 +1612,36 @@ namespace Groundfire
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
             foreach (Vector2[] poly in OldOnesRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds): the Sol road
+            // graphs — same nearest-wins rule (older Kaamo/copy gap left).
+            foreach (Vector2[] poly in MercuryRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in VenusRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in JupiterRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in SaturnRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in UranusRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in NeptuneRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in PlutoRoadPolylines)
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }

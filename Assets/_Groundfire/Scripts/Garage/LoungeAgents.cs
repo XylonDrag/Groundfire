@@ -398,6 +398,19 @@ namespace Groundfire
                 case WorldId.OldOnes: return TownId.OldOnesCitadel;
                 case WorldId.Kaamo: return TownId.KaamoJackpot;
                 case WorldId.Water: return TownId.WaterAbyss;
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // each planet's first ground town (also its
+                // space station dock twin). No senior agent is
+                // named for the Sol worlds (SeniorAgentForWorld
+                // unchanged), so their main-hangar rosters are
+                // the weighted random agents.
+                case WorldId.Mercury: return TownId.MercuryCaloris;
+                case WorldId.Venus: return TownId.VenusAphrodite;
+                case WorldId.Jupiter: return TownId.JupiterIo;
+                case WorldId.Saturn: return TownId.SaturnTitan;
+                case WorldId.Uranus: return TownId.UranusTitania;
+                case WorldId.Neptune: return TownId.NeptuneTriton;
+                case WorldId.Pluto: return TownId.PlutoCharon;
             }
             return TownId.Dusthaven;
         }

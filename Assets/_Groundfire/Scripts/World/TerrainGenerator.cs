@@ -1181,6 +1181,153 @@ namespace Groundfire
             s_pirate2Built = true;
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the Mercury
+        // terrain — same pattern as EnsureKaamo (Terran template,
+        // position-routed, themed through ThemeColor). Idempotent;
+        // called by MercuryWorld.EnsureBuilt on first travel.
+        private static bool s_mercuryBuilt;
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureMercury before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Mercury, Instance.transform, "Mercury");
+            s_mercuryBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Venus
+        // terrain — same pattern as EnsureKaamo (Terran template,
+        // position-routed, themed through ThemeColor). Idempotent;
+        // called by VenusWorld.EnsureBuilt on first travel.
+        private static bool s_venusBuilt;
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureVenus before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Venus, Instance.transform, "Venus");
+            s_venusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter
+        // terrain — same pattern as EnsureKaamo (Terran template,
+        // position-routed, themed through ThemeColor). Idempotent;
+        // called by JupiterWorld.EnsureBuilt on first travel.
+        private static bool s_jupiterBuilt;
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureJupiter before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Jupiter, Instance.transform, "Jupiter");
+            s_jupiterBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Saturn
+        // terrain — same pattern as EnsureKaamo (Terran template,
+        // position-routed, themed through ThemeColor). Idempotent;
+        // called by SaturnWorld.EnsureBuilt on first travel.
+        private static bool s_saturnBuilt;
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureSaturn before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Saturn, Instance.transform, "Saturn");
+            s_saturnBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Uranus
+        // terrain — same pattern as EnsureKaamo (Terran template,
+        // position-routed, themed through ThemeColor). Idempotent;
+        // called by UranusWorld.EnsureBuilt on first travel.
+        private static bool s_uranusBuilt;
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureUranus before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Uranus, Instance.transform, "Uranus");
+            s_uranusBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Neptune
+        // terrain — same pattern as EnsureKaamo (Terran template,
+        // position-routed, themed through ThemeColor). Idempotent;
+        // called by NeptuneWorld.EnsureBuilt on first travel.
+        private static bool s_neptuneBuilt;
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureNeptune before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Neptune, Instance.transform, "Neptune");
+            s_neptuneBuilt = true;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the Pluto
+        // terrain — same pattern as EnsureKaamo (Terran template,
+        // position-routed, themed through ThemeColor). Idempotent;
+        // called by PlutoWorld.EnsureBuilt on first travel.
+        private static bool s_plutoBuilt;
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsurePluto before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Pluto, Instance.transform, "Pluto");
+            s_plutoBuilt = true;
+        }
+
         // 2026-12-08 (build #266 — Water World, marker
         // WaterNoLand): NO terrain for Water World — there is
         // deliberately NO EnsureWater here. The entire planet is

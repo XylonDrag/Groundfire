@@ -650,6 +650,23 @@ namespace Groundfire
                 ? "MIDORIAN PLANET — tap a dot to travel"
                 : shownWorld == WorldId.Pirate2
                 ? "PIRATE HOME WORLD — tap a dot to travel"
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the seven Sol planet worlds get their own
+                // subtitles too.
+                : shownWorld == WorldId.Mercury
+                ? "MERCURY — tap a dot to travel"
+                : shownWorld == WorldId.Venus
+                ? "VENUS — tap a dot to travel"
+                : shownWorld == WorldId.Jupiter
+                ? "JUPITER — tap a dot to travel"
+                : shownWorld == WorldId.Saturn
+                ? "SATURN — tap a dot to travel"
+                : shownWorld == WorldId.Uranus
+                ? "URANUS — tap a dot to travel"
+                : shownWorld == WorldId.Neptune
+                ? "NEPTUNE — tap a dot to travel"
+                : shownWorld == WorldId.Pluto
+                ? "PLUTO — tap a dot to travel"
                 : "EDEN PRIME — tap a dot to travel";
         }
 
@@ -736,9 +753,15 @@ namespace Groundfire
             // 2026-12-09 (build #307 — five Water oil rigs,
             // Jesse 01:11 EST): the same bug class a tenth time
             // - the loop stopped at 558, so the 5 new rigs
-            // (558..562) never got dots. The loop now covers
-            // all 563 TownIds.
-            for (int t = 0; t < 563; t++)
+            // (558..562) never got dots.
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // same bug class an eleventh time - the loop
+            // stopped at 563, so the 196 new towns (563..758)
+            // never got dots. The loop now covers all 759
+            // TownIds; the built-town skip below keeps dots to
+            // the towns that actually exist in the Sol planet
+            // worlds.
+            for (int t = 0; t < 759; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -794,7 +817,15 @@ namespace Groundfire
                         || shownWorld == WorldId.Occular || shownWorld == WorldId.OldOnes
                         || shownWorld == WorldId.Kaamo || shownWorld == WorldId.Water
                         || shownWorld == WorldId.Vossk2 || shownWorld == WorldId.Nivelian2
-                        || shownWorld == WorldId.Midorian2 || shownWorld == WorldId.Pirate2)
+                        || shownWorld == WorldId.Midorian2 || shownWorld == WorldId.Pirate2
+                        // 2026-12-12 (build #377 — Sol planet
+                        // worlds): the seven Sol planet worlds
+                        // build the same set - see
+                        // IsNewWorldBuiltTown.
+                        || shownWorld == WorldId.Mercury || shownWorld == WorldId.Venus
+                        || shownWorld == WorldId.Jupiter || shownWorld == WorldId.Saturn
+                        || shownWorld == WorldId.Uranus || shownWorld == WorldId.Neptune
+                        || shownWorld == WorldId.Pluto)
                     && !IsNewWorldBuiltTown(town, shownWorld))
                 {
                     continue;
@@ -1004,6 +1035,39 @@ namespace Groundfire
             {
                 return IsBuild260BuiltTown(town, world, TownId.Pirate2SkyStation, TownId.Pirate2OilRig, TownId.Pirate2WaterStation);
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // seven Sol planet worlds build the same set as
+            // the #260 worlds — the generic helper covers
+            // their 8 ground towns (it iterates
+            // GroundTownsFor(world)).
+            if (world == WorldId.Mercury)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.MercurySkyStation, TownId.MercuryOilRig, TownId.MercuryWaterStation);
+            }
+            if (world == WorldId.Venus)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.VenusSkyStation, TownId.VenusOilRig, TownId.VenusWaterStation);
+            }
+            if (world == WorldId.Jupiter)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.JupiterSkyStation, TownId.JupiterOilRig, TownId.JupiterWaterStation);
+            }
+            if (world == WorldId.Saturn)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.SaturnSkyStation, TownId.SaturnOilRig, TownId.SaturnWaterStation);
+            }
+            if (world == WorldId.Uranus)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.UranusSkyStation, TownId.UranusOilRig, TownId.UranusWaterStation);
+            }
+            if (world == WorldId.Neptune)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.NeptuneSkyStation, TownId.NeptuneOilRig, TownId.NeptuneWaterStation);
+            }
+            if (world == WorldId.Pluto)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.PlutoSkyStation, TownId.PlutoOilRig, TownId.PlutoWaterStation);
+            }
             if (world == WorldId.Water)
             {
                 return IsBuild266BuiltTown(town) || IsWaterOilRig(town);
@@ -1072,6 +1136,10 @@ namespace Groundfire
         // would misclassify those main-block towns — including
         // the dormant mine slots — as built ocean stations, so
         // each copy ocean block gets its own range check.
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // seven Sol planet worlds add 42 more ocean stations
+        // (6 each, slots 22-27 of each 28-slot block), each
+        // with its own range check the same way.
         private static bool IsBuild306OceanStation(TownId town, WorldId world)
         {
             return (town >= TownId.NivelianWaterStationFarNorth
@@ -1083,7 +1151,21 @@ namespace Groundfire
                 || town >= TownId.Midorian2WaterStationFarNorth
                 && town <= TownId.Midorian2DeepStationFarSouth
                 || town >= TownId.Pirate2WaterStationFarNorth
-                && town <= TownId.Pirate2DeepStationFarSouth)
+                && town <= TownId.Pirate2DeepStationFarSouth
+                || town >= TownId.MercuryWaterStationFarNorth
+                && town <= TownId.MercuryDeepStationFarSouth
+                || town >= TownId.VenusWaterStationFarNorth
+                && town <= TownId.VenusDeepStationFarSouth
+                || town >= TownId.JupiterWaterStationFarNorth
+                && town <= TownId.JupiterDeepStationFarSouth
+                || town >= TownId.SaturnWaterStationFarNorth
+                && town <= TownId.SaturnDeepStationFarSouth
+                || town >= TownId.UranusWaterStationFarNorth
+                && town <= TownId.UranusDeepStationFarSouth
+                || town >= TownId.NeptuneWaterStationFarNorth
+                && town <= TownId.NeptuneDeepStationFarSouth
+                || town >= TownId.PlutoWaterStationFarNorth
+                && town <= TownId.PlutoDeepStationFarSouth)
                 && WorldData.WorldOf(town) == world;
         }
 

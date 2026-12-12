@@ -63,9 +63,13 @@ namespace Groundfire
         // 120 build #307 towns (2026-12-09: Vossk2 438-465,
         // Nivelian2 466-493, Midorian2 494-521, Pirate2 522-557)
         // + 5 build #307 Water oil rigs (2026-12-09, Jesse
-        // 01:11 EST: WaterOilRig 558 .. WaterOilRigFarNorth 562).
-        // TownId count is 563.
-        private const int TownCount = 563;
+        // 01:11 EST: WaterOilRig 558 .. WaterOilRigFarNorth 562)
+        // + 196 build #377 Sol planet towns (2026-12-12 —
+        // Sol planet worlds: Mercury 563-590, Venus 591-618,
+        // Jupiter 619-646, Saturn 647-674, Uranus 675-702,
+        // Neptune 703-730, Pluto 731-758 - 28 each).
+        // TownId count is 759.
+        private const int TownCount = 759;
         // (History: before the #260 fix the arrays stopped at 66,
         // so a Mars / #253 / new-world town's price drift never
         // re-rolled (RerollPrices / DriftFor guard on TownCount)
@@ -73,7 +77,8 @@ namespace Groundfire
         // share the existing price column pattern (drift 1.0,
         // like the #253 stations); no new price data is invented.
         // The constant was still stale at 372 after #306 added
-        // 66 towns; #307 sets it to the true total, 563.)
+        // 66 towns; #307 set it to the then-true total, 563;
+        // #377 sets it to the true total, 759.)
         private readonly int[] visitCounts = new int[TownCount];
         private readonly float[,] drifts = new float[TownCount, CommodityData.CommodityCount];
 

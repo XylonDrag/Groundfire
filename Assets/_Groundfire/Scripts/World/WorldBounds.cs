@@ -99,6 +99,21 @@ namespace Groundfire
                     ? "Turn back — edge of the Vossk homeworld"
                     : world == WorldId.Mars
                     ? "Turn back — edge of the Martian Prime homeworld"
+                    // 2026-12-12 (build #377 — Sol planet worlds)
+                    : world == WorldId.Mercury
+                    ? "Turn back — edge of the Mercury homeworld"
+                    : world == WorldId.Venus
+                    ? "Turn back — edge of the Venus homeworld"
+                    : world == WorldId.Jupiter
+                    ? "Turn back — edge of the Jupiter homeworld"
+                    : world == WorldId.Saturn
+                    ? "Turn back — edge of the Saturn homeworld"
+                    : world == WorldId.Uranus
+                    ? "Turn back — edge of the Uranus homeworld"
+                    : world == WorldId.Neptune
+                    ? "Turn back — edge of the Neptune homeworld"
+                    : world == WorldId.Pluto
+                    ? "Turn back — edge of the Pluto homeworld"
                     : "Turn back — edge of the Dustlands", 2f);
             }
             warnTimer = 2f;

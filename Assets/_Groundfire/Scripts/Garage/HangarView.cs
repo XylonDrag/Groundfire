@@ -237,6 +237,16 @@ namespace Groundfire
         // 2026-12-05 (build #151 — Void homeworld): the pink set,
         // built alongside the Terran/Vossk sets in EnsureBuilt.
         private System.Collections.Generic.List<Material> hangarPartMaterialsVoid;
+        // 2026-12-12 (build #377 — Sol planet worlds): themed interior
+        // shelter sets per Sol planet (parallel to hangarPartRenderers),
+        // built in EnsureBuilt like the Vossk/Void sets.
+        private System.Collections.Generic.Dictionary<WorldId, System.Collections.Generic.List<Material>>
+            hangarPartMaterialsSol;
+        private static readonly WorldId[] SolHangarWorlds = new WorldId[]
+        {
+            WorldId.Mercury, WorldId.Venus, WorldId.Jupiter, WorldId.Saturn,
+            WorldId.Uranus, WorldId.Neptune, WorldId.Pluto,
+        };
 
         // 2026-12-06 (build #172 — Jesse): space-station hangars use
         // the ORIGINAL GoF2 hangar meshes, one per world, instead of
@@ -2217,11 +2227,22 @@ namespace Groundfire
                     hangarPartMaterialsTerran = new System.Collections.Generic.List<Material>();
                     hangarPartMaterialsVossk = new System.Collections.Generic.List<Material>();
                     hangarPartMaterialsVoid = new System.Collections.Generic.List<Material>();
+                    hangarPartMaterialsSol = new System.Collections.Generic.Dictionary<WorldId, System.Collections.Generic.List<Material>>();
+                    foreach (WorldId solWorld in SolHangarWorlds)
+                    {
+                        hangarPartMaterialsSol[solWorld] = new System.Collections.Generic.List<Material>();
+                    }
                 }
                 hangarPartRenderers.Add(renderer);
                 hangarPartMaterialsTerran.Add(terranMat);
                 hangarPartMaterialsVossk.Add(vosskMat);
                 hangarPartMaterialsVoid.Add(voidMat);
+                // 2026-12-12 (build #377 — Sol planet worlds)
+                foreach (WorldId solWorld in SolHangarWorlds)
+                {
+                    hangarPartMaterialsSol[solWorld].Add(
+                        BuildHangarMaterial(part.Material, part.Name, solWorld));
+                }
                 renderer.sharedMaterial = GameManager.CurrentWorld == WorldId.Void ? voidMat
                     : GameManager.CurrentWorld == WorldId.Vossk ? vosskMat : terranMat;
                 // The sun lights the interior through the walls (no
@@ -2333,9 +2354,19 @@ namespace Groundfire
             }
             // 2026-12-05 (build #151 — Void homeworld): the Void
             // hangar wears the pink set, like Vossk wears green.
+            // 2026-12-12 (build #377 — Sol planet worlds): Sol planets
+            // wear their themed set; the space hangar itself keeps the
+            // existing SpaceHangarRootFor selection (Terran room default
+            // for Sol, Midorian/Nivelian rooms where already wired).
+            System.Collections.Generic.List<Material> solMats = null;
+            if (hangarPartMaterialsSol != null)
+            {
+                hangarPartMaterialsSol.TryGetValue(world, out solMats);
+            }
             System.Collections.Generic.List<Material> mats =
                 world == WorldId.Void ? hangarPartMaterialsVoid
-                : world == WorldId.Vossk ? hangarPartMaterialsVossk : hangarPartMaterialsTerran;
+                : world == WorldId.Vossk ? hangarPartMaterialsVossk
+                : solMats ?? hangarPartMaterialsTerran;
             if (mats == null)
             {
                 return;
@@ -2406,6 +2437,14 @@ namespace Groundfire
                 fillTint = WorldTheme.ThemeColor(fillTint, WorldId.Void);
                 rimTint = WorldTheme.ThemeColor(rimTint, WorldId.Void);
             }
+            // 2026-12-12 (build #377 — Sol planet worlds): rig tint
+            // follows the planet theme, same ThemeColor recipe.
+            else if (System.Array.IndexOf(SolHangarWorlds, GameManager.CurrentWorld) >= 0)
+            {
+                keyTint = WorldTheme.ThemeColor(keyTint, GameManager.CurrentWorld);
+                fillTint = WorldTheme.ThemeColor(fillTint, GameManager.CurrentWorld);
+                rimTint = WorldTheme.ThemeColor(rimTint, GameManager.CurrentWorld);
+            }
             if (keySpotLight != null)
             {
                 keySpotLight.color = keyTint;
@@ -2453,11 +2492,17 @@ namespace Groundfire
             // GoF2 hangars; every other world keeps the Terran
             // room as the default space hangar. Build #359: the
             // Nivelian/Midorian copies use their source hangars.
-            else if (world == WorldId.Midorian || world == WorldId.Midorian2)
+            // 2026-12-12 (build #377 — Sol planet worlds): Venus/Uranus
+            // reuse the Midorian/Nivelian station meshes, so they show
+            // those space hangars; the other Sol planets keep the
+            // Terran room default.
+            else if (world == WorldId.Midorian || world == WorldId.Midorian2
+                || world == WorldId.Venus)
             {
                 preferred = spaceHangarMidorian;
             }
-            else if (world == WorldId.Nivelian || world == WorldId.Nivelian2)
+            else if (world == WorldId.Nivelian || world == WorldId.Nivelian2
+                || world == WorldId.Uranus)
             {
                 preferred = spaceHangarNivelian;
             }

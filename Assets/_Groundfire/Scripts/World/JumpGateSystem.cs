@@ -347,12 +347,21 @@ namespace Groundfire
             // Nivelian2→Vossk2, Midorian2→Nivelian2,
             // Pirate2→Midorian2 (nearest-lower neighbour —
             // proposed, design §3).
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // Mercury→Pirate2, Venus→Mercury, Jupiter→Venus,
+            // Saturn→Jupiter, Uranus→Saturn, Neptune→Uranus,
+            // Pluto→Neptune (nearest-lower neighbour, same
+            // rule — the planets append after Pirate2 in
+            // Homeworlds order, so existing slots 0–18 are
+            // unchanged and the planets take slots 19–25).
             WorldId.Vossk, WorldId.Terran, WorldId.Vossk, WorldId.Terran,
             WorldId.Mars, WorldId.Nivelian, WorldId.Midorian,
             WorldId.Pirate, WorldId.Octopod, WorldId.Grey, WorldId.Bobolian,
             WorldId.Ceti, WorldId.Leonid, WorldId.Occular, WorldId.OldOnes,
             WorldId.Kaamo, WorldId.Water, WorldId.Vossk2, WorldId.Nivelian2,
-            WorldId.Midorian2,
+            WorldId.Midorian2, WorldId.Pirate2, WorldId.Mercury,
+            WorldId.Venus, WorldId.Jupiter, WorldId.Saturn,
+            WorldId.Uranus, WorldId.Neptune,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -376,13 +385,21 @@ namespace Groundfire
         // "West3Centre2", "West3North2", "West3Far2") added —
         // APPENDED, not inserted: slots 0–14 are byte-identical
         // to #266, so no existing ring moves.
+        // 2026-12-12 (build #377 — Sol planet worlds): slots
+        // 19–25 ("South", "Centre", "WestSouth", "WestNorth",
+        // "West2South", "West2Centre2", "West2North") added —
+        // APPENDED, not inserted: slots 0–18 are byte-identical
+        // to #307, so no existing ring moves. The new slots sit
+        // in the unused cells of the X+800 / X+200 / X-400
+        // columns (see InterWorldGatePositionForPair).
         private static readonly string[] PairSlotNameSuffixes = new string[]
         {
             "", "East", "Far", "West", "WestEast", "WestFar",
             "West2", "West2East", "West2Far",
             "West3", "West3East", "West3Far", "West3South", "West3Centre",
             "West3North", "West3South2", "West3Centre2", "West3North2",
-            "West3Far2",
+            "West3Far2", "South", "Centre", "WestSouth", "WestNorth",
+            "West2South", "West2Centre2", "West2North",
         };
 
         /// <summary>
@@ -407,6 +424,10 @@ namespace Groundfire
         /// 20 worlds; for the first 16 worlds the answers are
         /// identical to #266 (the four new worlds sort last,
         /// so they only fill slots 15–18).
+        /// 2026-12-12 (build #377 — Sol planet worlds): the
+        /// loop now runs over all 27 worlds; for the first 20
+        /// worlds the answers are identical to #307 (the seven
+        /// planets sort last, so they only fill slots 19–25).
         /// </summary>
         private static int PairSlot(WorldId from, WorldId to)
         {
@@ -416,7 +437,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 27; i++)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -538,10 +559,32 @@ namespace Groundfire
             {
                 to = PairADestinations[(int)from];
             }
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // slots 19–25 fill unused cells of the X+800 /
+            // X+200 / X-400 columns (local x -750 / -1350 /
+            // -1950; the X-1000 column is full). Local
+            // positions: 19 (-750, -350), 20 (-750, 550),
+            // 21 (-1350, -350), 22 (-1350, 1150),
+            // 23 (-1950, -350), 24 (-1950, 750),
+            // 25 (-1950, 1150) — all inside the space box
+            // (x -2550..-550, z -450..1550). Clearances:
+            // station (-1550, 550) >= 447 m (slot 24; slot 20
+            // is 800 m east on the station's own z), arrival
+            // (-1550, 830) >= 377 m (slot 22), return gate
+            // (-1300, 370) >= 579 m (slot 20; the Void return
+            // gate at local (-779, -5) is >= 345 m from slot
+            // 19), moon centre (-800, 1200, r350) >= 552 m
+            // horizontally (slot 22 — outside the moon body,
+            // unlike slots 1/2 which skim it), nearest
+            // existing ring 200 m (slots 22/24/25 vs their
+            // column neighbours) — ~10x the 21 m ring outer
+            // radius. Slots 0–18 are unchanged from #307, so
+            // all 380 existing ordered pairs keep their exact
+            // positions.
             int slot = PairSlot(from, to);
-            float x = SpaceCenterX + (slot < 3 ? 800f : slot < 6 ? 200f : slot < 9 ? -400f : -1000f)
+            float x = SpaceCenterX + (slot == 19 || slot == 20 ? 800f : slot == 21 || slot == 22 ? 200f : slot >= 23 && slot <= 25 ? -400f : slot < 3 ? 800f : slot < 6 ? 200f : slot < 9 ? -400f : -1000f)
                 + WorldData.WorldOffsetFor(from);
-            float z = slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : slot == 14 ? SpaceCenterZ + 600f : slot == 15 ? SpaceCenterZ - 700f : slot == 16 ? SpaceCenterZ - 200f : slot == 17 ? SpaceCenterZ + 200f : slot == 18 ? SpaceCenterZ + 800f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
+            float z = slot == 19 || slot == 21 || slot == 23 ? SpaceCenterZ - 900f : slot == 20 ? SpaceCenterZ : slot == 22 || slot == 25 ? SpaceCenterZ + 600f : slot == 24 ? SpaceCenterZ + 200f : slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : slot == 14 ? SpaceCenterZ + 600f : slot == 15 ? SpaceCenterZ - 700f : slot == 16 ? SpaceCenterZ - 200f : slot == 17 ? SpaceCenterZ + 200f : slot == 18 ? SpaceCenterZ + 800f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
             return new Vector3(x, SpaceCenterY, z);
         }
 
@@ -882,6 +925,16 @@ namespace Groundfire
         private Material nivelian2GateDiscMat;
         private Material midorian2GateDiscMat;
         private Material pirate2GateDiscMat;
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // seven planets' ground gate discs, pulsed in Update
+        // like the others.
+        private Material mercuryGateDiscMat;
+        private Material venusGateDiscMat;
+        private Material jupiterGateDiscMat;
+        private Material saturnGateDiscMat;
+        private Material uranusGateDiscMat;
+        private Material neptuneGateDiscMat;
+        private Material plutoGateDiscMat;
 
         // 2026-12-06 (build #195, Jesse — pulsing glow on every
         // jump gate, in the gate's own colour): one additive halo
@@ -1346,6 +1399,147 @@ namespace Groundfire
             instance.BuildLightColumn(pirate2Gate, pirate2Gate.y, WorldId.Pirate2);
             s_pirate2Built = true;
         }
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // seven planets' ground gates + light columns, built
+        // lazily by <Planet>World.EnsureBuilt like Pirate2
+        // above. GroundGatePositionFor routes through
+        // WorldOffsetFor: Mercury (400000, 300, 0), Venus
+        // (420000, 300, 0), Jupiter (440000, 300, 0), Saturn
+        // (460000, 300, 0), Uranus (480000, 300, 0), Neptune
+        // (500000, 300, 0), Pluto (520000, 300, 0).
+
+        private static bool s_mercuryBuilt;
+
+        public static void EnsureMercury()
+        {
+            if (s_mercuryBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureMercury called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 mercuryGate = GroundGatePositionFor(WorldId.Mercury);
+            BuildGate(mercuryGate, GroundGateYaw, "JumpGateGroundMercury", false, out instance.mercuryGateDiscMat, WorldId.Mercury);
+            instance.BuildLightColumn(mercuryGate, mercuryGate.y, WorldId.Mercury);
+            s_mercuryBuilt = true;
+        }
+
+        private static bool s_venusBuilt;
+
+        public static void EnsureVenus()
+        {
+            if (s_venusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureVenus called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 venusGate = GroundGatePositionFor(WorldId.Venus);
+            BuildGate(venusGate, GroundGateYaw, "JumpGateGroundVenus", false, out instance.venusGateDiscMat, WorldId.Venus);
+            instance.BuildLightColumn(venusGate, venusGate.y, WorldId.Venus);
+            s_venusBuilt = true;
+        }
+
+        private static bool s_jupiterBuilt;
+
+        public static void EnsureJupiter()
+        {
+            if (s_jupiterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureJupiter called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 jupiterGate = GroundGatePositionFor(WorldId.Jupiter);
+            BuildGate(jupiterGate, GroundGateYaw, "JumpGateGroundJupiter", false, out instance.jupiterGateDiscMat, WorldId.Jupiter);
+            instance.BuildLightColumn(jupiterGate, jupiterGate.y, WorldId.Jupiter);
+            s_jupiterBuilt = true;
+        }
+
+        private static bool s_saturnBuilt;
+
+        public static void EnsureSaturn()
+        {
+            if (s_saturnBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureSaturn called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 saturnGate = GroundGatePositionFor(WorldId.Saturn);
+            BuildGate(saturnGate, GroundGateYaw, "JumpGateGroundSaturn", false, out instance.saturnGateDiscMat, WorldId.Saturn);
+            instance.BuildLightColumn(saturnGate, saturnGate.y, WorldId.Saturn);
+            s_saturnBuilt = true;
+        }
+
+        private static bool s_uranusBuilt;
+
+        public static void EnsureUranus()
+        {
+            if (s_uranusBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureUranus called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 uranusGate = GroundGatePositionFor(WorldId.Uranus);
+            BuildGate(uranusGate, GroundGateYaw, "JumpGateGroundUranus", false, out instance.uranusGateDiscMat, WorldId.Uranus);
+            instance.BuildLightColumn(uranusGate, uranusGate.y, WorldId.Uranus);
+            s_uranusBuilt = true;
+        }
+
+        private static bool s_neptuneBuilt;
+
+        public static void EnsureNeptune()
+        {
+            if (s_neptuneBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureNeptune called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 neptuneGate = GroundGatePositionFor(WorldId.Neptune);
+            BuildGate(neptuneGate, GroundGateYaw, "JumpGateGroundNeptune", false, out instance.neptuneGateDiscMat, WorldId.Neptune);
+            instance.BuildLightColumn(neptuneGate, neptuneGate.y, WorldId.Neptune);
+            s_neptuneBuilt = true;
+        }
+
+        private static bool s_plutoBuilt;
+
+        public static void EnsurePluto()
+        {
+            if (s_plutoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsurePluto called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 plutoGate = GroundGatePositionFor(WorldId.Pluto);
+            BuildGate(plutoGate, GroundGateYaw, "JumpGateGroundPluto", false, out instance.plutoGateDiscMat, WorldId.Pluto);
+            instance.BuildLightColumn(plutoGate, plutoGate.y, WorldId.Pluto);
+            s_plutoBuilt = true;
+        }
 
         private static bool s_vosskBuilt;
 
@@ -1461,6 +1655,15 @@ namespace Groundfire
             PulseGateDisc(nivelian2GateDiscMat, WorldId.Nivelian2, Time.time, 0f);
             PulseGateDisc(midorian2GateDiscMat, WorldId.Midorian2, Time.time, 0f);
             PulseGateDisc(pirate2GateDiscMat, WorldId.Pirate2, Time.time, 0f);
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // seven planets' ground gate discs, same pulse.
+            PulseGateDisc(mercuryGateDiscMat, WorldId.Mercury, Time.time, 0f);
+            PulseGateDisc(venusGateDiscMat, WorldId.Venus, Time.time, 0f);
+            PulseGateDisc(jupiterGateDiscMat, WorldId.Jupiter, Time.time, 0f);
+            PulseGateDisc(saturnGateDiscMat, WorldId.Saturn, Time.time, 0f);
+            PulseGateDisc(uranusGateDiscMat, WorldId.Uranus, Time.time, 0f);
+            PulseGateDisc(neptuneGateDiscMat, WorldId.Neptune, Time.time, 0f);
+            PulseGateDisc(plutoGateDiscMat, WorldId.Pluto, Time.time, 0f);
 
             // 2026-12-06 (build #195): pulse every jump gate's
             // glow — ground gates here, return / inter-world
@@ -1728,7 +1931,14 @@ namespace Groundfire
                     || (destination == WorldId.Vossk2 && !Vossk2World.IsBuilt)
                     || (destination == WorldId.Nivelian2 && !Nivelian2World.IsBuilt)
                     || (destination == WorldId.Midorian2 && !Midorian2World.IsBuilt)
-                    || (destination == WorldId.Pirate2 && !Pirate2World.IsBuilt))
+                    || (destination == WorldId.Pirate2 && !Pirate2World.IsBuilt)
+                    || (destination == WorldId.Mercury && !MercuryWorld.IsBuilt)
+                    || (destination == WorldId.Venus && !VenusWorld.IsBuilt)
+                    || (destination == WorldId.Jupiter && !JupiterWorld.IsBuilt)
+                    || (destination == WorldId.Saturn && !SaturnWorld.IsBuilt)
+                    || (destination == WorldId.Uranus && !UranusWorld.IsBuilt)
+                    || (destination == WorldId.Neptune && !NeptuneWorld.IsBuilt)
+                    || (destination == WorldId.Pluto && !PlutoWorld.IsBuilt))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
@@ -1748,10 +1958,20 @@ namespace Groundfire
                     bool toNivelian2 = destination == WorldId.Nivelian2;
                     bool toMidorian2 = destination == WorldId.Midorian2;
                     bool toPirate2 = destination == WorldId.Pirate2;
-                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : toVossk2 ? "Vossk" : toNivelian2 ? "Nivelian" : toMidorian2 ? "Midorian" : toPirate2 ? "Pirate" : "Vossk";
+                    // 2026-12-12 (build #377 — Sol planet
+                    // worlds): the seven planets build lazily
+                    // the same way.
+                    bool toMercury = destination == WorldId.Mercury;
+                    bool toVenus = destination == WorldId.Venus;
+                    bool toJupiter = destination == WorldId.Jupiter;
+                    bool toSaturn = destination == WorldId.Saturn;
+                    bool toUranus = destination == WorldId.Uranus;
+                    bool toNeptune = destination == WorldId.Neptune;
+                    bool toPluto = destination == WorldId.Pluto;
+                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : toVossk2 ? "Vossk" : toNivelian2 ? "Nivelian" : toMidorian2 ? "Midorian" : toPirate2 ? "Pirate" : toMercury ? "Mercury" : toVenus ? "Venus" : toJupiter ? "Jupiter" : toSaturn ? "Saturn" : toUranus ? "Uranus" : toNeptune ? "Neptune" : toPluto ? "Pluto" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : toVossk2 ? Vossk2World.EnsureBuiltAsync() : toNivelian2 ? Nivelian2World.EnsureBuiltAsync() : toMidorian2 ? Midorian2World.EnsureBuiltAsync() : toPirate2 ? Pirate2World.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : toVossk2 ? Vossk2World.EnsureBuiltAsync() : toNivelian2 ? Nivelian2World.EnsureBuiltAsync() : toMidorian2 ? Midorian2World.EnsureBuiltAsync() : toPirate2 ? Pirate2World.EnsureBuiltAsync() : toMercury ? MercuryWorld.EnsureBuiltAsync() : toVenus ? VenusWorld.EnsureBuiltAsync() : toJupiter ? JupiterWorld.EnsureBuiltAsync() : toSaturn ? SaturnWorld.EnsureBuiltAsync() : toUranus ? UranusWorld.EnsureBuiltAsync() : toNeptune ? NeptuneWorld.EnsureBuiltAsync() : toPluto ? PlutoWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -1798,6 +2018,20 @@ namespace Groundfire
                                                                                         ? Midorian2World.LastBuildError ?? LoadingScreen.LastError
                                                                                         : toPirate2
                                                                                             ? Pirate2World.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toMercury
+                                                                                            ? MercuryWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toVenus
+                                                                                            ? VenusWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toJupiter
+                                                                                            ? JupiterWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toSaturn
+                                                                                            ? SaturnWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toUranus
+                                                                                            ? UranusWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toNeptune
+                                                                                            ? NeptuneWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toPluto
+                                                                                            ? PlutoWorld.LastBuildError ?? LoadingScreen.LastError
                                                                                             : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
@@ -1812,7 +2046,7 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
-                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater && !toVossk2 && !toNivelian2 && !toMidorian2 && !toPirate2)
+                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater && !toVossk2 && !toNivelian2 && !toMidorian2 && !toPirate2 && !toMercury && !toVenus && !toJupiter && !toSaturn && !toUranus && !toNeptune && !toPluto)
                         {
                             VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         }
@@ -2800,6 +3034,40 @@ namespace Groundfire
             {
                 return GetGateDiscTexture(WorldId.Pirate);
             }
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // each planet reuses a distinct existing world's
+            // texture (no new art in this build), matching its
+            // station mesh: Mercury Grey, Venus Midorian,
+            // Jupiter Bobolian, Saturn Leonid, Uranus
+            // Nivelian, Neptune Ceti, Pluto Occular.
+            if (world == WorldId.Mercury)
+            {
+                return GetGateDiscTexture(WorldId.Grey);
+            }
+            if (world == WorldId.Venus)
+            {
+                return GetGateDiscTexture(WorldId.Midorian);
+            }
+            if (world == WorldId.Jupiter)
+            {
+                return GetGateDiscTexture(WorldId.Bobolian);
+            }
+            if (world == WorldId.Saturn)
+            {
+                return GetGateDiscTexture(WorldId.Leonid);
+            }
+            if (world == WorldId.Uranus)
+            {
+                return GetGateDiscTexture(WorldId.Nivelian);
+            }
+            if (world == WorldId.Neptune)
+            {
+                return GetGateDiscTexture(WorldId.Ceti);
+            }
+            if (world == WorldId.Pluto)
+            {
+                return GetGateDiscTexture(WorldId.Occular);
+            }
             if (!s_discTexTriedTerran)
             {
                 s_discTexTerran = Resources.Load<Texture2D>("JumpGates/JumpGateDiscTerran");
@@ -3268,6 +3536,40 @@ namespace Groundfire
             if (world == WorldId.Pirate2)
             {
                 return GetGateEmblemTexture(WorldId.Pirate);
+            }
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // each planet reuses a distinct existing world's
+            // texture (no new art in this build), matching its
+            // station mesh: Mercury Grey, Venus Midorian,
+            // Jupiter Bobolian, Saturn Leonid, Uranus
+            // Nivelian, Neptune Ceti, Pluto Occular.
+            if (world == WorldId.Mercury)
+            {
+                return GetGateEmblemTexture(WorldId.Grey);
+            }
+            if (world == WorldId.Venus)
+            {
+                return GetGateEmblemTexture(WorldId.Midorian);
+            }
+            if (world == WorldId.Jupiter)
+            {
+                return GetGateEmblemTexture(WorldId.Bobolian);
+            }
+            if (world == WorldId.Saturn)
+            {
+                return GetGateEmblemTexture(WorldId.Leonid);
+            }
+            if (world == WorldId.Uranus)
+            {
+                return GetGateEmblemTexture(WorldId.Nivelian);
+            }
+            if (world == WorldId.Neptune)
+            {
+                return GetGateEmblemTexture(WorldId.Ceti);
+            }
+            if (world == WorldId.Pluto)
+            {
+                return GetGateEmblemTexture(WorldId.Occular);
             }
             if (!s_emblemTexTriedTerran)
             {

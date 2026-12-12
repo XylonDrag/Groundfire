@@ -41,7 +41,12 @@ namespace Groundfire
     // 2026-12-09 (build #307): four duplicate home worlds
     // APPENDED (never insert - the int values are stored in
     // saves): Vossk2 16, Nivelian2 17, Midorian2 18, Pirate2 19.
-    public enum WorldId { Terran, Vossk, Void, Mars, Nivelian, Midorian, Pirate, Octopod, Grey, Bobolian, Ceti, Leonid, Occular, OldOnes, Kaamo, Water, Vossk2, Nivelian2, Midorian2, Pirate2 }
+    // 2026-12-12 (build #377 — Sol planet worlds): the seven
+    // remaining Sol planets APPENDED as real landable worlds
+    // (never insert): Mercury 20, Venus 21, Jupiter 22,
+    // Saturn 23, Uranus 24, Neptune 25, Pluto 26. Earth is
+    // Terran and Mars is Mars, as before.
+    public enum WorldId { Terran, Vossk, Void, Mars, Nivelian, Midorian, Pirate, Octopod, Grey, Bobolian, Ceti, Leonid, Occular, OldOnes, Kaamo, Water, Vossk2, Nivelian2, Midorian2, Pirate2, Mercury, Venus, Jupiter, Saturn, Uranus, Neptune, Pluto }
 
     // 2026-12-02 (Jesse: galaxy map, build 16 world layer): the
     // Vossk mirror towns, APPENDED (never insert — the int values
@@ -85,7 +90,16 @@ namespace Groundfire
     // stored in saves): WaterOilRig 558, WaterOilRigNorth
     // 559, WaterOilRigEast 560, WaterOilRigWest 561,
     // WaterOilRigFarNorth 562. Total TownIds 563 (0-562).
-    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift, WaterStationFarNorth, DeepStationNorthEast, DeepStationNorthWest, DeepStationSouthEast, DeepStationSouthWest, DeepStationFarSouth, VosskWaterStationFarNorth, VosskDeepStationNorthEast, VosskDeepStationNorthWest, VosskDeepStationSouthEast, VosskDeepStationSouthWest, VosskDeepStationFarSouth, NivelianNehebru, NivelianKatashan, NivelianVelar, NivelianOilRig, NivelianSkyStation, NivelianWaterStation, NivelianWaterStationNorth, NivelianWaterStationEast, NivelianWaterStationWest, NivelianDeepStationNorth, NivelianDeepStationEast, NivelianDeepStationWest, NivelianDeepStationSouth, NivelianDeepStationAbyss, NivelianSylvara, NivelianAzzurra, NivelianCaelum, NivelianNivara, NivelianThalassa, NivelianMineCentral, NivelianMineWestDrift, NivelianMineEastDrift, MidorianVarHastra, MidorianSaoNoma, MidorianAurum, MidorianOilRig, MidorianSkyStation, MidorianWaterStation, MidorianWaterStationNorth, MidorianWaterStationEast, MidorianWaterStationWest, MidorianDeepStationNorth, MidorianDeepStationEast, MidorianDeepStationWest, MidorianDeepStationSouth, MidorianDeepStationAbyss, MidorianSolara, MidorianHelios, MidorianCitrine, MidorianTopaz, MidorianSaffron, MidorianMineCentral, MidorianMineWestDrift, MidorianMineEastDrift, PirateJackSparrow, PirateDaveyJones, PirateOneEyedWillie, PirateCaptainHook, PirateBlackbeard, PirateCaptainKidd, PirateAnneBonny, PirateHenryMorgan, PirateLongJohnSilver, PirateCaptainFlint, PirateHectorBarbossa, PirateDreadPirateRoberts, PirateCalicoJack, PirateBartholomewRoberts, PirateMaryRead, PirateEdwardLow, PirateOilRig, PirateSkyStation, PirateWaterStation, PirateWaterStationNorth, PirateWaterStationEast, PirateWaterStationWest, PirateDeepStationNorth, PirateDeepStationEast, PirateDeepStationWest, PirateDeepStationSouth, PirateDeepStationAbyss, PirateMineCentral, PirateMineWestDrift, PirateMineEastDrift, OctopodJinetali, OctopodOctavia, OctopodInkara, OctopodOilRig, OctopodSkyStation, OctopodWaterStation, OctopodWaterStationNorth, OctopodWaterStationEast, OctopodWaterStationWest, OctopodDeepStationNorth, OctopodDeepStationEast, OctopodDeepStationWest, OctopodDeepStationSouth, OctopodDeepStationAbyss, OctopodTentara, OctopodCephala, OctopodKrakara, OctopodNautila, OctopodAbyssa, OctopodMineCentral, OctopodMineWestDrift, OctopodMineEastDrift, GreyTorus, GreyKhador, GreyFeknor, GreyOilRig, GreySkyStation, GreyWaterStation, GreyWaterStationNorth, GreyWaterStationEast, GreyWaterStationWest, GreyDeepStationNorth, GreyDeepStationEast, GreyDeepStationWest, GreyDeepStationSouth, GreyDeepStationAbyss, GreyNetor, GreyZeta, GreyRoswell, GreyGreya, GreySaucer, GreyMineCentral, GreyMineWestDrift, GreyMineEastDrift, BobolianZoboon, BobolianJakk, BobolianUmnar, BobolianOilRig, BobolianSkyStation, BobolianWaterStation, BobolianWaterStationNorth, BobolianWaterStationEast, BobolianWaterStationWest, BobolianDeepStationNorth, BobolianDeepStationEast, BobolianDeepStationWest, BobolianDeepStationSouth, BobolianDeepStationAbyss, BobolianBobolia, BobolianTrada, BobolianBazaar, BobolianGrumpa, BobolianMercha, BobolianMineCentral, BobolianMineWestDrift, BobolianMineEastDrift, CetiKoiss, CetiHydra, CetiWhala, CetiOilRig, CetiSkyStation, CetiWaterStation, CetiWaterStationNorth, CetiWaterStationEast, CetiWaterStationWest, CetiDeepStationNorth, CetiDeepStationEast, CetiDeepStationWest, CetiDeepStationSouth, CetiDeepStationAbyss, CetiCetia, CetiCoral, CetiPearl, CetiTidea, CetiMarina, CetiMineCentral, CetiMineWestDrift, CetiMineEastDrift, LeonidLion, LeonidTiger, LeonidLeopard, LeonidOilRig, LeonidSkyStation, LeonidWaterStation, LeonidWaterStationNorth, LeonidWaterStationEast, LeonidWaterStationWest, LeonidDeepStationNorth, LeonidDeepStationEast, LeonidDeepStationWest, LeonidDeepStationSouth, LeonidDeepStationAbyss, LeonidJaguar, LeonidCheetah, LeonidPanther, LeonidLynx, LeonidPuma, LeonidMineCentral, LeonidMineWestDrift, LeonidMineEastDrift, OccularOcula, OccularIris, OccularPupil, OccularOilRig, OccularSkyStation, OccularWaterStation, OccularWaterStationNorth, OccularWaterStationEast, OccularWaterStationWest, OccularDeepStationNorth, OccularDeepStationEast, OccularDeepStationWest, OccularDeepStationSouth, OccularDeepStationAbyss, OccularRetina, OccularOptica, OccularLens, OccularVista, OccularGaze, OccularMineCentral, OccularMineWestDrift, OccularMineEastDrift, OldOnesCitadel, OldOnesRelic, OldOnesElder, OldOnesOilRig, OldOnesSkyStation, OldOnesWaterStation, OldOnesWaterStationNorth, OldOnesWaterStationEast, OldOnesWaterStationWest, OldOnesDeepStationNorth, OldOnesDeepStationEast, OldOnesDeepStationWest, OldOnesDeepStationSouth, OldOnesDeepStationAbyss, OldOnesMonolith, OldOnesCache, OldOnesPrecursor, OldOnesRuin, OldOnesAncient, OldOnesMineCentral, OldOnesMineWestDrift, OldOnesMineEastDrift, KaamoJackpot, KaamoRoulette, KaamoBlackjack, KaamoOilRig, KaamoSkyStation, KaamoWaterStation, KaamoWaterStationNorth, KaamoWaterStationEast, KaamoWaterStationWest, KaamoDeepStationNorth, KaamoDeepStationEast, KaamoDeepStationWest, KaamoDeepStationSouth, KaamoDeepStationAbyss, KaamoHighRoller, KaamoMonteCarlo, KaamoNeonRow, KaamoDoubleDown, KaamoSnakeEyes, KaamoMineCentral, KaamoMineWestDrift, KaamoMineEastDrift, WaterAbyss, WaterCoral, WaterReef, WaterKelp, WaterMarina, WaterLagoon, WaterAtoll, WaterNautilus, WaterBenthic, WaterShoal, WaterTrench, WaterMariana, WaterHydro, WaterPelagic, WaterHadal, WaterBrine, WaterVent, WaterChasm, WaterNadir, WaterMineCentral, WaterMineWestDrift, WaterMineEastDrift, NivelianWaterStationFarNorth, NivelianDeepStationNorthEast, NivelianDeepStationNorthWest, NivelianDeepStationSouthEast, NivelianDeepStationSouthWest, NivelianDeepStationFarSouth, MidorianWaterStationFarNorth, MidorianDeepStationNorthEast, MidorianDeepStationNorthWest, MidorianDeepStationSouthEast, MidorianDeepStationSouthWest, MidorianDeepStationFarSouth, PirateWaterStationFarNorth, PirateDeepStationNorthEast, PirateDeepStationNorthWest, PirateDeepStationSouthEast, PirateDeepStationSouthWest, PirateDeepStationFarSouth, OctopodWaterStationFarNorth, OctopodDeepStationNorthEast, OctopodDeepStationNorthWest, OctopodDeepStationSouthEast, OctopodDeepStationSouthWest, OctopodDeepStationFarSouth, GreyWaterStationFarNorth, GreyDeepStationNorthEast, GreyDeepStationNorthWest, GreyDeepStationSouthEast, GreyDeepStationSouthWest, GreyDeepStationFarSouth, BobolianWaterStationFarNorth, BobolianDeepStationNorthEast, BobolianDeepStationNorthWest, BobolianDeepStationSouthEast, BobolianDeepStationSouthWest, BobolianDeepStationFarSouth, CetiWaterStationFarNorth, CetiDeepStationNorthEast, CetiDeepStationNorthWest, CetiDeepStationSouthEast, CetiDeepStationSouthWest, CetiDeepStationFarSouth, LeonidWaterStationFarNorth, LeonidDeepStationNorthEast, LeonidDeepStationNorthWest, LeonidDeepStationSouthEast, LeonidDeepStationSouthWest, LeonidDeepStationFarSouth, OccularWaterStationFarNorth, OccularDeepStationNorthEast, OccularDeepStationNorthWest, OccularDeepStationSouthEast, OccularDeepStationSouthWest, OccularDeepStationFarSouth, OldOnesWaterStationFarNorth, OldOnesDeepStationNorthEast, OldOnesDeepStationNorthWest, OldOnesDeepStationSouthEast, OldOnesDeepStationSouthWest, OldOnesDeepStationFarSouth, KaamoWaterStationFarNorth, KaamoDeepStationNorthEast, KaamoDeepStationNorthWest, KaamoDeepStationSouthEast, KaamoDeepStationSouthWest, KaamoDeepStationFarSouth, Vossk2Dusthaven, Vossk2IronFlats, Vossk2Rustport, Vossk2OilRig, Vossk2SkyStation, Vossk2WaterStation, Vossk2WaterStationNorth, Vossk2WaterStationEast, Vossk2WaterStationWest, Vossk2DeepStationNorth, Vossk2DeepStationEast, Vossk2DeepStationWest, Vossk2DeepStationSouth, Vossk2DeepStationAbyss, Vossk2Timberfall, Vossk2Goldfield, Vossk2Canopy, Vossk2Frostholm, Vossk2Stonepeak, Vossk2MineCentral, Vossk2MineWestDrift, Vossk2MineEastDrift, Vossk2WaterStationFarNorth, Vossk2DeepStationNorthEast, Vossk2DeepStationNorthWest, Vossk2DeepStationSouthEast, Vossk2DeepStationSouthWest, Vossk2DeepStationFarSouth, Nivelian2Nehebru, Nivelian2Katashan, Nivelian2Velar, Nivelian2OilRig, Nivelian2SkyStation, Nivelian2WaterStation, Nivelian2WaterStationNorth, Nivelian2WaterStationEast, Nivelian2WaterStationWest, Nivelian2DeepStationNorth, Nivelian2DeepStationEast, Nivelian2DeepStationWest, Nivelian2DeepStationSouth, Nivelian2DeepStationAbyss, Nivelian2Sylvara, Nivelian2Azzurra, Nivelian2Caelum, Nivelian2Nivara, Nivelian2Thalassa, Nivelian2MineCentral, Nivelian2MineWestDrift, Nivelian2MineEastDrift, Nivelian2WaterStationFarNorth, Nivelian2DeepStationNorthEast, Nivelian2DeepStationNorthWest, Nivelian2DeepStationSouthEast, Nivelian2DeepStationSouthWest, Nivelian2DeepStationFarSouth, Midorian2VarHastra, Midorian2SaoNoma, Midorian2Aurum, Midorian2OilRig, Midorian2SkyStation, Midorian2WaterStation, Midorian2WaterStationNorth, Midorian2WaterStationEast, Midorian2WaterStationWest, Midorian2DeepStationNorth, Midorian2DeepStationEast, Midorian2DeepStationWest, Midorian2DeepStationSouth, Midorian2DeepStationAbyss, Midorian2Solara, Midorian2Helios, Midorian2Citrine, Midorian2Topaz, Midorian2Saffron, Midorian2MineCentral, Midorian2MineWestDrift, Midorian2MineEastDrift, Midorian2WaterStationFarNorth, Midorian2DeepStationNorthEast, Midorian2DeepStationNorthWest, Midorian2DeepStationSouthEast, Midorian2DeepStationSouthWest, Midorian2DeepStationFarSouth, Pirate2JackSparrow, Pirate2DaveyJones, Pirate2OneEyedWillie, Pirate2CaptainHook, Pirate2Blackbeard, Pirate2CaptainKidd, Pirate2AnneBonny, Pirate2HenryMorgan, Pirate2LongJohnSilver, Pirate2CaptainFlint, Pirate2HectorBarbossa, Pirate2DreadPirateRoberts, Pirate2CalicoJack, Pirate2BartholomewRoberts, Pirate2MaryRead, Pirate2EdwardLow, Pirate2OilRig, Pirate2SkyStation, Pirate2WaterStation, Pirate2WaterStationNorth, Pirate2WaterStationEast, Pirate2WaterStationWest, Pirate2DeepStationNorth, Pirate2DeepStationEast, Pirate2DeepStationWest, Pirate2DeepStationSouth, Pirate2DeepStationAbyss, Pirate2MineCentral, Pirate2MineWestDrift, Pirate2MineEastDrift, Pirate2WaterStationFarNorth, Pirate2DeepStationNorthEast, Pirate2DeepStationNorthWest, Pirate2DeepStationSouthEast, Pirate2DeepStationSouthWest, Pirate2DeepStationFarSouth, WaterOilRig, WaterOilRigNorth, WaterOilRigEast, WaterOilRigWest, WaterOilRigFarNorth }
+    // 2026-12-12 (build #377 — Sol planet worlds): seven Sol
+    // planet worlds APPENDED (never insert - the int values
+    // are stored in saves), 28 TownIds each in the Vossk2
+    // block layout (slots 0-2 ground towns, 3 OilRig,
+    // 4 SkyStation, 5-13 water/deep stations, 14-18 ground
+    // towns, 19-21 mine slots, 22-27 the six #253 ocean
+    // stations): Mercury 563-590, Venus 591-618, Jupiter
+    // 619-646, Saturn 647-674, Uranus 675-702, Neptune
+    // 703-730, Pluto 731-758. Total TownIds 759 (0-758).
+    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift, WaterStationFarNorth, DeepStationNorthEast, DeepStationNorthWest, DeepStationSouthEast, DeepStationSouthWest, DeepStationFarSouth, VosskWaterStationFarNorth, VosskDeepStationNorthEast, VosskDeepStationNorthWest, VosskDeepStationSouthEast, VosskDeepStationSouthWest, VosskDeepStationFarSouth, NivelianNehebru, NivelianKatashan, NivelianVelar, NivelianOilRig, NivelianSkyStation, NivelianWaterStation, NivelianWaterStationNorth, NivelianWaterStationEast, NivelianWaterStationWest, NivelianDeepStationNorth, NivelianDeepStationEast, NivelianDeepStationWest, NivelianDeepStationSouth, NivelianDeepStationAbyss, NivelianSylvara, NivelianAzzurra, NivelianCaelum, NivelianNivara, NivelianThalassa, NivelianMineCentral, NivelianMineWestDrift, NivelianMineEastDrift, MidorianVarHastra, MidorianSaoNoma, MidorianAurum, MidorianOilRig, MidorianSkyStation, MidorianWaterStation, MidorianWaterStationNorth, MidorianWaterStationEast, MidorianWaterStationWest, MidorianDeepStationNorth, MidorianDeepStationEast, MidorianDeepStationWest, MidorianDeepStationSouth, MidorianDeepStationAbyss, MidorianSolara, MidorianHelios, MidorianCitrine, MidorianTopaz, MidorianSaffron, MidorianMineCentral, MidorianMineWestDrift, MidorianMineEastDrift, PirateJackSparrow, PirateDaveyJones, PirateOneEyedWillie, PirateCaptainHook, PirateBlackbeard, PirateCaptainKidd, PirateAnneBonny, PirateHenryMorgan, PirateLongJohnSilver, PirateCaptainFlint, PirateHectorBarbossa, PirateDreadPirateRoberts, PirateCalicoJack, PirateBartholomewRoberts, PirateMaryRead, PirateEdwardLow, PirateOilRig, PirateSkyStation, PirateWaterStation, PirateWaterStationNorth, PirateWaterStationEast, PirateWaterStationWest, PirateDeepStationNorth, PirateDeepStationEast, PirateDeepStationWest, PirateDeepStationSouth, PirateDeepStationAbyss, PirateMineCentral, PirateMineWestDrift, PirateMineEastDrift, OctopodJinetali, OctopodOctavia, OctopodInkara, OctopodOilRig, OctopodSkyStation, OctopodWaterStation, OctopodWaterStationNorth, OctopodWaterStationEast, OctopodWaterStationWest, OctopodDeepStationNorth, OctopodDeepStationEast, OctopodDeepStationWest, OctopodDeepStationSouth, OctopodDeepStationAbyss, OctopodTentara, OctopodCephala, OctopodKrakara, OctopodNautila, OctopodAbyssa, OctopodMineCentral, OctopodMineWestDrift, OctopodMineEastDrift, GreyTorus, GreyKhador, GreyFeknor, GreyOilRig, GreySkyStation, GreyWaterStation, GreyWaterStationNorth, GreyWaterStationEast, GreyWaterStationWest, GreyDeepStationNorth, GreyDeepStationEast, GreyDeepStationWest, GreyDeepStationSouth, GreyDeepStationAbyss, GreyNetor, GreyZeta, GreyRoswell, GreyGreya, GreySaucer, GreyMineCentral, GreyMineWestDrift, GreyMineEastDrift, BobolianZoboon, BobolianJakk, BobolianUmnar, BobolianOilRig, BobolianSkyStation, BobolianWaterStation, BobolianWaterStationNorth, BobolianWaterStationEast, BobolianWaterStationWest, BobolianDeepStationNorth, BobolianDeepStationEast, BobolianDeepStationWest, BobolianDeepStationSouth, BobolianDeepStationAbyss, BobolianBobolia, BobolianTrada, BobolianBazaar, BobolianGrumpa, BobolianMercha, BobolianMineCentral, BobolianMineWestDrift, BobolianMineEastDrift, CetiKoiss, CetiHydra, CetiWhala, CetiOilRig, CetiSkyStation, CetiWaterStation, CetiWaterStationNorth, CetiWaterStationEast, CetiWaterStationWest, CetiDeepStationNorth, CetiDeepStationEast, CetiDeepStationWest, CetiDeepStationSouth, CetiDeepStationAbyss, CetiCetia, CetiCoral, CetiPearl, CetiTidea, CetiMarina, CetiMineCentral, CetiMineWestDrift, CetiMineEastDrift, LeonidLion, LeonidTiger, LeonidLeopard, LeonidOilRig, LeonidSkyStation, LeonidWaterStation, LeonidWaterStationNorth, LeonidWaterStationEast, LeonidWaterStationWest, LeonidDeepStationNorth, LeonidDeepStationEast, LeonidDeepStationWest, LeonidDeepStationSouth, LeonidDeepStationAbyss, LeonidJaguar, LeonidCheetah, LeonidPanther, LeonidLynx, LeonidPuma, LeonidMineCentral, LeonidMineWestDrift, LeonidMineEastDrift, OccularOcula, OccularIris, OccularPupil, OccularOilRig, OccularSkyStation, OccularWaterStation, OccularWaterStationNorth, OccularWaterStationEast, OccularWaterStationWest, OccularDeepStationNorth, OccularDeepStationEast, OccularDeepStationWest, OccularDeepStationSouth, OccularDeepStationAbyss, OccularRetina, OccularOptica, OccularLens, OccularVista, OccularGaze, OccularMineCentral, OccularMineWestDrift, OccularMineEastDrift, OldOnesCitadel, OldOnesRelic, OldOnesElder, OldOnesOilRig, OldOnesSkyStation, OldOnesWaterStation, OldOnesWaterStationNorth, OldOnesWaterStationEast, OldOnesWaterStationWest, OldOnesDeepStationNorth, OldOnesDeepStationEast, OldOnesDeepStationWest, OldOnesDeepStationSouth, OldOnesDeepStationAbyss, OldOnesMonolith, OldOnesCache, OldOnesPrecursor, OldOnesRuin, OldOnesAncient, OldOnesMineCentral, OldOnesMineWestDrift, OldOnesMineEastDrift, KaamoJackpot, KaamoRoulette, KaamoBlackjack, KaamoOilRig, KaamoSkyStation, KaamoWaterStation, KaamoWaterStationNorth, KaamoWaterStationEast, KaamoWaterStationWest, KaamoDeepStationNorth, KaamoDeepStationEast, KaamoDeepStationWest, KaamoDeepStationSouth, KaamoDeepStationAbyss, KaamoHighRoller, KaamoMonteCarlo, KaamoNeonRow, KaamoDoubleDown, KaamoSnakeEyes, KaamoMineCentral, KaamoMineWestDrift, KaamoMineEastDrift, WaterAbyss, WaterCoral, WaterReef, WaterKelp, WaterMarina, WaterLagoon, WaterAtoll, WaterNautilus, WaterBenthic, WaterShoal, WaterTrench, WaterMariana, WaterHydro, WaterPelagic, WaterHadal, WaterBrine, WaterVent, WaterChasm, WaterNadir, WaterMineCentral, WaterMineWestDrift, WaterMineEastDrift, NivelianWaterStationFarNorth, NivelianDeepStationNorthEast, NivelianDeepStationNorthWest, NivelianDeepStationSouthEast, NivelianDeepStationSouthWest, NivelianDeepStationFarSouth, MidorianWaterStationFarNorth, MidorianDeepStationNorthEast, MidorianDeepStationNorthWest, MidorianDeepStationSouthEast, MidorianDeepStationSouthWest, MidorianDeepStationFarSouth, PirateWaterStationFarNorth, PirateDeepStationNorthEast, PirateDeepStationNorthWest, PirateDeepStationSouthEast, PirateDeepStationSouthWest, PirateDeepStationFarSouth, OctopodWaterStationFarNorth, OctopodDeepStationNorthEast, OctopodDeepStationNorthWest, OctopodDeepStationSouthEast, OctopodDeepStationSouthWest, OctopodDeepStationFarSouth, GreyWaterStationFarNorth, GreyDeepStationNorthEast, GreyDeepStationNorthWest, GreyDeepStationSouthEast, GreyDeepStationSouthWest, GreyDeepStationFarSouth, BobolianWaterStationFarNorth, BobolianDeepStationNorthEast, BobolianDeepStationNorthWest, BobolianDeepStationSouthEast, BobolianDeepStationSouthWest, BobolianDeepStationFarSouth, CetiWaterStationFarNorth, CetiDeepStationNorthEast, CetiDeepStationNorthWest, CetiDeepStationSouthEast, CetiDeepStationSouthWest, CetiDeepStationFarSouth, LeonidWaterStationFarNorth, LeonidDeepStationNorthEast, LeonidDeepStationNorthWest, LeonidDeepStationSouthEast, LeonidDeepStationSouthWest, LeonidDeepStationFarSouth, OccularWaterStationFarNorth, OccularDeepStationNorthEast, OccularDeepStationNorthWest, OccularDeepStationSouthEast, OccularDeepStationSouthWest, OccularDeepStationFarSouth, OldOnesWaterStationFarNorth, OldOnesDeepStationNorthEast, OldOnesDeepStationNorthWest, OldOnesDeepStationSouthEast, OldOnesDeepStationSouthWest, OldOnesDeepStationFarSouth, KaamoWaterStationFarNorth, KaamoDeepStationNorthEast, KaamoDeepStationNorthWest, KaamoDeepStationSouthEast, KaamoDeepStationSouthWest, KaamoDeepStationFarSouth, Vossk2Dusthaven, Vossk2IronFlats, Vossk2Rustport, Vossk2OilRig, Vossk2SkyStation, Vossk2WaterStation, Vossk2WaterStationNorth, Vossk2WaterStationEast, Vossk2WaterStationWest, Vossk2DeepStationNorth, Vossk2DeepStationEast, Vossk2DeepStationWest, Vossk2DeepStationSouth, Vossk2DeepStationAbyss, Vossk2Timberfall, Vossk2Goldfield, Vossk2Canopy, Vossk2Frostholm, Vossk2Stonepeak, Vossk2MineCentral, Vossk2MineWestDrift, Vossk2MineEastDrift, Vossk2WaterStationFarNorth, Vossk2DeepStationNorthEast, Vossk2DeepStationNorthWest, Vossk2DeepStationSouthEast, Vossk2DeepStationSouthWest, Vossk2DeepStationFarSouth, Nivelian2Nehebru, Nivelian2Katashan, Nivelian2Velar, Nivelian2OilRig, Nivelian2SkyStation, Nivelian2WaterStation, Nivelian2WaterStationNorth, Nivelian2WaterStationEast, Nivelian2WaterStationWest, Nivelian2DeepStationNorth, Nivelian2DeepStationEast, Nivelian2DeepStationWest, Nivelian2DeepStationSouth, Nivelian2DeepStationAbyss, Nivelian2Sylvara, Nivelian2Azzurra, Nivelian2Caelum, Nivelian2Nivara, Nivelian2Thalassa, Nivelian2MineCentral, Nivelian2MineWestDrift, Nivelian2MineEastDrift, Nivelian2WaterStationFarNorth, Nivelian2DeepStationNorthEast, Nivelian2DeepStationNorthWest, Nivelian2DeepStationSouthEast, Nivelian2DeepStationSouthWest, Nivelian2DeepStationFarSouth, Midorian2VarHastra, Midorian2SaoNoma, Midorian2Aurum, Midorian2OilRig, Midorian2SkyStation, Midorian2WaterStation, Midorian2WaterStationNorth, Midorian2WaterStationEast, Midorian2WaterStationWest, Midorian2DeepStationNorth, Midorian2DeepStationEast, Midorian2DeepStationWest, Midorian2DeepStationSouth, Midorian2DeepStationAbyss, Midorian2Solara, Midorian2Helios, Midorian2Citrine, Midorian2Topaz, Midorian2Saffron, Midorian2MineCentral, Midorian2MineWestDrift, Midorian2MineEastDrift, Midorian2WaterStationFarNorth, Midorian2DeepStationNorthEast, Midorian2DeepStationNorthWest, Midorian2DeepStationSouthEast, Midorian2DeepStationSouthWest, Midorian2DeepStationFarSouth, Pirate2JackSparrow, Pirate2DaveyJones, Pirate2OneEyedWillie, Pirate2CaptainHook, Pirate2Blackbeard, Pirate2CaptainKidd, Pirate2AnneBonny, Pirate2HenryMorgan, Pirate2LongJohnSilver, Pirate2CaptainFlint, Pirate2HectorBarbossa, Pirate2DreadPirateRoberts, Pirate2CalicoJack, Pirate2BartholomewRoberts, Pirate2MaryRead, Pirate2EdwardLow, Pirate2OilRig, Pirate2SkyStation, Pirate2WaterStation, Pirate2WaterStationNorth, Pirate2WaterStationEast, Pirate2WaterStationWest, Pirate2DeepStationNorth, Pirate2DeepStationEast, Pirate2DeepStationWest, Pirate2DeepStationSouth, Pirate2DeepStationAbyss, Pirate2MineCentral, Pirate2MineWestDrift, Pirate2MineEastDrift, Pirate2WaterStationFarNorth, Pirate2DeepStationNorthEast, Pirate2DeepStationNorthWest, Pirate2DeepStationSouthEast, Pirate2DeepStationSouthWest, Pirate2DeepStationFarSouth, WaterOilRig, WaterOilRigNorth, WaterOilRigEast, WaterOilRigWest, WaterOilRigFarNorth, MercuryCaloris, MercuryHermes, MercuryCinder, MercuryOilRig, MercurySkyStation, MercuryWaterStation, MercuryWaterStationNorth, MercuryWaterStationEast, MercuryWaterStationWest, MercuryDeepStationNorth, MercuryDeepStationEast, MercuryDeepStationWest, MercuryDeepStationSouth, MercuryDeepStationAbyss, MercuryScorch, MercuryTwilight, MercuryUmbra, MercuryPerihelion, MercurySwift, MercuryMineCentral, MercuryMineWestDrift, MercuryMineEastDrift, MercuryWaterStationFarNorth, MercuryDeepStationNorthEast, MercuryDeepStationNorthWest, MercuryDeepStationSouthEast, MercuryDeepStationSouthWest, MercuryDeepStationFarSouth, VenusAphrodite, VenusIshtar, VenusVeil, VenusOilRig, VenusSkyStation, VenusWaterStation, VenusWaterStationNorth, VenusWaterStationEast, VenusWaterStationWest, VenusDeepStationNorth, VenusDeepStationEast, VenusDeepStationWest, VenusDeepStationSouth, VenusDeepStationAbyss, VenusAcidia, VenusHesperus, VenusPhosphor, VenusSulphur, VenusCythera, VenusMineCentral, VenusMineWestDrift, VenusMineEastDrift, VenusWaterStationFarNorth, VenusDeepStationNorthEast, VenusDeepStationNorthWest, VenusDeepStationSouthEast, VenusDeepStationSouthWest, VenusDeepStationFarSouth, JupiterIo, JupiterEuropa, JupiterGanymede, JupiterOilRig, JupiterSkyStation, JupiterWaterStation, JupiterWaterStationNorth, JupiterWaterStationEast, JupiterWaterStationWest, JupiterDeepStationNorth, JupiterDeepStationEast, JupiterDeepStationWest, JupiterDeepStationSouth, JupiterDeepStationAbyss, JupiterCallisto, JupiterAmalthea, JupiterHimalia, JupiterElara, JupiterPasiphae, JupiterMineCentral, JupiterMineWestDrift, JupiterMineEastDrift, JupiterWaterStationFarNorth, JupiterDeepStationNorthEast, JupiterDeepStationNorthWest, JupiterDeepStationSouthEast, JupiterDeepStationSouthWest, JupiterDeepStationFarSouth, SaturnTitan, SaturnEnceladus, SaturnRhea, SaturnOilRig, SaturnSkyStation, SaturnWaterStation, SaturnWaterStationNorth, SaturnWaterStationEast, SaturnWaterStationWest, SaturnDeepStationNorth, SaturnDeepStationEast, SaturnDeepStationWest, SaturnDeepStationSouth, SaturnDeepStationAbyss, SaturnIapetus, SaturnDione, SaturnTethys, SaturnMimas, SaturnPhoebe, SaturnMineCentral, SaturnMineWestDrift, SaturnMineEastDrift, SaturnWaterStationFarNorth, SaturnDeepStationNorthEast, SaturnDeepStationNorthWest, SaturnDeepStationSouthEast, SaturnDeepStationSouthWest, SaturnDeepStationFarSouth, UranusTitania, UranusOberon, UranusUmbriel, UranusOilRig, UranusSkyStation, UranusWaterStation, UranusWaterStationNorth, UranusWaterStationEast, UranusWaterStationWest, UranusDeepStationNorth, UranusDeepStationEast, UranusDeepStationWest, UranusDeepStationSouth, UranusDeepStationAbyss, UranusAriel, UranusMiranda, UranusPuck, UranusPortia, UranusRosalind, UranusMineCentral, UranusMineWestDrift, UranusMineEastDrift, UranusWaterStationFarNorth, UranusDeepStationNorthEast, UranusDeepStationNorthWest, UranusDeepStationSouthEast, UranusDeepStationSouthWest, UranusDeepStationFarSouth, NeptuneTriton, NeptuneProteus, NeptuneNereid, NeptuneOilRig, NeptuneSkyStation, NeptuneWaterStation, NeptuneWaterStationNorth, NeptuneWaterStationEast, NeptuneWaterStationWest, NeptuneDeepStationNorth, NeptuneDeepStationEast, NeptuneDeepStationWest, NeptuneDeepStationSouth, NeptuneDeepStationAbyss, NeptuneLarissa, NeptuneDespina, NeptuneGalatea, NeptuneNaiad, NeptuneSao, NeptuneMineCentral, NeptuneMineWestDrift, NeptuneMineEastDrift, NeptuneWaterStationFarNorth, NeptuneDeepStationNorthEast, NeptuneDeepStationNorthWest, NeptuneDeepStationSouthEast, NeptuneDeepStationSouthWest, NeptuneDeepStationFarSouth, PlutoCharon, PlutoStyx, PlutoNix, PlutoOilRig, PlutoSkyStation, PlutoWaterStation, PlutoWaterStationNorth, PlutoWaterStationEast, PlutoWaterStationWest, PlutoDeepStationNorth, PlutoDeepStationEast, PlutoDeepStationWest, PlutoDeepStationSouth, PlutoDeepStationAbyss, PlutoKerberos, PlutoHydra, PlutoTombaugh, PlutoHeart, PlutoKuiper, PlutoMineCentral, PlutoMineWestDrift, PlutoMineEastDrift, PlutoWaterStationFarNorth, PlutoDeepStationNorthEast, PlutoDeepStationNorthWest, PlutoDeepStationSouthEast, PlutoDeepStationSouthWest, PlutoDeepStationFarSouth }
 
     // 2026-12-07 (build #253 — Jesse: more stations under the
     // water, spread out into the ocean): 12 new underwater
@@ -639,6 +653,39 @@ namespace Groundfire
         public const int Nivelian2TownOffset = 466;
         public const int Midorian2TownOffset = 494;
         public const int Pirate2TownOffset = 522;
+        // 2026-12-12 (build #377 — Sol planet worlds): seven
+        // Sol planet worlds - Mercury +400,000 m, Venus
+        // +420,000 m, Jupiter +440,000 m, Saturn +460,000 m,
+        // Uranus +480,000 m, Neptune +500,000 m, Pluto
+        // +520,000 m - the same +20,000 m step again past
+        // Pirate2. Every new-world position = Terran position
+        // + its offset.
+        public const float MercuryOffsetX = 400000f;
+        public static readonly Vector3 MercuryOffset = new Vector3(MercuryOffsetX, 0f, 0f);
+        public const float VenusOffsetX = 420000f;
+        public static readonly Vector3 VenusOffset = new Vector3(VenusOffsetX, 0f, 0f);
+        public const float JupiterOffsetX = 440000f;
+        public static readonly Vector3 JupiterOffset = new Vector3(JupiterOffsetX, 0f, 0f);
+        public const float SaturnOffsetX = 460000f;
+        public static readonly Vector3 SaturnOffset = new Vector3(SaturnOffsetX, 0f, 0f);
+        public const float UranusOffsetX = 480000f;
+        public static readonly Vector3 UranusOffset = new Vector3(UranusOffsetX, 0f, 0f);
+        public const float NeptuneOffsetX = 500000f;
+        public static readonly Vector3 NeptuneOffset = new Vector3(NeptuneOffsetX, 0f, 0f);
+        public const float PlutoOffsetX = 520000f;
+        public static readonly Vector3 PlutoOffset = new Vector3(PlutoOffsetX, 0f, 0f);
+        // First TownId value of each Sol planet world:
+        // Mercury 563, Venus 591, Jupiter 619, Saturn 647,
+        // Uranus 675, Neptune 703, Pluto 731. Each takes the
+        // standard 22-slot block + the 6 #253 ocean stations
+        // (28 each). Total TownIds 759 (0-758).
+        public const int MercuryTownOffset = 563;
+        public const int VenusTownOffset = 591;
+        public const int JupiterTownOffset = 619;
+        public const int SaturnTownOffset = 647;
+        public const int UranusTownOffset = 675;
+        public const int NeptuneTownOffset = 703;
+        public const int PlutoTownOffset = 731;
 
         // The world a town belongs to: towns 0-21 are Terran,
         // 22-43 are the Vossk mirror, 44-65 the Void mirror,
@@ -717,6 +764,21 @@ namespace Groundfire
             if (town >= TownId.Midorian2WaterStationFarNorth && town <= TownId.Midorian2DeepStationFarSouth) return WorldId.Midorian2;
             if (town >= TownId.Pirate2JackSparrow && town <= TownId.Pirate2MineEastDrift) return WorldId.Pirate2;
             if (town >= TownId.Pirate2WaterStationFarNorth && town <= TownId.Pirate2DeepStationFarSouth) return WorldId.Pirate2;
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // seven Sol planet worlds take TownIds 563-758 -
+            // Mercury 563-590, Venus 591-618, Jupiter 619-646,
+            // Saturn 647-674, Uranus 675-702, Neptune 703-730,
+            // Pluto 731-758 (one contiguous 28-slot block each).
+            // Explicit cases first, like the #307 blocks above,
+            // so the range rule below (which would read them as
+            // Mars) never fires.
+            if (town >= TownId.MercuryCaloris && town <= TownId.MercuryDeepStationFarSouth) return WorldId.Mercury;
+            if (town >= TownId.VenusAphrodite && town <= TownId.VenusDeepStationFarSouth) return WorldId.Venus;
+            if (town >= TownId.JupiterIo && town <= TownId.JupiterDeepStationFarSouth) return WorldId.Jupiter;
+            if (town >= TownId.SaturnTitan && town <= TownId.SaturnDeepStationFarSouth) return WorldId.Saturn;
+            if (town >= TownId.UranusTitania && town <= TownId.UranusDeepStationFarSouth) return WorldId.Uranus;
+            if (town >= TownId.NeptuneTriton && town <= TownId.NeptuneDeepStationFarSouth) return WorldId.Neptune;
+            if (town >= TownId.PlutoCharon && town <= TownId.PlutoDeepStationFarSouth) return WorldId.Pluto;
             // 2026-12-09 (build #307 - Water oil rigs): the five
             // surface rig stations (558-562) belong to Water.
             if (town >= TownId.WaterOilRig && town <= TownId.WaterOilRigFarNorth) return WorldId.Water;
@@ -785,6 +847,83 @@ namespace Groundfire
                     TownId.Pirate2CaptainFlint, TownId.Pirate2HectorBarbossa, TownId.Pirate2DreadPirateRoberts,
                     TownId.Pirate2CalicoJack, TownId.Pirate2BartholomewRoberts, TownId.Pirate2MaryRead,
                     TownId.Pirate2EdwardLow,
+                };
+            }
+            if (world == WorldId.Mercury)
+            {
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the 8 Mercury ground towns.
+                return new TownId[]
+                {
+                    TownId.MercuryCaloris, TownId.MercuryHermes, TownId.MercuryCinder,
+                    TownId.MercuryScorch, TownId.MercuryTwilight, TownId.MercuryUmbra,
+                    TownId.MercuryPerihelion, TownId.MercurySwift,
+                };
+            }
+            if (world == WorldId.Venus)
+            {
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the 8 Venus ground towns.
+                return new TownId[]
+                {
+                    TownId.VenusAphrodite, TownId.VenusIshtar, TownId.VenusVeil,
+                    TownId.VenusAcidia, TownId.VenusHesperus, TownId.VenusPhosphor,
+                    TownId.VenusSulphur, TownId.VenusCythera,
+                };
+            }
+            if (world == WorldId.Jupiter)
+            {
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the 8 Jupiter ground towns.
+                return new TownId[]
+                {
+                    TownId.JupiterIo, TownId.JupiterEuropa, TownId.JupiterGanymede,
+                    TownId.JupiterCallisto, TownId.JupiterAmalthea, TownId.JupiterHimalia,
+                    TownId.JupiterElara, TownId.JupiterPasiphae,
+                };
+            }
+            if (world == WorldId.Saturn)
+            {
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the 8 Saturn ground towns.
+                return new TownId[]
+                {
+                    TownId.SaturnTitan, TownId.SaturnEnceladus, TownId.SaturnRhea,
+                    TownId.SaturnIapetus, TownId.SaturnDione, TownId.SaturnTethys,
+                    TownId.SaturnMimas, TownId.SaturnPhoebe,
+                };
+            }
+            if (world == WorldId.Uranus)
+            {
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the 8 Uranus ground towns.
+                return new TownId[]
+                {
+                    TownId.UranusTitania, TownId.UranusOberon, TownId.UranusUmbriel,
+                    TownId.UranusAriel, TownId.UranusMiranda, TownId.UranusPuck,
+                    TownId.UranusPortia, TownId.UranusRosalind,
+                };
+            }
+            if (world == WorldId.Neptune)
+            {
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the 8 Neptune ground towns.
+                return new TownId[]
+                {
+                    TownId.NeptuneTriton, TownId.NeptuneProteus, TownId.NeptuneNereid,
+                    TownId.NeptuneLarissa, TownId.NeptuneDespina, TownId.NeptuneGalatea,
+                    TownId.NeptuneNaiad, TownId.NeptuneSao,
+                };
+            }
+            if (world == WorldId.Pluto)
+            {
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the 8 Pluto ground towns.
+                return new TownId[]
+                {
+                    TownId.PlutoCharon, TownId.PlutoStyx, TownId.PlutoNix,
+                    TownId.PlutoKerberos, TownId.PlutoHydra, TownId.PlutoTombaugh,
+                    TownId.PlutoHeart, TownId.PlutoKuiper,
                 };
             }
             if (world == WorldId.Pirate)
@@ -982,6 +1121,19 @@ namespace Groundfire
             if (town >= TownId.Nivelian2MineCentral && town <= TownId.Nivelian2MineEastDrift) return true;
             if (town >= TownId.Midorian2MineCentral && town <= TownId.Midorian2MineEastDrift) return true;
             if (town >= TownId.Pirate2MineCentral && town <= TownId.Pirate2MineEastDrift) return true;
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // seven Sol planet worlds take 28-slot blocks
+            // starting at 563/591/619/647/675/703/731 - none a
+            // multiple of 22, so their mine towns (block
+            // +19..+21) do NOT sit at %22 == 19..21 (e.g.
+            // Mercury 582%22=10). Explicit cases, like #307.
+            if (town >= TownId.MercuryMineCentral && town <= TownId.MercuryMineEastDrift) return true;
+            if (town >= TownId.VenusMineCentral && town <= TownId.VenusMineEastDrift) return true;
+            if (town >= TownId.JupiterMineCentral && town <= TownId.JupiterMineEastDrift) return true;
+            if (town >= TownId.SaturnMineCentral && town <= TownId.SaturnMineEastDrift) return true;
+            if (town >= TownId.UranusMineCentral && town <= TownId.UranusMineEastDrift) return true;
+            if (town >= TownId.NeptuneMineCentral && town <= TownId.NeptuneMineEastDrift) return true;
+            if (town >= TownId.PlutoMineCentral && town <= TownId.PlutoMineEastDrift) return true;
             int i = (int)town % 22;
             return i >= 19 && i <= 21;
         }
@@ -1036,9 +1188,24 @@ namespace Groundfire
             // Nivelian2/Midorian2 350000, Midorian2/Pirate2
             // 370000 (same ocean-edge-average rule as the
             // earlier midpoints).
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // twenty-seven worlds now, twenty-six midpoints —
+            // the new ones are Pirate2/Mercury 390000,
+            // Mercury/Venus 410000, Venus/Jupiter 430000,
+            // Jupiter/Saturn 450000, Saturn/Uranus 470000,
+            // Uranus/Neptune 490000, Neptune/Pluto 510000
+            // (same ocean-edge-average rule as the earlier
+            // midpoints).
             // Each midpoint is the average of the adjacent worlds'
             // ocean edges (e.g. Mars/Nivelian: Mars ocean east
             // 69200, Nivelian ocean west 70800 → 70000).
+            if (x >= (NeptuneOffsetX + PlutoOffsetX) * 0.5f) return WorldId.Pluto;
+            if (x >= (UranusOffsetX + NeptuneOffsetX) * 0.5f) return WorldId.Neptune;
+            if (x >= (SaturnOffsetX + UranusOffsetX) * 0.5f) return WorldId.Uranus;
+            if (x >= (JupiterOffsetX + SaturnOffsetX) * 0.5f) return WorldId.Saturn;
+            if (x >= (VenusOffsetX + JupiterOffsetX) * 0.5f) return WorldId.Jupiter;
+            if (x >= (MercuryOffsetX + VenusOffsetX) * 0.5f) return WorldId.Venus;
+            if (x >= (Pirate2OffsetX + MercuryOffsetX) * 0.5f) return WorldId.Mercury;
             if (x >= (Midorian2OffsetX + Pirate2OffsetX) * 0.5f) return WorldId.Pirate2;
             if (x >= (Nivelian2OffsetX + Midorian2OffsetX) * 0.5f) return WorldId.Midorian2;
             if (x >= (Vossk2OffsetX + Nivelian2OffsetX) * 0.5f) return WorldId.Nivelian2;
@@ -1068,9 +1235,19 @@ namespace Groundfire
         // Occular, +260000 for OldOnes, +280000 for Kaamo,
         // +300000 for Water, +320000 for Vossk2,
         // +340000 for Nivelian2, +360000 for Midorian2,
-        // +380000 for Pirate2.
+        // +380000 for Pirate2. 2026-12-12 (build #377 — Sol
+        // planet worlds): +400000 Mercury, +420000 Venus,
+        // +440000 Jupiter, +460000 Saturn, +480000 Uranus,
+        // +500000 Neptune, +520000 Pluto.
         public static float WorldOffsetFor(WorldId world)
         {
+            if (world == WorldId.Pluto) return PlutoOffsetX;
+            if (world == WorldId.Neptune) return NeptuneOffsetX;
+            if (world == WorldId.Uranus) return UranusOffsetX;
+            if (world == WorldId.Saturn) return SaturnOffsetX;
+            if (world == WorldId.Jupiter) return JupiterOffsetX;
+            if (world == WorldId.Venus) return VenusOffsetX;
+            if (world == WorldId.Mercury) return MercuryOffsetX;
             if (world == WorldId.Pirate2) return Pirate2OffsetX;
             if (world == WorldId.Midorian2) return Midorian2OffsetX;
             if (world == WorldId.Nivelian2) return Nivelian2OffsetX;
@@ -1090,6 +1267,32 @@ namespace Groundfire
             if (world == WorldId.Mars) return MarsOffsetX;
             if (world == WorldId.Void) return VoidOffsetX;
             return world == WorldId.Vossk ? WorldOffsetX : 0f;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): true
+        // for the seven Sol planet worlds added by #377
+        // (Mercury..Pluto). Earth (Terran) and Mars are Sol
+        // planets too but pre-date #377 and are NOT included
+        // — callers wanting all nine test Terran/Mars
+        // separately.
+        public static bool IsSolWorld(WorldId world)
+        {
+            return world == WorldId.Mercury || world == WorldId.Venus
+                || world == WorldId.Jupiter || world == WorldId.Saturn
+                || world == WorldId.Uranus || world == WorldId.Neptune
+                || world == WorldId.Pluto;
+        }
+
+        // 2026-12-12 (build #377 — Sol planet worlds): the
+        // first ground town of a world (GroundTownsFor[0] —
+        // for the Sol planets the space-station dock town
+        // twin). Water has no ground towns, so its first
+        // underwater station (WaterAbyss) stands in.
+        public static TownId FirstTownFor(WorldId world)
+        {
+            if (world == WorldId.Water) return TownId.WaterAbyss;
+            TownId[] ground = GroundTownsFor(world);
+            return ground.Length > 0 ? ground[0] : TownId.Dusthaven;
         }
 
         // World-aware rects: Z is identical in both worlds; X is
@@ -1543,6 +1746,116 @@ namespace Groundfire
                 case TownId.Pirate2DeepStationSouthEast:
                 case TownId.Pirate2DeepStationSouthWest:
                 case TownId.Pirate2DeepStationFarSouth:
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the Mercury..Pluto water/deep towns are
+                // underwater exactly like their Terran twins
+                // (9 main-block + 6 ocean stations per planet,
+                // 105 in all).
+                case TownId.MercuryWaterStation:
+                case TownId.MercuryWaterStationNorth:
+                case TownId.MercuryWaterStationEast:
+                case TownId.MercuryWaterStationWest:
+                case TownId.MercuryDeepStationNorth:
+                case TownId.MercuryDeepStationEast:
+                case TownId.MercuryDeepStationWest:
+                case TownId.MercuryDeepStationSouth:
+                case TownId.MercuryDeepStationAbyss:
+                case TownId.MercuryWaterStationFarNorth:
+                case TownId.MercuryDeepStationNorthEast:
+                case TownId.MercuryDeepStationNorthWest:
+                case TownId.MercuryDeepStationSouthEast:
+                case TownId.MercuryDeepStationSouthWest:
+                case TownId.MercuryDeepStationFarSouth:
+                case TownId.VenusWaterStation:
+                case TownId.VenusWaterStationNorth:
+                case TownId.VenusWaterStationEast:
+                case TownId.VenusWaterStationWest:
+                case TownId.VenusDeepStationNorth:
+                case TownId.VenusDeepStationEast:
+                case TownId.VenusDeepStationWest:
+                case TownId.VenusDeepStationSouth:
+                case TownId.VenusDeepStationAbyss:
+                case TownId.VenusWaterStationFarNorth:
+                case TownId.VenusDeepStationNorthEast:
+                case TownId.VenusDeepStationNorthWest:
+                case TownId.VenusDeepStationSouthEast:
+                case TownId.VenusDeepStationSouthWest:
+                case TownId.VenusDeepStationFarSouth:
+                case TownId.JupiterWaterStation:
+                case TownId.JupiterWaterStationNorth:
+                case TownId.JupiterWaterStationEast:
+                case TownId.JupiterWaterStationWest:
+                case TownId.JupiterDeepStationNorth:
+                case TownId.JupiterDeepStationEast:
+                case TownId.JupiterDeepStationWest:
+                case TownId.JupiterDeepStationSouth:
+                case TownId.JupiterDeepStationAbyss:
+                case TownId.JupiterWaterStationFarNorth:
+                case TownId.JupiterDeepStationNorthEast:
+                case TownId.JupiterDeepStationNorthWest:
+                case TownId.JupiterDeepStationSouthEast:
+                case TownId.JupiterDeepStationSouthWest:
+                case TownId.JupiterDeepStationFarSouth:
+                case TownId.SaturnWaterStation:
+                case TownId.SaturnWaterStationNorth:
+                case TownId.SaturnWaterStationEast:
+                case TownId.SaturnWaterStationWest:
+                case TownId.SaturnDeepStationNorth:
+                case TownId.SaturnDeepStationEast:
+                case TownId.SaturnDeepStationWest:
+                case TownId.SaturnDeepStationSouth:
+                case TownId.SaturnDeepStationAbyss:
+                case TownId.SaturnWaterStationFarNorth:
+                case TownId.SaturnDeepStationNorthEast:
+                case TownId.SaturnDeepStationNorthWest:
+                case TownId.SaturnDeepStationSouthEast:
+                case TownId.SaturnDeepStationSouthWest:
+                case TownId.SaturnDeepStationFarSouth:
+                case TownId.UranusWaterStation:
+                case TownId.UranusWaterStationNorth:
+                case TownId.UranusWaterStationEast:
+                case TownId.UranusWaterStationWest:
+                case TownId.UranusDeepStationNorth:
+                case TownId.UranusDeepStationEast:
+                case TownId.UranusDeepStationWest:
+                case TownId.UranusDeepStationSouth:
+                case TownId.UranusDeepStationAbyss:
+                case TownId.UranusWaterStationFarNorth:
+                case TownId.UranusDeepStationNorthEast:
+                case TownId.UranusDeepStationNorthWest:
+                case TownId.UranusDeepStationSouthEast:
+                case TownId.UranusDeepStationSouthWest:
+                case TownId.UranusDeepStationFarSouth:
+                case TownId.NeptuneWaterStation:
+                case TownId.NeptuneWaterStationNorth:
+                case TownId.NeptuneWaterStationEast:
+                case TownId.NeptuneWaterStationWest:
+                case TownId.NeptuneDeepStationNorth:
+                case TownId.NeptuneDeepStationEast:
+                case TownId.NeptuneDeepStationWest:
+                case TownId.NeptuneDeepStationSouth:
+                case TownId.NeptuneDeepStationAbyss:
+                case TownId.NeptuneWaterStationFarNorth:
+                case TownId.NeptuneDeepStationNorthEast:
+                case TownId.NeptuneDeepStationNorthWest:
+                case TownId.NeptuneDeepStationSouthEast:
+                case TownId.NeptuneDeepStationSouthWest:
+                case TownId.NeptuneDeepStationFarSouth:
+                case TownId.PlutoWaterStation:
+                case TownId.PlutoWaterStationNorth:
+                case TownId.PlutoWaterStationEast:
+                case TownId.PlutoWaterStationWest:
+                case TownId.PlutoDeepStationNorth:
+                case TownId.PlutoDeepStationEast:
+                case TownId.PlutoDeepStationWest:
+                case TownId.PlutoDeepStationSouth:
+                case TownId.PlutoDeepStationAbyss:
+                case TownId.PlutoWaterStationFarNorth:
+                case TownId.PlutoDeepStationNorthEast:
+                case TownId.PlutoDeepStationNorthWest:
+                case TownId.PlutoDeepStationSouthEast:
+                case TownId.PlutoDeepStationSouthWest:
+                case TownId.PlutoDeepStationFarSouth:
                 // 2026-12-08 (build #266): ALL 19 Water World
                 // towns (350-368) are underwater stations — the
                 // whole planet is water. The 3 dormant mine
@@ -2291,6 +2604,209 @@ namespace Groundfire
                 case TownId.WaterOilRigEast: return WaterOilRigEastPos + WaterOffset;
                 case TownId.WaterOilRigWest: return WaterOilRigWestPos + WaterOffset;
                 case TownId.WaterOilRigFarNorth: return WaterOilRigFarNorthPos + WaterOffset;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Mercury towns sit at their Terran twin's position + the Mercury offset (ground towns map to Dusthaven/IronFlats/Rustport + Timberfall/Goldfield/Canopy/Frostholm/Stonepeak, in order).
+                case TownId.MercuryCaloris: return DusthavenPos + MercuryOffset;
+                case TownId.MercuryHermes: return IronFlatsPos + MercuryOffset;
+                case TownId.MercuryCinder: return RustportPos + MercuryOffset;
+                case TownId.MercuryOilRig: return OilRigPos + MercuryOffset;
+                case TownId.MercurySkyStation: return SkyStationPos + MercuryOffset;
+                case TownId.MercuryWaterStation: return WaterStationPos + MercuryOffset;
+                case TownId.MercuryWaterStationNorth: return WaterStationNorthPos + MercuryOffset;
+                case TownId.MercuryWaterStationEast: return WaterStationEastPos + MercuryOffset;
+                case TownId.MercuryWaterStationWest: return WaterStationWestPos + MercuryOffset;
+                case TownId.MercuryDeepStationNorth: return DeepStationNorthPos + MercuryOffset;
+                case TownId.MercuryDeepStationEast: return DeepStationEastPos + MercuryOffset;
+                case TownId.MercuryDeepStationWest: return DeepStationWestPos + MercuryOffset;
+                case TownId.MercuryDeepStationSouth: return DeepStationSouthPos + MercuryOffset;
+                case TownId.MercuryDeepStationAbyss: return DeepStationAbyssPos + MercuryOffset;
+                case TownId.MercuryScorch: return TimberfallPos + MercuryOffset;
+                case TownId.MercuryTwilight: return GoldfieldPos + MercuryOffset;
+                case TownId.MercuryUmbra: return CanopyPos + MercuryOffset;
+                case TownId.MercuryPerihelion: return FrostholmPos + MercuryOffset;
+                case TownId.MercurySwift: return StonepeakPos + MercuryOffset;
+                case TownId.MercuryMineCentral: return MineCentralPos + MercuryOffset;
+                case TownId.MercuryMineWestDrift: return MineWestDriftPos + MercuryOffset;
+                case TownId.MercuryMineEastDrift: return MineEastDriftPos + MercuryOffset;
+                case TownId.MercuryWaterStationFarNorth: return WaterStationFarNorthPos + MercuryOffset;
+                case TownId.MercuryDeepStationNorthEast: return DeepStationNorthEastPos + MercuryOffset;
+                case TownId.MercuryDeepStationNorthWest: return DeepStationNorthWestPos + MercuryOffset;
+                case TownId.MercuryDeepStationSouthEast: return DeepStationSouthEastPos + MercuryOffset;
+                case TownId.MercuryDeepStationSouthWest: return DeepStationSouthWestPos + MercuryOffset;
+                case TownId.MercuryDeepStationFarSouth: return DeepStationFarSouthPos + MercuryOffset;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Venus towns sit at their Terran twin's position + the Venus offset (ground towns map to Dusthaven/IronFlats/Rustport + Timberfall/Goldfield/Canopy/Frostholm/Stonepeak, in order).
+                case TownId.VenusAphrodite: return DusthavenPos + VenusOffset;
+                case TownId.VenusIshtar: return IronFlatsPos + VenusOffset;
+                case TownId.VenusVeil: return RustportPos + VenusOffset;
+                case TownId.VenusOilRig: return OilRigPos + VenusOffset;
+                case TownId.VenusSkyStation: return SkyStationPos + VenusOffset;
+                case TownId.VenusWaterStation: return WaterStationPos + VenusOffset;
+                case TownId.VenusWaterStationNorth: return WaterStationNorthPos + VenusOffset;
+                case TownId.VenusWaterStationEast: return WaterStationEastPos + VenusOffset;
+                case TownId.VenusWaterStationWest: return WaterStationWestPos + VenusOffset;
+                case TownId.VenusDeepStationNorth: return DeepStationNorthPos + VenusOffset;
+                case TownId.VenusDeepStationEast: return DeepStationEastPos + VenusOffset;
+                case TownId.VenusDeepStationWest: return DeepStationWestPos + VenusOffset;
+                case TownId.VenusDeepStationSouth: return DeepStationSouthPos + VenusOffset;
+                case TownId.VenusDeepStationAbyss: return DeepStationAbyssPos + VenusOffset;
+                case TownId.VenusAcidia: return TimberfallPos + VenusOffset;
+                case TownId.VenusHesperus: return GoldfieldPos + VenusOffset;
+                case TownId.VenusPhosphor: return CanopyPos + VenusOffset;
+                case TownId.VenusSulphur: return FrostholmPos + VenusOffset;
+                case TownId.VenusCythera: return StonepeakPos + VenusOffset;
+                case TownId.VenusMineCentral: return MineCentralPos + VenusOffset;
+                case TownId.VenusMineWestDrift: return MineWestDriftPos + VenusOffset;
+                case TownId.VenusMineEastDrift: return MineEastDriftPos + VenusOffset;
+                case TownId.VenusWaterStationFarNorth: return WaterStationFarNorthPos + VenusOffset;
+                case TownId.VenusDeepStationNorthEast: return DeepStationNorthEastPos + VenusOffset;
+                case TownId.VenusDeepStationNorthWest: return DeepStationNorthWestPos + VenusOffset;
+                case TownId.VenusDeepStationSouthEast: return DeepStationSouthEastPos + VenusOffset;
+                case TownId.VenusDeepStationSouthWest: return DeepStationSouthWestPos + VenusOffset;
+                case TownId.VenusDeepStationFarSouth: return DeepStationFarSouthPos + VenusOffset;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter towns sit at their Terran twin's position + the Jupiter offset (ground towns map to Dusthaven/IronFlats/Rustport + Timberfall/Goldfield/Canopy/Frostholm/Stonepeak, in order).
+                case TownId.JupiterIo: return DusthavenPos + JupiterOffset;
+                case TownId.JupiterEuropa: return IronFlatsPos + JupiterOffset;
+                case TownId.JupiterGanymede: return RustportPos + JupiterOffset;
+                case TownId.JupiterOilRig: return OilRigPos + JupiterOffset;
+                case TownId.JupiterSkyStation: return SkyStationPos + JupiterOffset;
+                case TownId.JupiterWaterStation: return WaterStationPos + JupiterOffset;
+                case TownId.JupiterWaterStationNorth: return WaterStationNorthPos + JupiterOffset;
+                case TownId.JupiterWaterStationEast: return WaterStationEastPos + JupiterOffset;
+                case TownId.JupiterWaterStationWest: return WaterStationWestPos + JupiterOffset;
+                case TownId.JupiterDeepStationNorth: return DeepStationNorthPos + JupiterOffset;
+                case TownId.JupiterDeepStationEast: return DeepStationEastPos + JupiterOffset;
+                case TownId.JupiterDeepStationWest: return DeepStationWestPos + JupiterOffset;
+                case TownId.JupiterDeepStationSouth: return DeepStationSouthPos + JupiterOffset;
+                case TownId.JupiterDeepStationAbyss: return DeepStationAbyssPos + JupiterOffset;
+                case TownId.JupiterCallisto: return TimberfallPos + JupiterOffset;
+                case TownId.JupiterAmalthea: return GoldfieldPos + JupiterOffset;
+                case TownId.JupiterHimalia: return CanopyPos + JupiterOffset;
+                case TownId.JupiterElara: return FrostholmPos + JupiterOffset;
+                case TownId.JupiterPasiphae: return StonepeakPos + JupiterOffset;
+                case TownId.JupiterMineCentral: return MineCentralPos + JupiterOffset;
+                case TownId.JupiterMineWestDrift: return MineWestDriftPos + JupiterOffset;
+                case TownId.JupiterMineEastDrift: return MineEastDriftPos + JupiterOffset;
+                case TownId.JupiterWaterStationFarNorth: return WaterStationFarNorthPos + JupiterOffset;
+                case TownId.JupiterDeepStationNorthEast: return DeepStationNorthEastPos + JupiterOffset;
+                case TownId.JupiterDeepStationNorthWest: return DeepStationNorthWestPos + JupiterOffset;
+                case TownId.JupiterDeepStationSouthEast: return DeepStationSouthEastPos + JupiterOffset;
+                case TownId.JupiterDeepStationSouthWest: return DeepStationSouthWestPos + JupiterOffset;
+                case TownId.JupiterDeepStationFarSouth: return DeepStationFarSouthPos + JupiterOffset;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Saturn towns sit at their Terran twin's position + the Saturn offset (ground towns map to Dusthaven/IronFlats/Rustport + Timberfall/Goldfield/Canopy/Frostholm/Stonepeak, in order).
+                case TownId.SaturnTitan: return DusthavenPos + SaturnOffset;
+                case TownId.SaturnEnceladus: return IronFlatsPos + SaturnOffset;
+                case TownId.SaturnRhea: return RustportPos + SaturnOffset;
+                case TownId.SaturnOilRig: return OilRigPos + SaturnOffset;
+                case TownId.SaturnSkyStation: return SkyStationPos + SaturnOffset;
+                case TownId.SaturnWaterStation: return WaterStationPos + SaturnOffset;
+                case TownId.SaturnWaterStationNorth: return WaterStationNorthPos + SaturnOffset;
+                case TownId.SaturnWaterStationEast: return WaterStationEastPos + SaturnOffset;
+                case TownId.SaturnWaterStationWest: return WaterStationWestPos + SaturnOffset;
+                case TownId.SaturnDeepStationNorth: return DeepStationNorthPos + SaturnOffset;
+                case TownId.SaturnDeepStationEast: return DeepStationEastPos + SaturnOffset;
+                case TownId.SaturnDeepStationWest: return DeepStationWestPos + SaturnOffset;
+                case TownId.SaturnDeepStationSouth: return DeepStationSouthPos + SaturnOffset;
+                case TownId.SaturnDeepStationAbyss: return DeepStationAbyssPos + SaturnOffset;
+                case TownId.SaturnIapetus: return TimberfallPos + SaturnOffset;
+                case TownId.SaturnDione: return GoldfieldPos + SaturnOffset;
+                case TownId.SaturnTethys: return CanopyPos + SaturnOffset;
+                case TownId.SaturnMimas: return FrostholmPos + SaturnOffset;
+                case TownId.SaturnPhoebe: return StonepeakPos + SaturnOffset;
+                case TownId.SaturnMineCentral: return MineCentralPos + SaturnOffset;
+                case TownId.SaturnMineWestDrift: return MineWestDriftPos + SaturnOffset;
+                case TownId.SaturnMineEastDrift: return MineEastDriftPos + SaturnOffset;
+                case TownId.SaturnWaterStationFarNorth: return WaterStationFarNorthPos + SaturnOffset;
+                case TownId.SaturnDeepStationNorthEast: return DeepStationNorthEastPos + SaturnOffset;
+                case TownId.SaturnDeepStationNorthWest: return DeepStationNorthWestPos + SaturnOffset;
+                case TownId.SaturnDeepStationSouthEast: return DeepStationSouthEastPos + SaturnOffset;
+                case TownId.SaturnDeepStationSouthWest: return DeepStationSouthWestPos + SaturnOffset;
+                case TownId.SaturnDeepStationFarSouth: return DeepStationFarSouthPos + SaturnOffset;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Uranus towns sit at their Terran twin's position + the Uranus offset (ground towns map to Dusthaven/IronFlats/Rustport + Timberfall/Goldfield/Canopy/Frostholm/Stonepeak, in order).
+                case TownId.UranusTitania: return DusthavenPos + UranusOffset;
+                case TownId.UranusOberon: return IronFlatsPos + UranusOffset;
+                case TownId.UranusUmbriel: return RustportPos + UranusOffset;
+                case TownId.UranusOilRig: return OilRigPos + UranusOffset;
+                case TownId.UranusSkyStation: return SkyStationPos + UranusOffset;
+                case TownId.UranusWaterStation: return WaterStationPos + UranusOffset;
+                case TownId.UranusWaterStationNorth: return WaterStationNorthPos + UranusOffset;
+                case TownId.UranusWaterStationEast: return WaterStationEastPos + UranusOffset;
+                case TownId.UranusWaterStationWest: return WaterStationWestPos + UranusOffset;
+                case TownId.UranusDeepStationNorth: return DeepStationNorthPos + UranusOffset;
+                case TownId.UranusDeepStationEast: return DeepStationEastPos + UranusOffset;
+                case TownId.UranusDeepStationWest: return DeepStationWestPos + UranusOffset;
+                case TownId.UranusDeepStationSouth: return DeepStationSouthPos + UranusOffset;
+                case TownId.UranusDeepStationAbyss: return DeepStationAbyssPos + UranusOffset;
+                case TownId.UranusAriel: return TimberfallPos + UranusOffset;
+                case TownId.UranusMiranda: return GoldfieldPos + UranusOffset;
+                case TownId.UranusPuck: return CanopyPos + UranusOffset;
+                case TownId.UranusPortia: return FrostholmPos + UranusOffset;
+                case TownId.UranusRosalind: return StonepeakPos + UranusOffset;
+                case TownId.UranusMineCentral: return MineCentralPos + UranusOffset;
+                case TownId.UranusMineWestDrift: return MineWestDriftPos + UranusOffset;
+                case TownId.UranusMineEastDrift: return MineEastDriftPos + UranusOffset;
+                case TownId.UranusWaterStationFarNorth: return WaterStationFarNorthPos + UranusOffset;
+                case TownId.UranusDeepStationNorthEast: return DeepStationNorthEastPos + UranusOffset;
+                case TownId.UranusDeepStationNorthWest: return DeepStationNorthWestPos + UranusOffset;
+                case TownId.UranusDeepStationSouthEast: return DeepStationSouthEastPos + UranusOffset;
+                case TownId.UranusDeepStationSouthWest: return DeepStationSouthWestPos + UranusOffset;
+                case TownId.UranusDeepStationFarSouth: return DeepStationFarSouthPos + UranusOffset;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Neptune towns sit at their Terran twin's position + the Neptune offset (ground towns map to Dusthaven/IronFlats/Rustport + Timberfall/Goldfield/Canopy/Frostholm/Stonepeak, in order).
+                case TownId.NeptuneTriton: return DusthavenPos + NeptuneOffset;
+                case TownId.NeptuneProteus: return IronFlatsPos + NeptuneOffset;
+                case TownId.NeptuneNereid: return RustportPos + NeptuneOffset;
+                case TownId.NeptuneOilRig: return OilRigPos + NeptuneOffset;
+                case TownId.NeptuneSkyStation: return SkyStationPos + NeptuneOffset;
+                case TownId.NeptuneWaterStation: return WaterStationPos + NeptuneOffset;
+                case TownId.NeptuneWaterStationNorth: return WaterStationNorthPos + NeptuneOffset;
+                case TownId.NeptuneWaterStationEast: return WaterStationEastPos + NeptuneOffset;
+                case TownId.NeptuneWaterStationWest: return WaterStationWestPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationNorth: return DeepStationNorthPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationEast: return DeepStationEastPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationWest: return DeepStationWestPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationSouth: return DeepStationSouthPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationAbyss: return DeepStationAbyssPos + NeptuneOffset;
+                case TownId.NeptuneLarissa: return TimberfallPos + NeptuneOffset;
+                case TownId.NeptuneDespina: return GoldfieldPos + NeptuneOffset;
+                case TownId.NeptuneGalatea: return CanopyPos + NeptuneOffset;
+                case TownId.NeptuneNaiad: return FrostholmPos + NeptuneOffset;
+                case TownId.NeptuneSao: return StonepeakPos + NeptuneOffset;
+                case TownId.NeptuneMineCentral: return MineCentralPos + NeptuneOffset;
+                case TownId.NeptuneMineWestDrift: return MineWestDriftPos + NeptuneOffset;
+                case TownId.NeptuneMineEastDrift: return MineEastDriftPos + NeptuneOffset;
+                case TownId.NeptuneWaterStationFarNorth: return WaterStationFarNorthPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationNorthEast: return DeepStationNorthEastPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationNorthWest: return DeepStationNorthWestPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationSouthEast: return DeepStationSouthEastPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationSouthWest: return DeepStationSouthWestPos + NeptuneOffset;
+                case TownId.NeptuneDeepStationFarSouth: return DeepStationFarSouthPos + NeptuneOffset;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Pluto towns sit at their Terran twin's position + the Pluto offset (ground towns map to Dusthaven/IronFlats/Rustport + Timberfall/Goldfield/Canopy/Frostholm/Stonepeak, in order).
+                case TownId.PlutoCharon: return DusthavenPos + PlutoOffset;
+                case TownId.PlutoStyx: return IronFlatsPos + PlutoOffset;
+                case TownId.PlutoNix: return RustportPos + PlutoOffset;
+                case TownId.PlutoOilRig: return OilRigPos + PlutoOffset;
+                case TownId.PlutoSkyStation: return SkyStationPos + PlutoOffset;
+                case TownId.PlutoWaterStation: return WaterStationPos + PlutoOffset;
+                case TownId.PlutoWaterStationNorth: return WaterStationNorthPos + PlutoOffset;
+                case TownId.PlutoWaterStationEast: return WaterStationEastPos + PlutoOffset;
+                case TownId.PlutoWaterStationWest: return WaterStationWestPos + PlutoOffset;
+                case TownId.PlutoDeepStationNorth: return DeepStationNorthPos + PlutoOffset;
+                case TownId.PlutoDeepStationEast: return DeepStationEastPos + PlutoOffset;
+                case TownId.PlutoDeepStationWest: return DeepStationWestPos + PlutoOffset;
+                case TownId.PlutoDeepStationSouth: return DeepStationSouthPos + PlutoOffset;
+                case TownId.PlutoDeepStationAbyss: return DeepStationAbyssPos + PlutoOffset;
+                case TownId.PlutoKerberos: return TimberfallPos + PlutoOffset;
+                case TownId.PlutoHydra: return GoldfieldPos + PlutoOffset;
+                case TownId.PlutoTombaugh: return CanopyPos + PlutoOffset;
+                case TownId.PlutoHeart: return FrostholmPos + PlutoOffset;
+                case TownId.PlutoKuiper: return StonepeakPos + PlutoOffset;
+                case TownId.PlutoMineCentral: return MineCentralPos + PlutoOffset;
+                case TownId.PlutoMineWestDrift: return MineWestDriftPos + PlutoOffset;
+                case TownId.PlutoMineEastDrift: return MineEastDriftPos + PlutoOffset;
+                case TownId.PlutoWaterStationFarNorth: return WaterStationFarNorthPos + PlutoOffset;
+                case TownId.PlutoDeepStationNorthEast: return DeepStationNorthEastPos + PlutoOffset;
+                case TownId.PlutoDeepStationNorthWest: return DeepStationNorthWestPos + PlutoOffset;
+                case TownId.PlutoDeepStationSouthEast: return DeepStationSouthEastPos + PlutoOffset;
+                case TownId.PlutoDeepStationSouthWest: return DeepStationSouthWestPos + PlutoOffset;
+                case TownId.PlutoDeepStationFarSouth: return DeepStationFarSouthPos + PlutoOffset;
                 default: return DusthavenPos;
             }
         }
@@ -2922,6 +3438,209 @@ namespace Groundfire
                 case TownId.WaterOilRigEast: return 6f;
                 case TownId.WaterOilRigWest: return 6f;
                 case TownId.WaterOilRigFarNorth: return 6f;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Mercury towns share their Terran twin's base height, like the Vossk mirror.
+                case TownId.MercuryCaloris: return 12f;
+                case TownId.MercuryHermes: return 18f;
+                case TownId.MercuryCinder: return 8f;
+                case TownId.MercuryOilRig: return 6f;
+                case TownId.MercurySkyStation: return 200f;
+                case TownId.MercuryWaterStation: return -1000f;
+                case TownId.MercuryWaterStationNorth: return -1000f;
+                case TownId.MercuryWaterStationEast: return -1000f;
+                case TownId.MercuryWaterStationWest: return -1000f;
+                case TownId.MercuryDeepStationNorth: return -150f;
+                case TownId.MercuryDeepStationEast: return -3000f;
+                case TownId.MercuryDeepStationWest: return -8000f;
+                case TownId.MercuryDeepStationSouth: return -15000f;
+                case TownId.MercuryDeepStationAbyss: return -25000f;
+                case TownId.MercuryScorch: return -7f;
+                case TownId.MercuryTwilight: return -1f;
+                case TownId.MercuryUmbra: return -1f;
+                case TownId.MercuryPerihelion: return 12f;
+                case TownId.MercurySwift: return 38f;
+                case TownId.MercuryMineCentral: return -500f;
+                case TownId.MercuryMineWestDrift: return -500f;
+                case TownId.MercuryMineEastDrift: return -500f;
+                case TownId.MercuryWaterStationFarNorth: return -500f;
+                case TownId.MercuryDeepStationNorthEast: return -1500f;
+                case TownId.MercuryDeepStationNorthWest: return -3000f;
+                case TownId.MercuryDeepStationSouthEast: return -8000f;
+                case TownId.MercuryDeepStationSouthWest: return -15000f;
+                case TownId.MercuryDeepStationFarSouth: return -25000f;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Venus towns share their Terran twin's base height, like the Vossk mirror.
+                case TownId.VenusAphrodite: return 12f;
+                case TownId.VenusIshtar: return 18f;
+                case TownId.VenusVeil: return 8f;
+                case TownId.VenusOilRig: return 6f;
+                case TownId.VenusSkyStation: return 200f;
+                case TownId.VenusWaterStation: return -1000f;
+                case TownId.VenusWaterStationNorth: return -1000f;
+                case TownId.VenusWaterStationEast: return -1000f;
+                case TownId.VenusWaterStationWest: return -1000f;
+                case TownId.VenusDeepStationNorth: return -150f;
+                case TownId.VenusDeepStationEast: return -3000f;
+                case TownId.VenusDeepStationWest: return -8000f;
+                case TownId.VenusDeepStationSouth: return -15000f;
+                case TownId.VenusDeepStationAbyss: return -25000f;
+                case TownId.VenusAcidia: return -7f;
+                case TownId.VenusHesperus: return -1f;
+                case TownId.VenusPhosphor: return -1f;
+                case TownId.VenusSulphur: return 12f;
+                case TownId.VenusCythera: return 38f;
+                case TownId.VenusMineCentral: return -500f;
+                case TownId.VenusMineWestDrift: return -500f;
+                case TownId.VenusMineEastDrift: return -500f;
+                case TownId.VenusWaterStationFarNorth: return -500f;
+                case TownId.VenusDeepStationNorthEast: return -1500f;
+                case TownId.VenusDeepStationNorthWest: return -3000f;
+                case TownId.VenusDeepStationSouthEast: return -8000f;
+                case TownId.VenusDeepStationSouthWest: return -15000f;
+                case TownId.VenusDeepStationFarSouth: return -25000f;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Jupiter towns share their Terran twin's base height, like the Vossk mirror.
+                case TownId.JupiterIo: return 12f;
+                case TownId.JupiterEuropa: return 18f;
+                case TownId.JupiterGanymede: return 8f;
+                case TownId.JupiterOilRig: return 6f;
+                case TownId.JupiterSkyStation: return 200f;
+                case TownId.JupiterWaterStation: return -1000f;
+                case TownId.JupiterWaterStationNorth: return -1000f;
+                case TownId.JupiterWaterStationEast: return -1000f;
+                case TownId.JupiterWaterStationWest: return -1000f;
+                case TownId.JupiterDeepStationNorth: return -150f;
+                case TownId.JupiterDeepStationEast: return -3000f;
+                case TownId.JupiterDeepStationWest: return -8000f;
+                case TownId.JupiterDeepStationSouth: return -15000f;
+                case TownId.JupiterDeepStationAbyss: return -25000f;
+                case TownId.JupiterCallisto: return -7f;
+                case TownId.JupiterAmalthea: return -1f;
+                case TownId.JupiterHimalia: return -1f;
+                case TownId.JupiterElara: return 12f;
+                case TownId.JupiterPasiphae: return 38f;
+                case TownId.JupiterMineCentral: return -500f;
+                case TownId.JupiterMineWestDrift: return -500f;
+                case TownId.JupiterMineEastDrift: return -500f;
+                case TownId.JupiterWaterStationFarNorth: return -500f;
+                case TownId.JupiterDeepStationNorthEast: return -1500f;
+                case TownId.JupiterDeepStationNorthWest: return -3000f;
+                case TownId.JupiterDeepStationSouthEast: return -8000f;
+                case TownId.JupiterDeepStationSouthWest: return -15000f;
+                case TownId.JupiterDeepStationFarSouth: return -25000f;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Saturn towns share their Terran twin's base height, like the Vossk mirror.
+                case TownId.SaturnTitan: return 12f;
+                case TownId.SaturnEnceladus: return 18f;
+                case TownId.SaturnRhea: return 8f;
+                case TownId.SaturnOilRig: return 6f;
+                case TownId.SaturnSkyStation: return 200f;
+                case TownId.SaturnWaterStation: return -1000f;
+                case TownId.SaturnWaterStationNorth: return -1000f;
+                case TownId.SaturnWaterStationEast: return -1000f;
+                case TownId.SaturnWaterStationWest: return -1000f;
+                case TownId.SaturnDeepStationNorth: return -150f;
+                case TownId.SaturnDeepStationEast: return -3000f;
+                case TownId.SaturnDeepStationWest: return -8000f;
+                case TownId.SaturnDeepStationSouth: return -15000f;
+                case TownId.SaturnDeepStationAbyss: return -25000f;
+                case TownId.SaturnIapetus: return -7f;
+                case TownId.SaturnDione: return -1f;
+                case TownId.SaturnTethys: return -1f;
+                case TownId.SaturnMimas: return 12f;
+                case TownId.SaturnPhoebe: return 38f;
+                case TownId.SaturnMineCentral: return -500f;
+                case TownId.SaturnMineWestDrift: return -500f;
+                case TownId.SaturnMineEastDrift: return -500f;
+                case TownId.SaturnWaterStationFarNorth: return -500f;
+                case TownId.SaturnDeepStationNorthEast: return -1500f;
+                case TownId.SaturnDeepStationNorthWest: return -3000f;
+                case TownId.SaturnDeepStationSouthEast: return -8000f;
+                case TownId.SaturnDeepStationSouthWest: return -15000f;
+                case TownId.SaturnDeepStationFarSouth: return -25000f;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Uranus towns share their Terran twin's base height, like the Vossk mirror.
+                case TownId.UranusTitania: return 12f;
+                case TownId.UranusOberon: return 18f;
+                case TownId.UranusUmbriel: return 8f;
+                case TownId.UranusOilRig: return 6f;
+                case TownId.UranusSkyStation: return 200f;
+                case TownId.UranusWaterStation: return -1000f;
+                case TownId.UranusWaterStationNorth: return -1000f;
+                case TownId.UranusWaterStationEast: return -1000f;
+                case TownId.UranusWaterStationWest: return -1000f;
+                case TownId.UranusDeepStationNorth: return -150f;
+                case TownId.UranusDeepStationEast: return -3000f;
+                case TownId.UranusDeepStationWest: return -8000f;
+                case TownId.UranusDeepStationSouth: return -15000f;
+                case TownId.UranusDeepStationAbyss: return -25000f;
+                case TownId.UranusAriel: return -7f;
+                case TownId.UranusMiranda: return -1f;
+                case TownId.UranusPuck: return -1f;
+                case TownId.UranusPortia: return 12f;
+                case TownId.UranusRosalind: return 38f;
+                case TownId.UranusMineCentral: return -500f;
+                case TownId.UranusMineWestDrift: return -500f;
+                case TownId.UranusMineEastDrift: return -500f;
+                case TownId.UranusWaterStationFarNorth: return -500f;
+                case TownId.UranusDeepStationNorthEast: return -1500f;
+                case TownId.UranusDeepStationNorthWest: return -3000f;
+                case TownId.UranusDeepStationSouthEast: return -8000f;
+                case TownId.UranusDeepStationSouthWest: return -15000f;
+                case TownId.UranusDeepStationFarSouth: return -25000f;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Neptune towns share their Terran twin's base height, like the Vossk mirror.
+                case TownId.NeptuneTriton: return 12f;
+                case TownId.NeptuneProteus: return 18f;
+                case TownId.NeptuneNereid: return 8f;
+                case TownId.NeptuneOilRig: return 6f;
+                case TownId.NeptuneSkyStation: return 200f;
+                case TownId.NeptuneWaterStation: return -1000f;
+                case TownId.NeptuneWaterStationNorth: return -1000f;
+                case TownId.NeptuneWaterStationEast: return -1000f;
+                case TownId.NeptuneWaterStationWest: return -1000f;
+                case TownId.NeptuneDeepStationNorth: return -150f;
+                case TownId.NeptuneDeepStationEast: return -3000f;
+                case TownId.NeptuneDeepStationWest: return -8000f;
+                case TownId.NeptuneDeepStationSouth: return -15000f;
+                case TownId.NeptuneDeepStationAbyss: return -25000f;
+                case TownId.NeptuneLarissa: return -7f;
+                case TownId.NeptuneDespina: return -1f;
+                case TownId.NeptuneGalatea: return -1f;
+                case TownId.NeptuneNaiad: return 12f;
+                case TownId.NeptuneSao: return 38f;
+                case TownId.NeptuneMineCentral: return -500f;
+                case TownId.NeptuneMineWestDrift: return -500f;
+                case TownId.NeptuneMineEastDrift: return -500f;
+                case TownId.NeptuneWaterStationFarNorth: return -500f;
+                case TownId.NeptuneDeepStationNorthEast: return -1500f;
+                case TownId.NeptuneDeepStationNorthWest: return -3000f;
+                case TownId.NeptuneDeepStationSouthEast: return -8000f;
+                case TownId.NeptuneDeepStationSouthWest: return -15000f;
+                case TownId.NeptuneDeepStationFarSouth: return -25000f;
+                // 2026-12-12 (build #377 — Sol planet worlds): the Pluto towns share their Terran twin's base height, like the Vossk mirror.
+                case TownId.PlutoCharon: return 12f;
+                case TownId.PlutoStyx: return 18f;
+                case TownId.PlutoNix: return 8f;
+                case TownId.PlutoOilRig: return 6f;
+                case TownId.PlutoSkyStation: return 200f;
+                case TownId.PlutoWaterStation: return -1000f;
+                case TownId.PlutoWaterStationNorth: return -1000f;
+                case TownId.PlutoWaterStationEast: return -1000f;
+                case TownId.PlutoWaterStationWest: return -1000f;
+                case TownId.PlutoDeepStationNorth: return -150f;
+                case TownId.PlutoDeepStationEast: return -3000f;
+                case TownId.PlutoDeepStationWest: return -8000f;
+                case TownId.PlutoDeepStationSouth: return -15000f;
+                case TownId.PlutoDeepStationAbyss: return -25000f;
+                case TownId.PlutoKerberos: return -7f;
+                case TownId.PlutoHydra: return -1f;
+                case TownId.PlutoTombaugh: return -1f;
+                case TownId.PlutoHeart: return 12f;
+                case TownId.PlutoKuiper: return 38f;
+                case TownId.PlutoMineCentral: return -500f;
+                case TownId.PlutoMineWestDrift: return -500f;
+                case TownId.PlutoMineEastDrift: return -500f;
+                case TownId.PlutoWaterStationFarNorth: return -500f;
+                case TownId.PlutoDeepStationNorthEast: return -1500f;
+                case TownId.PlutoDeepStationNorthWest: return -3000f;
+                case TownId.PlutoDeepStationSouthEast: return -8000f;
+                case TownId.PlutoDeepStationSouthWest: return -15000f;
+                case TownId.PlutoDeepStationFarSouth: return -25000f;
                 default: return 12f;
             }
         }
@@ -3033,6 +3752,31 @@ namespace Groundfire
                 TownId.Pirate2CaptainFlint, TownId.Pirate2HectorBarbossa, TownId.Pirate2DreadPirateRoberts,
                 TownId.Pirate2CalicoJack, TownId.Pirate2BartholomewRoberts, TownId.Pirate2MaryRead,
                 TownId.Pirate2EdwardLow,
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the seven Sol planet worlds' ground towns
+                // (8 each) join the list - a position in a Sol
+                // planet world finds its own nearest town.
+                TownId.MercuryCaloris, TownId.MercuryHermes, TownId.MercuryCinder,
+                TownId.MercuryScorch, TownId.MercuryTwilight, TownId.MercuryUmbra,
+                TownId.MercuryPerihelion, TownId.MercurySwift,
+                TownId.VenusAphrodite, TownId.VenusIshtar, TownId.VenusVeil,
+                TownId.VenusAcidia, TownId.VenusHesperus, TownId.VenusPhosphor,
+                TownId.VenusSulphur, TownId.VenusCythera,
+                TownId.JupiterIo, TownId.JupiterEuropa, TownId.JupiterGanymede,
+                TownId.JupiterCallisto, TownId.JupiterAmalthea, TownId.JupiterHimalia,
+                TownId.JupiterElara, TownId.JupiterPasiphae,
+                TownId.SaturnTitan, TownId.SaturnEnceladus, TownId.SaturnRhea,
+                TownId.SaturnIapetus, TownId.SaturnDione, TownId.SaturnTethys,
+                TownId.SaturnMimas, TownId.SaturnPhoebe,
+                TownId.UranusTitania, TownId.UranusOberon, TownId.UranusUmbriel,
+                TownId.UranusAriel, TownId.UranusMiranda, TownId.UranusPuck,
+                TownId.UranusPortia, TownId.UranusRosalind,
+                TownId.NeptuneTriton, TownId.NeptuneProteus, TownId.NeptuneNereid,
+                TownId.NeptuneLarissa, TownId.NeptuneDespina, TownId.NeptuneGalatea,
+                TownId.NeptuneNaiad, TownId.NeptuneSao,
+                TownId.PlutoCharon, TownId.PlutoStyx, TownId.PlutoNix,
+                TownId.PlutoKerberos, TownId.PlutoHydra, TownId.PlutoTombaugh,
+                TownId.PlutoHeart, TownId.PlutoKuiper,
             };
             for (int i = 0; i < towns.Length; i++)
             {

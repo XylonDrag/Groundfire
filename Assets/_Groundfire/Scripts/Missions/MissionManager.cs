@@ -356,7 +356,25 @@ namespace Groundfire
         /// </summary>
         private static int BaseTownFor(WorldId world)
         {
-            return world == WorldId.Pirate2
+            // 2026-12-12 (build #377 — Sol planet worlds):
+            // Mercury (563) .. Pluto (731), 28 towns each —
+            // the first six are the delivery range, as every
+            // other world.
+            return world == WorldId.Pluto
+                ? WorldData.PlutoTownOffset
+                : world == WorldId.Neptune
+                ? WorldData.NeptuneTownOffset
+                : world == WorldId.Uranus
+                ? WorldData.UranusTownOffset
+                : world == WorldId.Saturn
+                ? WorldData.SaturnTownOffset
+                : world == WorldId.Jupiter
+                ? WorldData.JupiterTownOffset
+                : world == WorldId.Venus
+                ? WorldData.VenusTownOffset
+                : world == WorldId.Mercury
+                ? WorldData.MercuryTownOffset
+                : world == WorldId.Pirate2
                 ? WorldData.Pirate2TownOffset
                 : world == WorldId.Midorian2
                 ? WorldData.Midorian2TownOffset
@@ -403,7 +421,7 @@ namespace Groundfire
             // go to other worlds"): 1 in 3 deliveries is
             // CROSS-WORLD — the destination is a town in a
             // different world (picked uniformly from the other
-            // 19, same first-6 hangar towns, so it still
+            // 26, same first-6 hangar towns, so it still
             // completes on garage entry there, Water stations
             // included — they act as garages). Each delivery
             // slot rolls independently, so a 1-delivery board
@@ -417,10 +435,13 @@ namespace Groundfire
             WorldId destWorld = boardWorld;
             if (rng.Next(0, 3) == 0)
             {
-                // WorldId is contiguous 0..19 (Terran..Pirate2):
-                // roll over the 19 other worlds, skipping the
-                // board's own.
-                int roll = rng.Next(0, 19);
+                // WorldId is contiguous 0..26 (Terran..Pluto,
+                // build #377 added Mercury 20 .. Pluto 26):
+                // roll over the 26 other worlds, skipping the
+                // board's own (roll >= boardWorld shifts up
+                // one, so destWorld is never boardWorld and
+                // never past Pluto).
+                int roll = rng.Next(0, 26);
                 destWorld = (WorldId)(roll >= (int)boardWorld ? roll + 1 : roll);
             }
             TownId dest = town;
@@ -464,6 +485,12 @@ namespace Groundfire
                 // four copy worlds — Vossk2 (438..443), Nivelian2
                 // (466..471), Midorian2 (494..499), Pirate2
                 // (522..527) — via BaseTownFor above.
+                // 2026-12-12 (build #377 — Sol planet worlds):
+                // the same rule for Mercury (563..568), Venus
+                // (591..596), Jupiter (619..624), Saturn
+                // (647..652), Uranus (675..680), Neptune
+                // (703..708) and Pluto (731..736) — via
+                // BaseTownFor above.
                 dest = (TownId)(BaseTownFor(destWorld) + rng.Next(0, 6));
             }
             // 2026-11-30: deliberately 0..8, NOT 0..CommodityCount.
