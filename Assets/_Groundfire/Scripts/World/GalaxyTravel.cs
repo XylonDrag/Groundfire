@@ -364,11 +364,20 @@ namespace Groundfire
                 MemberNames = new string[] { "Void Home Planet" },
                 AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
             },
+            // 2026-12-12 (build #375 — Jesse): Sol System gains
+            // Earth [Terran Home World] (WorldId.Terran — the
+            // same world Astere lists as Eden Prime; Astere is
+            // earlier in Systems, so SystemFor(Terran) still
+            // answers "Astere System" and station headers are
+            // unchanged) beside Mars. The other seven planets
+            // (Mercury, Venus, Jupiter, Saturn, Uranus,
+            // Neptune, Pluto) are SolPlanets below — reachable
+            // destinations in Mars (Sol) space, not new worlds.
             new SystemInfo
             {
                 Name = "Sol System",
-                Members = new WorldId[] { WorldId.Mars },
-                MemberNames = new string[] { "Martian Home" },
+                Members = new WorldId[] { WorldId.Terran, WorldId.Mars },
+                MemberNames = new string[] { "Earth [Terran Home World]", "Mars [Martian Home]" },
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
             },
             // 2026-12-08 (build #260 — seven new systems, design
@@ -491,6 +500,69 @@ namespace Groundfire
                 AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
             },
         };
+
+        // --- the Sol System planets (build #375, Jesse
+        // 2026-12-12) ---
+        //
+        // Jesse: "Add 'Earth [Terran Home World]' to the Sol
+        // System, also add all the other planets from our
+        // galaxy that are missing in the Sol System, including
+        // Pluto." Sol previously listed Mars alone.
+        //
+        // Earth and Mars are the existing Terran / Mars worlds
+        // (IsHomeWorld — travel is the normal world travel).
+        // Mercury, Venus, Jupiter, Saturn, Uranus, Neptune and
+        // Pluto are planet destinations anchored in Mars (Sol)
+        // space: a coloured sphere (SpaceEnvironment
+        // BuildSolPlanets) with an arrival point south of it,
+        // reachable by Galaxy Map fly / gates / Khador, by
+        // DEST while in Mars space, and by KAHDOR from
+        // anywhere — and leaveable the same ways (no landing,
+        // no station: they are planets in Sol space, not new
+        // homeworlds with towns of their own). AnchorLocal is
+        // the sphere centre in Mars-local space coords (box
+        // x -2550..-550, z -450..1550, y 60..500); y 420 keeps
+        // every sphere clear above the station / rings plane
+        // (y 250).
+        public struct SolPlanetInfo
+        {
+            public string Name;
+            public WorldId World;
+            public bool IsHomeWorld;
+            public Vector3 AnchorLocal;
+            public float Radius;
+            public Color AccentColor;
+        }
+
+        public static readonly SolPlanetInfo[] SolPlanets = new SolPlanetInfo[]
+        {
+            new SolPlanetInfo { Name = "Mercury", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-2250f, 420f, -250f), Radius = 38f, AccentColor = new Color(0.62f, 0.55f, 0.48f, 1f) },
+            new SolPlanetInfo { Name = "Venus", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-850f, 420f, -250f), Radius = 48f, AccentColor = new Color(0.92f, 0.78f, 0.50f, 1f) },
+            new SolPlanetInfo { Name = "Earth [Terran Home World]", World = WorldId.Terran, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.25f, 0.55f, 0.90f, 1f) },
+            new SolPlanetInfo { Name = "Mars [Martian Home]", World = WorldId.Mars, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f) },
+            new SolPlanetInfo { Name = "Jupiter", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-2250f, 420f, 1350f), Radius = 72f, AccentColor = new Color(0.82f, 0.64f, 0.44f, 1f) },
+            new SolPlanetInfo { Name = "Saturn", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-850f, 420f, 1350f), Radius = 62f, AccentColor = new Color(0.88f, 0.78f, 0.55f, 1f) },
+            new SolPlanetInfo { Name = "Uranus", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-2250f, 420f, 550f), Radius = 52f, AccentColor = new Color(0.45f, 0.85f, 0.88f, 1f) },
+            new SolPlanetInfo { Name = "Neptune", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-850f, 420f, 550f), Radius = 52f, AccentColor = new Color(0.20f, 0.35f, 0.90f, 1f) },
+            new SolPlanetInfo { Name = "Pluto", World = WorldId.Mars, IsHomeWorld = false, AnchorLocal = new Vector3(-1550f, 420f, -250f), Radius = 30f, AccentColor = new Color(0.72f, 0.62f, 0.52f, 1f) },
+        };
+
+        /// <summary>World-space centre of a Sol planet sphere
+        /// (anchor planets only — Earth / Mars are worlds).</summary>
+        public static Vector3 SolPlanetCenter(int index)
+        {
+            return SolPlanets[index].AnchorLocal
+                + new Vector3(WorldData.WorldOffsetFor(WorldId.Mars), 0f, 0f);
+        }
+
+        /// <summary>Arrival point for a Sol planet: south of
+        /// the sphere, facing it — inside the Mars space box
+        /// for every planet.</summary>
+        public static Vector3 SolPlanetArrival(int index)
+        {
+            return SolPlanetCenter(index)
+                + new Vector3(0f, 0f, -(SolPlanets[index].Radius + 90f));
+        }
 
         /// <summary>The system a world belongs to, by name.
         /// Every world is in exactly one system, so the

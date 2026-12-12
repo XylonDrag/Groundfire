@@ -2716,6 +2716,17 @@ namespace Groundfire
             // flag first.
             public bool IsMission;
             public string MissionId;
+            // 2026-12-12 (build #375 — Jesse: Sol System
+            // planets): a Sol planet row (Mercury, Venus,
+            // Jupiter, Saturn, Uranus, Neptune, Pluto —
+            // destinations in Mars space; Earth / Mars are the
+            // homeworld rows). EngageDestination dispatches by
+            // this flag (the position match below would never
+            // find a planet); KahdorJump needs no special case
+            // (Kind Space teleports to Position in Mars space,
+            // building Mars on demand).
+            public bool IsSolPlanet;
+            public int SolPlanetIndex;
         }
 
         /// <summary>
@@ -3088,7 +3099,43 @@ namespace Groundfire
                     });
                 }
             }
+            // 2026-12-12 (build #375 — Jesse: Sol System
+            // planets): in Mars space the seven Sol planets
+            // are DEST destinations (autopilot to the arrival
+            // point south of each sphere). Space only, like
+            // the space station row; KAHDOR reaches them from
+            // anywhere (GetKahdorDestinations).
+            if (inSpace && GameManager.CurrentWorld == WorldId.Mars)
+            {
+                for (int i = 0; i < GalaxyTravel.SolPlanets.Length; i++)
+                {
+                    if (!GalaxyTravel.SolPlanets[i].IsHomeWorld)
+                    {
+                        list.Add(SolPlanetDestination(i));
+                    }
+                }
+            }
             return list;
+        }
+
+        /// <summary>2026-12-12 (build #375): the picker row
+        /// for one Sol planet anchor (see GalaxyTravel.
+        /// SolPlanets). Kind Space, World Mars — DEST engages
+        /// it by flag, KAHDOR teleports to Position.</summary>
+        public static AutopilotDestination SolPlanetDestination(int index)
+        {
+            return new AutopilotDestination
+            {
+                Name = GalaxyTravel.SolPlanets[index].Name,
+                Position = GalaxyTravel.SolPlanetArrival(index),
+                IsJumpgate = false,
+                IsInterWorldGate = false,
+                Kind = StationKind.Space,
+                World = WorldId.Mars,
+                IsMineExit = false,
+                IsSolPlanet = true,
+                SolPlanetIndex = index
+            };
         }
 
         /// <summary>
@@ -3318,6 +3365,21 @@ namespace Groundfire
             // skips the current world when underground). There is
             // no mine outside Terran, so the flag only counts there.
             bool underground = MineGateway.IsUnderground && GameManager.CurrentWorld == WorldId.Terran;
+            // 2026-12-12 (build #375 — Jesse: Sol System
+            // planets): KAHDOR reaches every Sol planet from
+            // anywhere. In Mars space they already ride the
+            // current-world (DEST) portion above, so only add
+            // them here when that portion does not carry them.
+            if (!(inSpace && GameManager.CurrentWorld == WorldId.Mars))
+            {
+                for (int i = 0; i < GalaxyTravel.SolPlanets.Length; i++)
+                {
+                    if (!GalaxyTravel.SolPlanets[i].IsHomeWorld)
+                    {
+                        list.Add(SolPlanetDestination(i));
+                    }
+                }
+            }
             AddHomeworldRow(list, WorldId.Terran, underground);
             AddHomeworldRow(list, WorldId.Vossk, underground);
             // 2026-12-05 (build #145 — Void homeworld): the Void
@@ -3525,7 +3587,15 @@ namespace Groundfire
             }
             list.Add(new AutopilotDestination
             {
-                Name = GalaxyTravel.DisplayName(world),
+                // 2026-12-12 (build #375 — Jesse): the Sol
+                // names in KAHDOR — Earth [Terran Home World]
+                // and Mars [Martian Home]; other worlds keep
+                // their display names.
+                Name = world == WorldId.Terran
+                    ? "Earth [Terran Home World]"
+                    : world == WorldId.Mars
+                    ? "Mars [Martian Home]"
+                    : GalaxyTravel.DisplayName(world),
                 Position = GalaxyTravel.SpawnPadFor(world),
                 IsJumpgate = false,
                 IsInterWorldGate = false,
@@ -3638,6 +3708,14 @@ namespace Groundfire
             if (destination.IsMission)
             {
                 EngageMissionById(destination.MissionId);
+                return;
+            }
+            // 2026-12-12 (build #375): a Sol planet row
+            // engages by flag, like the stunt gate — no
+            // station sits at a planet arrival point.
+            if (destination.IsSolPlanet)
+            {
+                EngageSolPlanet(destination.SolPlanetIndex);
                 return;
             }
             List<StationDestination> stations = BuildStationList();
@@ -3835,6 +3913,81 @@ namespace Groundfire
                 return;
             }
             EngageMission(mission);
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #375 — Jesse: Sol System planets):
+        /// autopilot to a Sol planet's arrival point in Mars
+        /// space. Synthetic Space station feeds BuildWaypoints
+        /// (ground start routes through the ground gate, space
+        /// start flies straight there); NOT a docking run (no
+        /// 2x, no auto-dock — a planet is not a hangar).
+        /// Mars only: from another world the Galaxy Map /
+        /// KAHDOR paths bring the player to Mars first.
+        /// </summary>
+        public bool EngageSolPlanet(int index)
+        {
+            if (controller == null || controller.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return false;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
+                }
+                return false;
+            }
+            if (MineGateway.IsUnderground)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
+                }
+                return false;
+            }
+            if (GameManager.CurrentWorld != WorldId.Mars)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(GalaxyTravel.SolPlanets[index].Name
+                        + " is in the Sol System — use the Galaxy Map or Kahdor.", 3f);
+                }
+                return false;
+            }
+            Vector3 arrival = GalaxyTravel.SolPlanetArrival(index);
+            StationDestination station = new StationDestination
+            {
+                Name = GalaxyTravel.SolPlanets[index].Name,
+                Kind = StationKind.Space,
+                Position = arrival,
+                ArriveRadius = 25f,
+                Town = TownId.MarsDusthaven,
+                World = WorldId.Mars,
+                IsMineExit = false
+            };
+            bool startInSpace = JumpGateSystem.IsInSpace;
+            bool startGrounded = !controller.IsFlying && !controller.IsDiving;
+            Vector3[] waypoints = BuildWaypoints(station, startInSpace, controller.IsDiving,
+                startGrounded, controller.transform.position);
+            int gateIndex = startInSpace ? -1 : 0;
+            controller.EngageAutopilot(waypoints, station.ArriveRadius,
+                gateIndex, true, false);
+            if (!controller.IsAutopilotActive)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return false;
+            }
+            SetStationLock(station.Name, arrival);
+            return true;
         }
 
         /// <summary>
@@ -5150,6 +5303,10 @@ namespace Groundfire
 
         private bool galaxyTripArmed;
         private WorldId galaxyTripTarget;
+        // 2026-12-12 (build #375): Sol planet anchor a fly /
+        // gate trip to Mars finishes at (Leg 2 engages the
+        // planet instead of the ground pad). -1 = none.
+        private int pendingSolPlanet = -1;
         private GalaxyPhase galaxyTripPhase = GalaxyPhase.None;
         private GalaxyTripMode galaxyTripMode = GalaxyTripMode.None;
 
@@ -5958,6 +6115,92 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-12 (build #375 — Jesse: Sol System
+        /// planets): Galaxy Map travel to one Sol planet.
+        /// Earth / Mars are the Terran / Mars worlds — the
+        /// normal three modes. The seven anchor planets live
+        /// in Mars space: Khador jumps straight to the planet
+        /// arrival (building Mars on demand); fly / gates
+        /// travel to Mars as usual and Leg 2 finishes at the
+        /// planet instead of the ground pad (pendingSolPlanet,
+        /// ResumeGalaxyTrip). Already in Mars, fly / gates
+        /// autopilot to the planet from here.
+        /// mode: 0 = fly through normal space, 1 = jump
+        /// gates, 2 = Khador Drive.
+        /// </summary>
+        public void BeginSolPlanetTravel(int index, int mode)
+        {
+            GalaxyTravel.SolPlanetInfo planet = GalaxyTravel.SolPlanets[index];
+            if (planet.IsHomeWorld)
+            {
+                if (mode == 1)
+                {
+                    BeginGateTrip(planet.World);
+                }
+                else if (mode == 2)
+                {
+                    BeginKhadorTrip(planet.World);
+                }
+                else
+                {
+                    BeginGalaxyTravel(planet.World);
+                }
+                return;
+            }
+            if (mode == 2)
+            {
+                if (controller == null || controller.Health <= 0f)
+                {
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                    }
+                    return;
+                }
+                if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                {
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
+                    }
+                    return;
+                }
+                KahdorJump.Ensure();
+                if (KahdorJump.Instance != null)
+                {
+                    KahdorJump.Instance.BeginJump(SolPlanetDestination(index));
+                }
+                return;
+            }
+            if (GameManager.CurrentWorld == WorldId.Mars)
+            {
+                EngageSolPlanet(index);
+                return;
+            }
+            // Guards first (same toasts as a Mars trip), so a
+            // refused trip never leaves a stale pending planet.
+            if (!GalaxyTripGuardsPass(WorldId.Mars))
+            {
+                return;
+            }
+            pendingSolPlanet = index;
+            if (mode == 1)
+            {
+                BeginGateTrip(WorldId.Mars);
+            }
+            else
+            {
+                BeginGalaxyTravel(WorldId.Mars);
+            }
+            if (!galaxyTripArmed && IsWorldBuilt(WorldId.Mars))
+            {
+                // Trip refused after the guards (autopilot
+                // unavailable) — no Leg 2 is coming.
+                pendingSolPlanet = -1;
+            }
+        }
+
         // 2026-12-08 (build #295): which Begin method a lazy
         // world build resumes into — the corridor trip keeps
         // its own per-world coroutines (BuildVosskThenTravel
@@ -6190,7 +6433,18 @@ namespace Groundfire
                         return;
                     }
                     galaxyTripPhase = GalaxyPhase.Leg2;
-                    if (!EngageGalaxyLeg2())
+                    // 2026-12-12 (build #375): a Sol planet
+                    // trip finishes at the planet arrival in
+                    // Mars space, not the ground pad.
+                    if (pendingSolPlanet >= 0
+                        && galaxyTripTarget == WorldId.Mars)
+                    {
+                        if (!EngageSolPlanet(pendingSolPlanet))
+                        {
+                            CompleteGalaxyTrip();
+                        }
+                    }
+                    else if (!EngageGalaxyLeg2())
                     {
                         // In the destination space but no pad
                         // route (should not happen — the world is
@@ -6295,14 +6549,19 @@ namespace Groundfire
             GameManager.CurrentWorld = arrived;
             if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage("Welcome to the "
-                    + GalaxyTravel.DisplayName(arrived), 3f);
+                // 2026-12-12 (build #375): a Sol planet trip
+                // welcomes the player to the planet.
+                HUD.Instance.ShowMessage(pendingSolPlanet >= 0
+                    ? "Welcome to " + GalaxyTravel.SolPlanets[pendingSolPlanet].Name
+                    : "Welcome to the " + GalaxyTravel.DisplayName(arrived), 3f);
             }
+            pendingSolPlanet = -1;
             galaxyTripMode = GalaxyTripMode.None;
         }
 
         private void CancelGalaxyTrip()
         {
+            pendingSolPlanet = -1;
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
             galaxyTripMode = GalaxyTripMode.None;

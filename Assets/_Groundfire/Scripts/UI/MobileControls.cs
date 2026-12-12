@@ -600,6 +600,11 @@ namespace Groundfire
         private GameObject galaxyTravelPrompt;
         private Text galaxyTravelPromptTitle;
         private WorldId galaxyTravelPromptWorld;
+        // 2026-12-12 (build #375): Sol planet the travel
+        // prompt is for (-1 = a plain world prompt), and the
+        // tapped Sol planet (orange highlight in the detail).
+        private int galaxyTravelPromptSolPlanet = -1;
+        private int galaxySelectedSolPlanet = -1;
         private Button galaxyCloseButton;
         private Button galaxyBackTopButton;
         private Button galaxyDetailCloseButton;
@@ -8727,13 +8732,21 @@ namespace Groundfire
                 Worlds = new WorldId[] { WorldId.Void },
                 MemberLabel = "1 home world",
             },
+            // 2026-12-12 (build #375 — Jesse): Sol lists all
+            // nine planets in its detail view (GalaxyTravel.
+            // SolPlanets — Earth [Terran Home World] and Mars
+            // [Martian Home] are the two homeworlds below; the
+            // other seven are destinations in Mars space).
+            // Worlds keeps the homeworlds so system lookup by
+            // world still works; Astere precedes Sol, so
+            // Terran still resolves to Astere.
             new GalaxySystemInfo
             {
                 Name = "Sol System",
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
                 Position = new Vector2(0f, 170f),
-                Worlds = new WorldId[] { WorldId.Mars },
-                MemberLabel = "1 home world",
+                Worlds = new WorldId[] { WorldId.Terran, WorldId.Mars },
+                MemberLabel = "9 planets",
             },
             // 2026-12-08 (build #264): the three-row layout —
             // top row ends with Jinetali (Octopod), then the
@@ -9779,16 +9792,51 @@ namespace Groundfire
                 Debug.LogError("[MobileControls] GALAXY MAP orbit ring skipped: "
                     + e.GetType().Name + ": " + e.Message);
             }
-            for (int i = 0; i < system.Worlds.Length; i++)
+            if (systemIndex == 2)
             {
-                try
+                // 2026-12-12 (build #375 — Jesse): Sol System
+                // detail lists all nine planets in solar
+                // order, two rows around the sun: Mercury,
+                // Venus, Earth [Terran Home World], Mars
+                // [Martian Home], Jupiter on top; Saturn,
+                // Uranus, Neptune, Pluto below. Tap targets
+                // 150 wide at 180 spacing (30 px gaps, same
+                // as the system view); labels 170 wide span
+                // to +/-445, inside the +/-450 map edge.
+                Vector2[] solPositions = new Vector2[]
                 {
-                    AddGalaxyWorldPoint(system.Worlds[i], GalaxyWorldDetailPosition(systemIndex, i), current);
+                    new Vector2(-360f, 120f), new Vector2(-180f, 120f),
+                    new Vector2(0f, 120f), new Vector2(180f, 120f),
+                    new Vector2(360f, 120f), new Vector2(-270f, -120f),
+                    new Vector2(-90f, -120f), new Vector2(90f, -120f),
+                    new Vector2(270f, -120f),
+                };
+                for (int i = 0; i < GalaxyTravel.SolPlanets.Length; i++)
+                {
+                    try
+                    {
+                        AddGalaxySolPlanetPoint(i, solPositions[i], current);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError("[MobileControls] GALAXY MAP Sol planet point skipped: "
+                            + e.GetType().Name + ": " + e.Message);
+                    }
                 }
-                catch (System.Exception e)
+            }
+            else
+            {
+                for (int i = 0; i < system.Worlds.Length; i++)
                 {
-                    Debug.LogError("[MobileControls] GALAXY MAP world point skipped: "
-                        + e.GetType().Name + ": " + e.Message);
+                    try
+                    {
+                        AddGalaxyWorldPoint(system.Worlds[i], GalaxyWorldDetailPosition(systemIndex, i), current);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError("[MobileControls] GALAXY MAP world point skipped: "
+                            + e.GetType().Name + ": " + e.Message);
+                    }
                 }
             }
         }
@@ -10144,6 +10192,115 @@ namespace Groundfire
         // points, so the highlight marks which world the choice
         // is for — before #295 the single tap travelled at once
         // and the map closed before the highlight could show).
+        // 2026-12-12 (build #375 — Jesse: Sol System
+        // planets): one planet point in the Sol detail view —
+        // the world-point pattern (150x150 tap target, 44 px
+        // disc in the planet's colour, name label under it,
+        // gold halo + "YOU ARE HERE" on Earth / Mars when
+        // that world is current, orange highlight on the
+        // tapped planet). Long names (Earth [Terran Home
+        // World]) drop to 13pt so they fit the 170 px label.
+        private void AddGalaxySolPlanetPoint(int index, Vector2 pos, WorldId current)
+        {
+            GalaxyTravel.SolPlanetInfo planet = GalaxyTravel.SolPlanets[index];
+            bool isCurrent = planet.IsHomeWorld && planet.World == current;
+            GameObject pointObj = new GameObject("GalaxySolPoint_" + index);
+            pointObj.transform.SetParent(galaxyMapContent, false);
+            Image hitImage = pointObj.AddComponent<Image>();
+            hitImage.color = new Color(1f, 1f, 1f, 0f);
+            hitImage.raycastTarget = true;
+            RectTransform pointRect = pointObj.GetComponent<RectTransform>();
+            pointRect.anchorMin = new Vector2(0.5f, 0.5f);
+            pointRect.anchorMax = new Vector2(0.5f, 0.5f);
+            pointRect.pivot = new Vector2(0.5f, 0.5f);
+            pointRect.sizeDelta = new Vector2(150f, 150f);
+            pointRect.anchoredPosition = pos;
+            if (isCurrent)
+            {
+                GameObject haloObj = new GameObject("Halo");
+                haloObj.transform.SetParent(pointObj.transform, false);
+                Image haloImage = haloObj.AddComponent<Image>();
+                haloImage.sprite = GoF2RoundButtonStyle.Centre;
+                haloImage.color = new Color(0.85f, 0.65f, 0.15f, 1f);
+                haloImage.raycastTarget = false;
+                RectTransform haloRect = haloObj.GetComponent<RectTransform>();
+                haloRect.anchorMin = new Vector2(0.5f, 0.5f);
+                haloRect.anchorMax = new Vector2(0.5f, 0.5f);
+                haloRect.pivot = new Vector2(0.5f, 0.5f);
+                haloRect.sizeDelta = new Vector2(58f, 58f);
+                haloRect.anchoredPosition = new Vector2(0f, 28f);
+            }
+            if (index == galaxySelectedSolPlanet)
+            {
+                GameObject boxObj = new GameObject("SelectedBox");
+                boxObj.transform.SetParent(pointObj.transform, false);
+                Image boxImage = boxObj.AddComponent<Image>();
+                boxImage.color = new Color(1f, 0.55f, 0.1f, 0.25f);
+                boxImage.raycastTarget = false;
+                RectTransform boxRect = boxObj.GetComponent<RectTransform>();
+                boxRect.anchorMin = new Vector2(0.5f, 0.5f);
+                boxRect.anchorMax = new Vector2(0.5f, 0.5f);
+                boxRect.pivot = new Vector2(0.5f, 0.5f);
+                boxRect.sizeDelta = new Vector2(64f, 64f);
+                boxRect.anchoredPosition = new Vector2(0f, 28f);
+            }
+            GameObject discObj = new GameObject("Disc");
+            discObj.transform.SetParent(pointObj.transform, false);
+            Image discImage = discObj.AddComponent<Image>();
+            discImage.sprite = GoF2RoundButtonStyle.Centre;
+            discImage.color = planet.AccentColor;
+            discImage.raycastTarget = false;
+            RectTransform discRect = discObj.GetComponent<RectTransform>();
+            discRect.anchorMin = new Vector2(0.5f, 0.5f);
+            discRect.anchorMax = new Vector2(0.5f, 0.5f);
+            discRect.pivot = new Vector2(0.5f, 0.5f);
+            discRect.sizeDelta = new Vector2(44f, 44f);
+            discRect.anchoredPosition = new Vector2(0f, 28f);
+            Text nameText = CreateLabel(pointObj.transform, planet.Name,
+                planet.Name.Length > 18 ? 13 : 18);
+            nameText.color = planet.AccentColor;
+            nameText.alignment = TextAnchor.MiddleCenter;
+            RectTransform nameRect = nameText.rectTransform;
+            nameRect.anchorMin = new Vector2(0.5f, 0.5f);
+            nameRect.anchorMax = new Vector2(0.5f, 0.5f);
+            nameRect.pivot = new Vector2(0.5f, 0.5f);
+            nameRect.sizeDelta = new Vector2(170f, 26f);
+            nameRect.anchoredPosition = new Vector2(0f, -28f);
+            if (isCurrent)
+            {
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 13);
+                hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.alignment = TextAnchor.MiddleCenter;
+                RectTransform hereRect = hereText.rectTransform;
+                hereRect.anchorMin = new Vector2(0.5f, 0.5f);
+                hereRect.anchorMax = new Vector2(0.5f, 0.5f);
+                hereRect.pivot = new Vector2(0.5f, 0.5f);
+                hereRect.sizeDelta = new Vector2(170f, 20f);
+                hereRect.anchoredPosition = new Vector2(0f, -52f);
+            }
+            int captured = index;
+            DestRowTapHandler tapHandler = pointObj.AddComponent<DestRowTapHandler>();
+            tapHandler.onTap = delegate { OnGalaxySolPlanetTapped(captured); };
+        }
+
+        // A Sol planet point was tapped (build #375): Earth /
+        // Mars while already there closes the map, like a
+        // world point; anything else opens the travel-mode
+        // prompt for the planet.
+        private void OnGalaxySolPlanetTapped(int index)
+        {
+            AudioManager.PlayClick();
+            galaxySelectedSolPlanet = index;
+            GalaxyTravel.SolPlanetInfo planet = GalaxyTravel.SolPlanets[index];
+            if (planet.IsHomeWorld && planet.World == GameManager.CurrentWorld)
+            {
+                CloseGalaxyMap();
+                return;
+            }
+            RebuildGalaxyMapPoints();
+            ShowGalaxyTravelPrompt(planet.World, index);
+        }
+
         private void AddGalaxyWorldPoint(WorldId world, Vector2 pos, WorldId current)
         {
             bool isCurrent = world == current;
@@ -10286,10 +10443,22 @@ namespace Groundfire
         // through normal space) instead of doing nothing.
         private void ShowGalaxyTravelPrompt(WorldId world)
         {
+            ShowGalaxyTravelPrompt(world, -1);
+        }
+
+        private void ShowGalaxyTravelPrompt(WorldId world, int solPlanet)
+        {
             galaxyTravelPromptWorld = world;
+            galaxyTravelPromptSolPlanet = solPlanet;
             if (galaxyTravelPromptTitle != null)
             {
-                galaxyTravelPromptTitle.text = "Travel to " + GalaxyTravel.DisplayName(world) + "?";
+                // 2026-12-12 (build #375): a Sol planet prompt
+                // names the planet ("Travel to Earth [Terran
+                // Home World]?" / "Travel to Pluto?").
+                galaxyTravelPromptTitle.text = "Travel to "
+                    + (solPlanet >= 0
+                        ? GalaxyTravel.SolPlanets[solPlanet].Name
+                        : GalaxyTravel.DisplayName(world)) + "?";
             }
             if (galaxyTravelPrompt == null)
             {
@@ -10299,7 +10468,14 @@ namespace Groundfire
                 TargetLockSystem lockSystem = TargetLockSystem.Instance;
                 if (lockSystem != null)
                 {
-                    lockSystem.BeginGalaxyTravel(world);
+                    if (solPlanet >= 0)
+                    {
+                        lockSystem.BeginSolPlanetTravel(solPlanet, 0);
+                    }
+                    else
+                    {
+                        lockSystem.BeginGalaxyTravel(world);
+                    }
                 }
                 return;
             }
@@ -10362,7 +10538,14 @@ namespace Groundfire
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
             {
-                lockSystem.BeginGalaxyTravel(world);
+                if (galaxyTravelPromptSolPlanet >= 0)
+                {
+                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 0);
+                }
+                else
+                {
+                    lockSystem.BeginGalaxyTravel(world);
+                }
             }
         }
 
@@ -10377,7 +10560,14 @@ namespace Groundfire
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
             {
-                lockSystem.BeginGateTrip(world);
+                if (galaxyTravelPromptSolPlanet >= 0)
+                {
+                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 1);
+                }
+                else
+                {
+                    lockSystem.BeginGateTrip(world);
+                }
             }
         }
 
@@ -10392,7 +10582,14 @@ namespace Groundfire
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
             {
-                lockSystem.BeginKhadorTrip(world);
+                if (galaxyTravelPromptSolPlanet >= 0)
+                {
+                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 2);
+                }
+                else
+                {
+                    lockSystem.BeginKhadorTrip(world);
+                }
             }
         }
 

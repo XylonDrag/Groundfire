@@ -782,6 +782,9 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Mars, WorldId.Midorian2);
             BuildInterWorldGate(WorldId.Mars, WorldId.Pirate2);
             BuildDockZone(WorldId.Mars);
+            // 2026-12-12 (build #375 — Jesse): the Sol System
+            // planets in Mars (Sol) space.
+            BuildSolPlanets();
             SpaceTraffic.EnsureMars();
             SpaceAsteroids.EnsureMars();
             StationDockEnvironment.EnsureMars();
@@ -2377,6 +2380,49 @@ namespace Groundfire
         }
 
         // --- planet ---
+
+        // 2026-12-12 (build #375 — Jesse: Sol System
+        // planets): Mercury, Venus, Jupiter, Saturn, Uranus,
+        // Neptune and Pluto as coloured spheres in Mars (Sol)
+        // space (GalaxyTravel.SolPlanets holds the centres /
+        // radii / colours; Earth and Mars are the Terran /
+        // Mars worlds themselves). No colliders — a planet is
+        // a destination you arrive beside (arrival point
+        // south of the sphere), not a landing surface, and a
+        // collider could only wedge a ship against it.
+        // Saturn gets its ring (flattened transparent disc).
+        private void BuildSolPlanets()
+        {
+            for (int i = 0; i < GalaxyTravel.SolPlanets.Length; i++)
+            {
+                GalaxyTravel.SolPlanetInfo planet = GalaxyTravel.SolPlanets[i];
+                if (planet.IsHomeWorld)
+                {
+                    continue;
+                }
+                GameObject sphere = new GameObject("SolPlanet_" + planet.Name);
+                sphere.transform.position = GalaxyTravel.SolPlanetCenter(i);
+                MeshFilter mf = sphere.AddComponent<MeshFilter>();
+                mf.sharedMesh = BuildSphereMesh(planet.Radius, 48, 24);
+                MeshRenderer mr = sphere.AddComponent<MeshRenderer>();
+                Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                mat.SetColor("_BaseColor", planet.AccentColor);
+                mat.SetFloat("_Metallic", 0f);
+                mat.SetFloat("_Smoothness", 0.4f);
+                mr.sharedMaterial = mat;
+                if (planet.Name == "Saturn")
+                {
+                    GameObject ring = new GameObject("SolPlanet_SaturnRing");
+                    ring.transform.position = GalaxyTravel.SolPlanetCenter(i);
+                    ring.transform.localScale = new Vector3(1f, 0.06f, 1f);
+                    MeshFilter rmf = ring.AddComponent<MeshFilter>();
+                    rmf.sharedMesh = BuildSphereMesh(planet.Radius * 1.7f, 64, 8);
+                    MeshRenderer rmr = ring.AddComponent<MeshRenderer>();
+                    rmr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(
+                        new Color(0.88f, 0.78f, 0.55f, 0.55f));
+                }
+            }
+        }
 
         private void BuildPlanet(WorldId world)
         {
