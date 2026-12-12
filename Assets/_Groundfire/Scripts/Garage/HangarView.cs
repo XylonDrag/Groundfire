@@ -30,11 +30,18 @@ namespace Groundfire
     ///   position and heading, floor under its tyres.
     /// - The MAIN camera is reused: the ChaseCamera component is
     ///   disabled and the camera is driven to a front-right
-    ///   three-quarter framing of the vehicle, viewport rect set to
-    ///   the left half of the screen (the garage panel covers the
-    ///   right half). On Hide() the chase camera is re-enabled and
-    ///   lerps back to the chase view on its own; the viewport
-    ///   returns to full screen.
+    ///   three-quarter framing of the vehicle. Build #356 (Jesse,
+    ///   2026-12-11): the viewport is the FULL screen — the 3D
+    ///   hangar is the backdrop behind the GoF2 station menu /
+    ///   hangar tabs, with a lens shift (projection-matrix
+    ///   principal-point offset) placing the vehicle centre-right
+    ///   on the station screen and in the left strip in SHIP
+    ///   VIEW. The old left-half viewport left the right half
+    ///   uncleared once the v345 station screen hid the opaque
+    ///   panel: the stale gameplay frame (flight HUD and all)
+    ///   showed through as a split screen. On Hide() the chase
+    ///   camera is re-enabled and lerps back to the chase view on
+    ///   its own; viewport and projection return to normal.
     /// - HUD + touch controls are hidden while shown (the garage dim
     ///   is transparent over the hangar area, so they would otherwise
     ///   show through the hangar view); their prior visibility is
@@ -89,19 +96,28 @@ namespace Groundfire
     {
         public const string HangarResourcePath = "Hangar/military_hangar.glb";
 
-        /// <summary>Garage panel covers the right half; the hangar
-        /// camera renders the left half.</summary>
-        public const float HangarViewportWidth = 0.5f;
+        /// <summary>Build #356: the hangar camera renders the
+        /// FULL screen (the 3D hangar is the station/hangar
+        /// backdrop). Anything narrower leaves the rest of the
+        /// framebuffer uncleared, and the stale gameplay frame
+        /// shows through wherever the UI does not cover it.</summary>
+        public const float HangarViewportWidth = 1f;
 
-        /// <summary>2026-12-02 (Jesse, build #33): full-screen hangar
-        /// view — the panel widens to x 0.32–0.98 and the ship preview
-        /// shrinks to this 0.32 strip. The strip's aspect (0.57) would
-        /// crop the ship at the normal FOV/distance, so compact mode
-        /// also widens the FOV to 70 and pulls the camera back ×1.15
-        /// (framing sim: Batmobile/Duster fit at every heading, the
-        /// Mammoth is no worse than today's normal view; a bigger
-        /// pull-back does NOT help — the barrel-vault pull binds first
-        /// and drags the camera closer again).</summary>
+        /// <summary>Build #356 lens shift: screen-x fraction the
+        /// featured vehicle is framed at. Station screen / full
+        /// hangar panel: centre-right, clear of the left station
+        /// menu. SHIP VIEW (compact): centre of the 0.32 strip
+        /// the narrowed panel reveals.</summary>
+        public const float StationVehicleScreenX = 0.60f;
+        public const float CompactVehicleScreenX = 0.16f;
+
+        /// <summary>2026-12-02 (Jesse, build #33): SHIP VIEW —
+        /// the panel narrows to x 0.32–1.0 and the ship preview
+        /// shows in the 0.32 strip. Build #356: the camera still
+        /// renders full screen (the panel covers the rest); the
+        /// lens shift frames the vehicle into the strip, and
+        /// compact mode widens the FOV to 70 and pulls the camera
+        /// back ×1.15 so the ship fits the strip.</summary>
         public const float CompactViewportWidth = 0.32f;
         public const float CompactFov = 70f;
         public const float CompactDistanceFactor = 1.15f;
@@ -323,6 +339,14 @@ namespace Groundfire
         // GarageUI via SetCompactPreview; Show() applies it, so a
         // toggle before the hangar opens still lands.
         private bool compactPreview;
+        // Build #356: backdrop drag region (screen fractions)
+        // where orbit/pan/spin drags may start — set by GarageUI
+        // per screen (station menu / full panel / SHIP VIEW) so
+        // a drag starting on UI never orbits. Default: station
+        // screen (right of the menu, above the bottom bar).
+        private float dragMinX = 0.22f;
+        private float dragMaxX = 1f;
+        private float dragMinY = 0.09f;
         private Transform shownVehicle;
         private bool savedHudVisible = true;
         private bool savedControlsVisible = true;
@@ -615,9 +639,7 @@ namespace Groundfire
             // constants above. Applied here too (not only in
             // SetCompactPreview) so a toggle made while the hangar
             // is closed still lands on the next Show().
-            mainCamera.rect = new Rect(0f, 0f,
-                compactPreview ? CompactViewportWidth : HangarViewportWidth, 1f);
-            mainCamera.fieldOfView = compactPreview ? CompactFov : HangarFov;
+            ApplyHangarViewport();
 
             if (HUD.IsCreated)
             {
@@ -687,10 +709,57 @@ namespace Groundfire
             {
                 return;
             }
-            mainCamera.rect = new Rect(0f, 0f,
-                compact ? CompactViewportWidth : HangarViewportWidth, 1f);
-            mainCamera.fieldOfView = compact ? CompactFov : HangarFov;
+            ApplyHangarViewport();
             SnapCameraToVehicle();
+        }
+
+        /// <summary>
+        /// Build #356: full-screen viewport + lens shift. The
+        /// camera always renders the whole screen so no part of
+        /// the framebuffer keeps the stale gameplay frame; the
+        /// projection principal point shifts so the featured
+        /// vehicle (framed on the view axis) lands at
+        /// StationVehicleScreenX, or CompactVehicleScreenX in
+        /// SHIP VIEW. NDC x of an on-axis point is -m02, so
+        /// m02 = 1 - 2*screenX. Reset on Hide().
+        /// </summary>
+        private void ApplyHangarViewport()
+        {
+            if (mainCamera == null)
+            {
+                return;
+            }
+            mainCamera.rect = new Rect(0f, 0f, HangarViewportWidth, 1f);
+            mainCamera.fieldOfView = compactPreview ? CompactFov : HangarFov;
+            float screenX = compactPreview
+                ? CompactVehicleScreenX : StationVehicleScreenX;
+            Matrix4x4 projection = Matrix4x4.Perspective(
+                mainCamera.fieldOfView, mainCamera.aspect,
+                mainCamera.nearClipPlane, mainCamera.farClipPlane);
+            projection[0, 2] = 1f - 2f * screenX;
+            mainCamera.projectionMatrix = projection;
+        }
+
+        /// <summary>
+        /// Build #356: GarageUI tells the hangar view which part
+        /// of the screen is exposed backdrop (orbit/pan/spin
+        /// drags may only start there — never on the station
+        /// menu, the hangar panel, or the bottom bar). Fractions
+        /// of screen width/height; an empty region (maxX &lt;=
+        /// minX) disables backdrop drags (full-width panel).
+        /// </summary>
+        public void SetBackdropDragRegion(float minX, float maxX, float minY)
+        {
+            dragMinX = minX;
+            dragMaxX = maxX;
+            dragMinY = minY;
+        }
+
+        private bool InBackdropDragRegion(Vector2 screenPos)
+        {
+            return screenPos.x >= Screen.width * dragMinX
+                && screenPos.x < Screen.width * dragMaxX
+                && screenPos.y >= Screen.height * dragMinY;
         }
 
         /// <summary>
@@ -748,6 +817,8 @@ namespace Groundfire
                     restore = new Rect(0f, 0f, 1f, 1f);
                 }
                 mainCamera.rect = restore;
+                // Build #356: drop the lens shift with the hangar.
+                mainCamera.ResetProjectionMatrix();
             }
             if (chaseCamera != null)
             {
@@ -780,6 +851,7 @@ namespace Groundfire
             if (mainCamera != null)
             {
                 mainCamera.rect = new Rect(0f, 0f, 1f, 1f);
+                mainCamera.ResetProjectionMatrix();
             }
             if (chaseCamera != null)
             {
@@ -914,15 +986,14 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-11-29 (Jesse): drag-to-orbit while the hangar is
-        /// shown. Only touches that START on the hangar (left) half
-        /// of the screen orbit — the garage panel covers the right
-        /// half, and its buttons (incl. LEAVE) must never orbit.
-        /// Touch on the phone; mouse in the editor. A drag that
-        /// starts on the panel is ignored entirely.
+        /// shown. Build #356: only touches that START on the
+        /// exposed backdrop (SetBackdropDragRegion — station
+        /// screen right of the menu, SHIP VIEW strip) orbit; the
+        /// station menu / hangar panel / bottom bar buttons must
+        /// never orbit. Touch on the phone; mouse in the editor.
         /// </summary>
         private void UpdateOrbitDrag()
         {
-            float hangarEdgeX = Screen.width * HangarViewportWidth;
             if (Input.touchCount > 0)
             {
                 for (int i = 0; i < Input.touchCount; i++)
@@ -931,7 +1002,7 @@ namespace Groundfire
                     if (orbitTouchId < 0)
                     {
                         if (touch.phase == TouchPhase.Began
-                            && touch.position.x < hangarEdgeX
+                            && InBackdropDragRegion(touch.position)
                             && !TouchBeganOnSpinButton(touch.position))
                         {
                             // 2026-11-30 vehicle spin: a drag that
@@ -969,7 +1040,8 @@ namespace Groundfire
                 }
                 return;
             }
-            if (Input.GetMouseButtonDown(0) && Input.mousePosition.x < hangarEdgeX
+            if (Input.GetMouseButtonDown(0)
+                && InBackdropDragRegion(Input.mousePosition)
                 && !TouchBeganOnSpinButton(Input.mousePosition))
             {
                 // 2026-11-30 vehicle spin: a left-drag starting ON
@@ -1007,10 +1079,11 @@ namespace Groundfire
         /// must start on the hangar half — the garage panel's
         /// buttons must never pan. The target moves with the
         /// finger's screen direction, projected onto the floor.
+        /// Build #356: both touches must start on the exposed
+        /// backdrop (SetBackdropDragRegion).
         /// </summary>
         private void UpdatePanDrag()
         {
-            float hangarEdgeX = Screen.width * HangarViewportWidth;
             if (Input.touchCount >= 2)
             {
                 if (panTouchA < 0)
@@ -1018,7 +1091,8 @@ namespace Groundfire
                     Touch t0 = Input.GetTouch(0);
                     Touch t1 = Input.GetTouch(1);
                     if ((t0.phase == TouchPhase.Began || t1.phase == TouchPhase.Began)
-                        && t0.position.x < hangarEdgeX && t1.position.x < hangarEdgeX)
+                        && InBackdropDragRegion(t0.position)
+                        && InBackdropDragRegion(t1.position))
                     {
                         panTouchA = t0.fingerId;
                         panTouchB = t1.fingerId;
@@ -1064,7 +1138,8 @@ namespace Groundfire
                 panTouchA = -1;
                 panTouchB = -1;
             }
-            if (Input.GetMouseButtonDown(1) && Input.mousePosition.x < hangarEdgeX)
+            if (Input.GetMouseButtonDown(1)
+                && InBackdropDragRegion(Input.mousePosition))
             {
                 panMouseDragging = true;
                 panLastMouse = Input.mousePosition;

@@ -69,6 +69,12 @@ namespace Groundfire
 
         public bool IsOpen { get { return mapRoot != null && mapRoot.activeSelf; } }
 
+        // Build #356: while the garage is open the touch canvas
+        // is hidden (flight HUD off), so a map opened from the
+        // station screen parents to the garage canvas instead
+        // and returns to the touch canvas on Close.
+        private bool parentedToGarage;
+
         // Panel 800x640 on the 1280x720 reference canvas. Map area:
         // 12 px side padding, title + subtitle eat 78 px at the top,
         // legend 34 px at the bottom → 776 x 528. The ocean rect
@@ -222,14 +228,18 @@ namespace Groundfire
                     + e.GetType().Name + ": " + e.Message);
                 Debug.LogException(e);
             }
-            // 2026-12-04 (build 85): the map is a touch-canvas
-            // child — raise the touch canvas over the garage
-            // while it is open (see MobileControls.
-            // SetTouchCanvasAboveGarage). From the HUD the garage
-            // is closed and this is a no-op.
-            if (MobileControls.Instance != null)
+            // Build #356: from the station screen the touch
+            // canvas is hidden with the flight HUD, so the map
+            // (a touch-canvas child) could never show. Parent it
+            // to the garage canvas while the garage is open —
+            // same 1280x720 scaler, so the layout is identical —
+            // and back on Close. From the HUD nothing changes.
+            if (GarageUI.GarageOpen && GarageUI.Instance != null
+                && GarageUI.Instance.GarageCanvasTransform != null)
             {
-                MobileControls.Instance.SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
+                mapRoot.transform.SetParent(
+                    GarageUI.Instance.GarageCanvasTransform, false);
+                parentedToGarage = true;
             }
             mapRoot.SetActive(true);
             // 2026-12-04 (build 85): open-success line — the
@@ -244,9 +254,15 @@ namespace Groundfire
             if (mapRoot != null)
             {
                 mapRoot.SetActive(false);
+                // Build #356: back to the touch canvas (see Open).
+                if (parentedToGarage && MobileControls.Instance != null
+                    && MobileControls.Instance.TouchCanvasTransform != null)
+                {
+                    mapRoot.transform.SetParent(
+                        MobileControls.Instance.TouchCanvasTransform, false);
+                }
+                parentedToGarage = false;
             }
-            // 2026-12-04 (build 85): restore the touch canvas
-            // (see Open).
             if (MobileControls.Instance != null)
             {
                 MobileControls.Instance.SetTouchCanvasAboveGarage(false);

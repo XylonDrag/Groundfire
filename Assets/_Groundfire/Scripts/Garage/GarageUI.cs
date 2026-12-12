@@ -167,6 +167,15 @@ namespace Groundfire
         private Text bottomCargoText;
         private Text bottomCreditsText;
         private bool stationMode = true;
+        // Build #356: flight HUD / touch controls hidden for the
+        // whole garage visit by GarageUI itself (not only when
+        // HangarView.Show succeeds), prior visibility restored
+        // on CloseGarage. The flag guards re-entry (a second
+        // OpenGarage at another town must not recapture the
+        // already-hidden state as the state to restore).
+        private bool garageHudHidden;
+        private bool savedHudVisible = true;
+        private bool savedControlsVisible = true;
 
         // 2026-11-30 (Jesse): origin filter on the Vehicles tab —
         // chips above the list so the user can view ships by origin
@@ -374,6 +383,15 @@ namespace Groundfire
             }
             currentTown = town;
             GarageOpen = true;
+            // Build #356 (Jesse): no flight HUD behind the station
+            // / hangar screens, ever — hide it here, before
+            // HangarView.Show (which also hides it; its saved
+            // state then reads hidden and its Hide restores
+            // hidden, so CloseGarage's restore below is the one
+            // that brings the HUD back). Before this, a failed
+            // hangar load left the full flight HUD up behind the
+            // station menu.
+            HideFlightHudForGarage();
             // 2026-12-01 (Jesse): no outside vehicles visible inside
             // the hangar — the hangar sits in the live world, so the
             // NPC traffic is hidden (renderers only) until CloseGarage
@@ -400,7 +418,10 @@ namespace Groundfire
             {
                 hangarShown = hangarView.Show(GameManager.Instance.PlayerVehicle.transform);
             }
-            SetDimAlpha(hangarShown ? 0f : dimColor.a);
+            // Build #356: hangar shown = full-screen 3D backdrop,
+            // dim clear. Hangar failed = opaque navy backdrop, so
+            // the game world never shows around the station menu.
+            SetDimBackdrop(hangarShown);
             // 2026-12-01 (Jesse): the garage building sits inside
             // the hangar volume — hide its meshes while the hangar
             // is shown (door window / neon / body / sign), restored
@@ -447,6 +468,7 @@ namespace Groundfire
             stationMode = true;
             ShowTab(GarageTab.Ship);
             ShowStationScreen();
+            UpdateBackdropDragRegion();
             RefreshHeader();
             ShowMessage("Welcome to the " + DisplayTownName(town) + " hangar.");
         }
@@ -493,6 +515,16 @@ namespace Groundfire
                 hangarView.EnsureGameplayViewport();
             }
             SetDimAlpha(dimColor.a);
+            // Build #356: the station Map lives on the garage
+            // canvas while open (see WorldMapUI) — never leave it
+            // up over gameplay, or stranded on the hidden canvas.
+            if (WorldMapUI.IsCreated && WorldMapUI.Instance.IsOpen)
+            {
+                WorldMapUI.Instance.Close();
+            }
+            // Build #356: flight HUD back exactly as it was
+            // before the visit (after HangarView.Hide above).
+            RestoreFlightHudAfterGarage();
             if (garageCanvas != null)
             {
                 garageCanvas.gameObject.SetActive(false);
@@ -600,6 +632,94 @@ namespace Groundfire
             dimImage.color = color;
         }
 
+        // Build #356: full-screen backdrop behind every station /
+        // hangar screen. Hangar shown: clear, the full-screen 3D
+        // hangar camera is the backdrop. Hangar unavailable:
+        // opaque navy, so no game background shows around the UI.
+        private void SetDimBackdrop(bool hangarShown)
+        {
+            if (dimImage == null)
+            {
+                return;
+            }
+            dimImage.color = hangarShown
+                ? new Color(0f, 0f, 0f, 0f)
+                : new Color(panelColor.r, panelColor.g, panelColor.b, 1f);
+        }
+
+        // Build #356: hide / restore the flight HUD + touch
+        // controls for the garage visit (see OpenGarage).
+        private void HideFlightHudForGarage()
+        {
+            if (garageHudHidden)
+            {
+                return;
+            }
+            garageHudHidden = true;
+            savedHudVisible = HUD.IsCreated && HUD.Instance.IsHUDVisible;
+            savedControlsVisible = MobileControls.IsCreated
+                && MobileControls.Instance.IsVisible;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.SetHUDVisible(false);
+            }
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.SetVisible(false);
+            }
+        }
+
+        private void RestoreFlightHudAfterGarage()
+        {
+            if (!garageHudHidden)
+            {
+                return;
+            }
+            garageHudHidden = false;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.SetHUDVisible(savedHudVisible);
+            }
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.SetVisible(savedControlsVisible);
+            }
+        }
+
+        /// <summary>Build #356: the garage canvas transform, so
+        /// overlays opened from the station screen (WorldMapUI)
+        /// can parent to a canvas that is actually visible while
+        /// the touch canvas is hidden.</summary>
+        public Transform GarageCanvasTransform
+        {
+            get { return garageCanvas != null ? garageCanvas.transform : null; }
+        }
+
+        // Build #356: which part of the screen is exposed hangar
+        // backdrop (orbit/pan/spin drags may start there only).
+        // Station screen: right of the menu, above the bottom
+        // bar. Hangar panel full width: nowhere. SHIP VIEW: the
+        // revealed left strip.
+        private void UpdateBackdropDragRegion()
+        {
+            if (hangarView == null)
+            {
+                return;
+            }
+            if (stationMode)
+            {
+                hangarView.SetBackdropDragRegion(0.22f, 1f, 0.09f);
+            }
+            else if (isFullScreen)
+            {
+                hangarView.SetBackdropDragRegion(0f, 0.32f, 0.09f);
+            }
+            else
+            {
+                hangarView.SetBackdropDragRegion(0f, 0f, 0f);
+            }
+        }
+
         // ------------------------------------------------------------------
         // UI construction (all in code, legacy UnityEngine.UI only)
         // ------------------------------------------------------------------
@@ -633,18 +753,15 @@ namespace Groundfire
             dimRect.offsetMin = Vector2.zero;
             dimRect.offsetMax = Vector2.zero;
 
-            // Main panel: the RIGHT half of the screen (2026-11-29
-            // hangar view — the left half shows the vehicle inside
-            // the hangar, camera viewport rect 0–0.5). Landscape
-            // phone friendly; header/tabs/fonts sized for ~600 px.
+            // Main panel: build #356 — edge to edge above the
+            // bottom bar (61/720), no margins for the backdrop or
+            // stale frame to show through. SHIP VIEW
+            // (SetFullScreen) narrows it to reveal the 3D strip.
             GameObject mainGO = CreatePanel(dimGO.transform, panelColor, "MainPanel");
             mainPanelGO = mainGO;
             RectTransform mainRect = mainGO.GetComponent<RectTransform>();
-            // Build #354: GoF2 hangar list is full-width above the
-            // bottom cargo/credits bar. SHIP VIEW (SetFullScreen)
-            // narrows it to reveal the 3D preview strip.
-            mainRect.anchorMin = new Vector2(0.015f, 0.095f);
-            mainRect.anchorMax = new Vector2(0.985f, 0.985f);
+            mainRect.anchorMin = new Vector2(0f, 61f / 720f);
+            mainRect.anchorMax = new Vector2(1f, 1f);
             mainRect.offsetMin = Vector2.zero;
             mainRect.offsetMax = Vector2.zero;
             // 2026-12-02 (Jesse, build #33): kept so the full-screen
@@ -687,6 +804,9 @@ namespace Groundfire
             Image image = stationPanel.GetComponent<Image>();
             if (image != null) image.raycastTarget = false;
 
+            // Build #356: one navy block behind title + system —
+            // the system line used to sit on the transparent panel
+            // and washed out over the bright hangar doorway.
             GameObject titleBar = CreatePanel(stationPanel.transform,
                 new Color(0.02f, 0.08f, 0.18f, 0.92f), "StationTitleBar");
             RectTransform titleBarRect = titleBar.GetComponent<RectTransform>();
@@ -694,23 +814,28 @@ namespace Groundfire
             titleBarRect.anchorMax = new Vector2(0f, 1f);
             titleBarRect.pivot = new Vector2(0f, 1f);
             titleBarRect.anchoredPosition = new Vector2(36f, 0f);
-            titleBarRect.sizeDelta = new Vector2(360f, 54f);
+            titleBarRect.sizeDelta = new Vector2(360f, 150f);
             stationTitleText = CreateText(titleBar.transform, "Station", 26,
                 textColor, TextAnchor.MiddleLeft);
             RectTransform stationTitleRect = stationTitleText.GetComponent<RectTransform>();
-            stationTitleRect.anchorMin = Vector2.zero;
-            stationTitleRect.anchorMax = Vector2.one;
-            stationTitleRect.offsetMin = new Vector2(16f, 0f);
+            stationTitleRect.anchorMin = new Vector2(0f, 1f);
+            stationTitleRect.anchorMax = new Vector2(1f, 1f);
+            stationTitleRect.pivot = new Vector2(0.5f, 1f);
+            stationTitleRect.anchoredPosition = Vector2.zero;
+            stationTitleRect.sizeDelta = new Vector2(0f, 54f);
+            stationTitleRect.offsetMin = new Vector2(16f, -54f);
             stationTitleRect.offsetMax = Vector2.zero;
 
-            stationSystemText = CreateText(stationPanel.transform, "", 22,
+            stationSystemText = CreateText(titleBar.transform, "", 22,
                 textColor, TextAnchor.UpperLeft);
             RectTransform systemRect = stationSystemText.GetComponent<RectTransform>();
             systemRect.anchorMin = new Vector2(0f, 1f);
-            systemRect.anchorMax = new Vector2(0f, 1f);
-            systemRect.pivot = new Vector2(0f, 1f);
-            systemRect.anchoredPosition = new Vector2(72f, -76f);
-            systemRect.sizeDelta = new Vector2(330f, 76f);
+            systemRect.anchorMax = new Vector2(1f, 1f);
+            systemRect.pivot = new Vector2(0.5f, 1f);
+            systemRect.anchoredPosition = new Vector2(0f, -62f);
+            systemRect.sizeDelta = new Vector2(0f, 82f);
+            systemRect.offsetMin = new Vector2(36f, -144f);
+            systemRect.offsetMax = new Vector2(0f, -62f);
 
             string[] labels = new string[] { "Hangar", "Space Lounge", "Map", "Missions", "Status" };
             for (int i = 0; i < labels.Length; i++)
@@ -763,6 +888,7 @@ namespace Groundfire
             if (mainPanelGO != null) mainPanelGO.SetActive(false);
             if (backButton != null) backButton.gameObject.SetActive(false);
             if (fullScreenButton != null) fullScreenButton.gameObject.SetActive(false);
+            UpdateBackdropDragRegion();
             RefreshHeader();
         }
 
@@ -773,6 +899,7 @@ namespace Groundfire
             if (mainPanelGO != null) mainPanelGO.SetActive(true);
             if (backButton != null) backButton.gameObject.SetActive(true);
             if (fullScreenButton != null) fullScreenButton.gameObject.SetActive(true);
+            UpdateBackdropDragRegion();
         }
 
         // Build #354: GoF2 bottom bar, shared by station + hangar:
@@ -2174,8 +2301,11 @@ namespace Groundfire
             isFullScreen = fullScreen;
             if (mainPanelRect != null)
             {
-                mainPanelRect.anchorMin = new Vector2(fullScreen ? 0.32f : 0.015f, 0.095f);
+                // Build #356: edge to edge (see BuildUI).
+                mainPanelRect.anchorMin = new Vector2(
+                    fullScreen ? 0.32f : 0f, 61f / 720f);
             }
+            UpdateBackdropDragRegion();
             if (fullScreenButtonText != null)
             {
                 fullScreenButtonText.text = fullScreen ? "FULL SCREEN" : "SHIP VIEW";
