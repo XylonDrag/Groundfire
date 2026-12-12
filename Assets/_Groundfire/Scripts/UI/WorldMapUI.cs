@@ -1493,6 +1493,14 @@ namespace Groundfire
             TapTarget target = pendingTarget;
             HideTravelPrompt();
             Close();
+            // Build #366 (Jesse): same leave-first rule as the
+            // galaxy map — travel chosen on the map from a
+            // station or garage leaves (the LEAVE path) before
+            // the travel action starts. No-op in flight.
+            if (GarageUI.GarageOpen && GarageUI.Instance != null)
+            {
+                GarageUI.Instance.CloseGarage();
+            }
             TravelTo(target);
         }
 

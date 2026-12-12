@@ -10323,6 +10323,7 @@ namespace Groundfire
             if (galaxyTravelPrompt == null)
             {
                 CloseGalaxyMap();
+                LeaveGarageForMapTravel();
                 ClearGalaxyTravelHeldInput();
                 TargetLockSystem lockSystem = TargetLockSystem.Instance;
                 if (lockSystem != null)
@@ -10347,23 +10348,43 @@ namespace Groundfire
             }
         }
 
+        // Build #366 (Jesse): map travel chosen from a station
+        // or garage leaves first, then travels. CloseGarage is
+        // the LEAVE button's own path — undock, hangar/station
+        // UI closed, flight HUD restored, re-dock suppressed —
+        // so the vehicle is back in flight before the travel
+        // action starts and the trip guards (which refused
+        // with "Close the hangar first" while docked) pass.
+        // No-op in flight, so HUD-map travel is unchanged.
+        private void LeaveGarageForMapTravel()
+        {
+            if (GarageUI.GarageOpen && GarageUI.Instance != null)
+            {
+                GarageUI.Instance.CloseGarage();
+            }
+        }
+
         // A travel mode was picked: hide the prompt, close the
-        // map, clear held input, then start that mode's travel.
+        // map, leave the station/garage if docked (build
+        // #366), clear held input, then start that mode's
+        // travel.
         // The held-input clear is the DEST row tap's (see
         // OnDestRowTapped): a held button sends no new press
         // event until lifted, so clearing them is safe and the
         // autopilot's engagement snapshot agrees with it. The
         // lock system owns the guards and the toasts for every
-        // mode (no vehicle, garage open, underground, same
-        // world, already travelling, lazy world build) — a
-        // refused mode closes the map and toasts, exactly like
-        // the old single tap did.
+        // mode (no vehicle, underground, same world, already
+        // travelling, lazy world build) — a refused mode
+        // closes the map and toasts (now visible: the vehicle
+        // has already left, and can re-dock), exactly like the
+        // old single tap did.
         private void OnGalaxyTravelNormalSpace()
         {
             AudioManager.PlayClick();
             WorldId world = galaxyTravelPromptWorld;
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
+            LeaveGarageForMapTravel();
             ClearGalaxyTravelHeldInput();
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
@@ -10378,6 +10399,7 @@ namespace Groundfire
             WorldId world = galaxyTravelPromptWorld;
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
+            LeaveGarageForMapTravel();
             ClearGalaxyTravelHeldInput();
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
@@ -10392,6 +10414,7 @@ namespace Groundfire
             WorldId world = galaxyTravelPromptWorld;
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
+            LeaveGarageForMapTravel();
             ClearGalaxyTravelHeldInput();
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
