@@ -507,6 +507,21 @@ namespace Groundfire
         private float snapshotYaw;
         private Transform spinBody;
         private Vector3 spinBodyBaseEuler;
+        // 2026-12-12 (build #378 — v370 hangar engines): the
+        // engine glow parts (exhaust discs + flame plumes) are
+        // built as direct children of the vehicle ROOT
+        // (VehicleBuilder.AddRearExhaustFlame), not of Body — so
+        // spinning Body alone left the glows floating beside the
+        // ship (Specter at Nehébru). While the hangar is shown
+        // they ride under this node instead: a child of the root
+        // at the origin, turned by the same spinYawOffset as
+        // Body. Their local transforms stay in vehicle space, so
+        // VehicleController's flame-length / disc-pulse writes
+        // keep working unchanged, and reparenting them back to
+        // the root on exit restores their exact placement.
+        private Transform spinGlowNode;
+        private Transform spinGlowVehicle;
+        private readonly List<Transform> spinGlowParts = new List<Transform>();
         private Vector3 framingForward = Vector3.forward;
         private int spinTouchId = -1;
         private float spinLastX;
@@ -1356,16 +1371,20 @@ namespace Groundfire
         {
             spinBody = null;
             spinBodyBaseEuler = Vector3.zero;
-            if (shownVehicle == null)
+            if (shownVehicle != null)
             {
-                return;
+                Transform body = shownVehicle.Find("Body");
+                if (body != null)
+                {
+                    spinBody = body;
+                    spinBodyBaseEuler = body.localEulerAngles;
+                }
             }
-            Transform body = shownVehicle.Find("Body");
-            if (body != null)
-            {
-                spinBody = body;
-                spinBodyBaseEuler = body.localEulerAngles;
-            }
+            // 2026-12-12 (build #378 — v370 hangar engines):
+            // the engine glows join the turntable in ApplySpin,
+            // not here — a just-spawned vehicle's controller
+            // caches its Thruster disc by name in Start(), and
+            // reparenting before that runs would hide it.
         }
 
         /// <summary>
@@ -1419,8 +1438,25 @@ namespace Groundfire
                     spinBodyBaseEuler.x,
                     spinBodyBaseEuler.y + spinYawOffset,
                     spinBodyBaseEuler.z);
+                // 2026-12-12 (build #378 — v370 hangar engines):
+                // the engine glows turn by exactly the Body's
+                // spin yaw, so the plumes stay on the nozzles.
+                // Attach is idempotent and runs here, in Update,
+                // so a just-spawned controller's Start() has
+                // already cached its Thruster disc by name.
+                AttachSpinGlowParts();
+                if (spinGlowNode != null)
+                {
+                    spinGlowNode.localRotation =
+                        Quaternion.Euler(0f, spinYawOffset, 0f);
+                }
                 return;
             }
+            // 2026-12-12 (build #378 — v370 hangar engines): no
+            // Body — the root itself turns below and the glows
+            // ride it directly, so any spin node must go first
+            // or they would turn twice.
+            DetachSpinGlowParts();
             Vector3 e = shownVehicle.eulerAngles;
             shownVehicle.rotation = Quaternion.Euler(e.x, snapshotYaw + spinYawOffset, e.z);
         }
@@ -1435,6 +1471,11 @@ namespace Groundfire
         /// </summary>
         private void RestoreVehicleYaw()
         {
+            // 2026-12-12 (build #378 — v370 hangar engines):
+            // hand the engine glows back to the vehicle root
+            // before anything else, so no spun glow node is
+            // left behind on exit or vehicle switch.
+            DetachSpinGlowParts();
             if (shownVehicle == null)
             {
                 return;
@@ -1458,6 +1499,116 @@ namespace Groundfire
             {
                 spinBody.localRotation = Quaternion.Euler(spinBodyBaseEuler);
             }
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #378 — v370 hangar engines): the
+        /// rear-exhaust glow parts VehicleBuilder builds as
+        /// direct children of the vehicle root — one disc + core
+        /// + outer plume + core plume per engine mount (the
+        /// Batmobile's disc pair keeps the Thruster names). Same
+        /// name set ModelExporter skips as effect geometry.
+        /// </summary>
+        private static bool IsSpinGlowPart(string partName)
+        {
+            return partName == "FlameBlue" || partName == "FlameCore"
+                || partName == "ExhaustDisc" || partName == "ExhaustCore"
+                || partName == "Thruster" || partName == "ThrusterCore";
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #378 — v370 hangar engines): moves
+        /// the shown vehicle's engine glow parts under a spin
+        /// node at the root origin, so ApplySpin turns them by
+        /// exactly the Body's yaw and the plumes stay attached
+        /// to the nozzles while spinning. Idempotent; a stale
+        /// node on another vehicle is handed back first. No
+        /// node when the vehicle has no Body — ApplySpin then
+        /// turns the root itself and the glows already ride it,
+        /// so a node would double the rotation. The preview
+        /// model needs none of this: it spins as a whole root,
+        /// glows included.
+        /// </summary>
+        private void AttachSpinGlowParts()
+        {
+            if (spinGlowNode != null && spinGlowVehicle == shownVehicle
+                && spinBody != null)
+            {
+                return;
+            }
+            DetachSpinGlowParts();
+            if (shownVehicle == null || spinBody == null)
+            {
+                return;
+            }
+            // Collect before reparenting — SetParent mutates the
+            // root's child list being walked.
+            List<Transform> parts = new List<Transform>();
+            for (int i = 0; i < shownVehicle.childCount; i++)
+            {
+                Transform child = shownVehicle.GetChild(i);
+                if (child != null && IsSpinGlowPart(child.name))
+                {
+                    parts.Add(child);
+                }
+            }
+            if (parts.Count == 0)
+            {
+                return;
+            }
+            GameObject node = new GameObject("HangarSpinGlow");
+            node.transform.SetParent(shownVehicle, false);
+            node.transform.localPosition = Vector3.zero;
+            node.transform.localScale = Vector3.one;
+            // Join the turntable at the current spun angle, like
+            // the preview model does.
+            node.transform.localRotation =
+                Quaternion.Euler(0f, spinYawOffset, 0f);
+            for (int i = 0; i < parts.Count; i++)
+            {
+                // worldPositionStays false: the part's local
+                // transform is already vehicle space, and the
+                // node adds only the spin yaw on top of it.
+                parts[i].SetParent(node.transform, false);
+                spinGlowParts.Add(parts[i]);
+            }
+            spinGlowNode = node.transform;
+            spinGlowVehicle = shownVehicle;
+        }
+
+        /// <summary>
+        /// 2026-12-12 (build #378 — v370 hangar engines): hands
+        /// the engine glow parts back to the vehicle root and
+        /// destroys the spin node. Their local transforms never
+        /// left vehicle space, so reparenting with
+        /// worldPositionStays false restores their exact built
+        /// placement whatever angle the turntable stopped at —
+        /// including any flame length the controller animated
+        /// while docked. Safe when the vehicle is already gone
+        /// (destroyed objects compare null; the node and parts
+        /// were its children and went with it).
+        /// </summary>
+        private void DetachSpinGlowParts()
+        {
+            if (spinGlowNode == null)
+            {
+                spinGlowParts.Clear();
+                spinGlowVehicle = null;
+                return;
+            }
+            Transform vehicle = spinGlowVehicle;
+            for (int i = 0; i < spinGlowParts.Count; i++)
+            {
+                Transform part = spinGlowParts[i];
+                if (part != null && vehicle != null)
+                {
+                    part.SetParent(vehicle, false);
+                }
+            }
+            Destroy(spinGlowNode.gameObject);
+            spinGlowNode = null;
+            spinGlowVehicle = null;
+            spinGlowParts.Clear();
         }
 
         /// <summary>

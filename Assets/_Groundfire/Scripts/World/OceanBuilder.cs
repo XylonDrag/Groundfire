@@ -2357,7 +2357,21 @@ namespace Groundfire
         // the Vossk ocean; suffix names the Vossk bands.
         // 2026-12-08 (build #257): one water colour per world —
         // Terran blue (0.04, 0.22, 0.45), Vossk green (0.05, 0.35,
-        // 0.15), Nivelian blue, Midorian yellow, Pirate red.
+        // 0.15), Nivelian blue.
+        // 2026-12-12 (build #378 — v370 ocean colours): Jesse —
+        // every ocean that is not blue becomes a shade of blue
+        // or green, excluding Terran, Vossk and Void (done).
+        // The non-blue/green themed oceans (Midorian yellow,
+        // Pirate/Kaamo red, Grey grey, Bobolian violet, Ceti
+        // orange, Leonid gold, Old Ones magenta, Mercury warm
+        // grey, Venus/Jupiter/Saturn tan/brown) are re-tinted
+        // below, each a distinct blue/green shade; oceans that
+        // were already blue/green (Nivelian, Octopod teal,
+        // Occular lime green, Water, Uranus, Neptune, Pluto)
+        // and the Terran/Vossk/Vossk2 colours are unchanged.
+        // Mars has no ocean (its old ocean ring is land) and
+        // Void's surface is lava — neither is touched. Alpha
+        // is applied by the caller (WaterSurfaceAlpha).
         private static Color WaterColorFor(WorldId world)
         {
             if (world == WorldId.Vossk)
@@ -2378,45 +2392,45 @@ namespace Groundfire
             }
             if (world == WorldId.Midorian)
             {
-                return new Color(0.55f, 0.48f, 0.08f);
+                return new Color(0.10f, 0.50f, 0.35f);
             }
             if (world == WorldId.Midorian2)
             {
-                return new Color(0.55f, 0.48f, 0.08f);
+                return new Color(0.10f, 0.50f, 0.35f);
             }
             if (world == WorldId.Pirate)
             {
-                return new Color(0.55f, 0.08f, 0.08f);
+                return new Color(0.08f, 0.20f, 0.50f);
             }
             if (world == WorldId.Pirate2)
             {
-                return new Color(0.55f, 0.08f, 0.08f);
+                return new Color(0.08f, 0.20f, 0.50f);
             }
             // 2026-12-08 (build #260): one water colour per new
             // world — each world's canonical colour (design #260
-            // §7): Octopod teal #17B6C4, Grey grey-blue, Bobolian
-            // violet #7048E8, Ceti orange #FF8C1A, Leonid gold
-            // #E6B800, Occular lime #8FD400, Old Ones magenta
-            // #D633FF.
+            // §7): Octopod teal #17B6C4, Occular lime #8FD400.
+            // 2026-12-12 (build #378 — v370 ocean colours): Grey,
+            // Bobolian, Ceti, Leonid and Old Ones re-tinted to
+            // blue/green shades (see WaterColorFor header).
             if (world == WorldId.Octopod)
             {
                 return new Color(0.09f, 0.55f, 0.60f);
             }
             if (world == WorldId.Grey)
             {
-                return new Color(0.35f, 0.38f, 0.42f);
+                return new Color(0.22f, 0.35f, 0.48f);
             }
             if (world == WorldId.Bobolian)
             {
-                return new Color(0.35f, 0.25f, 0.70f);
+                return new Color(0.12f, 0.22f, 0.68f);
             }
             if (world == WorldId.Ceti)
             {
-                return new Color(0.80f, 0.45f, 0.10f);
+                return new Color(0.05f, 0.45f, 0.70f);
             }
             if (world == WorldId.Leonid)
             {
-                return new Color(0.70f, 0.55f, 0.05f);
+                return new Color(0.15f, 0.62f, 0.30f);
             }
             if (world == WorldId.Occular)
             {
@@ -2424,13 +2438,14 @@ namespace Groundfire
             }
             if (world == WorldId.OldOnes)
             {
-                return new Color(0.65f, 0.20f, 0.80f);
+                return new Color(0.04f, 0.42f, 0.38f);
             }
-            // 2026-12-08 (build #264): Kaamo water — dark
-            // red-tinted to match the theme (#7A0C14).
+            // 2026-12-08 (build #264): Kaamo water.
+            // 2026-12-12 (build #378 — v370 ocean colours): dark
+            // navy blue (was dark red #7A0C14).
             if (world == WorldId.Kaamo)
             {
-                return new Color(0.45f, 0.05f, 0.08f);
+                return new Color(0.03f, 0.12f, 0.32f);
             }
             // 2026-12-08 (build #266): Water water — deep water
             // blue to match the theme (#0E3042, design #266 §7,
@@ -2440,21 +2455,24 @@ namespace Groundfire
                 return new Color(0.05f, 0.19f, 0.26f);
             }
             // 2026-12-12 (build #377 — Sol planet worlds): themed water.
+            // 2026-12-12 (build #378 — v370 ocean colours): Mercury,
+            // Venus, Jupiter and Saturn re-tinted blue/green;
+            // Uranus, Neptune and Pluto were already blue.
             if (world == WorldId.Mercury)
             {
-                return new Color(0.38f, 0.34f, 0.30f);
+                return new Color(0.18f, 0.32f, 0.42f);
             }
             if (world == WorldId.Venus)
             {
-                return new Color(0.72f, 0.58f, 0.30f);
+                return new Color(0.25f, 0.60f, 0.55f);
             }
             if (world == WorldId.Jupiter)
             {
-                return new Color(0.68f, 0.42f, 0.22f);
+                return new Color(0.10f, 0.35f, 0.65f);
             }
             if (world == WorldId.Saturn)
             {
-                return new Color(0.72f, 0.60f, 0.38f);
+                return new Color(0.30f, 0.65f, 0.50f);
             }
             if (world == WorldId.Uranus)
             {

@@ -8717,35 +8717,16 @@ namespace Groundfire
 
         private static readonly GalaxySystemInfo[] GalaxySystems = new GalaxySystemInfo[]
         {
-            new GalaxySystemInfo
-            {
-                Name = "Astere System",
-                AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
-                Position = new Vector2(-360f, 170f),
-                Worlds = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
-                MemberLabel = "5 home worlds",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Void System",
-                AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
-                Position = new Vector2(-180f, 170f),
-                Worlds = new WorldId[] { WorldId.Void },
-                MemberLabel = "1 home world",
-            },
-            // 2026-12-12 (build #375 — Jesse): Sol lists all
-            // nine planets in its detail view (GalaxyTravel.
-            // SolPlanets).
-            // 2026-12-12 (build #377 — Sol planet worlds): all
-            // nine are homeworlds now, listed in planet order
-            // so system lookup by world resolves every planet
-            // to Sol; Astere precedes Sol, so Terran still
-            // resolves to Astere.
+            // 2026-12-12 (build #378 - v370 Galaxy Map reorder, Jesse):
+            // Sol, Astere, Midorian, Shima, Nivelian, Vossk, Jinetali,
+            // Tjeya, Bobolian, Hydra, Lynx, Occular, Old Ones, Aqua, Void.
+            // Display/order only; WorldIds unchanged. Sol first means
+            // Terran resolves to Sol System in SystemFor/GalaxySystemIndexFor.
             new GalaxySystemInfo
             {
                 Name = "Sol System",
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
-                Position = new Vector2(0f, 170f),
+                Position = new Vector2(-360f, 170f),
                 Worlds = new WorldId[] { WorldId.Mercury, WorldId.Venus, WorldId.Terran, WorldId.Mars, WorldId.Jupiter, WorldId.Saturn, WorldId.Uranus, WorldId.Neptune, WorldId.Pluto },
                 MemberLabel = "9 planets",
             },
@@ -8759,65 +8740,25 @@ namespace Groundfire
             // is sequential: 0—1—2—…—10.
             new GalaxySystemInfo
             {
-                Name = "Jinetali System",
-                AccentColor = new Color(0.09f, 0.71f, 0.77f, 1f),
-                Position = new Vector2(180f, 170f),
-                Worlds = new WorldId[] { WorldId.Octopod },
-                MemberLabel = "1 home world",
+                Name = "Astere System",
+                AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
+                Position = new Vector2(-180f, 170f),
+                Worlds = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
+                MemberLabel = "5 home worlds",
             },
             new GalaxySystemInfo
             {
-                Name = "Tjeya System",
-                AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
-                Position = new Vector2(360f, 170f),
-                Worlds = new WorldId[] { WorldId.Grey },
-                MemberLabel = "1 home world",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Bobolian System",
-                AccentColor = new Color(0.44f, 0.28f, 0.91f, 1f),
-                Position = new Vector2(-360f, 0f),
-                Worlds = new WorldId[] { WorldId.Bobolian },
-                MemberLabel = "1 home world",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Hydra System",
-                AccentColor = new Color(1.00f, 0.55f, 0.10f, 1f),
-                Position = new Vector2(-180f, 0f),
-                Worlds = new WorldId[] { WorldId.Ceti },
-                MemberLabel = "1 home world",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Lynx System",
-                AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
-                Position = new Vector2(0f, 0f),
-                Worlds = new WorldId[] { WorldId.Leonid },
-                MemberLabel = "1 home world",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Occular System",
-                AccentColor = new Color(0.56f, 0.83f, 0.00f, 1f),
-                Position = new Vector2(180f, 0f),
-                Worlds = new WorldId[] { WorldId.Occular },
-                MemberLabel = "1 home world",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Old Ones System",
-                AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
-                Position = new Vector2(360f, 0f),
-                Worlds = new WorldId[] { WorldId.OldOnes },
+                Name = "Midorian System",
+                AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
+                Position = new Vector2(0f, 170f),
+                Worlds = new WorldId[] { WorldId.Midorian2 },
                 MemberLabel = "1 home world",
             },
             new GalaxySystemInfo
             {
                 Name = "Shima System",
                 AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
-                Position = new Vector2(-360f, -170f),
+                Position = new Vector2(180f, 170f),
                 Worlds = new WorldId[] { WorldId.Kaamo, WorldId.Pirate2 },
                 MemberLabel = "2 home worlds",
             },
@@ -8827,9 +8768,81 @@ namespace Groundfire
             // single world is the Water World, in water blue.
             new GalaxySystemInfo
             {
+                Name = "Nivelian System",
+                AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
+                Position = new Vector2(360f, 170f),
+                Worlds = new WorldId[] { WorldId.Nivelian2 },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Vossk System",
+                AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
+                Position = new Vector2(-360f, 0f),
+                Worlds = new WorldId[] { WorldId.Vossk2 },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Jinetali System",
+                AccentColor = new Color(0.09f, 0.71f, 0.77f, 1f),
+                Position = new Vector2(-180f, 0f),
+                Worlds = new WorldId[] { WorldId.Octopod },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Tjeya System",
+                AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
+                Position = new Vector2(0f, 0f),
+                Worlds = new WorldId[] { WorldId.Grey },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Bobolian System",
+                AccentColor = new Color(0.44f, 0.28f, 0.91f, 1f),
+                Position = new Vector2(180f, 0f),
+                Worlds = new WorldId[] { WorldId.Bobolian },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Hydra System",
+                AccentColor = new Color(1.00f, 0.55f, 0.10f, 1f),
+                Position = new Vector2(360f, 0f),
+                Worlds = new WorldId[] { WorldId.Ceti },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Lynx System",
+                AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
+                Position = new Vector2(-360f, -170f),
+                Worlds = new WorldId[] { WorldId.Leonid },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Occular System",
+                AccentColor = new Color(0.56f, 0.83f, 0.00f, 1f),
+                Position = new Vector2(-180f, -170f),
+                Worlds = new WorldId[] { WorldId.Occular },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Old Ones System",
+                AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
+                Position = new Vector2(0f, -170f),
+                Worlds = new WorldId[] { WorldId.OldOnes },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
                 Name = "Aqua System",
                 AccentColor = new Color(0.10f, 0.60f, 0.85f, 1f),
-                Position = new Vector2(-180f, -170f),
+                Position = new Vector2(180f, -170f),
                 Worlds = new WorldId[] { WorldId.Water },
                 MemberLabel = "1 home world",
             },
@@ -8840,28 +8853,19 @@ namespace Groundfire
             // its source world's canonical colour.
             new GalaxySystemInfo
             {
-                Name = "Vossk System",
-                AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
-                Position = new Vector2(0f, -170f),
-                Worlds = new WorldId[] { WorldId.Vossk2 },
-                MemberLabel = "1 home world",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Nivelian System",
-                AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
-                Position = new Vector2(180f, -170f),
-                Worlds = new WorldId[] { WorldId.Nivelian2 },
-                MemberLabel = "1 home world",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Midorian System",
-                AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
+                Name = "Void System",
+                AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
                 Position = new Vector2(360f, -170f),
-                Worlds = new WorldId[] { WorldId.Midorian2 },
+                Worlds = new WorldId[] { WorldId.Void },
                 MemberLabel = "1 home world",
             },
+            // 2026-12-12 (build #375 — Jesse): Sol lists all
+            // nine planets in its detail view (GalaxyTravel.
+            // SolPlanets).
+            // 2026-12-12 (build #377 — Sol planet worlds): all
+            // nine are homeworlds now, listed in planet order
+            // so system lookup by world resolves every planet
+            // resolves to Astere.
         };
 
         private static int GalaxySystemIndexFor(WorldId world)
@@ -8982,7 +8986,8 @@ namespace Groundfire
         // outer labels span to +/-335, inside the +/-450 edge.
         private static Vector2 GalaxyWorldDetailPosition(int systemIndex, int worldIndex)
         {
-            if (systemIndex == 0)
+            // 2026-12-12 (build #378 - v370 reorder): Astere is index 1 now.
+            if (systemIndex == 1)
             {
                 if (worldIndex == 0) return new Vector2(-250f, 80f);
                 if (worldIndex == 1) return new Vector2(-80f, 130f);
@@ -8999,7 +9004,7 @@ namespace Groundfire
             // points span 105..255 and -255..-105 (210 px gap, no
             // overlap); labels are 170 wide, spanning 95..265 and
             // -265..-95 (inside the +/-450 map edge).
-            if (systemIndex == 10) // Shima: Kaamo + Pirate Outpost, opposite sides of the sun
+            if (systemIndex == 3) // Shima (v370 reorder: index 3): Kaamo + Pirate Outpost, opposite sides of the sun
             {
                 if (worldIndex == 0) return new Vector2(180f, 0f);   // Kaamo — UNCHANGED, do not move
                 return new Vector2(-180f, 0f);                        // Pirate Outpost — across the sun
@@ -9775,7 +9780,8 @@ namespace Groundfire
             {
                 galaxyInfoCountText.text = system.MemberLabel;
             }
-            Vector2 sunPos = systemIndex == 0 ? new Vector2(0f, 10f) : Vector2.zero;
+            Vector2 sunPos = systemIndex == 1 ? // Astere (v370 reorder)
+                 new Vector2(0f, 10f) : Vector2.zero;
             try
             {
                 AddGalaxySun(sunPos);
@@ -9787,7 +9793,7 @@ namespace Groundfire
             }
             try
             {
-                if (systemIndex == 0)
+                if (systemIndex == 1) // Astere (v370 reorder)
                 {
                     AddGalaxyOrbitRing(sunPos, 145f);
                     AddGalaxyOrbitRing(sunPos, 260f);
@@ -9802,7 +9808,7 @@ namespace Groundfire
                 Debug.LogError("[MobileControls] GALAXY MAP orbit ring skipped: "
                     + e.GetType().Name + ": " + e.Message);
             }
-            if (systemIndex == 2)
+            if (systemIndex == 0) // Sol (v370 reorder: index 0)
             {
                 // 2026-12-12 (build #375 — Jesse): Sol System
                 // detail lists all nine planets in solar

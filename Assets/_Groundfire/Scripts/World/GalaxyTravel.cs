@@ -413,35 +413,11 @@ namespace Groundfire
 
         public static readonly SystemInfo[] Systems = new SystemInfo[]
         {
-            new SystemInfo
-            {
-                Name = "Astere System",
-                Members = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
-                MemberNames = new string[] { "Eden Prime", "Vossk Outpost", "Nivelian Outpost", "Midorian Outpost", "Pirate Outpost" },
-                // Gold — the existing corridor-line gold
-                // (0.85, 0.65, 0.15); the system holds five
-                // worlds of different colours, so it needs one
-                // neutral system colour (proposed, design §2.4).
-                AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
-            },
-            new SystemInfo
-            {
-                Name = "Void System",
-                Members = new WorldId[] { WorldId.Void },
-                MemberNames = new string[] { "Void Home Planet" },
-                AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
-            },
-            // 2026-12-12 (build #375 — Jesse): Sol System gains
-            // Earth [Terran Home World] (WorldId.Terran — the
-            // same world Astere lists as Eden Prime; Astere is
-            // earlier in Systems, so SystemFor(Terran) still
-            // answers "Astere System" and station headers are
-            // unchanged) beside Mars.
-            // 2026-12-12 (build #377 — Sol planet worlds): the
-            // other seven planets are real worlds now, so Sol
-            // lists all nine planets in planet order. Astere
-            // is still earlier in Systems, so SystemFor(Terran)
-            // still answers "Astere System".
+            // 2026-12-12 (build #378 - v370 Galaxy Map reorder, Jesse):
+            // Sol, Astere, Midorian, Shima, Nivelian, Vossk, Jinetali,
+            // Tjeya, Bobolian, Hydra, Lynx, Occular, Old Ones, Aqua, Void.
+            // Display/order only; WorldIds unchanged. Sol first means
+            // Terran resolves to Sol System in SystemFor/GalaxySystemIndexFor.
             new SystemInfo
             {
                 Name = "Sol System",
@@ -458,6 +434,50 @@ namespace Groundfire
             // Ones are proposed placeholders — Jesse can rename
             // any of them. AccentColor is the member world's
             // canonical colour (design §7).
+            new SystemInfo
+            {
+                Name = "Astere System",
+                Members = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
+                MemberNames = new string[] { "Eden Prime", "Vossk Outpost", "Nivelian Outpost", "Midorian Outpost", "Pirate Outpost" },
+                // Gold — the existing corridor-line gold
+                // (0.85, 0.65, 0.15); the system holds five
+                // worlds of different colours, so it needs one
+                // neutral system colour (proposed, design §2.4).
+                AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Midorian System",
+                Members = new WorldId[] { WorldId.Midorian2 },
+                MemberNames = new string[] { "Midorian Home World" },
+                AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Shima System",
+                Members = new WorldId[] { WorldId.Kaamo, WorldId.Pirate2 },
+                MemberNames = new string[] { "Kaamo World", "Pirate Outpost" },
+                AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
+            },
+            // 2026-12-08 (build #266 — Aqua System, design
+            // §2.1): one single-world system, its own separate
+            // spot on the Galaxy Map (Jesse, 01:51 EST: "Water
+            // World gets it's own Aqua System"). AccentColor is
+            // the member world's water blue ~201° (design §7).
+            new SystemInfo
+            {
+                Name = "Nivelian System",
+                Members = new WorldId[] { WorldId.Nivelian2 },
+                MemberNames = new string[] { "Nivelian Home World" },
+                AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Vossk System",
+                Members = new WorldId[] { WorldId.Vossk2 },
+                MemberNames = new string[] { "Vossk Home World" },
+                AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
+            },
             new SystemInfo
             {
                 Name = "Jinetali System",
@@ -522,18 +542,6 @@ namespace Groundfire
             // for the Pirate copy.
             new SystemInfo
             {
-                Name = "Shima System",
-                Members = new WorldId[] { WorldId.Kaamo, WorldId.Pirate2 },
-                MemberNames = new string[] { "Kaamo World", "Pirate Outpost" },
-                AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
-            },
-            // 2026-12-08 (build #266 — Aqua System, design
-            // §2.1): one single-world system, its own separate
-            // spot on the Galaxy Map (Jesse, 01:51 EST: "Water
-            // World gets it's own Aqua System"). AccentColor is
-            // the member world's water blue ~201° (design §7).
-            new SystemInfo
-            {
                 Name = "Aqua System",
                 Members = new WorldId[] { WorldId.Water },
                 MemberNames = new string[] { "Water World" },
@@ -549,25 +557,20 @@ namespace Groundfire
             // every #260 single-world system.
             new SystemInfo
             {
-                Name = "Vossk System",
-                Members = new WorldId[] { WorldId.Vossk2 },
-                MemberNames = new string[] { "Vossk Home World" },
-                AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
+                Name = "Void System",
+                Members = new WorldId[] { WorldId.Void },
+                MemberNames = new string[] { "Void Home Planet" },
+                AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
             },
-            new SystemInfo
-            {
-                Name = "Nivelian System",
-                Members = new WorldId[] { WorldId.Nivelian2 },
-                MemberNames = new string[] { "Nivelian Home World" },
-                AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
-            },
-            new SystemInfo
-            {
-                Name = "Midorian System",
-                Members = new WorldId[] { WorldId.Midorian2 },
-                MemberNames = new string[] { "Midorian Home World" },
-                AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
-            },
+            // 2026-12-12 (build #375 — Jesse): Sol System gains
+            // Earth [Terran Home World] (WorldId.Terran — the
+            // same world Astere lists as Eden Prime; Astere is
+            // answers "Astere System" and station headers are
+            // unchanged) beside Mars.
+            // 2026-12-12 (build #377 — Sol planet worlds): the
+            // other seven planets are real worlds now, so Sol
+            // lists all nine planets in planet order. Astere
+            // still answers "Astere System".
         };
 
         // --- the Sol System planets (build #375, Jesse

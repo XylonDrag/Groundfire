@@ -142,6 +142,24 @@ namespace Groundfire
         /// before it swims again.</summary>
         private const float CatchHideSeconds = 120f;
 
+        // 2026-12-12 (build #378 — v370 fishing reel-in, Jesse):
+        // pressing FISH while a fish is hooked reels it in — the
+        // fish then comes slowly toward the player instead of
+        // fleeing, until it is caught or gets away (the existing
+        // out-of-range and break-free escapes are untouched and
+        // still end the approach). Net approach speed, fresh fish
+        // to spent fish: a fresh fish fights the line at
+        // ReelInMinSpeed, a spent one is drawn in at
+        // ReelInMaxSpeed, linear in the stamina fraction left.
+        // Reeling stops at ReelCatchRange from the player, where
+        // the fish is caught (Catch) — except a hard fish on the
+        // weakest harpoon, which can never be landed that way and
+        // holds at ReelCatchRange until it breaks free, exactly
+        // as Deep's harpoon ladder already required.
+        private const float ReelInMinSpeed = 1.5f;
+        private const float ReelInMaxSpeed = 4f;
+        private const float ReelCatchRange = 5f;
+
         private const float PromptRepeatSeconds = 5f;
 
         // ------------------------------------------------------------------
@@ -242,6 +260,11 @@ namespace Groundfire
         private bool warnedQuarter;
         private Vector3 fleeOffset;
         private Vector3 fleeDirection = Vector3.forward;
+        // 2026-12-12 (build #378 — v370 fishing reel-in): true
+        // once FISH is pressed mid-hunt; cleared by StartHunt,
+        // Catch and EndHunt, so every escape/catch/stop path
+        // stops the approach with the hunt.
+        private bool reeling;
 
         // Fish swimming home after an aborted / broken hunt: the
         // flee offset decays to zero instead of snapping back.
@@ -454,9 +477,13 @@ namespace Groundfire
             {
                 // FISH is the dedicated button (build #349); USE
                 // still works too. Read both only when fishing
-                // could consume the press.
+                // could consume the press. They are read
+                // separately (not OR-ed into one edge) since
+                // 2026-12-12 (build #378 — v370 fishing reel-in):
+                // mid-hunt FISH reels the fish in while USE still
+                // stops the hunt; starting a hunt accepts either.
                 fishPressed = InputProvider.FishPressed;
-                interact = fishPressed || InputProvider.InteractPressed;
+                interact = InputProvider.InteractPressed;
             }
             else if (seaCreatureDetected)
             {
@@ -472,6 +499,19 @@ namespace Groundfire
                     EndHunt(false, "Fishing stopped — the "
                         + huntSpecies.DisplayName + " got away");
                     return;
+                }
+                // 2026-12-12 (build #378 — v370 fishing reel-in,
+                // Jesse): pressing FISH while hooked reels the
+                // fish slowly toward the player (TickHunt) until
+                // it is caught or gets away. FISH is a tap edge
+                // (no held state on the button), so one press
+                // starts the reel and it runs for the rest of the
+                // hunt; USE above still stops fishing outright.
+                // Prompts and buttons are unchanged — the HUD
+                // distance line counting down is the feedback.
+                if (fishPressed)
+                {
+                    reeling = true;
                 }
                 TickHunt(Time.deltaTime, playerPos);
                 return;
@@ -496,7 +536,7 @@ namespace Groundfire
                 return;
             }
             ShowPrompt("Press FISH to fish — " + nearestSpecies.DisplayName, nearest);
-            if (interact && !DialogueUI.IsDialogueOpen)
+            if ((interact || fishPressed) && !DialogueUI.IsDialogueOpen)
             {
                 if (Time.time < nextFireTime)
                 {
@@ -932,6 +972,9 @@ namespace Groundfire
             huntTarget = target;
             huntSpecies = species;
             huntHarpoon = harpoon;
+            // 2026-12-12 (build #378 — v370 fishing reel-in): a
+            // fresh hook flees as before until FISH is pressed.
+            reeling = false;
             huntStamina = species.Stamina;
             huntTime = 0f;
             breakFreeTimer = 0f;
@@ -994,28 +1037,71 @@ namespace Groundfire
                 away = fleeDirection;
             }
             away.Normalize();
-            float wander = Mathf.Sin(huntTime * 0.7f) * 0.35f;
-            Vector3 dir = (away + Vector3.up * wander).normalized;
-            Vector3 step = dir * huntSpecies.FleeSpeed
-                * (0.45f + 0.55f * Mathf.Clamp01(huntStamina / huntSpecies.Stamina)) * dt;
-            Vector3 next = targetPos + step;
-            if (!OceanBuilder.IsInOcean(next) && next.y < OceanBuilder.WaterY)
+            Vector3 step;
+            Vector3 next;
+            if (reeling)
             {
-                // Would cross into the land rect — turn along the
-                // shore instead of beaching.
-                Vector3 side = new Vector3(-away.z, 0f, away.x);
-                next = targetPos + side * step.magnitude;
+                // 2026-12-12 (build #378 — v370 fishing reel-in,
+                // Jesse): while reeling, the hooked fish comes
+                // slowly toward the player instead of fleeing —
+                // the flee step is replaced, not subtracted, so
+                // the approach speed below is the net speed (the
+                // ambient orbit still drifts underneath it, as it
+                // does under the flee offset). A fresh fish fights
+                // the line at ReelInMinSpeed; as its stamina
+                // drains it is drawn in faster, up to
+                // ReelInMaxSpeed when spent. The step is capped
+                // so the fish stops at ReelCatchRange instead of
+                // passing through the player, and a step that
+                // would cross into the land rect is cancelled
+                // (held at the shore) rather than beaching the
+                // fish. Facing stays away from the player below:
+                // it is being pulled in, still struggling outward.
+                float staminaFraction = Mathf.Clamp01(
+                    huntStamina / huntSpecies.Stamina);
+                float reelSpeed = Mathf.Lerp(ReelInMaxSpeed,
+                    ReelInMinSpeed, staminaFraction);
+                float stepLength = Mathf.Min(reelSpeed * dt,
+                    Mathf.Max(0f, dist - ReelCatchRange));
+                step = dist > 0.01f
+                    ? (playerPos - targetPos) / dist * stepLength
+                    : Vector3.zero;
+                next = targetPos + step;
+                if (!OceanBuilder.IsInOcean(next)
+                    && next.y < OceanBuilder.WaterY)
+                {
+                    step = Vector3.zero;
+                    next = targetPos;
+                }
+            }
+            else
+            {
+                float wander = Mathf.Sin(huntTime * 0.7f) * 0.35f;
+                Vector3 dir = (away + Vector3.up * wander).normalized;
+                step = dir * huntSpecies.FleeSpeed
+                    * (0.45f + 0.55f * Mathf.Clamp01(huntStamina / huntSpecies.Stamina)) * dt;
+                next = targetPos + step;
                 if (!OceanBuilder.IsInOcean(next) && next.y < OceanBuilder.WaterY)
                 {
-                    next = targetPos - side * step.magnitude;
+                    // Would cross into the land rect — turn along the
+                    // shore instead of beaching.
+                    Vector3 side = new Vector3(-away.z, 0f, away.x);
+                    next = targetPos + side * step.magnitude;
+                    if (!OceanBuilder.IsInOcean(next) && next.y < OceanBuilder.WaterY)
+                    {
+                        next = targetPos - side * step.magnitude;
+                    }
+                    step = next - targetPos;
                 }
-                dir = (next - targetPos).normalized;
-                step = next - targetPos;
             }
             next.y = Mathf.Clamp(next.y, -9500f, OceanBuilder.WaterY - 2f);
             step = next - targetPos;
             fleeOffset += step;
-            if (step.sqrMagnitude > 0.0001f)
+            if (reeling)
+            {
+                fleeDirection = away;
+            }
+            else if (step.sqrMagnitude > 0.0001f)
             {
                 fleeDirection = step.normalized;
             }
@@ -1062,6 +1148,29 @@ namespace Groundfire
                 Catch();
                 return;
             }
+            // 2026-12-12 (build #378 — v370 fishing reel-in): a
+            // reeled fish that reaches the player is caught by
+            // the existing Catch path. Checked after the
+            // break-free escape above, so a hard fish on the
+            // weakest harpoon still gets away at BreakFreeSeconds
+            // even at the boat — and it is never landed by
+            // reeling alone before that either: it holds at
+            // ReelCatchRange (step cap above) until it breaks
+            // free, keeping Deep's harpoon ladder intact. The
+            // distance is measured after this frame's step, so
+            // the frame the fish arrives is the frame it lands.
+            // The 0.25 m tolerance covers the water-surface Y
+            // clamp above, which can otherwise leave a fish
+            // reeled to a near-surface player hovering a hair
+            // beyond ReelCatchRange forever.
+            if (reeling
+                && Vector3.Distance(playerPos, next)
+                    <= ReelCatchRange + 0.25f
+                && !(huntSpecies.Difficulty == 2 && huntHarpoon.Tier == 0))
+            {
+                Catch();
+                return;
+            }
             // 2026-12-08 (build #275, Jesse): show the live distance
             // to the hooked fish — the same dist the break-range and
             // drain rules above use, from the fish's current position
@@ -1080,6 +1189,8 @@ namespace Groundfire
             Transform target = huntTarget;
             SpeciesDef species = huntSpecies;
             huntTarget = null;
+            // 2026-12-12 (build #378 — v370 fishing reel-in).
+            reeling = false;
             fleeOffset = Vector3.zero;
             SetBeam(false);
             // 2026-12-08 (build #275): hunt over — hide the
@@ -1163,6 +1274,10 @@ namespace Groundfire
             }
             Transform target = huntTarget;
             huntTarget = null;
+            // 2026-12-12 (build #378 — v370 fishing reel-in):
+            // every escape/stop ends the approach with the hunt;
+            // the fish swims home on its remaining offset below.
+            reeling = false;
             SetBeam(false);
             // 2026-12-08 (build #275): hunt over — hide the
             // hooked-fish distance line.
