@@ -595,6 +595,20 @@ namespace Groundfire
             {
                 MobileControls.Instance.CloseGalaxyMapFromStation();
             }
+            // Build #367: same for the bottom-bar DEST / KAHDOR
+            // pickers — a garage closed by any path never strands
+            // a picker over gameplay (the KAHDOR picker sits on
+            // this canvas while open from the garage). The row-tap
+            // paths close their picker before leaving, so this
+            // only fires on a programmatic close = cancel.
+            if (MobileControls.IsCreated && MobileControls.Instance.IsDestPickerOpen)
+            {
+                MobileControls.Instance.CloseDestPickerFromStation();
+            }
+            if (MobileControls.IsCreated && MobileControls.Instance.IsKahdorPickerOpen)
+            {
+                MobileControls.Instance.CloseKahdorPickerFromStation();
+            }
             // Build #356: flight HUD back exactly as it was
             // before the visit (after HangarView.Hide above).
             RestoreFlightHudAfterGarage();
@@ -984,6 +998,9 @@ namespace Groundfire
         // Back | SAVE (gear slot) | DEST | SHIP VIEW/FULL SCREEN |
         // cargo centre | credits | green LEAVE. Every old bottom /
         // header action lives here (CLOSE also stays in header).
+        // Build #367 (Jesse): KAHDOR beside DEST — both pickers
+        // leave first, then travel. Widths trimmed so the bar
+        // still fits the 1280 reference with cargo room to spare.
         private void BuildGoF2BottomBar(Transform parent)
         {
             gof2BottomBar = CreatePanel(parent,
@@ -1004,16 +1021,19 @@ namespace Groundfire
 
             backButton = CreateButton(gof2BottomBar.transform, "Back", 22,
                 buttonNormal, ShowStationScreen);
-            AddFixedSize(backButton.gameObject, 150f, 51f);
+            AddFixedSize(backButton.gameObject, 135f, 51f);
             Button saveButton = CreateButton(gof2BottomBar.transform, "SAVE", 20,
                 buttonNormal, OnSaveClicked);
-            AddFixedSize(saveButton.gameObject, 120f, 51f);
+            AddFixedSize(saveButton.gameObject, 105f, 51f);
             Button destButton = CreateButton(gof2BottomBar.transform, "DEST", 20,
                 buttonNormal, OnDestClicked);
-            AddFixedSize(destButton.gameObject, 110f, 51f);
+            AddFixedSize(destButton.gameObject, 95f, 51f);
+            Button kahdorButton = CreateButton(gof2BottomBar.transform, "KAHDOR", 20,
+                buttonNormal, OnKahdorClicked);
+            AddFixedSize(kahdorButton.gameObject, 120f, 51f);
             fullScreenButton = CreateButton(gof2BottomBar.transform, "SHIP VIEW", 18,
                 buttonNormal, delegate { SetFullScreen(!isFullScreen); });
-            AddFixedSize(fullScreenButton.gameObject, 150f, 51f);
+            AddFixedSize(fullScreenButton.gameObject, 135f, 51f);
             fullScreenButtonText = fullScreenButton.GetComponentInChildren<Text>();
 
             bottomCargoText = CreateText(gof2BottomBar.transform, "", 20,
@@ -1024,7 +1044,7 @@ namespace Groundfire
             bottomCreditsText = CreateText(gof2BottomBar.transform, "", 20,
                 textColor, TextAnchor.MiddleRight);
             LayoutElement creditsSize = bottomCreditsText.gameObject.AddComponent<LayoutElement>();
-            creditsSize.minWidth = 250f;
+            creditsSize.minWidth = 220f;
             creditsSize.minHeight = 51f;
             Button leaveButton = CreateButton(gof2BottomBar.transform, "LEAVE", 22,
                 leaveColor, CloseGarage);
@@ -1990,6 +2010,17 @@ namespace Groundfire
             if (MobileControls.IsCreated)
             {
                 MobileControls.Instance.OpenDestPickerFromGarage();
+            }
+        }
+
+        // Build #367 (Jesse): KAHDOR from inside the hangar —
+        // opens the HUD's Kahdor picker from the garage; a row
+        // pick leaves first, then jumps (MobileControls).
+        private void OnKahdorClicked()
+        {
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.OpenKahdorPickerFromGarage();
             }
         }
 

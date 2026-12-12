@@ -548,12 +548,18 @@ namespace Groundfire
         // of the touch canvas (build 85 revert — see
         // BuildDestPicker), unlike DEST since build #205, which
         // has its own canvas. A row tap opens the portal and
-        // jumps instead of engaging the autopilot. No
-        // from-garage flag: the KAHDOR button never shows in
-        // the garage.
+        // jumps instead of engaging the autopilot.
+        // Build #367 (Jesse): the station/garage bottom bar has
+        // a KAHDOR button beside DEST — opened from there, the
+        // picker reparents to the garage canvas while open (the
+        // touch canvas is hidden for the whole garage visit)
+        // and a row tap leaves first, then jumps, exactly like
+        // DEST. A cancel just clears the flag (CloseKahdorPicker).
         private GameObject kahdorPickerObj;
         private Transform kahdorPickerContent;
         private ScrollRect kahdorPickerScroll;
+        private bool kahdorPickerFromGarage;
+        private bool kahdorPickerParentedToGarage;
         // 2026-12-02 (Jesse): galaxy map (build 19) — a plain
         // child of the touch canvas like the KAHDOR picker
         // (build 85 revert — see BuildDestPicker; DEST has its
@@ -7696,6 +7702,20 @@ namespace Groundfire
             destPickerFromGarage = OpenDestPicker();
         }
 
+        // Build #367: GarageUI.CloseGarage closes a picker left
+        // open over the garage (programmatic close — the picker
+        // blocker covers LEAVE/CLOSE) so it never strands over
+        // gameplay. Closing is a cancel: stays wherever it was.
+        public bool IsDestPickerOpen
+        {
+            get { return destPickerObj != null && destPickerObj.activeSelf; }
+        }
+
+        public void CloseDestPickerFromStation()
+        {
+            CloseDestPicker();
+        }
+
         private bool OpenDestPicker()
         {
             GameManager gameManager = GameManager.Instance;
@@ -8282,9 +8302,11 @@ namespace Groundfire
             BoostHeld = false;
             DiveHeld = false;
             AscendHeld = false;
-            if (fromGarage && GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            // Build #367: same leave-first helper the map travel
+            // and KAHDOR row tap use (CloseGarage LEAVE path).
+            if (fromGarage)
             {
-                GarageUI.Instance.CloseGarage();
+                LeaveGarageForTravel();
             }
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
@@ -8544,6 +8566,28 @@ namespace Groundfire
             OpenKahdorPicker();
         }
 
+        // Build #367 (Jesse): KAHDOR button on the station /
+        // garage bottom bar — opens the SAME picker the HUD
+        // KAHDOR button opens, from the garage. The flag tells
+        // OnKahdorRowTapped to leave before jumping; it is only
+        // set when the picker actually opened, so a refused open
+        // can never leave the garage on a later HUD row tap.
+        public void OpenKahdorPickerFromGarage()
+        {
+            AudioManager.PlayClick();
+            kahdorPickerFromGarage = OpenKahdorPicker();
+        }
+
+        public bool IsKahdorPickerOpen
+        {
+            get { return kahdorPickerObj != null && kahdorPickerObj.activeSelf; }
+        }
+
+        public void CloseKahdorPickerFromStation()
+        {
+            CloseKahdorPicker();
+        }
+
         private bool OpenKahdorPicker()
         {
             GameManager gameManager = GameManager.Instance;
@@ -8607,12 +8651,35 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("KAHDOR unavailable", 1.5f);
                 }
             }
-            // 2026-12-04 (build 85): touch-canvas child — raise
-            // over the garage (see SetTouchCanvasAboveGarage).
-            // The KAHDOR button never shows in the garage, so
-            // this is normally a no-op.
-            SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
             kahdorPickerObj.SetActive(true);
+            // Build #367 (Jesse): opened from the station/garage
+            // bottom bar, the picker reparents to the garage
+            // canvas while open — the touch canvas is hidden for
+            // the whole garage visit (build #356), so a
+            // touch-canvas child could never show. Same shape as
+            // the station Galaxy Map (OpenGalaxyMapFromStation);
+            // close returns it to the touch canvas. In flight it
+            // stays a touch-canvas child as before.
+            if (GarageUI.GarageOpen && GarageUI.Instance != null
+                && GarageUI.Instance.GarageCanvasTransform != null)
+            {
+                kahdorPickerObj.transform.SetParent(
+                    GarageUI.Instance.GarageCanvasTransform, false);
+                kahdorPickerObj.transform.SetAsLastSibling();
+                kahdorPickerParentedToGarage = true;
+                // The touch canvas stays hidden at its normal
+                // order — no flight HUD over the hangar.
+                SetTouchCanvasAboveGarage(false);
+            }
+            else
+            {
+                if (kahdorPickerParentedToGarage && canvasObj != null)
+                {
+                    kahdorPickerObj.transform.SetParent(canvasObj.transform, false);
+                }
+                kahdorPickerParentedToGarage = false;
+                SetTouchCanvasAboveGarage(false);
+            }
             if (kahdorPickerScroll != null)
             {
                 kahdorPickerScroll.verticalNormalizedPosition = 1f;
@@ -8625,10 +8692,22 @@ namespace Groundfire
 
         private void CloseKahdorPicker()
         {
+            // Build #367: a cancel (X / blocker tap) clears the
+            // from-garage flag too — closing without choosing
+            // stays docked, and the next HUD KAHDOR row tap must
+            // not leave a garage that isn't open.
+            kahdorPickerFromGarage = false;
             if (kahdorPickerObj != null)
             {
                 kahdorPickerObj.SetActive(false);
+                // Build #367: back to the touch canvas (see
+                // OpenKahdorPicker).
+                if (kahdorPickerParentedToGarage && canvasObj != null)
+                {
+                    kahdorPickerObj.transform.SetParent(canvasObj.transform, false);
+                }
             }
+            kahdorPickerParentedToGarage = false;
             // 2026-12-04 (build 85): restore the touch canvas
             // (see SetTouchCanvasAboveGarage).
             SetTouchCanvasAboveGarage(false);
@@ -10323,7 +10402,7 @@ namespace Groundfire
             if (galaxyTravelPrompt == null)
             {
                 CloseGalaxyMap();
-                LeaveGarageForMapTravel();
+                LeaveGarageForTravel();
                 ClearGalaxyTravelHeldInput();
                 TargetLockSystem lockSystem = TargetLockSystem.Instance;
                 if (lockSystem != null)
@@ -10349,14 +10428,16 @@ namespace Groundfire
         }
 
         // Build #366 (Jesse): map travel chosen from a station
-        // or garage leaves first, then travels. CloseGarage is
-        // the LEAVE button's own path — undock, hangar/station
+        // or garage leaves first, then travels. Build #367
+        // (Jesse): the station/garage bottom-bar DEST and
+        // KAHDOR pickers use the same leave-first step.
+        // CloseGarage is the LEAVE button's own path — undock, hangar/station
         // UI closed, flight HUD restored, re-dock suppressed —
         // so the vehicle is back in flight before the travel
         // action starts and the trip guards (which refused
         // with "Close the hangar first" while docked) pass.
         // No-op in flight, so HUD-map travel is unchanged.
-        private void LeaveGarageForMapTravel()
+        private void LeaveGarageForTravel()
         {
             if (GarageUI.GarageOpen && GarageUI.Instance != null)
             {
@@ -10384,7 +10465,7 @@ namespace Groundfire
             WorldId world = galaxyTravelPromptWorld;
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
-            LeaveGarageForMapTravel();
+            LeaveGarageForTravel();
             ClearGalaxyTravelHeldInput();
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
@@ -10399,7 +10480,7 @@ namespace Groundfire
             WorldId world = galaxyTravelPromptWorld;
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
-            LeaveGarageForMapTravel();
+            LeaveGarageForTravel();
             ClearGalaxyTravelHeldInput();
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
@@ -10414,7 +10495,7 @@ namespace Groundfire
             WorldId world = galaxyTravelPromptWorld;
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
-            LeaveGarageForMapTravel();
+            LeaveGarageForTravel();
             ClearGalaxyTravelHeldInput();
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
@@ -10528,11 +10609,16 @@ namespace Groundfire
         // frame), and open the portal to that destination. The
         // jump toasts its own arrival ("Arrived — …"). Closing
         // the picker without choosing changes nothing (this runs
-        // only on a row tap). No from-garage handling: the KAHDOR
-        // button never shows in the garage.
+        // only on a row tap).
+        // Build #367 (Jesse): picked from the station/garage
+        // bottom bar, leave first (CloseGarage LEAVE path — the
+        // flag is read BEFORE CloseKahdorPicker clears it), then
+        // jump. A refused jump (already in progress) toasts with
+        // the HUD back up, and the user can re-dock.
         private void OnKahdorRowTapped(TargetLockSystem.AutopilotDestination dest)
         {
             AudioManager.PlayClick();
+            bool fromGarage = kahdorPickerFromGarage;
             CloseKahdorPicker();
             FireHeld = false;
             BrakeHeld = false;
@@ -10540,6 +10626,10 @@ namespace Groundfire
             BoostHeld = false;
             DiveHeld = false;
             AscendHeld = false;
+            if (fromGarage)
+            {
+                LeaveGarageForTravel();
+            }
             KahdorJump.Ensure();
             if (KahdorJump.Instance != null)
             {
