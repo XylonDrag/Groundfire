@@ -326,14 +326,12 @@ namespace Groundfire
         private VehicleOrigin.OwnershipFilter commodityOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
         private VehicleOrigin.OwnershipFilter equipmentOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
         private VehicleOrigin.OwnershipFilter weaponOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
-        // Build #360 (Jesse, generalized): every purchasable
-        // hangar list carries Owned / For Sale — wingmen Ship
-        // picker (Owned = ship in your fleet, For Sale = every
-        // eligible ship wingmen can be hired in) and Services
-        // Upgrades (Owned = level bought, For Sale = next level
-        // still buyable, i.e. not maxed).
+        // Build #360 (Jesse): wingmen Ship picker also carries
+        // Owned / For Sale (Owned = ship in your fleet, For Sale
+        // = every eligible ship wingmen can be hired in).
+        // Build #361 (Jesse): NOT on Mod Browser, Lounge offers
+        // or Services Upgrades.
         private VehicleOrigin.OwnershipFilter wingmanShipOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
-        private VehicleOrigin.OwnershipFilter upgradeOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
 
         // 2026-12-05 (Jesse, build #137): collapsible filter/category
         // rows. The three filter rows above the vehicle list ate so
@@ -511,7 +509,6 @@ namespace Groundfire
             equipmentOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
             weaponOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
             wingmanShipOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
-            upgradeOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
             // 2026-12-08 (build #262 — wingmen store): every
             // garage visit starts a fresh squad pick — a half-built
             // pick from the last visit never survives into the
@@ -6859,20 +6856,6 @@ namespace Groundfire
             repairButton.interactable = missing > 0 && gameManager.Credits >= cost;
         }
 
-        private bool PassesUpgradeOwnership(UpgradeKind kind)
-        {
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager == null
-                || upgradeOwnershipFilter == VehicleOrigin.OwnershipFilter.All)
-            {
-                return true;
-            }
-            int level = UpgradeLevel(gameManager.CurrentVehicle, kind);
-            return upgradeOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
-                ? level > 0
-                : level < UpgradeMaxLevel;
-        }
-
         private void ShowUpgradesTab()
         {
             ClearContent();
@@ -6891,39 +6874,9 @@ namespace Groundfire
                 AddInfoRow("Mod vehicles cannot be upgraded in the hangar — edit the mod's mod.json stats instead.");
                 return;
             }
-            // Build #360 (Jesse): Owned / For Sale on the
-            // itemised upgrades — Owned = a level already
-            // bought, For Sale = next level still buyable
-            // (not maxed).
-            UpgradeKind[] upgradeKinds = new UpgradeKind[]
-            {
-                UpgradeKind.Engine, UpgradeKind.Armor, UpgradeKind.Cargo
-            };
-            int ownedUpgrades = 0;
-            int forSaleUpgrades = 0;
-            foreach (UpgradeKind kind in upgradeKinds)
-            {
-                int level = UpgradeLevel(gameManager.CurrentVehicle, kind);
-                if (level > 0) ownedUpgrades++;
-                if (level < UpgradeMaxLevel) forSaleUpgrades++;
-            }
-            AddBuyableOwnershipCompactFilterRow(upgradeOwnershipFilter,
-                upgradeKinds.Length, ownedUpgrades, forSaleUpgrades,
-                delegate (VehicleOrigin.OwnershipFilter filter)
-                {
-                    upgradeOwnershipFilter = filter;
-                    RefreshTab();
-                });
-            int shownUpgrades = 0;
-            if (PassesUpgradeOwnership(UpgradeKind.Engine)) { AddUpgradeRow(UpgradeKind.Engine, "Engine", "+12% top speed per level"); shownUpgrades++; }
-            if (PassesUpgradeOwnership(UpgradeKind.Armor)) { AddUpgradeRow(UpgradeKind.Armor, "Armor", "+25% max HP per level"); shownUpgrades++; }
-            if (PassesUpgradeOwnership(UpgradeKind.Cargo)) { AddUpgradeRow(UpgradeKind.Cargo, "Cargo", "+4 cargo capacity per level"); shownUpgrades++; }
-            if (shownUpgrades == 0)
-            {
-                AddInfoRow(upgradeOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
-                    ? "No upgrade levels bought for this vehicle yet — tap All or For Sale."
-                    : "Every upgrade is maxed on this vehicle.");
-            }
+            AddUpgradeRow(UpgradeKind.Engine, "Engine", "+12% top speed per level");
+            AddUpgradeRow(UpgradeKind.Armor, "Armor", "+25% max HP per level");
+            AddUpgradeRow(UpgradeKind.Cargo, "Cargo", "+4 cargo capacity per level");
         }
 
         private void AddUpgradeRow(UpgradeKind kind, string title, string effect)
