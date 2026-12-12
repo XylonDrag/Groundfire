@@ -337,6 +337,14 @@ namespace Groundfire
         // composer; the 1987 film score is by Basil Poledouris
         // (see the credits entry).
         private AudioClip robocopClip;
+        // 2026-12-12 (Jesse, build #372): the "Iron Man" tribute
+        // (Resources/Audio/IronManTribute.mp3, 3:14, 128 kbps,
+        // supplied by Jesse) — the Iron Man vehicle's track while
+        // equipped, looped. A tribute to Black Sabbath's "Iron
+        // Man"; the file's own ID3 tags name the title ("IRON MAN
+        // TRIBUTE BEST PART") but no performer (see the credits
+        // entry — performer unknown, to confirm).
+        private AudioClip ironManClip;
         // 2026-12-01 (Jesse): his "Ground Fire" tracks (made with
         // Suno) — GroundFireMenu.mp3 is the main-menu music,
         // GroundFireDefault.mp3 is the default gameplay music for
@@ -2480,6 +2488,21 @@ namespace Groundfire
             {
                 return robocopClip != null ? robocopClip : battleClip;
             }
+            // 2026-12-12 (Jesse, build #372): the "Iron Man"
+            // tribute whenever the built-in Iron Man vehicle is
+            // equipped — flying, driving or diving. It loops and
+            // never swaps back to the default track (same
+            // stay-rule as the Batwing fanfare and the DeLorean
+            // theme). Exact VehicleId match, and per-mod music
+            // (checked above) still wins over it. Fallback is the
+            // synthesized battle loop, same as the RoboCop rule.
+            bool isIronMan = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.IronMan
+                && ModManager.SelectedDef == null;
+            if (isIronMan)
+            {
+                return ironManClip != null ? ironManClip : battleClip;
+            }
             // 2026-12-05 (Jesse, build #119; precedence flipped
             // 2026-12-05 per Jesse — "Yes vehicle music wins"):
             // the Vossk homeworld has its own music — "Methodic
@@ -2711,6 +2734,19 @@ namespace Groundfire
                 if (robocopClip == null)
                 {
                     Debug.LogWarning("[AudioManager] RobocopTheme not found — the RoboCop Car falls back to the synthesized battle loop.");
+                }
+            }
+            if (ironManClip == null)
+            {
+                // 2026-12-12 (Jesse, build #372): his track — the
+                // "Iron Man" tribute (Resources/Audio/IronManTribute.mp3,
+                // 3:14, supplied by Jesse) is the Iron Man vehicle's
+                // music, looped, whenever it is equipped (flying,
+                // driving or diving).
+                ironManClip = Resources.Load<AudioClip>("Audio/IronManTribute");
+                if (ironManClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] IronManTribute not found — Iron Man falls back to the synthesized battle loop.");
                 }
             }
             if (menuClip == null)

@@ -136,6 +136,20 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "RoboCop (1987) Theme", "Basil Poledouris", "Non-commercial fan work", "",
                 "The RoboCop (1987) theme, supplied by Jesse, played for the RoboCop Car — the file's own tags name no composer; the 1987 film score is by Basil Poledouris"),
+            // 2026-12-12 build #372: the "Iron Man" tribute,
+            // supplied by Jesse for the Iron Man vehicle (3:14,
+            // 128 kbps). Jesse (2026-12-12): "Credit me for the
+            // music edit but Credit the original author too" — so
+            // Jesse is credited for the music edit and Black
+            // Sabbath as the original author ("Iron Man", written
+            // by Tony Iommi, Geezer Butler, Bill Ward and Ozzy
+            // Osbourne). The file's own ID3 tags name the title
+            // ("IRON MAN TRIBUTE BEST PART") but no tribute
+            // performer, so the performer stays unknown — to
+            // confirm, not guessed.
+            new CreditEntry("MUSIC",
+                "Iron Man Tribute", "Jesse Middleton A.K.A. Batman (music edit); Black Sabbath (original song)", "Non-commercial fan work", "",
+                "Music edit by Jesse Middleton A.K.A. Batman — tribute to \"Iron Man\" by Black Sabbath (written by Tony Iommi, Geezer Butler, Bill Ward and Ozzy Osbourne), played for the Iron Man vehicle. The file's own tags name no tribute performer; performer to confirm (see build #372 notes)"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade.
