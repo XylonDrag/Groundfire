@@ -15,7 +15,7 @@ namespace Groundfire
     /// screen (Hangar / Space Lounge / Map / Missions / Status,
     /// 3D vehicle prominent, cargo + credits bottom bar); Hangar
     /// opens the full-width navy hangar with gold-selected top
-    /// tabs (Ship / Store / Trading / Blueprints=Mods / Paint /
+    /// tabs (Ship/Vehicle / Store / Trading / Mods / Paint /
     /// Wingmen / Services / Storage when owned). Store groups
     /// Vehicles+Weapons+Equip and Services groups
     /// Repair+Upgrades+Refuel behind category rows; every old
@@ -947,13 +947,14 @@ namespace Groundfire
             tabSize.minHeight = 64f;
             tabSize.flexibleHeight = 0f;
 
-            // Build #354 GoF2 top tabs. Blueprints is Groundfire's
-            // Mods tab (mod browser/import — the closest real
-            // feature; no empty tab). Store and Services group the
-            // old tabs behind RefreshCategoryRow. Storage only
+            // Build #354 GoF2 top tabs. Build #355 (Jesse): the
+            // Mods tab (mod browser/import) is labelled Mods,
+            // content unchanged, and Ship is renamed Ship/Vehicle.
+            // Store and Services group the old tabs behind
+            // RefreshCategoryRow. Storage only
             // shows at the owned Kaamo Club and opens the storage
             // dialog (same panel/store/take rules as before).
-            string[] labels = new string[] { "Ship", "Store", "Trading", "Blueprints", "Paint", "Wingmen", "Services", "Storage" };
+            string[] labels = new string[] { "Ship/Vehicle", "Store", "Trading", "Mods", "Paint", "Wingmen", "Services", "Storage" };
             GarageTab[] targets = new GarageTab[] {
                 GarageTab.Ship, GarageTab.Vehicles, GarageTab.Trading, GarageTab.Mods,
                 GarageTab.Paint, GarageTab.Wingmen, GarageTab.Repair, GarageTab.Ship };
@@ -961,7 +962,10 @@ namespace Groundfire
             {
                 GarageTab tab = targets[i];
                 bool isStorage = labels[i] == "Storage";
-                Button button = CreateButton(tabGO.transform, labels[i], 20, buttonNormal,
+                // Build #355: 18 px tab text (was 20) so the
+                // longer Ship/Vehicle label fits even in the
+                // narrowed SHIP VIEW panel; see flexibleWidth below.
+                Button button = CreateButton(tabGO.transform, labels[i], 18, buttonNormal,
                     delegate
                     {
                         if (isStorage)
@@ -975,7 +979,11 @@ namespace Groundfire
                     });
                 LayoutElement size = button.gameObject.AddComponent<LayoutElement>();
                 size.minHeight = 60f;
-                size.flexibleWidth = 1f;
+                // Build #355: Ship/Vehicle tab is wider than the
+                // rest (1.45x) so its label fits at 18 px in both
+                // panel widths (full ~202 px, SHIP VIEW ~135 px;
+                // other tabs ~140 / ~93 px, widest label Wingmen).
+                size.flexibleWidth = i == 0 ? 1.45f : 1f;
                 tabButtons.Add(button);
                 primaryTabTargets.Add(tab);
                 if (isStorage) storageTabButton = button;
