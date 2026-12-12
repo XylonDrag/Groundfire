@@ -362,7 +362,11 @@ namespace Groundfire
         SubTitanSub = 345, SubSciFi = 346, SubConcept = 347,
         SubSword = 348, SubSpiritWalk = 349, SubUlysses = 350,
         SubUlyssesMiller = 351, SubNautilus = 352, SubCyclops = 353,
-        RoboCopCar = 354 }
+        RoboCopCar = 354,
+        // 2026-12-11 build #364: Iron Man — Jesse's red-arm
+        // repaint conversion, added as a vehicle. Next free id
+        // after this is 356.
+        IronMan = 355 }
 
     public static class WorldData
     {

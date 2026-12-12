@@ -319,6 +319,52 @@ namespace Groundfire
                             new Vector3(0.85f, 0.06f, -2.20f),
                         },
                     };
+                case VehicleId.IronMan:
+                    // 2026-12-11 build #364: Iron Man, prone flying
+                    // pose. No hardpoints in the source model, so
+                    // these are computed defaults measured from the
+                    // converted OBJ (Arwing scale 1994.4448, builder
+                    // scale 0.00343454 -> 3.00 W x 1.98 H x 6.85 L m;
+                    // ground offset 0.991 m; frontZ 3.425 m): primary
+                    // mounts at the hand repulsors (hands measured
+                    // x +/-1.36..1.50, y ~0.36, z ~0.0), secondary
+                    // mounts at the shoulders (z ~2.0, body x extent
+                    // +/-1.18, top y 1.68), turrets on the back
+                    // (peak y 1.98 at z 2.66) + hips, engine mounts
+                    // ON the boot repulsors (feet measured centroids
+                    // x -0.20/+0.22, sole points z -3.425, y 0.32),
+                    // underside corners from the spec dims (halfW
+                    // 1.50, halfL 3.425; ports inset to 1.20 / 2.80).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.45f, 0.40f, 0.0f),
+                            new Vector3(-1.45f, 0.40f, 0.0f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.85f, 1.45f, 2.0f),
+                            new Vector3(-0.85f, 1.45f, 2.0f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.85f, 1.9f),
+                            new Vector3(0f, 1.15f, -0.9f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.30f, 0.40f, -3.40f),
+                            new Vector3(-0.30f, 0.40f, -3.40f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.20f, 0.06f, 2.80f),
+                            new Vector3(1.20f, 0.06f, 2.80f),
+                            new Vector3(-1.20f, 0.06f, -2.80f),
+                            new Vector3(1.20f, 0.06f, -2.80f),
+                        },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

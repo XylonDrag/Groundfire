@@ -507,6 +507,17 @@ namespace Groundfire
             new CreditEntry("DOWNLOADED MODELS",
                 "RoboCop Car", "Unknown — to confirm", "Unknown — to confirm", "",
                 "The 1986 Ford Taurus police cruiser from RoboCop (1987) — black, red/blue roof light bar, push bar. Source, author and license to confirm (see build #323 notes)"),
+            // 2026-12-11 build #364: Iron Man — Jesse's red-arm
+            // repaint conversion (2026-11-11) of the Iron Man GLB
+            // he supplied (iron_man__1__1_2osg.glb). AUTHOR AND
+            // LICENSE UNKNOWN: the supplied file and its README
+            // name no author, license or source URL. Jesse to
+            // confirm the source, author and license; the entry
+            // must be updated once he does. 142,841 triangles,
+            // 164,455 vertices.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Iron Man", "Unknown — to confirm", "Unknown — to confirm", "",
+                "Iron Man powered suit in a prone flying pose, red/gold armour — Jesse's red-arm repaint conversion. Source, author and license to confirm (see build #364 notes)"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —

@@ -2146,6 +2146,21 @@ namespace Groundfire
                     // (16,000-21,000).
                     return new VehicleData(VehicleId.RoboCopCar, "RoboCop Car",
                         22000, 42f, 22f, 1.5f, 500f, 6, "Light MG", 10f, 8f);
+                case VehicleId.IronMan:
+                    // 2026-12-11 build #364: Iron Man — Jesse's
+                    // red-arm repaint conversion (2026-11-11), prone
+                    // flying pose. Source GLB supplied by Jesse;
+                    // author/license unknown — see credits entry,
+                    // flagged for Jesse to confirm. Stats are
+                    // PROPOSED (agent-proposed, not Jesse's
+                    // decision): a premium powered suit — fastest
+                    // and most agile of Jesse's hero vehicles
+                    // (52 m/s, accel 30, turn 1.8 vs Batpod 50/30/
+                    // 1.9), armour-tough (500 HP, same as the
+                    // RoboCop Car). Price 32,000 cr sits above the
+                    // Batpod (28,000) as the premium hero suit.
+                    return new VehicleData(VehicleId.IronMan, "Iron Man",
+                        32000, 52f, 30f, 1.8f, 500f, 4, "Light MG", 10f, 8f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

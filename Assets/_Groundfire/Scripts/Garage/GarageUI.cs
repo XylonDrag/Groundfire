@@ -4117,6 +4117,10 @@ namespace Groundfire
                 // ground cars (Tumbler family). Was missing from the
                 // roster in #323, so it never showed in the hangar.
                 VehicleId.RoboCopCar,
+                // 2026-12-11 build #364: Iron Man, 32,000 cr —
+                // Jesse's red-arm repaint suit; sits with his
+                // other hero vehicles (RoboCop Car).
+                VehicleId.IronMan,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken

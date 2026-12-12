@@ -200,6 +200,10 @@ namespace Groundfire
                 case VehicleId.Batmobile: return 5.69f;
                 case VehicleId.Tumbler: return 4.62f;
                 case VehicleId.RoboCopCar: return 4.80f;
+                // 2026-12-11 build #364: Iron Man staged at the
+                // 6.85 m minimum length exactly (builder scale
+                // 0.00343454), so no floor raise applies.
+                case VehicleId.IronMan: return 6.85f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

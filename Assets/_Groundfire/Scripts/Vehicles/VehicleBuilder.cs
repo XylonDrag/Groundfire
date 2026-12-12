@@ -998,6 +998,53 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.50f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.IronMan)
+            {
+                frontZ = 3.425f;
+                // 2026-12-11 build #364: Iron Man — Jesse's red-arm
+                // repaint conversion (2026-11-11), prone flying
+                // pose, gold faceplate +Z, feet -Z. Imported mesh:
+                // 164,455 verts / 142,841 tris. Nose +Z, up +Y,
+                // centred at origin; bounds X 873.86 x Y 577.06 x
+                // Z 1994.44 in source units. Scale 0.00343454 makes
+                // it 6.85 m long — the minimum vehicle length
+                // exactly (3.00 m wide x 1.98 m high); child offset
+                // +0.991 m puts the lowest point (hands/underside,
+                // -288.53 source units) on y = 0. No thruster bar —
+                // the boot repulsors are part of the mesh, and the
+                // rear flames sit on them (engine mounts
+                // (+/-0.30, 0.40, -3.40), measured from the OBJ).
+                // Exhaust is the yellow default (DefaultColorFor:
+                // only the 1989 Batmobile is blue, Batwings red).
+                Mesh ironManMesh = Resources.Load<Mesh>("IronMan/IronMan");
+                if (ironManMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 0.991f, 0f);
+                    body.transform.localScale = new Vector3(0.00343454f, 0.00343454f, 0.00343454f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = ironManMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = IronManMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and flies instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] Iron Man mesh not found at Resources/IronMan/IronMan — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.99f, 0f),
+                        new Vector3(3.00f, 0.5f, 6.85f),
+                        MatMetal("ironManFallbackBody", new Color(0.45f, 0.05f, 0.05f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 3.00 m wide x 6.85 m
+                // long, 1.98 m tall; collider centre y 0.99 covers
+                // hands to back.
+                AddCollider(root, new Vector3(0f, 0.99f, 0f), new Vector3(3.00f, 1.98f, 6.85f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;
@@ -2052,6 +2099,45 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["roboCopCarBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Iron Man material (2026-12-11 build #364), built in
+        /// code from the single imported texture
+        /// (Resources/IronMan/): diffuse as Base Map only — same
+        /// shape as RoboCopCarMaterial, same reason for the
+        /// override: the runtime world has NO reflection probes,
+        /// so a high-metallic fallback would read as a flat dark
+        /// silhouette. _Metallic 0.35 / _Smoothness 0.45 matches
+        /// the RoboCop Car's preview-verified values; the
+        /// 2048x2048 atlas carries the red/gold armour detail.
+        /// The material is cached — Iron Man is a single
+        /// built-in vehicle.
+        /// </summary>
+        private static Material IronManMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("ironManBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Iron Man material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("IronMan/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["ironManBody"] = mat;
             return mat;
         }
 

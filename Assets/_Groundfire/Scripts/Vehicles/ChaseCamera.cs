@@ -1586,6 +1586,8 @@ namespace Groundfire
             case VehicleId.Batpod: return new Vector3(0f, 0.55f, -0.20f);
             case VehicleId.Tumbler: return new Vector3(0f, 1.34f, -0.21f);
             case VehicleId.RoboCopCar: return new Vector3(0f, 1.55f, -0.21f);
+            // 2026-12-11 build #364: Iron Man (1.98 m tall prone suit).
+            case VehicleId.IronMan: return new Vector3(0f, 1.50f, 0.20f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

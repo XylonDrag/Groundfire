@@ -586,6 +586,9 @@ namespace Groundfire
                 // the GLB + 1987 theme; his own addition, so it
                 // shows under "Made by Jesse" in the hangar.
                 case VehicleId.RoboCopCar:
+                // 2026-12-11 build #364: Iron Man — Jesse's own
+                // red-arm repaint conversion; "Made by Jesse".
+                case VehicleId.IronMan:
                     return "Made by Jesse";
 
                 // Drivable moon rovers — 3DAssets.dev "Moon Base
