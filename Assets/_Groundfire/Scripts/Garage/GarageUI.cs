@@ -212,6 +212,11 @@ namespace Groundfire
         // OpenGarage at another town must not recapture the
         // already-hidden state as the state to restore).
         private bool garageHudHidden;
+        // Build #369: CloseGarageForLoad sets this so the close
+        // that precedes a save load does not run the ordinary
+        // leave side effects (AUTODOCK pause, re-dock suppression,
+        // sky-station takeoff) against the loaded state.
+        private bool closingGarageForLoad;
         private bool savedHudVisible = true;
         private bool savedControlsVisible = true;
 
@@ -541,9 +546,23 @@ namespace Groundfire
             ShowMessage("Welcome to the " + DisplayTownName(town) + " hangar.");
         }
 
+        /// <summary>Build #369 (Jesse): closes the hangar as part
+        /// of loading a save from the bottom-bar LOAD button.
+        /// Same UI/HUD/hangar teardown as CloseGarage, but the
+        /// ordinary leave side effects are skipped: the loaded
+        /// save (docked or not) owns the state that follows, and
+        /// a docked save re-opens its own hangar on restore.</summary>
+        public void CloseGarageForLoad()
+        {
+            closingGarageForLoad = true;
+            CloseGarage();
+        }
+
         public void CloseGarage()
         {
             bool wasOpen = GarageOpen;
+            bool forLoad = closingGarageForLoad;
+            closingGarageForLoad = false;
             GarageOpen = false;
             // 2026-12-08 (build #261 — hangar lounges): closing the
             // garage stops the lounge ambience loop (it only plays
@@ -637,7 +656,7 @@ namespace Groundfire
             // so a second CloseGarage call can never restart the
             // window. Only restores if it was on before leaving;
             // an explicit off stays off (see OnLeftGarage).
-            if (wasOpen)
+            if (wasOpen && !forLoad)
             {
                 MobileControls.OnLeftGarage();
             }
@@ -649,7 +668,7 @@ namespace Groundfire
             // branch fires on the same entry). Mark the entry docked
             // on close, so the zone only auto-docks on a fresh entry.
             // A manual INTERACT tap still re-opens (by design).
-            if (wasOpen)
+            if (wasOpen && !forLoad)
             {
                 GarageZone.SuppressReDockForCurrentEntry();
             }
@@ -669,7 +688,7 @@ namespace Groundfire
             // at the sky station), and to wasOpen so a second
             // CloseGarage call can never toggle fly back off.
             // Other garages untouched.
-            if (wasOpen && currentTown == TownId.SkyStation
+            if (wasOpen && !forLoad && currentTown == TownId.SkyStation
                 && GameManager.Instance != null
                 && GameManager.Instance.PlayerVehicle != null)
             {
@@ -995,11 +1014,12 @@ namespace Groundfire
         }
 
         // Build #354: GoF2 bottom bar, shared by station + hangar:
-        // Back | SAVE (gear slot) | DEST | SHIP VIEW/FULL SCREEN |
+        // Back | SAVE | LOAD | DEST | KAHDOR | SHIP VIEW |
         // cargo centre | credits | green LEAVE. Every old bottom /
         // header action lives here (CLOSE also stays in header).
         // Build #367 (Jesse): KAHDOR beside DEST — both pickers
-        // leave first, then travel. Widths trimmed so the bar
+        // leave first, then travel. Build #369 (Jesse): LOAD
+        // immediately right of SAVE. Widths trimmed so the bar
         // still fits the 1280 reference with cargo room to spare.
         private void BuildGoF2BottomBar(Transform parent)
         {
@@ -1021,19 +1041,24 @@ namespace Groundfire
 
             backButton = CreateButton(gof2BottomBar.transform, "Back", 22,
                 buttonNormal, ShowStationScreen);
-            AddFixedSize(backButton.gameObject, 135f, 51f);
+            AddFixedSize(backButton.gameObject, 110f, 51f);
             Button saveButton = CreateButton(gof2BottomBar.transform, "SAVE", 20,
                 buttonNormal, OnSaveClicked);
-            AddFixedSize(saveButton.gameObject, 105f, 51f);
+            AddFixedSize(saveButton.gameObject, 85f, 51f);
+            // Build #369 (Jesse): LOAD immediately right of SAVE,
+            // same slot screen/flow as the main menu CONTINUE.
+            Button loadButton = CreateButton(gof2BottomBar.transform, "LOAD", 20,
+                buttonNormal, OnLoadClicked);
+            AddFixedSize(loadButton.gameObject, 85f, 51f);
             Button destButton = CreateButton(gof2BottomBar.transform, "DEST", 20,
                 buttonNormal, OnDestClicked);
-            AddFixedSize(destButton.gameObject, 95f, 51f);
+            AddFixedSize(destButton.gameObject, 80f, 51f);
             Button kahdorButton = CreateButton(gof2BottomBar.transform, "KAHDOR", 20,
                 buttonNormal, OnKahdorClicked);
-            AddFixedSize(kahdorButton.gameObject, 120f, 51f);
+            AddFixedSize(kahdorButton.gameObject, 105f, 51f);
             fullScreenButton = CreateButton(gof2BottomBar.transform, "SHIP VIEW", 18,
                 buttonNormal, delegate { SetFullScreen(!isFullScreen); });
-            AddFixedSize(fullScreenButton.gameObject, 135f, 51f);
+            AddFixedSize(fullScreenButton.gameObject, 115f, 51f);
             fullScreenButtonText = fullScreenButton.GetComponentInChildren<Text>();
 
             bottomCargoText = CreateText(gof2BottomBar.transform, "", 20,
@@ -1044,11 +1069,11 @@ namespace Groundfire
             bottomCreditsText = CreateText(gof2BottomBar.transform, "", 20,
                 textColor, TextAnchor.MiddleRight);
             LayoutElement creditsSize = bottomCreditsText.gameObject.AddComponent<LayoutElement>();
-            creditsSize.minWidth = 220f;
+            creditsSize.minWidth = 190f;
             creditsSize.minHeight = 51f;
             Button leaveButton = CreateButton(gof2BottomBar.transform, "LEAVE", 22,
                 leaveColor, CloseGarage);
-            AddFixedSize(leaveButton.gameObject, 150f, 51f);
+            AddFixedSize(leaveButton.gameObject, 130f, 51f);
         }
 
         // Build #354: contextual category row under the GoF2 top
@@ -2063,6 +2088,17 @@ namespace Groundfire
         {
             SaveSlotPicker.Instance.Show(
                 slot => ShowMessage("Game saved to slot " + slot + "."));
+        }
+
+        // Build #369 (Jesse): LOAD right of SAVE in the hangars.
+        // Opens the existing SaveSlotUI load screen (the main
+        // menu CONTINUE slots/flow, autosave row included) above
+        // the garage canvas; cancelling returns here still
+        // docked, and a successful load closes this hangar
+        // cleanly before the loaded state applies (SaveSlotUI).
+        private void OnLoadClicked()
+        {
+            SaveSlotUI.Instance.ShowForLoadFromGarage();
         }
 
         private void BuildTabRow(Transform parent)

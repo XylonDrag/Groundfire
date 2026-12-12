@@ -91,6 +91,7 @@ namespace Groundfire
         public bool IsShowing { get; private set; }
 
         private GameObject canvasObj;
+        private Canvas slotCanvas;
         private CanvasScaler canvasScaler;
         private GameObject contentObj;
         private GameObject confirmObj;
@@ -104,6 +105,14 @@ namespace Groundfire
         private Font defaultFont;
         private Mode currentMode;
         private bool returnToPause;
+        // Build #369 (Jesse): opened from the hangar LOAD button.
+        // The garage canvas (100) sits above this screen's usual
+        // order (70), so a garage open raises it to 125 — above
+        // the garage, below the save picker (130) the import flow
+        // opens and the loading screen (200). Cancel returns to
+        // the station screen still docked; a successful load
+        // closes the old hangar before applying the save.
+        private bool returnToGarage;
 
         // 2026-12-01 (Jesse): save import/export, Load mode only.
         private GameObject footerObj;
@@ -141,18 +150,31 @@ namespace Groundfire
 
         public void ShowForLoad(bool fromPause)
         {
-            Show(Mode.Load, fromPause);
+            Show(Mode.Load, fromPause, false);
+        }
+
+        /// <summary>Build #369 (Jesse): LOAD from the hangar
+        /// bottom bar — the same load screen/slots/flow as the
+        /// main menu, raised above the garage canvas.</summary>
+        public void ShowForLoadFromGarage()
+        {
+            Show(Mode.Load, false, true);
         }
 
         public void ShowForNewGame()
         {
-            Show(Mode.NewGame, false);
+            Show(Mode.NewGame, false, false);
         }
 
-        private void Show(Mode mode, bool fromPause)
+        private void Show(Mode mode, bool fromPause, bool fromGarage)
         {
             currentMode = mode;
             returnToPause = fromPause;
+            returnToGarage = fromGarage;
+            if (slotCanvas != null)
+            {
+                slotCanvas.sortingOrder = fromGarage ? 125 : 70;
+            }
             SetExportMode(false);
             ClearPendingImport();
             HideConfirm();
@@ -194,6 +216,13 @@ namespace Groundfire
         {
             bool backToPause = returnToPause;
             returnToPause = false;
+            // Build #369: cancelling a hangar load simply reveals
+            // the station screen underneath, still docked.
+            returnToGarage = false;
+            if (slotCanvas != null)
+            {
+                slotCanvas.sortingOrder = 70;
+            }
             IsShowing = false;
             SetVisible(false);
             if (backToPause && PauseMenu.IsCreated)
@@ -426,18 +455,40 @@ namespace Groundfire
         private IEnumerator LoadSlotWithLoading(int slot)
         {
             bool loaded = false;
+            bool wasGarage = returnToGarage;
+            bool garageClosed = false;
             yield return LoadingScreen.Run(() =>
             {
                 GameManager gameManager = GameManager.Instance;
+                // Build #369: a hangar load closes the old hangar
+                // cleanly BEFORE the save applies (only once the
+                // slot is known readable), so the loaded state —
+                // docked saves re-open their own hangar — never
+                // fights the old visit's UI/HUD/hangar view.
+                if (wasGarage && SaveSystem.PeekSlot(slot) != null
+                    && GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                {
+                    GarageUI.Instance.CloseGarageForLoad();
+                    garageClosed = true;
+                }
                 loaded = gameManager != null && gameManager.LoadGameFromSlot(slot);
             }, "Loading save…");
             if (!loaded)
             {
+                if (garageClosed)
+                {
+                    returnToGarage = false;
+                }
                 statusText.text = "Slot " + slot + " could not be loaded — the save may be corrupt.";
                 yield break;
             }
             bool wasPause = returnToPause;
             returnToPause = false;
+            returnToGarage = false;
+            if (slotCanvas != null)
+            {
+                slotCanvas.sortingOrder = 70;
+            }
             IsShowing = false;
             SetVisible(false);
             if (wasPause)
@@ -458,7 +509,7 @@ namespace Groundfire
                     MobileControls.Instance.SetVisible(InputProvider.UsingTouch);
                 }
             }
-            else if (MainMenuUI.IsCreated)
+            else if (!wasGarage && MainMenuUI.IsCreated)
             {
                 MainMenuUI.Instance.Hide();
             }
@@ -482,18 +533,37 @@ namespace Groundfire
         private IEnumerator LoadAutosaveWithLoading()
         {
             bool loaded = false;
+            bool wasGarage = returnToGarage;
+            bool garageClosed = false;
             yield return LoadingScreen.Run(() =>
             {
                 GameManager gameManager = GameManager.Instance;
+                // Build #369: same hangar close as the slot load
+                // above, once the autosave is known readable.
+                if (wasGarage && SaveSystem.PeekAutosave() != null
+                    && GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                {
+                    GarageUI.Instance.CloseGarageForLoad();
+                    garageClosed = true;
+                }
                 loaded = gameManager != null && gameManager.LoadGameFromAutosave();
             }, "Loading autosave…");
             if (!loaded)
             {
+                if (garageClosed)
+                {
+                    returnToGarage = false;
+                }
                 statusText.text = "The autosave could not be loaded — it may be corrupt.";
                 yield break;
             }
             bool wasPause = returnToPause;
             returnToPause = false;
+            returnToGarage = false;
+            if (slotCanvas != null)
+            {
+                slotCanvas.sortingOrder = 70;
+            }
             IsShowing = false;
             SetVisible(false);
             if (wasPause)
@@ -510,7 +580,7 @@ namespace Groundfire
                     MobileControls.Instance.SetVisible(InputProvider.UsingTouch);
                 }
             }
-            else if (MainMenuUI.IsCreated)
+            else if (!wasGarage && MainMenuUI.IsCreated)
             {
                 MainMenuUI.Instance.Hide();
             }
@@ -875,8 +945,10 @@ namespace Groundfire
             canvasObj = new GameObject("SaveSlotCanvas");
             canvasObj.transform.SetParent(transform, false);
             Canvas canvas = canvasObj.AddComponent<Canvas>();
+            slotCanvas = canvas;
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             // Above the main menu (60), below the garage (100).
+            // Build #369: a hangar LOAD raises this to 125 in Show.
             canvas.sortingOrder = 70;
             CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
