@@ -451,24 +451,24 @@ namespace Groundfire
         private bool lockButtonActive;
         private Button autoButton;
         private bool autoButtonActive;
-        // 2026-12-02 (build 35, Jesse): DRIVE button — auto-drive,
-        // the ground twin of FLY/AUTO. Tap = land first (or surface
-        // first while diving), then engage the autopilot from the
-        // ground, so the trip drives instead of flying.
-        // drivePending runs the land-then-engage sequence in the
-        // Update poll; driveEngaged marks a trip DRIVE started
-        // (cleared when the autopilot drops); driveLanded marks
-        // the landing so a player takeoff afterwards reads as a
-        // takeover and cancels; driveEngageDone keeps the engage
-        // step to one call; driveAscendHeld holds ASCEND for the
-        // surfacing leg (same input as the ASCEND button).
-        // driveShoreLeg marks the fly-to-shore leg DRIVE runs
-        // when tapped over open water (build 114) — the autopilot
-        // flies to the nearest shore and the sequence lands and
-        // drives from there; the lock name below identifies that
-        // leg so a player trip (AUTO / DEST / DOCK) still wins
-        // over it.
-        private const string DriveShoreLockName = "Shore";
+        // Build #373 (Jesse): DRIVE button — manual drive mode,
+        // the ground twin of FLY. Tap = cancel any autopilot
+        // trip, land first (or surface first while diving), then
+        // hand control straight back to the player: drive mode
+        // NEVER engages the autopilot, never heads for a dock,
+        // and never takes off or flies. (Build 35 made DRIVE an
+        // auto-drive — land, then AutoTap() to the tracked
+        // mission / station cycle, flying again wherever the
+        // route required it, plus a fly-to-shore leg over open
+        // water. Jesse reversed that: in drive mode the user
+        // drives where they steer, full stop. AUTO / DEST /
+        // KAHDOR / DOCK remain the explicit autopilot routes.)
+        // drivePending runs the land/surface-then-manual
+        // sequence in the Update poll; driveLanded marks the
+        // landing so a player takeoff afterwards reads as a
+        // takeover and cancels; driveAscendHeld holds ASCEND
+        // for the surfacing leg (same input as the ASCEND
+        // button).
         private Button driveButton;
         // 2026-12-06 (Jesse, build #180): the +/− camera zoom buttons
         // are GONE — removed entirely, no replacement. (They were the
@@ -476,10 +476,7 @@ namespace Groundfire
         // 1 m per tap via ChaseCamera.AdjustZoom.)
         private bool driveButtonActive;
         private bool drivePending;
-        private bool driveEngaged;
         private bool driveLanded;
-        private bool driveEngageDone;
-        private bool driveShoreLeg;
         private VehicleController lastDriveVehicle;
         private bool driveAscendHeld;
         // 2026-11-30 (Jesse): GoF2-style destination picker —
@@ -1950,28 +1947,18 @@ namespace Groundfire
             }
             if (driveButton != null)
             {
-                // 2026-12-02 (build 35, Jesse): DRIVE — run the
-                // land-then-engage sequence while pending; keep the
-                // button truthful while a DRIVE trip runs (cleared
-                // when the autopilot drops, same as the trip ending).
+                // Build #373 (Jesse): DRIVE — run the
+                // land/surface-then-manual sequence while pending;
+                // the button is lit only while that sequence runs.
+                // Manual drive itself needs no latch: once landed,
+                // the player simply drives (no trip to track).
                 if (drivePending)
                 {
                     UpdateDrivePending();
                 }
-                else if (driveEngaged)
+                if (drivePending != driveButtonActive)
                 {
-                    GameManager driveGameManager = GameManager.Instance;
-                    VehicleController driveVehicle = driveGameManager != null
-                        ? driveGameManager.PlayerVehicle : null;
-                    if (driveVehicle == null || !driveVehicle.IsAutopilotActive)
-                    {
-                        driveEngaged = false;
-                    }
-                }
-                bool driveActive = drivePending || driveEngaged;
-                if (driveActive != driveButtonActive)
-                {
-                    UpdateDriveButton(driveActive);
+                    UpdateDriveButton(drivePending);
                 }
             }
             // 2026-12-01 (Jesse): AUTO FIRE auto-off — the latch
@@ -2837,9 +2824,9 @@ namespace Groundfire
             autoButton.colors = colors;
         }
 
-        // 2026-12-02 (build 35, Jesse): DRIVE — same recolor
-        // pattern as AUTO (blue while a DRIVE trip runs or its
-        // land-then-engage sequence is pending, dark otherwise).
+        // Build #373 (Jesse): DRIVE — same recolor pattern as
+        // AUTO (blue while its land/surface-then-manual
+        // sequence is pending, dark otherwise).
         private void UpdateDriveButton(bool active)
         {
             driveButtonActive = active;
@@ -3939,16 +3926,21 @@ namespace Groundfire
             CloseKahdorPicker();
         }
 
-        // 2026-12-02 (build 35, Jesse): DRIVE tap — auto-drive.
-        // Second tap cancels: a pending land-then-engage sequence
-        // stands down, and a running trip disengages through
-        // TargetLockSystem.CancelAutopilot — the same AUTOPILOT OFF
-        // as cycling AUTO past the last station. Otherwise start
-        // the sequence in the Update poll: land first if flying,
-        // surface first if diving, then engage the autopilot from
-        // the ground so the trip drives. Never teleports down;
-        // docking still waits on IsReadyToDock. The engage itself
-        // toasts AUTOPILOT — <name> when the trip starts.
+        // Build #373 (Jesse): DRIVE tap — manual drive mode.
+        // Cancels any autopilot trip, then runs the sequence in
+        // the Update poll: land first if flying, surface first
+        // if diving, then hand control straight back — the
+        // vehicle drives only where the user steers. DRIVE
+        // never engages the autopilot, never heads for a dock,
+        // and never takes off or flies (the build-35 auto-drive
+        // did all three: AutoTap() to the tracked mission /
+        // station cycle after landing, route takeoffs, and a
+        // fly-to-shore leg over open water — all removed).
+        // AUTO / DEST / KAHDOR / DOCK are still the explicit
+        // autopilot routes, and docking still happens when the
+        // user drives into a dock zone (INTERACT / AUTODOCK).
+        // Second tap while the land/surface sequence is pending
+        // stands it down.
         private void OnDriveTapped()
         {
             AudioManager.PlayClick();
@@ -3964,20 +3956,15 @@ namespace Groundfire
             }
             // 2026-12-05 (build #141 — Jesse: stall on FLY-off):
             // DRIVE during a stall is the save — cancel the stall
-            // first, then run the normal #114 flow below (flight
-            // is already off, so UpdateDrivePending waits for
-            // FollowGround to settle and engages AUTO like any
-            // grounded DRIVE; over water the dive hook takes it
-            // down and the sequence surfaces it and flies to
-            // shore). A stalled DRIVE tap is a recovery, never
-            // the double-tap cancel: the pending sequence is
-            // reset so the flow below starts fresh. The stall is
-            // cancelled even if DRIVE then refuses (no
-            // destination) — the tap was the save, and the
-            // vehicle settles gently on FollowGround instead of
-            // exploding. (The recovery toast itself fires with
-            // the other DRIVE toasts below, once drivePending
-            // is set.)
+            // first, then run the normal flow below (flight is
+            // already off, so UpdateDrivePending waits for
+            // FollowGround to settle into manual drive). A
+            // stalled DRIVE tap is a recovery, never the
+            // double-tap cancel: the pending sequence is reset
+            // so the flow below starts fresh. The stall is
+            // cancelled even if DRIVE then refuses — the tap was
+            // the save, and the vehicle settles gently on
+            // FollowGround instead of exploding.
             bool wasStalling = vc.IsStalling;
             if (wasStalling)
             {
@@ -3989,15 +3976,11 @@ namespace Groundfire
                 CancelDrivePending();
                 return;
             }
-            // 2026-12-04 (build 114, Jesse — "the drive button
-            // is acting like the fly button"): DRIVE while the
-            // autopilot was flying used to only cancel it and
-            // return — the vehicle kept flying, so the button
-            // looked like a second FLY. Cancel the trip but fall
-            // through: the context checks and the land-then-
-            // engage sequence below run, so the vehicle lands
-            // and drives to the same destination instead of
-            // staying in the air.
+            // Build #373 (Jesse): DRIVE always cancels a running
+            // autopilot trip — drive mode is manual, so a trip
+            // heading for a dock (or anywhere) ends here and the
+            // land/surface sequence below puts the vehicle on
+            // the ground under the player's control.
             if (vc.IsAutopilotActive)
             {
                 TargetLockSystem targetLock = TargetLockSystem.Instance;
@@ -4031,10 +4014,17 @@ namespace Groundfire
                 }
                 return;
             }
-            // Diving over open water can never land — the ascent is
-            // vertical, so the surface point is this (x, z): say so
-            // now instead of climbing for a minute and failing.
-            if (vc.IsDiving && !CanLandHere(vc.transform.position))
+            // Open water can never land — the ascent is vertical,
+            // so the surface point is this (x, z), and landing
+            // there only dives again. Build #373: DRIVE no longer
+            // flies to shore for the user, so say so now and
+            // leave the vehicle exactly as it is (flying or
+            // diving, under the player's control) instead of
+            // heading anywhere by itself. FLY-off still lands on
+            // the water surface and drives there.
+            if ((vc.IsDiving || vc.IsFlying)
+                && !JumpGateSystem.IsInSpace
+                && !CanLandHere(vc.transform.position))
             {
                 if (HUD.IsCreated)
                 {
@@ -4042,62 +4032,55 @@ namespace Groundfire
                 }
                 return;
             }
-            // Genuinely no destination at all — say so and drive
-            // nowhere (a plain AUTO tap here would toast NO STATIONS
-            // FOUND or cycle silently past refusals; DRIVE names
-            // the fix).
-            MissionManager missionManager = MissionManager.Instance;
-            bool hasDestination = (missionManager != null && missionManager.TrackedMission != null)
-                || TargetLockSystem.GetAutopilotDestinations().Count > 0;
-            if (!hasDestination)
+            // Already grounded (and not mid-stall descent): the
+            // vehicle is in manual drive mode already — the
+            // autopilot cancel above is the whole job. No
+            // pending sequence, so surface driving and hill
+            // jumps never leave DRIVE lit waiting for a settle
+            // that IsReadyToDock cannot see.
+            if (!vc.IsFlying && !vc.IsDiving && !wasStalling)
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("No destination — pick one with DEST", 2.5f);
+                    HUD.Instance.ShowMessage("Drive mode", 1.5f);
                 }
                 return;
             }
             drivePending = true;
-            driveEngageDone = false;
             driveLanded = false;
-            driveShoreLeg = false;
-            driveEngaged = false;
             lastDriveVehicle = vc;
             UpdateDriveButton(true);
             if (HUD.IsCreated)
             {
                 if (vc.IsDiving)
                 {
-                    HUD.Instance.ShowMessage("Surfacing, then auto-driving", 2f);
+                    HUD.Instance.ShowMessage("Surfacing, then driving", 2f);
                 }
                 else if (vc.IsFlying)
                 {
-                    HUD.Instance.ShowMessage("Landing, then auto-driving", 2f);
+                    HUD.Instance.ShowMessage("Landing, then driving", 2f);
                 }
                 else if (wasStalling)
                 {
-                    // 2026-12-05 (build #141): the stall was
-                    // cancelled above — DRIVE is running now.
-                    HUD.Instance.ShowMessage("Stall recovered — DRIVE engaged", 2f);
+                    HUD.Instance.ShowMessage("Stall recovered — landing to drive", 2f);
                 }
             }
         }
 
-        // 2026-12-02 (build 35, Jesse): DRIVE's land-then-engage
-        // sequence, one step per frame in the Update poll. Diving:
-        // hold ASCEND (the same input as the ASCEND button) until
-        // FollowDive surfaces the vehicle into flight. Flying:
-        // ToggleFly once, then wait for the settle — driveLanded
-        // marks the landing, so a player takeoff afterwards reads
-        // as a takeover and cancels. Grounded: wait until down on
-        // the pad (IsReadyToDock), then engage once through the
-        // same AUTO-tap path (tracked mission first, else the
-        // station cycle), so the route builds as a ground route
-        // and only takes off where the route requires flight
-        // (build #24 rule). Cancels instead of fighting the
-        // player: garage opens, vehicle switches / dies, the
-        // player engages another trip, or the context turns
-        // invalid mid-sequence.
+        // Build #373 (Jesse): DRIVE's land/surface-then-manual
+        // sequence, one step per frame in the Update poll.
+        // Diving: hold ASCEND (the same input as the ASCEND
+        // button) until FollowDive surfaces the vehicle into
+        // flight. Flying: ToggleFly once, then wait for the
+        // settle — driveLanded marks the landing, so a player
+        // takeoff afterwards reads as a takeover and cancels.
+        // Grounded and settled (IsReadyToDock): done — control
+        // is the player's, with NO autopilot engage, no dock
+        // heading, and no takeoff. Cancels instead of fighting
+        // the player: garage opens, vehicle switches / dies,
+        // the player engages an explicit trip (AUTO / DEST /
+        // KAHDOR / DOCK), or the context turns invalid
+        // mid-sequence.
         private void UpdateDrivePending()
         {
             GameManager gameManager = GameManager.Instance;
@@ -4119,13 +4102,10 @@ namespace Groundfire
                 CancelDrivePending();
                 return;
             }
-            // The player engaged another trip (AUTO / DEST / DOCK)
-            // while DRIVE was still landing — their trip wins.
-            // (The shore leg is DRIVE's own trip — an active
-            // autopilot locked to the "Shore" point does not
-            // cancel the sequence; a player trip replaces that
-            // lock, so it still wins.)
-            if (vc.IsAutopilotActive && !IsOwnShoreLeg())
+            // The player explicitly engaged a trip (AUTO / DEST /
+            // KAHDOR / DOCK) while DRIVE was still landing —
+            // their trip wins; DRIVE never engages one itself.
+            if (vc.IsAutopilotActive)
             {
                 CancelDrivePending();
                 return;
@@ -4141,57 +4121,19 @@ namespace Groundfire
             driveAscendHeld = false;
             if (vc.IsFlying)
             {
-                // No land under this spot (open water, submerged
-                // pad) — landing would only dive again. Fly to
-                // the nearest shore first, then land and drive:
-                // engage the autopilot to a point just inside the
-                // land rect (a fly trip — the vehicle is airborne)
-                // and keep the sequence pending; the frame the
-                // vehicle is over land, the branch below lands it.
-                // The old code cancelled here with "Can't land on
-                // water" — one frame after OnDriveTapped had
-                // promised "Landing, then auto-driving" — and the
-                // edge warning re-fires every 2 s over the same
-                // single toast slot, so the player never even saw
-                // the refusal: DRIVE just left the vehicle flying.
-                if (!CanLandHere(vc.transform.position))
+                // Drifted (or was steered) over open water before
+                // the landing: DRIVE does not fly to shore and
+                // does not land into a dive — stand down and
+                // leave the vehicle flying under the player's
+                // control, with the reason on screen.
+                if (!JumpGateSystem.IsInSpace && !CanLandHere(vc.transform.position))
                 {
-                    // The shore leg's autopilot was dropped (a
-                    // player FLY tap disengages it) — re-engage.
-                    if (driveShoreLeg && !vc.IsAutopilotActive)
+                    if (HUD.IsCreated)
                     {
-                        driveShoreLeg = false;
+                        HUD.Instance.ShowMessage("Can't land on water — fly to shore first", 2.5f);
                     }
-                    if (!driveShoreLeg)
-                    {
-                        TargetLockSystem shoreLock = TargetLockSystem.Instance;
-                        Vector3 shore = NearestShorePoint(vc.transform.position);
-                        if (shoreLock == null || !shoreLock.EngagePoint(shore, DriveShoreLockName))
-                        {
-                            // EngagePoint already toasted the reason
-                            // (garage open, other homeworld, no vehicle).
-                            CancelDrivePending();
-                            return;
-                        }
-                        driveShoreLeg = true;
-                        if (HUD.IsCreated)
-                        {
-                            HUD.Instance.ShowMessage("Flying to shore, then driving", 2.5f);
-                        }
-                    }
+                    CancelDrivePending();
                     return;
-                }
-                // Over land again after the shore leg — stop the
-                // fly leg before landing, or it would take off
-                // again for its +150 m waypoint.
-                if (driveShoreLeg)
-                {
-                    TargetLockSystem shoreLock = TargetLockSystem.Instance;
-                    if (shoreLock != null)
-                    {
-                        shoreLock.CancelAutopilot();
-                    }
-                    driveShoreLeg = false;
                 }
                 if (!driveLanded)
                 {
@@ -4206,35 +4148,22 @@ namespace Groundfire
                 }
                 return;
             }
-            // Grounded: wait until down on the pad, then engage once.
-            if (!vc.IsReadyToDock)
+            // Grounded: wait until settled on the surface, then
+            // hand control back. No engage, no heading, no
+            // takeoff — manual drive from here.
+            // IsOnWaterSurface counts as settled too: a stall
+            // landing on the water plane stands at WaterY while
+            // GroundY answers the seabed, so IsReadyToDock alone
+            // would wait forever there.
+            if (!vc.IsReadyToDock && !vc.IsOnWaterSurface())
             {
                 return;
             }
-            if (!driveEngageDone)
+            bool landedToDrive = driveLanded;
+            CancelDrivePending();
+            if (landedToDrive && HUD.IsCreated)
             {
-                driveEngageDone = true;
-                TargetLockSystem targetLock = TargetLockSystem.Instance;
-                if (targetLock != null)
-                {
-                    targetLock.AutoTap();
-                }
-            }
-            if (vc.IsAutopilotActive)
-            {
-                // Engaged from the ground — the trip drives.
-                driveEngaged = true;
-                drivePending = false;
-                driveShoreLeg = false;
-                driveAscendHeld = false;
-                UpdateDriveButton(true);
-            }
-            else
-            {
-                // The engage refused (its own toast already said
-                // why — cross-world mission, refused station,
-                // no route).
-                CancelDrivePending();
+                HUD.Instance.ShowMessage("Drive mode", 1.5f);
             }
         }
 
@@ -4245,43 +4174,6 @@ namespace Groundfire
         // water and submerged pads (water station) are not landable:
         // FollowGround would settle toward the seabed and the dive
         // hook would throw the vehicle underwater.
-        // 2026-12-04 (build 114): true while the autopilot is
-        // running DRIVE's own fly-to-shore leg — the sequence
-        // engaged it and the station lock still names the shore
-        // point. A player trip (AUTO / DEST / DOCK) replaces the
-        // lock, so it reads false and the sequence cancels like
-        // any other player takeover. (An arrival clears the lock
-        // with the autopilot, so a finished leg reads false too
-        // — the sequence then lands on the branch below.)
-        private bool IsOwnShoreLeg()
-        {
-            if (!driveShoreLeg)
-            {
-                return false;
-            }
-            TargetLockSystem targetLock = TargetLockSystem.Instance;
-            return targetLock != null
-                && targetLock.HasStationLock
-                && targetLock.StationTargetName == DriveShoreLockName;
-        }
-
-        // 2026-12-04 (build 114): nearest point on dry land —
-        // the vehicle's (x, z) clamped inside the CURRENT
-        // world's land rect, 200 m in from the shore so the fly
-        // leg's arrival point is well inland. Z is the same in
-        // both worlds; X is world-aware.
-        private Vector3 NearestShorePoint(Vector3 pos)
-        {
-            WorldId world = GameManager.CurrentWorld;
-            float x = Mathf.Clamp(pos.x,
-                WorldData.LandMinXFor(world) + 200f,
-                WorldData.LandMaxXFor(world) - 200f);
-            float z = Mathf.Clamp(pos.z,
-                WorldData.LandMinZ + 200f,
-                WorldData.LandMaxZ - 200f);
-            return new Vector3(x, 0f, z);
-        }
-
         private bool CanLandHere(Vector3 pos)
         {
             if (!OceanBuilder.IsOutsideLandRect(pos))
@@ -4296,9 +4188,7 @@ namespace Groundfire
         private void CancelDrivePending()
         {
             drivePending = false;
-            driveEngageDone = false;
             driveLanded = false;
-            driveShoreLeg = false;
             driveAscendHeld = false;
             lastDriveVehicle = null;
             UpdateDriveButton(false);
@@ -6627,10 +6517,12 @@ namespace Groundfire
             FitButtonToLabel(flyButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(flyButton.gameObject, RimSkyBlue);
 
-            // 2026-12-02 (build 35, Jesse): DRIVE — auto-drive,
-            // the ground twin of FLY. Same 64 px tap button (84x80
-            // after the BRAKE floor), same tap pattern + click SFX,
-            // recolored while a DRIVE trip runs (Update poll, like
+            // Build #373 (Jesse): DRIVE — manual drive mode, the
+            // ground twin of FLY (land/surface, then the player
+            // drives; never an autopilot trip). Same 64 px tap
+            // button (84x80 after the BRAKE floor), same tap
+            // pattern + click SFX, recolored while its
+            // land/surface sequence runs (Update poll, like
             // AUTO). Position: canvas (750, 340) — the FLY column
             // itself is full (TARGET 10 px below FLY, the tracker
             // panel 48 px above it), so DRIVE sits at the foot of
