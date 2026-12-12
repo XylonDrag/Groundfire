@@ -1922,11 +1922,15 @@ namespace Groundfire
 
         private void AddItemOriginCompactFilterRow()
         {
+            // Build #374 (Jesse): Commodities also offers Deep
+            // (missing since the Deep shop import — Deep goods
+            // only showed under All) and Space Cmdr (new wares).
             ItemOriginFilter[] options = currentTab == GarageTab.Trading
                 ? new ItemOriginFilter[]
                 {
                     ItemOriginFilter.All, ItemOriginFilter.BuiltInGame,
-                    ItemOriginFilter.GoF2, ItemOriginFilter.GoF1
+                    ItemOriginFilter.GoF2, ItemOriginFilter.GoF1,
+                    ItemOriginFilter.Deep, ItemOriginFilter.SpaceCommander
                 }
                 : new ItemOriginFilter[]
                 {
@@ -2877,7 +2881,8 @@ namespace Groundfire
             ItemOriginFilter[] options = new ItemOriginFilter[]
             {
                 ItemOriginFilter.All, ItemOriginFilter.GoF2, ItemOriginFilter.GoF1,
-                ItemOriginFilter.Deep, ItemOriginFilter.BuiltInGame
+                ItemOriginFilter.Deep, ItemOriginFilter.BuiltInGame,
+                ItemOriginFilter.SpaceCommander
             };
             for (int i = 0; i < options.Length; i++)
             {
@@ -2933,14 +2938,17 @@ namespace Groundfire
         }
 
         /// <summary>True when this origin is an option on the current
-        /// tab: Weapons / Equip list GoF2 + GoF1 + Deep; Trading lists
-        /// the built-in legacy goods + GoF2 + GoF1 (no Deep goods).</summary>
+        /// tab: Weapons / Equip list GoF2 + GoF1 + Deep; Commodities
+        /// lists the built-in legacy goods + GoF2 + GoF1 + Deep +
+        /// Space Cmdr (Deep/Space Cmdr added build #374).</summary>
         private bool ItemFilterOptionShown(ItemOriginFilter option)
         {
             if (currentTab == GarageTab.Trading)
             {
                 return option == ItemOriginFilter.All || option == ItemOriginFilter.BuiltInGame
-                    || option == ItemOriginFilter.GoF2 || option == ItemOriginFilter.GoF1;
+                    || option == ItemOriginFilter.GoF2 || option == ItemOriginFilter.GoF1
+                    || option == ItemOriginFilter.Deep
+                    || option == ItemOriginFilter.SpaceCommander;
             }
             return option == ItemOriginFilter.All || option == ItemOriginFilter.GoF2
                 || option == ItemOriginFilter.GoF1 || option == ItemOriginFilter.Deep;

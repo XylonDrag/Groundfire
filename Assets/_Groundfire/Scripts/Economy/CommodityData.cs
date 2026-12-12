@@ -27,6 +27,21 @@ namespace Groundfire
     /// price ((min+max)/2, halves rounded up). Total CommodityCount
     /// is 134.
     ///
+    /// 2026-12-12 (Jesse, build #374): Space Commander: War and
+    /// Trade's 15 cargo wares (locEN.txt tWare_*). Water,
+    /// Chemicals, Medicines (= Medicine) and Electronics reuse
+    /// ids 5, 29, 94 and 6; the other 11 (Oxygen, Metal Ores,
+    /// Minerals, Uranium, Nutrients, Metal Parts, Nuclear Fuel,
+    /// Space Suits, Hardware, Weapons, Ship Parts) take ids
+    /// 134-144. Total CommodityCount is 145. Base prices are
+    /// the comparable existing commodity's price (named per row
+    /// in basePrices) — no SC prices exist in the workspace
+    /// extraction. Audit of the other source games is in
+    /// build374 ELECTRONICS_NOTES.md: GoF2 87/87, GoF1 7/7,
+    /// Deep 42/42 already present; GoF3 has no commodities;
+    /// GoF Alliances / Crash Drive 2 commodity lists are not
+    /// in the workspace data.
+    ///
     /// GOODS.TXT PRICE FIELDS (verified 2026-12-02 — read this
     /// before "fixing" a price): each row is
     /// id, type, f2, f3, f4, minPrice, maxPrice, [recipe...]. The
@@ -82,7 +97,7 @@ namespace Groundfire
     /// </summary>
     public static class CommodityData
     {
-        public const int CommodityCount = 134;
+        public const int CommodityCount = 145;
 
         // 2026-12-08 (build #292 — Trading freeze): total towns in
         // the TownId enum (0..562). Must match EconomyManager.TownCount.
@@ -226,6 +241,23 @@ namespace Groundfire
             89000,   // Eclipse (Deep 38; 89,000 fixed)
             504,   // Folding Shovel (Deep 39; 9–999)
             8144,   // Nano Medibots (Deep 41; 4,315–11,972)
+            // 2026-12-12 (build #374): Space Commander wares,
+            // ids 134-144. No SC ware prices in the workspace
+            // extraction (locEN.txt names only), so each base
+            // price IS the comparable existing commodity's base
+            // price, named on the row — derived, not invented
+            // from nothing, and no existing price moves.
+            10,   // Oxygen (Space Cmdr; = Drinking Water)
+            12,   // Metal Ores (Space Cmdr; = Scrap Metal)
+            44,   // Minerals (Space Cmdr; = Cesogen)
+            260,   // Uranium (Space Cmdr; = Radioactive Goods)
+            25,   // Nutrients (Space Cmdr; = Food Rations)
+            55,   // Metal Parts (Space Cmdr; = Machine Parts)
+            360,   // Nuclear Fuel (Space Cmdr; = Noble Gas)
+            2523,   // Space Suits (Space Cmdr; = Clothes)
+            450,   // Hardware (Space Cmdr; = Mechanical Supplies)
+            370,   // Weapons (Space Cmdr; = Explosives)
+            450,   // Ship Parts (Space Cmdr; = Mechanical Supplies)
         };
 
         // Legacy rows (ids 0-7): the hand-tuned table from the design doc,
@@ -264,19 +296,26 @@ namespace Groundfire
             { 1f, 1f, 1f, 1.1f, 1.1f, 1.1f },  // General
         };
 
-        // Trade category per commodity, ids 0-93. Legacy ids use the
-        // legacyMultipliers table above, so their entries are General
-        // placeholders, never read.
+        // Trade category per commodity, ids 0-144. Legacy ids use
+        // the legacyMultipliers table for PRICES (TownMultiplier
+        // never reads their category), but CategoryOf drives the
+        // hangar category pages, so legacy entries are their real
+        // categories. 2026-12-12 (Jesse, build #374): they were
+        // General placeholders, so Electronics (and Scrap Metal,
+        // Fuel Cells, Food Rations, Med Kits, Machine Parts,
+        // Water, Luxuries) only ever showed on the GENERAL page
+        // (last, 11/11) and never under TECH etc. — Jesse could
+        // not find Electronics in the Commodities tab.
         private static readonly TradeCategory[] categoryOf = new TradeCategory[]
         {
-            TradeCategory.General,  // Scrap Metal (legacy — unused)
-            TradeCategory.General,  // Fuel Cells (legacy — unused)
-            TradeCategory.General,  // Food Rations (legacy — unused)
-            TradeCategory.General,  // Med Kits (legacy — unused)
-            TradeCategory.General,  // Machine Parts (legacy — unused)
-            TradeCategory.General,  // Water (legacy — unused)
-            TradeCategory.General,  // Electronics (legacy — unused)
-            TradeCategory.General,  // Luxuries (legacy — unused)
+            TradeCategory.Industrial,  // Scrap Metal (legacy id 0)
+            TradeCategory.Energy,  // Fuel Cells (legacy id 1)
+            TradeCategory.Food,  // Food Rations (legacy id 2)
+            TradeCategory.Medical,  // Med Kits (legacy id 3)
+            TradeCategory.Industrial,  // Machine Parts (legacy id 4)
+            TradeCategory.Water,  // Water (legacy id 5)
+            TradeCategory.Tech,  // Electronics (legacy id 6)
+            TradeCategory.Luxury,  // Luxuries (legacy id 7)
             TradeCategory.Water,  // Drinking Water
             TradeCategory.Medical,  // Medical Supplies
             TradeCategory.Hazard,  // Space Waste
@@ -403,6 +442,17 @@ namespace Groundfire
             TradeCategory.Hazard,  // Eclipse (Deep 38)
             TradeCategory.General,  // Folding Shovel (Deep 39)
             TradeCategory.Medical,  // Nano Medibots (Deep 41)
+            TradeCategory.Water,  // Oxygen (Space Cmdr)
+            TradeCategory.Industrial,  // Metal Ores (Space Cmdr)
+            TradeCategory.Industrial,  // Minerals (Space Cmdr)
+            TradeCategory.Hazard,  // Uranium (Space Cmdr)
+            TradeCategory.Food,  // Nutrients (Space Cmdr)
+            TradeCategory.Industrial,  // Metal Parts (Space Cmdr)
+            TradeCategory.Energy,  // Nuclear Fuel (Space Cmdr)
+            TradeCategory.General,  // Space Suits (Space Cmdr)
+            TradeCategory.Industrial,  // Hardware (Space Cmdr)
+            TradeCategory.Hazard,  // Weapons (Space Cmdr)
+            TradeCategory.Industrial,  // Ship Parts (Space Cmdr)
         };
 
         private static readonly string[] displayNames = new string[]
@@ -541,6 +591,17 @@ namespace Groundfire
             "Eclipse",
             "Folding Shovel",
             "Nano Medibots",
+            "Oxygen",
+            "Metal Ores",
+            "Minerals",
+            "Uranium",
+            "Nutrients",
+            "Metal Parts",
+            "Nuclear Fuel",
+            "Space Suits",
+            "Hardware",
+            "Weapons",
+            "Ship Parts",
         };
 
         public static int BasePrice(CommodityId commodity)
@@ -619,9 +680,9 @@ namespace Groundfire
 
         /// <summary>2026-12-02 (Jesse, build #33): the trade
         /// category of a commodity, for the Trading subcategory
-        /// chips. Legacy ids 0-7 read General (placeholders, never
-        /// listed — BasePrice 0 skips them). Out-of-range ids also
-        /// read General instead of throwing.</summary>
+        /// chips. Legacy ids 0-7 carry their real categories
+        /// since build #374 (Electronics = Tech). Out-of-range
+        /// ids read General instead of throwing.</summary>
         internal static TradeCategory CategoryOf(CommodityId commodity)
         {
             int index = (int)commodity;

@@ -23,10 +23,18 @@ namespace Groundfire
     /// occur here — the filter options per tab are only the origins
     /// that tab actually contains.
     ///
-    /// Legacy-commodity note: Electronics (legacy id 6) happens to
-    /// match GoF2's Electronics at GoF2's real price, but the row is
-    /// still Groundfire's own legacy row, not an imported GoF2 row —
-    /// so all eight legacy goods are tagged "Built in-game".
+    /// Legacy-commodity note: seven of the eight legacy goods are
+    /// Groundfire's own and tagged "Built in-game". Electronics
+    /// (legacy id 6) IS GoF2's Electronics at GoF2's price (also
+    /// GoF1, Deep and Space Commander goods under the same name),
+    /// so since build #374 it is tagged "GoF2" — tagged Built
+    /// in-game, the GoF2 origin filter hid it and Jesse could
+    /// not find Electronics in the Commodities tab.
+    ///
+    /// Space Commander wares (build #374): ids 134-144 tag
+    /// "Space Cmdr" (same short label as the vehicle category).
+    /// SC's Water / Chemicals / Medicines / Electronics reuse
+    /// existing ids and keep those rows' tags.
     /// </summary>
     public static class ItemOrigin
     {
@@ -34,6 +42,7 @@ namespace Groundfire
         public const string GoF1 = "GoF1";
         public const string Deep = "Deep";
         public const string BuiltInGame = "Built in-game";
+        public const string SpaceCommander = "Space Cmdr";
         public const string Unknown = "Origin unknown";
 
         /// <summary>Origin tag for a catalogue weapon (any role —
@@ -60,12 +69,18 @@ namespace Groundfire
         }
 
         /// <summary>Origin tag for a commodity, from its id band:
-        /// 0-7 legacy (Groundfire's own), 8-93 GoF2, 94-95 GoF1,
-        /// 96-133 Deep (2026-12-02 shop import).
+        /// 0-7 legacy (Groundfire's own, except Electronics id 6
+        /// = GoF2's good, build #374), 8-93 GoF2, 94-95 GoF1,
+        /// 96-133 Deep (2026-12-02 shop import), 134-144 Space
+        /// Commander (2026-12-12, build #374).
         /// Never null.</summary>
         public static string ForCommodity(CommodityId id)
         {
             int v = (int)id;
+            if (v == 6)
+            {
+                return GoF2;
+            }
             if (v >= 0 && v <= 7)
             {
                 return BuiltInGame;
@@ -81,6 +96,10 @@ namespace Groundfire
             if (v >= 96 && v <= 133)
             {
                 return Deep;
+            }
+            if (v >= 134 && v <= 144)
+            {
+                return SpaceCommander;
             }
             return Unknown;
         }
@@ -100,6 +119,8 @@ namespace Groundfire
                     return Deep;
                 case ItemOriginFilter.BuiltInGame:
                     return BuiltInGame;
+                case ItemOriginFilter.SpaceCommander:
+                    return SpaceCommander;
                 default:
                     return "All";
             }
@@ -148,8 +169,8 @@ namespace Groundfire
     /// per tab is kept on GarageUI (weaponsFilter / equipmentFilter /
     /// tradingFilter), so switching tabs keeps each tab's filter. The
     /// filter bar only offers the origins its tab actually contains
-    /// (Weapons / Equip: All, GoF2, GoF1, Deep; Trading: All,
-    /// Built in-game, GoF2, GoF1, Deep).
+    /// (Weapons / Equip: All, GoF2, GoF1, Deep; Commodities: All,
+    /// Built in-game, GoF2, GoF1, Deep, Space Cmdr).
     /// </summary>
-    public enum ItemOriginFilter { All, GoF2, GoF1, Deep, BuiltInGame }
+    public enum ItemOriginFilter { All, GoF2, GoF1, Deep, BuiltInGame, SpaceCommander }
 }
