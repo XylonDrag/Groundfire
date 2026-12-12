@@ -168,6 +168,29 @@ namespace Groundfire
         private GameObject mainPanelGO;
         private GameObject gof2BottomBar;
         private GameObject categoryBar;
+        // Build #358 (Jesse, 2026-12-11): category paging on
+        // EVERY hangar tab. A tab opens on a full-height category
+        // list; tapping a category loads only that category on
+        // its own page, with Back (previous level) and Forward
+        // (next category, wrapping from last to first) in the
+        // fixed page bar. Store/Services have one extra group
+        // level (Vehicles/Weapons/Equip, Repair/Upgrades/Refuel).
+        private enum CategoryPageLevel { GroupList, CategoryList, Detail }
+        private class CategoryPageEntry
+        {
+            public string label;
+            public string detail;
+            public System.Action apply;
+            public GarageTab? targetTab;
+            public CategoryPageLevel nextLevel;
+        }
+        private GameObject categoryPageBar;
+        private Text categoryPageTitle;
+        private Button categoryPageBackButton;
+        private Button categoryPageForwardButton;
+        private CategoryPageLevel categoryPageLevel = CategoryPageLevel.CategoryList;
+        private int categoryPageIndex;
+        private readonly List<CategoryPageEntry> categoryPageEntries = new List<CategoryPageEntry>();
         private Button backButton;
         private Button storageTabButton;
         private Text stationTitleText;
@@ -473,8 +496,11 @@ namespace Groundfire
             // 2026-12-01 (Jesse): a ship-stats panel left open from
             // the last visit never survives into the next one.
             shipStatsOpen = false;
+            categoryPageLevel = CategoryPageLevel.CategoryList;
+            categoryPageIndex = 0;
+            categoryPageEntries.Clear();
             stationMode = true;
-            ShowTab(GarageTab.Ship);
+            ShowTab(GarageTab.Ship, true);
             ShowStationScreen();
             UpdateBackdropDragRegion();
             RefreshHeader();
@@ -791,6 +817,7 @@ namespace Groundfire
             BuildHeader(mainGO.transform);
             BuildTabRow(mainGO.transform);
             BuildCategoryRow(mainGO.transform);
+            BuildCategoryPageBar(mainGO.transform);
             BuildVehicleFilterBar(mainGO.transform);
             BuildItemFilterBar(mainGO.transform);
             // 2026-12-02 (Jesse, build #33): subcategory chip rows
@@ -895,7 +922,7 @@ namespace Groundfire
                 : index == 1 ? GarageTab.Lounge
                 : index == 3 ? GarageTab.Missions
                 : GarageTab.Status;
-            ShowTab(tab);
+            ShowTab(tab, true);
         }
 
         private void ShowStationScreen()
@@ -1014,13 +1041,674 @@ namespace Groundfire
                 GarageTab target = targets[i];
                 Button button = CreateButton(categoryBar.transform, labels[i], 20,
                     target == currentTab ? tabActiveColor : buttonNormal,
-                    delegate { ShowTab(target); });
+                    delegate { ShowTab(target, true); });
                 LayoutElement size = button.gameObject.AddComponent<LayoutElement>();
                 size.minHeight = 48f;
                 size.flexibleWidth = 1f;
             }
         }
 
+
+
+        // Build #358: fixed Back | page title | Forward bar.
+        // It replaces the stacked category/filter rows on every
+        // paged hangar tab, so the content scroll below it gets
+        // the bulk of the panel height.
+        private void BuildCategoryPageBar(Transform parent)
+        {
+            categoryPageBar = new GameObject("CategoryPageBar", typeof(RectTransform));
+            categoryPageBar.transform.SetParent(parent, false);
+            HorizontalLayoutGroup layout = categoryPageBar.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 8f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+            LayoutElement size = categoryPageBar.AddComponent<LayoutElement>();
+            size.minHeight = 52f;
+            size.flexibleHeight = 0f;
+            Image image = categoryPageBar.AddComponent<Image>();
+            image.color = new Color(0.02f, 0.08f, 0.18f, 1f);
+
+            categoryPageBackButton = CreateButton(categoryPageBar.transform,
+                "< Back", 20, buttonNormal, OnCategoryPageBack);
+            AddFixedSize(categoryPageBackButton.gameObject, 170f, 48f);
+            categoryPageTitle = CreateText(categoryPageBar.transform, "Categories",
+                21, textColor, TextAnchor.MiddleCenter);
+            LayoutElement titleSize = categoryPageTitle.gameObject.AddComponent<LayoutElement>();
+            titleSize.flexibleWidth = 1f;
+            titleSize.minHeight = 48f;
+            categoryPageForwardButton = CreateButton(categoryPageBar.transform,
+                "Forward >", 20, tabActiveColor, OnCategoryPageForward);
+            AddFixedSize(categoryPageForwardButton.gameObject, 170f, 48f);
+            categoryPageBar.SetActive(false);
+        }
+
+        private bool CategoryPagingActive(GarageTab tab)
+        {
+            return tab == GarageTab.Ship || tab == GarageTab.Vehicles
+                || tab == GarageTab.Weapons || tab == GarageTab.Equipment
+                || tab == GarageTab.Trading || tab == GarageTab.Mods
+                || tab == GarageTab.Paint || tab == GarageTab.Wingmen
+                || tab == GarageTab.Repair || tab == GarageTab.Upgrades
+                || tab == GarageTab.Refuel;
+        }
+
+        private bool IsStoreTab(GarageTab tab)
+        {
+            return tab == GarageTab.Vehicles || tab == GarageTab.Weapons
+                || tab == GarageTab.Equipment;
+        }
+
+        private bool IsServicesTab(GarageTab tab)
+        {
+            return tab == GarageTab.Repair || tab == GarageTab.Upgrades
+                || tab == GarageTab.Refuel;
+        }
+
+        private string CategoryPageTabName(GarageTab tab)
+        {
+            switch (tab)
+            {
+                case GarageTab.Ship: return "Ship/Vehicle";
+                case GarageTab.Vehicles: return "Vehicles";
+                case GarageTab.Weapons: return "Weapons";
+                case GarageTab.Equipment: return "Equip";
+                case GarageTab.Trading: return "Trading";
+                case GarageTab.Mods: return "Mods";
+                case GarageTab.Paint: return "Paint";
+                case GarageTab.Wingmen: return "Wingmen";
+                case GarageTab.Repair: return "Repair";
+                case GarageTab.Upgrades: return "Upgrades";
+                case GarageTab.Refuel: return "Refuel";
+                default: return tab.ToString();
+            }
+        }
+
+        private CategoryPageEntry MakeCategoryEntry(string label, string detail,
+            System.Action apply)
+        {
+            CategoryPageEntry entry = new CategoryPageEntry();
+            entry.label = label;
+            entry.detail = detail;
+            entry.apply = apply;
+            entry.targetTab = null;
+            entry.nextLevel = CategoryPageLevel.Detail;
+            return entry;
+        }
+
+        private CategoryPageEntry MakeGroupEntry(string label, string detail,
+            GarageTab target, CategoryPageLevel nextLevel)
+        {
+            CategoryPageEntry entry = MakeCategoryEntry(label, detail, null);
+            entry.targetTab = target;
+            entry.nextLevel = nextLevel;
+            return entry;
+        }
+
+        private Dictionary<VehicleOrigin.OriginCategory, int> VehicleCategoryCounts()
+        {
+            Dictionary<VehicleOrigin.OriginCategory, int> counts =
+                new Dictionary<VehicleOrigin.OriginCategory, int>();
+            VehicleOrigin.OriginCategory[] categories = VehicleOrigin.FilterCategories;
+            for (int i = 0; i < categories.Length; i++) counts[categories[i]] = 0;
+            HashSet<VehicleId> owned = new HashSet<VehicleId>();
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.OwnedVehicles != null)
+            {
+                for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                {
+                    if (gm.OwnedVehicles[i] != null) owned.Add(gm.OwnedVehicles[i].id);
+                }
+            }
+            foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
+            {
+                if (!VehicleOrigin.PassesOwnership(owned.Contains(id), selectedOwnershipFilter))
+                {
+                    continue;
+                }
+                for (int i = 0; i < categories.Length; i++)
+                {
+                    if (categories[i] == VehicleOrigin.OriginCategory.All
+                        || VehicleOrigin.IsInCategory(id, categories[i]))
+                    {
+                        counts[categories[i]]++;
+                    }
+                }
+            }
+            for (int i = 0; i < ModManager.Mods.Count; i++)
+            {
+                ModVehicleDef def = ModManager.Mods[i];
+                if (def == null || !VehicleOrigin.PassesOwnership(
+                        ModManager.IsOwned(def.Id), selectedOwnershipFilter))
+                {
+                    continue;
+                }
+                for (int c = 0; c < categories.Length; c++)
+                {
+                    if (categories[c] == VehicleOrigin.OriginCategory.All
+                        || VehicleOrigin.IsInCategoryForMod(def, categories[c]))
+                    {
+                        counts[categories[c]]++;
+                    }
+                }
+            }
+            return counts;
+        }
+
+        // Rebuilds the entry list for the current level/tab and
+        // syncs categoryPageIndex to the live selection, so a
+        // filter change or buy/sell refresh never leaves Forward
+        // pointing at a stale category.
+        private void RefreshCategoryPageEntries()
+        {
+            categoryPageEntries.Clear();
+            if (categoryPageLevel == CategoryPageLevel.GroupList && IsStoreTab(currentTab))
+            {
+                CountOwnership(out int owned, out int forSale);
+                categoryPageEntries.Add(MakeGroupEntry("Vehicles",
+                    VehicleOrigin.FilterCategories.Length + " origin categories · "
+                        + (owned + forSale) + " vehicles",
+                    GarageTab.Vehicles, CategoryPageLevel.CategoryList));
+                categoryPageEntries.Add(MakeGroupEntry("Weapons",
+                    "All · FITTED · PRIMARY · SECONDARY · TURRETS",
+                    GarageTab.Weapons, CategoryPageLevel.CategoryList));
+                categoryPageEntries.Add(MakeGroupEntry("Equip",
+                    "All · FITTED · equipment categories",
+                    GarageTab.Equipment, CategoryPageLevel.CategoryList));
+                categoryPageIndex = currentTab == GarageTab.Weapons ? 1
+                    : currentTab == GarageTab.Equipment ? 2 : 0;
+                return;
+            }
+            if (IsServicesTab(currentTab)
+                && categoryPageLevel != CategoryPageLevel.CategoryList)
+            {
+                GameManager gm = GameManager.Instance;
+                string repairDetail = "Hull and depth-pool repair";
+                string refuelDetail = "Fill the fuel tank";
+                if (gm != null)
+                {
+                    float maxHp = MaxHpForCurrentVehicle();
+                    float hp = gm.PlayerVehicle != null ? gm.PlayerVehicle.Health : maxHp;
+                    int missing = Mathf.Max(0, Mathf.RoundToInt(maxHp - hp))
+                        + CrushDepth.PoolMissingHpForCurrentVehicle();
+                    repairDetail = missing <= 0 ? "Full strength — no repair needed"
+                        : missing + " HP missing · " + (missing * RepairCostPerHp) + " cr";
+                    float fuel = gm.PlayerVehicle != null
+                        ? gm.PlayerVehicle.Fuel : VehicleController.FuelCapacity;
+                    float fuelMissing = Mathf.Max(0f, VehicleController.FuelCapacity - fuel);
+                    refuelDetail = fuelMissing <= 0.01f ? "Tank full"
+                        : Mathf.RoundToInt(fuel) + " / "
+                            + Mathf.RoundToInt(VehicleController.FuelCapacity)
+                            + " · " + (Mathf.CeilToInt(fuelMissing) * RefuelCostPerUnit) + " cr to fill";
+                }
+                categoryPageEntries.Add(MakeGroupEntry("Repair", repairDetail,
+                    GarageTab.Repair, CategoryPageLevel.Detail));
+                categoryPageEntries.Add(MakeGroupEntry("Upgrades",
+                    "Engine · Armor · Cargo", GarageTab.Upgrades,
+                    CategoryPageLevel.Detail));
+                categoryPageEntries.Add(MakeGroupEntry("Refuel", refuelDetail,
+                    GarageTab.Refuel, CategoryPageLevel.Detail));
+                categoryPageIndex = currentTab == GarageTab.Upgrades ? 1
+                    : currentTab == GarageTab.Refuel ? 2 : 0;
+                return;
+            }
+
+            switch (currentTab)
+            {
+                case GarageTab.Ship:
+                {
+                    GameManager gm = GameManager.Instance;
+                    string vehicleName = gm != null
+                        ? gm.EffectiveVehicleData().DisplayName : "Current vehicle";
+                    string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+                    string equipKey = EquipmentLoadoutStore.KeyForCurrentVehicle();
+                    int turrets = (WeaponLoadoutStore.FittedTurret(weaponKey, 1) != null ? 1 : 0)
+                        + (WeaponLoadoutStore.FittedTurret(weaponKey, 2) != null ? 1 : 0);
+                    categoryPageEntries.Add(MakeCategoryEntry("Overview", vehicleName, null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Primary weapons",
+                        WeaponLoadoutStore.FittedPrimaryCount(weaponKey) + " / "
+                            + WeaponLoadoutStore.MaxPrimarySlots + " slots fitted", null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Secondary weapons",
+                        WeaponLoadoutStore.FittedSecondaryCount(weaponKey) + " / "
+                            + WeaponLoadoutStore.MaxSecondarySlots + " slots fitted", null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Turrets",
+                        turrets + " / " + WeaponLoadoutStore.MaxTurretSlots + " slots fitted", null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Equipment",
+                        EquipmentLoadoutStore.FittedIds(equipKey).Count + " / "
+                            + EquipmentLoadoutStore.MaxEquipmentSlots + " slots fitted", null));
+                    break;
+                }
+                case GarageTab.Vehicles:
+                {
+                    VehicleOrigin.OriginCategory[] categories = VehicleOrigin.FilterCategories;
+                    Dictionary<VehicleOrigin.OriginCategory, int> vehicleCounts =
+                        VehicleCategoryCounts();
+                    for (int i = 0; i < categories.Length; i++)
+                    {
+                        VehicleOrigin.OriginCategory category = categories[i];
+                        categoryPageEntries.Add(MakeCategoryEntry(
+                            VehicleOrigin.Label(category),
+                            vehicleCounts[category] + " vehicles",
+                            delegate
+                            {
+                                selectedVehicleCategory = category;
+                                ClearHangarPreview();
+                            }));
+                        if (category == selectedVehicleCategory)
+                        {
+                            categoryPageIndex = i;
+                        }
+                    }
+                    break;
+                }
+                case GarageTab.Weapons:
+                {
+                    WeaponRole[] roles = new WeaponRole[]
+                    {
+                        WeaponRole.Primary, WeaponRole.Secondary, WeaponRole.Turret
+                    };
+                    string[] labels = new string[] { "PRIMARY", "SECONDARY", "TURRETS" };
+                    int total = 0;
+                    int[] counts = new int[roles.Length];
+                    for (int r = 0; r < roles.Length; r++)
+                    {
+                        foreach (WeaponDef def in WeaponCatalogue.ByRole(roles[r]))
+                        {
+                            if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def)))
+                            {
+                                counts[r]++;
+                                total++;
+                            }
+                        }
+                    }
+                    string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+                    int fittedCount = WeaponLoadoutStore.FittedPrimaryCount(weaponKey)
+                        + WeaponLoadoutStore.FittedSecondaryCount(weaponKey)
+                        + (WeaponLoadoutStore.FittedTurret(weaponKey, 1) != null ? 1 : 0)
+                        + (WeaponLoadoutStore.FittedTurret(weaponKey, 2) != null ? 1 : 0);
+                    categoryPageEntries.Add(MakeCategoryEntry("All",
+                        total + " weapons", delegate
+                        {
+                            selectedWeaponRole = null;
+                            weaponFittedOnly = false;
+                        }));
+                    categoryPageIndex = 0;
+                    if (fittedCount > 0)
+                    {
+                        categoryPageEntries.Add(MakeCategoryEntry("FITTED",
+                            fittedCount + " fitted slots", delegate
+                            {
+                                selectedWeaponRole = null;
+                                weaponFittedOnly = true;
+                            }));
+                        if (weaponFittedOnly)
+                        {
+                            categoryPageIndex = categoryPageEntries.Count - 1;
+                        }
+                    }
+                    for (int r = 0; r < roles.Length; r++)
+                    {
+                        if (counts[r] == 0) continue;
+                        WeaponRole role = roles[r];
+                        categoryPageEntries.Add(MakeCategoryEntry(labels[r],
+                            counts[r] + " weapons", delegate
+                            {
+                                selectedWeaponRole = role;
+                                weaponFittedOnly = false;
+                            }));
+                        if (!weaponFittedOnly && selectedWeaponRole.HasValue
+                            && selectedWeaponRole.Value == role)
+                        {
+                            categoryPageIndex = categoryPageEntries.Count - 1;
+                        }
+                    }
+                    break;
+                }
+                case GarageTab.Equipment:
+                {
+                    Dictionary<EquipmentCategory, int> counts =
+                        new Dictionary<EquipmentCategory, int>();
+                    List<EquipmentCategory> order = new List<EquipmentCategory>();
+                    int total = 0;
+                    for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+                    {
+                        EquipmentDef def = EquipmentCatalogue.All[i];
+                        if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                        {
+                            continue;
+                        }
+                        total++;
+                        int n;
+                        counts.TryGetValue(def.Category, out n);
+                        if (n == 0) order.Add(def.Category);
+                        counts[def.Category] = n + 1;
+                    }
+                    int fittedCount = EquipmentLoadoutStore.FittedIds(
+                        EquipmentLoadoutStore.KeyForCurrentVehicle()).Count;
+                    categoryPageEntries.Add(MakeCategoryEntry("All",
+                        total + " equipment items", delegate
+                        {
+                            selectedEquipmentCategory = null;
+                            equipmentFittedOnly = false;
+                        }));
+                    categoryPageIndex = 0;
+                    if (fittedCount > 0)
+                    {
+                        categoryPageEntries.Add(MakeCategoryEntry("FITTED",
+                            fittedCount + " / " + EquipmentLoadoutStore.MaxEquipmentSlots
+                                + " slots fitted", delegate
+                            {
+                                selectedEquipmentCategory = null;
+                                equipmentFittedOnly = true;
+                            }));
+                        if (equipmentFittedOnly)
+                        {
+                            categoryPageIndex = categoryPageEntries.Count - 1;
+                        }
+                    }
+                    for (int i = 0; i < order.Count; i++)
+                    {
+                        EquipmentCategory category = order[i];
+                        categoryPageEntries.Add(MakeCategoryEntry(
+                            EquipmentCategoryLabel(category),
+                            counts[category] + " items", delegate
+                            {
+                                selectedEquipmentCategory = category;
+                                equipmentFittedOnly = false;
+                            }));
+                        if (!equipmentFittedOnly && selectedEquipmentCategory.HasValue
+                            && selectedEquipmentCategory.Value == category)
+                        {
+                            categoryPageIndex = categoryPageEntries.Count - 1;
+                        }
+                    }
+                    break;
+                }
+                case GarageTab.Trading:
+                {
+                    CommodityData.TradeCategory[] categories =
+                        (CommodityData.TradeCategory[])Enum.GetValues(
+                            typeof(CommodityData.TradeCategory));
+                    int[] counts = new int[categories.Length];
+                    int total = 0;
+                    for (int c = 0; c < CommodityData.CommodityCount; c++)
+                    {
+                        CommodityId commodity = (CommodityId)c;
+                        if (CommodityData.BasePrice(commodity) <= 0
+                            || !ItemOrigin.Passes(tradingFilter,
+                                ItemOrigin.ForCommodity(commodity)))
+                        {
+                            continue;
+                        }
+                        counts[(int)CommodityData.CategoryOf(commodity)]++;
+                        total++;
+                    }
+                    categoryPageEntries.Add(MakeCategoryEntry("All",
+                        total + " commodities", delegate
+                        {
+                            selectedTradingCategory = null;
+                        }));
+                    categoryPageIndex = 0;
+                    for (int i = 0; i < categories.Length; i++)
+                    {
+                        if (counts[i] == 0) continue;
+                        CommodityData.TradeCategory category = categories[i];
+                        categoryPageEntries.Add(MakeCategoryEntry(
+                            CommodityData.TradeCategoryLabel(category),
+                            counts[i] + " commodities", delegate
+                            {
+                                selectedTradingCategory = category;
+                            }));
+                        if (selectedTradingCategory.HasValue
+                            && selectedTradingCategory.Value == category)
+                        {
+                            categoryPageIndex = categoryPageEntries.Count - 1;
+                        }
+                    }
+                    break;
+                }
+                case GarageTab.Mods:
+                    categoryPageEntries.Add(MakeCategoryEntry("Mod Vehicles",
+                        ModManager.Mods.Count + " installed · browser / import", null));
+                    categoryPageIndex = 0;
+                    break;
+                case GarageTab.Paint:
+                {
+                    GameManager gm = GameManager.Instance;
+                    string vehicleName = gm != null
+                        ? gm.EffectiveVehicleData().DisplayName : "Current vehicle";
+                    categoryPageEntries.Add(MakeCategoryEntry("Paint",
+                        vehicleName + " · regions / recolour / strength", null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Colours",
+                        "Custom colour · palette · reset", null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Paint Slots",
+                        VehiclePaintStore.SlotCount + " save slots · selected "
+                            + (paintSelectedSaveSlot + 1), null));
+                    break;
+                }
+                case GarageTab.Wingmen:
+                {
+                    string race = wingmanRaceAll ? "All"
+                        : FactionData.SpeciesName(wingmanSelectedRace);
+                    categoryPageEntries.Add(MakeCategoryEntry("Race",
+                        "Selected: " + race, null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Ship",
+                        "Selected: " + VehicleData.Get(wingmanSelectedShip).DisplayName, null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Squad & Buy",
+                        wingmanBuyQty + " wingmen · "
+                            + WingmanStore.TotalPrice(wingmanBuyQty) + " cr", null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Your Wingmen",
+                        WingmanStore.OwnedCount + " / 100 owned", null));
+                    break;
+                }
+            }
+            if (categoryPageEntries.Count == 0)
+            {
+                categoryPageEntries.Add(MakeCategoryEntry(
+                    CategoryPageTabName(currentTab), "Open", null));
+            }
+            categoryPageIndex = Mathf.Clamp(categoryPageIndex, 0,
+                categoryPageEntries.Count - 1);
+        }
+
+        private void RefreshCategoryPageBar()
+        {
+            if (categoryPageBar == null) return;
+            bool active = CategoryPagingActive(currentTab) && !stationMode;
+            categoryPageBar.SetActive(active);
+            if (!active || categoryPageTitle == null) return;
+            if (shipStatsOpen)
+            {
+                categoryPageTitle.text = "Ship Stats";
+                return;
+            }
+            if (categoryPageLevel == CategoryPageLevel.GroupList)
+            {
+                categoryPageTitle.text = (IsStoreTab(currentTab) ? "Store" : "Services")
+                    + " — Categories";
+            }
+            else if (categoryPageLevel == CategoryPageLevel.CategoryList)
+            {
+                categoryPageTitle.text = CategoryPageTabName(currentTab) + " — Categories";
+            }
+            else
+            {
+                CategoryPageEntry entry = categoryPageEntries[
+                    Mathf.Clamp(categoryPageIndex, 0, categoryPageEntries.Count - 1)];
+                categoryPageTitle.text = CategoryPageTabName(currentTab) + " · "
+                    + entry.label + " (" + (categoryPageIndex + 1) + "/"
+                    + categoryPageEntries.Count + ")";
+            }
+        }
+
+        private void OpenCategoryPageEntry(int index)
+        {
+            if (categoryPageEntries.Count == 0) return;
+            index = Mathf.Clamp(index, 0, categoryPageEntries.Count - 1);
+            CategoryPageEntry entry = categoryPageEntries[index];
+            categoryPageIndex = index;
+            if (entry.targetTab.HasValue)
+            {
+                currentTab = entry.targetTab.Value;
+            }
+            if (entry.apply != null)
+            {
+                entry.apply();
+            }
+            categoryPageLevel = entry.nextLevel;
+            if (categoryPageLevel == CategoryPageLevel.CategoryList)
+            {
+                categoryPageIndex = 0;
+            }
+            shipStatsOpen = false;
+            ShowTab(currentTab);
+        }
+
+        private void OnCategoryPageBack()
+        {
+            if (shipStatsOpen)
+            {
+                CloseShipStats();
+                return;
+            }
+            if (categoryPageLevel == CategoryPageLevel.Detail)
+            {
+                categoryPageLevel = IsServicesTab(currentTab)
+                    ? CategoryPageLevel.GroupList
+                    : CategoryPageLevel.CategoryList;
+                ShowTab(currentTab);
+            }
+            else if (categoryPageLevel == CategoryPageLevel.CategoryList
+                && IsStoreTab(currentTab))
+            {
+                categoryPageLevel = CategoryPageLevel.GroupList;
+                ShowTab(currentTab);
+            }
+            else
+            {
+                ShowStationScreen();
+            }
+        }
+
+        private void OnCategoryPageForward()
+        {
+            RefreshCategoryPageEntries();
+            if (categoryPageEntries.Count == 0) return;
+            if (shipStatsOpen)
+            {
+                shipStatsOpen = false;
+            }
+            if (categoryPageLevel == CategoryPageLevel.Detail)
+            {
+                // Forward wraps: last category -> first category.
+                OpenCategoryPageEntry((categoryPageIndex + 1)
+                    % categoryPageEntries.Count);
+            }
+            else
+            {
+                OpenCategoryPageEntry(categoryPageIndex);
+            }
+        }
+
+        private void ShowCategoryListPage()
+        {
+            ClearContent();
+            for (int i = 0; i < categoryPageEntries.Count; i++)
+            {
+                CategoryPageEntry entry = categoryPageEntries[i];
+                int index = i;
+                GameObject rowGO = AddRow(64f);
+                if (i == categoryPageIndex)
+                {
+                    Image rowImage = rowGO.GetComponent<Image>();
+                    if (rowImage != null) rowImage.color = rowSelectedColor;
+                }
+                Button rowButton = rowGO.AddComponent<Button>();
+                rowButton.colors = ButtonColorBlock(
+                    i == categoryPageIndex ? rowSelectedColor : rowColor);
+                rowButton.onClick.AddListener(AudioManager.PlayClick);
+                rowButton.onClick.AddListener(delegate
+                {
+                    OpenCategoryPageEntry(index);
+                });
+                Text info = CreateText(rowGO.transform,
+                    entry.label + "\n" + entry.detail, 20, textColor,
+                    TextAnchor.MiddleLeft);
+                LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+                infoSize.flexibleWidth = 1f;
+                Text open = CreateText(rowGO.transform, "OPEN >", 20,
+                    messageColor, TextAnchor.MiddleRight);
+                AddFixedSize(open.gameObject, 120f, 56f);
+            }
+        }
+
+        // Compact non-category filter row at the top of a
+        // category page. It scrolls with the list, so it never
+        // permanently squeezes the inventory height.
+        private void AddCompactFilterRow(string[] labels, int activeIndex,
+            System.Action<int>[] actions)
+        {
+            GameObject rowGO = AddRow(64f);
+            for (int i = 0; i < labels.Length; i++)
+            {
+                int index = i;
+                Button button = CreateButton(rowGO.transform, labels[i], 17,
+                    i == activeIndex ? tabActiveColor : buttonNormal,
+                    delegate { actions[index](index); });
+                LayoutElement size = button.gameObject.AddComponent<LayoutElement>();
+                size.minHeight = 56f;
+                size.flexibleWidth = 1f;
+            }
+        }
+
+        private void AddOwnershipCompactFilterRow()
+        {
+            CountOwnership(out int owned, out int forSale);
+            VehicleOrigin.OwnershipFilter[] filters = new VehicleOrigin.OwnershipFilter[]
+            {
+                VehicleOrigin.OwnershipFilter.All,
+                VehicleOrigin.OwnershipFilter.Owned,
+                VehicleOrigin.OwnershipFilter.ForSale
+            };
+            string[] labels = new string[filters.Length];
+            System.Action<int>[] actions = new System.Action<int>[filters.Length];
+            int active = 0;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                VehicleOrigin.OwnershipFilter filter = filters[i];
+                labels[i] = OwnershipChipLabel(filter, owned, forSale);
+                actions[i] = delegate { SetOwnershipFilter(filter); };
+                if (filter == selectedOwnershipFilter) active = i;
+            }
+            AddCompactFilterRow(labels, active, actions);
+        }
+
+        private void AddItemOriginCompactFilterRow()
+        {
+            ItemOriginFilter[] options = currentTab == GarageTab.Trading
+                ? new ItemOriginFilter[]
+                {
+                    ItemOriginFilter.All, ItemOriginFilter.BuiltInGame,
+                    ItemOriginFilter.GoF2, ItemOriginFilter.GoF1
+                }
+                : new ItemOriginFilter[]
+                {
+                    ItemOriginFilter.All, ItemOriginFilter.GoF2,
+                    ItemOriginFilter.GoF1, ItemOriginFilter.Deep
+                };
+            string[] labels = new string[options.Length];
+            System.Action<int>[] actions = new System.Action<int>[options.Length];
+            int active = 0;
+            for (int i = 0; i < options.Length; i++)
+            {
+                ItemOriginFilter option = options[i];
+                labels[i] = ItemOrigin.Label(option);
+                actions[i] = delegate { SetItemFilter(option); };
+                if (option == CurrentItemFilter()) active = i;
+            }
+            AddCompactFilterRow(labels, active, actions);
+        }
 
         // Build #354: old bottom row removed — DEST / SHIP VIEW /
         // LEAVE live in BuildGoF2BottomBar.
@@ -1118,7 +1806,7 @@ namespace Groundfire
                         }
                         else
                         {
-                            ShowTab(tab);
+                            ShowTab(tab, true);
                         }
                     });
                 LayoutElement size = button.gameObject.AddComponent<LayoutElement>();
@@ -2209,6 +2897,7 @@ namespace Groundfire
                 counts[def.Category] = n + 1;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            AddItemOriginCompactFilterRow();
             List<string> fitted = EquipmentLoadoutStore.FittedIds(key);
             // A selection that no longer exists under this filter
             // (or an empty FITTED) resets to All.
@@ -2345,7 +3034,7 @@ namespace Groundfire
         // Tabs
         // ------------------------------------------------------------------
 
-        private void ShowTab(GarageTab tab)
+        private void ShowTab(GarageTab tab, bool resetCategoryPage = false)
         {
             // Leaving the Missions tab destroys the embedded board with the
             // rest of the tab content (ClearContent in the next tab builder),
@@ -2360,6 +3049,14 @@ namespace Groundfire
                 AudioManager.StopLoungeAmbience();
             }
             currentTab = tab;
+            if (resetCategoryPage)
+            {
+                categoryPageLevel = IsStoreTab(tab) || IsServicesTab(tab)
+                    ? CategoryPageLevel.GroupList
+                    : CategoryPageLevel.CategoryList;
+                categoryPageIndex = 0;
+                shipStatsOpen = false;
+            }
             if (!stationMode)
             {
                 ShowHangarScreen();
@@ -2377,13 +3074,21 @@ namespace Groundfire
                 SetButtonColor(tabButtons[i], active ? tabActiveColor : buttonNormal);
             }
             RefreshCategoryRow();
-            tradingBar.SetActive(tab == GarageTab.Trading);
-            vehicleFilterBar.SetActive(tab == GarageTab.Vehicles);
+            bool paging = CategoryPagingActive(tab);
+            if (paging)
+            {
+                // Build #358: old stacked rows are replaced by
+                // category pages on every hangar tab.
+                categoryBar.SetActive(false);
+            }
+            tradingBar.SetActive(tab == GarageTab.Trading
+                && (!paging || categoryPageLevel == CategoryPageLevel.Detail));
+            vehicleFilterBar.SetActive(!paging && tab == GarageTab.Vehicles);
             RefreshVehicleFilterChips();
             // 2026-11-30 (Jesse): origin filter bar for the Weapons /
             // Equip / Trading tabs (BuildItemFilterBar).
-            bool showItemFilter = tab == GarageTab.Weapons
-                || tab == GarageTab.Equipment || tab == GarageTab.Trading;
+            bool showItemFilter = !paging && (tab == GarageTab.Weapons
+                || tab == GarageTab.Equipment || tab == GarageTab.Trading);
             if (itemFilterBar != null)
             {
                 itemFilterBar.SetActive(showItemFilter);
@@ -2399,7 +3104,22 @@ namespace Groundfire
             // rebuilds, so a chip never points at a category the
             // current filter emptied.
             RefreshSubcatBars();
+            if (paging)
+            {
+                if (weaponsSubcatBar != null) weaponsSubcatBar.SetActive(false);
+                if (equipmentSubcatBar != null) equipmentSubcatBar.SetActive(false);
+                if (tradingSubcatBar != null) tradingSubcatBar.SetActive(false);
+                RefreshCategoryPageEntries();
+            }
+            RefreshCategoryPageBar();
             RefreshHeader();
+            if (paging && categoryPageLevel != CategoryPageLevel.Detail
+                && !shipStatsOpen)
+            {
+                ShowCategoryListPage();
+                FinalizeContent();
+                return;
+            }
             switch (tab)
             {
                 case GarageTab.Vehicles:
@@ -3003,6 +3723,8 @@ namespace Groundfire
             }
             VehicleData data = gameManager.EffectiveVehicleData();
             ModVehicleDef modDef = ModManager.SelectedDef;
+            if (categoryPageIndex == 0)
+            {
             AddSectionRow("Ship");
             GameObject rowGO = AddRow(96f);
             if (modDef != null)
@@ -3024,8 +3746,11 @@ namespace Groundfire
             Button statsButton = CreateButton(rowGO.transform, "SHIP STATS", 20,
                 buttonNormal, delegate { OpenShipStats(); });
             AddFixedSize(statsButton.gameObject, 190f, 64f);
+            }
 
             string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+            if (categoryPageIndex == 1)
+            {
             AddSectionRow("Primary weapons");
             bool anyPrimary = false;
             for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
@@ -3037,6 +3762,9 @@ namespace Groundfire
                 }
             }
             if (!anyPrimary) AddInfoRow("No primary weapons fitted.");
+            }
+            if (categoryPageIndex == 2)
+            {
             AddSectionRow("Secondary weapons");
             bool anySecondary = false;
             for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
@@ -3048,6 +3776,9 @@ namespace Groundfire
                 }
             }
             if (!anySecondary) AddInfoRow("No secondary weapons fitted.");
+            }
+            if (categoryPageIndex == 3)
+            {
             AddSectionRow("Turrets");
             bool anyTurret = false;
             for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
@@ -3059,6 +3790,9 @@ namespace Groundfire
                 }
             }
             if (!anyTurret) AddInfoRow("No turrets fitted.");
+            }
+            if (categoryPageIndex == 4)
+            {
             AddSectionRow("Equipment");
             string equipKey = EquipmentLoadoutStore.KeyForCurrentVehicle();
             List<string> fitted = EquipmentLoadoutStore.FittedIds(equipKey);
@@ -3067,6 +3801,7 @@ namespace Groundfire
             {
                 EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
                 if (def != null) AddFittedEquipmentRow(equipKey, def);
+            }
             }
         }
 
@@ -3129,6 +3864,7 @@ namespace Groundfire
             // filter — the card only pins when the featured vehicle
             // passes it too (an owned featured card never pins under
             // For Sale, and vice versa).
+            AddOwnershipCompactFilterRow();
             VehicleId featuredId;
             ModVehicleDef featuredMod;
             SelectedVehicle(out featuredId, out featuredMod);
@@ -3460,7 +4196,7 @@ namespace Groundfire
             {
                 Debug.Log("[GarageUI] ShowVehiclesTab built " + rowsBuilt + " rows (contentRoot children: " + contentChildren + ").");
             }
-            AddInfoRow("Buying switches to that vehicle. Cargo moves with you if it fits, otherwise the sale is blocked. Tap a vehicle's name to see it in the hangar — looking is free. Use the filters above to show one origin — or owned / for sale — at a time.");
+            AddInfoRow("Buying switches to that vehicle. Cargo moves with you if it fits, otherwise the sale is blocked. Tap a vehicle's name to see it in the hangar — looking is free. Use Back to choose another origin category, or Forward for the next category.");
         }
 
         // 2026-12-03 (Jesse, build #78): the empty-list message for
@@ -3748,8 +4484,9 @@ namespace Groundfire
                 return;
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
-            AddInfoRow("Weapons for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
-            AddInfoRow("Galaxy on Fire weapons — buy as many copies as you want and fit them to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs. Slots: 10 primary, 4 secondary, 2 turret. Every fitted gun fires on FIRE and every fitted missile type launches once per MISSILE / SEC FIRE. A weapon's copies all live in one slot: a primary slot's quantity is how many guns are mounted, a secondary slot's quantity is its ammo — one launch spends one.");
+            AddItemOriginCompactFilterRow();
+            AddInfoRow("Weapons for " + gameManager.EffectiveVehicleData().DisplayName
+                + " · Slots: 10 primary, 4 secondary, 2 turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo.");
 
             // 2026-12-02 (Jesse, build #33): a role subcategory
             // shows only that role's fitted slots. Build #271:
@@ -4522,14 +5259,16 @@ namespace Groundfire
             string key = VehiclePaintStore.KeyForCurrentVehicle();
             PaintSave saved = VehiclePaintStore.Get(key);
 
+            if (categoryPageIndex == 0)
+            {
             AddInfoRow("Paint — " + vehicleName);
             if (isSc)
             {
-                AddInfoRow("Three paint regions, like Space Commander: Hull is the main body, Accent the stripes, Panels the secondary plates. Tap a region, then tap a colour.");
+                AddInfoRow("Three paint regions, like Space Commander: Hull is the main body, Accent the stripes, Panels the secondary plates. Tap a region, then Forward to Colours and tap a colour.");
             }
             else
             {
-                AddInfoRow("Recolour — tap a colour to repaint the ship. The new colour moves the paint toward it while the shading and panel detail stay. Tap 25% / 50% / 75% for a subtler shift.");
+                AddInfoRow("Recolour — Forward to Colours and tap a colour to repaint the ship. The new colour moves the paint toward it while the shading and panel detail stay. Tap 25% / 50% / 75% for a subtler shift.");
             }
             AddInfoRow("Free — repaint as often as you like. Applies to your " + vehicleName + " only — other ships of the same type keep their paint.");
 
@@ -4583,7 +5322,7 @@ namespace Groundfire
                 currentLabelSize.flexibleWidth = 1f;
                 Button currentSwatch = CreateButton(currentRow.transform, "", 20, target, delegate
                 {
-                    ShowMessage("Tap a colour below to change it.");
+                    ShowMessage("Tap Forward for the Colours page.");
                 });
                 AddFixedSize(currentSwatch.gameObject, 120f, 56f);
                 Text strengthText = CreateText(currentRow.transform,
@@ -4620,6 +5359,9 @@ namespace Groundfire
                 }
             }
 
+            }
+            if (categoryPageIndex == 2)
+            {
             // 2026-12-01 (Jesse): 10 paint save slots per ship.
             // Filled slots show a dot; the selected slot is
             // highlighted. Tap a filled slot to load it as the active
@@ -4654,6 +5396,9 @@ namespace Groundfire
                 saveSlotSize.flexibleWidth = 1f;
             }
 
+            }
+            if (categoryPageIndex == 1)
+            {
             AddInfoRow("Colour — tap to paint" + (isSc ? " the selected region:" : ":"));
             // 2026-12-02 (Jesse): the wheel was missing in build #11
             // — the CUSTOM COLOUR row sat after the 4 palette rows,
@@ -4699,6 +5444,7 @@ namespace Groundfire
             if (resetSize != null)
             {
                 resetSize.flexibleWidth = 1f;
+            }
             }
         }
 
@@ -4746,14 +5492,19 @@ namespace Groundfire
             int maxQty = Mathf.Max(0, headroom);
             wingmanBuyQty = Mathf.Clamp(wingmanBuyQty, 3, Mathf.Max(3, maxQty));
 
+            if (categoryPageIndex == 0 || categoryPageIndex == 2)
+            {
             AddInfoRow("Wingmen for hire — " + fee + " cr each. You own " + owned
-                + " / 100. A purchase hires one squad of 3–100 wingmen; every wingman in the squad flies the ship picked below.");
+                + " / 100. A purchase hires one squad of 3–100 wingmen; every wingman in the squad flies the ship picked on the Ship page.");
             if (headroom < 3)
             {
                 AddInfoRow("Only " + headroom + " roster slot" + (headroom == 1 ? "" : "s")
-                    + " left — a squad needs at least 3 free slots. Dismiss a wingman below to hire more.");
+                    + " left — a squad needs at least 3 free slots. Dismiss a wingman on Your Wingmen to hire more.");
             }
 
+            }
+            if (categoryPageIndex == 0)
+            {
             // Race picker — "All" first, then all 12 species
             // (WingmanStore.WingmanRaces). One tap row per race,
             // trading-tab pattern: the whole row is the button, the
@@ -4794,15 +5545,13 @@ namespace Groundfire
                 }
             }
 
+            }
             // Ship picker — the selected race's eligible ships
             // (WingmanStore.EligibleShipsForRace), or every flyable
             // ship in the game when "All" is picked
             // (WingmanStore.AllShips). The picked ship is
             // re-validated here: a race change (or a stale pick) falls
             // back to the list's first ship.
-            AddInfoRow(wingmanRaceAll
-                ? "SHIP — tap to pick (any ship in the game):"
-                : "SHIP — tap to pick (the race's eligible ships):");
             List<VehicleId> ships = wingmanRaceAll
                 ? WingmanStore.AllShips
                 : WingmanStore.EligibleShipsForRace(wingmanSelectedRace);
@@ -4814,6 +5563,11 @@ namespace Groundfire
             {
                 wingmanSelectedShip = ships[0];
             }
+            if (categoryPageIndex == 1)
+            {
+            AddInfoRow(wingmanRaceAll
+                ? "SHIP — tap to pick (any ship in the game):"
+                : "SHIP — tap to pick (the race's eligible ships):");
             foreach (VehicleId ship in ships)
             {
                 VehicleId rowShip = ship;
@@ -4848,7 +5602,11 @@ namespace Groundfire
             // of their own.
             AddInfoRow("Grey wingmen fly the Vol Noor (Gof2VolNoor); Leonid wingmen fly the Draaken; Vossk wingmen fly Vossk ships.");
             AddInfoRow("Octopod, Bobolian, Ceti, Occular, Old Ones and Cyborgs wingmen fly Pirate ships (GoF2 fallback).");
-
+            }
+            if (categoryPageIndex == 2)
+            {
+            AddInfoRow("Selected race: " + (wingmanRaceAll ? "All" : FactionData.SpeciesName(wingmanSelectedRace))
+                + " · Ship: " + VehicleData.Get(wingmanSelectedShip).DisplayName);
             // Quantity stepper 3–100, clamped to the remaining
             // headroom (100 − owned). Same − / + pattern as the
             // filter-row toggles; 10 px gaps from the row layout.
@@ -4888,7 +5646,9 @@ namespace Groundfire
             buyButton.interactable = headroom >= 3 && wingmanBuyQty >= 3 && wingmanBuyQty <= headroom
                 && ships.Count > 0 && WingmanStore.CanBuy(wingmanBuyQty)
                 && gameManager.Credits >= total;
-
+            }
+            if (categoryPageIndex == 3)
+            {
             // Owned roster — one row per wingman: race, ship, name,
             // alive/dead state, plus DISMISS (free, no refund) and,
             // for dead wingmen only, RESPAWN for the 2,500 cr fee.
@@ -4896,7 +5656,7 @@ namespace Groundfire
             AddInfoRow("YOUR WINGMEN — " + roster.Count + " / 100");
             if (roster.Count == 0)
             {
-                AddInfoRow("No wingmen hired yet. Pick a race and a ship above, set the squad size, and tap BUY.");
+                AddInfoRow("No wingmen hired yet. Pick a race and a ship, set the squad size, and tap BUY.");
             }
             for (int i = 0; i < roster.Count; i++)
             {
@@ -4921,6 +5681,7 @@ namespace Groundfire
                 }
                 Button dismissButton = CreateButton(rowGO.transform, "DISMISS", 18, buttonNormal, delegate { OnWingmanDismissClicked(index); });
                 AddFixedSize(dismissButton.gameObject, 130f, 56f);
+            }
             }
         }
 
@@ -5326,9 +6087,9 @@ namespace Groundfire
             // single header still fires from the loop below).
             if (!selectedEquipmentCategory.HasValue)
             {
-                AddInfoRow("Equipment for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
-                AddInfoRow("Galaxy on Fire 2 + GoF1 + Deep Odyssey equipment — buy once, fit to this vehicle. One per category, except compressors and cabins, which stack. Shields and armour add max hull; compressors add cargo; engines add top speed; boosters add boost speed; thrusters add turn rate; scanners add lock range; weapon mods trade gun damage for fire rate.");
-                AddInfoRow("Fitted " + fitted.Count + " / " + EquipmentLoadoutStore.MaxEquipmentSlots + " equipment slots.");
+                AddInfoRow("Equipment for " + gameManager.EffectiveVehicleData().DisplayName
+                    + " · Fitted " + fitted.Count + " / " + EquipmentLoadoutStore.MaxEquipmentSlots
+                    + " slots. Buying fits at once; overflow goes to cargo.");
                 if (fitted.Count == 0)
                 {
                     AddInfoRow("Nothing fitted.");
@@ -5939,6 +6700,7 @@ namespace Groundfire
                 AddInfoRow("Economy data is not available yet.");
                 return;
             }
+            AddItemOriginCompactFilterRow();
             AddInfoRow("Prices here in " + DisplayTownName(currentTown) + ". Tap a commodity, pick a quantity below, then BUY or SELL.");
             for (int c = 0; c < CommodityData.CommodityCount; c++)
             {

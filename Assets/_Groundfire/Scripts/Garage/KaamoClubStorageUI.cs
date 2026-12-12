@@ -38,6 +38,12 @@ namespace Groundfire
         private Transform contentRoot;
         private ScrollRect contentScroll;
         private Font font;
+        // Build #358 (Jesse): Storage follows the hangar-wide
+        // category paging — a full-height category list, then
+        // one section per page with Back / Forward (wrapping).
+        private Text categoryPageTitle;
+        private bool categoryListOpen = true;
+        private int categoryPageIndex;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -152,7 +158,7 @@ namespace Groundfire
             panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             panelRect.anchoredPosition = Vector2.zero;
-            panelRect.sizeDelta = new Vector2(720f, 560f);
+            panelRect.sizeDelta = new Vector2(1240f, 680f);
             VerticalLayoutGroup layout = panel.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 8f;
             layout.padding = new RectOffset(16, 16, 14, 14);
@@ -170,6 +176,38 @@ namespace Groundfire
                 "Stored items stay here until you take them back. Taking back is free.", 18, Color.white);
             LayoutElement subSize = subGO.AddComponent<LayoutElement>();
             subSize.minHeight = 28f;
+
+            GameObject navGO = new GameObject("CategoryPageBar", typeof(RectTransform));
+            navGO.transform.SetParent(panel.transform, false);
+            HorizontalLayoutGroup navLayout = navGO.AddComponent<HorizontalLayoutGroup>();
+            navLayout.spacing = 8f;
+            navLayout.childControlWidth = true;
+            navLayout.childControlHeight = true;
+            navLayout.childForceExpandWidth = false;
+            navLayout.childForceExpandHeight = true;
+            LayoutElement navSize = navGO.AddComponent<LayoutElement>();
+            navSize.minHeight = 56f;
+            Image navImage = navGO.AddComponent<Image>();
+            navImage.color = new Color(0.02f, 0.08f, 0.18f, 1f);
+            GameObject backGO = CreateButton(navGO.transform, "< Back", 20,
+                new Color(0.045f, 0.14f, 0.29f, 0.98f), Color.white,
+                delegate { OnCategoryPageBack(); });
+            LayoutElement backSize = backGO.AddComponent<LayoutElement>();
+            backSize.minWidth = 170f;
+            backSize.minHeight = 52f;
+            GameObject navTitleGO = CreateLabel(navGO.transform, "Storage — Categories",
+                21, Color.white);
+            categoryPageTitle = navTitleGO.GetComponent<Text>();
+            categoryPageTitle.alignment = TextAnchor.MiddleCenter;
+            LayoutElement navTitleSize = navTitleGO.AddComponent<LayoutElement>();
+            navTitleSize.flexibleWidth = 1f;
+            navTitleSize.minHeight = 52f;
+            GameObject forwardGO = CreateButton(navGO.transform, "Forward >", 20,
+                new Color(0.62f, 0.42f, 0.10f, 1f), Color.white,
+                delegate { OnCategoryPageForward(); });
+            LayoutElement forwardSize = forwardGO.AddComponent<LayoutElement>();
+            forwardSize.minWidth = 170f;
+            forwardSize.minHeight = 52f;
 
             // Scrollable row list.
             GameObject scrollGO = new GameObject("Scroll", typeof(RectTransform));
@@ -236,6 +274,8 @@ namespace Groundfire
 
         private void OpenPanel()
         {
+            categoryListOpen = true;
+            categoryPageIndex = 0;
             // Activate first so layout runs on a live hierarchy,
             // then build rows and pin the list to the top.
             if (panelGO != null)
@@ -254,6 +294,165 @@ namespace Groundfire
             }
         }
 
+
+        private string[] CategoryLabels()
+        {
+            return new string[]
+            {
+                "Stored — Equipment", "Stored — Weapons", "Stored — Ships",
+                "Stored — Commodities",
+                "Store — Equipment", "Store — Weapons", "Store — Ships",
+                "Store — Commodities"
+            };
+        }
+
+        private int DistinctCount(List<string> ids)
+        {
+            List<string> seen = new List<string>();
+            if (ids != null)
+            {
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (!seen.Contains(ids[i])) seen.Add(ids[i]);
+                }
+            }
+            return seen.Count;
+        }
+
+        private int StoreIdCount(List<string> owned, bool equipment)
+        {
+            List<string> seen = new List<string>();
+            int count = 0;
+            if (owned != null)
+            {
+                for (int i = 0; i < owned.Count; i++)
+                {
+                    string id = owned[i];
+                    if (seen.Contains(id)) continue;
+                    seen.Add(id);
+                    int spare = equipment
+                        ? KaamoClubStorage.SpareEquipmentCount(id)
+                        : KaamoClubStorage.SpareWeaponCount(id);
+                    if (spare > 0) count++;
+                }
+            }
+            return count;
+        }
+
+        private string CategoryDetail(int index)
+        {
+            switch (index)
+            {
+                case 0: return DistinctCount(KaamoClubStorage.StoredEquipment) + " stored · TAKE";
+                case 1: return DistinctCount(KaamoClubStorage.StoredWeapons) + " stored · TAKE";
+                case 2: return (KaamoClubStorage.StoredVehicles.Count
+                    + KaamoClubStorage.StoredModVehicles.Count) + " stored · TAKE";
+                case 3: return KaamoClubStorage.StoredCommodities.Count + " stored · TAKE";
+                case 4: return StoreIdCount(EquipmentLoadoutStore.OwnedIds, true)
+                    + " spare · STORE free";
+                case 5: return StoreIdCount(WeaponLoadoutStore.OwnedIds, false)
+                    + " spare · STORE free";
+                case 6:
+                {
+                    int count = 0;
+                    GameManager gm = GameManager.Instance;
+                    if (gm != null && gm.OwnedVehicles != null)
+                    {
+                        for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                        {
+                            if (gm.OwnedVehicles[i] != null) count++;
+                        }
+                    }
+                    if (ModManager.OwnedModIds != null) count += ModManager.OwnedModIds.Count;
+                    return count + " owned · STORE free";
+                }
+                default:
+                {
+                    int count = 0;
+                    foreach (CommodityId commodity in Enum.GetValues(typeof(CommodityId)))
+                    {
+                        if (KaamoClubStorage.CanStoreCommodity(commodity)) count++;
+                    }
+                    return count + " in cargo · STORE free";
+                }
+            }
+        }
+
+        private void RefreshCategoryPageTitle()
+        {
+            if (categoryPageTitle == null) return;
+            string[] labels = CategoryLabels();
+            categoryPageTitle.text = categoryListOpen
+                ? "Storage — Categories"
+                : "Storage · " + labels[categoryPageIndex]
+                    + " (" + (categoryPageIndex + 1) + "/" + labels.Length + ")";
+        }
+
+        private void OnCategoryPageBack()
+        {
+            if (!categoryListOpen)
+            {
+                categoryListOpen = true;
+                RebuildRows();
+            }
+            else if (panelGO != null)
+            {
+                panelGO.SetActive(false);
+            }
+        }
+
+        private void OnCategoryPageForward()
+        {
+            if (categoryListOpen)
+            {
+                categoryListOpen = false;
+            }
+            else
+            {
+                // Forward wraps: last category -> first category.
+                categoryPageIndex = (categoryPageIndex + 1) % CategoryLabels().Length;
+            }
+            RebuildRows();
+        }
+
+        private void AddCategoryRow(int index, string label, string detail)
+        {
+            GameObject rowGO = new GameObject("CategoryRow", typeof(RectTransform));
+            rowGO.transform.SetParent(contentRoot, false);
+            HorizontalLayoutGroup rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.spacing = 10f;
+            rowLayout.padding = new RectOffset(10, 6, 10, 6);
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = false;
+            rowLayout.childForceExpandHeight = true;
+            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+            rowSize.minHeight = 64f;
+            Image rowImage = rowGO.AddComponent<Image>();
+            rowImage.color = index == categoryPageIndex
+                ? new Color(0.08f, 0.22f, 0.42f, 1f)
+                : new Color(0.035f, 0.075f, 0.13f, 1f);
+            Button rowButton = rowGO.AddComponent<Button>();
+            rowButton.targetGraphic = rowImage;
+            rowButton.onClick.AddListener(delegate
+            {
+                categoryPageIndex = index;
+                categoryListOpen = false;
+                RebuildRows();
+            });
+            GameObject nameGO = CreateLabel(rowGO.transform, label + "\n" + detail,
+                20, Color.white);
+            LayoutElement nameSize = nameGO.AddComponent<LayoutElement>();
+            nameSize.flexibleWidth = 1f;
+            nameSize.minHeight = 56f;
+            GameObject openGO = CreateLabel(rowGO.transform, "OPEN >", 20,
+                new Color(1.0f, 0.85f, 0.30f));
+            openGO.GetComponent<Text>().alignment = TextAnchor.MiddleRight;
+            LayoutElement openSize = openGO.AddComponent<LayoutElement>();
+            openSize.minWidth = 120f;
+            openSize.minHeight = 56f;
+        }
+
         private void RebuildRows()
         {
             if (contentRoot == null)
@@ -265,14 +464,33 @@ namespace Groundfire
                 Destroy(contentRoot.GetChild(i).gameObject);
             }
 
-            // Stored first (TAKE), then storable (STORE), per section.
+            RefreshCategoryPageTitle();
+            if (categoryListOpen)
+            {
+                string[] labels = CategoryLabels();
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    AddCategoryRow(i, labels[i], CategoryDetail(i));
+                }
+            }
+            else
+            {
+            // One stored/storable section per category page.
             // Build #353: stored equipment/weapons aggregate by id
             // with a copy count (one TAKE moves one copy); STORE
             // rows list each id once with its spare-copy count.
+            if (categoryPageIndex == 0)
+            {
             AddSection("STORED \u2014 EQUIPMENT");
             AddStoredIdRows(KaamoClubStorage.StoredEquipment, true);
+            }
+            if (categoryPageIndex == 1)
+            {
             AddSection("STORED \u2014 WEAPONS");
             AddStoredIdRows(KaamoClubStorage.StoredWeapons, false);
+            }
+            if (categoryPageIndex == 2)
+            {
             AddSection("STORED \u2014 SHIPS");
             for (int i = 0; i < KaamoClubStorage.StoredVehicles.Count; i++)
             {
@@ -286,6 +504,9 @@ namespace Groundfire
                 AddRow(KaamoClubStorage.ModVehicleDisplayName(modId), "TAKE",
                     delegate { KaamoClubStorage.TakeModVehicle(modId); RefreshAfterChange(); });
             }
+            }
+            if (categoryPageIndex == 3)
+            {
             AddSection("STORED \u2014 COMMODITIES");
             for (int i = 0; i < KaamoClubStorage.StoredCommodities.Count; i++)
             {
@@ -301,10 +522,19 @@ namespace Groundfire
                     });
             }
 
+            }
+            if (categoryPageIndex == 4)
+            {
             AddSection("STORE \u2014 EQUIPMENT (spare copies, free)");
             AddStoreIdRows(EquipmentLoadoutStore.OwnedIds, true);
+            }
+            if (categoryPageIndex == 5)
+            {
             AddSection("STORE \u2014 WEAPONS (spare copies, free)");
             AddStoreIdRows(WeaponLoadoutStore.OwnedIds, false);
+            }
+            if (categoryPageIndex == 6)
+            {
             AddSection("STORE \u2014 SHIPS (free; fitted gear stays fitted)");
             GameManager gm = GameManager.Instance;
             if (gm != null && gm.OwnedVehicles != null)
@@ -336,6 +566,9 @@ namespace Groundfire
                     }
                 }
             }
+            }
+            if (categoryPageIndex == 7)
+            {
             AddSection("STORE \u2014 COMMODITIES (whole stack, free)");
             EconomyManager economy = EconomyManager.Instance;
             if (economy != null)
@@ -352,9 +585,11 @@ namespace Groundfire
                 }
             }
 
-            if (contentRoot.childCount == 0)
+            }
+            if (!categoryListOpen && contentRoot.childCount <= 1)
             {
-                AddRow("Nothing stored, nothing to store.", null, null);
+                AddRow("Nothing in this category.", null, null);
+            }
             }
             // Build #353: force the layout now (rows built this
             // frame) and start at the top — stored items first.
