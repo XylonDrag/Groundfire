@@ -1086,6 +1086,38 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-12 (build #376, Jesse: sea-creature detection):
+        /// true while a live water NPC (hostile or neutral
+        /// submarine) in this world is within range metres of
+        /// pos. Allocation-free and prune-free — OceanFishing
+        /// polls it every frame while underwater; dead/null
+        /// entries are skipped, never removed here.
+        /// </summary>
+        public static bool HasWaterNpcWithin(WorldId world,
+            Vector3 pos, float range)
+        {
+            NpcSpawner spawner = InstanceFor(world);
+            if (spawner == null)
+            {
+                return false;
+            }
+            float rangeSq = range * range;
+            for (int i = 0; i < spawner.activeWaterNpcs.Count; i++)
+            {
+                NpcAI npc = spawner.activeWaterNpcs[i];
+                if (npc == null || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                if ((npc.transform.position - pos).sqrMagnitude <= rangeSq)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// 2026-12-05 (build #149 — Void homeworld): live space
         /// NPCs in this world (hostile Void ships, 12 in Void).
         /// Separate from ActiveNpcs — the 200 air+land cap never

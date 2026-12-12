@@ -3323,8 +3323,9 @@ namespace Groundfire
         }
 
         /// <summary>2026-12-11 (build #349, Jesse): FISH shows only
-        /// while OceanFishing says a fish is aimed in range (or a
-        /// hunt is running), directly below USE. Poll-gated like
+        /// while OceanFishing says a sea creature is detected
+        /// within 50 m (build #376), a fish is aimed in range, or
+        /// a hunt is running, directly below USE. Poll-gated like
         /// WINGMEN (not in hideableButtons): HIDE BUTTONS hides it,
         /// and it also hides while the self-destruct dialog is open
         /// so it can never cover that modal's NO button (its rect

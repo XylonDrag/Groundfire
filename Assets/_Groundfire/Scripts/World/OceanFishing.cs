@@ -93,12 +93,20 @@ namespace Groundfire
         /// <summary>How far away a fish can be aimed at / harpooned.</summary>
         public const float FishRange = 120f;
 
+        /// <summary>2026-12-12 (build #376, Jesse): underwater, any
+        /// sea creature this close to the vehicle is detected and
+        /// the FISH option is active — no aiming needed. A catchable
+        /// creature inside this range also becomes the FISH target
+        /// when nothing is aimed at.</summary>
+        public const float SeaCreatureDetectionRange = 50f;
+
         /// <summary>2026-12-11 (build #349, Jesse): true while the
-        /// FISH button should show — aimed at a fish in range with a
-        /// harpoon fitted, or while a hunt is running (tap FISH to
-        /// stop, mirroring the old USE behaviour). MobileControls
-        /// polls this; it is refreshed every Update below and
-        /// cleared on every early-out path.</summary>
+        /// FISH button should show — a sea creature detected within
+        /// SeaCreatureDetectionRange (build #376), aimed at a fish
+        /// in range with a harpoon fitted, or while a hunt is
+        /// running (tap FISH to stop, mirroring the old USE
+        /// behaviour). MobileControls polls this; the current
+        /// world's instance refreshes it every Update below.</summary>
         public static bool FishButtonAvailable { get; private set; }
 
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
@@ -309,11 +317,16 @@ namespace Groundfire
 
         private void Update()
         {
-            FishButtonAvailable = false;
+            // FishButtonAvailable is NOT cleared here: every
+            // world's instance runs Update, and only the current
+            // world's instance owns the flag (world gate below).
+            // It is cleared on the gm-null path and on every
+            // current-world early-out.
             UpdateHiddenFish();
             GameManager gm = GameManager.Instance;
             if (gm == null || gm.PlayerVehicle == null)
             {
+                FishButtonAvailable = false;
                 SetBeam(false);
                 // 2026-12-08 (build #275): no player, no meaningful
                 // distance — hide the hunt line. TickHunt re-shows
@@ -322,6 +335,31 @@ namespace Groundfire
                 return;
             }
             Vector3 playerPos = gm.PlayerVehicle.transform.position;
+            // 2026-12-12 (build #376): one OceanFishing instance
+            // exists per ocean world, all on the OceanBuilder
+            // object, and FishButtonAvailable is static — without
+            // this gate every instance overwrote the flag each
+            // frame (last writer won, usually a world the player
+            // is not in) and every instance re-scanned its whole
+            // creature list while the player was underwater
+            // anywhere. Only the current world's instance runs;
+            // a hunt left behind in another world ends here.
+            // Void/Mars have no fishing instance of their own, so
+            // any instance clears the flag there.
+            if (World != GameManager.CurrentWorld)
+            {
+                if (huntTarget != null)
+                {
+                    EndHunt(false, "Left the ocean — the fish got away");
+                }
+                if (GameManager.CurrentWorld == WorldId.Void
+                    || GameManager.CurrentWorld == WorldId.Mars)
+                {
+                    FishButtonAvailable = false;
+                }
+                SetBeam(false);
+                return;
+            }
             // 2026-12-06 (build #183 — Jesse: the Void sea is
             // lava, not water): no fishing in the Void world —
             // there are no fish there (no ambient population by
@@ -338,6 +376,7 @@ namespace Groundfire
                 {
                     EndHunt(false, "Left the ocean — the fish got away");
                 }
+                FishButtonAvailable = false;
                 SetBeam(false);
                 return;
             }
@@ -349,6 +388,7 @@ namespace Groundfire
                 {
                     EndHunt(false, "Left the ocean — the fish got away");
                 }
+                FishButtonAvailable = false;
                 SetBeam(false);
                 return;
             }
@@ -358,12 +398,16 @@ namespace Groundfire
                 {
                     EndHunt(false, "Docked — the fish got away");
                 }
+                FishButtonAvailable = false;
                 SetBeam(false);
                 return;
             }
             ScanTargets();
-            Transform nearest = null;
-            SpeciesDef nearestSpecies = default(SpeciesDef);
+            Transform aimed = null;
+            SpeciesDef aimedSpecies = default(SpeciesDef);
+            Transform detected = null;
+            SpeciesDef detectedSpecies = default(SpeciesDef);
+            bool detectedCatchable = false;
             float aimTolerance = 9f;
             HarpoonDef? harpoon = FittedHarpoon();
             if (harpoon.HasValue)
@@ -372,24 +416,54 @@ namespace Groundfire
             }
             if (huntTarget == null)
             {
-                nearest = NearestAimedCreature(playerPos, aimTolerance, out nearestSpecies);
+                FindFishingTargets(playerPos, aimTolerance,
+                    out aimed, out aimedSpecies,
+                    out detected, out detectedSpecies,
+                    out detectedCatchable);
+            }
+            // 2026-12-12 (build #376, Jesse): any sea creature
+            // within 50 m underwater is detected and FISH is
+            // active — ambient fish/sharks/whales/Deep creatures/
+            // Vossk kinds/Aquar (FindFishingTargets) plus hostile
+            // and neutral water NPCs (submarines; detection only,
+            // never a harpoon target). A catchable detected
+            // creature is the FISH target when nothing is aimed
+            // at; an aimed fish keeps priority, as before.
+            bool seaCreatureDetected = detected != null
+                || NpcSpawner.HasWaterNpcWithin(World, playerPos,
+                    SeaCreatureDetectionRange);
+            Transform nearest = aimed;
+            SpeciesDef nearestSpecies = aimedSpecies;
+            if (nearest == null && detected != null && detectedCatchable)
+            {
+                nearest = detected;
+                nearestSpecies = detectedSpecies;
             }
             // USE is a single-consume edge shared with GarageZone
             // and DialogueUI: only read it when it could be ours
-            // (hunting, or aimed at a fish in range), so a press
+            // (hunting, or a fish target in range), so a press
             // anywhere else is never stolen. Fish schools sit 90+
             // m from the nearest garage, so the prompts cannot
             // overlap either.
             FishButtonAvailable = huntTarget != null
-                || (nearest != null && harpoon.HasValue);
+                || seaCreatureDetected
+                || (aimed != null && harpoon.HasValue);
             bool interact = false;
+            bool fishPressed = false;
             if (huntTarget != null || nearest != null)
             {
                 // FISH is the dedicated button (build #349); USE
                 // still works too. Read both only when fishing
                 // could consume the press.
-                bool fish = InputProvider.FishPressed;
-                interact = fish || InputProvider.InteractPressed;
+                fishPressed = InputProvider.FishPressed;
+                interact = fishPressed || InputProvider.InteractPressed;
+            }
+            else if (seaCreatureDetected)
+            {
+                // Detection only (Aquar / water NPC): FISH is
+                // active and its press is ours to answer, but USE
+                // is never stolen for a non-catchable contact.
+                fishPressed = InputProvider.FishPressed;
             }
             if (huntTarget != null)
             {
@@ -404,6 +478,15 @@ namespace Groundfire
             }
             if (nearest == null)
             {
+                if (seaCreatureDetected)
+                {
+                    ShowPrompt("Sea creature detected within 50 m",
+                        detected);
+                    if (fishPressed && !DialogueUI.IsDialogueOpen)
+                    {
+                        ShowToast("Sea creature detected — no catchable fish in range.", 3f);
+                    }
+                }
                 return;
             }
             if (!harpoon.HasValue)
@@ -515,13 +598,25 @@ namespace Groundfire
                 if (n.StartsWith("Creature_Fish", StringComparison.Ordinal)
                     || n.StartsWith("Creature_Shark", StringComparison.Ordinal)
                     || n.StartsWith("Creature_Whale", StringComparison.Ordinal)
+                    // 2026-12-12 (build #376, Jesse: any sea
+                    // creature within 50 m detected): the Vossk
+                    // kinds are catchable now (SpeciesFor maps
+                    // them), and the Aquar is detection-only (no
+                    // SpeciesDef — it is not a Deep catch good).
+                    // Algae are plants, not creatures: excluded.
+                    // Ambient submersibles are craft: excluded
+                    // (water NPC submarines detect via
+                    // NpcSpawner.HasWaterNpcWithin instead).
+                    || n.StartsWith("Creature_VosskFish", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_VosskAngler", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_VosskWhale", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepAquar", StringComparison.Ordinal)
                     // 2026-12-08 (build #273): Deep sea creatures —
                     // one branch per new catchable kind. DeepAquar
                     // and the 5 algae have no fishing mapping (the
                     // Aquar is not a Deep catch good; algae are not
-                    // catchable). Vossk fishing is NOT fixed here
-                    // (ScanTargets never matched VosskFish/Angler/
-                    // Whale — pre-existing gap, Jesse's call).
+                    // catchable). Vossk kinds matched since
+                    // build #376 (see above).
                     || n.StartsWith("Creature_DeepFishSwarm", StringComparison.Ordinal)
                     || n.StartsWith("Creature_DeepAnglerfish", StringComparison.Ordinal)
                     || n.StartsWith("Creature_DeepDevilfish", StringComparison.Ordinal)
@@ -571,6 +666,28 @@ namespace Groundfire
                 return true;
             }
             if (n.StartsWith("Creature_Whale", StringComparison.Ordinal))
+            {
+                species = Whales[index % Whales.Length];
+                return true;
+            }
+            // 2026-12-12 (build #376): Vossk kinds map onto the
+            // same ladders as their Terran counterparts (fish /
+            // shark / whale roles), so Vossk fishing and the 50 m
+            // detection target work there. Display names stay the
+            // ladder species names, as with generic Fish/Shark/
+            // Whale. DeepAquar deliberately has no mapping:
+            // detection-only.
+            if (n.StartsWith("Creature_VosskFish", StringComparison.Ordinal))
+            {
+                species = EasyFish[index % EasyFish.Length];
+                return true;
+            }
+            if (n.StartsWith("Creature_VosskAngler", StringComparison.Ordinal))
+            {
+                species = Sharks[index % Sharks.Length];
+                return true;
+            }
+            if (n.StartsWith("Creature_VosskWhale", StringComparison.Ordinal))
             {
                 species = Whales[index % Whales.Length];
                 return true;
@@ -649,21 +766,44 @@ namespace Groundfire
             return hiddenFish.Contains(t);
         }
 
-        private Transform NearestAimedCreature(Vector3 playerPos, float tolerance,
-            out SpeciesDef species)
+        /// <summary>
+        /// One pass over the scanned sea-creature list (rebuilt
+        /// every 5 s by ScanTargets; positions read live here)
+        /// answering both questions Update asks every frame:
+        /// the nearest AIMED catchable fish within FishRange
+        /// (the pre-#376 harpoon rule, unchanged), and the
+        /// nearest DETECTED sea creature within
+        /// SeaCreatureDetectionRange of the vehicle (build #376,
+        /// Jesse — any direction, no aiming). Squared distances
+        /// throughout; no allocation. A detected creature with
+        /// no SpeciesDef (Aquar) reports detectedCatchable false.
+        /// Caught/hidden fish never count for either.
+        /// </summary>
+        private void FindFishingTargets(Vector3 playerPos, float tolerance,
+            out Transform aimed, out SpeciesDef aimedSpecies,
+            out Transform detected, out SpeciesDef detectedSpecies,
+            out bool detectedCatchable)
         {
-            species = default(SpeciesDef);
+            aimed = null;
+            aimedSpecies = default(SpeciesDef);
+            detected = null;
+            detectedSpecies = default(SpeciesDef);
+            detectedCatchable = false;
             Camera cam = Camera.main;
-            if (cam == null)
+            Ray ray = default(Ray);
+            bool haveRay = cam != null;
+            if (haveRay)
             {
-                return null;
+                Vector2 vp = MobileControls.ManualAimOn
+                    ? MobileControls.ManualAimViewport
+                    : new Vector2(0.5f, 0.5f);
+                ray = cam.ViewportPointToRay(new Vector3(vp.x, vp.y, 0f));
             }
-            Vector2 vp = MobileControls.ManualAimOn
-                ? MobileControls.ManualAimViewport
-                : new Vector2(0.5f, 0.5f);
-            Ray ray = cam.ViewportPointToRay(new Vector3(vp.x, vp.y, 0f));
-            Transform best = null;
-            float bestDist = float.MaxValue;
+            float fishRangeSq = FishRange * FishRange;
+            float detectionRangeSq =
+                SeaCreatureDetectionRange * SeaCreatureDetectionRange;
+            float bestAimedDistSq = float.MaxValue;
+            float bestDetectedDistSq = float.MaxValue;
             for (int i = 0; i < fishTargets.Count; i++)
             {
                 Transform t = fishTargets[i];
@@ -671,31 +811,44 @@ namespace Groundfire
                 {
                     continue;
                 }
-                Vector3 toFish = t.position - ray.origin;
-                float dist = toFish.magnitude;
-                if (dist > FishRange || dist < 0.5f)
+                Vector3 pos = t.position;
+                float detectedDistSq = (pos - playerPos).sqrMagnitude;
+                if (detectedDistSq <= detectionRangeSq
+                    && detectedDistSq < bestDetectedDistSq)
+                {
+                    SpeciesDef s;
+                    detectedCatchable = SpeciesFor(t, out s);
+                    detected = t;
+                    detectedSpecies = s;
+                    bestDetectedDistSq = detectedDistSq;
+                }
+                if (!haveRay)
                 {
                     continue;
                 }
+                Vector3 toFish = pos - ray.origin;
+                float distSq = toFish.sqrMagnitude;
+                if (distSq > fishRangeSq || distSq < 0.25f
+                    || distSq >= bestAimedDistSq)
+                {
+                    continue;
+                }
+                float dist = Mathf.Sqrt(distSq);
                 float angle = Vector3.Angle(ray.direction, toFish / dist);
                 float allowed = Mathf.Atan2(tolerance, dist) * Mathf.Rad2Deg;
                 if (angle > allowed)
                 {
                     continue;
                 }
-                if (dist < bestDist)
+                SpeciesDef species;
+                if (!SpeciesFor(t, out species))
                 {
-                    SpeciesDef s;
-                    if (!SpeciesFor(t, out s))
-                    {
-                        continue;
-                    }
-                    best = t;
-                    bestDist = dist;
-                    species = s;
+                    continue;
                 }
+                aimed = t;
+                aimedSpecies = species;
+                bestAimedDistSq = distSq;
             }
-            return best;
         }
 
         private bool AimHitsTarget(Transform target, float tolerance)
