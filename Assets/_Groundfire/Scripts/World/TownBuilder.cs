@@ -4875,13 +4875,18 @@ namespace Groundfire
 
             // 2026-12-05 (build #166 — Jesse: the entire Void surface
             // covered in buildings wherever there are no roads).
-            // 2026-12-12 (build #377): infill parameterized by
-            // world (Earth joins in the next piece).
+            // 2026-12-12 (build #377 — Jesse: "Make earth full of
+            // buildings like the void planet"): Earth (Terran) gets
+            // the same two-pass city infill at the same density, in
+            // Terran styling — the combined meshes below already use
+            // GlassBlueFor(world)/warm window materials for the
+            // world being built, so Earth reads blue-glass/warm-lit,
+            // not Void pink. Other worlds keep towns + open land.
             // Runs after the town loop (the lists exist) and before the
             // CreateCombined calls below, so the infill matrices join
             // the same combined meshes — no new draw calls, no new
             // GameObjects; the glass colliders inherit the infill.
-            if (world == WorldId.Void)
+            if (world == WorldId.Void || world == WorldId.Terran)
             {
                 BuildCityInfill(world, glassByTaper, warmWindows, warmGold, warmRose);
                 BuildCityBlocks(world, glassByTaper, warmWindows, warmGold, warmRose);
@@ -5073,6 +5078,28 @@ namespace Groundfire
         // collision (ResolveCollisions is player-only), so the infill
         // cannot strand them — they clip through infill towers exactly
         // as they already do through town ring towers.
+        // 2026-12-12 (build #377): Earth-only keep-clear zones the
+        // Void pass never needed (Void has no mine, no target
+        // range): the mine surface entrance/return around (40,-10)
+        // and the target range at (1800,-300). Towns/roads/sky
+        // station already clear via the shared rules.
+        private static bool EarthInfillBlocked(WorldId world, float x, float z)
+        {
+            if (world != WorldId.Terran)
+            {
+                return false;
+            }
+            float mdx = x - 40f;
+            float mdz = z + 10f;
+            if (mdx * mdx + mdz * mdz <= 60f * 60f)
+            {
+                return true;
+            }
+            float rdx = x - 1800f;
+            float rdz = z + 300f;
+            return rdx * rdx + rdz * rdz <= 250f * 250f;
+        }
+
         private void BuildCityInfill(WorldId world, List<Matrix4x4>[,] glassByTaper,
             List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose)
         {
@@ -5136,6 +5163,10 @@ namespace Groundfire
                     float sdx = x - skyGround.x;
                     float sdz = z - skyGround.y;
                     if (sdx * sdx + sdz * sdz <= skyExclusion * skyExclusion)
+                    {
+                        continue;
+                    }
+                    if (EarthInfillBlocked(world, x, z))
                     {
                         continue;
                     }
@@ -5266,6 +5297,10 @@ namespace Groundfire
                     {
                         continue;
                     }
+                    if (EarthInfillBlocked(world, x, z))
+                    {
+                        continue;
+                    }
                     float w = 6f + InfillHash(jx, jz, 103) * 4f;
                     float d = 6f + InfillHash(jx, jz, 104) * 4f;
                     float h = 6f + InfillHash(jx, jz, 105) * 14f;
@@ -5348,6 +5383,10 @@ namespace Groundfire
             float sdx = x - skyGround.x;
             float sdz = z - skyGround.y;
             if (sdx * sdx + sdz * sdz <= 30f * 30f)
+            {
+                return false;
+            }
+            if (EarthInfillBlocked(world, x, z))
             {
                 return false;
             }
