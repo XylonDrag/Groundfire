@@ -111,6 +111,13 @@ namespace Groundfire
         // autoDockedThisEntry; a takeoff inside the zone never
         // sets it (no re-entry, no fly-in).
         private bool enteredFlying;
+        // Build #363 (Jesse): Kaamo dock lock — true once this
+        // entry has shown the outpost refusal for an auto-dock
+        // attempt, so a locked zone does not re-toast every frame
+        // while the player holds inside it. Reset on enter/exit
+        // like autoDockedThisEntry. The 1 s prompt refresh keeps
+        // the reason on screen while inside (ShowPrompt).
+        private bool dockLockRefusedThisEntry;
         private const float AutopilotArrivalWindowSeconds = 10f;
 
         private void Awake()
@@ -162,6 +169,7 @@ namespace Groundfire
                 VehicleController controller = GameManager.Instance != null
                     ? GameManager.Instance.PlayerVehicle : null;
                 enteredFlying = controller != null && controller.IsFlying;
+                dockLockRefusedThisEntry = false;
                 promptTimer = 0f;
                 ShowPrompt();
             }
@@ -188,6 +196,7 @@ namespace Groundfire
             playerInside = false;
             autoDockedThisEntry = false;
             enteredFlying = false;
+            dockLockRefusedThisEntry = false;
             if (playerInsideZoneCount > 0)
             {
                 playerInsideZoneCount--;
@@ -244,19 +253,80 @@ namespace Groundfire
                 && (GarageUI.Instance == null || !GarageUI.Instance.IsOpen)
                 && ShouldAutoDock())
             {
-                autoDockedThisEntry = true;
-                VehicleController controller = GameManager.Instance != null
-                    ? GameManager.Instance.PlayerVehicle : null;
-                if (controller != null)
+                // Build #363 (Jesse): Kaamo dock lock — an autopilot
+                // arrival / fly-in / AUTODOCK entry at the Kaamo
+                // station is refused while the club has never been
+                // owned and pirate outposts remain. The autopilot
+                // route has already ended at the dock point, so the
+                // ship simply holds there with the refusal on
+                // screen — no hangar, no circling. autoDockedThisEntry
+                // stays clear, so if the last outpost is destroyed
+                // while the player is still inside the zone the
+                // auto-dock proceeds on the next frame; leaving and
+                // re-entering works as usual.
+                if (KaamoDockLocked)
                 {
-                    controller.ConsumeAutopilotArrival();
+                    if (!dockLockRefusedThisEntry)
+                    {
+                        dockLockRefusedThisEntry = true;
+                        ShowDockLockMessage();
+                    }
                 }
-                Dock();
-                return;
+                else
+                {
+                    autoDockedThisEntry = true;
+                    VehicleController controller = GameManager.Instance != null
+                        ? GameManager.Instance.PlayerVehicle : null;
+                    if (controller != null)
+                    {
+                        controller.ConsumeAutopilotArrival();
+                    }
+                    Dock();
+                    return;
+                }
             }
             if (InputProvider.InteractPressed)
             {
                 Dock();
+            }
+        }
+
+        /// <summary>Build #363 (Jesse): true only for the Kaamo
+        /// Club SPACE station zone. The station twins the ground
+        /// town Jackpot (TownId.KaamoJackpot), so the town alone
+        /// cannot tell them apart — the zone position can: the
+        /// station zone sits exactly on the station dock centre
+        /// (SpaceEnvironment), the ground Jackpot pad is on the
+        /// planet far below. The dock lock below therefore never
+        /// touches the ground town (or any other station/world).</summary>
+        public bool IsKaamoStationZone
+        {
+            get
+            {
+                return town == TownId.KaamoJackpot
+                    && Vector3.Distance(transform.position,
+                        StationMaterials.StationDockPositionFor(WorldId.Kaamo)) < 1f;
+            }
+        }
+
+        /// <summary>Build #363 (Jesse): docking at the Kaamo
+        /// station is locked the first time in the game — club
+        /// never owned and pirate outposts still standing (see
+        /// KaamoPirateOutposts.DockingLocked). Every dock path
+        /// funnels through Dock() below (INTERACT, auto-dock,
+        /// DOCK button via DockNow), so this one gate covers
+        /// manual approach, autopilot arrival and the DOCK
+        /// button alike.</summary>
+        public bool KaamoDockLocked
+        {
+            get { return IsKaamoStationZone && KaamoPirateOutposts.DockingLocked; }
+        }
+
+        private void ShowDockLockMessage()
+        {
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage(KaamoPirateOutposts.DockLockMessage, 4f);
             }
         }
 
@@ -267,8 +337,18 @@ namespace Groundfire
         /// ONLY (never to slots 1–15). Called by the INTERACT tap
         /// and by the auto-dock above; exactly once per dock.
         /// </summary>
-        private void Dock()
+        private bool Dock()
         {
+            // Build #363 (Jesse): first-time Kaamo dock lock —
+            // refused with the reason on screen; no hangar, no
+            // autosave. False lets callers avoid marking the entry
+            // docked / toasting DOCKED for a dock that never
+            // happened.
+            if (KaamoDockLocked)
+            {
+                ShowDockLockMessage();
+                return false;
+            }
             if (GarageUI.Instance != null)
             {
                 GarageUI.Instance.OpenGarage(town);
@@ -278,6 +358,7 @@ namespace Groundfire
             {
                 GameManager.Instance.AutosaveGame();
             }
+            return true;
         }
 
         /// <summary>
@@ -289,10 +370,18 @@ namespace Groundfire
         /// auto-dock path's rule — INTERACT leaves the flag
         /// clear).
         /// </summary>
-        public void DockNow()
+        public bool DockNow()
         {
-            autoDockedThisEntry = true;
-            Dock();
+            // Build #363: only mark the entry docked when the dock
+            // actually happened — a Kaamo dock-lock refusal must
+            // not suppress a later auto-dock once the outposts are
+            // gone.
+            bool docked = Dock();
+            if (docked)
+            {
+                autoDockedThisEntry = true;
+            }
+            return docked;
         }
 
         /// <summary>
@@ -449,9 +538,14 @@ namespace Groundfire
             // §10 gives HUD no dedicated prompt method, so the prompt is a
             // short toast refreshed about once a second while inside the zone.
             // Touch is primary; the E key is editor-only (see InputProvider).
-            string prompt = InputProvider.UsingTouch
-                ? "Tap INTERACT — Enter Hangar"
-                : "Press E — Enter Hangar (editor)";
+            // Build #363: inside the locked Kaamo station zone the
+            // prompt is the refusal reason, not an invitation to
+            // enter a hangar that will not open.
+            string prompt = KaamoDockLocked
+                ? KaamoPirateOutposts.DockLockMessage
+                : InputProvider.UsingTouch
+                    ? "Tap INTERACT — Enter Hangar"
+                    : "Press E — Enter Hangar (editor)";
             HUD.Instance.ShowMessage(prompt, 1.1f);
         }
     }

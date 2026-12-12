@@ -98,6 +98,43 @@ namespace Groundfire
             get { return EverOwned || KaamoClubStorage.HasAnyStoredItems; }
         }
 
+        /// <summary>Build #363 (Jesse): pirate outposts still
+        /// standing (0 once all five are destroyed).</summary>
+        public static int OutpostsRemaining
+        {
+            get
+            {
+                int remaining = OutpostCount - s_destroyedIndices.Count;
+                return remaining > 0 ? remaining : 0;
+            }
+        }
+
+        /// <summary>Build #363 (Jesse): the first time in the game
+        /// the user cannot dock at the Kaamo station until all
+        /// five pirate outposts around it are destroyed. Locked
+        /// only while the club has NEVER been owned and at least
+        /// one outpost remains: once every outpost is destroyed
+        /// docking opens (the ownership award still needs the
+        /// pirates cleared, as before), and after first ownership
+        /// docking is always allowed — including the
+        /// pirates-present toggle state, where the outposts are
+        /// back but EverOwned keeps the dock open.</summary>
+        public static bool DockingLocked
+        {
+            get { return !EverOwned && OutpostsRemaining > 0; }
+        }
+
+        /// <summary>Build #363: the on-screen refusal shown when a
+        /// docking attempt is turned away by DockingLocked.</summary>
+        public static string DockLockMessage
+        {
+            get
+            {
+                return "KAAMO CLUB — Destroy the pirate outposts to dock ("
+                    + OutpostsRemaining + " of " + OutpostCount + " remaining).";
+            }
+        }
+
         /// <summary>Live (not destroyed) outposts, for the turret /
         /// missile / aim-assist scans. Empty until Kaamo space loads.</summary>
         public static List<KaamoPirateOutpost> LiveOutposts { get { return s_liveOutposts; } }

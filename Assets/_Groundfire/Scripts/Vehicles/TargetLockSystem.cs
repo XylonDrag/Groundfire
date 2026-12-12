@@ -4067,11 +4067,13 @@ namespace Groundfire
                 {
                     if (zones[i] != null && zones[i].transform.position == nearest.Position)
                     {
-                        if (HUD.IsCreated)
+                        // Build #363: DockNow can refuse (first-time
+                        // Kaamo dock lock shows its own message) —
+                        // only toast DOCKED when it actually docked.
+                        if (zones[i].DockNow() && HUD.IsCreated)
                         {
                             HUD.Instance.ShowMessage("DOCKED — " + nearest.Name, 2f);
                         }
-                        zones[i].DockNow();
                         return;
                     }
                 }

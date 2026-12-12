@@ -10635,11 +10635,13 @@ namespace Groundfire
             // there, the same as DockNearestGarage's in-place branch.
             if (nearestDist <= nearest.Radius && controller.IsReadyToDock)
             {
-                if (HUD.IsCreated)
+                // Build #363: only toast DOCKED when DockNow
+                // actually docked (it can refuse, e.g. the
+                // first-time Kaamo dock lock).
+                if (nearest.DockNow() && HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("DOCKED — " + nearest.Town, 2f);
                 }
-                nearest.DockNow();
                 return true;
             }
             Vector3[] waypoints = new Vector3[]
