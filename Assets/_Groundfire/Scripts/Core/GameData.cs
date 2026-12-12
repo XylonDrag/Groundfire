@@ -384,6 +384,11 @@ namespace Groundfire
         // the fields as the initializers (not owned, nothing
         // destroyed, nothing stored). Save version is NOT bumped.
         public bool kaamoClubOwned;
+        // Build #362: club has ever been owned (award or hangar
+        // toggle). Keeps storage access when toggled back to
+        // pirates-present. Additive; old saves load false and an
+        // owned club / stored items still grant access.
+        public bool kaamoClubEverOwned;
         public List<int> kaamoOutpostsDestroyed = new List<int>();
         public List<string> kaamoStoredEquipment = new List<string>();
         public List<string> kaamoStoredWeapons = new List<string>();

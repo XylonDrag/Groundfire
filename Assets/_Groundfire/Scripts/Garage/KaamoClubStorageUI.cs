@@ -42,6 +42,11 @@ namespace Groundfire
         // category paging — a full-height category list, then
         // one section per page with Back / Forward (wrapping).
         private Text categoryPageTitle;
+        // Build #362: owned / pirates-present toggle row.
+        private Text titleText;
+        private Text subtitleText;
+        private Text toggleStateText;
+        private Text toggleButtonText;
         private bool categoryListOpen = true;
         private int categoryPageIndex;
 
@@ -92,7 +97,10 @@ namespace Groundfire
             // Build #354: no standalone button — GarageUI's Storage
             // tab (owned Kaamo only) opens the panel instead.
             bool showButton = false;
-            bool atOwnedClub = KaamoPirateOutposts.IsOwned && GarageUI.GarageOpen
+            // Build #362: the panel (toggle + storage) belongs to
+            // the Kaamo Club hangar in BOTH states; it only closes
+            // when the garage leaves the club.
+            bool atKaamoClub = GarageUI.GarageOpen
                 && GarageUI.Instance != null && GameManager.Instance != null
                 && GameManager.CurrentWorld == WorldId.Kaamo
                 && GarageUI.Instance.CurrentGarageTown == TownId.KaamoJackpot;
@@ -100,7 +108,7 @@ namespace Groundfire
             {
                 storageButtonGO.SetActive(showButton);
             }
-            if (!atOwnedClub && panelGO != null && panelGO.activeSelf)
+            if (!atKaamoClub && panelGO != null && panelGO.activeSelf)
             {
                 panelGO.SetActive(false);
             }
@@ -169,13 +177,47 @@ namespace Groundfire
 
             GameObject titleGO = CreateLabel(panel.transform, "KAAMO CLUB — YOUR STATION", 26,
                 new Color(0.85f, 0.65f, 0.15f));
+            titleText = titleGO.GetComponent<Text>();
             LayoutElement titleSize = titleGO.AddComponent<LayoutElement>();
             titleSize.minHeight = 36f;
 
             GameObject subGO = CreateLabel(panel.transform,
                 "Stored items stay here until you take them back. Taking back is free.", 18, Color.white);
+            subtitleText = subGO.GetComponent<Text>();
             LayoutElement subSize = subGO.AddComponent<LayoutElement>();
             subSize.minHeight = 28f;
+
+            // Build #362 (Jesse): owned / pirates-present toggle,
+            // Kaamo Club hangar only (this dialog only opens
+            // there). Current state on the left, toggle button on
+            // the right. Stored items stay stored and accessible
+            // in both states once the club has been owned.
+            GameObject toggleGO = new GameObject("KaamoStateToggle", typeof(RectTransform));
+            toggleGO.transform.SetParent(panel.transform, false);
+            HorizontalLayoutGroup toggleLayout = toggleGO.AddComponent<HorizontalLayoutGroup>();
+            toggleLayout.spacing = 10f;
+            toggleLayout.childControlWidth = true;
+            toggleLayout.childControlHeight = true;
+            toggleLayout.childForceExpandWidth = false;
+            toggleLayout.childForceExpandHeight = true;
+            LayoutElement toggleSize = toggleGO.AddComponent<LayoutElement>();
+            toggleSize.minHeight = 60f;
+            Image toggleImage = toggleGO.AddComponent<Image>();
+            toggleImage.color = new Color(0.02f, 0.08f, 0.18f, 1f);
+            GameObject toggleStateGO = CreateLabel(toggleGO.transform,
+                "Kaamo Club: OWNED", 21, new Color(1.0f, 0.85f, 0.30f));
+            toggleStateText = toggleStateGO.GetComponent<Text>();
+            LayoutElement toggleStateSize = toggleStateGO.AddComponent<LayoutElement>();
+            toggleStateSize.flexibleWidth = 1f;
+            toggleStateSize.minHeight = 56f;
+            GameObject toggleButtonGO = CreateButton(toggleGO.transform,
+                "Toggle: Pirates Present", 20,
+                new Color(0.62f, 0.42f, 0.10f, 1f), Color.white,
+                delegate { OnToggleKaamoState(); });
+            toggleButtonText = toggleButtonGO.GetComponentInChildren<Text>();
+            LayoutElement toggleButtonSize = toggleButtonGO.AddComponent<LayoutElement>();
+            toggleButtonSize.minWidth = 340f;
+            toggleButtonSize.minHeight = 56f;
 
             GameObject navGO = new GameObject("CategoryPageBar", typeof(RectTransform));
             navGO.transform.SetParent(panel.transform, false);
@@ -270,6 +312,45 @@ namespace Groundfire
             closeSize.minHeight = 56f;
 
             panelGO.SetActive(false);
+        }
+
+        // Build #362: flip the club between owned and
+        // pirates-present. Storage contents and access are
+        // untouched (KaamoPirateOutposts.SetClubOwned); the
+        // dialog and the hangar behind it refresh in place.
+        private void OnToggleKaamoState()
+        {
+            KaamoPirateOutposts.SetClubOwned(!KaamoPirateOutposts.IsOwned);
+            RefreshAfterChange();
+        }
+
+        private void RefreshToggleRow()
+        {
+            bool owned = KaamoPirateOutposts.IsOwned;
+            if (titleText != null)
+            {
+                titleText.text = owned
+                    ? "KAAMO CLUB — YOUR STATION"
+                    : "KAAMO CLUB — PIRATES PRESENT";
+            }
+            if (subtitleText != null)
+            {
+                subtitleText.text = KaamoPirateOutposts.StorageAccessGranted
+                    ? "Stored items stay here until you take them back. Taking back is free."
+                    : "Clear the pirate outposts — or toggle to Owned — to unlock storage.";
+            }
+            if (toggleStateText != null)
+            {
+                toggleStateText.text = owned
+                    ? "Kaamo Club: OWNED"
+                    : "Kaamo Club: PIRATES PRESENT";
+            }
+            if (toggleButtonText != null)
+            {
+                toggleButtonText.text = owned
+                    ? "Toggle: Pirates Present"
+                    : "Toggle: Owned";
+            }
         }
 
         private void OpenPanel()
@@ -465,7 +546,16 @@ namespace Groundfire
             }
 
             RefreshCategoryPageTitle();
-            if (categoryListOpen)
+            RefreshToggleRow();
+            if (!KaamoPirateOutposts.StorageAccessGranted)
+            {
+                // Build #362: never owned and nothing stored — the
+                // toggle above is the way in; storage unlocks on
+                // owning the club and is never locked again.
+                AddRow("Storage is locked until the Kaamo Club is yours.", null, null);
+                AddRow("Destroy the five pirate outposts and their pirates, or tap Toggle: Owned.", null, null);
+            }
+            else if (categoryListOpen)
             {
                 string[] labels = CategoryLabels();
                 for (int i = 0; i < labels.Length; i++)

@@ -82,6 +82,22 @@ namespace Groundfire
         /// hooks read it without the manager instance.</summary>
         public static bool IsOwned { get { return s_owned; } }
 
+        /// <summary>Build #362 (Jesse): true once the club has EVER
+        /// been owned (award or hangar toggle). Persisted, so
+        /// toggling back to pirates-present never loses storage
+        /// access or anything stored.</summary>
+        public static bool EverOwned { get { return s_everOwned || s_owned; } }
+
+        /// <summary>Build #362: storage access at the Kaamo Club —
+        /// granted while owned, and kept forever after the club
+        /// has been owned once (or while anything is stored, which
+        /// covers pre-#362 saves). Stored items are never wiped or
+        /// auto-sold by toggling state.</summary>
+        public static bool StorageAccessGranted
+        {
+            get { return EverOwned || KaamoClubStorage.HasAnyStoredItems; }
+        }
+
         /// <summary>Live (not destroyed) outposts, for the turret /
         /// missile / aim-assist scans. Empty until Kaamo space loads.</summary>
         public static List<KaamoPirateOutpost> LiveOutposts { get { return s_liveOutposts; } }
@@ -94,6 +110,7 @@ namespace Groundfire
         public static List<NpcAI> LivePirates { get { return s_livePirates; } }
 
         private static bool s_owned;
+        private static bool s_everOwned;
         private static readonly HashSet<int> s_destroyedIndices = new HashSet<int>();
         private static readonly List<KaamoPirateOutpost> s_liveOutposts = new List<KaamoPirateOutpost>();
         private static readonly List<NpcAI> s_livePirates = new List<NpcAI>();
@@ -152,6 +169,7 @@ namespace Groundfire
                 return;
             }
             data.kaamoClubOwned = s_owned;
+            data.kaamoClubEverOwned = s_everOwned || s_owned;
             data.kaamoOutpostsDestroyed = new List<int>(s_destroyedIndices);
         }
 
@@ -165,6 +183,9 @@ namespace Groundfire
             // false and the list empty, so old saves load unowned
             // with all five outposts alive, as before.
             s_owned = data.kaamoClubOwned;
+            // Build #362: old saves have no ever-owned field —
+            // an owned club in an old save counts as ever owned.
+            s_everOwned = data.kaamoClubEverOwned || s_owned;
             s_destroyedIndices.Clear();
             if (data.kaamoOutpostsDestroyed != null)
             {
@@ -516,11 +537,87 @@ namespace Groundfire
             // All five outposts destroyed and every launched pirate
             // destroyed: the Kaamo Club is the player's.
             s_owned = true;
+            s_everOwned = true;
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("The Kaamo Club is yours!", 5f);
             }
             Debug.Log("[KaamoPirateOutposts] All outposts and pirates destroyed — Kaamo Club awarded to the player.");
+        }
+
+        /// <summary>Build #362 (Jesse): hangar toggle in the Kaamo
+        /// station hangar ONLY — switch the club between OWNED and
+        /// PIRATES PRESENT. Toggling to owned clears the outposts
+        /// and pirates immediately; toggling to pirates-present
+        /// restores all five outposts, their wings and the entry
+        /// wave (respawned by Update on the next Kaamo-space
+        /// frame, so clearing them re-awards the club as before).
+        /// Storage is untouched either way: everything stored
+        /// stays stored and stays accessible (StorageAccessGranted
+        /// via EverOwned). State persists through the save hooks
+        /// above (kaamoClubOwned / kaamoClubEverOwned /
+        /// kaamoOutpostsDestroyed).</summary>
+        public static void SetClubOwned(bool owned)
+        {
+            Ensure();
+            if (owned)
+            {
+                s_owned = true;
+                s_everOwned = true;
+                s_destroyedIndices.Clear();
+                for (int i = 0; i < OutpostCount; i++)
+                {
+                    s_destroyedIndices.Add(i);
+                }
+                ClearLiveOutpostsAndPirates();
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Kaamo Club: OWNED — pirates cleared.", 4f);
+                }
+            }
+            else
+            {
+                s_owned = false;
+                s_destroyedIndices.Clear();
+                ClearLiveOutpostsAndPirates();
+                if (s_instance != null)
+                {
+                    // Force the spawn check to run again and count
+                    // the next Kaamo-space frame as a fresh entry,
+                    // so the outposts AND the 15-pirate entry wave
+                    // come back exactly as on entering Kaamo space.
+                    s_instance.spawned = false;
+                    s_instance.wasInKaamoSpace = false;
+                    s_instance.stationPollTimer = 0f;
+                }
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Kaamo Club: PIRATES PRESENT — your storage stays yours.", 4f);
+                }
+            }
+            Debug.Log("[KaamoPirateOutposts] Hangar toggle -> "
+                + (owned ? "OWNED" : "PIRATES PRESENT") + ".");
+        }
+
+        private static void ClearLiveOutpostsAndPirates()
+        {
+            for (int i = 0; i < s_liveOutposts.Count; i++)
+            {
+                if (s_liveOutposts[i] != null)
+                {
+                    UnityEngine.Object.Destroy(s_liveOutposts[i].gameObject);
+                }
+            }
+            for (int i = 0; i < s_livePirates.Count; i++)
+            {
+                if (s_livePirates[i] != null)
+                {
+                    UnityEngine.Object.Destroy(s_livePirates[i].gameObject);
+                }
+            }
+            s_liveOutposts.Clear();
+            s_livePirates.Clear();
+            s_entryPirates.Clear();
         }
 
         /// <summary>Nearest live outpost inside a cone (primary aim

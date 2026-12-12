@@ -51,6 +51,20 @@ namespace Groundfire
         public static List<CargoEntry> StoredCommodities { get { return s_commodities; } }
         public static List<string> StoredModVehicles { get { return s_modVehicles; } }
 
+        /// <summary>Build #362: anything at all in storage. Used
+        /// by KaamoPirateOutposts.StorageAccessGranted so stored
+        /// items stay accessible in pirates-present state (and in
+        /// pre-#362 saves that predate the ever-owned flag).</summary>
+        public static bool HasAnyStoredItems
+        {
+            get
+            {
+                return s_equipment.Count > 0 || s_weapons.Count > 0
+                    || s_vehicles.Count > 0 || s_commodities.Count > 0
+                    || s_modVehicles.Count > 0;
+            }
+        }
+
         private static readonly List<string> s_equipment = new List<string>();
         private static readonly List<string> s_weapons = new List<string>();
         private static readonly List<VehicleSaveData> s_vehicles = new List<VehicleSaveData>();

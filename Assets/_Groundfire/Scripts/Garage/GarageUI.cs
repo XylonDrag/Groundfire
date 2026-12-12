@@ -1967,9 +1967,11 @@ namespace Groundfire
             // Mods tab (mod browser/import) is labelled Mods,
             // content unchanged, and Ship is renamed Ship/Vehicle.
             // Store and Services group the old tabs behind
-            // RefreshCategoryRow. Storage only
-            // shows at the owned Kaamo Club and opens the storage
-            // dialog (same panel/store/take rules as before).
+            // RefreshCategoryRow. Build #362: Storage shows at
+            // the Kaamo Club hangar in BOTH states (owned and
+            // pirates-present) — the dialog holds the owned /
+            // pirates toggle and storage stays accessible after
+            // the club has been owned once. Nowhere else.
             string[] labels = new string[] { "Ship/Vehicle", "Store", "Commodities", "Mods", "Paint", "Wingmen", "Services", "Storage" };
             GarageTab[] targets = new GarageTab[] {
                 GarageTab.Ship, GarageTab.Vehicles, GarageTab.Trading, GarageTab.Mods,
@@ -3419,7 +3421,7 @@ namespace Groundfire
             }
             if (storageTabButton != null)
             {
-                storageTabButton.gameObject.SetActive(AtOwnedKaamoClub);
+                storageTabButton.gameObject.SetActive(AtKaamoClub);
             }
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
@@ -4020,6 +4022,10 @@ namespace Groundfire
             {
                 AddInfoRow("Kaamo Club: yours — storage available at the club.");
             }
+            else if (KaamoPirateOutposts.StorageAccessGranted)
+            {
+                AddInfoRow("Kaamo Club: pirates present — your stored items are still at the club.");
+            }
         }
 
         private void ShowVehiclesTab()
@@ -4511,7 +4517,7 @@ namespace Groundfire
                 // Build #353 (Jesse): at the owned Kaamo Club the
                 // action stores the vehicle free — label it STORE.
                 Button sellButton = CreateButton(rowGO.transform,
-                    AtOwnedKaamoClub ? "STORE" : "SELL", 22, sellColor,
+                    AtKaamoStorageAccess ? "STORE" : "SELL", 22, sellColor,
                     delegate { SellVehicle(sellId); });
                 AddFixedSize(sellButton.gameObject, 130f, 64f);
                 // Original rule kept: a built-in can only be sold
@@ -4607,7 +4613,7 @@ namespace Groundfire
                     AddFixedSize(switchButton.gameObject, 150f, 64f);
                 }
                 Button sellButton = CreateButton(rowGO.transform,
-                    AtOwnedKaamoClub ? "STORE" : "SELL", 22, sellColor,
+                    AtKaamoStorageAccess ? "STORE" : "SELL", 22, sellColor,
                     delegate { SellModVehicle(rowDef); });
                 AddFixedSize(sellButton.gameObject, 130f, 64f);
                 sellButton.interactable = TotalOwnedVehicles() > 1;
@@ -7075,7 +7081,7 @@ namespace Groundfire
                 Text sellLabel = tradeSellButton.GetComponentInChildren<Text>();
                 if (sellLabel != null)
                 {
-                    sellLabel.text = AtOwnedKaamoClub ? "STORE" : "SELL";
+                    sellLabel.text = AtKaamoStorageAccess ? "STORE" : "SELL";
                 }
             }
             SetButtonColor(qty1Button, selectedQtyMode == 1 ? tabActiveColor : buttonNormal);
@@ -7138,18 +7144,33 @@ namespace Groundfire
             RefreshHeader();
         }
 
-        /// <summary>2026-12-11 (build #349, Jesse): true while the
-        /// garage is open at the player's OWN Kaamo Club. Selling
-        /// there moves the item into Kaamo storage with no credits
-        /// either way (sell pays nothing, take-back is free).
-        /// Everywhere else selling is unchanged.</summary>
-        private bool AtOwnedKaamoClub
+        /// <summary>Build #362 (Jesse): true while the garage is
+        /// open at the Kaamo Club station hangar (Jackpot, Kaamo
+        /// world) in either state — the Storage tab (with the
+        /// owned / pirates-present toggle) shows only here.</summary>
+        private bool AtKaamoClub
         {
             get
             {
-                return KaamoPirateOutposts.IsOwned
-                    && currentTown == TownId.KaamoJackpot
+                return currentTown == TownId.KaamoJackpot
                     && GameManager.CurrentWorld == WorldId.Kaamo;
+            }
+        }
+
+        /// <summary>2026-12-11 (build #349, Jesse): selling at the
+        /// player's own Kaamo Club moves the item into Kaamo
+        /// storage with no credits either way (sell pays nothing,
+        /// take-back is free). Build #362: that access is kept in
+        /// pirates-present state once the club has been owned
+        /// (StorageAccessGranted); before the club has ever been
+        /// owned, selling here is a normal sale. Everywhere else
+        /// selling is unchanged.</summary>
+        private bool AtKaamoStorageAccess
+        {
+            get
+            {
+                return AtKaamoClub
+                    && KaamoPirateOutposts.StorageAccessGranted;
             }
         }
 
@@ -7166,7 +7187,7 @@ namespace Groundfire
                 ShowMessage("Nothing to sell.");
                 return;
             }
-            if (AtOwnedKaamoClub)
+            if (AtKaamoStorageAccess)
             {
                 if (KaamoClubStorage.StoreSoldCommodity(selectedCommodity, qty))
                 {
@@ -7438,7 +7459,7 @@ namespace Groundfire
                 ShowMessage("Cannot sell your only vehicle.");
                 return;
             }
-            bool toStorage = AtOwnedKaamoClub;
+            bool toStorage = AtKaamoStorageAccess;
             int refund = 0;
             if (toStorage)
             {
@@ -7545,7 +7566,7 @@ namespace Groundfire
                 ShowMessage("Cannot sell your only vehicle.");
                 return;
             }
-            bool toStorage = AtOwnedKaamoClub;
+            bool toStorage = AtKaamoStorageAccess;
             int refund = 0;
             bool wasSelected = ModManager.SelectedModId == def.Id;
             if (toStorage)
