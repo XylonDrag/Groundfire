@@ -100,22 +100,6 @@ namespace Groundfire
     /// VehicleController reads the raw AltitudeUpHeld /
     /// AltitudeDownHeld holds via InputProvider and routes them
     /// by the same flag, so label and function cannot disagree.
-    /// (2026-12-12, build #370 — Jesse: "Swap Use Button with
-    /// the Pitch Up and Pitch Down Buttons and other alternates
-    /// alt up alternative down and dive ascend") USE and the
-    /// flight-pair stack SWAP columns: USE (with FISH directly
-    /// below it) takes the stack's old spots right of AUTO /
-    /// KAHDOR — USE (123,452), FISH (123,362), shifting one row
-    /// up in GoF2 / Space Commander exactly as the stack did —
-    /// and the stack (PITCH sky / ALT space / ASCEND-DIVE
-    /// underwater, same cycling) takes USE's old column left of
-    /// TASK at x 856: up (856,418), down (856,328). The pair
-    /// centres 35 px above USE's old centre (856,338) so the
-    /// upper button stays 10 px clear of the tracker panel
-    /// (bottom edge 468) and the lower 14 px clear of the
-    /// self-destruct NO modal button (top edge 274); 10 px
-    /// clear of TASK, 12 px clear of PAY / REFUSE. Behaviour
-    /// of every button is unchanged — positions only.
     /// (2026-11-29) LOOK — tap toggle, bottom-centre-left beside USE
     /// (2026-12-02, was the right-edge column above USE): turns
     /// ChaseCamera free-look on/off (drag to orbit, pinch to
@@ -1249,34 +1233,37 @@ namespace Groundfire
             {
                 SetSchemeButtonPosition(schemeTargetRect, 1f, 0.5f, 1235f, 338f);
             }
-            // USE + FISH (2026-12-12, build #370 — Jesse: swap
-            // USE with the PITCH / ALT / ASCEND-DIVE stack) —
-            // USE now sits in the stack's old spot right of AUTO
-            // (123,452) with FISH directly below it right of
-            // KAHDOR (123,362), 10 px clear of the left column.
-            // GoF2 BRAKE and Space Commander TARGET sit at
-            // (204,340) (x 162-246, y 300-380), which the default
-            // FISH (x 81-165, y 322-402) would cover by 3 px —
-            // so in those two schemes USE / FISH shift one row
-            // up, to (123,542) / (123,452), exactly as the stack
-            // did before the swap: USE then sits right of DEST,
-            // FISH right of AUTO, still clear of BRAKE / TARGET
-            // (32 px), DEST (10 px) and the stats panel (30 px).
-            // The stack itself now lives in USE's old column
-            // left of TASK (up (856,418), down (856,328) — see
-            // BuildUI) and never moves between schemes, so it
-            // needs no scheme positioning. hud_layout_check.py
-            // verifies both placements in every scheme.
+            // Flight pair (2026-12-11, build #337 — Jesse; PITCH
+            // UP/DOWN in the sky, ALT UP/DOWN in space since build
+            // #342) — default stacked right of AUTO / KAHDOR at
+            // (123,452) / (123,362), 10 px clear of the left column.
+            // GoF2 BRAKE and Space Commander TARGET sit at (204,340)
+            // (x 162-246, y 300-380), which the default lower button
+            // (x 81-165, y 322-402) would cover by 3 px — so in
+            // those two schemes the pair shifts one row up, to
+            // (123,542) / (123,452): the lower button then sits
+            // right of AUTO, the upper right of DEST, still stacked
+            // and clear of BRAKE / TARGET (32 px), DEST (10 px) and
+            // the stats panel (30 px). hud_layout_check.py verifies
+            // both placements and both label sets in every scheme.
+            // Build #347: ASCEND / DIVE ride the same stack
+            // while diving (ASCEND = up spot, DIVE = down
+            // spot) — same centres, same shift, so the stack
+            // never moves between sky / space / underwater.
             if (scheme == ControlScheme.GalaxyOnFire2
                 || scheme == ControlScheme.SpaceCommander)
             {
-                SetSchemeButtonPosition(schemeUseRect, 0f, 0f, 123f, 542f);
-                SetSchemeButtonPosition(schemeFishRect, 0f, 0f, 123f, 452f);
+                SetSchemeButtonPosition(schemeAltitudeUpRect, 0f, 0f, 123f, 542f);
+                SetSchemeButtonPosition(schemeAltitudeDownRect, 0f, 0f, 123f, 452f);
+                SetSchemeButtonPosition(schemeAscendRect, 0f, 0f, 123f, 542f);
+                SetSchemeButtonPosition(schemeDiveRect, 0f, 0f, 123f, 452f);
             }
             else
             {
-                SetSchemeButtonPosition(schemeUseRect, 0f, 0f, 123f, 452f);
-                SetSchemeButtonPosition(schemeFishRect, 0f, 0f, 123f, 362f);
+                SetSchemeButtonPosition(schemeAltitudeUpRect, 0f, 0f, 123f, 452f);
+                SetSchemeButtonPosition(schemeAltitudeDownRect, 0f, 0f, 123f, 362f);
+                SetSchemeButtonPosition(schemeAscendRect, 0f, 0f, 123f, 452f);
+                SetSchemeButtonPosition(schemeDiveRect, 0f, 0f, 123f, 362f);
             }
         }
 
@@ -1483,16 +1470,20 @@ namespace Groundfire
         private RectTransform schemeBrakeRect;
         private RectTransform schemeLockRect;
         private RectTransform schemeTargetRect;
-        // 2026-12-12 (build #370, Jesse): USE / FISH rects —
-        // the swap put USE + FISH in the flight-pair stack's old
-        // spots right of AUTO / KAHDOR, so
-        // ApplySchemeButtonPositions shifts them one row up in
-        // the GoF2 / Space Commander schemes (see the header
-        // note). The stack (PITCH / ALT / ASCEND-DIVE) now sits
-        // in USE's old column left of TASK and never moves
-        // between schemes, so it needs no scheme rects.
-        private RectTransform schemeUseRect;
-        private RectTransform schemeFishRect;
+        // 2026-12-11 (build #337, Jesse): flight-pair rects
+        // (PITCH UP/DOWN in the sky, ALT UP/DOWN in space since
+        // build #342) — ApplySchemeButtonPositions shifts the pair
+        // one row up in the GoF2 / Space Commander schemes (see
+        // the header note).
+        private RectTransform schemeAltitudeUpRect;
+        private RectTransform schemeAltitudeDownRect;
+        // 2026-12-11 (build #347, Jesse): DIVE / ASCEND rects —
+        // the pair sits in the flight-pair stack while diving
+        // (ASCEND top = altitude-up spot, DIVE below =
+        // altitude-down spot), so ApplySchemeButtonPositions
+        // shifts it with the flight pair.
+        private RectTransform schemeAscendRect;
+        private RectTransform schemeDiveRect;
         private float safeLeftInset;
         private float safeRightInset;
         private float safeBottomInset;
@@ -5668,21 +5659,13 @@ namespace Groundfire
             // 2026-12-11 (build #337 — Jesse: "an altitude up and
             // altitude down button for flying in sky or space, put
             // vertically stacked to the right of Auto & Kahdor
-            // buttons"): upper button right of AUTO and lower
-            // button right of KAHDOR, both 84x80 hold buttons in
-            // the same dark round / chrome-rim style as the rest
-            // of the HUD, 10 px apart vertically. Build #370
-            // (Jesse): the pair SWAPS columns with USE — it now
-            // sits in USE's old column left of TASK, up centre
-            // (856,418), down centre (856,328), right-anchored
-            // like USE was; the pair centres 35 px above USE's
-            // old centre (856,338) so the upper button stays
-            // 10 px clear of the tracker panel (bottom edge 468)
-            // and the lower 14 px clear of the self-destruct NO
-            // modal button (top edge 274), 10 px clear of TASK
-            // and 12 px clear of PAY / REFUSE. It never moves
-            // between control schemes any more. Build #342:
-            // labels switch by environment
+            // buttons"): upper button (centre (123,452), right of
+            // AUTO) and lower button (centre (123,362), right of
+            // KAHDOR), both 84x80 hold buttons in the same dark
+            // round / chrome-rim style as the rest of the HUD,
+            // 10 px clear of the left column (its right edge is
+            // x 71, theirs starts at x 81) and 10 px apart
+            // vertically. Build #342: labels switch by environment
             // — PITCH UP / PITCH DOWN in the sky (built with those
             // labels), ALT UP / ALT DOWN in space (Update poll).
             // Two-line labels at 16 pt; widest lines "PITCH"
@@ -5691,13 +5674,17 @@ namespace Groundfire
             // ring in either environment. Sky-blue fill + rim, the
             // flight family. Flight-only: they start hidden and
             // the Update poll shows them only while flying in the
-            // sky or space.
+            // sky or space. In the GoF2 / Space Commander schemes
+            // the pair shifts one row up
+            // (ApplySchemeButtonPositions) so the lower button
+            // never covers BRAKE / TARGET at (204,340).
             altitudeUpButtonObj = CreateHoldButton("AltitudeUpButton", "PITCH\nUP", 64f,
                 new Color(0.10f, 0.30f, 0.55f, 0.85f), 16);
             RectTransform altitudeUpRect = altitudeUpButtonObj.GetComponent<RectTransform>();
-            altitudeUpRect.anchorMin = new Vector2(1f, 0f);
-            altitudeUpRect.anchorMax = new Vector2(1f, 0f);
-            altitudeUpRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 418f);
+            schemeAltitudeUpRect = altitudeUpRect;
+            altitudeUpRect.anchorMin = new Vector2(0f, 0f);
+            altitudeUpRect.anchorMax = new Vector2(0f, 0f);
+            altitudeUpRect.anchoredPosition = new Vector2(safeLeft + 123f, safeBottom + 452f);
             HoldButtonHandler altitudeUpHold = altitudeUpButtonObj.AddComponent<HoldButtonHandler>();
             altitudeUpHold.onHoldChanged = OnAltitudeUpChanged;
             SetRimColor(altitudeUpButtonObj, RimSkyBlue);
@@ -5707,9 +5694,10 @@ namespace Groundfire
             altitudeDownButtonObj = CreateHoldButton("AltitudeDownButton", "PITCH\nDOWN", 64f,
                 new Color(0.10f, 0.30f, 0.55f, 0.85f), 16);
             RectTransform altitudeDownRect = altitudeDownButtonObj.GetComponent<RectTransform>();
-            altitudeDownRect.anchorMin = new Vector2(1f, 0f);
-            altitudeDownRect.anchorMax = new Vector2(1f, 0f);
-            altitudeDownRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 328f);
+            schemeAltitudeDownRect = altitudeDownRect;
+            altitudeDownRect.anchorMin = new Vector2(0f, 0f);
+            altitudeDownRect.anchorMax = new Vector2(0f, 0f);
+            altitudeDownRect.anchoredPosition = new Vector2(safeLeft + 123f, safeBottom + 362f);
             HoldButtonHandler altitudeDownHold = altitudeDownButtonObj.AddComponent<HoldButtonHandler>();
             altitudeDownHold.onHoldChanged = OnAltitudeDownChanged;
             SetRimColor(altitudeDownButtonObj, RimSkyBlue);
@@ -5750,17 +5738,20 @@ namespace Groundfire
             // ascend buttons show up in the same placement as
             // pitch up or down when underwater"): the top-strip
             // placement above is SUPERSEDED. The pair moves
-            // into the flight-pair stack — ASCEND on top (the
-            // PITCH UP / ALT UP spot), DIVE below (the PITCH
-            // DOWN / ALT DOWN spot) — up = top, down = bottom,
-            // same 84x80 size. The Update polls make the pairs
-            // mutually exclusive (ASCEND/DIVE only while
-            // diving, PITCH/ALT only while flying and not
-            // diving), so the stack shows exactly one pair per
-            // environment and the old spot holds nothing.
-            // Build #370 (Jesse): the whole stack swaps columns
-            // with USE, so ASCEND sits at (856,418) and DIVE at
-            // (856,328), left of TASK, in every scheme.
+            // into the flight-pair stack right of AUTO /
+            // KAHDOR — ASCEND on top (centre (123,452), the
+            // PITCH UP / ALT UP spot), DIVE below (centre
+            // (123,362), the PITCH DOWN / ALT DOWN spot) — up
+            // = top, down = bottom, same 84x80 size. The
+            // Update polls make the pairs mutually exclusive
+            // (ASCEND/DIVE only while diving, PITCH/ALT only
+            // while flying and not diving), so the stack shows
+            // exactly one pair per environment and the old
+            // spot holds nothing. In the GoF2 / Space
+            // Commander schemes the pair shifts one row up
+            // with the flight pair
+            // (ApplySchemeButtonPositions), so DIVE never
+            // covers BRAKE / TARGET at (204,340) either.
             // Wiring is unchanged: same objects, same
             // OnDiveChanged / OnAscendChanged holds, same
             // dive-only poll (Void / Mars still excluded).
@@ -5770,9 +5761,10 @@ namespace Groundfire
             ascendButtonObj = CreateHoldButton("AscendButton", "ASCEND", 64f,
                 new Color(0.05f, 0.65f, 0.55f, 0.85f), 16);
             RectTransform ascendRect = ascendButtonObj.GetComponent<RectTransform>();
-            ascendRect.anchorMin = new Vector2(1f, 0f);
-            ascendRect.anchorMax = new Vector2(1f, 0f);
-            ascendRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 418f);
+            schemeAscendRect = ascendRect;
+            ascendRect.anchorMin = new Vector2(0f, 0f);
+            ascendRect.anchorMax = new Vector2(0f, 0f);
+            ascendRect.anchoredPosition = new Vector2(safeLeft + 123f, safeBottom + 452f);
             HoldButtonHandler ascendHold = ascendButtonObj.AddComponent<HoldButtonHandler>();
             ascendHold.onHoldChanged = OnAscendChanged;
             ascendButtonObj.SetActive(false);
@@ -5780,9 +5772,10 @@ namespace Groundfire
             diveButtonObj = CreateHoldButton("DiveButton", "DIVE", 64f,
                 new Color(0.05f, 0.35f, 0.65f, 0.85f), 18);
             RectTransform diveRect = diveButtonObj.GetComponent<RectTransform>();
-            diveRect.anchorMin = new Vector2(1f, 0f);
-            diveRect.anchorMax = new Vector2(1f, 0f);
-            diveRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 328f);
+            schemeDiveRect = diveRect;
+            diveRect.anchorMin = new Vector2(0f, 0f);
+            diveRect.anchorMax = new Vector2(0f, 0f);
+            diveRect.anchoredPosition = new Vector2(safeLeft + 123f, safeBottom + 362f);
             HoldButtonHandler diveHold = diveButtonObj.AddComponent<HoldButtonHandler>();
             diveHold.onHoldChanged = OnDiveChanged;
             diveButtonObj.SetActive(false);
@@ -6501,46 +6494,33 @@ namespace Groundfire
             // #172: cluster +15 px right — the spans above are
             // the post-move values.)
             // 2026-12-08 (build #272, Jesse): USE moved out of
-            // this cluster to sit immediately left of TASK —
-            // centre (856,338). LOOK stays here alone; the
-            // cluster now has a gap where USE was. 360 V below
-            // still sits under the old USE spot.
-            // 2026-12-12 (build #370, Jesse): USE SWAPS columns
-            // with the PITCH / ALT / ASCEND-DIVE stack — USE
-            // takes the stack's old upper spot right of AUTO,
-            // centre (123,452), left-anchored, 10 px clear of
-            // the left column; FISH stays directly below it in
-            // the stack's old lower spot (123,362). In the
-            // GoF2 / Space Commander schemes both shift one row
-            // up (ApplySchemeButtonPositions) so FISH never
-            // covers BRAKE / TARGET at (204,340). The stack
-            // takes USE's old column left of TASK. Same button,
-            // same behaviour — position only.
+            // this cluster to sit immediately left of TASK (see
+            // TASK below) — same y as TASK (+338), centre
+            // (856,338), 10 px gap to TASK's left edge. LOOK
+            // stays here alone; the cluster now has a gap where
+            // USE was. 360 V below still sits under the old USE
+            // spot. Same button, same behaviour — position only.
             Button interactButton = CreateTapButton("InteractButton", "USE", 64f);
             RectTransform interactRect = interactButton.GetComponent<RectTransform>();
-            schemeUseRect = interactRect;
-            interactRect.anchorMin = new Vector2(0f, 0f);
-            interactRect.anchorMax = new Vector2(0f, 0f);
-            interactRect.anchoredPosition = new Vector2(safeLeft + 123f, safeBottom + 452f);
+            interactRect.anchorMin = new Vector2(1f, 0f);
+            interactRect.anchorMax = new Vector2(1f, 0f);
+            interactRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 338f);
             interactButton.onClick.AddListener(OnInteractTapped);
             FitButtonToLabel(interactButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(interactButton.gameObject, RimAmber);
 
             // 2026-12-11 (build #349, Jesse): FISH directly below
-            // USE, 84x80 after the BRAKE floor. Conditional
-            // (UpdateFishButton): only while a fish is aimed in
-            // range / a hunt runs, and hides if the
-            // self-destruct dialog opens. Build #370 (Jesse):
-            // FISH follows USE to the stack's old column —
-            // same x centre (123), centre y 362 (USE bottom
-            // edge 412, 10 px gap, FISH top edge 402), shifting
-            // one row up with USE in GoF2 / Space Commander.
+            // USE — same x centre (856), centre y 248 (USE bottom
+            // edge 298, 10 px gap, FISH top edge 288), 84x80 after
+            // the BRAKE floor. Conditional (UpdateFishButton):
+            // only while a fish is aimed in range / a hunt runs,
+            // so it never sits over the self-destruct modal row
+            // in normal play and hides if that dialog opens.
             fishButton = CreateTapButton("FishButton", "FISH", 64f);
             RectTransform fishRect = fishButton.GetComponent<RectTransform>();
-            schemeFishRect = fishRect;
-            fishRect.anchorMin = new Vector2(0f, 0f);
-            fishRect.anchorMax = new Vector2(0f, 0f);
-            fishRect.anchoredPosition = new Vector2(safeLeft + 123f, safeBottom + 362f);
+            fishRect.anchorMin = new Vector2(1f, 0f);
+            fishRect.anchorMax = new Vector2(1f, 0f);
+            fishRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 248f);
             fishButton.onClick.AddListener(OnFishTapped);
             FitButtonToLabel(fishButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(fishButton.gameObject, RimAmber);
@@ -6601,12 +6581,11 @@ namespace Groundfire
             // +330 (spans +290..+370): 10 px clear of CAM below
             // it. Both keep the BRAKE floor (84x80) and their
             // labels; TASK still collapses the panel from here.
-            // 2026-12-08 (build #272, Jesse): USE sat immediately
-            // left of TASK — centre (856,338). Build #370
-            // (Jesse): USE swapped columns with the flight-pair
-            // stack, so the stack now sits left of TASK (up
-            // (856,418), down (856,328), 10 px gap to TASK's
-            // left edge). TASK itself does not move.
+            // 2026-12-08 (build #272, Jesse): USE sits immediately
+            // left of TASK — same y (+338), centre (856,338),
+            // 10 px gap to TASK's left edge, 12 px clear of
+            // REFUSE to the left, 10 px clear of the speed slider
+            // below. TASK itself does not move.
             Button camButton = CreateTapButton("CamButton", "CAM", 64f);
             RectTransform camRect = camButton.GetComponent<RectTransform>();
             camRect.anchorMin = new Vector2(0f, 0f);
