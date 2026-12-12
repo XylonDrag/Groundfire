@@ -2996,13 +2996,16 @@ namespace Groundfire
         //
         // 2026-12-06 (build #187 — Jesse): the coded dock pad
         // disc (30 m, local y 6..12, top surface Y = 262) and
-        // the 8 dock lights are GONE — ships dock at the CENTRE
-        // of the station itself now (BuildDockZone, world y 250,
-        // the station root), no round docking mesh. The station
-        // root position (JumpGateSystem.StationPositionFor) never
-        // moves. The mesh carries NO collider — same as the old
-        // station (AddPart destroys colliders); the player flies
-        // through the hull exactly as before.
+        // the 8 dock lights are GONE — no round docking mesh.
+        // Build #359 (Jesse): the dock point is the transformed
+        // bounds centre of the base station mesh
+        // (StationMaterials.StationDockPositionFor), not the
+        // station root near its crown. The root position
+        // (JumpGateSystem.StationPositionFor) and mesh placement
+        // do not move. The mesh carries NO collider — same as
+        // the old station (AddPart destroys colliders); the
+        // player flies through the hull exactly as before, so
+        // LEAVE from the centre can never be stuck in geometry.
         private void BuildStation(WorldId world)
         {
             Vector3 s = JumpGateSystem.StationPositionFor(world);
@@ -3126,7 +3129,9 @@ namespace Groundfire
             // sections 1-2). Nivelian / Midorian / Water keep the
             // meshes #257 / #266 already wired (Nehbru, Var Hastra,
             // Coppolite); Pirate and Kaamo are untouched.
-            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : isNivelian ? "NivelianStation" : isMidorian ? "MidorianStation" : isPirate ? "PirateStation" : isOctopod ? "OctopodStation" : isGrey ? "GreyStation" : isBobolian ? "BobolianStation" : isCeti ? "CetiStation" : isLeonid ? "LeonidStation" : isOccular ? "OccularStation" : isOldOnes ? "OldOnesStation" : isKaamo ? "KaamoClubStation" : isWater ? "CoppoliteStation" : "BinonStation";
+            // Build #359: one mesh-resource owner, shared with
+            // StationDockPositionFor's bounds-centre calculation.
+            string station = StationMaterials.StationMeshResourceFor(world);
             Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
             Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
             // 2026-12-08 (build #300 — Kaamo Club animated casino
@@ -3223,10 +3228,11 @@ namespace Groundfire
 
             // 2026-12-06 (build #187 — Jesse): NO dock pad here
             // any more. The coded 30 m DockPad disc (top Y 262)
-            // and its 8 dock lights are removed — ships dock at
-            // the centre of the station itself (BuildDockZone,
-            // world y 250). The station mesh top stays sunk to
-            // local y 8 as before; the mesh itself is untouched.
+            // and its 8 dock lights are removed. Build #359:
+            // ships dock at the base mesh's bounds centre
+            // (BuildDockZone via StationDockPositionFor). The
+            // station mesh top stays sunk to local y 8 as before;
+            // the mesh itself is untouched.
         }
 
         private static void AddMeshPart(Transform parent, Mesh mesh, Material mat, string name)
@@ -3248,8 +3254,9 @@ namespace Groundfire
         // fallback when the GoF2 station mesh fails to load — the
         // geometry and materials are exactly as BuildStation built
         // them before. 2026-12-06 (build #187): the coded dock pad
-        // + dock lights are gone from both paths — ships dock at
-        // the station centre now.
+        // + dock lights are gone from both paths. Build #359:
+        // the fallback dock point is this code station's bounds
+        // centre (StationDockPositionFor), like the mesh path.
         //
         // 2026-12-06 (build #189 — Jesse): the Void station is
         // 5x the size of the other stations — 700 m scale
@@ -3421,10 +3428,13 @@ namespace Groundfire
         {
             // The station centre IS a garage: same GarageZone
             // trigger as the town garages (INTERACT to open,
-            // uniform roster). 2026-12-06 (build #187 — Jesse):
-            // the zone moved off the old dock pad (world y 262)
-            // to the station centre itself (StationPositionFor,
-            // world y 250) — no round docking mesh any more.
+            // uniform roster). Build #359 (Jesse): the zone is
+            // centred on the base station mesh's transformed
+            // bounds centre (StationDockPositionFor), not the
+            // station root near the crown and not the old dock
+            // pad — no round docking mesh. Because DEST/KAHDOR,
+            // AUTO, HUD markers/distances and DOCK all read this
+            // live GarageZone, they inherit the centre target.
             // Town = Dusthaven — any town works; the garage UI is
             // identical at every location, and no per-town stock
             // exists. GarageZone creates its own trigger collider
@@ -3438,7 +3448,7 @@ namespace Groundfire
             // in the DEST/KAHDOR pickers (TargetLockSystem) and
             // on the radar (RadarScope).
             GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : world == WorldId.Nivelian ? "StationDockZoneNivelian" : world == WorldId.Midorian ? "StationDockZoneMidorian" : world == WorldId.Pirate ? "StationDockZonePirate" : world == WorldId.Octopod ? "StationDockZoneOctopod" : world == WorldId.Grey ? "StationDockZoneGrey" : world == WorldId.Bobolian ? "StationDockZoneBobolian" : world == WorldId.Ceti ? "StationDockZoneCeti" : world == WorldId.Leonid ? "StationDockZoneLeonid" : world == WorldId.Occular ? "StationDockZoneOccular" : world == WorldId.OldOnes ? "StationDockZoneOldOnes" : world == WorldId.Kaamo ? "StationDockZoneKaamo" : world == WorldId.Water ? "StationDockZoneWater" : world == WorldId.Vossk2 ? "StationDockZoneVossk2" : world == WorldId.Nivelian2 ? "StationDockZoneNivelian2" : world == WorldId.Midorian2 ? "StationDockZoneMidorian2" : world == WorldId.Pirate2 ? "StationDockZonePirate2" : "StationDockZone");
-            zone.transform.position = JumpGateSystem.StationPositionFor(world);
+            zone.transform.position = StationMaterials.StationDockPositionFor(world);
             GarageZone gz = zone.AddComponent<GarageZone>();
             // 2026-12-06 (build #189): the Void dock zone is 125 m
             // (25 m x 5) to match the 5x station — the setter
@@ -5072,10 +5082,11 @@ namespace Groundfire
     /// The hangar model itself is unchanged (HangarView loads the
     /// same GLB everywhere); this just records WHERE the garage is,
     /// so the outside view can key off it. Polls the player
-    /// distance to the station centre: within 25 m the environment
-    /// is Space, otherwise Ground (HangarView.Hide also resets it).
-    /// 2026-12-06 (build #187): the dock point moved from the old
-    /// pad (world y 262) to the station centre (world y 250).
+    /// distance to the station dock centre: within the dock-zone
+    /// radius the environment is Space, otherwise Ground
+    /// (HangarView.Hide also resets it).
+    /// Build #359: that centre is the base mesh's bounds centre
+    /// (StationDockPositionFor), matching BuildDockZone.
     /// The Sky / Underwater values belong to the ocean agent's
     /// stations — same enum, same call.
     /// </summary>
@@ -5421,11 +5432,11 @@ namespace Groundfire
         {
             get
             {
-                // 2026-12-06 (build #187): the station centre
-                // itself (world y 250) — the old dock pad (y 262)
-                // is gone. Kept the PadPosition name: the callers
-                // (this poller only) read it as "the dock point".
-                return JumpGateSystem.StationPositionFor(World);
+                // Build #359: the base station mesh's bounds
+                // centre — the same point BuildDockZone uses.
+                // Kept the PadPosition name: the callers (this
+                // poller only) read it as "the dock point".
+                return StationMaterials.StationDockPositionFor(World);
             }
         }
 

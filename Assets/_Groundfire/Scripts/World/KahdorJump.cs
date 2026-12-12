@@ -886,8 +886,12 @@ public class KahdorJump : MonoBehaviour
             centre.z = Mathf.Clamp(centre.z,
                 JumpGateSystem.SpaceCenterZ - JumpGateSystem.SpaceHalfExtent + PortalBoxMargin,
                 JumpGateSystem.SpaceCenterZ + JumpGateSystem.SpaceHalfExtent - PortalBoxMargin);
+            // Build #359: mirror VehicleController's per-world
+            // space floor, so a portal opened near a tall
+            // station's bounds-centre dock point is not clamped
+            // back above the ship's reachable band.
             centre.y = Mathf.Clamp(centre.y,
-                JumpGateSystem.SpaceMinY + PortalBoxMargin,
+                JumpGateSystem.SpaceMinYFor(GameManager.CurrentWorld) + PortalBoxMargin,
                 JumpGateSystem.SpaceMaxY - PortalBoxMargin);
             return centre;
         }

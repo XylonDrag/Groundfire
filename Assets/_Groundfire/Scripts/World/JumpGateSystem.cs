@@ -58,9 +58,10 @@ namespace Groundfire
     ///                     2000x2000 ground; same centre, same Y band.)
     ///   Arrival ......... (-1550, 260, 830), yaw 180 deg — facing
     ///                     -Z, straight at the station.
-    ///   Station ......... (-1550, 250, 550); ships dock at the
-    ///                     station centre itself (build #187 — the
-    ///                     old dock pad at (8000, 262, 0) is gone).
+    ///   Station ......... root (-1550, 250, 550); ships dock at
+    ///                     the base mesh's bounds centre (build
+    ///                     #359 — StationDockPositionFor), below
+    ///                     the crown near that root.
     ///   Return gate ..... (-1300, 250, 370), ring radius 18 m,
     ///                     yaw -54 deg (faces the station).
     ///   Ground return ... (0, 300, -60), yaw 0 deg — flying, 60 m
@@ -755,6 +756,38 @@ namespace Groundfire
         public const float SpaceHalfExtent = 1000f;
         public const float SpaceMinY = 60f;
         public const float SpaceMaxY = 500f;
+
+        /// <summary>
+        /// Build #359 (Jesse): the space-flight floor for a world.
+        /// Normally SpaceMinY (60), but a tall station's bounds
+        /// centre can sit below that floor — Mars about Y 75,
+        /// Kaamo about Y 39 and the 5x Void station about Y -475
+        /// with the staged meshes — so the floor drops to 25 m
+        /// below the dock centre where needed. Without this the
+        /// centre target would be visible in DEST/KAHDOR but the
+        /// ship would clamp above the dock zone, most severely at
+        /// Void. During a cross-world transit the lower of the
+        /// origin/destination floors applies for the whole trip,
+        /// so the clamp cannot snap the ship upward mid-corridor.
+        /// The ceiling and every other world's floor are unchanged
+        /// unless its own dock centre requires the drop.
+        /// </summary>
+        public static float SpaceMinYFor(WorldId world)
+        {
+            float floor = Mathf.Min(
+                SpaceMinY,
+                StationMaterials.StationDockPositionFor(world).y - 25f);
+            if (GalaxyTravel.InTransit)
+            {
+                floor = Mathf.Min(
+                    floor,
+                    StationMaterials.StationDockPositionFor(GalaxyTravel.TransitFrom).y - 25f);
+                floor = Mathf.Min(
+                    floor,
+                    StationMaterials.StationDockPositionFor(GalaxyTravel.TransitTo).y - 25f);
+            }
+            return floor;
+        }
 
         public static readonly Vector3 StationPosition = new Vector3(SpaceCenterX, SpaceCenterY, SpaceCenterZ);
         public static readonly Vector3 SpaceArrivalPosition = new Vector3(SpaceCenterX, 260f, SpaceCenterZ + 280f);

@@ -8891,7 +8891,7 @@ namespace Groundfire
                     // station (500 m), not pos.x > 24000 — after
                     // the move the station sits at x 18450, inside
                     // the ground x-range.
-                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Vossk)) <= 500f)
+                    if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Vossk)) <= 500f)
                     {
                         return "N'arrki";
                     }
@@ -8907,7 +8907,7 @@ namespace Groundfire
                     // station (500 m), not pos.x > 44000 — after
                     // the move the station sits at x 38450, inside
                     // the ground x-range.
-                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Void)) <= 500f)
+                    if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Void)) <= 500f)
                     {
                         return "Zhar'vox";
                     }
@@ -8929,7 +8929,7 @@ namespace Groundfire
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
                 {
                     Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
-                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Mars)) <= 500f)
+                    if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Mars)) <= 500f)
                     {
                         return "Lowell";
                     }
@@ -8951,7 +8951,7 @@ namespace Groundfire
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
                 {
                     Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
-                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Nivelian)) <= 500f)
+                    if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Nivelian)) <= 500f)
                     {
                         return "Nivelian Station";
                     }
@@ -8963,7 +8963,7 @@ namespace Groundfire
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
                 {
                     Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
-                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Midorian)) <= 500f)
+                    if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Midorian)) <= 500f)
                     {
                         return "Midorian Station";
                     }
@@ -8975,7 +8975,7 @@ namespace Groundfire
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
                 {
                     Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
-                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Pirate)) <= 500f)
+                    if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Pirate)) <= 500f)
                     {
                         return "Pirate Outpost";
                     }
@@ -8997,7 +8997,7 @@ namespace Groundfire
                 // station (500 m), not pos.x > 4000 — after the
                 // move the station sits at x -1550, inside the
                 // ground x-range.
-                if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Terran)) <= 500f)
+                if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Terran)) <= 500f)
                 {
                     return "Space Station";
                 }

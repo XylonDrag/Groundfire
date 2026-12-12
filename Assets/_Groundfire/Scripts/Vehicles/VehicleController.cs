@@ -641,6 +641,26 @@ namespace Groundfire
         // by Update's speed block, which doubles the cruise
         // targetSpeed while it is true. Cleared on disengage.
         private bool autopilotDockingCruise;
+        // Build #359 (Jesse): space-station final approach. Latched
+        // in UpdateAutopilot once a docking route's final waypoint
+        // is the current/transit destination world's station dock
+        // centre and the ship is within
+        // AutopilotSpaceDockLatchDistance of it. While latched the
+        // speed block commands autopilotSpaceDockSpeedCap (a
+        // distance-based cap ending at the old 10% brake-creep at
+        // the arrive radius), the heading integrator gets a turn-
+        // authority floor, and UpdateAutopilot may command up to
+        // AutopilotSpaceDockMaxPitchAngle of pitch. This is the
+        // Kaamo circling fix: the old approach kept the 2x docking
+        // cruise until 80 m, then brake-creep speed also collapsed
+        // yaw authority (heading integrates steer x speedRatio),
+        // leaving a minimum turn radius about as wide as the 25 m
+        // capture sphere — a fast ship that missed the sphere
+        // orbited it instead of docking. Cleared on engage and
+        // disengage; ground/sky/water/mine/moon/gate routes never
+        // latch it (see IsSpaceStationDockWaypoint).
+        private bool autopilotSpaceDockFinalApproach;
+        private float autopilotSpaceDockSpeedCap;
         // 2026-12-01 (Jesse): DEST sometimes didn't work — the
         // disengage guard in Update fired on the LEVEL of the
         // input, so input already held when the autopilot engaged
@@ -679,6 +699,54 @@ namespace Groundfire
         /// throttle). Applied in Update's speed block while
         /// autopilotDockingCruise is true.</summary>
         private const float AutopilotDockingSpeedMultiplier = 2f;
+        /// <summary>Build #359: a space-station docking route
+        /// latches its final-approach mode this far from the dock
+        /// centre. 2000 m covers the whole space play box (the
+        /// farthest corner is about 1.73 km from the Void dock
+        /// centre, less for every other station), so a docking
+        /// run engaged anywhere in the destination world's space
+        /// is under final-approach control from the start — in
+        /// particular it cannot strand at a zero speed slider,
+        /// which the old slider-driven cruise could. A cross-
+        /// world route only latches in the last 2 km of its
+        /// corridor leg. Once latched it stays latched until
+        /// arrival or disengage, so an overshoot cannot re-enter
+        /// 2x cruise and circle.</summary>
+        private const float AutopilotSpaceDockLatchDistance = 2000f;
+        /// <summary>Build #359: at and beyond this distance the
+        /// final-approach speed cap is the normal docking cruise
+        /// (FlyCruiseFraction x AutopilotDockingSpeedMultiplier
+        /// of top speed — the old default-slider docking speed),
+        /// so latching early does not slow the long leg.</summary>
+        private const float AutopilotSpaceDockCruiseDistance = 500f;
+        /// <summary>Build #359: inside this distance the final-
+        /// approach speed cap eases from FlyCruiseFraction of top
+        /// speed down to FlyBrakeMinFraction at the arrive
+        /// radius (between here and the cruise distance it eases
+        /// from the docking cruise down to the cruise fraction),
+        /// so the ship is already slow enough to turn into the
+        /// capture sphere.</summary>
+        private const float AutopilotSpaceDockSlowDistance = 240f;
+        /// <summary>Build #359: steepest pitch the space-station
+        /// final approach may command. The general autopilot cap
+        /// is FlyMaxPitchAngle (30°), but a tall station's centre
+        /// can sit almost straight below the arrival point
+        /// (Kaamo centre Y about 39, arrival Y 260 only 280 m
+        /// away horizontally); at 30° the ship descended too
+        /// shallowly, overshot, and circled. Space has no stall
+        /// model here, so the docking approach may point much
+        /// more directly at the centre.</summary>
+        private const float AutopilotSpaceDockMaxPitchAngle = 80f;
+        /// <summary>Build #359: minimum heading authority during
+        /// the space-station final approach, in the same units as
+        /// speedRatio. At brake-creep speedRatio is 0.1 and the
+        /// old yaw rate gave a turn radius comparable to the
+        /// 25 m dock sphere; 0.75 keeps the radius to a few
+        /// metres at creep speed, so a missed pass turns back
+        /// into the sphere instead of orbiting it. Manual flight
+        /// and every non-space-station autopilot route keep the
+        /// exact old speedRatio rule.</summary>
+        private const float AutopilotSpaceDockTurnAuthority = 0.75f;
         // 2026-12-01 (Jesse): hill-jump airtime — monster-truck
         // style. Cresting a hill at speed launches the vehicle
         // off the crest instead of hugging the terrain down the
@@ -3880,6 +3948,8 @@ namespace Groundfire
             // per-frame cruise flag is computed in UpdateAutopilot.
             autopilotDocking = docking;
             autopilotDockingCruise = false;
+            autopilotSpaceDockFinalApproach = false;
+            autopilotSpaceDockSpeedCap = 0f;
             // 2026-12-01 (Jesse): snapshot the input baseline —
             // the disengage guard only fires on input that is NEW
             // relative to this (see FreshAutopilotInput). No takeoff
@@ -3911,6 +3981,8 @@ namespace Groundfire
             autopilotVerticalDescent = false;
             autopilotDocking = false;
             autopilotDockingCruise = false;
+            autopilotSpaceDockFinalApproach = false;
+            autopilotSpaceDockSpeedCap = 0f;
             autopilotBaseSteerActive = false;
             autopilotBaseThrottleActive = false;
             autopilotBaseBrake = false;
@@ -3991,6 +4063,29 @@ namespace Groundfire
                 || (InputProvider.AscendHeld && !autopilotBaseAscend)
                 || (InputProvider.AltitudeUpHeld && !autopilotBaseAltitudeUp)
                 || (InputProvider.AltitudeDownHeld && !autopilotBaseAltitudeDown);
+        }
+
+        /// <summary>
+        /// Build #359: true when a final waypoint is a space
+        /// station's dock centre — the current world's, or the
+        /// transit destination's while a cross-world trip is
+        /// still in its corridor leg. Matching the centre point
+        /// itself (rather than a station-kind flag) covers every
+        /// one of the 20 station zones, including any whose
+        /// TownId classification is a ground twin, and excludes
+        /// the moon pad, towns, sky/water/mine pads and gates,
+        /// whose final waypoints are different points.
+        /// </summary>
+        private static bool IsSpaceStationDockWaypoint(Vector3 waypoint)
+        {
+            if ((waypoint - StationMaterials.StationDockPositionFor(
+                    GameManager.CurrentWorld)).sqrMagnitude <= 1f)
+            {
+                return true;
+            }
+            return GalaxyTravel.InTransit
+                && (waypoint - StationMaterials.StationDockPositionFor(
+                    GalaxyTravel.TransitTo)).sqrMagnitude <= 1f;
         }
 
         /// <summary>
@@ -4104,6 +4199,55 @@ namespace Groundfire
                     isFinal = autopilotWaypointIndex == autopilotWaypoints.Length - 1;
                 }
             }
+            // Build #359 (Jesse — Kaamo Club circling): latch the
+            // space-station final approach. The old profile ran
+            // the 2x docking cruise until 80 m from a 25 m capture
+            // sphere, then brake-creep; because yaw authority is
+            // speedRatio, creep speed also meant creep turning,
+            // with a minimum turn radius about the sphere's own
+            // radius, and the 30° autopilot pitch cap could not
+            // descend steeply enough to a tall station's centre.
+            // A ship that missed the sphere therefore orbited it.
+            // Latching across the space box (and staying latched
+            // through any
+            // overshoot) lets the speed cap, turn-authority floor
+            // and steep pitch below guarantee capture instead.
+            if (!autopilotSpaceDockFinalApproach && isFinal && autopilotDocking
+                && JumpGateSystem.IsInSpace
+                && dist3D <= AutopilotSpaceDockLatchDistance
+                && IsSpaceStationDockWaypoint(wp))
+            {
+                autopilotSpaceDockFinalApproach = true;
+            }
+            if (autopilotSpaceDockFinalApproach)
+            {
+                // Piecewise cap: docking cruise beyond 500 m,
+                // easing to cruise fraction at 240 m, then to
+                // brake-creep at the arrive radius.
+                float capFraction;
+                if (dist3D >= AutopilotSpaceDockCruiseDistance)
+                {
+                    capFraction = FlyCruiseFraction * AutopilotDockingSpeedMultiplier;
+                }
+                else if (dist3D >= AutopilotSpaceDockSlowDistance)
+                {
+                    float cruiseT = (dist3D - AutopilotSpaceDockSlowDistance)
+                        / (AutopilotSpaceDockCruiseDistance - AutopilotSpaceDockSlowDistance);
+                    capFraction = Mathf.Lerp(
+                        FlyCruiseFraction,
+                        FlyCruiseFraction * AutopilotDockingSpeedMultiplier,
+                        cruiseT);
+                }
+                else
+                {
+                    float approachT = Mathf.Clamp01(
+                        (dist3D - autopilotArriveRadius)
+                        / Mathf.Max(1f, AutopilotSpaceDockSlowDistance - autopilotArriveRadius));
+                    capFraction = Mathf.Lerp(
+                        FlyBrakeMinFraction, FlyCruiseFraction, approachT);
+                }
+                autopilotSpaceDockSpeedCap = Data.TopSpeed * capFraction;
+            }
             // Arrival: inside the final waypoint's radius.
             // 2026-12-01 (Jesse): high final waypoint (the sky
             // pad) — computed once here, used by the arrival
@@ -4193,14 +4337,31 @@ namespace Groundfire
             // block below reads the same throttle variable.
             float desiredHeading = Mathf.Atan2(toWp.x, toWp.z) * Mathf.Rad2Deg;
             float headingDiff = Mathf.DeltaAngle(heading, desiredHeading);
-            steer = Mathf.Clamp(headingDiff / 25f, -1f, 1f);
+            // Build #359: the space-station final approach steers
+            // twice as sharply for a given heading error, so a
+            // tangent/orbiting pass is pulled back toward the
+            // centre instead of holding a wide circle.
+            steer = Mathf.Clamp(
+                headingDiff / (autopilotSpaceDockFinalApproach ? 12f : 25f), -1f, 1f);
             float elevation = Mathf.Atan2(toWp.y, Mathf.Max(0.001f, horizDist)) * Mathf.Rad2Deg;
-            float pitchInput = Mathf.Clamp(elevation / FlyMaxPitchAngle, -1f, 1f);
+            // Build #359: pitchInput is in FlyMaxPitchAngle units
+            // (the pitch block multiplies it back by 30°), so the
+            // final approach's 80° cap is expressed as 80/30 here.
+            // Every other route keeps the exact ±1 (30°) clamp.
+            float pitchLimit = autopilotSpaceDockFinalApproach
+                ? AutopilotSpaceDockMaxPitchAngle / FlyMaxPitchAngle
+                : 1f;
+            float pitchInput = Mathf.Clamp(
+                elevation / FlyMaxPitchAngle, -pitchLimit, pitchLimit);
             // Creep in close to the destination (BRAKE = 10% creep
             // in the air, the same as holding BRAKE by hand) — final
             // waypoint only, so a gate approach never slows down
             // and loiters inside the ring.
-            brake = isFinal && dist3D < 80f;
+            // Build #359: the latched final approach commands its
+            // own distance-based speed cap in the speed block, so
+            // the binary 80 m brake (and the 2x cruise outside it)
+            // no longer applies to space-station docking.
+            brake = !autopilotSpaceDockFinalApproach && isFinal && dist3D < 80f;
             // 2026-12-01 (Jesse): auto-dock at 2x — the docking
             // run travels at twice the normal autopilot cruise
             // speed. The cruise flag is true only outside the
@@ -4212,6 +4373,7 @@ namespace Groundfire
             // disengaged, so it is never sped up. Read by
             // Update's speed block.
             autopilotDockingCruise = autopilotDocking && !brake
+                && !autopilotSpaceDockFinalApproach
                 && !(highFinalWaypoint && transform.position.y < wp.y - 0.5f);
             // The controller flips the pitch input when
             // PauseMenu.InvertPitch is on (the player's stick
@@ -4961,7 +5123,12 @@ namespace Groundfire
                         altitude = transform.position.y;
                         climbAltitude = altitude;
                         altMax = JumpGateSystem.SpaceMaxY;
-                        altMin = JumpGateSystem.SpaceMinY;
+                        // Build #359: tall stations dock at their
+                        // mesh bounds centre, below the old Y 60
+                        // floor at Mars/Kaamo/Void — the stick's
+                        // floor follows SpaceMinYFor so it eases
+                        // level at the real clamp, not above it.
+                        altMin = JumpGateSystem.SpaceMinYFor(GameManager.CurrentWorld);
                         // 2026-11-30 moon: over the moon the floor
                         // is the moon's surface + 2 m, not the
                         // 60 m band floor — otherwise the stick
@@ -5430,6 +5597,25 @@ namespace Groundfire
             {
                 targetSpeed = maneuverSpeedOverride;
             }
+            // Build #359 (Jesse — Kaamo Club circling): the
+            // latched space-station final approach commands the
+            // distance-based speed cap directly. It deliberately
+            // does not read the speed slider (a low/zero slider
+            // must not strand the docking run) and it brakes at
+            // BrakeDecel whenever the ship enters the latch fast
+            // (2x cruise, boost, or a gate teleport at speed), so
+            // by the time it reaches the capture sphere it is at
+            // brake-creep and can turn inside it. STOP / blocked
+            // input still win, and the stall override below still
+            // wins over this.
+            if (autopilotActive && autopilotSpaceDockFinalApproach
+                && !inputBlocked && !stopLatched)
+            {
+                targetSpeed = autopilotSpaceDockSpeedCap;
+                rate = Speed > targetSpeed
+                    ? BrakeDecel
+                    : Mathf.Max(rate, Data.Accel);
+            }
             // 2026-12-05 (build #141): stalled — the lift is cut,
             // so the forward speed bleeds off at the existing
             // brake decel (40 m/s^2: a 30 m/s cruise stops in
@@ -5475,6 +5661,16 @@ namespace Groundfire
                 && Mathf.Abs(targetSpeed) <= 0.001f)
             {
                 turnAuthority = ZeroSpeedTurnAuthority;
+            }
+            // Build #359: final-approach turn-authority floor —
+            // see AutopilotSpaceDockTurnAuthority. This is the
+            // other half of the circling fix: slowing down no
+            // longer slows the turn, so the ship can always turn
+            // back into the dock sphere.
+            if (autopilotActive && autopilotSpaceDockFinalApproach)
+            {
+                turnAuthority = Mathf.Max(
+                    turnAuthority, AutopilotSpaceDockTurnAuthority);
             }
             heading += steer * Data.TurnRate * TurnSharpness * turnAuthority * dt * Mathf.Rad2Deg;
             heading = Mathf.Repeat(heading, 360f);
@@ -6055,7 +6251,9 @@ namespace Groundfire
                 // y = 100 straight through the moon's cap, whose
                 // top is y = 350). Off the moon the floor is the
                 // plain 60 m band floor, as before.
-                float spaceFloorY = JumpGateSystem.SpaceMinY;
+                // Build #359: per-world floor (see SpaceMinYFor)
+                // so the bounds-centre dock point is reachable.
+                float spaceFloorY = JumpGateSystem.SpaceMinYFor(GameManager.CurrentWorld);
                 float moonY;
                 if (SpaceEnvironment.TryMoonHeight(pos.x, pos.z, out moonY))
                 {

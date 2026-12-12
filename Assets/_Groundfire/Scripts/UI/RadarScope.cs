@@ -630,8 +630,10 @@ namespace Groundfire
             // no station object exists at it.
             // 2026-12-06 (build #186 — Martian Prime): no moon
             // in Mars either — same exclusion.
+            // Build #359: radar plots the dock point — the
+            // station mesh's bounds centre, not its crown/root.
             AddContact(StationNameFor(world),
-                JumpGateSystem.StationPositionFor(world), TownColor, playerPos);
+                StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
             if (world != WorldId.Void && world != WorldId.Mars)
             {
                 AddContact("Moon Station",
@@ -681,8 +683,10 @@ namespace Groundfire
             // in Void, so no Moon Station contact here either.
             // 2026-12-06 (build #186 — Martian Prime): no moon
             // in Mars either.
+            // Build #359: radar plots the dock point — the
+            // station mesh's bounds centre, not its crown/root.
             AddContact(StationNameFor(world),
-                JumpGateSystem.StationPositionFor(world), TownColor, playerPos);
+                StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
             if (world != WorldId.Void && world != WorldId.Mars)
             {
                 AddContact("Moon Station",

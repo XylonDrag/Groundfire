@@ -321,7 +321,7 @@ namespace Groundfire
                             dest.Name = "Moon Station";
                             dest.Kind = StationKind.Space;
                         }
-                        else if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Terran)) <= 500f)
+                        else if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Terran)) <= 500f)
                         {
                             dest.Name = "Space Station";
                             dest.Kind = StationKind.Space;
@@ -481,7 +481,7 @@ namespace Groundfire
                             dest.Name = "Moon Station — Vossk";
                             dest.Kind = StationKind.Space;
                         }
-                        else if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Vossk)) <= 500f)
+                        else if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Vossk)) <= 500f)
                         {
                             dest.Name = "N'arrki";
                             dest.Kind = StationKind.Space;
@@ -627,7 +627,7 @@ namespace Groundfire
                     // pos.x > 44000 — after the move the station
                     // sits at x 38450, inside the ground x-range.
                     case TownId.VoidDusthaven:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Void)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Void)) <= 500f)
                         {
                             dest.Name = "Zhar'vox";
                             dest.Kind = StationKind.Space;
@@ -746,7 +746,7 @@ namespace Groundfire
                     // pos.x > 64000 — after the move the station
                     // sits at x 58450, inside the ground x-range.
                     case TownId.MarsDusthaven:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Mars)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Mars)) <= 500f)
                         {
                             dest.Name = "Lowell";
                             dest.Kind = StationKind.Space;
@@ -865,7 +865,7 @@ namespace Groundfire
                     // name "Nivelian Station" is a proposal — the
                     // station pick is Jesse's call (design §12.1).
                     case TownId.NivelianNehebru:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Nivelian)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Nivelian)) <= 500f)
                         {
                             dest.Name = "Nivelian Station";
                             dest.Kind = StationKind.Space;
@@ -966,7 +966,7 @@ namespace Groundfire
                     // Aurum…; sky station "Aurea"; space station
                     // "Midorian Station" is a proposal).
                     case TownId.MidorianVarHastra:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Midorian)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Midorian)) <= 500f)
                         {
                             dest.Name = "Midorian Station";
                             dest.Kind = StationKind.Space;
@@ -1072,7 +1072,7 @@ namespace Groundfire
                     // "Pirate Outpost" (Jesse: "Use the Pirate
                     // outpost mesh from gof2").
                     case TownId.PirateJackSparrow:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Pirate)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Pirate)) <= 500f)
                         {
                             dest.Name = "Pirate Outpost";
                             dest.Kind = StationKind.Space;
@@ -1210,7 +1210,7 @@ namespace Groundfire
                     // is SETTLED (Jesse, 01:44 EST — the actual
                     // GoF2 Kaamo Club station mesh, design §5.1).
                     case TownId.KaamoJackpot:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Kaamo)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Kaamo)) <= 500f)
                         {
                             dest.Name = "Kaamo Club";
                             dest.Kind = StationKind.Space;
@@ -1323,7 +1323,7 @@ namespace Groundfire
                     // call). All 19 stations are Kind.Water —
                     // there is no land in Water World.
                     case TownId.WaterAbyss:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Water)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Water)) <= 500f)
                         {
                             dest.Name = "Aqua";
                             dest.Kind = StationKind.Space;
@@ -1484,7 +1484,7 @@ namespace Groundfire
                     // classifies it, like Nivelian / Midorian /
                     // Pirate.
                     case TownId.Vossk2Dusthaven:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Vossk2)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Vossk2)) <= 500f)
                         {
                             dest.Name = "N'arrki";
                             dest.Kind = StationKind.Space;
@@ -1500,7 +1500,7 @@ namespace Groundfire
                         dest.Kind = StationKind.Sky;
                         break;
                     case TownId.Nivelian2Nehebru:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Nivelian2)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Nivelian2)) <= 500f)
                         {
                             dest.Name = "Nivelian Station";
                             dest.Kind = StationKind.Space;
@@ -1516,7 +1516,7 @@ namespace Groundfire
                         dest.Kind = StationKind.Sky;
                         break;
                     case TownId.Midorian2VarHastra:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Midorian2)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Midorian2)) <= 500f)
                         {
                             dest.Name = "Midorian Station";
                             dest.Kind = StationKind.Space;
@@ -1532,7 +1532,7 @@ namespace Groundfire
                         dest.Kind = StationKind.Sky;
                         break;
                     case TownId.Pirate2JackSparrow:
-                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Pirate2)) <= 500f)
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Pirate2)) <= 500f)
                         {
                             dest.Name = "Pirate Outpost";
                             dest.Kind = StationKind.Space;

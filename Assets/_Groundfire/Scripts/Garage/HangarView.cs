@@ -183,6 +183,50 @@ namespace Groundfire
             CurrentEnvironment = env;
         }
 
+        // Build #359 (Jesse): the environment the visible shell
+        // was last applied for. Update re-applies lighting/theme
+        // when CurrentEnvironment changes while shown, so a
+        // poller that flips the flag a frame after Show can
+        // never leave the wrong shell up for the whole visit.
+        private HangarEnvironment shownEnvironment = HangarEnvironment.Ground;
+
+        /// <summary>
+        /// Build #359 (Jesse — space stations showed the garage
+        /// hangar): derive the Space environment authoritatively
+        /// from the vehicle position at Show time, instead of
+        /// trusting only the polled CurrentEnvironment flag.
+        /// The flag is written by per-station pollers
+        /// (StationDockEnvironment and friends) on their own
+        /// Update schedule, and Show read it exactly once: a
+        /// dock or docked-save restore that opened the garage
+        /// before the poller flipped the flag — or after another
+        /// poller reset it — locked in the ground garage GLB
+        /// for the whole visit (the Jackpot/Kaamo screenshots).
+        /// A vehicle inside the current world's station dock
+        /// radius, within 500 m of the station root (a pre-v350
+        /// docked save parks at the old crown dock point, up to
+        /// 725 m from the new centre at Void; the nearest ground
+        /// garage is over 1.5 km from the root, so 500 m cannot
+        /// misfire on a town), or on the moon pad IS at a space
+        /// station, whatever the flag says. Only ever sets
+        /// Space; Sky/Underwater/Underground/Ground remain the
+        /// other pollers' to set.
+        /// </summary>
+        private static void ResolveSpaceStationEnvironment(Vector3 vehiclePosition)
+        {
+            WorldId world = GameManager.CurrentWorld;
+            if (Vector3.Distance(vehiclePosition,
+                    StationMaterials.StationDockPositionFor(world))
+                <= StationMaterials.DockZoneRadiusFor(world)
+                || Vector3.Distance(vehiclePosition,
+                    JumpGateSystem.StationPositionFor(world)) <= 500f
+                || Vector3.Distance(vehiclePosition,
+                    MoonStation.PadPositionFor(world)) <= WorldData.GarageRadius)
+            {
+                CurrentEnvironment = HangarEnvironment.Space;
+            }
+        }
+
         private GameObject hangarRoot;
         // 2026-12-02 (galaxy map, build 21): the interior shelter
         // is built once and shared by every hangar visit, so its
@@ -588,6 +632,20 @@ namespace Groundfire
             // reports success, so OpenGarage still clears the dim.
             if (IsShown)
             {
+                // Build #359: a repeat Show (double-open) still
+                // re-resolves the shell — if the first open raced
+                // the environment poller and picked the garage
+                // GLB at a space station, this corrects it.
+                if (vehicle != null)
+                {
+                    ResolveSpaceStationEnvironment(vehicle.position);
+                }
+                if (CurrentEnvironment != shownEnvironment)
+                {
+                    ApplyEnvironmentLighting();
+                    ApplyHangarTheme(GameManager.CurrentWorld);
+                    shownEnvironment = CurrentEnvironment;
+                }
                 return true;
             }
             if (vehicle == null)
@@ -626,9 +684,15 @@ namespace Groundfire
                 chaseCamera.SetFreeLook(false);
             }
 
+            // Build #359: resolve Space from the vehicle position
+            // BEFORE the shell is chosen (see
+            // ResolveSpaceStationEnvironment) — a space station
+            // always shows its space hangar, never the garage GLB.
+            ResolveSpaceStationEnvironment(vehicle.position);
             PlaceHangar(vehicle);
             ApplyEnvironmentLighting();
             ApplyHangarTheme(GameManager.CurrentWorld);
+            shownEnvironment = CurrentEnvironment;
             UpdateSpinButtonVisual();
             hangarRoot.SetActive(true);
 
@@ -799,6 +863,7 @@ namespace Groundfire
             // Ground when the garage closes (the dock zone sets it
             // again on the next entry).
             CurrentEnvironment = HangarEnvironment.Ground;
+            shownEnvironment = HangarEnvironment.Ground;
             shownVehicle = null;
             if (hangarRoot != null)
             {
@@ -902,6 +967,16 @@ namespace Groundfire
             if (!IsShown || shownVehicle == null)
             {
                 return;
+            }
+            // Build #359: if an environment poller flips the flag
+            // after Show (the race behind the garage-shell-at-a-
+            // space-station screenshots), swap the shell live
+            // instead of keeping the wrong one for the visit.
+            if (CurrentEnvironment != shownEnvironment)
+            {
+                ApplyEnvironmentLighting();
+                ApplyHangarTheme(GameManager.CurrentWorld);
+                shownEnvironment = CurrentEnvironment;
             }
             ApplySpin();
         }
@@ -2362,26 +2437,48 @@ namespace Groundfire
         /// </summary>
         private Transform SpaceHangarRootFor(WorldId world)
         {
+            Transform preferred;
             if (world == WorldId.Void)
             {
-                return spaceHangarVoid;
+                preferred = spaceHangarVoid;
             }
-            if (world == WorldId.Vossk)
+            else if (world == WorldId.Vossk || world == WorldId.Vossk2)
             {
-                return spaceHangarVossk;
+                // Build #359: copy worlds show their source
+                // world's space hangar (Vossk2 previously fell
+                // through to the Terran room).
+                preferred = spaceHangarVossk;
             }
             // Build #305: Midorian and Nivelian have their own
             // GoF2 hangars; every other world keeps the Terran
-            // room as the default space hangar.
-            if (world == WorldId.Midorian)
+            // room as the default space hangar. Build #359: the
+            // Nivelian/Midorian copies use their source hangars.
+            else if (world == WorldId.Midorian || world == WorldId.Midorian2)
             {
-                return spaceHangarMidorian;
+                preferred = spaceHangarMidorian;
             }
-            if (world == WorldId.Nivelian)
+            else if (world == WorldId.Nivelian || world == WorldId.Nivelian2)
             {
-                return spaceHangarNivelian;
+                preferred = spaceHangarNivelian;
             }
-            return spaceHangarTerran;
+            else
+            {
+                preferred = spaceHangarTerran;
+            }
+            if (preferred != null)
+            {
+                return preferred;
+            }
+            // Build #359 (Jesse): a space station shows a SPACE
+            // hangar, never the ground garage GLB. If this
+            // world's hangar meshes failed to load, fall back to
+            // any space hangar that did build; the GLB shelter is
+            // only reachable when all five failed.
+            if (spaceHangarTerran != null) return spaceHangarTerran;
+            if (spaceHangarVossk != null) return spaceHangarVossk;
+            if (spaceHangarVoid != null) return spaceHangarVoid;
+            if (spaceHangarMidorian != null) return spaceHangarMidorian;
+            return spaceHangarNivelian;
         }
 
         /// <summary>

@@ -88,6 +88,101 @@ namespace Groundfire
 
         private static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
+        private static readonly Dictionary<WorldId, Vector3> dockPositionCache =
+            new Dictionary<WorldId, Vector3>();
+
+        /// <summary>
+        /// Build #359 (Jesse): the one resource-name owner for each
+        /// world's space-station mesh. SpaceEnvironment builds the
+        /// mesh from this name and StationDockPositionFor reads the
+        /// same base mesh's bounds, so the visible station and its
+        /// dock point can never resolve to different station types.
+        /// Copy worlds reuse their source world's station.
+        /// </summary>
+        public static string StationMeshResourceFor(WorldId world)
+        {
+            if (world == WorldId.Void) return "VoidStation";
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return "VosskStation";
+            if (world == WorldId.Mars) return "MarsStation";
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return "NivelianStation";
+            if (world == WorldId.Midorian || world == WorldId.Midorian2) return "MidorianStation";
+            if (world == WorldId.Pirate || world == WorldId.Pirate2) return "PirateStation";
+            if (world == WorldId.Octopod) return "OctopodStation";
+            if (world == WorldId.Grey) return "GreyStation";
+            if (world == WorldId.Bobolian) return "BobolianStation";
+            if (world == WorldId.Ceti) return "CetiStation";
+            if (world == WorldId.Leonid) return "LeonidStation";
+            if (world == WorldId.Occular) return "OccularStation";
+            if (world == WorldId.OldOnes) return "OldOnesStation";
+            if (world == WorldId.Kaamo) return "KaamoClubStation";
+            if (world == WorldId.Water) return "CoppoliteStation";
+            return "BinonStation";
+        }
+
+        /// <summary>
+        /// Build #359 (Jesse): the dock point for every space
+        /// station is the middle/centre of the station mesh, not
+        /// its crown. The station root remains at
+        /// JumpGateSystem.StationPositionFor (world-local
+        /// (-1550, 250, 550)) and the mesh remains sunk so its top
+        /// is StationTopLocalY above that root; this returns the
+        /// base hull mesh's transformed bounds centre:
+        ///   x/z = root x/z + bounds.center.x/z * station scale
+        ///   y   = root y + StationTopLocalY
+        ///         - bounds.size.y * station scale / 2.
+        /// The base hull is the bounds authority. Emissive and
+        /// additive lights/FX parts are deliberately excluded:
+        /// they are glow strips/rings, and the Void lights ring is
+        /// kilometres wide, so including it would move the dock
+        /// point away from the station Jesse sees. The ready gate
+        /// mirrors SpaceEnvironment.BuildStation exactly (Kaamo
+        /// and Ceti tolerate their missing standard sub-meshes);
+        /// if the real station cannot build, the fallback is the
+        /// code-built station's bounds centre (local y 3, or 15
+        /// for the 5x Void root). Cached per world because radar,
+        /// destination classification and the space-floor helper
+        /// read it repeatedly.
+        /// </summary>
+        public static Vector3 StationDockPositionFor(WorldId world)
+        {
+            Vector3 cached;
+            if (dockPositionCache.TryGetValue(world, out cached))
+            {
+                return cached;
+            }
+
+            Vector3 root = JumpGateSystem.StationPositionFor(world);
+            string station = StationMeshResourceFor(world);
+            Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
+            Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
+            Mesh lightsMesh = world == WorldId.Kaamo
+                ? null
+                : Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
+            bool stationReady = baseMesh != null
+                && (emissiveMesh != null || world == WorldId.Ceti)
+                && (lightsMesh != null || world == WorldId.Kaamo || world == WorldId.Ceti);
+
+            Vector3 dock;
+            if (stationReady)
+            {
+                float stationScale = StationScaleFor(world);
+                Bounds bounds = baseMesh.bounds;
+                dock = root + new Vector3(
+                    bounds.center.x * stationScale,
+                    StationTopLocalY - bounds.size.y * stationScale * 0.5f,
+                    bounds.center.z * stationScale);
+            }
+            else
+            {
+                dock = root + new Vector3(
+                    0f,
+                    world == WorldId.Void ? 15f : 3f,
+                    0f);
+            }
+
+            dockPositionCache[world] = dock;
+            return dock;
+        }
 
         public static Material VosskStationBase { get { return Base("VosskStation", Color.white); } }
         public static Material VosskStationEmissive { get { return Emissive("VosskStation", Color.white); } }
