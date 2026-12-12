@@ -147,6 +147,14 @@ namespace Groundfire
         private bool holdDirtyWeapons;
         private bool holdDirtyEquipment;
         private bool holdDirtyTrading;
+        // Build #357 (Jesse): buy-overflow tally for the
+        // feedback message — a tap plus its hold repeats of the
+        // same item report together ("fitted 2, 3 to cargo").
+        // Reset on a different item and at hold flush.
+        private string buyTallyName;
+        private int buyTallyFitted;
+        private int buyTallyCargo;
+        private string buyTallyReplaced;
         // dirty stores and rebuilds the tab once. A tap never sets
         // them — its full buy saves and refreshes immediately.
         private readonly List<Button> tabButtons = new List<Button>();
@@ -522,6 +530,11 @@ namespace Groundfire
             {
                 WorldMapUI.Instance.Close();
             }
+            // Build #357: same for the station Galaxy Map.
+            if (MobileControls.IsCreated && MobileControls.Instance.IsGalaxyMapOpen)
+            {
+                MobileControls.Instance.CloseGalaxyMapFromStation();
+            }
             // Build #356: flight HUD back exactly as it was
             // before the visit (after HangarView.Hide above).
             RestoreFlightHudAfterGarage();
@@ -865,11 +878,15 @@ namespace Groundfire
         {
             if (index == 2)
             {
-                // Map: existing world map opens over the garage
-                // (WorldMapUI raises its canvas itself).
-                if (!WorldMapUI.Instance.Open())
+                // Build #357 (Jesse): station Map shows the
+                // GALAXY MAP (same 15-system map as the HUD
+                // button), full-screen over the hangar; closing
+                // it returns to this station menu. The world map
+                // stays on its HUD WORLD MAP button.
+                if (!MobileControls.IsCreated
+                    || !MobileControls.Instance.OpenGalaxyMapFromStation())
                 {
-                    ShowMessage("WORLD MAP unavailable.");
+                    ShowMessage("GALAXY MAP unavailable.");
                 }
                 return;
             }
@@ -2750,8 +2767,11 @@ namespace Groundfire
                         fittedCount++;
                     }
                 }
-                if (ownedCount <= fittedCount
-                    || !EquipmentLoadoutStore.CanFit(equipKey, def.Id))
+                // Build #357 (Jesse): spare copies show in cargo
+                // even at the 20-slot cap (previously skipped
+                // exactly then, so overflow looked lost); the
+                // row's FIT button stays gated on CanFit.
+                if (ownedCount <= fittedCount)
                 {
                     continue;
                 }
@@ -2846,9 +2866,23 @@ namespace Groundfire
             // Build #236: the cargo row shows how many copies are
             // owned (a turret in one slot still shows its owned
             // count — the same copy fits the other slot too).
+            // Build #357: spare copies waiting in cargo (owned
+            // beyond the fitted quantity); a turret with a free
+            // slot and no spare still lists its owned copy.
+            int fittedCopies = def.Role == WeaponRole.Primary
+                ? WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id)
+                : def.Role == WeaponRole.Secondary
+                    ? WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id)
+                    : WeaponLoadoutStore.FittedTurretCopies(key, def.Id);
+            int spareCopies = WeaponLoadoutStore.OwnedCount(def.Id) - fittedCopies;
+            if (spareCopies < 1)
+            {
+                spareCopies = 1;
+            }
             string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def)
                 + "\nDmg " + def.Damage + "   Rate " + def.FireRate.ToString("F2") + "/s"
-                + "\nOwned ×" + WeaponLoadoutStore.OwnedCount(def.Id) + " — in cargo";
+                + "\nIn cargo ×" + spareCopies
+                + " (owned ×" + WeaponLoadoutStore.OwnedCount(def.Id) + ")";
             if (!string.IsNullOrEmpty(def.Notes))
             {
                 stats += "   " + def.Notes;
@@ -4128,17 +4162,26 @@ namespace Groundfire
             // slots, since the same id may be fitted in the other
             // one. An unfitted weapon hides only when its role has
             // no free slot left to fit it into.
+            // Build #357 (Jesse): overflow copies in cargo must
+            // SHOW in cargo even when the role's slots are full
+            // (previously hidden exactly then, so a bought
+            // remainder looked lost). Hide only when no spare
+            // copy is waiting: owned copies beyond the fitted
+            // quantity are cargo. A turret also shows while a
+            // slot is free for it (one copy may sit in both).
             if (def.Role == WeaponRole.Turret)
             {
-                return WeaponLoadoutStore.FittedTurretCopies(key, def.Id) >= 2;
+                int fittedTurrets = WeaponLoadoutStore.FittedTurretCopies(key, def.Id);
+                return fittedTurrets >= 2
+                    && WeaponLoadoutStore.OwnedCount(def.Id) <= fittedTurrets;
             }
             if (def.Role == WeaponRole.Primary)
             {
-                return WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id) > 0
-                    || WeaponLoadoutStore.FittedPrimaryCount(key) >= WeaponLoadoutStore.MaxPrimarySlots;
+                return WeaponLoadoutStore.OwnedCount(def.Id)
+                    <= WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id);
             }
-            return WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id) > 0
-                || WeaponLoadoutStore.FittedSecondaryCount(key) >= WeaponLoadoutStore.MaxSecondarySlots;
+            return WeaponLoadoutStore.OwnedCount(def.Id)
+                <= WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id);
         }
 
         private bool IsWeaponFitted(WeaponDef def, string key)
@@ -4190,8 +4233,8 @@ namespace Groundfire
             // the player frees a slot and FITs it after, which
             // mounts all owned copies); a turret takes the first
             // free slot (slot 1 if both are free, slot 2 if 1 is
-            // taken, slot 1 again — replacing — if both are taken;
-            // FIT 1 / FIT 2 rearranges after).
+            // taken; both taken = the copy goes to cargo, build
+            // #357 — FIT 1 / FIT 2 fits it after unequipping).
             if (def.Role == WeaponRole.Primary)
             {
                 if (!WeaponLoadoutStore.AddPrimaryCopy(key, def.Id))
@@ -4216,24 +4259,87 @@ namespace Groundfire
             }
             else
             {
-                WeaponLoadoutStore.FitTurret(key, 1, def.Id);
+                // Build #357 (Jesse): both turret slots full —
+                // the bought copy goes to cargo (owned, unfitted)
+                // instead of replacing slot 1.
+                fittedNow = false;
             }
             return true;
         }
 
+        // Build #357 (Jesse): buy tally — tap + hold repeats of
+        // one item report together. Overflow copies are cargo
+        // (owned, unfitted; the gear cargo pool has no tonnage
+        // cap, unlike commodity cargo, so a remainder is never
+        // refused and credits are charged only per copy
+        // actually received — SpendCredits gates each copy).
+        private void NoteBuyTally(string name, bool fittedNow, string replacedName)
+        {
+            if (buyTallyName != name)
+            {
+                buyTallyName = name;
+                buyTallyFitted = 0;
+                buyTallyCargo = 0;
+                buyTallyReplaced = null;
+            }
+            if (fittedNow) buyTallyFitted++; else buyTallyCargo++;
+            if (replacedName != null) buyTallyReplaced = replacedName;
+        }
+
+        private void ResetBuyTally()
+        {
+            buyTallyName = null;
+            buyTallyFitted = 0;
+            buyTallyCargo = 0;
+            buyTallyReplaced = null;
+        }
+
+        private string BuyTallyAggregate(string name)
+        {
+            int total = buyTallyFitted + buyTallyCargo;
+            string message = "Bought " + name + " ×" + total + " — ";
+            if (buyTallyCargo == 0)
+            {
+                message += "all fitted.";
+            }
+            else if (buyTallyFitted == 0)
+            {
+                message += "all to cargo (slots full).";
+            }
+            else
+            {
+                message += "fitted " + buyTallyFitted + ", "
+                    + buyTallyCargo + " to cargo.";
+            }
+            if (buyTallyReplaced != null)
+            {
+                message += " Replaced " + buyTallyReplaced + " (it goes to cargo).";
+            }
+            return message;
+        }
+
         private void ShowBuyWeaponMessage(WeaponDef def, bool fittedNow)
         {
-            if (fittedNow)
+            NoteBuyTally(def.Name, fittedNow, null);
+            if (buyTallyFitted + buyTallyCargo > 1)
+            {
+                ShowMessage(BuyTallyAggregate(def.Name));
+            }
+            else if (fittedNow)
             {
                 ShowMessage("Bought and fitted " + def.Name + ".");
             }
             else if (def.Role == WeaponRole.Primary)
             {
-                ShowMessage("Bought " + def.Name + " — primary slots are full (10/10). Unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — primary slots are full (10/10). It's in your cargo — unequip one to fit it.");
+            }
+            else if (def.Role == WeaponRole.Secondary)
+            {
+                ShowMessage("Bought " + def.Name + " — secondary slots are full (4/4). It's in your cargo — unequip one to fit it.");
             }
             else
             {
-                ShowMessage("Bought " + def.Name + " — secondary slots are full (4/4). Unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — turret slots are full (2/2). It's in your cargo — unequip one to fit it.");
             }
         }
 
@@ -4245,6 +4351,7 @@ namespace Groundfire
             {
                 return;
             }
+            ResetBuyTally();
             if (!BuyWeaponCore(def, out bool fittedNow))
             {
                 return;
@@ -5567,10 +5674,15 @@ namespace Groundfire
 
         private void ShowBuyEquipmentMessage(EquipmentDef def, bool fittedNow, EquipmentDef replaced)
         {
-            if (fittedNow)
+            NoteBuyTally(def.Name, fittedNow, replaced != null ? replaced.Name : null);
+            if (buyTallyFitted + buyTallyCargo > 1)
+            {
+                ShowMessage(BuyTallyAggregate(def.Name));
+            }
+            else if (fittedNow)
             {
                 ShowMessage(replaced != null
-                    ? "Bought and fitted " + def.Name + " — replaced " + replaced.Name + " (it stays owned)."
+                    ? "Bought and fitted " + def.Name + " — replaced " + replaced.Name + " (it goes to cargo)."
                     : "Bought and fitted " + def.Name + ".");
             }
             else
@@ -5587,6 +5699,7 @@ namespace Groundfire
             {
                 return;
             }
+            ResetBuyTally();
             if (!BuyEquipmentCore(def, out bool fittedNow, out EquipmentDef replaced))
             {
                 return;
@@ -8387,6 +8500,7 @@ namespace Groundfire
             // failed (broke mid-hold, cargo full) changed nothing,
             // so there is nothing to rebuild.
             bool changed = holdDirtyWeapons || holdDirtyEquipment || holdDirtyTrading;
+            ResetBuyTally();
             holdDirtyWeapons = false;
             holdDirtyEquipment = false;
             holdDirtyTrading = false;

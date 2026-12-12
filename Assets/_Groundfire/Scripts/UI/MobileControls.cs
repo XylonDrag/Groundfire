@@ -569,6 +569,10 @@ namespace Groundfire
         private Button worldMapButton;
         private bool worldMapButtonVisible;
         private GameObject galaxyMapPicker;
+        // Build #357: station-menu Map opens the Galaxy Map
+        // parented to the garage canvas (touch canvas hidden
+        // while docked); restored on close.
+        private bool galaxyMapParentedToGarage;
         private Transform galaxyMapContent;
         // 2026-12-08 (build #257 — Jesse: three systems, two-tap
         // flow, GoF2-style map): the system the detail view is
@@ -9534,6 +9538,48 @@ namespace Groundfire
             return true;
         }
 
+        /// <summary>Build #357 (Jesse): station-menu Map shows
+        /// the GALAXY MAP. Same map as the HUD button, reparented
+        /// to the garage canvas while open (the touch canvas is
+        /// hidden for the whole garage visit, so a touch-canvas
+        /// child could never show). Close (X / blocker / travel /
+        /// garage close) returns it to the touch canvas and the
+        /// station menu is underneath, unchanged.</summary>
+        public bool OpenGalaxyMapFromStation()
+        {
+            if (galaxyMapPicker != null && galaxyMapPicker.activeSelf)
+            {
+                return true;
+            }
+            if (!OpenGalaxyMap())
+            {
+                return false;
+            }
+            if (GarageUI.GarageOpen && GarageUI.Instance != null
+                && GarageUI.Instance.GarageCanvasTransform != null
+                && galaxyMapPicker != null)
+            {
+                galaxyMapPicker.transform.SetParent(
+                    GarageUI.Instance.GarageCanvasTransform, false);
+                galaxyMapPicker.transform.SetAsLastSibling();
+                galaxyMapParentedToGarage = true;
+                // The touch canvas stays hidden at its normal
+                // order — no flight HUD over the hangar.
+                SetTouchCanvasAboveGarage(false);
+            }
+            return true;
+        }
+
+        public bool IsGalaxyMapOpen
+        {
+            get { return galaxyMapPicker != null && galaxyMapPicker.activeSelf; }
+        }
+
+        public void CloseGalaxyMapFromStation()
+        {
+            CloseGalaxyMap();
+        }
+
         private void CloseGalaxyMap()
         {
             // 2026-12-08 (build #295): a closing map takes its
@@ -9545,7 +9591,14 @@ namespace Groundfire
             if (galaxyMapPicker != null)
             {
                 galaxyMapPicker.SetActive(false);
+                // Build #357: back to the touch canvas (see
+                // OpenGalaxyMapFromStation).
+                if (galaxyMapParentedToGarage && canvasObj != null)
+                {
+                    galaxyMapPicker.transform.SetParent(canvasObj.transform, false);
+                }
             }
+            galaxyMapParentedToGarage = false;
             // 2026-12-04 (build 85): restore the touch canvas
             // (see SetTouchCanvasAboveGarage).
             SetTouchCanvasAboveGarage(false);
