@@ -368,7 +368,9 @@ namespace Groundfire
 
         private void RefreshAfterChange()
         {
-            RebuildRows();
+            // Build #368 (Jesse): store/take/toggle rebuilds keep
+            // the list on the current item, not back at the top.
+            RebuildRows(true);
             if (GarageUI.Instance != null)
             {
                 GarageUI.Instance.RefreshAfterStorageChange();
@@ -534,15 +536,22 @@ namespace Groundfire
             openSize.minHeight = 56f;
         }
 
-        private void RebuildRows()
+        private void RebuildRows(bool preserveScroll = false)
         {
+            RectTransform scrollContent = contentScroll != null ? contentScroll.content : null;
+            float scrollOffset = preserveScroll && scrollContent != null
+                ? scrollContent.anchoredPosition.y : 0f;
             if (contentRoot == null)
             {
                 return;
             }
             for (int i = contentRoot.childCount - 1; i >= 0; i--)
             {
-                Destroy(contentRoot.GetChild(i).gameObject);
+                // DestroyImmediate (GarageUI lesson): a deferred
+                // Destroy leaves old rows in this frame's forced
+                // layout, inflating the height the restored
+                // scroll offset is clamped against.
+                DestroyImmediate(contentRoot.GetChild(i).gameObject);
             }
 
             RefreshCategoryPageTitle();
@@ -682,16 +691,32 @@ namespace Groundfire
             }
             }
             // Build #353: force the layout now (rows built this
-            // frame) and start at the top — stored items first.
+            // frame). Build #368: open/category changes start at
+            // the top; store/take/toggle refreshes restore the
+            // pixel scroll offset (clamped) so the current item
+            // stays in view.
             RectTransform contentRect = contentRoot as RectTransform;
             if (contentRect != null)
             {
                 Canvas.ForceUpdateCanvases();
                 LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
             }
-            if (contentScroll != null)
+            if (contentScroll != null && contentRect != null)
             {
-                contentScroll.verticalNormalizedPosition = 1f;
+                contentScroll.StopMovement();
+                if (preserveScroll)
+                {
+                    float viewportHeight = contentScroll.viewport != null
+                        ? contentScroll.viewport.rect.height : 0f;
+                    float maxOffset = Mathf.Max(0f, contentRect.rect.height - viewportHeight);
+                    contentRect.anchoredPosition = new Vector2(
+                        contentRect.anchoredPosition.x,
+                        Mathf.Clamp(scrollOffset, 0f, maxOffset));
+                }
+                else
+                {
+                    contentScroll.verticalNormalizedPosition = 1f;
+                }
             }
         }
 

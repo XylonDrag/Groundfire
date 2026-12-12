@@ -46,6 +46,7 @@ namespace Groundfire
 
         private GameObject canvasObj;
         private Transform contentRoot;
+        private ScrollRect contentScroll;
         private Text statusText;
         private Text pathText;
         private Font defaultFont;
@@ -95,15 +96,22 @@ namespace Groundfire
             }
         }
 
-        public void Refresh()
+        // Build #368 (Jesse): buy/equip rebuilds keep the list
+        // on the current mod; Show/RESCAN open at the top.
+        public void Refresh(bool preserveScroll = false)
         {
             if (contentRoot == null)
             {
                 return;
             }
+            RectTransform scrollContent = contentScroll != null ? contentScroll.content : null;
+            float scrollOffset = preserveScroll && scrollContent != null
+                ? scrollContent.anchoredPosition.y : 0f;
             for (int i = contentRoot.childCount - 1; i >= 0; i--)
             {
-                Destroy(contentRoot.GetChild(i).gameObject);
+                // DestroyImmediate (GarageUI lesson): deferred
+                // Destroy leaves old rows in this frame's layout.
+                DestroyImmediate(contentRoot.GetChild(i).gameObject);
             }
             if (pathText != null)
             {
@@ -112,6 +120,7 @@ namespace Groundfire
             if (ModManager.Mods.Count == 0)
             {
                 AddInfoRow("No mods installed yet. Drop a mod folder into the Mods folder above, then tap RESCAN.");
+                FinishRefresh(scrollOffset, preserveScroll);
                 return;
             }
             for (int i = 0; i < ModManager.Mods.Count; i++)
@@ -173,6 +182,32 @@ namespace Groundfire
                     AddFixedSize(current.gameObject, 150f, 64f);
                 }
             }
+            FinishRefresh(scrollOffset, preserveScroll);
+        }
+
+        private void FinishRefresh(float scrollOffset, bool preserveScroll)
+        {
+            RectTransform contentRect = contentRoot as RectTransform;
+            if (contentScroll == null || contentRect == null)
+            {
+                return;
+            }
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
+            contentScroll.StopMovement();
+            if (preserveScroll)
+            {
+                float viewportHeight = contentScroll.viewport != null
+                    ? contentScroll.viewport.rect.height : 0f;
+                float maxOffset = Mathf.Max(0f, contentRect.rect.height - viewportHeight);
+                contentRect.anchoredPosition = new Vector2(
+                    contentRect.anchoredPosition.x,
+                    Mathf.Clamp(scrollOffset, 0f, maxOffset));
+            }
+            else
+            {
+                contentScroll.verticalNormalizedPosition = 1f;
+            }
         }
 
         private void BuyAndEquip(ModVehicleDef def)
@@ -205,7 +240,7 @@ namespace Groundfire
             }
             gm.SetCurrentModVehicle(def.Id);
             ShowStatus("Equipped " + def.DisplayName + ".");
-            Refresh();
+            Refresh(true);
         }
 
         private void Rescan()
@@ -408,6 +443,7 @@ namespace Groundfire
 
             scroll.viewport = viewportRect;
             scroll.content = contentRect;
+            contentScroll = scroll;
             contentRoot = contentGO.transform;
         }
 

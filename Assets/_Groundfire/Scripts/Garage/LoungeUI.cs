@@ -327,7 +327,7 @@ namespace Groundfire
             // detail is that line's transcription).
             AudioManager.PlayLoungeVoice(LoungeAgents.RandomVoiceClip(
                 agent.VoiceRace, LoungeAgents.VoiceCategoryForOffer(agent.OfferKind, agent.MissionKind), voiceRng));
-            garage.RefreshTab();
+            garage.RefreshTabPreservingScroll();
         }
 
         /// <summary>Accept the selected agent's offer. Each kind goes
@@ -356,7 +356,7 @@ namespace Groundfire
                     {
                         PlayConfirmBark(agent);
                         garage.ShowMessage(hireMessage);
-                        garage.RefreshTab();
+                        garage.RefreshTabPreservingScroll();
                     }
                     else
                     {
@@ -415,7 +415,7 @@ namespace Groundfire
                     {
                         PlayConfirmBark(agent);
                         garage.ShowMessage("Bought " + agent.Commodity.ToString() + " x" + agent.CommodityQty + ".");
-                        garage.RefreshTab();
+                        garage.RefreshTabPreservingScroll();
                     }
                     else
                     {
@@ -438,7 +438,7 @@ namespace Groundfire
                     {
                         PlayConfirmBark(agent);
                         garage.ShowMessage("Mission accepted: " + template.title);
-                        garage.RefreshTab();
+                        garage.RefreshTabPreservingScroll();
                     }
                     else
                     {

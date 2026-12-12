@@ -1954,7 +1954,7 @@ namespace Groundfire
             selectedQtyMode = mode;
             // Rebuild so every BUY label shows the chosen
             // quantity and its total price.
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         /// <summary>Build #365: copies of a weapon/equipment item
@@ -3511,13 +3511,32 @@ namespace Groundfire
             RefreshTradingBar();
         }
 
-        private void RefreshTabPreservingScroll()
+        // Build #368 (Jesse): in-list actions (BUY at any
+        // quantity, SELL/STORE, FIT/UNEQUIP, SWITCH, upgrades,
+        // paint, lounge/storage refreshes) rebuild the tab, and
+        // FinalizeContent pins the rebuilt list to the top — the
+        // user lost the item they just acted on. Preserve the
+        // content's pixel scroll offset (top-pivot content, so
+        // anchoredPosition.y is the offset) across the rebuild and
+        // restore it clamped to the new list's range, so the same
+        // item stays in view even when a filter count changes.
+        // Tab/category/filter changes keep the plain RefreshTab /
+        // ShowTab reset-to-top.
+        internal void RefreshTabPreservingScroll()
         {
-            float scrollPos = contentScroll != null ? contentScroll.verticalNormalizedPosition : 1f;
+            RectTransform contentRect = contentScroll != null ? contentScroll.content : null;
+            float scrollOffset = contentRect != null ? contentRect.anchoredPosition.y : 0f;
             RefreshTab();
-            if (contentScroll != null)
+            if (contentScroll != null && contentRect != null)
             {
-                contentScroll.verticalNormalizedPosition = Mathf.Clamp01(scrollPos);
+                Canvas.ForceUpdateCanvases();
+                LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
+                float viewportHeight = contentViewport != null ? contentViewport.rect.height : 0f;
+                float maxOffset = Mathf.Max(0f, contentRect.rect.height - viewportHeight);
+                contentScroll.StopMovement();
+                contentRect.anchoredPosition = new Vector2(
+                    contentRect.anchoredPosition.x,
+                    Mathf.Clamp(scrollOffset, 0f, maxOffset));
             }
         }
 
@@ -5424,7 +5443,7 @@ namespace Groundfire
             }
             GameManager.Instance.PersistWeapons();
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
             ShowBuyWeaponMessage(def, fittedNow);
         }
 
@@ -5532,7 +5551,7 @@ namespace Groundfire
             }
             GameManager.Instance.PersistWeapons();
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
             ShowBuyWeaponQuantityMessage(def, bought, requested);
         }
 
@@ -5591,7 +5610,7 @@ namespace Groundfire
             {
                 gameManager.PersistWeapons();
             }
-            RefreshTab();
+            RefreshTabPreservingScroll();
             if (fittedNow)
             {
                 ShowMessage("Fitted " + def.Name + ".");
@@ -5632,7 +5651,7 @@ namespace Groundfire
             {
                 gameManager.PersistWeapons();
             }
-            RefreshTab();
+            RefreshTabPreservingScroll();
             ShowMessage("Unequipped.");
         }
 
@@ -6279,7 +6298,7 @@ namespace Groundfire
             Button swatch = CreateButton(row.transform, "", 20, color, delegate
             {
                 paintSelectedSlot = slotCopy;
-                RefreshTab();
+                RefreshTabPreservingScroll();
             });
             AddFixedSize(swatch.gameObject, 120f, 56f);
         }
@@ -6415,7 +6434,7 @@ namespace Groundfire
                 VehiclePaint.ApplyPaint(gameManager.PlayerVehicle.gameObject, paint);
                 ShowMessage("Repainted " + colorName.ToLowerInvariant() + ".");
             }
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void OnPaintStrength(float strength)
@@ -6436,7 +6455,7 @@ namespace Groundfire
             VehiclePaintStore.Set(key, paint);
             VehiclePaint.ApplyPaint(gameManager.PlayerVehicle.gameObject, paint);
             ShowMessage("Paint strength " + Mathf.RoundToInt(paint.strength * 100f) + "%.");
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         /// <summary>Tap a paint save slot (2026-12-01, Jesse: 10
@@ -6456,7 +6475,7 @@ namespace Groundfire
             if (slotPaint == null)
             {
                 ShowMessage("Slot " + (paintSelectedSaveSlot + 1) + " is empty — paint the ship, then tap SAVE TO SLOT " + (paintSelectedSaveSlot + 1) + ".");
-                RefreshTab();
+                RefreshTabPreservingScroll();
                 return;
             }
             // Loading a slot makes it the active paint: store a copy,
@@ -6465,7 +6484,7 @@ namespace Groundfire
             VehiclePaintStore.Set(key, active);
             VehiclePaint.ApplyPaint(gameManager.PlayerVehicle.gameObject, active);
             ShowMessage("Loaded paint from slot " + (paintSelectedSaveSlot + 1) + ".");
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         /// <summary>SAVE TO SLOT (2026-12-01, Jesse): stores the
@@ -6491,7 +6510,7 @@ namespace Groundfire
             ShowMessage(wasFilled
                 ? "Saved over slot " + (paintSelectedSaveSlot + 1) + "."
                 : "Saved paint to slot " + (paintSelectedSaveSlot + 1) + ".");
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void OnPaintReset()
@@ -6523,7 +6542,7 @@ namespace Groundfire
                 gameManager.SetCurrentVehicle(gameManager.CurrentVehicle);
             }
             ShowMessage("Paint reset to default.");
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void ShowEquipmentTab()
@@ -6944,7 +6963,7 @@ namespace Groundfire
             GameManager.Instance.PersistEquipment();
             ReapplyEquipmentToLiveVehicle();
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
             ShowBuyEquipmentMessage(def, fittedNow, replaced);
         }
 
@@ -7041,7 +7060,7 @@ namespace Groundfire
             GameManager.Instance.PersistEquipment();
             ReapplyEquipmentToLiveVehicle();
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
             ShowBuyEquipmentQuantityMessage(def, bought, requested);
         }
 
@@ -7086,7 +7105,7 @@ namespace Groundfire
                 gameManager.PersistEquipment();
             }
             ReapplyEquipmentToLiveVehicle();
-            RefreshTab();
+            RefreshTabPreservingScroll();
             if (fittedNow)
             {
                 ShowMessage("Fitted " + def.Name + ".");
@@ -7106,7 +7125,7 @@ namespace Groundfire
                 gameManager.PersistEquipment();
             }
             ReapplyEquipmentToLiveVehicle();
-            RefreshTab();
+            RefreshTabPreservingScroll();
             ShowMessage("Unequipped.");
         }
 
@@ -7379,7 +7398,7 @@ namespace Groundfire
         private void SelectCommodity(CommodityId commodity)
         {
             selectedCommodity = commodity;
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void SetQtyMode(int mode)
@@ -7455,7 +7474,7 @@ namespace Groundfire
         {
             TradeBuyCore();
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         /// <summary>2026-12-07 (Jesse, build #238): the hold-repeat
@@ -7539,7 +7558,7 @@ namespace Groundfire
                 ShowMessage("Could not sell " + CommodityData.DisplayName(selectedCommodity) + ".");
             }
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private int TradeQtyForBuy()
@@ -7975,7 +7994,7 @@ namespace Groundfire
             CrushDepth.RestorePoolsForCurrentVehicle();
             ShowMessage("Repaired to full (" + cost + " cr).");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         /// <summary>Build #365: upgrade levels one UPGRADE tap
@@ -8077,7 +8096,7 @@ namespace Groundfire
                     + " (+" + levelsBought + " levels, " + spent + " cr)."
                 : "Upgrade installed — " + kind + " level " + newLevel + ".");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void RefuelVehicle()
@@ -8109,7 +8128,7 @@ namespace Groundfire
             }
             ShowMessage("Tank refuelled (" + cost + " cr).");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         // ------------------------------------------------------------------
