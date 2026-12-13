@@ -3403,6 +3403,19 @@ namespace Groundfire
         {
             flyPressed = true;
             AudioManager.PlayClick();
+            // Build #379 / v371 (Jesse): FLY is the takeover —
+            // stand the DRIVE sequence down at once, in every
+            // phase (surfacing leg, DRIVE descent, waiting to
+            // settle). The vehicle side is VehicleController's
+            // FLY input site: it cancels a running descent and
+            // toggles flight, so nothing is restored here. (The
+            // editor F key bypasses this button; the descent
+            // still cancels there and UpdateDrivePending's
+            // flying-takeover branch stands the sequence down.)
+            if (drivePending)
+            {
+                CancelDrivePending();
+            }
         }
 
         // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
@@ -3961,20 +3974,42 @@ namespace Groundfire
                 return;
             }
             // 2026-12-05 (build #141 — Jesse: stall on FLY-off):
-            // DRIVE during a stall is the save — cancel the stall
-            // first, then run the normal flow below (flight is
-            // already off, so UpdateDrivePending waits for
-            // FollowGround to settle into manual drive). A
-            // stalled DRIVE tap is a recovery, never the
-            // double-tap cancel: the pending sequence is reset
-            // so the flow below starts fresh. The stall is
-            // cancelled even if DRIVE then refuses — the tap was
-            // the save, and the vehicle settles gently on
-            // FollowGround instead of exploding.
+            // DRIVE during a FLY-off descent is the save. Build
+            // #379 / v371: it converts that descent into the
+            // slower DRIVE descent (below) and the normal flow
+            // then waits for the touchdown. A stalled DRIVE tap
+            // is a recovery, never the double-tap cancel: the
+            // pending sequence is reset so the flow below starts
+            // fresh.
+            // Build #379 / v371 (Jesse): DRIVE again during its
+            // own descent stands the descent down and resumes
+            // flying — the player changed their mind, and
+            // cancelling into FollowGround would plunge.
+            if (vc.IsDriveDescending)
+            {
+                vc.CancelDriveDescentToFly();
+                CancelDrivePending();
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Descent cancelled — flying again", 2f);
+                }
+                return;
+            }
             bool wasStalling = vc.IsStalling;
+            bool descentStarted = false;
             if (wasStalling)
             {
-                vc.CancelStall();
+                // Build #379 / v371: a FLY-off descent converts
+                // into the slower DRIVE descent in place instead
+                // of cancelling into FollowGround's plunge lerp;
+                // the sequence below then just waits for the
+                // touchdown. (CancelStall remains the fallback
+                // if the conversion refuses.)
+                descentStarted = vc.ConvertStallToDriveDescent();
+                if (!descentStarted)
+                {
+                    vc.CancelStall();
+                }
                 CancelDrivePending();
             }
             if (drivePending)
@@ -4053,7 +4088,10 @@ namespace Groundfire
                 return;
             }
             drivePending = true;
-            driveLanded = false;
+            // A converted FLY-off descent is already landing:
+            // driveLanded marks it, so a FLY takeover reads as
+            // one and the touchdown shows "Drive mode".
+            driveLanded = descentStarted;
             lastDriveVehicle = vc;
             UpdateDriveButton(true);
             if (HUD.IsCreated)
@@ -4068,7 +4106,7 @@ namespace Groundfire
                 }
                 else if (wasStalling)
                 {
-                    HUD.Instance.ShowMessage("Stall recovered — landing to drive", 2f);
+                    HUD.Instance.ShowMessage("Descending to drive — tap FLY to cancel", 2f);
                 }
             }
         }
@@ -4077,9 +4115,11 @@ namespace Groundfire
         // sequence, one step per frame in the Update poll.
         // Diving: hold ASCEND (the same input as the ASCEND
         // button) until FollowDive surfaces the vehicle into
-        // flight. Flying: ToggleFly once, then wait for the
-        // settle — driveLanded marks the landing, so a player
-        // takeoff afterwards reads as a takeover and cancels.
+        // flight. Flying: BeginDriveDescent once (build #379 /
+        // v371 — the slow descent to the ground), then wait for
+        // the touchdown — driveLanded marks the landing, so a
+        // player takeoff afterwards reads as a takeover and
+        // cancels.
         // Grounded and settled (IsReadyToDock): done — control
         // is the player's, with NO autopilot engage, no dock
         // heading, and no takeoff. Cancels instead of fighting
@@ -4098,6 +4138,11 @@ namespace Groundfire
             }
             if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
             {
+                // Build #379 / v371: the sequence stands down,
+                // but a running DRIVE descent still lands the
+                // vehicle on the pad (StallFall exempts it from
+                // the garage-open cancel) — no flight restore,
+                // no plunge.
                 CancelDrivePending();
                 return;
             }
@@ -4105,7 +4150,7 @@ namespace Groundfire
                 || (JumpGateSystem.IsInSpace
                     && !SpaceEnvironment.IsOverMoonLandingPlain(vc.transform.position)))
             {
-                CancelDrivePending();
+                CancelDrivePending(true);
                 return;
             }
             // The player explicitly engaged a trip (AUTO / DEST /
@@ -4113,6 +4158,12 @@ namespace Groundfire
             // their trip wins; DRIVE never engages one itself.
             if (vc.IsAutopilotActive)
             {
+                // Build #379 / v371: the explicit trip wins and
+                // DRIVE never engages one itself. No flight
+                // restore here: the autopilot takes off itself
+                // on an air leg (its waypoint rule) and drives
+                // the descent down on a ground leg, so forcing
+                // flight would only fight its route.
                 CancelDrivePending();
                 return;
             }
@@ -4143,7 +4194,19 @@ namespace Groundfire
                 }
                 if (!driveLanded)
                 {
-                    vc.ToggleFly();
+                    // Build #379 / v371 (Jesse): descend slowly
+                    // to the ground first (BeginDriveDescent:
+                    // flight off, ~5 m/s easing to a gentle
+                    // touchdown, manual throttle/steering kept),
+                    // then manual driving. If the descent cannot
+                    // start (ToggleFly refused), stand down
+                    // instead of waiting on a landing that will
+                    // never happen.
+                    if (!vc.BeginDriveDescent())
+                    {
+                        CancelDrivePending();
+                        return;
+                    }
                     driveLanded = true;
                 }
                 else
@@ -4193,6 +4256,23 @@ namespace Groundfire
 
         private void CancelDrivePending()
         {
+            CancelDrivePending(false);
+        }
+
+        // Build #379 / v371: restoreFlightIfDescending resumes
+        // flying when the sequence stands down while its slow
+        // descent is still running (the context turned invalid
+        // mid-descent — mine / space away from the moon plain).
+        // Completion, a FLY takeover
+        // and a vehicle switch/death pass false: the first two
+        // have no descent left to cancel, and a switched-away
+        // vehicle's descent simply completes on its own.
+        private void CancelDrivePending(bool restoreFlightIfDescending)
+        {
+            if (restoreFlightIfDescending && lastDriveVehicle != null)
+            {
+                lastDriveVehicle.CancelDriveDescentToFly();
+            }
             drivePending = false;
             driveLanded = false;
             driveAscendHeld = false;

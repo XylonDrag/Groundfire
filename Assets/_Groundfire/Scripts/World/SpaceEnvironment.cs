@@ -487,6 +487,76 @@ namespace Groundfire
             new System.Collections.Generic.List<Vector3>();
         private Camera cachedNebulaCam;
 
+        // --- neighboring planets (build #379 / v371 piece 1,
+        // Jesse 2026-12-12) ---
+        // Every multi-planet system's other planets hang in this
+        // world's space sky as distant labelled bodies (see
+        // BuildNeighborPlanets / UpdateNeighborPlanets below).
+        // The bodies sit NeighborDistance from the station —
+        // outside the 2000x2000 space box (half extent 1000, far
+        // corner 1414 m out), inside the star shell (3500 m) and
+        // the 6000 m space far plane from every point in the box
+        // (worst case 3050 + 1414 + radius < 6000). No colliders:
+        // a neighbor is a destination you lock and travel to,
+        // never a surface, and the space clamp keeps the player
+        // 1600+ m short of the nearest body anyway.
+        public const float NeighborDistance = 3050f;
+        // Crosshair lock-on time before USE travel arms — a
+        // planet merely crossing the crosshair in a turn never
+        // steals a USE press meant for a rock or a dock.
+        private const float NeighborLockArmSeconds = 0.6f;
+        // Prompt refresh, AsteroidMining's ShowPrompt pattern
+        // (same text re-toasted on this cadence while locked).
+        private const float NeighborPromptRepeatSeconds = 3.5f;
+
+        private sealed class NeighborBody
+        {
+            public WorldId Host;
+            public WorldId World;
+            public string Name;
+            public string SystemName;
+            public Vector3 Center;
+            public float Radius;
+            public TextMesh Label;
+        }
+
+        private readonly System.Collections.Generic.List<NeighborBody> neighborBodies =
+            new System.Collections.Generic.List<NeighborBody>();
+        private readonly System.Collections.Generic.Dictionary<WorldId, GameObject> neighborRoots =
+            new System.Collections.Generic.Dictionary<WorldId, GameObject>();
+        private readonly System.Collections.Generic.HashSet<WorldId> neighborHostsBuilt =
+            new System.Collections.Generic.HashSet<WorldId>();
+        // One textured material + one atmosphere material per
+        // neighbor WORLD, shared by every host sky that shows it
+        // (15 distinct neighbor worlds in all) — the 512x256
+        // procedural planet texture is generated once per world,
+        // not once per body (94 bodies if every world builds).
+        // Both caches start empty and fill at build time; no
+        // static initializer reads another static, so there is
+        // no initialization-order hazard.
+        private static readonly System.Collections.Generic.Dictionary<WorldId, Material> s_neighborMaterials =
+            new System.Collections.Generic.Dictionary<WorldId, Material>();
+        private static readonly System.Collections.Generic.Dictionary<WorldId, Material> s_neighborAtmoMaterials =
+            new System.Collections.Generic.Dictionary<WorldId, Material>();
+        private Mesh neighborSphereMesh;
+        private NeighborBody lockedNeighbor;
+        private float neighborLockSince;
+        private string neighborPrompt;
+        private float neighborPromptTime;
+
+        /// <summary>The neighbor planet currently crosshair-
+        /// locked in this world's space, if any — for HUD /
+        /// future button work to read without owning the lock.</summary>
+        public static WorldId? LockedNeighborPlanet
+        {
+            get
+            {
+                return instance != null && instance.lockedNeighbor != null
+                    ? (WorldId?)instance.lockedNeighbor.World
+                    : null;
+            }
+        }
+
         public static void Ensure()
         {
             if (instance != null)
@@ -3203,6 +3273,199 @@ namespace Groundfire
                 rmr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(
                     new Color(0.88f, 0.78f, 0.55f, 0.55f));
             }
+
+            // Build #379 / v371 piece 1 (Jesse): this system's
+            // other planets in the sky. BuildPlanet runs exactly
+            // once per world build (Terran in Awake, the rest in
+            // their Ensure<World>), so hooking here covers every
+            // multi-planet world with no per-world call sites;
+            // single-planet worlds build nothing.
+            BuildNeighborPlanets(world);
+        }
+
+        /// <summary>
+        /// Build #379 / v371 piece 1 (Jesse 2026-12-12):
+        /// neighboring planets visible from this world's space
+        /// area, GoF2-style. One distant body per neighbor
+        /// (GalaxyTravel.NeighborPlanetsFor — Sol's eight other
+        /// planets from Earth, Astere's four other worlds from
+        /// Eden Prime, so Terran's sky carries all twelve; the
+        /// one other planet in Shima), evenly spread in azimuth
+        /// around the station in system/member order (Sol reads
+        /// Mercury..Pluto around the sky), elevations cycling
+        /// 7-26 degrees so the ring of planets sits above the
+        /// home planet's limb and clear of the gate columns.
+        /// Each body wears its own world's planet texture (the
+        /// same procedural disc BuildPlanet paints for it at
+        /// home, cached per world) on an Unlit material — the
+        /// Void-planet lesson (build #199): a Lit distant disc
+        /// can render near-black on its night side, and a
+        /// neighbor the player cannot see cannot be locked.
+        /// A faint atmosphere shell in the world's accent colour
+        /// and a billboarded name label (the StuntGate TextMesh
+        /// pattern) ride with it; Saturn keeps its ring.
+        /// The whole sky for a host lives under one root that
+        /// UpdateNeighborPlanets shows only while the player is
+        /// in that host's space — so the bodies never hang over
+        /// the ground world (GroundVisibility does not know
+        /// these names, and the ground far plane is not relied
+        /// on) and never show in another world's sky.
+        /// </summary>
+        private void BuildNeighborPlanets(WorldId host)
+        {
+            if (neighborHostsBuilt.Contains(host))
+            {
+                return;
+            }
+            neighborHostsBuilt.Add(host);
+            GalaxyTravel.NeighborPlanetInfo[] neighbors =
+                GalaxyTravel.NeighborPlanetsFor(host);
+            if (neighbors.Length == 0)
+            {
+                return;
+            }
+            if (neighborSphereMesh == null)
+            {
+                neighborSphereMesh = BuildSphereMesh(1f, 48, 24);
+                neighborSphereMesh.name = "NeighborPlanetSphere";
+            }
+            GameObject root = new GameObject("NeighborPlanets_" + host);
+            root.transform.SetParent(transform, false);
+            root.transform.position = Vector3.zero;
+            neighborRoots[host] = root;
+
+            // Body size shrinks as the sky fills: one neighbor
+            // (Shima) is a big GoF2 planet disc, twelve (Terran)
+            // stay separated at 30-degree azimuth spacing.
+            float radius = neighbors.Length == 1 ? 430f
+                : neighbors.Length <= 4 ? 340f
+                : neighbors.Length <= 8 ? 270f
+                : 215f;
+            Vector3 station = JumpGateSystem.StationPositionFor(host);
+            // Per-host azimuth phase so two worlds' skies do not
+            // line up identically; elevations cycle so adjacent
+            // planets never share a sight line.
+            float azimuthPhase = (int)host * 37f;
+            float[] elevations = new float[] { 14f, 26f, 7f, 20f };
+            for (int i = 0; i < neighbors.Length; i++)
+            {
+                GalaxyTravel.NeighborPlanetInfo neighbor = neighbors[i];
+                float azimuth = (azimuthPhase
+                    + i * 360f / neighbors.Length) * Mathf.Deg2Rad;
+                float elevation = elevations[(i + (int)host) % elevations.Length]
+                    * Mathf.Deg2Rad;
+                Vector3 dir = new Vector3(
+                    Mathf.Cos(elevation) * Mathf.Sin(azimuth),
+                    Mathf.Sin(elevation),
+                    Mathf.Cos(elevation) * Mathf.Cos(azimuth));
+                Vector3 center = station + dir * NeighborDistance;
+
+                GameObject body = new GameObject(
+                    "NeighborPlanet_" + host + "_" + neighbor.World);
+                body.transform.SetParent(root.transform, false);
+                body.transform.position = center;
+                body.transform.localScale = Vector3.one * radius;
+                MeshFilter mf = body.AddComponent<MeshFilter>();
+                mf.sharedMesh = neighborSphereMesh;
+                MeshRenderer mr = body.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = NeighborMaterialFor(neighbor.World);
+
+                GameObject atmo = new GameObject(
+                    "NeighborAtmosphere_" + host + "_" + neighbor.World);
+                atmo.transform.SetParent(root.transform, false);
+                atmo.transform.position = center;
+                atmo.transform.localScale = Vector3.one * radius * 1.05f;
+                MeshFilter amf = atmo.AddComponent<MeshFilter>();
+                amf.sharedMesh = neighborSphereMesh;
+                MeshRenderer amr = atmo.AddComponent<MeshRenderer>();
+                amr.sharedMaterial = NeighborAtmoMaterialFor(neighbor.World);
+
+                if (neighbor.World == WorldId.Saturn)
+                {
+                    // Saturn's ring, the BuildPlanet recipe scaled
+                    // to the neighbor body (flattened transparent
+                    // disc, radius x1.7, pale gold).
+                    GameObject ring = new GameObject(
+                        "NeighborSaturnRing_" + host);
+                    ring.transform.SetParent(root.transform, false);
+                    ring.transform.position = center;
+                    ring.transform.localScale = new Vector3(
+                        radius * 1.7f, radius * 0.102f, radius * 1.7f);
+                    MeshFilter rmf = ring.AddComponent<MeshFilter>();
+                    rmf.sharedMesh = neighborSphereMesh;
+                    MeshRenderer rmr = ring.AddComponent<MeshRenderer>();
+                    rmr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(
+                        new Color(0.88f, 0.78f, 0.55f, 0.55f));
+                }
+
+                // Name label above the disc, billboarded in
+                // UpdateNeighborPlanets (StuntGate's TextMesh
+                // pattern — legacy 3D text, Arial, no collider).
+                // fontSize 64 x characterSize 6 reads ~38 m tall
+                // at the body, legible across the space box
+                // without covering the disc.
+                GameObject labelObj = new GameObject(
+                    "NeighborLabel_" + host + "_" + neighbor.World);
+                labelObj.transform.SetParent(root.transform, false);
+                labelObj.transform.position =
+                    center + Vector3.up * (radius + 55f);
+                TextMesh label = labelObj.AddComponent<TextMesh>();
+                label.text = neighbor.Name;
+                label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                label.fontSize = 64;
+                label.characterSize = 6f;
+                label.anchor = TextAnchor.MiddleCenter;
+                label.alignment = TextAlignment.Center;
+                label.color = Color.white;
+
+                neighborBodies.Add(new NeighborBody
+                {
+                    Host = host,
+                    World = neighbor.World,
+                    Name = neighbor.Name,
+                    SystemName = neighbor.SystemName,
+                    Center = center,
+                    Radius = radius,
+                    Label = label,
+                });
+            }
+            root.SetActive(JumpGateSystem.IsInSpace
+                && GameManager.CurrentWorld == host);
+        }
+
+        private Material NeighborMaterialFor(WorldId world)
+        {
+            Material mat;
+            if (s_neighborMaterials.TryGetValue(world, out mat) && mat != null)
+            {
+                return mat;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            mat = new Material(shader);
+            mat.SetTexture("_BaseMap", BuildPlanetTexture(world));
+            // Slightly under full white so the disc reads as a
+            // distant planet, not a lit sign.
+            mat.SetColor("_BaseColor", new Color(0.92f, 0.92f, 0.92f, 1f));
+            s_neighborMaterials[world] = mat;
+            return mat;
+        }
+
+        private Material NeighborAtmoMaterialFor(WorldId world)
+        {
+            Material mat;
+            if (s_neighborAtmoMaterials.TryGetValue(world, out mat) && mat != null)
+            {
+                return mat;
+            }
+            Color accent = GalaxyTravel.AccentColorFor(world);
+            accent.a = 0.10f;
+            mat = JumpGateSystem.MakeTransparentUnlit(accent);
+            s_neighborAtmoMaterials[world] = mat;
+            return mat;
         }
 
         private Texture2D BuildPlanetTexture(WorldId world)
@@ -4209,6 +4472,317 @@ namespace Groundfire
                             ? camPos : nebulaStations[i];
                     }
                 }
+            }
+            // Build #379 / v371 piece 1: neighbor-planet sky
+            // visibility, label billboards, crosshair lock and
+            // the USE travel choice.
+            UpdateNeighborPlanets();
+        }
+
+        /// <summary>
+        /// Build #379 / v371 piece 1 (Jesse): the neighbor-planet
+        /// lock + travel choice, GoF2-style. A neighbor planet
+        /// crossing the crosshair (the manual-aim point while
+        /// TARGET aim is on — the auto-target / asteroid-mining
+        /// aim definition) locks by itself, label turning gold,
+        /// with hysteresis so the lock holds while the player
+        /// turns a little past the disc. While locked the prompt
+        /// offers the travel choice — "Press USE to travel" —
+        /// and USE engages the existing inter-world gate row for
+        /// that planet through TargetLockSystem.EngageDestination
+        /// (the DEST picker's own gate row): autopilot to this
+        /// world's ring for the planet, through it, and arrival
+        /// free-flying in the destination planet's space area
+        /// (the ring routine drops the autopilot on arrival —
+        /// no Leg-2 pad landing, unlike the Galaxy Map trip).
+        /// The destination world lazy-builds behind the loading
+        /// screen inside the ring routine, exactly as a manual
+        /// ring flight does.
+        ///
+        /// USE is a single-consume edge shared with GarageZone,
+        /// DialogueUI and AsteroidMining, so it is read ONLY
+        /// when it could be ours (AsteroidMining's pattern): a
+        /// planet locked and armed (0.6 s of steady lock), the
+        /// player flying in space, no dialogue / garage / pause,
+        /// no galaxy trip already armed, clear of the station
+        /// and moon dock zones, and no drillable asteroid under
+        /// the crosshair. Anywhere else the press is never
+        /// stolen. No new HUD button is added (the button rule:
+        /// no button may cover another — the contextual USE
+        /// prompt is the existing pattern for this).
+        /// </summary>
+        private void UpdateNeighborPlanets()
+        {
+            if (neighborRoots.Count == 0)
+            {
+                return;
+            }
+            bool inSpace = JumpGateSystem.IsInSpace;
+            WorldId current = GameManager.CurrentWorld;
+            foreach (System.Collections.Generic.KeyValuePair<WorldId, GameObject> entry
+                in neighborRoots)
+            {
+                bool show = inSpace && entry.Key == current;
+                if (entry.Value != null && entry.Value.activeSelf != show)
+                {
+                    entry.Value.SetActive(show);
+                }
+            }
+            if (!inSpace)
+            {
+                ClearNeighborLock();
+                return;
+            }
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                ClearNeighborLock();
+                return;
+            }
+            // Billboard this sky's labels (yaw only — the
+            // StuntGate pattern; the labels sit above their
+            // discs and read from any approach in the box).
+            for (int i = 0; i < neighborBodies.Count; i++)
+            {
+                NeighborBody body = neighborBodies[i];
+                if (body.Host != current || body.Label == null)
+                {
+                    continue;
+                }
+                Vector3 toCam = cam.transform.position
+                    - body.Label.transform.position;
+                float yaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg;
+                body.Label.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null
+                ? gameManager.PlayerVehicle : null;
+            if (vehicle == null || !vehicle.IsFlying || vehicle.Health <= 0f
+                || DialogueUI.IsDialogueOpen
+                || (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                || (PauseMenu.IsCreated && PauseMenu.Instance.IsOpen)
+                || TargetLockSystem.ActiveGalaxyTripTarget.HasValue)
+            {
+                ClearNeighborLock();
+                return;
+            }
+
+            Vector2 aimViewport = MobileControls.ManualAimOn
+                ? MobileControls.ManualAimViewport
+                : new Vector2(0.5f, 0.5f);
+            Ray ray = cam.ViewportPointToRay(
+                new Vector3(aimViewport.x, aimViewport.y, 0f));
+
+            NeighborBody candidate = null;
+            float candidateAngle = float.MaxValue;
+            float lockedAngle = float.MaxValue;
+            float lockedBreakAngle = 0f;
+            for (int i = 0; i < neighborBodies.Count; i++)
+            {
+                NeighborBody body = neighborBodies[i];
+                if (body.Host != current)
+                {
+                    continue;
+                }
+                Vector3 toBody = body.Center - ray.origin;
+                float distance = toBody.magnitude;
+                float angle = Vector3.Angle(ray.direction, toBody);
+                // Acquire on the disc itself (its angular radius
+                // from here) plus a small margin; break well
+                // past it, so the lock is steady in a turn.
+                float acquireAngle = Mathf.Atan(body.Radius / distance)
+                    * Mathf.Rad2Deg + 1.5f;
+                if (body == lockedNeighbor)
+                {
+                    lockedAngle = angle;
+                    lockedBreakAngle = acquireAngle * 1.8f + 4f;
+                }
+                if (angle <= acquireAngle && angle < candidateAngle)
+                {
+                    candidate = body;
+                    candidateAngle = angle;
+                }
+            }
+            // Keep the held lock while it is inside its break
+            // angle, unless another planet is centred far more
+            // squarely (a deliberate re-aim switches the lock).
+            NeighborBody next = candidate;
+            if (lockedNeighbor != null && lockedNeighbor.Host == current
+                && lockedAngle <= lockedBreakAngle
+                && (candidate == null || candidate == lockedNeighbor
+                    || candidateAngle > lockedAngle * 0.5f))
+            {
+                next = lockedNeighbor;
+            }
+            if (next != lockedNeighbor)
+            {
+                SetNeighborLock(next);
+            }
+            if (lockedNeighbor == null)
+            {
+                neighborPrompt = null;
+                return;
+            }
+
+            bool armed = Time.time - neighborLockSince
+                >= NeighborLockArmSeconds;
+            bool dockClear = IsClearOfDockZones(vehicle.transform.position, current);
+            bool rockAimed = IsDrillableRockAimed(ray, vehicle.transform.position);
+            if (!armed)
+            {
+                ShowNeighborPrompt("TARGET — " + lockedNeighbor.Name + " — locking…");
+                return;
+            }
+            if (!dockClear)
+            {
+                ShowNeighborPrompt("TARGET — " + lockedNeighbor.Name
+                    + " — clear the dock to travel");
+                return;
+            }
+            if (rockAimed)
+            {
+                // The mining prompt owns this aim; do not fight
+                // it for the toast or the USE press.
+                neighborPrompt = null;
+                return;
+            }
+            ShowNeighborPrompt("TARGET — " + lockedNeighbor.Name
+                + " (" + lockedNeighbor.SystemName
+                + ") — Press USE to travel");
+            if (InputProvider.InteractPressed)
+            {
+                TravelToNeighbor(lockedNeighbor, current);
+            }
+        }
+
+        private void SetNeighborLock(NeighborBody body)
+        {
+            if (lockedNeighbor != null && lockedNeighbor.Label != null)
+            {
+                lockedNeighbor.Label.color = Color.white;
+            }
+            lockedNeighbor = body;
+            neighborLockSince = Time.time;
+            neighborPrompt = null;
+            if (lockedNeighbor != null && lockedNeighbor.Label != null)
+            {
+                lockedNeighbor.Label.color = new Color(1f, 0.80f, 0.25f, 1f);
+            }
+        }
+
+        private void ClearNeighborLock()
+        {
+            if (lockedNeighbor != null)
+            {
+                SetNeighborLock(null);
+            }
+        }
+
+        private void ShowNeighborPrompt(string text)
+        {
+            if (text == neighborPrompt
+                && Time.time - neighborPromptTime < NeighborPromptRepeatSeconds)
+            {
+                return;
+            }
+            neighborPrompt = text;
+            neighborPromptTime = Time.time;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(text, 4f);
+            }
+        }
+
+        /// <summary>True while the player is clear of every
+        /// space dock zone whose USE press means "dock" — the
+        /// station dock (its own radius, 125 m at the 5x Void
+        /// station) and, in Terran / Vossk, the moon station
+        /// pad. Inside one, the planet prompt never reads USE.</summary>
+        private static bool IsClearOfDockZones(Vector3 playerPos, WorldId current)
+        {
+            float stationClear = StationMaterials.DockZoneRadiusFor(current) + 15f;
+            if (Vector3.Distance(playerPos,
+                    StationMaterials.StationDockPositionFor(current))
+                <= stationClear)
+            {
+                return false;
+            }
+            if (current == WorldId.Terran || current == WorldId.Vossk)
+            {
+                Vector3 moonPad = MoonCentreFor(current)
+                    + new Vector3(0f, MoonTopY, 0f);
+                if (Vector3.Distance(playerPos, moonPad)
+                    <= WorldData.GarageRadius + 15f)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>True while a drillable asteroid sits under
+        /// the aim ray inside drill range — AsteroidMining owns
+        /// the USE press then ("Press USE to drill"), so the
+        /// planet travel choice stands down.</summary>
+        private static bool IsDrillableRockAimed(Ray ray, Vector3 playerPos)
+        {
+            System.Collections.Generic.List<Asteroid> rocks = Asteroid.All;
+            for (int i = 0; i < rocks.Count; i++)
+            {
+                Asteroid rock = rocks[i];
+                if (rock == null || !rock.IsIntact)
+                {
+                    continue;
+                }
+                Vector3 toRock = rock.transform.position - playerPos;
+                if (toRock.magnitude > AsteroidMining.DrillRange)
+                {
+                    continue;
+                }
+                if (Vector3.Angle(ray.direction, rock.transform.position - ray.origin)
+                    <= 3f)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void TravelToNeighbor(NeighborBody body, WorldId from)
+        {
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return;
+            }
+            WorldId to = body.World;
+            string name = body.Name;
+            ClearNeighborLock();
+            // The DEST picker's inter-world gate row for this
+            // pair, engaged the same way a row tap engages it.
+            lockSystem.EngageDestination(
+                new TargetLockSystem.AutopilotDestination
+                {
+                    Name = TargetLockSystem.InterWorldGateDestinationNameForPair(from, to),
+                    Position = JumpGateSystem.InterWorldGatePositionForPair(from, to),
+                    IsJumpgate = false,
+                    IsInterWorldGate = true,
+                    InterWorldDestination = to,
+                    Kind = TargetLockSystem.StationKind.Space,
+                    World = from,
+                    IsMineExit = false,
+                });
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && gameManager.PlayerVehicle != null
+                && gameManager.PlayerVehicle.IsAutopilotActive
+                && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Travelling to " + name + "…", 3f);
             }
         }
 

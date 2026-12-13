@@ -683,6 +683,116 @@ namespace Groundfire
             return -1;
         }
 
+        // --- neighboring planets (build #379 / v371 piece 1,
+        // Jesse 2026-12-12: "multi-planet systems — neighboring
+        // planets visible from space area; lock onto distant
+        // planet, choose travel directly, like GoF2") ---
+        //
+        // The neighbor set of a world is every OTHER member of
+        // every multi-planet system the world belongs to.
+        // Terran is the one world in two systems (Sol lists it
+        // as "Earth [Terran Home World]", Astere as "Eden
+        // Prime" — the same WorldId.Terran), so its sky carries
+        // the union: the eight other Sol planets plus the four
+        // other Astere worlds. That keeps the view reciprocal —
+        // Vossk space shows Eden Prime, so Eden Prime's space
+        // shows Vossk Outpost back. Single-planet systems
+        // contribute nothing. No new static state: this is a
+        // pure read of Systems at call time, so there is no
+        // static-initializer ordering to get wrong, and no
+        // WorldId / save data changes.
+        public struct NeighborPlanetInfo
+        {
+            public WorldId World;
+            // Short display name for the in-space label: the
+            // system MemberNames entry with any bracketed
+            // qualifier stripped ("Earth [Terran Home World]"
+            // -> "Earth", "Mars [Martian Home]" -> "Mars";
+            // "Vossk Outpost" / "Kaamo World" pass through).
+            public string Name;
+            public string SystemName;
+        }
+
+        /// <summary>The neighboring planets visible from a
+        /// world's space area, in system order then member
+        /// order, de-duplicated by world. Empty for a world in
+        /// no multi-planet system.</summary>
+        public static NeighborPlanetInfo[] NeighborPlanetsFor(WorldId host)
+        {
+            System.Collections.Generic.List<NeighborPlanetInfo> neighbors =
+                new System.Collections.Generic.List<NeighborPlanetInfo>();
+            for (int i = 0; i < Systems.Length; i++)
+            {
+                SystemInfo system = Systems[i];
+                if (system.Members.Length < 2)
+                {
+                    continue;
+                }
+                bool hostIsMember = false;
+                for (int j = 0; j < system.Members.Length; j++)
+                {
+                    if (system.Members[j] == host)
+                    {
+                        hostIsMember = true;
+                        break;
+                    }
+                }
+                if (!hostIsMember)
+                {
+                    continue;
+                }
+                for (int j = 0; j < system.Members.Length; j++)
+                {
+                    WorldId member = system.Members[j];
+                    if (member == host)
+                    {
+                        continue;
+                    }
+                    bool alreadyListed = false;
+                    for (int k = 0; k < neighbors.Count; k++)
+                    {
+                        if (neighbors[k].World == member)
+                        {
+                            alreadyListed = true;
+                            break;
+                        }
+                    }
+                    if (alreadyListed)
+                    {
+                        continue;
+                    }
+                    neighbors.Add(new NeighborPlanetInfo
+                    {
+                        World = member,
+                        Name = ShortMemberName(system.MemberNames[j]),
+                        SystemName = system.Name,
+                    });
+                }
+            }
+            return neighbors.ToArray();
+        }
+
+        private static string ShortMemberName(string memberName)
+        {
+            int bracket = memberName.IndexOf(" [");
+            return bracket > 0 ? memberName.Substring(0, bracket) : memberName;
+        }
+
+        /// <summary>A world's canonical accent colour (its
+        /// Homeworlds row), white for a world with no row.
+        /// The neighbor-planet atmosphere tint reads this.</summary>
+        public static Color AccentColorFor(WorldId world)
+        {
+            for (int i = 0; i < Homeworlds.Length; i++)
+            {
+                if (Homeworlds[i].Id == world)
+                {
+                    return Homeworlds[i].AccentColor;
+                }
+            }
+            return Color.white;
+        }
+
         // --- the corridor ---
         // 2026-12-07 (build #251): the whole space layer moved
         // rigidly by (-9550, +550), so every corridor edge moved

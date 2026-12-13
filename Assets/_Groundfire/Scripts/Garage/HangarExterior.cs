@@ -88,6 +88,12 @@ namespace Groundfire
     /// The mesh set is resolved per world and cached; worlds
     /// with no entry keep the shelter, unchanged. The mesh is
     /// the same file the station uses — no duplicate mesh.
+    /// 2026-12-12 (build #379 / v371 — Jesse correction): the
+    /// Var Hastra mesh was meant for the INSIDE of Kaamo's
+    /// hangars, not the outside. Kaamo's entry is removed, so
+    /// its ground-hangar exterior is the standard shared
+    /// shelter like every other world; HangarView now places
+    /// the Var Hastra mesh inside Kaamo hangars instead.
     /// </summary>
     public static class HangarExterior
     {
@@ -166,13 +172,13 @@ namespace Groundfire
         private static readonly Dictionary<WorldId, HangarMeshOverride> CustomHangarMeshes =
             new Dictionary<WorldId, HangarMeshOverride>
         {
-            // Kaamo's ground hangars wear the VarHastra mesh —
-            // the MidorianStation OBJ is the Var Hastra station
-            // (the same file Midorian's space station uses).
-            // 30 m wide, ~44 m tall, ~12.5 m deep: a landmark,
-            // sized to the shelter's width so it reads as a
-            // hangar, not a skyscraper.
-            { WorldId.Kaamo, new HangarMeshOverride { StationResource = "MidorianStation", Scale = 30f } },
+            // 2026-12-12 (build #379 / v371 — Jesse correction):
+            // Kaamo's Var Hastra entry (MidorianStation at scale
+            // 30, build #278) is REMOVED — Var Hastra belongs
+            // INSIDE Kaamo hangars (HangarView), and the exterior
+            // is the standard shared shelter like other worlds.
+            // No world currently overrides its exterior; the
+            // table + LoadCustomSet stay for a future world.
         };
 
         /// <summary>

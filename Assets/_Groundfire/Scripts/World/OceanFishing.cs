@@ -162,6 +162,26 @@ namespace Groundfire
 
         private const float PromptRepeatSeconds = 5f;
 
+        // 2026-12-12 (build #379 — v371 fishing hint, Jesse: no
+        // on-screen prompt to hit FISH again to reel): while a
+        // fish is hooked and not yet being reeled, the hint below
+        // is shown through the existing prompt system (ShowPrompt
+        // -> HUD toast) and repeated every PromptRepeatSeconds
+        // until FISH is pressed, the fish is caught, or the hunt
+        // ends. The first repeat waits HookedHintDelaySeconds so
+        // it never stomps StartHunt's own toasts (the harpoon-
+        // fired line, which carries the same hint, and the
+        // too-strong-for-the-Holorope warning, which replaces
+        // it); the tiring warnings in TickHunt push the next
+        // repeat out the same way. The hint deliberately does
+        // NOT ride the HUD hunt-distance line: that rect is
+        // 320 px wide and the longest distance string already
+        // measures 267 px, so a hint suffix would wrap and clip
+        // (HUD.cs HuntStatus) — the 1200 px toast holds it whole.
+        private const string HookedReelHint =
+            "Hooked — press FISH again to reel in (USE to stop)";
+        private const float HookedHintDelaySeconds = 4f;
+
         // ------------------------------------------------------------------
         // Deep data (verbatim where Deep publishes it)
         // ------------------------------------------------------------------
@@ -277,6 +297,11 @@ namespace Groundfire
 
         private string lastPrompt;
         private float lastPromptTime;
+        // 2026-12-12 (build #379 — v371 fishing hint): when the
+        // hooked-fish reel hint may next be prompted. Armed by
+        // StartHunt, pushed out by the tiring warnings, and
+        // re-armed PromptRepeatSeconds after each showing.
+        private float nextHookedHintTime;
         private LineRenderer beam;
 
         private void Awake()
@@ -507,11 +532,27 @@ namespace Groundfire
                 // (no held state on the button), so one press
                 // starts the reel and it runs for the rest of the
                 // hunt; USE above still stops fishing outright.
-                // Prompts and buttons are unchanged — the HUD
-                // distance line counting down is the feedback.
-                if (fishPressed)
+                // 2026-12-12 (build #379 — v371 fishing hint,
+                // Jesse: no on-screen prompt to hit FISH again to
+                // reel): the v370 note here said the HUD distance
+                // line counting down was the feedback — Jesse
+                // never saw a hint, so while hooked and not yet
+                // reeling the reel hint is prompted on screen
+                // (ShowPrompt, repeated — see HookedReelHint),
+                // and starting the reel confirms itself with a
+                // toast instead of leaving the player to infer
+                // it from the distance line.
+                if (fishPressed && !reeling)
                 {
                     reeling = true;
+                    ShowToast("Reeling in the "
+                        + huntSpecies.DisplayName + "…", 2f);
+                }
+                else if (!reeling && Time.time >= nextHookedHintTime)
+                {
+                    ShowPrompt(HookedReelHint, huntTarget);
+                    nextHookedHintTime =
+                        Time.time + PromptRepeatSeconds;
                 }
                 TickHunt(Time.deltaTime, playerPos);
                 return;
@@ -987,8 +1028,16 @@ namespace Groundfire
             {
                 fleeDirection = Vector3.forward;
             }
+            // 2026-12-12 (build #379 — v371 fishing hint): the
+            // hook toast itself names the reel-in press, and the
+            // repeating HookedReelHint prompt is armed behind it
+            // (HookedHintDelaySeconds = this toast's 4 s, so the
+            // prompt never replaces it — or the too-strong
+            // warning below, which replaces this toast and would
+            // otherwise take the hint with it).
+            nextHookedHintTime = Time.time + HookedHintDelaySeconds;
             ShowToast("Harpoon fired — follow the " + species.DisplayName
-                + " until it gives up! Keep your distance — it tires faster further away.", 4f);
+                + " until it gives up! Press FISH again to reel it in, or keep your distance — it tires faster further away.", 4f);
             if (species.Difficulty == 2 && harpoon.Tier == 0)
             {
                 ShowToast("The " + species.DisplayName
@@ -1126,11 +1175,18 @@ namespace Groundfire
             {
                 warnedHalf = true;
                 ShowToast("The " + huntSpecies.DisplayName + " is tiring…", 3f);
+                // 2026-12-12 (build #379 — v371 fishing hint):
+                // the repeating reel hint must not replace this
+                // warning before it has had its 3 s on screen.
+                nextHookedHintTime = Mathf.Max(nextHookedHintTime,
+                    Time.time + PromptRepeatSeconds);
             }
             if (!warnedQuarter && huntStamina <= huntSpecies.Stamina * 0.25f)
             {
                 warnedQuarter = true;
                 ShowToast("The " + huntSpecies.DisplayName + " is almost spent — keep after it!", 3f);
+                nextHookedHintTime = Mathf.Max(nextHookedHintTime,
+                    Time.time + PromptRepeatSeconds);
             }
             // A hard fish on the weakest harpoon breaks free.
             if (huntSpecies.Difficulty == 2 && huntHarpoon.Tier == 0)

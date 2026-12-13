@@ -346,6 +346,18 @@ namespace Groundfire
             get { return stallActive; }
         }
 
+        /// <summary>Build #379 / v371 (Jesse): true while a DRIVE
+        /// descent runs — DRIVE pressed in fly mode, slowly
+        /// descending to the ground before manual driving takes
+        /// over. A flavour of the controlled descent (stallActive
+        /// owns the vertical), but slower and with manual
+        /// throttle/steering kept. Read by MobileControls for
+        /// the DRIVE sequence and its cancels.</summary>
+        public bool IsDriveDescending
+        {
+            get { return driveDescentActive; }
+        }
+
         /// <summary>2026-11-29: true while diving (submerged, free
         /// movement through the water column).</summary>
         public bool IsDiving { get; private set; }
@@ -795,6 +807,20 @@ namespace Groundfire
         private bool stallActive;
         private float stallVy;
         private float stallWarnTimer;
+        // Build #379 / v371 (Jesse): DRIVE descent — the DRIVE
+        // button in fly mode descends slowly to the ground, then
+        // manual driving (no auto-dock, no flying). It rides the
+        // controlled-descent machinery above (stallActive /
+        // StallFall / StallSurfaceY / StallLand) with its own
+        // flag, so every existing guard that keeps a descending
+        // vehicle out of dive conversion / FollowGround's plunge
+        // lerp applies unchanged. Differences from a FLY-off
+        // descent: a slower sink (below), and the player's
+        // throttle/steering stay live (the speed block's stall
+        // bleed-off is skipped) so the landing spot can be
+        // aimed while coming down. Cleared by CancelStall and
+        // StallLand, so it can never outlive the descent.
+        private bool driveDescentActive;
         /// <summary>Controlled-descent sink rate (build #328):
         // sink = clamp(height above the surface * gain, min,
         // max) m/s — steady from altitude, gentle at touchdown.</summary>
@@ -807,6 +833,23 @@ namespace Groundfire
         /// <summary>How often the stall toast re-fires while
         // falling (s) — the toast itself lasts the same long.</summary>
         private const float StallWarnInterval = 2.5f;
+        /// <summary>Build #379 / v371 (Jesse): DRIVE-descent sink
+        /// rate — sink = clamp(height * gain, min, max) m/s, the
+        /// same shape as the FLY-off descent but slower: 5 m/s
+        /// from altitude (above ~14 m), easing through ~3.5 m/s
+        /// at 10 m and ~1.75 m/s at 5 m to a 1.2 m/s touchdown.
+        /// From the 14 m hover that is roughly 7 s to the ground
+        /// (~25 s from 100 m); from the 400 m ceiling it is a
+        /// long, slow ride down (~85 s) — FLY (or DRIVE again)
+        /// cancels back to flight at any point.</summary>
+        private const float DriveDescentGain = 0.35f;
+        private const float DriveDescentMinSink = 1.2f;
+        private const float DriveDescentMaxSink = 5f;
+        /// <summary>How fast the DRIVE-descent sink rate is
+        /// approached (m/s^2) — gentler than the FLY-off
+        /// descent's 30, so pressing DRIVE eases into the sink
+        /// (~0.8 s to full rate) instead of dropping.</summary>
+        private const float DriveDescentAccel = 6f;
         /// <summary>Nose-up attitude held in the air (deg — the
         // same sign as the terrain pitch: negative is nose up).</summary>
         private const float HillJumpAirPitch = -8f;
@@ -1336,12 +1379,102 @@ namespace Groundfire
         /// (StallLand), never exploding. A running maneuver /
         /// barrel roll ends at once (the vehicle is descending,
         /// not performing). The landing toast fires at once and
-        /// re-fires while descending; FLY (climb out) and DRIVE
-        /// (land now) still cancel it.
+        /// re-fires while descending; FLY climbs out of it and
+        /// DRIVE converts it into the slower DRIVE descent
+        /// (build #379 / v371).
         /// </summary>
         private void StartStall()
         {
+            StartControlledDescent(false);
+        }
+
+        /// <summary>
+        /// Build #379 / v371 (Jesse): DRIVE pressed in fly mode —
+        /// turn flight off and descend slowly to the ground,
+        /// then manual driving (StallLand hands over to
+        /// FollowGround; MobileControls' DRIVE sequence owns the
+        /// "Drive mode" toast and never engages an autopilot,
+        /// dock or takeoff). Returns false without touching
+        /// anything when the descent cannot start (not the
+        /// player, not flying, diving, or ToggleFly refuses —
+        /// space away from the moon landing plain), so the
+        /// caller can stand its sequence down instead of waiting
+        /// on a landing that will never happen.
+        /// </summary>
+        public bool BeginDriveDescent()
+        {
+            if (!IsPlayerVehicle || !IsFlying || IsDiving)
+            {
+                return false;
+            }
+            ToggleFly();
+            if (IsFlying || IsDiving)
+            {
+                return false;
+            }
+            StartControlledDescent(true);
+            return true;
+        }
+
+        /// <summary>
+        /// Build #379 / v371 (Jesse): DRIVE pressed during a
+        /// FLY-off descent — convert that descent into the DRIVE
+        /// descent in place (same vertical state, the slower
+        /// sink profile eases the rate down in StallFall)
+        /// instead of cancelling it into FollowGround's plunge
+        /// lerp. No-op returning false unless a plain controlled
+        /// descent is running.
+        /// </summary>
+        public bool ConvertStallToDriveDescent()
+        {
+            if (!stallActive || driveDescentActive || IsFlying || IsDiving)
+            {
+                return false;
+            }
+            driveDescentActive = true;
+            stallWarnTimer = StallWarnInterval;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(
+                    "Descending to drive — tap FLY to cancel", StallWarnInterval);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Build #379 / v371 (Jesse): cancel a DRIVE descent and
+        /// resume flying — the second DRIVE tap, and the DRIVE
+        /// sequence standing down mid-descent because the
+        /// context turned invalid (mine / space away from the
+        /// moon plain). Flight resumes through ToggleFly, so the
+        /// takeoff assist lifts a low vehicle back to the 14 m
+        /// hover and a high one simply keeps flying. A destroyed
+        /// vehicle only clears the descent. False when no DRIVE
+        /// descent was running.
+        /// </summary>
+        public bool CancelDriveDescentToFly()
+        {
+            if (!driveDescentActive)
+            {
+                return false;
+            }
+            CancelStall();
+            if (!IsFlying && !IsDiving
+                && (health == null || !health.Destroyed))
+            {
+                ToggleFly();
+            }
+            return true;
+        }
+
+        /// <summary>Shared start for both controlled descents:
+        /// FLY-off (driveDescent false) and DRIVE (true). Flight
+        /// is already off in both cases; only the sink profile,
+        /// the toast and the speed bleed-off differ.</summary>
+        private void StartControlledDescent(bool driveDescent)
+        {
             stallActive = true;
+            driveDescentActive = driveDescent;
             stallVy = 0f;
             stallWarnTimer = StallWarnInterval;
             EndManeuver();
@@ -1359,7 +1492,11 @@ namespace Groundfire
             pitch = Mathf.DeltaAngle(0f, pitch);
             if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage("Landing — descending to drive", StallWarnInterval);
+                HUD.Instance.ShowMessage(
+                    driveDescent
+                        ? "Descending to drive — tap FLY to cancel"
+                        : "Landing — descending to drive",
+                    StallWarnInterval);
             }
         }
 
@@ -1375,6 +1512,7 @@ namespace Groundfire
         public void CancelStall()
         {
             stallActive = false;
+            driveDescentActive = false;
             stallVy = 0f;
             stallWarnTimer = 0f;
         }
@@ -1412,7 +1550,15 @@ namespace Groundfire
                 CancelStall();
                 return;
             }
-            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            // Build #379 / v371: a DRIVE descent is exempt from
+            // the garage-open cancel — landing is its whole
+            // point, and cancelling mid-air would hand the
+            // vehicle to FollowGround's plunge lerp. It settles
+            // onto the pad while the hangar is open (input is
+            // blocked, so it comes straight down); a FLY-off
+            // descent keeps the old cancel.
+            if (!driveDescentActive
+                && GarageUI.Instance != null && GarageUI.Instance.IsOpen)
             {
                 CancelStall();
                 return;
@@ -1420,8 +1566,15 @@ namespace Groundfire
             Vector3 pos = transform.position;
             float surfaceY = StallSurfaceY(pos);
             float height = pos.y - surfaceY;
-            float targetSink = Mathf.Clamp(height * StallDescentGain, StallDescentMinSink, StallDescentMaxSink);
-            stallVy = Mathf.MoveTowards(stallVy, -targetSink, StallDescentAccel * dt);
+            // Build #379 / v371 (Jesse): the DRIVE descent sinks
+            // slower than a FLY-off descent and eases into its
+            // rate (DriveDescent* constants); the FLY-off profile
+            // is unchanged.
+            float targetSink = driveDescentActive
+                ? Mathf.Clamp(height * DriveDescentGain, DriveDescentMinSink, DriveDescentMaxSink)
+                : Mathf.Clamp(height * StallDescentGain, StallDescentMinSink, StallDescentMaxSink);
+            float sinkAccel = driveDescentActive ? DriveDescentAccel : StallDescentAccel;
+            stallVy = Mathf.MoveTowards(stallVy, -targetSink, sinkAccel * dt);
             pos.y += stallVy * dt;
             pitch = Mathf.MoveTowards(pitch, 0f, FlyPitchSlewRate * dt);
             roll = Mathf.Lerp(roll, 0f, 1f - Mathf.Exp(-4f * dt));
@@ -1432,7 +1585,11 @@ namespace Groundfire
                 stallWarnTimer = StallWarnInterval;
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("Landing — descending to drive", StallWarnInterval);
+                    HUD.Instance.ShowMessage(
+                        driveDescentActive
+                            ? "Descending to drive — tap FLY to cancel"
+                            : "Landing — descending to drive",
+                        StallWarnInterval);
                 }
             }
             if (pos.y <= surfaceY)
@@ -1466,13 +1623,19 @@ namespace Groundfire
         /// </summary>
         private void StallLand()
         {
+            // Build #379 / v371: a DRIVE touchdown stays quiet
+            // here — MobileControls' DRIVE sequence shows
+            // "Drive mode" on the next poll, and two toasts in
+            // two frames would just overwrite each other.
+            bool driveDescent = driveDescentActive;
             stallActive = false;
+            driveDescentActive = false;
             stallVy = 0f;
             stallWarnTimer = 0f;
             pitch = 0f;
             roll = 0f;
             transform.rotation = Quaternion.Euler(pitch, heading, roll);
-            if (HUD.IsCreated)
+            if (!driveDescent && HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Landed — driving", 2f);
             }
@@ -4609,10 +4772,20 @@ namespace Groundfire
                 // flight (takeoff assist, 14 m hover).
                 if (stallActive)
                 {
+                    // Build #379 / v371 (Jesse): FLY during a DRIVE
+                    // descent cancels the descent and resumes
+                    // flying (ToggleFly below re-engages flight;
+                    // MobileControls stands its DRIVE sequence
+                    // down on the tap / the flying takeover).
+                    bool wasDriveDescent = driveDescentActive;
                     CancelStall();
                     if (HUD.IsCreated)
                     {
-                        HUD.Instance.ShowMessage("Stall recovered — flying again", 2f);
+                        HUD.Instance.ShowMessage(
+                            wasDriveDescent
+                                ? "Descent cancelled — flying again"
+                                : "Stall recovered — flying again",
+                            2f);
                     }
                 }
                 bool wasFlying = IsFlying;
@@ -5623,7 +5796,14 @@ namespace Groundfire
             // the override sits after the maneuver override, so
             // it wins over every target. The descent itself is
             // in StallFall, below.
-            if (stallActive)
+            // Build #379 / v371 (Jesse): a DRIVE descent keeps
+            // manual throttle/steering — the ground speed rules
+            // above already computed the target (stick up drives
+            // forward, centred eases to a stop, stick down
+            // brakes/reverses), so the landing spot can be aimed
+            // while descending and touchdown is seamless. Only a
+            // FLY-off descent bleeds speed off here.
+            if (stallActive && !driveDescentActive)
             {
                 targetSpeed = 0f;
                 rate = BrakeDecel;
@@ -5656,7 +5836,8 @@ namespace Groundfire
             float turnAuthority = speedRatio;
             if (IsPlayerVehicle && !useExternalInput
                 && !autopilotActive && !inputBlocked && !stopLatched
-                && maneuverTimer <= 0f && !stallActive
+                && maneuverTimer <= 0f
+                && (!stallActive || driveDescentActive)
                 && !airJumping && !loopActive
                 && Mathf.Abs(targetSpeed) <= 0.001f)
             {

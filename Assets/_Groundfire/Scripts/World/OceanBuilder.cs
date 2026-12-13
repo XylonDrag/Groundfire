@@ -709,135 +709,102 @@ namespace Groundfire
         private float waterScrollV;
 
         // Underwater fog (LateUpdate override — see the header).
+        // Terran/default and Vossk keep their hand-tuned colours
+        // byte-for-byte (Jesse, v371: Terran/Vossk/Void unchanged;
+        // Vossk2 is the Vossk copy and shares the Vossk colour,
+        // Void/Mars never get the underwater look at all — see
+        // LateUpdate — and keep the default if ever asked).
         private static readonly Color UnderwaterFog = new Color(0.02f, 0.08f, 0.16f);
         // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
         // the Vossk ocean is green underwater too.
         private static readonly Color UnderwaterFogVossk = new Color(0.02f, 0.10f, 0.05f);
-        // 2026-12-08 (build #257): the new oceans are blue /
-        // yellow / red underwater too.
-        private static readonly Color UnderwaterFogNivelian = new Color(0.02f, 0.08f, 0.25f);
-        private static readonly Color UnderwaterFogMidorian = new Color(0.12f, 0.10f, 0.02f);
-        private static readonly Color UnderwaterFogPirate = new Color(0.16f, 0.03f, 0.03f);
-        // 2026-12-08 (build #260): the new oceans are teal /
-        // grey-blue / violet / orange / gold / lime / magenta
-        // underwater too (design #260 §7 — each world's water
-        // tint is its canonical colour).
-        private static readonly Color UnderwaterFogOctopod = new Color(0.02f, 0.12f, 0.13f);
-        private static readonly Color UnderwaterFogGrey = new Color(0.10f, 0.11f, 0.12f);
-        private static readonly Color UnderwaterFogBobolian = new Color(0.08f, 0.05f, 0.16f);
-        private static readonly Color UnderwaterFogCeti = new Color(0.16f, 0.09f, 0.02f);
-        private static readonly Color UnderwaterFogLeonid = new Color(0.14f, 0.11f, 0.02f);
-        private static readonly Color UnderwaterFogOccular = new Color(0.08f, 0.13f, 0.02f);
-        private static readonly Color UnderwaterFogOldOnes = new Color(0.13f, 0.04f, 0.16f);
-        // 2026-12-12 (build #377 — Sol planet worlds): themed underwater fog.
-        private static readonly Color UnderwaterFogMercury = new Color(0.11f, 0.10f, 0.08f);
-        private static readonly Color UnderwaterFogVenus = new Color(0.20f, 0.16f, 0.08f);
-        private static readonly Color UnderwaterFogJupiter = new Color(0.19f, 0.12f, 0.06f);
-        private static readonly Color UnderwaterFogSaturn = new Color(0.20f, 0.17f, 0.11f);
-        private static readonly Color UnderwaterFogUranus = new Color(0.06f, 0.17f, 0.19f);
-        private static readonly Color UnderwaterFogNeptune = new Color(0.02f, 0.05f, 0.17f);
-        private static readonly Color UnderwaterFogPluto = new Color(0.13f, 0.15f, 0.18f);
+
+        // 2026-12-12 (build #379 — v371 underwater colour, Jesse:
+        // underwater fog/ambient is a dark shade of the surface
+        // ocean colour for all the recent ocean changes). v370
+        // re-tinted the non-blue/green surfaces blue/green
+        // (Midorian/2 emerald, Pirate/2 slate blue, Grey slate
+        // blue, Bobolian royal blue, Ceti azure, Leonid spring
+        // green, Old Ones dark teal, Kaamo navy, Mercury steel
+        // blue, Venus turquoise, Jupiter medium blue, Saturn
+        // mint) but the underwater colours below were still the
+        // old themed hand-picked values — Midorian was yellow
+        // underwater under an emerald surface. The per-world
+        // constants (builds #257/#260/#377) are therefore gone:
+        // every world except the legacy set above derives its
+        // underwater fog and ambient from WaterColorFor(world)
+        // darkened, so surface and underwater can never drift
+        // apart again. That also covers the already-blue/green
+        // worlds (Nivelian/2, Octopod, Occular, Water, Uranus,
+        // Neptune, Pluto — Kaamo and Water previously fell
+        // through to the Terran default) and any future ocean
+        // world. Factors: fog x0.35 is the ratio Terran's own
+        // hand-tuned fog already sits at against its surface
+        // (0.04,0.22,0.45 -> 0.02,0.08,0.16); ambient sky /
+        // equator / ground step down from there at the same
+        // relative depths the old per-world tables used
+        // (~0.74x / ~0.60x / ~0.26x of the fog). Alpha is
+        // forced opaque — WaterColorFor's alpha is 1, but the
+        // surface caller overwrites it on its own copy and fog
+        // must never inherit a transparent tint.
+        // Static-initializer audit: the factors are consts
+        // (compile-time, no init order), the two legacy colours
+        // are plain literal Color constructions, and
+        // UnderwaterShadeFor only runs at runtime (LateUpdate)
+        // calling WaterColorFor, a pure literal-returning
+        // function with no static state — nothing here depends
+        // on textual declaration order.
+        private const float UnderwaterFogFactor = 0.35f;
+        private const float UnderwaterAmbientSkyFactor = 0.26f;
+        private const float UnderwaterAmbientEquatorFactor = 0.21f;
+        private const float UnderwaterAmbientGroundFactor = 0.09f;
+
+        private static bool KeepsLegacyUnderwaterColor(WorldId world)
+        {
+            return world == WorldId.Terran
+                || world == WorldId.Vossk
+                || world == WorldId.Vossk2
+                || world == WorldId.Void
+                || world == WorldId.Mars;
+        }
+
+        private static Color UnderwaterShadeFor(WorldId world, float factor)
+        {
+            Color surface = WaterColorFor(world);
+            return new Color(surface.r * factor,
+                surface.g * factor, surface.b * factor, 1f);
+        }
 
         // 2026-12-08 (build #257): underwater fog + ambient per
         // world, following the camera's world (see UpdateEnvironment).
+        // 2026-12-12 (build #379 — v371): derived from the
+        // surface colour except the legacy set (see above).
         private static Color UnderwaterFogFor(WorldId world)
         {
             if (world == WorldId.Vossk || world == WorldId.Vossk2) return UnderwaterFogVossk;
-            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return UnderwaterFogNivelian;
-            if (world == WorldId.Midorian || world == WorldId.Midorian2) return UnderwaterFogMidorian;
-            if (world == WorldId.Pirate || world == WorldId.Pirate2) return UnderwaterFogPirate;
-            // 2026-12-08 (build #260): the seven new worlds.
-            if (world == WorldId.Octopod) return UnderwaterFogOctopod;
-            if (world == WorldId.Grey) return UnderwaterFogGrey;
-            if (world == WorldId.Bobolian) return UnderwaterFogBobolian;
-            if (world == WorldId.Ceti) return UnderwaterFogCeti;
-            if (world == WorldId.Leonid) return UnderwaterFogLeonid;
-            if (world == WorldId.Occular) return UnderwaterFogOccular;
-            if (world == WorldId.OldOnes) return UnderwaterFogOldOnes;
-            // 2026-12-12 (build #377 — Sol planet worlds)
-            if (world == WorldId.Mercury) return UnderwaterFogMercury;
-            if (world == WorldId.Venus) return UnderwaterFogVenus;
-            if (world == WorldId.Jupiter) return UnderwaterFogJupiter;
-            if (world == WorldId.Saturn) return UnderwaterFogSaturn;
-            if (world == WorldId.Uranus) return UnderwaterFogUranus;
-            if (world == WorldId.Neptune) return UnderwaterFogNeptune;
-            if (world == WorldId.Pluto) return UnderwaterFogPluto;
-            return UnderwaterFog;
+            if (KeepsLegacyUnderwaterColor(world)) return UnderwaterFog;
+            return UnderwaterShadeFor(world, UnderwaterFogFactor);
         }
 
         private static Color UnderwaterAmbientSkyFor(WorldId world)
         {
             if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.02f, 0.08f, 0.04f);
-            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return new Color(0.02f, 0.06f, 0.18f);
-            if (world == WorldId.Midorian || world == WorldId.Midorian2) return new Color(0.10f, 0.08f, 0.02f);
-            if (world == WorldId.Pirate || world == WorldId.Pirate2) return new Color(0.12f, 0.02f, 0.02f);
-            // 2026-12-08 (build #260): the seven new worlds.
-            if (world == WorldId.Octopod) return new Color(0.02f, 0.10f, 0.11f);
-            if (world == WorldId.Grey) return new Color(0.08f, 0.09f, 0.10f);
-            if (world == WorldId.Bobolian) return new Color(0.06f, 0.04f, 0.14f);
-            if (world == WorldId.Ceti) return new Color(0.14f, 0.08f, 0.02f);
-            if (world == WorldId.Leonid) return new Color(0.12f, 0.10f, 0.02f);
-            if (world == WorldId.Occular) return new Color(0.07f, 0.11f, 0.02f);
-            if (world == WorldId.OldOnes) return new Color(0.11f, 0.03f, 0.14f);
-            // 2026-12-12 (build #377 — Sol planet worlds)
-            if (world == WorldId.Mercury) return new Color(0.08f, 0.07f, 0.07f);
-            if (world == WorldId.Venus) return new Color(0.16f, 0.13f, 0.07f);
-            if (world == WorldId.Jupiter) return new Color(0.15f, 0.09f, 0.05f);
-            if (world == WorldId.Saturn) return new Color(0.16f, 0.13f, 0.08f);
-            if (world == WorldId.Uranus) return new Color(0.04f, 0.14f, 0.15f);
-            if (world == WorldId.Neptune) return new Color(0.02f, 0.04f, 0.14f);
-            if (world == WorldId.Pluto) return new Color(0.10f, 0.12f, 0.14f);
-            return new Color(0.02f, 0.06f, 0.12f);
+            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.02f, 0.06f, 0.12f);
+            return UnderwaterShadeFor(world, UnderwaterAmbientSkyFactor);
         }
 
         private static Color UnderwaterAmbientEquatorFor(WorldId world)
         {
             if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.02f, 0.07f, 0.03f);
-            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return new Color(0.02f, 0.05f, 0.14f);
-            if (world == WorldId.Midorian || world == WorldId.Midorian2) return new Color(0.08f, 0.07f, 0.02f);
-            if (world == WorldId.Pirate || world == WorldId.Pirate2) return new Color(0.10f, 0.02f, 0.02f);
-            // 2026-12-08 (build #260): the seven new worlds.
-            if (world == WorldId.Octopod) return new Color(0.02f, 0.08f, 0.09f);
-            if (world == WorldId.Grey) return new Color(0.07f, 0.07f, 0.08f);
-            if (world == WorldId.Bobolian) return new Color(0.05f, 0.03f, 0.12f);
-            if (world == WorldId.Ceti) return new Color(0.12f, 0.07f, 0.02f);
-            if (world == WorldId.Leonid) return new Color(0.10f, 0.08f, 0.02f);
-            if (world == WorldId.Occular) return new Color(0.06f, 0.09f, 0.02f);
-            if (world == WorldId.OldOnes) return new Color(0.09f, 0.03f, 0.12f);
-            // 2026-12-12 (build #377 — Sol planet worlds)
-            if (world == WorldId.Mercury) return new Color(0.07f, 0.06f, 0.05f);
-            if (world == WorldId.Venus) return new Color(0.13f, 0.10f, 0.05f);
-            if (world == WorldId.Jupiter) return new Color(0.12f, 0.08f, 0.04f);
-            if (world == WorldId.Saturn) return new Color(0.13f, 0.11f, 0.07f);
-            if (world == WorldId.Uranus) return new Color(0.04f, 0.11f, 0.12f);
-            if (world == WorldId.Neptune) return new Color(0.01f, 0.03f, 0.11f);
-            if (world == WorldId.Pluto) return new Color(0.08f, 0.10f, 0.12f);
-            return new Color(0.02f, 0.05f, 0.10f);
+            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.02f, 0.05f, 0.10f);
+            return UnderwaterShadeFor(world, UnderwaterAmbientEquatorFactor);
         }
 
         private static Color UnderwaterAmbientGroundFor(WorldId world)
         {
             if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.01f, 0.03f, 0.02f);
-            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return new Color(0.01f, 0.02f, 0.06f);
-            if (world == WorldId.Midorian || world == WorldId.Midorian2) return new Color(0.04f, 0.03f, 0.01f);
-            if (world == WorldId.Pirate || world == WorldId.Pirate2) return new Color(0.05f, 0.01f, 0.01f);
-            // 2026-12-08 (build #260): the seven new worlds.
-            if (world == WorldId.Octopod) return new Color(0.01f, 0.03f, 0.04f);
-            if (world == WorldId.Grey) return new Color(0.03f, 0.03f, 0.03f);
-            if (world == WorldId.Bobolian) return new Color(0.02f, 0.01f, 0.05f);
-            if (world == WorldId.Ceti) return new Color(0.05f, 0.03f, 0.01f);
-            if (world == WorldId.Leonid) return new Color(0.04f, 0.03f, 0.01f);
-            if (world == WorldId.Occular) return new Color(0.02f, 0.04f, 0.01f);
-            if (world == WorldId.OldOnes) return new Color(0.04f, 0.01f, 0.05f);
-            // 2026-12-12 (build #377 — Sol planet worlds)
-            if (world == WorldId.Mercury) return new Color(0.03f, 0.03f, 0.03f);
-            if (world == WorldId.Venus) return new Color(0.07f, 0.05f, 0.03f);
-            if (world == WorldId.Jupiter) return new Color(0.06f, 0.04f, 0.02f);
-            if (world == WorldId.Saturn) return new Color(0.07f, 0.05f, 0.03f);
-            if (world == WorldId.Uranus) return new Color(0.02f, 0.06f, 0.06f);
-            if (world == WorldId.Neptune) return new Color(0.01f, 0.02f, 0.06f);
-            if (world == WorldId.Pluto) return new Color(0.04f, 0.05f, 0.06f);
-            return new Color(0.01f, 0.02f, 0.04f);
+            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.01f, 0.02f, 0.04f);
+            return UnderwaterShadeFor(world, UnderwaterAmbientGroundFactor);
         }
         private const float UnderwaterFogStart = 0f;
         private const float UnderwaterFogEnd = 55f;
@@ -3834,7 +3801,9 @@ namespace Groundfire
                 // player is still in Terran airspace (and vice versa).
                 // 2026-12-08 (build #257): same rule for the new
                 // worlds — the fog / ambient follow the camera's
-                // world (blue / yellow / red underwater).
+                // world. 2026-12-12 (build #379 — v371): that
+                // colour is a dark shade of the camera world's
+                // surface ocean colour (UnderwaterFogFor).
                 WorldId camWorld = WorldData.WorldForX(camPos.x);
                 Color uwFog = UnderwaterFogFor(camWorld);
                 RenderSettings.fogColor = uwFog;

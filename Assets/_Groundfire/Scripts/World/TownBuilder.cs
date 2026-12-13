@@ -4877,8 +4877,12 @@ namespace Groundfire
             // covered in buildings wherever there are no roads).
             // 2026-12-12 (build #377 — Jesse: "Make earth full of
             // buildings like the void planet"): Earth (Terran) gets
-            // the same two-pass city infill at the same density, in
-            // Terran styling — the combined meshes below already use
+            // the same two-pass city infill, in Terran styling —
+            // at Void density until build #379 / v371 (2026-12-12,
+            // Jesse: Eden Prime buildings at half the current
+            // density), which thins the Terran infill to half via
+            // EdenPrimeInfillThinned; Void keeps full density.
+            // The combined meshes below already use
             // GlassBlueFor(world)/warm window materials for the
             // world being built, so Earth reads blue-glass/warm-lit,
             // not Void pink. Other worlds keep towns + open land.
@@ -5100,6 +5104,29 @@ namespace Groundfire
             return rdx * rdx + rdz * rdz <= 250f * 250f;
         }
 
+        // 2026-12-12 (build #379 / v371 — Jesse: Eden Prime
+        // buildings at half the current density): Eden Prime is
+        // WorldId.Terran (the same world Earth reuses — there is
+        // no separate Earth world), and its building density is
+        // the two-pass city infill below, added at full Void
+        // density in build #377. Halving is a deterministic
+        // hash thin, Terran only: each infill cell independently
+        // keeps its building with probability 1/2 (new salts
+        // 201/202, clear of pass salts 1-9 and 101-109), so
+        // both passes place half as many buildings while every
+        // kept building stays exactly where and as sized as
+        // before — grid, jitter, sizes, road/town clearances
+        // untouched. Void (the only other infill world) is
+        // byte-identical: the world test short-circuits before
+        // the hash. The town ring buildings (8 per town in
+        // BuildTown, shared by every world) are NOT thinned —
+        // they are the town cores the infill fills around, and
+        // halving them would change every world.
+        private static bool EdenPrimeInfillThinned(WorldId world, int ix, int iz, int salt)
+        {
+            return world == WorldId.Terran && InfillHash(ix, iz, salt) >= 0.5f;
+        }
+
         private void BuildCityInfill(WorldId world, List<Matrix4x4>[,] glassByTaper,
             List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose)
         {
@@ -5130,6 +5157,13 @@ namespace Groundfire
             {
                 for (int iz = 0; iz < nz; iz++)
                 {
+                    // Build #379 / v371: Eden Prime (Terran) at
+                    // half density — see EdenPrimeInfillThinned.
+                    // FirstPassTowerKept mirrors this exact test.
+                    if (EdenPrimeInfillThinned(world, ix, iz, 201))
+                    {
+                        continue;
+                    }
                     // Deterministic jitter (+-4 m) so the grid does not
                     // read as a perfect lattice from the air.
                     float x = xMin + ix * spacing + (InfillHash(ix, iz, 1) - 0.5f) * 8f;
@@ -5262,6 +5296,13 @@ namespace Groundfire
             {
                 for (int jz = 0; jz < nz; jz++)
                 {
+                    // Build #379 / v371: Eden Prime (Terran) at
+                    // half density, second pass too — see
+                    // EdenPrimeInfillThinned (salt 202).
+                    if (EdenPrimeInfillThinned(world, jx, jz, 202))
+                    {
+                        continue;
+                    }
                     // Tighter jitter (+-2 m) than the first pass: the
                     // blocks sit between towers, so there is less
                     // room to wander.
@@ -5354,9 +5395,10 @@ namespace Groundfire
         // so where and how wide? Re-derives the first pass's own
         // grid/hashes/rules for that one cell (position from salts
         // 1/2, width from salt 3, same rect/town/SkyStation/road
-        // rules) — the first pass itself is untouched, so this always
-        // agrees with what it placed. Cells outside the first pass's
-        // grid fall outside the rect and return false.
+        // rules, and since build #379 / v371 the same Eden Prime
+        // half-density thin, salt 201) — so this always agrees
+        // with what the first pass placed. Cells outside the first
+        // pass's grid fall outside the rect and return false.
         private bool FirstPassTowerKept(WorldId world, int ix, int iz, out float x, out float z, out float w,
             Vector2[] townCentres, Vector2 skyGround)
         {
@@ -5367,6 +5409,15 @@ namespace Groundfire
             x = xMin + ix * 30f + (InfillHash(ix, iz, 1) - 0.5f) * 8f;
             z = zMin + iz * 30f + (InfillHash(ix, iz, 2) - 0.5f) * 8f;
             w = 14f + InfillHash(ix, iz, 3) * 10f;
+            // Build #379 / v371: mirror the first pass's Eden
+            // Prime half-density thin (salt 201) — a thinned
+            // tower is not there for the second pass to clear,
+            // so the second pass also lands at exactly half
+            // instead of half-minus-phantom-clearances.
+            if (EdenPrimeInfillThinned(world, ix, iz, 201))
+            {
+                return false;
+            }
             if (x < xMin || x > xMax || z < zMin || z > zMax)
             {
                 return false;

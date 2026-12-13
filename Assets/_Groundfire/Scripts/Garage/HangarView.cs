@@ -340,6 +340,35 @@ namespace Groundfire
         private Transform spaceHangarVoid;
         private Transform spaceHangarMidorian;
         private Transform spaceHangarNivelian;
+        // 2026-12-12 (build #379 / v371 — Jesse correction):
+        // Var Hastra (the MidorianStation mesh) belongs INSIDE
+        // Kaamo hangars, not as their exterior (build #278 put
+        // the 30 m / ~44 m tower outside; HangarExterior now
+        // gives Kaamo the standard shared shelter). Inside, it
+        // stands as a backdrop structure at the far end of the
+        // GLB shelter, behind the featured vehicle in the
+        // default framing (camera at local +Z looking toward
+        // the doorway at local -Z): centred on the hangar
+        // axis at z -12.5 m — clear of the rear parked bays
+        // (x +/-8, z -7) and of the door frame (z -17) — and
+        // scaled from its own bounds to 8.8 m tall, under the
+        // barrel vault (conservative ceiling 10.08 m at x 0;
+        // see VaultCeilingTop). At the mesh's proportions
+        // (30 wide x ~44 tall x ~12.5 deep at exterior scale
+        // 30) that is ~6.0 m wide x ~2.5 m deep, so it reads
+        // as a tower backdrop without filling the 18 m
+        // doorway or crowding the ship. No collider (interior
+        // decor; the root is hidden on Hide, so it can never
+        // block driving) and no shadow casting (the interior
+        // convention — the showroom rig lights it). Shown
+        // only in Kaamo while the GLB shelter is the shell
+        // (ground / sky / underwater / mine hangars, not the
+        // Kaamo Club space-station hangar); visibility is
+        // applied in ApplySpaceHangarVisibility.
+        private const string KaamoVarHastraResource = "Stations/MidorianStation";
+        private const float KaamoVarHastraHeight = 8.8f;
+        private const float KaamoVarHastraZ = -12.5f;
+        private Transform kaamoVarHastra;
         private Transform hangarModel;
         private bool hangarBuilt;
         private bool hangarFailed;
@@ -2410,6 +2439,12 @@ namespace Groundfire
             // mesh only loses that world's space hangar (it falls
             // back to the GLB) — never the whole hangar.
             EnsureSpaceHangarsBuilt();
+            // 2026-12-12 (build #379 / v371): the Kaamo Var
+            // Hastra interior backdrop, built alongside the
+            // shells (inactive — ApplySpaceHangarVisibility
+            // shows it only in Kaamo's GLB-shelter hangars).
+            // A missing mesh only loses the backdrop.
+            EnsureKaamoVarHastraBuilt();
             hangarRoot.SetActive(false);
             hangarBuilt = true;
             Debug.Log("[HangarView] Built " + built + " parts, floor top "
@@ -2724,6 +2759,115 @@ namespace Groundfire
             {
                 spaceHangarNivelian.gameObject.SetActive(spaceHangarNivelian == root);
             }
+            // 2026-12-12 (build #379 / v371 — Jesse): Var
+            // Hastra inside Kaamo hangars only, and only while
+            // the GLB shelter is the shell (root == null) —
+            // never in the Kaamo Club space-station hangar and
+            // never in any other world.
+            if (kaamoVarHastra != null)
+            {
+                kaamoVarHastra.gameObject.SetActive(
+                    world == WorldId.Kaamo && root == null);
+            }
+        }
+
+        /// <summary>
+        /// Builds the Kaamo Var Hastra interior backdrop (see
+        /// the kaamoVarHastra field comment): the
+        /// MidorianStation base mesh plus its emissive / lights
+        /// overlays when staged, with the station materials —
+        /// the same three parts and materials the old Kaamo
+        /// exterior used (HangarExterior.LoadCustomSet), at
+        /// interior scale. The model child is centred on the
+        /// hangar axis from the base mesh bounds and lifted so
+        /// its base sits on the hangar floor (local y 0);
+        /// yawed 180 deg so the face that faced the road as
+        /// the exterior now faces the hangar camera. Returns
+        /// with kaamoVarHastra null when the base mesh or its
+        /// material is missing — the Kaamo hangar then simply
+        /// has no backdrop.
+        /// </summary>
+        private void EnsureKaamoVarHastraBuilt()
+        {
+            if (kaamoVarHastra != null)
+            {
+                return;
+            }
+            Mesh baseMesh = Resources.Load<Mesh>(KaamoVarHastraResource);
+            if (baseMesh == null)
+            {
+                Debug.LogWarning("[HangarView] Kaamo Var Hastra mesh not found at Resources/"
+                    + KaamoVarHastraResource + " — Kaamo hangars have no Var Hastra backdrop.");
+                return;
+            }
+            Material baseMat = StationMaterials.StationBaseMaterial("MidorianStation");
+            if (baseMat == null)
+            {
+                Debug.LogWarning("[HangarView] Kaamo Var Hastra base material failed"
+                    + " — Kaamo hangars have no Var Hastra backdrop.");
+                return;
+            }
+            float meshHeight = baseMesh.bounds.size.y;
+            if (meshHeight <= 0.001f)
+            {
+                Debug.LogWarning("[HangarView] Kaamo Var Hastra mesh has no height"
+                    + " — Kaamo hangars have no Var Hastra backdrop.");
+                return;
+            }
+            float scale = KaamoVarHastraHeight / meshHeight;
+            GameObject rootGO = new GameObject("KaamoVarHastra");
+            rootGO.transform.SetParent(hangarRoot.transform, false);
+            rootGO.transform.localPosition = new Vector3(0f, 0f, KaamoVarHastraZ);
+            rootGO.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            Transform model = new GameObject("KaamoVarHastraModel").transform;
+            model.SetParent(rootGO.transform, false);
+            // Centre the bounds on the root axis (the 180 deg
+            // root yaw flips the child x/z offsets back, so the
+            // bounds centre lands exactly on the axis) and put
+            // the base on the floor.
+            model.localPosition = new Vector3(
+                -baseMesh.bounds.center.x * scale,
+                -baseMesh.bounds.min.y * scale,
+                -baseMesh.bounds.center.z * scale);
+            model.localScale = Vector3.one * scale;
+            AddKaamoVarHastraPart(model, baseMesh, baseMat, "KaamoVarHastra_Base");
+            AddKaamoVarHastraPart(model,
+                Resources.Load<Mesh>(KaamoVarHastraResource + "_Emissive"),
+                StationMaterials.StationEmissiveMaterial("MidorianStation"),
+                "KaamoVarHastra_Emissive");
+            AddKaamoVarHastraPart(model,
+                Resources.Load<Mesh>(KaamoVarHastraResource + "_LightsAdd"),
+                StationMaterials.StationLightsMaterial("MidorianStation"),
+                "KaamoVarHastra_Lights");
+            rootGO.SetActive(false);
+            kaamoVarHastra = rootGO.transform;
+            Debug.Log("[HangarView] Kaamo Var Hastra backdrop built: "
+                + (baseMesh.bounds.size.x * scale).ToString("F1") + " m wide x "
+                + KaamoVarHastraHeight.ToString("F1") + " m tall x "
+                + (baseMesh.bounds.size.z * scale).ToString("F1")
+                + " m deep at z " + KaamoVarHastraZ.ToString("F1") + ".");
+        }
+
+        /// <summary>One Var Hastra backdrop part; skipped when
+        /// the mesh or material is missing (the base mesh
+        /// already carries the structure). No collider, no
+        /// shadow casting — interior decor, like the shelter
+        /// parts.</summary>
+        private static void AddKaamoVarHastraPart(Transform parent, Mesh mesh,
+            Material mat, string name)
+        {
+            if (mesh == null || mat == null)
+            {
+                return;
+            }
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
         }
 
         /// <summary>
