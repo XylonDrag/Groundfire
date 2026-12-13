@@ -185,6 +185,11 @@ namespace Groundfire
         // ALT UP / ALT DOWN (straight altitude, below). The mine
         // fly band was not part of the request and keeps the
         // build-#334 stick loop (the pair never shows underground).
+        // 2026-12-13 (build #380 — Jesse, pitch hold): centred
+        // stick / released PITCH button now HOLDS flyPitch where
+        // he let go in BOTH space and sky — no auto-level ease,
+        // including at the ceiling/floor (manual only; autopilot,
+        // mine and dive unchanged). See the pitch block.
         public const float FlyDefaultAltitude = 14f;
         public const float FlyMinAltitude = 2f;
         public const float FlyMaxAltitude = 400f;
@@ -823,33 +828,40 @@ namespace Groundfire
         private bool driveDescentActive;
         /// <summary>Controlled-descent sink rate (build #328):
         // sink = clamp(height above the surface * gain, min,
-        // max) m/s — steady from altitude, gentle at touchdown.</summary>
-        private const float StallDescentGain = 0.3f;
-        private const float StallDescentMinSink = 3f;
-        private const float StallDescentMaxSink = 15f;
+        // max) m/s — steady from altitude, gentle at touchdown.
+        // Build 372 (Jesse): twice as fast — gain/min/max all
+        // doubled from 0.3 / 3 / 15.</summary>
+        private const float StallDescentGain = 0.6f;
+        private const float StallDescentMinSink = 6f;
+        private const float StallDescentMaxSink = 30f;
         /// <summary>How fast the sink rate is approached (m/s^2)
-        // — the descent eases in instead of snapping.</summary>
-        private const float StallDescentAccel = 30f;
+        // — the descent eases in instead of snapping. Build 372:
+        // doubled with the sink rate, same ease-in time.</summary>
+        private const float StallDescentAccel = 60f;
         /// <summary>How often the stall toast re-fires while
         // falling (s) — the toast itself lasts the same long.</summary>
         private const float StallWarnInterval = 2.5f;
         /// <summary>Build #379 / v371 (Jesse): DRIVE-descent sink
         /// rate — sink = clamp(height * gain, min, max) m/s, the
-        /// same shape as the FLY-off descent but slower: 5 m/s
-        /// from altitude (above ~14 m), easing through ~3.5 m/s
-        /// at 10 m and ~1.75 m/s at 5 m to a 1.2 m/s touchdown.
-        /// From the 14 m hover that is roughly 7 s to the ground
-        /// (~25 s from 100 m); from the 400 m ceiling it is a
-        /// long, slow ride down (~85 s) — FLY (or DRIVE again)
-        /// cancels back to flight at any point.</summary>
-        private const float DriveDescentGain = 0.35f;
-        private const float DriveDescentMinSink = 1.2f;
-        private const float DriveDescentMaxSink = 5f;
+        /// same shape as the FLY-off descent but slower.
+        /// Build 372 (Jesse): twice as fast — gain/min/max all
+        /// doubled from 0.35 / 1.2 / 5: 10 m/s from altitude
+        /// (above ~14 m), easing through ~7 m/s at 10 m and
+        /// ~3.5 m/s at 5 m to a 2.4 m/s touchdown. From the
+        /// 14 m hover that is roughly 3.5 s to the ground
+        /// (~13 s from 100 m, ~43 s from the 400 m ceiling) —
+        /// FLY (or DRIVE again) cancels back to flight at any
+        /// point. Manual steering/throttle and touchdown to
+        /// manual drive unchanged; still no auto-dock.</summary>
+        private const float DriveDescentGain = 0.7f;
+        private const float DriveDescentMinSink = 2.4f;
+        private const float DriveDescentMaxSink = 10f;
         /// <summary>How fast the DRIVE-descent sink rate is
         /// approached (m/s^2) — gentler than the FLY-off
-        /// descent's 30, so pressing DRIVE eases into the sink
-        /// (~0.8 s to full rate) instead of dropping.</summary>
-        private const float DriveDescentAccel = 6f;
+        /// descent's, so pressing DRIVE eases into the sink
+        /// (~0.8 s to full rate) instead of dropping. Build
+        /// 372: doubled with the sink rate, same ease-in.</summary>
+        private const float DriveDescentAccel = 12f;
         /// <summary>Nose-up attitude held in the air (deg — the
         // same sign as the terrain pitch: negative is nose up).</summary>
         private const float HillJumpAirPitch = -8f;
@@ -5204,6 +5216,11 @@ namespace Groundfire
             // level, and the pair stays ALT UP / ALT DOWN above.
             // The mine band keeps the build-#334 stick loop (not
             // part of the request; the pair never shows there).
+            // Build #380 (Jesse, pitch hold): centred stick /
+            // released PITCH button holds flyPitch in both space
+            // and sky — the centred eases described above are
+            // superseded for manual flight (autopilot, mine,
+            // dive, input-blocked and STOP still ease level).
             // Diving and the autopilot keep the old 30°
             // target-angle control below. Input blocked (dialogue /
             // garage / destroyed) also eases level — the vehicle
@@ -5396,7 +5413,36 @@ namespace Groundfire
                     // reverse at the floor) still answers. In space
                     // skyPitchButtonInput is always 0, so this is
                     // the old suppression unchanged.
-                    if (climbAltitude >= altMax - 0.05f)
+                    // Build #380 (Jesse, v371: "can't fly 360 going
+                    // up in space"): manual space flight is exempt
+                    // from the suppression. The space band top
+                    // (SpaceMaxY, ALT 500) is where a climbing loop
+                    // spends its first half, so zeroing pitch-up
+                    // there — then easing flyPitch to the nearest
+                    // level in the rate block below — killed every
+                    // upward loop at the ceiling and flipped the
+                    // ship back level. In space the band clamp in
+                    // FollowAir now owns Y alone; the stick keeps
+                    // integrating flyPitch through the full 360°
+                    // at SpaceFlyPitchLoopRate and the ship loops
+                    // in place against the ceiling/floor. Mine,
+                    // dive and autopilot suppression are
+                    // unchanged.
+                    // Build #380 (Jesse, pitch hold): manual SKY
+                    // flight is exempt too. Suppression zeroed a
+                    // held outward input at the 400 m ceiling /
+                    // 2 m floor and the centred-stick ease then
+                    // flattened the ship — with pitch now holding
+                    // on release (below) that flatten would fight
+                    // the hold and freeze a sky PITCH-button loop
+                    // mid-angle at the limit. Manual sky now
+                    // behaves like manual space: the FollowAir Y
+                    // clamp owns altitude alone, pitch holds /
+                    // loops in place against the limit, and only
+                    // autopilot (and mine/dive) still flatten.
+                    bool manualPitchHold = !autopilotActive
+                        && (inSpace || inSky);
+                    if (!manualPitchHold && climbAltitude >= altMax - 0.05f)
                     {
                         if (pitchInput > 0f)
                         {
@@ -5407,7 +5453,7 @@ namespace Groundfire
                             skyPitchButtonInput = 0f;
                         }
                     }
-                    if (altitude <= altMin + 0.05f)
+                    if (!manualPitchHold && altitude <= altMin + 0.05f)
                     {
                         if (pitchInput < 0f)
                         {
@@ -5429,10 +5475,13 @@ namespace Groundfire
                         // unwrapped flyPitch at the build-#334 loop
                         // rate — straight up, over the top inverted,
                         // straight down, a full 360° turn in 4 s.
-                        // The ceiling/floor suppression above has
-                        // already zeroed the button at a limit, so
-                        // the loop flattens there instead of pushing
-                        // through, exactly as the stick loop did.
+                        // Build #380 (pitch hold): manual sky is
+                        // exempt from the ceiling/floor suppression
+                        // above, so a held button loops in place
+                        // against the limit (FollowAir's Y clamp
+                        // owns altitude) instead of flattening —
+                        // and releasing it mid-loop holds that
+                        // angle in the stick branch below.
                         flyPitch += skyPitchButtonInput * FlyPitchLoopRate * dt;
                     }
                     else if (inSpace || MineGateway.IsUnderground)
@@ -5440,13 +5489,21 @@ namespace Groundfire
                         // Space and the mine band: build-#334
                         // stick rate control. A held stick
                         // integrates flyPitch around the full
-                        // loop; centred stick eases to the nearest
-                        // level. ClimbHeld / DescendHeld (PageUp /
+                        // loop. ClimbHeld / DescendHeld (PageUp /
                         // PageDown) are full-deflection rate inputs.
                         // Build #351 (Jesse): space loops at half
                         // speed (SpaceFlyPitchLoopRate, 45°/s);
                         // the mine band was not part of the
                         // request and keeps FlyPitchLoopRate.
+                        // Build #380 (Jesse, pitch hold): centred
+                        // stick in SPACE now HOLDS flyPitch where
+                        // he let go — no ease back to level. The
+                        // mine band keeps the old centred ease
+                        // (not part of the request), and input
+                        // blocked (dialogue / garage / destroyed)
+                        // or STOP latched still eases level so the
+                        // vehicle hovers instead of cruising at a
+                        // held angle with no input path.
                         if (Mathf.Abs(pitchInput) > 0.05f)
                         {
                             float loopRate = inSpace
@@ -5454,36 +5511,53 @@ namespace Groundfire
                                 : FlyPitchLoopRate;
                             flyPitch += pitchInput * loopRate * dt;
                         }
-                        else
+                        else if (!inSpace || inputBlocked || stopLatched)
                         {
                             float level = NearestLevelPitch(flyPitch);
                             flyPitch = Mathf.MoveTowards(flyPitch, level, FlyPitchSlewRate * dt);
                         }
+                        // else: space, stick centred, manual —
+                        // pitch holds exactly where it was left.
                     }
                     else
                     {
                         // Build #342, sky stick: the original
                         // target-angle control — stick position sets
                         // a target pitch capped at FlyMaxPitchAngle
-                        // (±30°), centred = level, slewed at
-                        // FlyPitchSlewRate (PageUp / PageDown are
-                        // full-deflection targets again). The target
-                        // is taken at the equivalent attitude NEAREST
-                        // the current unwrapped flyPitch (DeltaAngle
-                        // is the shortest signed difference), so
-                        // releasing a PITCH button mid-loop hands
-                        // back to the stick with no snap and no
-                        // long-way tumble: released at 200° with the
-                        // stick centred it eases 200° -> 360° (the
-                        // nearest level); released at 170° it eases
-                        // back 170° -> 0°. While the button is held
-                        // this branch never runs, so the two inputs
+                        // (±30°), slewed at FlyPitchSlewRate
+                        // (PageUp / PageDown are full-deflection
+                        // targets again). The target is taken at
+                        // the equivalent attitude NEAREST the
+                        // current unwrapped flyPitch (DeltaAngle is
+                        // the shortest signed difference), so a
+                        // deflected stick after a PITCH-button loop
+                        // hands back with no snap and no long-way
+                        // tumble. While the button is held this
+                        // branch never runs, so the two inputs
                         // cannot fight.
-                        float stickTargetPitch = pitchInput * FlyMaxPitchAngle;
-                        float nearestStickTargetPitch = flyPitch
-                            + Mathf.DeltaAngle(flyPitch, stickTargetPitch);
-                        flyPitch = Mathf.MoveTowards(
-                            flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
+                        // Build #380 (Jesse, pitch hold): centred
+                        // stick no longer means level — pitch
+                        // HOLDS where he let go, whether he got
+                        // there with the stick (±30° cap) or
+                        // released a PITCH button mid-loop (any
+                        // angle, e.g. held at 170° inverted).
+                        // Levelling is now a deliberate opposite
+                        // input. Input blocked / STOP latched
+                        // still eases to the nearest level
+                        // (pitchInput is 0 there, so the target
+                        // below is the nearest level) so the
+                        // vehicle hovers with no input path.
+                        if (Mathf.Abs(pitchInput) > 0.05f
+                            || inputBlocked || stopLatched)
+                        {
+                            float stickTargetPitch = pitchInput * FlyMaxPitchAngle;
+                            float nearestStickTargetPitch = flyPitch
+                                + Mathf.DeltaAngle(flyPitch, stickTargetPitch);
+                            flyPitch = Mathf.MoveTowards(
+                                flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
+                        }
+                        // else: sky, stick centred, manual —
+                        // pitch holds exactly where it was left.
                     }
                 }
                 else
@@ -6440,11 +6514,20 @@ namespace Groundfire
                 {
                     spaceFloorY = Mathf.Max(spaceFloorY, moonY + FlyMinAltitude);
                 }
-                if (pos.y >= JumpGateSystem.SpaceMaxY && FlyPitchClimbing(flyPitch))
+                // Build #380 (Jesse): manual space flight does
+                // NOT ease flyPitch level at the band edges — that
+                // ease (90°/s toward the nearest level) fought
+                // the stick's 45°/s loop integration and flipped
+                // a climbing loop back level at the ceiling, so a
+                // 360° loop going up was impossible from ALT 500.
+                // The Y clamp below still holds the band; the
+                // ship loops in place against it. Autopilot keeps
+                // the old ease exactly.
+                if (autopilotActive && pos.y >= JumpGateSystem.SpaceMaxY && FlyPitchClimbing(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
-                else if (pos.y <= spaceFloorY && FlyPitchDescending(flyPitch))
+                else if (autopilotActive && pos.y <= spaceFloorY && FlyPitchDescending(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
@@ -6664,11 +6747,22 @@ namespace Groundfire
                 // at most 2 m, one frame, mid-takeoff. Every other
                 // arrival at the floor comes from above, where the
                 // clamp only trims a centimetre-scale overshoot.)
-                if (pos.y >= maxY && FlyPitchClimbing(flyPitch))
+                // Build #380 (Jesse, pitch hold): manual sky
+                // flight does NOT flatten at the ceiling/floor
+                // either — this ease fought the hold (pitch
+                // down to the floor, let go, ship brought
+                // itself back up). The Y clamp below still
+                // holds 2-400 m; the ship holds its angle
+                // against the limit until Jesse pitches back.
+                // Autopilot and NPCs keep the old flatten
+                // exactly. (Space manual got the same
+                // exemption above; mine/dive unchanged.)
+                bool skyPitchFlatten = autopilotActive || !IsPlayerVehicle;
+                if (skyPitchFlatten && pos.y >= maxY && FlyPitchClimbing(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
-                else if (pos.y <= minY && FlyPitchDescending(flyPitch))
+                else if (skyPitchFlatten && pos.y <= minY && FlyPitchDescending(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }

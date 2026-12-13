@@ -90,6 +90,27 @@ namespace Groundfire
         /// acquire range, so it does not flicker at the edge).</summary>
         public const float NpcLockBreakRange = 3300f;
 
+        /// <summary>Build 372 (Jesse, v371 video): LOCK pressed
+        /// while the crosshair is within this angle of the zone
+        /// gate locks the gate directly, however many NPCs are
+        /// nearer — the gate was buried distance-sorted among
+        /// dozens of ships, so LOCK cycled Phantom XT etc. and
+        /// never reached it. Same 15° arc as NPC auto-acquire.</summary>
+        public const float GateLockPriorityAngle = 15f;
+
+        /// <summary>Build 372: with nothing locked, aiming this
+        /// close to the gate centre auto-locks the gate ahead of
+        /// any NPC in the wider 15° auto-acquire arc. Tighter
+        /// than the LOCK-press arc so merely flying gateward
+        /// does not grab the lock.</summary>
+        public const float GateAutoAcquireAngle = 10f;
+
+        /// <summary>Build 372: in the plain LOCK cycle the gate
+        /// never sits deeper than this index (0-based), so it is
+        /// reachable within a few presses even when not looking
+        /// at it; nearer NPCs still come first.</summary>
+        public const int GateCycleMaxIndex = 3;
+
         /// <summary>
         /// Live lock-acquire range for the player (2026-11-30, garage
         /// equipment): the GoF2 base 3000 m plus the fitted scanner's
@@ -2061,8 +2082,13 @@ namespace Groundfire
                 // that frame (it re-acquires next frame if an NPC
                 // is still under the crosshair — by design: a
                 // crosshair NPC is locked).
-                if (!lockPressed)
+                if (!lockPressed
+                    && !SpaceEnvironment.LockedNeighborPlanet.HasValue)
                 {
+                    // Build 372: planet lock holds precedence —
+                    // an NPC crossing the crosshair must not
+                    // re-lock and flip TARGET away from the
+                    // planet (v371 video: Phantom XT vs Mars).
                     TryAutoAcquireNpcLock();
                 }
             }
@@ -2087,6 +2113,31 @@ namespace Groundfire
         /// </summary>
         private void CycleNpcLock()
         {
+            // Build 372 (Jesse): while a neighbor planet is
+            // LOCK-button held, LOCK advances the planet cycle
+            // (past the last planet it clears). Planets join
+            // the cycle after NPCs/gate below, and directly
+            // when no NPC/gate is in range.
+            if (SpaceEnvironment.NeighborButtonLockActive)
+            {
+                SpaceEnvironment.CycleNeighborLockFromButton();
+                return;
+            }
+            // Build 372 (Jesse, v371 video): looking at the gate
+            // and pressing LOCK locks the GATE, not the next
+            // NPC in distance order. Skipped while a planet is
+            // crosshair-locked (planet precedence) and when the
+            // gate is already locked (LOCK then advances past
+            // it in the cycle below, as before).
+            if (!HasGateLock
+                && !SpaceEnvironment.LockedNeighborPlanet.HasValue
+                && TryCrosshairGate(GateLockPriorityAngle,
+                    out Vector3 priorityGatePos,
+                    out bool priorityGateIsReturn))
+            {
+                LockGate(priorityGatePos, priorityGateIsReturn);
+                return;
+            }
             Vector3 myPos = transform.position;
             List<LockCandidate> cycle = new List<LockCandidate>();
             // 2026-12-02 (galaxy map, build 18): both worlds' live
@@ -2126,6 +2177,10 @@ namespace Groundfire
             }
             if (cycle.Count == 0)
             {
+                if (SpaceEnvironment.CycleNeighborLockFromButton())
+                {
+                    return;
+                }
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("NO TARGETS IN RANGE", 1.5f);
@@ -2136,6 +2191,20 @@ namespace Groundfire
             {
                 return a.Distance.CompareTo(b.Distance);
             });
+            // Build 372: cap how deep the gate sits in the
+            // cycle — with 40 space NPCs inside lock range the
+            // distance sort could bury it dozens of presses
+            // deep (v371 video). Nearer NPCs still lead.
+            for (int i = GateCycleMaxIndex + 1; i < cycle.Count; i++)
+            {
+                if (cycle[i].IsGate)
+                {
+                    LockCandidate gateCandidate = cycle[i];
+                    cycle.RemoveAt(i);
+                    cycle.Insert(GateCycleMaxIndex, gateCandidate);
+                    break;
+                }
+            }
             // Advance past the current lock in the sorted order;
             // past the last one the lock clears. A lock whose target
             // left the list (despawned NPC, jumped zone) restarts
@@ -2166,21 +2235,26 @@ namespace Groundfire
             int next = current < 0 ? 0 : current + 1;
             if (next >= cycle.Count)
             {
-                ClearNpcLock(true);
+                // Build 372: NPC/gate cycle exhausted — neighbor
+                // planets are next in the LOCK cycle (space
+                // only; false elsewhere, clear as before).
+                bool hadLock = LockedNpc != null || HasGateLock;
+                ClearNpcLock(false);
                 ClearGateLock(false);
+                if (SpaceEnvironment.CycleNeighborLockFromButton())
+                {
+                    return;
+                }
+                if (hadLock && HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("LOCK LOST", 1.5f);
+                }
                 return;
             }
             LockCandidate pick = cycle[next];
             if (pick.IsGate)
             {
-                ClearNpcLock(false);
-                HasGateLock = true;
-                LockedGatePosition = pick.GatePosition;
-                LockedGateIsReturn = pick.GateIsReturn;
-                if (HUD.IsCreated)
-                {
-                    HUD.Instance.ShowMessage("TARGET — Jumpgate", 1.5f);
-                }
+                LockGate(pick.GatePosition, pick.GateIsReturn);
             }
             else
             {
@@ -2191,6 +2265,78 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("TARGET — " + NpcLabel(LockedNpc), 1.5f);
                 }
             }
+        }
+
+        /// <summary>Build 372: lock the zone gate (clears any
+        /// NPC lock — one lock at a time). Shared by the LOCK
+        /// cycle, the crosshair-priority press, and gate
+        /// auto-acquire. Sticky: ValidateGateLock only drops
+        /// it on zone change / underground / past break range,
+        /// and NPC auto-acquire never steals it.</summary>
+        private void LockGate(Vector3 gatePos, bool gateIsReturn)
+        {
+            ClearNpcLock(false);
+            HasGateLock = true;
+            LockedGatePosition = gatePos;
+            LockedGateIsReturn = gateIsReturn;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("TARGET — Jumpgate", 1.5f);
+            }
+        }
+
+        /// <summary>The active crosshair ray — screen centre, or
+        /// the dragged crosshair while manual aim is on (same
+        /// definition the guns and NPC auto-acquire use).</summary>
+        private static bool TryCrosshairRay(out Ray ray)
+        {
+            ray = default(Ray);
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return false;
+            }
+            if (MobileControls.ManualAimOn)
+            {
+                Vector2 aimViewport = MobileControls.ManualAimViewport;
+                ray = cam.ViewportPointToRay(
+                    new Vector3(aimViewport.x, aimViewport.y, 0f));
+            }
+            else
+            {
+                ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            }
+            return true;
+        }
+
+        /// <summary>Build 372: true when the zone gate is inside
+        /// lock range and within maxAngleDeg of the crosshair
+        /// ray — Jesse aiming at the gate he wants to lock.</summary>
+        private bool TryCrosshairGate(float maxAngleDeg,
+            out Vector3 gatePos, out bool gateIsReturn)
+        {
+            gatePos = Vector3.zero;
+            gateIsReturn = false;
+            if (!TryZoneGate(out gatePos, out gateIsReturn))
+            {
+                return false;
+            }
+            if (Vector3.Distance(gatePos, transform.position)
+                > CurrentLockRange)
+            {
+                return false;
+            }
+            Ray ray;
+            if (!TryCrosshairRay(out ray))
+            {
+                return false;
+            }
+            Vector3 toGate = gatePos - ray.origin;
+            if (toGate.sqrMagnitude < 0.01f)
+            {
+                return false;
+            }
+            return Vector3.Angle(ray.direction, toGate) <= maxAngleDeg;
         }
 
         /// <summary>The zone's jump gate for LOCK: the return gate
@@ -2250,6 +2396,17 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build 372 (Jesse, v371 video): a neighbor
+        /// planet lock takes precedence — drop NPC + gate locks
+        /// (no toast) so TARGET/LOCKED stop flipping between
+        /// the planet and a ship. Called by SpaceEnvironment
+        /// when a planet locks (crosshair or LOCK button).</summary>
+        public void ClearNpcLockForPlanet()
+        {
+            ClearNpcLock(false);
+            ClearGateLock(false);
+        }
+
         private void ClearNpcLock(bool toast)
         {
             if (LockedNpc == null)
@@ -2288,20 +2445,23 @@ namespace Groundfire
             {
                 return;
             }
-            Camera cam = Camera.main;
-            if (cam == null)
+            // Build 372 (Jesse, v371 video): aiming at the gate
+            // with nothing locked locks the gate ahead of any
+            // NPC crossing the wider arc — before, a ship under
+            // the crosshair always won and LOCKED stayed on it
+            // (Phantom XT) while TARGET read the jumpgate.
+            if (!SpaceEnvironment.LockedNeighborPlanet.HasValue
+                && TryCrosshairGate(GateAutoAcquireAngle,
+                    out Vector3 autoGatePos,
+                    out bool autoGateIsReturn))
             {
+                LockGate(autoGatePos, autoGateIsReturn);
                 return;
             }
             Ray ray;
-            if (MobileControls.ManualAimOn)
+            if (!TryCrosshairRay(out ray))
             {
-                Vector2 aimViewport = MobileControls.ManualAimViewport;
-                ray = cam.ViewportPointToRay(new Vector3(aimViewport.x, aimViewport.y, 0f));
-            }
-            else
-            {
-                ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+                return;
             }
             NpcAI pick = AutoTargetSettings.NearestNpcInArc(
                 NpcSpawner.GetAllLiveNpcs(), ray.origin, ray.direction,

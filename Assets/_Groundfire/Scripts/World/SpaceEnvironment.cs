@@ -507,7 +507,12 @@ namespace Groundfire
         private const float NeighborLockArmSeconds = 0.6f;
         // Prompt refresh, AsteroidMining's ShowPrompt pattern
         // (same text re-toasted on this cadence while locked).
-        private const float NeighborPromptRepeatSeconds = 3.5f;
+        private const float NeighborPromptRepeatSeconds = 1.0f;
+        // 2026-12-13 (build 372, Jesse video v371): reacquiring
+        // the same planet within this window keeps the original
+        // lock start, so a brief break while turning does not
+        // restart the 0.6 s arm ("locking..." forever).
+        private const float NeighborReacquireGraceSeconds = 2.0f;
 
         private sealed class NeighborBody
         {
@@ -541,6 +546,12 @@ namespace Groundfire
         private Mesh neighborSphereMesh;
         private NeighborBody lockedNeighbor;
         private float neighborLockSince;
+        // Build 372: LOCK-button planet lock (sticky, no
+        // crosshair needed) + reacquire grace memory.
+        private bool buttonLockedNeighbor;
+        private NeighborBody lastNeighborBody;
+        private float lastNeighborLockSince;
+        private float lastNeighborLostTime = -100f;
         private string neighborPrompt;
         private float neighborPromptTime;
 
@@ -554,6 +565,97 @@ namespace Groundfire
                 return instance != null && instance.lockedNeighbor != null
                     ? (WorldId?)instance.lockedNeighbor.World
                     : null;
+            }
+        }
+
+        /// <summary>Build 372 (Jesse): true while a neighbor
+        /// planet is held by the LOCK button cycle.</summary>
+        public static bool NeighborButtonLockActive
+        {
+            get
+            {
+                return instance != null && instance.buttonLockedNeighbor
+                    && instance.lockedNeighbor != null;
+            }
+        }
+
+        /// <summary>Build 372 (Jesse, v371 video): LOCK button
+        /// cycles neighbor planets after NPCs/gate (called by
+        /// TargetLockSystem.CycleNpcLock). First press locks the
+        /// planet nearest the camera forward; each next press
+        /// advances; past the last, clears and returns false.
+        /// A button lock is sticky — UpdateNeighborPlanets holds
+        /// it without crosshair aim until LOCK cycles past it,
+        /// USE travels, or the player leaves space. False when
+        /// not in space / this sky has no neighbors.</summary>
+        public static bool CycleNeighborLockFromButton()
+        {
+            if (instance == null || !JumpGateSystem.IsInSpace)
+            {
+                return false;
+            }
+            return instance.CycleNeighborLockFromButtonInternal();
+        }
+
+        private bool CycleNeighborLockFromButtonInternal()
+        {
+            WorldId current = GameManager.CurrentWorld;
+            System.Collections.Generic.List<NeighborBody> here =
+                new System.Collections.Generic.List<NeighborBody>();
+            for (int i = 0; i < neighborBodies.Count; i++)
+            {
+                if (neighborBodies[i].Host == current)
+                {
+                    here.Add(neighborBodies[i]);
+                }
+            }
+            if (here.Count == 0)
+            {
+                return false;
+            }
+            if (buttonLockedNeighbor && lockedNeighbor != null)
+            {
+                int idx = here.IndexOf(lockedNeighbor);
+                if (idx < 0 || idx + 1 >= here.Count)
+                {
+                    SetNeighborLock(null);
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("LOCK CLEARED", 1.5f);
+                    }
+                    return false;
+                }
+                SetNeighborLock(here[idx + 1], true);
+                return true;
+            }
+            // First press: planet nearest where the camera looks.
+            NeighborBody best = here[0];
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                float bestAngle = float.MaxValue;
+                for (int i = 0; i < here.Count; i++)
+                {
+                    float angle = Vector3.Angle(cam.transform.forward,
+                        here[i].Center - cam.transform.position);
+                    if (angle < bestAngle)
+                    {
+                        bestAngle = angle;
+                        best = here[i];
+                    }
+                }
+            }
+            SetNeighborLock(best, true);
+            return true;
+        }
+
+        /// <summary>Build 372: drop a LOCK-button planet lock
+        /// (an NPC/gate lock took its place in the cycle).</summary>
+        public static void ClearNeighborButtonLock()
+        {
+            if (instance != null && instance.buttonLockedNeighbor)
+            {
+                instance.SetNeighborLock(null);
             }
         }
 
@@ -3709,6 +3811,128 @@ namespace Groundfire
                         pixels[y * w + x] = cMars;
                         continue;
                     }
+                    // 2026-12-13 (build 372 — Sol terrains like
+                    // real life, Jesse; Earth and Mars excluded):
+                    // the Sol planet discs wear the real planets
+                    // — Mercury grey and crater-speckled, Venus
+                    // smooth yellow swirls, Jupiter/Saturn
+                    // banded (Jupiter with the Great Red Spot),
+                    // Uranus pale featureless cyan, Neptune deep
+                    // blue with white streaks and the dark spot,
+                    // Pluto pale with the bright heart. This
+                    // paints the home planet and every neighbor
+                    // disc (BuildNeighborPlanets reuses this
+                    // texture). Terran/Vossk/Mars/Void paths are
+                    // untouched.
+                    if (TerrainGenerator.IsSolPlanet(world))
+                    {
+                        float nSol = 0.6f * Noise2(u * 6f, v * 6f)
+                            + 0.4f * Noise2(u * 14f + 3.7f, v * 14f + 1.3f);
+                        Color cSol;
+                        switch (world)
+                        {
+                            case WorldId.Mercury:
+                            {
+                                float g = 0.40f + (nSol - 0.5f) * 0.30f;
+                                cSol = new Color(g * 1.03f, g, g * 0.96f);
+                                // Crater speckles: dark cells with
+                                // a pale rim offset, moon-style.
+                                if (Hash2(x / 3 + 71, y / 3 + 37) > 0.93f)
+                                {
+                                    cSol *= 0.72f;
+                                }
+                                else if (Hash2(x / 3 + 72, y / 3 + 37) > 0.96f)
+                                {
+                                    cSol *= 1.18f;
+                                }
+                                break;
+                            }
+                            case WorldId.Venus:
+                            {
+                                // Featureless sulphuric swirls, no
+                                // surface detail at all.
+                                float swirl = 0.5f + 0.5f * Mathf.Sin(
+                                    v * 14f + Noise2(u * 3f, v * 3f) * 5f);
+                                cSol = Color.Lerp(new Color(0.78f, 0.60f, 0.32f),
+                                    new Color(0.92f, 0.78f, 0.48f), swirl);
+                                break;
+                            }
+                            case WorldId.Jupiter:
+                            case WorldId.Saturn:
+                            {
+                                bool jupiter = world == WorldId.Jupiter;
+                                float band = 0.5f + 0.5f * Mathf.Sin(
+                                    v * (jupiter ? 30f : 22f)
+                                    + (Noise2(u * 5f, v * 5f) - 0.5f) * 2f);
+                                Color belt = jupiter
+                                    ? new Color(0.68f, 0.42f, 0.24f)
+                                    : new Color(0.72f, 0.60f, 0.38f);
+                                Color zone = jupiter
+                                    ? new Color(0.90f, 0.82f, 0.64f)
+                                    : new Color(0.88f, 0.80f, 0.58f);
+                                cSol = Color.Lerp(belt, zone,
+                                    Mathf.SmoothStep(0.25f, 0.75f, band));
+                                if (jupiter)
+                                {
+                                    float dx = (u - 0.62f) / 0.085f;
+                                    float dy = (v - 0.38f) / 0.065f;
+                                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                                    cSol = Color.Lerp(cSol,
+                                        new Color(0.74f, 0.32f, 0.17f),
+                                        1f - Mathf.SmoothStep(0.72f, 1.0f, d));
+                                }
+                                break;
+                            }
+                            case WorldId.Uranus:
+                            {
+                                float band = 0.5f + 0.5f * Mathf.Sin(v * 16f);
+                                cSol = Color.Lerp(new Color(0.50f, 0.78f, 0.81f),
+                                    new Color(0.62f, 0.86f, 0.88f), band * 0.5f);
+                                break;
+                            }
+                            case WorldId.Neptune:
+                            {
+                                float band = 0.5f + 0.5f * Mathf.Sin(v * 20f);
+                                cSol = Color.Lerp(new Color(0.07f, 0.18f, 0.55f),
+                                    new Color(0.14f, 0.30f, 0.72f), band);
+                                float streak = Noise2(u * 3f, v * 26f);
+                                if (streak > 0.72f)
+                                {
+                                    cSol = Color.Lerp(cSol,
+                                        new Color(0.92f, 0.95f, 1.00f),
+                                        Mathf.Clamp01((streak - 0.72f) * 4f) * 0.8f);
+                                }
+                                float dx = (u - 0.35f) / 0.075f;
+                                float dy = (v - 0.58f) / 0.060f;
+                                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                                cSol = Color.Lerp(cSol,
+                                    new Color(0.04f, 0.08f, 0.30f),
+                                    1f - Mathf.SmoothStep(0.70f, 1.0f, d));
+                                break;
+                            }
+                            default: // Pluto
+                            {
+                                cSol = Color.Lerp(new Color(0.60f, 0.56f, 0.50f),
+                                    new Color(0.76f, 0.72f, 0.66f), nSol);
+                                if (nSol < 0.34f)
+                                {
+                                    cSol = Color.Lerp(cSol,
+                                        new Color(0.48f, 0.36f, 0.28f), 0.6f);
+                                }
+                                float hx = (u - 0.60f) / 0.15f;
+                                float hy = (v - 0.55f) / 0.20f;
+                                float heart = hx * hx + hy * hy - 1f;
+                                float heartValue = heart * heart * heart
+                                    - hx * hx * hy * hy * hy;
+                                cSol = Color.Lerp(cSol,
+                                    new Color(0.93f, 0.91f, 0.85f),
+                                    Mathf.SmoothStep(0.06f, -0.10f, heartValue));
+                                break;
+                            }
+                        }
+                        pixels[y * w + x] = cSol;
+                        continue;
+                    }
                     // Cheap value-noise continents: two octaves of
                     // sin-based noise, wrapped around the seam.
                     float n = 0.6f * Noise2(u * 6f, v * 6f)
@@ -4542,6 +4766,12 @@ namespace Groundfire
             // Billboard this sky's labels (yaw only — the
             // StuntGate pattern; the labels sit above their
             // discs and read from any approach in the box).
+            // Build 372 (Jesse): labels read mirrored — a
+            // TextMesh's readable face is its -Z side (text
+            // reads left-to-right viewed from -Z, like a Quad),
+            // so +Z must point AWAY from the camera. The old
+            // yaw pointed +Z at the camera, showing the back
+            // of the text. +180 turns the readable face to us.
             for (int i = 0; i < neighborBodies.Count; i++)
             {
                 NeighborBody body = neighborBodies[i];
@@ -4551,7 +4781,8 @@ namespace Groundfire
                 }
                 Vector3 toCam = cam.transform.position
                     - body.Label.transform.position;
-                float yaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg;
+                float yaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg
+                    + 180f;
                 body.Label.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             }
 
@@ -4592,11 +4823,15 @@ namespace Groundfire
                 // from here) plus a small margin; break well
                 // past it, so the lock is steady in a turn.
                 float acquireAngle = Mathf.Atan(body.Radius / distance)
-                    * Mathf.Rad2Deg + 1.5f;
+                    * Mathf.Rad2Deg + 4f;
                 if (body == lockedNeighbor)
                 {
                     lockedAngle = angle;
-                    lockedBreakAngle = acquireAngle * 1.8f + 4f;
+                    // Build 372: much wider break — the v371 lock
+                    // dropped and re-armed while Jesse turned
+                    // toward the huge disc (centre off-screen).
+                    lockedBreakAngle = Mathf.Max(
+                        acquireAngle * 2.2f + 8f, 28f);
                 }
                 if (angle <= acquireAngle && angle < candidateAngle)
                 {
@@ -4608,7 +4843,17 @@ namespace Groundfire
             // angle, unless another planet is centred far more
             // squarely (a deliberate re-aim switches the lock).
             NeighborBody next = candidate;
-            if (lockedNeighbor != null && lockedNeighbor.Host == current
+            if (buttonLockedNeighbor && lockedNeighbor != null
+                && lockedNeighbor.Host == current
+                && (candidate == null || candidate == lockedNeighbor
+                    || candidateAngle > 3f))
+            {
+                // LOCK-button lock holds without crosshair aim;
+                // only a dead-centre aim at another planet
+                // (<=3 deg) deliberately switches to it.
+                next = lockedNeighbor;
+            }
+            else if (lockedNeighbor != null && lockedNeighbor.Host == current
                 && lockedAngle <= lockedBreakAngle
                 && (candidate == null || candidate == lockedNeighbor
                     || candidateAngle > lockedAngle * 0.5f))
@@ -4656,18 +4901,47 @@ namespace Groundfire
             }
         }
 
-        private void SetNeighborLock(NeighborBody body)
+        private void SetNeighborLock(NeighborBody body,
+            bool fromButton = false)
         {
             if (lockedNeighbor != null && lockedNeighbor.Label != null)
             {
                 lockedNeighbor.Label.color = Color.white;
             }
+            if (body == null && lockedNeighbor != null)
+            {
+                lastNeighborBody = lockedNeighbor;
+                lastNeighborLockSince = neighborLockSince;
+                lastNeighborLostTime = Time.time;
+            }
             lockedNeighbor = body;
-            neighborLockSince = Time.time;
+            buttonLockedNeighbor = fromButton && body != null;
+            // Reacquire grace: same planet back inside the
+            // window keeps its original lock start (already
+            // armed), instead of restarting "locking...".
+            neighborLockSince = body != null
+                && body == lastNeighborBody
+                && Time.time - lastNeighborLostTime
+                    <= NeighborReacquireGraceSeconds
+                ? lastNeighborLockSince
+                : Time.time;
             neighborPrompt = null;
             if (lockedNeighbor != null && lockedNeighbor.Label != null)
             {
                 lockedNeighbor.Label.color = new Color(1f, 0.80f, 0.25f, 1f);
+            }
+            if (body != null)
+            {
+                // Planet lock takes precedence: drop any NPC /
+                // gate lock so TARGET/LOCKED stop flipping
+                // between the planet and a ship (v371 video).
+                // TargetLockSystem also stands its crosshair
+                // auto-acquire down while a planet is locked.
+                TargetLockSystem lockSystem = TargetLockSystem.Instance;
+                if (lockSystem != null)
+                {
+                    lockSystem.ClearNpcLockForPlanet();
+                }
             }
         }
 

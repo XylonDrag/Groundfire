@@ -1677,13 +1677,13 @@ namespace Groundfire
                     : oldOnesWorld ? new Color(0.65f, 0.20f, 0.80f)
                     : kaamoWorld ? new Color(0.48f, 0.05f, 0.08f)
                     : waterWorld ? new Color(0.06f, 0.28f, 0.45f)
-                    : mercuryWorld ? new Color(0.55f, 0.48f, 0.42f)
-                    : venusWorld ? new Color(0.80f, 0.66f, 0.38f)
-                    : jupiterWorld ? new Color(0.78f, 0.52f, 0.30f)
-                    : saturnWorld ? new Color(0.80f, 0.68f, 0.46f)
-                    : uranusWorld ? new Color(0.30f, 0.66f, 0.72f)
-                    : neptuneWorld ? new Color(0.14f, 0.26f, 0.70f)
-                    : plutoWorld ? new Color(0.62f, 0.68f, 0.74f)
+                    : mercuryWorld ? new Color(0.02f, 0.02f, 0.03f)
+                    : venusWorld ? new Color(0.85f, 0.62f, 0.28f)
+                    : jupiterWorld ? new Color(0.80f, 0.60f, 0.38f)
+                    : saturnWorld ? new Color(0.84f, 0.74f, 0.52f)
+                    : uranusWorld ? new Color(0.45f, 0.78f, 0.82f)
+                    : neptuneWorld ? new Color(0.10f, 0.22f, 0.62f)
+                    : plutoWorld ? new Color(0.02f, 0.02f, 0.04f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
                     ? new Color(0.55f, 0.22f, 0.48f)
@@ -1700,13 +1700,13 @@ namespace Groundfire
                     : oldOnesWorld ? new Color(0.45f, 0.15f, 0.55f)
                     : kaamoWorld ? new Color(0.35f, 0.04f, 0.06f)
                     : waterWorld ? new Color(0.05f, 0.19f, 0.26f)
-                    : mercuryWorld ? new Color(0.38f, 0.33f, 0.28f)
-                    : venusWorld ? new Color(0.58f, 0.46f, 0.26f)
-                    : jupiterWorld ? new Color(0.55f, 0.36f, 0.20f)
-                    : saturnWorld ? new Color(0.58f, 0.48f, 0.32f)
-                    : uranusWorld ? new Color(0.20f, 0.46f, 0.52f)
-                    : neptuneWorld ? new Color(0.10f, 0.18f, 0.48f)
-                    : plutoWorld ? new Color(0.45f, 0.50f, 0.56f)
+                    : mercuryWorld ? new Color(0.10f, 0.09f, 0.08f)
+                    : venusWorld ? new Color(0.62f, 0.44f, 0.20f)
+                    : jupiterWorld ? new Color(0.62f, 0.44f, 0.26f)
+                    : saturnWorld ? new Color(0.66f, 0.56f, 0.38f)
+                    : uranusWorld ? new Color(0.34f, 0.62f, 0.66f)
+                    : neptuneWorld ? new Color(0.07f, 0.16f, 0.46f)
+                    : plutoWorld ? new Color(0.14f, 0.14f, 0.15f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", voidWorld ? 1.30f : 1.3f);
                 RenderSettings.skybox = sky;
@@ -1740,13 +1740,13 @@ namespace Groundfire
                 : oldOnesWorld ? new Color(0.38f, 0.12f, 0.48f)
                 : kaamoWorld ? new Color(0.16f, 0.04f, 0.05f)
                 : waterWorld ? new Color(0.04f, 0.15f, 0.22f)
-                : mercuryWorld ? new Color(0.35f, 0.30f, 0.26f)
-                : venusWorld ? new Color(0.52f, 0.42f, 0.24f)
-                : jupiterWorld ? new Color(0.48f, 0.32f, 0.18f)
-                : saturnWorld ? new Color(0.52f, 0.44f, 0.30f)
-                : uranusWorld ? new Color(0.18f, 0.42f, 0.48f)
-                : neptuneWorld ? new Color(0.08f, 0.16f, 0.44f)
-                : plutoWorld ? new Color(0.42f, 0.47f, 0.53f)
+                : mercuryWorld ? new Color(0.16f, 0.15f, 0.14f)
+                : venusWorld ? new Color(0.72f, 0.52f, 0.26f)
+                : jupiterWorld ? new Color(0.70f, 0.52f, 0.34f)
+                : saturnWorld ? new Color(0.76f, 0.66f, 0.46f)
+                : uranusWorld ? new Color(0.42f, 0.72f, 0.76f)
+                : neptuneWorld ? new Color(0.09f, 0.20f, 0.54f)
+                : plutoWorld ? new Color(0.30f, 0.32f, 0.36f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -2198,13 +2198,50 @@ namespace Groundfire
         // palette itself (mean value 0.26), not a value pin.
         private static readonly Keyframe[] waterKeys = ShiftKeys(keys, WorldId.Water);
         // 2026-12-12 (build #377 — Sol planet worlds): ShiftKeys like Kaamo/Water.
-        private static readonly Keyframe[] mercuryKeys = ShiftKeys(keys, WorldId.Mercury);
-        private static readonly Keyframe[] venusKeys = ShiftKeys(keys, WorldId.Venus);
-        private static readonly Keyframe[] jupiterKeys = ShiftKeys(keys, WorldId.Jupiter);
-        private static readonly Keyframe[] saturnKeys = ShiftKeys(keys, WorldId.Saturn);
-        private static readonly Keyframe[] uranusKeys = ShiftKeys(keys, WorldId.Uranus);
-        private static readonly Keyframe[] neptuneKeys = ShiftKeys(keys, WorldId.Neptune);
-        private static readonly Keyframe[] plutoKeys = ShiftKeys(keys, WorldId.Pluto);
+        // 2026-12-13 (build 372 — Sol terrains like real life,
+        // Jesse; Earth and Mars excluded): explicit real skies
+        // instead of a hue-shifted Terran sky, MarsRedSkyKeys
+        // pattern (sky/ground/fog/cloud pinned, every LIGHT
+        // field copied from the source keyframe, so the
+        // day/night rhythm of light is unchanged). Mercury and
+        // Pluto are airless — black sky at all hours, and the
+        // fog is pushed far out (400/2200) for the hard, clear
+        // airless view. Venus is the opposite: thick
+        // yellow-orange haze with the fog pulled close
+        // (120/900). Jupiter/Saturn/Uranus/Neptune keep the
+        // source fog distances under tan / pale-gold / pale
+        // cyan / deep-blue skies. Static-initializer audit:
+        // these run after `keys` (declared above) and pass only
+        // literal colours and const distances to SolSkyKeys —
+        // no forward reference to any other static field.
+        private static readonly Keyframe[] mercuryKeys = SolSkyKeys(keys,
+            new Color(0.02f, 0.02f, 0.03f), new Color(0.10f, 0.09f, 0.08f),
+            new Color(0.16f, 0.15f, 0.14f), new Color(0.35f, 0.34f, 0.32f),
+            400f, 2200f);
+        private static readonly Keyframe[] venusKeys = SolSkyKeys(keys,
+            new Color(0.85f, 0.62f, 0.28f), new Color(0.62f, 0.44f, 0.20f),
+            new Color(0.72f, 0.52f, 0.26f), new Color(0.95f, 0.78f, 0.45f),
+            120f, 900f);
+        private static readonly Keyframe[] jupiterKeys = SolSkyKeys(keys,
+            new Color(0.80f, 0.60f, 0.38f), new Color(0.62f, 0.44f, 0.26f),
+            new Color(0.70f, 0.52f, 0.34f), new Color(0.95f, 0.86f, 0.68f),
+            -1f, -1f);
+        private static readonly Keyframe[] saturnKeys = SolSkyKeys(keys,
+            new Color(0.84f, 0.74f, 0.52f), new Color(0.66f, 0.56f, 0.38f),
+            new Color(0.76f, 0.66f, 0.46f), new Color(0.96f, 0.90f, 0.74f),
+            -1f, -1f);
+        private static readonly Keyframe[] uranusKeys = SolSkyKeys(keys,
+            new Color(0.45f, 0.78f, 0.82f), new Color(0.34f, 0.62f, 0.66f),
+            new Color(0.42f, 0.72f, 0.76f), new Color(0.85f, 0.96f, 0.97f),
+            -1f, -1f);
+        private static readonly Keyframe[] neptuneKeys = SolSkyKeys(keys,
+            new Color(0.10f, 0.22f, 0.62f), new Color(0.07f, 0.16f, 0.46f),
+            new Color(0.09f, 0.20f, 0.54f), new Color(0.80f, 0.88f, 1.00f),
+            -1f, -1f);
+        private static readonly Keyframe[] plutoKeys = SolSkyKeys(keys,
+            new Color(0.02f, 0.02f, 0.04f), new Color(0.14f, 0.14f, 0.15f),
+            new Color(0.30f, 0.32f, 0.36f), new Color(0.70f, 0.72f, 0.75f),
+            400f, 2200f);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -2300,6 +2337,38 @@ namespace Groundfire
                     k.cloudAlpha, k.starAlpha, k.fogStart, k.fogEnd);
             }
             return red;
+        }
+
+        // 2026-12-13 (build 372 — Sol terrains like real
+        // life): the Sol keyframe set — MarsRedSkyKeys
+        // generalised. Every keyframe carries the same pinned
+        // SKY fields (skyTint, groundColor, fogColor,
+        // cloudTint), re-stamped at each source u, so the
+        // planet's sky holds at all hours while its brightness
+        // follows the exposure. LIGHT fields (ambient, sun,
+        // exposure, glow, cloud/star alpha) are copied
+        // verbatim. Fog distances are pinned only when
+        // fogStart >= 0 (Mercury/Pluto far, Venus close);
+        // otherwise the source distances stand.
+        private static Keyframe[] SolSkyKeys(Keyframe[] source,
+            Color skyTint, Color groundColor, Color fogColor,
+            Color cloudTint, float fogStart, float fogEnd)
+        {
+            Keyframe[] sol = new Keyframe[source.Length];
+            for (int i = 0; i < source.Length; i++)
+            {
+                Keyframe k = source[i];
+                sol[i] = new Keyframe(k.u, k.lightElevDeg, k.lightAzimDeg, k.sunSize,
+                    k.exposure, k.atmosphere,
+                    skyTint, groundColor, fogColor,
+                    k.ambSky, k.ambEquator, k.ambGround,
+                    k.sunColor, k.sunIntensity, k.glowLevel,
+                    cloudTint,
+                    k.cloudAlpha, k.starAlpha,
+                    fogStart >= 0f ? fogStart : k.fogStart,
+                    fogEnd >= 0f ? fogEnd : k.fogEnd);
+            }
+            return sol;
         }
 
         // The world this cycle's keyframes belong to. Set from
@@ -2510,15 +2579,57 @@ namespace Groundfire
                 sun.transform.rotation = WorldTheme.SunRotation(elev, azim);
             }
             WorldMaterials.SetGlowLevel(glowLevel);
-            SetCloudColor(cloudLow, cloudTint, cloudLowBaseAlpha * cloudAlpha);
-            SetCloudColor(cloudMid, cloudTint, cloudMidBaseAlpha * cloudAlpha);
-            SetCloudColor(cloudHigh, cloudTint, cloudHighBaseAlpha * cloudAlpha);
+            // 2026-12-13 (build 372, Jesse video): flying at cloud
+            // altitude near the cloud ring put the camera inside /
+            // against the giant flattened transparent cloud
+            // ellipsoids (BuildClouds: y 150-420, 120-220 m wide,
+            // double-sided, ZWrite off). The near plane slicing
+            // those surfaces filled the sky with huge flickering
+            // beige facets that popped frame to frame; below
+            // ~100 m the same video is clean. Fade each layer out
+            // smoothly while the camera is near that layer's
+            // altitude AND horizontally near the ring (clouds are
+            // centred on the world origin, radius 380-760), so
+            // there is no surface left to slice. From the ground
+            // or from far away the clouds are unchanged.
+            float cloudFadeLow = CloudProximityFade(175f);
+            float cloudFadeMid = CloudProximityFade(235f);
+            float cloudFadeHigh = CloudProximityFade(370f);
+            SetCloudColor(cloudLow, cloudTint, cloudLowBaseAlpha * cloudAlpha * cloudFadeLow);
+            SetCloudColor(cloudMid, cloudTint, cloudMidBaseAlpha * cloudAlpha * cloudFadeMid);
+            SetCloudColor(cloudHigh, cloudTint, cloudHighBaseAlpha * cloudAlpha * cloudFadeHigh);
             if (stars != null)
             {
                 Color c = stars.GetColor(BaseColorId);
                 c.a = starAlpha;
                 stars.SetColor(BaseColorId, c);
             }
+        }
+
+        // 1 = clouds fully present, 0 = faded out because the
+        // camera is at this layer's altitude near the cloud ring.
+        // Vertical: fully out within 35 m of the layer centre,
+        // fully in beyond 95 m. Horizontal: the ring sits within
+        // ~870 m of the world origin, so beyond 1,100 m the
+        // clouds are distant scenery and never fade.
+        private float CloudProximityFade(float layerCentreY)
+        {
+            if (cam == null)
+            {
+                return 1f;
+            }
+            Vector3 p = cam.transform.position;
+            float localX = p.x - WorldData.WorldOffsetFor(world);
+            float horiz = Mathf.Sqrt(localX * localX + p.z * p.z);
+            if (horiz > 1100f)
+            {
+                return 1f;
+            }
+            float vert = Mathf.Abs(p.y - layerCentreY);
+            float fade = Mathf.Clamp01((vert - 35f) / 60f);
+            fade = fade * fade * (3f - 2f * fade);
+            float horizFade = Mathf.Clamp01((horiz - 850f) / 250f);
+            return Mathf.Max(fade, horizFade);
         }
 
         private void SetCloudColor(Material mat, Color tint, float alpha)
@@ -5055,6 +5166,41 @@ namespace Groundfire
             BuildStars(stars, offsetX);
             PropMeshUtil.CreateCombined("CityStars" + nameSuffix, parent, PropMeshUtil.Cube,
                 stars, WorldMaterials.StarMaterial, false);
+            // 2026-12-13 (build 372 — Sol terrains like real
+            // life): Saturn's rings in the ground sky — three
+            // tilted pale-gold bands overhead (the space planet
+            // already wears its ring disc, build #377; from the
+            // surface the rings arc across the sky). Flattened
+            // boxes on a plane tilted 18 degrees, centred over
+            // the land at y 430, radii 620/700/780 — inside the
+            // 1,000 m ground far plane from the centre towns,
+            // like the clouds/stars above. No colliders: flying
+            // through a band is a visual pass-through, same as
+            // the cloud ellipsoids. One combined mesh.
+            if (world == WorldId.Saturn)
+            {
+                List<Matrix4x4> ringBands = new List<Matrix4x4>();
+                float tilt = 18f * Mathf.Deg2Rad;
+                for (int band = 0; band < 3; band++)
+                {
+                    float radius = 620f + band * 80f;
+                    for (int i = 0; i < 72; i++)
+                    {
+                        float a = i * (Mathf.PI * 2f / 72f);
+                        Vector3 pos = new Vector3(
+                            offsetX + Mathf.Cos(a) * radius,
+                            430f + Mathf.Sin(a) * radius * Mathf.Sin(tilt),
+                            600f + Mathf.Sin(a) * radius * Mathf.Cos(tilt));
+                        ringBands.Add(Matrix4x4.TRS(pos,
+                            Quaternion.Euler(18f, -a * Mathf.Rad2Deg, 0f),
+                            new Vector3(62f, 3f, 55f)));
+                    }
+                }
+                PropMeshUtil.CreateCombined("SaturnSkyRing" + nameSuffix, parent,
+                    PropMeshUtil.Cube, ringBands,
+                    JumpGateSystem.MakeTransparentUnlit(
+                        new Color(0.88f, 0.78f, 0.55f, 0.32f)), false);
+            }
         }
 
         // 2026-12-05 (build #166 — Jesse: the entire Void surface

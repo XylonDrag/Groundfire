@@ -182,6 +182,17 @@ namespace Groundfire
             "Hooked — press FISH again to reel in (USE to stop)";
         private const float HookedHintDelaySeconds = 4f;
 
+        // 2026-12-13 (build 372, Jesse: after the fish is hooked
+        // the game should display whether it is caught or gets
+        // away): Catch/EndHunt already toasted the outcome, but
+        // HUD.ShowMessage replaces any current toast and the
+        // very next Update (hunt over, another fish usually in
+        // range) ShowPrompt-ed "Press FISH to fish" over it —
+        // the outcome was on screen for about one frame. The
+        // outcome now shows through ShowOutcomeToast, which
+        // holds fishing prompts off for its full duration.
+        private const float OutcomeToastSeconds = 5f;
+
         // ------------------------------------------------------------------
         // Deep data (verbatim where Deep publishes it)
         // ------------------------------------------------------------------
@@ -302,6 +313,10 @@ namespace Groundfire
         // StartHunt, pushed out by the tiring warnings, and
         // re-armed PromptRepeatSeconds after each showing.
         private float nextHookedHintTime;
+        // 2026-12-13 (build 372): fishing prompts are held off
+        // until this time so a catch/escape outcome toast gets
+        // its full OutcomeToastSeconds on screen (ShowPrompt).
+        private float outcomeToastUntil;
         private LineRenderer beam;
 
         private void Awake()
@@ -398,7 +413,8 @@ namespace Groundfire
             {
                 if (huntTarget != null)
                 {
-                    EndHunt(false, "Left the ocean — the fish got away");
+                    EndHunt(false, "Left the ocean — the "
+                        + huntSpecies.DisplayName + " got away!");
                 }
                 if (GameManager.CurrentWorld == WorldId.Void
                     || GameManager.CurrentWorld == WorldId.Mars)
@@ -422,7 +438,8 @@ namespace Groundfire
             {
                 if (huntTarget != null)
                 {
-                    EndHunt(false, "Left the ocean — the fish got away");
+                    EndHunt(false, "Left the ocean — the "
+                        + huntSpecies.DisplayName + " got away!");
                 }
                 FishButtonAvailable = false;
                 SetBeam(false);
@@ -434,7 +451,8 @@ namespace Groundfire
             {
                 if (huntTarget != null)
                 {
-                    EndHunt(false, "Left the ocean — the fish got away");
+                    EndHunt(false, "Left the ocean — the "
+                        + huntSpecies.DisplayName + " got away!");
                 }
                 FishButtonAvailable = false;
                 SetBeam(false);
@@ -444,7 +462,8 @@ namespace Groundfire
             {
                 if (huntTarget != null)
                 {
-                    EndHunt(false, "Docked — the fish got away");
+                    EndHunt(false, "Docked — the " + huntSpecies.DisplayName
+                        + " got away!");
                 }
                 FishButtonAvailable = false;
                 SetBeam(false);
@@ -522,7 +541,7 @@ namespace Groundfire
                 if (interact)
                 {
                     EndHunt(false, "Fishing stopped — the "
-                        + huntSpecies.DisplayName + " got away");
+                        + huntSpecies.DisplayName + " got away!");
                     return;
                 }
                 // 2026-12-12 (build #378 — v370 fishing reel-in,
@@ -1050,7 +1069,8 @@ namespace Groundfire
             Transform target = huntTarget;
             if (target == null || IsHidden(target))
             {
-                EndHunt(false, "The fish got away");
+                EndHunt(false, "The " + huntSpecies.DisplayName
+                    + " got away!");
                 return;
             }
             huntTime += dt;
@@ -1066,7 +1086,7 @@ namespace Groundfire
                 if (outOfRangeTimer > HuntBreakGraceSeconds)
                 {
                     EndHunt(false, "The " + huntSpecies.DisplayName
-                        + " got away — out of range");
+                        + " got away — out of range!");
                     return;
                 }
             }
@@ -1195,7 +1215,7 @@ namespace Groundfire
                 if (breakFreeTimer >= BreakFreeSeconds)
                 {
                     EndHunt(false, "The " + huntSpecies.DisplayName
-                        + " broke free — you need at least a F-Traxx 501 harpoon.");
+                        + " broke free and got away — you need at least a F-Traxx 501 harpoon!");
                     return;
                 }
             }
@@ -1282,10 +1302,10 @@ namespace Groundfire
             }
             if (stored)
             {
-                ShowToast("Caught a " + species.DisplayName + " — +"
-                    + species.Tons + " t "
+                ShowOutcomeToast("Caught the " + species.DisplayName
+                    + "! +" + species.Tons + " t "
                     + CommodityData.DisplayName(commodity)
-                    + " in cargo.", 5f);
+                    + " in cargo.");
                 return;
             }
             int credits = species.MidPriceCr * species.Tons;
@@ -1296,13 +1316,13 @@ namespace Groundfire
             }
             if (haveCommodity)
             {
-                ShowToast("Caught a " + species.DisplayName
-                    + " — cargo full, sold for " + credits + " cr.", 5f);
+                ShowOutcomeToast("Caught the " + species.DisplayName
+                    + "! Cargo full, sold for " + credits + " cr.");
             }
             else
             {
-                ShowToast("Caught a " + species.DisplayName
-                    + " — sold for " + credits + " cr.", 5f);
+                ShowOutcomeToast("Caught the " + species.DisplayName
+                    + "! Sold for " + credits + " cr.");
             }
         }
 
@@ -1348,7 +1368,7 @@ namespace Groundfire
             fleeOffset = Vector3.zero;
             if (!string.IsNullOrEmpty(reason))
             {
-                ShowToast(reason, 4f);
+                ShowOutcomeToast(reason);
             }
         }
 
@@ -1376,8 +1396,25 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-13 (build 372, Jesse): every hooked outcome —
+        // caught, escaped, broke free, stopped, left the ocean —
+        // shows here, held for OutcomeToastSeconds with fishing
+        // prompts suppressed underneath it (ShowPrompt guard), so
+        // the result is actually readable. Catch/EndHunt both
+        // clear huntTarget before calling, so it fires once.
+        private void ShowOutcomeToast(string message)
+        {
+            outcomeToastUntil = Time.time + OutcomeToastSeconds;
+            lastPrompt = null;
+            ShowToast(message, OutcomeToastSeconds);
+        }
+
         private void ShowPrompt(string text, Transform target)
         {
+            if (Time.time < outcomeToastUntil)
+            {
+                return;
+            }
             if (text == lastPrompt
                 && Time.time - lastPromptTime < PromptRepeatSeconds)
             {

@@ -354,6 +354,30 @@ namespace Groundfire
         public static Material StationEmissiveMaterial(string station) { return Emissive(station, Color.white); }
         public static Material StationLightsMaterial(string station) { return Lights(station, Color.white); }
 
+
+        // 2026-12-13 (build #380 — Jesse, v370 screenshots):
+        // the Vossk station mesh is an OPEN shell (canopy /
+        // stalk fins) whose exterior faces are back-facing
+        // under Unity's default Cull Back, so the canopy
+        // rendered as holes/shards from outside (preview
+        // renders: front-culled canopy coverage 0.52 vs
+        // 0.90 double-sided; every other station mesh is a
+        // closed solid and unaffected). Render the Vossk
+        // station materials double-sided. This covers the
+        // space station, the Vossk town buildings and any
+        // hangar backdrop, which all share these cached
+        // materials. Normals already point outward, and URP
+        // flips the normal for back faces, so lighting
+        // stays correct on both sides.
+        private static void ApplyStationCull(Material mat, string station)
+        {
+            if (station == "VosskStation")
+            {
+                mat.SetInt("_Cull", (int)CullMode.Off);
+                mat.SetFloat("_CullMode", 0f);
+            }
+        }
+
         private static Texture2D LoadTexture(string resourcePath)
         {
             Texture2D tex;
@@ -415,6 +439,7 @@ namespace Groundfire
             }
             mat.SetFloat("_Metallic", 0.3f);
             mat.SetFloat("_Smoothness", 0.6f);
+            ApplyStationCull(mat, station);
             cache.Add(key, mat);
             return mat;
         }
@@ -453,6 +478,7 @@ namespace Groundfire
             mat.SetFloat("_Smoothness", 0.6f);
             mat.EnableKeyword("_EMISSION");
             mat.SetColor("_EmissionColor", emission);
+            ApplyStationCull(mat, station);
             cache.Add(key, mat);
             WorldMaterials.RegisterGlow(mat, emission);
             return mat;
@@ -489,6 +515,7 @@ namespace Groundfire
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             mat.renderQueue = (int)RenderQueue.Transparent;
+            ApplyStationCull(mat, station);
             cache.Add(key, mat);
             return mat;
         }

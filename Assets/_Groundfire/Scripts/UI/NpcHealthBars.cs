@@ -52,10 +52,21 @@ namespace Groundfire
     /// police car and a moon hauler both get bars under their hull,
     /// not at a fixed offset from the root.
     ///
-    /// Visibility: a bar renders whenever its NPC is on screen.
-    /// There is NO distance cap — NPCs despawn beyond 300 m
-    /// (neutral) / 450 m (police) anyway, and the bars are fixed
-    /// screen size, so a far NPC still reads. Hidden when: the NPC
+    /// Visibility: a bar renders whenever its NPC is on screen
+    /// AND within MaxBarDistance (300 m) of the camera. The
+    /// distance cap was added 2026-12-12 (build 372) after
+    /// Jesse's v370 screenshots showed dozens of floating
+    /// multicolour streak bars: this header originally assumed
+    /// NPCs despawn beyond 300 m, but neutrals stopped doing
+    /// that in build #112 (they roam the whole map) and the
+    /// population grew to 200 (40 in Vossk space alone), so
+    /// fixed-size 76 px bars for ships kilometres away — the
+    /// ship itself a sub-pixel dot, or hidden behind terrain /
+    /// a station, since overlay UI has no occlusion — painted
+    /// streaks across the whole screen. 300 m matches the
+    /// proximity bubble / original despawn assumption; inside
+    /// it the ship is big enough that the bars read as its
+    /// shield/armour/hull. Hidden when: the NPC
     /// is dead / destroyed (same frame — Die sets the Dead state
     /// before Destroy), the anchor is behind the camera, the anchor
     /// is off-screen, the garage is open (GarageUI.IsOpen — the
@@ -98,6 +109,11 @@ namespace Groundfire
         private const float AnchorDropBelowCollider = 0.6f;
         private const float OffScreenMarginX = 40f;
         private const float OffScreenMarginY = 10f;
+        // 2026-12-12 (build 372): bars only within 300 m of the
+        // camera — see the Visibility note in the header. Beyond
+        // that the fixed-size bars detach from their (invisible
+        // or occluded) ships and read as floating streaks.
+        private const float MaxBarDistance = 300f;
 
         // 2026-12-06 (Jesse, #182): all three NPC health bars 50%
         // transparent — alpha 0.5 on every fill colour, hostile red
@@ -345,6 +361,16 @@ namespace Groundfire
                 }
 
                 Vector3 anchor = t.TransformPoint(0f, entry.BottomOffsetY, 0f);
+                // 2026-12-12 (build 372): distance cap — bars for
+                // NPCs beyond 300 m are the floating streaks in
+                // Jesse's v370 screenshots (see header). Squared
+                // compare, no sqrt per NPC per frame.
+                if ((anchor - mainCamera.transform.position).sqrMagnitude
+                    > MaxBarDistance * MaxBarDistance)
+                {
+                    SetGroupVisible(entry.Group, false);
+                    continue;
+                }
                 Vector3 sp = mainCamera.WorldToScreenPoint(anchor);
                 bool onScreen = sp.z >= 0f
                     && sp.x >= -OffScreenMarginX

@@ -2431,7 +2431,9 @@ namespace Groundfire
             }
             if (world == WorldId.Venus)
             {
-                return new Color(0.25f, 0.60f, 0.55f);
+                // Build 372: greener acid-teal (still blue/green
+                // per v370) to sit under the yellow haze.
+                return new Color(0.20f, 0.62f, 0.48f);
             }
             if (world == WorldId.Jupiter)
             {
@@ -2443,15 +2445,18 @@ namespace Groundfire
             }
             if (world == WorldId.Uranus)
             {
-                return new Color(0.20f, 0.62f, 0.68f);
+                // Build 372: paler cyan, matching the ice.
+                return new Color(0.35f, 0.72f, 0.75f);
             }
             if (world == WorldId.Neptune)
             {
-                return new Color(0.08f, 0.18f, 0.62f);
+                // Build 372: deeper blue, matching the disc.
+                return new Color(0.05f, 0.14f, 0.58f);
             }
             if (world == WorldId.Pluto)
             {
-                return new Color(0.45f, 0.55f, 0.65f);
+                // Build 372: pale icy blue, matching the plains.
+                return new Color(0.55f, 0.65f, 0.72f);
             }
             return new Color(0.04f, 0.22f, 0.45f);
         }

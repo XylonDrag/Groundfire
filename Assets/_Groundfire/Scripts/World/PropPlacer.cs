@@ -618,7 +618,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("PropPlacerMercury");
-            instance.ScatterForWorld(go.transform, WorldData.MercuryOffsetX, "Mercury");
+            instance.ScatterSolPlanet(go.transform, WorldData.MercuryOffsetX, "Mercury");
             s_mercuryBuilt = true;
         }
 
@@ -640,7 +640,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("PropPlacerVenus");
-            instance.ScatterForWorld(go.transform, WorldData.VenusOffsetX, "Venus");
+            instance.ScatterSolPlanet(go.transform, WorldData.VenusOffsetX, "Venus");
             s_venusBuilt = true;
         }
 
@@ -662,7 +662,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("PropPlacerJupiter");
-            instance.ScatterForWorld(go.transform, WorldData.JupiterOffsetX, "Jupiter");
+            instance.ScatterSolPlanet(go.transform, WorldData.JupiterOffsetX, "Jupiter");
             s_jupiterBuilt = true;
         }
 
@@ -684,7 +684,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("PropPlacerSaturn");
-            instance.ScatterForWorld(go.transform, WorldData.SaturnOffsetX, "Saturn");
+            instance.ScatterSolPlanet(go.transform, WorldData.SaturnOffsetX, "Saturn");
             s_saturnBuilt = true;
         }
 
@@ -706,7 +706,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("PropPlacerUranus");
-            instance.ScatterForWorld(go.transform, WorldData.UranusOffsetX, "Uranus");
+            instance.ScatterSolPlanet(go.transform, WorldData.UranusOffsetX, "Uranus");
             s_uranusBuilt = true;
         }
 
@@ -728,7 +728,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("PropPlacerNeptune");
-            instance.ScatterForWorld(go.transform, WorldData.NeptuneOffsetX, "Neptune");
+            instance.ScatterSolPlanet(go.transform, WorldData.NeptuneOffsetX, "Neptune");
             s_neptuneBuilt = true;
         }
 
@@ -750,7 +750,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("PropPlacerPluto");
-            instance.ScatterForWorld(go.transform, WorldData.PlutoOffsetX, "Pluto");
+            instance.ScatterSolPlanet(go.transform, WorldData.PlutoOffsetX, "Pluto");
             s_plutoBuilt = true;
         }
 
@@ -782,6 +782,154 @@ namespace Groundfire
             PropMeshUtil.CreateCombined("Kelp" + nameSuffix, parent,
                 PropModel("Kelp", PropMeshUtil.Cone),
                 Translate(kelp, offsetX), PropTexturedMat(Color.white, "Props/Kelp/Kelp_tex0", true, true), false);
+        }
+
+        // 2026-12-13 (build 372 — Sol terrains like real life,
+        // Jesse; Earth and Mars excluded): the Sol planets have
+        // no wild vegetation — no trees, grass, vines or region
+        // foliage (the town terrace trees stay, like Mars: they
+        // are cultivated city planting). What scatters instead
+        // is the Mars recipe generalised: rocks + road signs /
+        // crates, themed through ThemeColor, plus the ocean
+        // coral/kelp (the Sol oceans and fishing stay). Heights
+        // are sampled at WORLD coords: build 372 gave each
+        // planet its own height character (TerrainGenerator.
+        // SolHeight), so the old ScatterForWorld local-coord
+        // seating would float/sink every prop. Layout checks
+        // stay in Terran-local coords, same seed, like
+        // ScatterMars. Rock count is doubled (160) — bare
+        // planets read through their rocks.
+        private void ScatterSolPlanet(Transform parent, float offsetX, string nameSuffix)
+        {
+            WorldId world = WorldData.WorldForX(offsetX);
+            System.Random rng = new System.Random(WorldData.TerrainSeed);
+            List<Matrix4x4> rocks = new List<Matrix4x4>();
+            List<Matrix4x4> crates = new List<Matrix4x4>();
+            List<Matrix4x4> signPosts = new List<Matrix4x4>();
+            List<Matrix4x4> signBoards = new List<Matrix4x4>();
+            List<Matrix4x4> coralBranches = new List<Matrix4x4>();
+            List<Matrix4x4> coralTubes = new List<Matrix4x4>();
+            List<Matrix4x4> coralBrains = new List<Matrix4x4>();
+            List<Matrix4x4> kelp = new List<Matrix4x4>();
+
+            ScatterSolRocks(rng, rocks, offsetX);
+            ScatterSolSignsAndCrates(rng, crates, signPosts, signBoards, offsetX);
+            ScatterCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
+            ScatterSideShelfCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
+
+            PropMeshUtil.CreateCombined("PropRocks" + nameSuffix, parent,
+                PropModel("Rock", PropMeshUtil.Sphere),
+                rocks, PropTexturedMat(WorldTheme.ThemeColor(new Color(0.35f, 0.36f, 0.40f), world), "Props/Rock/Rock_tex0", false, false), true);
+            PropMeshUtil.CreateCombined("PropCrates" + nameSuffix, parent,
+                PropModel("Crate", PropMeshUtil.Cube),
+                crates, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.58f, 0.44f, 0.24f), world)), false);
+            PropMeshUtil.CreateCombined("PropSignPosts" + nameSuffix, parent,
+                PropModel("SignPost", PropMeshUtil.Cylinder),
+                signPosts, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.49f, 0.33f, 0.16f), world)), false);
+            PropMeshUtil.CreateCombined("PropSignBoards" + nameSuffix, parent,
+                PropModel("SignBoard", PropMeshUtil.Cube),
+                signBoards, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.69f, 0.50f, 0.30f), world)), false);
+            PropMeshUtil.CreateCombined("CoralBranches" + nameSuffix, parent,
+                PropModel("CoralBranch", PropMeshUtil.Cylinder),
+                Translate(coralBranches, offsetX), PropTexturedMat(Color.white, "Props/CoralBranch/CoralBranch_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("CoralTubes" + nameSuffix, parent,
+                PropModel("CoralTube", PropMeshUtil.Cylinder),
+                Translate(coralTubes, offsetX), PropTexturedMat(Color.white, "Props/CoralTube/CoralTube_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("CoralBrains" + nameSuffix, parent, PropMeshUtil.Sphere,
+                Translate(coralBrains, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.62f, 0.52f, 0.30f), world)), false);
+            PropMeshUtil.CreateCombined("Kelp" + nameSuffix, parent,
+                PropModel("Kelp", PropMeshUtil.Cone),
+                Translate(kelp, offsetX), PropTexturedMat(Color.white, "Props/Kelp/Kelp_tex0", true, true), false);
+        }
+
+        // Build 372: ScatterMarsRocks generalised — same layout
+        // checks, heights sampled at the planet's world
+        // position (SampleHeight routes by position, so the
+        // rock sits on that planet's terrain).
+        private void ScatterSolRocks(System.Random rng, List<Matrix4x4> rocks, float offsetX)
+        {
+            int rockTarget = RockCount * 2;
+            int placed = 0;
+            int attempts = 0;
+            while (placed < rockTarget && attempts < rockTarget * 20)
+            {
+                attempts++;
+                Vector2 p = RandomPoint(rng);
+                if (!IsValidSpot(p))
+                {
+                    continue;
+                }
+                float worldX = p.x + offsetX;
+                float y = TerrainGenerator.SampleHeight(worldX, p.y);
+                if (y < OceanBuilder.WaterY)
+                {
+                    continue;
+                }
+                float sx = 1f + (float)rng.NextDouble() * 2f;
+                float sy = 0.7f + (float)rng.NextDouble() * 0.8f;
+                float sz = 1f + (float)rng.NextDouble() * 2f;
+                Quaternion rot = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                rocks.Add(Matrix4x4.TRS(
+                    new Vector3(worldX, y + sy * 0.3f, p.y), rot, new Vector3(sx, sy, sz)));
+                placed++;
+            }
+            if (placed < rockTarget)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + rockTarget + " Sol rocks.");
+            }
+        }
+
+        // Build 372: ScatterMarsSignsAndCrates generalised —
+        // same layout, heights at world coords.
+        private void ScatterSolSignsAndCrates(System.Random rng, List<Matrix4x4> crates,
+            List<Matrix4x4> signPosts, List<Matrix4x4> signBoards, float offsetX)
+        {
+            int placed = 0;
+            int attempts = 0;
+            while (placed < SignCrateCount && attempts < SignCrateCount * 20)
+            {
+                attempts++;
+                Vector2 p = RandomPoint(rng);
+                float roadDist = RoadBuilder.DistanceToRoad(new Vector3(p.x, 0f, p.y));
+                bool nearRoad = roadDist > 6f && roadDist < 40f;
+                bool nearTown = NearestTownDistance(p) < 160f;
+                if (!nearRoad && !nearTown)
+                {
+                    continue;
+                }
+                if (!IsValidSpot(p))
+                {
+                    continue;
+                }
+                float worldX = p.x + offsetX;
+                float y = TerrainGenerator.SampleHeight(worldX, p.y);
+                float yaw = (float)rng.NextDouble() * 360f;
+                Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+                if (placed % 2 == 0)
+                {
+                    float s = 1f + (float)rng.NextDouble() * 0.6f;
+                    crates.Add(Matrix4x4.TRS(
+                        new Vector3(worldX, y + s * 0.5f, p.y), rot, new Vector3(s, s, s)));
+                    if (rng.NextDouble() < 0.4)
+                    {
+                        crates.Add(Matrix4x4.TRS(
+                            new Vector3(worldX + 0.4f, y + s * 1.5f, p.y + 0.3f), rot,
+                            new Vector3(s * 0.8f, s * 0.8f, s * 0.8f)));
+                    }
+                }
+                else
+                {
+                    signPosts.Add(Matrix4x4.TRS(
+                        new Vector3(worldX, y + 1.1f, p.y), rot, new Vector3(0.25f, 2.2f, 0.25f)));
+                    signBoards.Add(Matrix4x4.TRS(
+                        new Vector3(worldX, y + 2.5f, p.y), rot, new Vector3(2.4f, 1.2f, 0.15f)));
+                }
+                placed++;
+            }
+            if (placed < SignCrateCount)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + SignCrateCount + " Sol signs/crates.");
+            }
         }
 
         private void ScatterMars(Transform parent, float offsetX, string nameSuffix)

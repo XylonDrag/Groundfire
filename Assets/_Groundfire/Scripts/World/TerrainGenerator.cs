@@ -185,12 +185,30 @@ namespace Groundfire
                 h = MarsRuggedness(x, z, h);
                 h = MarsCraters(x, z, h);
             }
+            // 2026-12-13 (build 372 — Sol terrains like real life,
+            // Jesse; Earth/Terran and Mars excluded): each Sol
+            // planet gets its own height character BEFORE the
+            // town/road flattening, exactly like Mars above, so
+            // town pads and roads stay flat and only the country
+            // between them changes. See SolHeight.
+            if (IsSolPlanet(world))
+            {
+                h = SolHeight(x, z, h, world);
+            }
             h = FlattenNearTowns(x, z, h);
             h = FlattenNearRoads(x, z, h, world);
             if (world != WorldId.Mars)
             {
                 h = ShoreBerm(x, z, h);
-                h = BiomeHeight(x, z, h);
+                // Build 372: no Terran biomes on the Sol planets
+                // (no jungle/winter/mountains height character —
+                // SolHeight above is the whole character). The
+                // shore berm stays: the Sol worlds keep their
+                // oceans, unlike Mars.
+                if (!IsSolPlanet(world))
+                {
+                    h = BiomeHeight(x, z, h);
+                }
             }
             return h;
         }
@@ -279,6 +297,180 @@ namespace Groundfire
                 d += rim * SmoothStep(0.7f, 1f, u) * (1f - SmoothStep(1f, 1.35f, u));
             }
             return h + d;
+        }
+
+        // 2026-12-13 (build 372 — Sol terrains like real life,
+        // Jesse: "Sol planet terrains like real life, except
+        // Earth and Mars"): the seven Sol planets' height
+        // character. Amplitudes are deliberately modest
+        // (worst case about +/-20 m over the scaled Terran
+        // hills, crater bowls excepted) so the ocean carve,
+        // shore berm, town pads and road flattening — all of
+        // which run after this in LandHeight — behave exactly
+        // as they do on Terran. Static-initializer audit: the
+        // two crater tables below are plain float[] literals
+        // (no reference to any other static field), declared
+        // before SolHeight uses them at runtime; nothing here
+        // runs at type-initialization time.
+        internal static bool IsSolPlanet(WorldId world)
+        {
+            return world == WorldId.Mercury || world == WorldId.Venus
+                || world == WorldId.Jupiter || world == WorldId.Saturn
+                || world == WorldId.Uranus || world == WorldId.Neptune
+                || world == WorldId.Pluto;
+        }
+
+        // Mercury: the Mars crater centres (proven >= 150 m
+        // from every town centre and >= 40 m from every road
+        // segment, build #186) at 0.75x radius — Mercury is
+        // the most cratered body in the system, so the bowls
+        // are deep (0.13 R) with bright raised rims (0.04 R,
+        // painted pale in the splat below). Pluto: a subdued
+        // subset at 0.6x radius, shallow (0.08 R) — nitrogen
+        // ice relaxes craters away. Centre x, centre z, radius.
+        private static readonly float[] MercuryCraterTable = new float[]
+        {
+            -2600f, -500f, 225f,
+            2600f, -400f, 240f,
+            -2600f, 1400f, 262f,
+            2600f, 1400f, 262f,
+            -1500f, 2600f, 225f,
+            1500f, 2600f, 225f,
+            -2600f, 2600f, 210f,
+            2600f, 2600f, 210f,
+            -1200f, -500f, 188f,
+            1200f, -500f, 188f,
+            0f, 2700f, 210f,
+            -1000f, 1300f, 195f,
+            -2600f, 600f, 225f,
+        };
+
+        private static readonly float[] PlutoCraterTable = new float[]
+        {
+            -2600f, -500f, 180f,
+            2600f, 1400f, 210f,
+            -1500f, 2600f, 180f,
+            2600f, 2600f, 168f,
+            -1200f, -500f, 150f,
+            0f, 2700f, 168f,
+        };
+
+        // The MarsCraters profile (smooth bowl + raised rim
+        // feathering to zero at 1.35 R) at a per-planet
+        // depth/rim scale. A separate copy so the Mars path
+        // above stays byte-identical.
+        private static float SolCraters(float x, float z, float h,
+            float[] table, float depthScale, float rimScale)
+        {
+            float d = 0f;
+            for (int i = 0; i < table.Length; i += 3)
+            {
+                float cx = table[i];
+                float cz = table[i + 1];
+                float r = table[i + 2];
+                float dx = x - cx;
+                float dz = z - cz;
+                float range = 1.35f * r;
+                if (dx * dx + dz * dz > range * range)
+                {
+                    continue;
+                }
+                float u = Mathf.Sqrt(dx * dx + dz * dz) / r;
+                if (u < 1f)
+                {
+                    d -= depthScale * r * (1f - SmoothStep(0f, 1f, u));
+                }
+                d += rimScale * r * SmoothStep(0.7f, 1f, u)
+                    * (1f - SmoothStep(1f, 1.35f, u));
+            }
+            return h + d;
+        }
+
+        // Venus shield volcanoes: three broad, low cones
+        // (Venus is covered in them) — centre x, centre z,
+        // radius; +16 m at the summit, feathering to zero at
+        // the radius, clear of the town pads (flattening runs
+        // after this anyway).
+        private static readonly float[] VenusShieldTable = new float[]
+        {
+            -1800f, 900f, 650f,
+            1700f, 1700f, 700f,
+            900f, -350f, 550f,
+        };
+
+        private static float SolHeight(float x, float z, float h, WorldId world)
+        {
+            switch (world)
+            {
+                case WorldId.Mercury:
+                    // Grey cratered regolith: Terran hills damped
+                    // (old, battered surface), fine rocky ridges,
+                    // then the crater field cut through it all.
+                    h = h * 0.6f + 5f * RidgedNoise(x, z, 70f)
+                        + 2f * RidgedNoise(x, z, 28f);
+                    return SolCraters(x, z, h, MercuryCraterTable, 0.13f, 0.04f);
+                case WorldId.Venus:
+                {
+                    // Smooth volcanic plains under the haze: hills
+                    // heavily damped, long low swells, broad shield
+                    // volcanoes. No sharp relief anywhere.
+                    float v = h * 0.35f
+                        + 5f * Mathf.Sin(x * 0.0009f + 0.7f) * Mathf.Cos(z * 0.0008f);
+                    for (int i = 0; i < VenusShieldTable.Length; i += 3)
+                    {
+                        float dx = x - VenusShieldTable[i];
+                        float dz = z - VenusShieldTable[i + 1];
+                        float r = VenusShieldTable[i + 2];
+                        float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                        if (dist < r)
+                        {
+                            v += 16f * (1f - SmoothStep(0f, 1f, dist / r));
+                        }
+                    }
+                    return v;
+                }
+                case WorldId.Jupiter:
+                    // Cloud deck, not ground: east-west bands. The
+                    // height is a banded swell in z (warped by
+                    // noise so the bands waver like the real
+                    // belts/zones) over heavily damped hills.
+                    return h * 0.25f
+                        + 7f * Mathf.Sin(z * 0.0042f
+                            + (ValueNoise(x, z, 500f) - 0.5f) * 2.4f);
+                case WorldId.Saturn:
+                    // Same banded cloud deck, wider bands and
+                    // gentler relief — Saturn's bands are paler
+                    // and calmer than Jupiter's.
+                    return h * 0.25f
+                        + 5f * Mathf.Sin(z * 0.0030f
+                            + (ValueNoise(x, z, 600f) - 0.5f) * 1.8f);
+                case WorldId.Uranus:
+                    // The smoothest planet in the system: pale
+                    // featureless ice, hills almost ironed flat.
+                    return h * 0.18f + (ValueNoise(x, z, 300f) - 0.5f) * 3f;
+                case WorldId.Neptune:
+                    // Deep blue with fast zonal winds: streaky
+                    // relief stretched east-west (noise sampled
+                    // 4x wider in x than z) over damped hills,
+                    // plus a faint band swell.
+                    return h * 0.3f
+                        + (ValueNoise(x * 0.25f, z, 90f) - 0.5f) * 9f
+                        + 3f * Mathf.Sin(z * 0.0036f);
+                case WorldId.Pluto:
+                {
+                    // Pale nitrogen-ice plains (smooth, damped),
+                    // subdued craters, and water-ice mountains
+                    // (ridged noise) masked to the west — the
+                    // Norgay/Hillary ranges beside the heart.
+                    float p = h * 0.45f + (ValueNoise(x, z, 260f) - 0.5f) * 4f;
+                    float west = SmoothStep(-900f, -1700f, x);
+                    p += west * (14f * RidgedNoise(x, z, 180f)
+                        + 7f * RidgedNoise(x, z, 70f));
+                    return SolCraters(x, z, p, PlutoCraterTable, 0.08f, 0.025f);
+                }
+                default:
+                    return h;
+            }
         }
 
         // 2026-11-30 (Jesse: new ground regions): per-region height
@@ -652,6 +844,17 @@ namespace Groundfire
                 roadHeight = RawHeight(nearest.x, nearest.y);
                 roadHeight = MarsRuggedness(nearest.x, nearest.y, roadHeight);
                 roadHeight = MarsCraters(nearest.x, nearest.y, roadHeight);
+                roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight);
+            }
+            // 2026-12-13 (build 372 — Sol terrains): same lesson
+            // as Mars above — on a Sol planet the road blend
+            // pulls toward the planet pipeline height at the
+            // nearest road point, not the Terran RawHeight, so
+            // no trench/berm forms along Sol roads.
+            else if (IsSolPlanet(world))
+            {
+                roadHeight = SolHeight(nearest.x, nearest.y,
+                    RawHeight(nearest.x, nearest.y), world);
                 roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight);
             }
             else
@@ -1865,8 +2068,29 @@ namespace Groundfire
                 data.terrainLayers[2] = MakeTextureLayerFromTexture(
                     BuildVoidCityGroundTexture(256, 1337), new Vector2(200f, 200f));
             }
+            // 2026-12-13 (build 372 — Sol terrains like real
+            // life): the Sol planets wore the plain Terran biome
+            // textures (forest/jungle/snow) until this build —
+            // VosskTextureSuffix has no Sol suffix. They now get
+            // flat-colour layers in each planet's real palette
+            // (SolGroundPalette; layer 1 stays the dirt/road
+            // layer), painted by the Sol branch of the splat
+            // loop below (bands, Great Red Spot, dark spot,
+            // heart, crater ejecta). No new texture assets, so
+            // nothing can go missing on device.
+            if (IsSolPlanet(world))
+            {
+                Color[] palette = SolGroundPalette(world);
+                for (int i = 0; i < 7; i++)
+                {
+                    data.terrainLayers[i] = MakeColorLayer(palette[i]);
+                }
+            }
 
             float[,,] alphamap = new float[SplatResolution, SplatResolution, 7];
+            // Build 372: reused per-pixel weight buffer for the
+            // Sol splat branch (no per-pixel allocation).
+            float[] solWeights = new float[7];
             for (int z = 0; z < SplatResolution; z++)
             {
                 for (int x = 0; x < SplatResolution; x++)
@@ -1903,6 +2127,20 @@ namespace Groundfire
                         alphamap[z, x, 4] = 0f;
                         alphamap[z, x, 5] = 0f;
                         alphamap[z, x, 6] = 0f;
+                    }
+                    else if (IsSolPlanet(world))
+                    {
+                        // 2026-12-13 (build 372 — Sol terrains):
+                        // the planet's own ground painting (see
+                        // SolSplatWeights) instead of the six
+                        // Terran regions. Dirt keeps its road
+                        // behaviour exactly as on Terran.
+                        SolSplatWeights(localX, worldZ, world, solWeights);
+                        for (int layer = 0; layer < 7; layer++)
+                        {
+                            alphamap[z, x, layer] = solWeights[layer] * ground;
+                        }
+                        alphamap[z, x, 1] = dirtWeight;
                     }
                     else
                     {
@@ -1950,6 +2188,250 @@ namespace Groundfire
                 }
             }
             data.SetAlphamaps(0, 0, alphamap);
+        }
+
+        // 2026-12-13 (build 372 — Sol terrains like real life):
+        // each Sol planet's seven ground colours. Layer order:
+        // 0 base, 1 dirt/road, 2 alt, 3 alt2, 4 pale, 5
+        // ice/pale2, 6 feature/rock. Colours are the planets'
+        // real disc colours, slightly deepened so they read as
+        // ground under the sunset/day lighting instead of
+        // washing out. Static-initializer audit: plain literal
+        // Color constructions returned from a method — no
+        // static fields, no init-order dependence. The feature
+        // centres/radii below are consts (compile-time).
+        // Jupiter's Great Red Spot: a rust-red oval in the
+        // south-east country, clear of every town pad
+        // (nearest town centre > 1,000 m); the road dirt
+        // weight still paints over it where roads cross.
+        internal const float JupiterSpotX = 1400f;
+        internal const float JupiterSpotZ = 1400f;
+        internal const float JupiterSpotRadiusX = 650f;
+        internal const float JupiterSpotRadiusZ = 380f;
+        // Neptune's Great Dark Spot: a dark oval in the
+        // north-west country, same clearance rule.
+        internal const float NeptuneSpotX = -1300f;
+        internal const float NeptuneSpotZ = 1200f;
+        internal const float NeptuneSpotRadiusX = 520f;
+        internal const float NeptuneSpotRadiusZ = 320f;
+        // Pluto's heart (Sputnik Planitia): the pale nitrogen
+        // heart in the north-east country.
+        internal const float PlutoHeartX = 900f;
+        internal const float PlutoHeartZ = 1500f;
+        internal const float PlutoHeartRadiusX = 800f;
+        internal const float PlutoHeartRadiusZ = 620f;
+
+        private static Color[] SolGroundPalette(WorldId world)
+        {
+            switch (world)
+            {
+                case WorldId.Mercury:
+                    // Grey regolith, dark plains, pale ejecta.
+                    return new Color[]
+                    {
+                        new Color(0.44f, 0.42f, 0.40f), new Color(0.30f, 0.29f, 0.27f),
+                        new Color(0.36f, 0.34f, 0.32f), new Color(0.50f, 0.47f, 0.43f),
+                        new Color(0.62f, 0.60f, 0.56f), new Color(0.70f, 0.68f, 0.64f),
+                        new Color(0.26f, 0.25f, 0.24f),
+                    };
+                case WorldId.Venus:
+                    // Yellow-orange volcanic plains, sulphur pale.
+                    return new Color[]
+                    {
+                        new Color(0.72f, 0.52f, 0.26f), new Color(0.42f, 0.29f, 0.15f),
+                        new Color(0.58f, 0.40f, 0.20f), new Color(0.80f, 0.60f, 0.32f),
+                        new Color(0.88f, 0.70f, 0.38f), new Color(0.92f, 0.80f, 0.55f),
+                        new Color(0.46f, 0.30f, 0.16f),
+                    };
+                case WorldId.Jupiter:
+                    // Cream zones, tan, rust belts, red spot.
+                    return new Color[]
+                    {
+                        new Color(0.87f, 0.76f, 0.58f), new Color(0.55f, 0.40f, 0.26f),
+                        new Color(0.68f, 0.42f, 0.24f), new Color(0.76f, 0.58f, 0.38f),
+                        new Color(0.93f, 0.89f, 0.79f), new Color(0.90f, 0.82f, 0.66f),
+                        new Color(0.74f, 0.32f, 0.17f),
+                    };
+                case WorldId.Saturn:
+                    // Pale gold bands, low contrast.
+                    return new Color[]
+                    {
+                        new Color(0.82f, 0.72f, 0.50f), new Color(0.56f, 0.46f, 0.30f),
+                        new Color(0.72f, 0.60f, 0.38f), new Color(0.78f, 0.66f, 0.44f),
+                        new Color(0.90f, 0.84f, 0.66f), new Color(0.86f, 0.78f, 0.58f),
+                        new Color(0.64f, 0.52f, 0.34f),
+                    };
+                case WorldId.Uranus:
+                    // Pale cyan ice, near-featureless.
+                    return new Color[]
+                    {
+                        new Color(0.55f, 0.80f, 0.82f), new Color(0.30f, 0.52f, 0.56f),
+                        new Color(0.45f, 0.72f, 0.76f), new Color(0.62f, 0.85f, 0.86f),
+                        new Color(0.75f, 0.92f, 0.93f), new Color(0.88f, 0.97f, 0.98f),
+                        new Color(0.36f, 0.60f, 0.64f),
+                    };
+                case WorldId.Neptune:
+                    // Deep blue, white cirrus streaks, dark spot.
+                    return new Color[]
+                    {
+                        new Color(0.10f, 0.24f, 0.62f), new Color(0.06f, 0.14f, 0.38f),
+                        new Color(0.14f, 0.32f, 0.72f), new Color(0.08f, 0.20f, 0.52f),
+                        new Color(0.92f, 0.95f, 1.00f), new Color(0.45f, 0.62f, 0.92f),
+                        new Color(0.04f, 0.08f, 0.30f),
+                    };
+                default: // Pluto
+                    // Pale icy plains, bright heart, dark tholin.
+                    return new Color[]
+                    {
+                        new Color(0.68f, 0.66f, 0.62f), new Color(0.44f, 0.42f, 0.40f),
+                        new Color(0.56f, 0.52f, 0.48f), new Color(0.74f, 0.70f, 0.64f),
+                        new Color(0.92f, 0.90f, 0.84f), new Color(0.96f, 0.95f, 0.92f),
+                        new Color(0.48f, 0.36f, 0.28f),
+                    };
+            }
+        }
+
+        // Build 372: one Sol pixel's ground weights (layers
+        // 0,2,3,4,5,6; layer 1 is the dirt/road weight, set
+        // by the caller). Weights are normalised to sum to 1.
+        private static void SolSplatWeights(float x, float z, WorldId world, float[] w)
+        {
+            for (int i = 0; i < 7; i++)
+            {
+                w[i] = 0f;
+            }
+            float n = ValueNoise(x, z, 160f);
+            float nFine = ValueNoise(x, z, 48f);
+            switch (world)
+            {
+                case WorldId.Mercury:
+                {
+                    w[0] = 0.55f;
+                    w[2] = SmoothStep(0.52f, 0.75f, n) * 0.55f;
+                    w[3] = SmoothStep(0.55f, 0.80f, 1f - n) * 0.40f;
+                    w[5] = SmoothStep(0.78f, 0.92f, nFine) * 0.35f;
+                    w[6] = SmoothStep(0.24f, 0.10f, nFine) * 0.40f;
+                    // Pale ejecta blanket around each crater rim.
+                    float ejecta = 0f;
+                    for (int i = 0; i < MercuryCraterTable.Length; i += 3)
+                    {
+                        float dx = x - MercuryCraterTable[i];
+                        float dz = z - MercuryCraterTable[i + 1];
+                        float r = MercuryCraterTable[i + 2];
+                        float range = 1.45f * r;
+                        if (dx * dx + dz * dz > range * range)
+                        {
+                            continue;
+                        }
+                        float u = Mathf.Sqrt(dx * dx + dz * dz) / r;
+                        float band = SmoothStep(0.75f, 1.0f, u)
+                            * (1f - SmoothStep(1.05f, 1.45f, u));
+                        ejecta = Mathf.Max(ejecta, band);
+                    }
+                    w[4] = ejecta * 0.85f;
+                    break;
+                }
+                case WorldId.Venus:
+                    w[0] = 0.55f;
+                    w[2] = SmoothStep(0.50f, 0.75f, n) * 0.55f;
+                    w[3] = SmoothStep(0.50f, 0.78f, 1f - n) * 0.45f;
+                    w[4] = SmoothStep(0.68f, 0.88f, nFine) * 0.40f;
+                    w[5] = SmoothStep(0.82f, 0.95f, n) * 0.35f;
+                    w[6] = SmoothStep(0.22f, 0.10f, nFine) * 0.35f;
+                    break;
+                case WorldId.Jupiter:
+                case WorldId.Saturn:
+                {
+                    // Bands share the height swell's phase (see
+                    // SolHeight) so colour bands and relief bands
+                    // line up. Jupiter: strong rust belts + white
+                    // zones; Saturn: the same shapes at lower
+                    // contrast (palette) and wider spacing.
+                    bool jupiter = world == WorldId.Jupiter;
+                    float band = 0.5f + 0.5f * Mathf.Sin(jupiter
+                        ? z * 0.0042f + (ValueNoise(x, z, 500f) - 0.5f) * 2.4f
+                        : z * 0.0030f + (ValueNoise(x, z, 600f) - 0.5f) * 1.8f);
+                    w[0] = 0.45f;
+                    w[2] = SmoothStep(0.38f, 0.16f, band) * (jupiter ? 0.85f : 0.55f);
+                    w[3] = SmoothStep(0.45f, 0.65f, band)
+                        * (1f - SmoothStep(0.72f, 0.88f, band)) * 0.55f;
+                    w[4] = SmoothStep(0.76f, 0.92f, band) * (jupiter ? 0.80f : 0.55f);
+                    w[5] = SmoothStep(0.70f, 0.90f, nFine) * 0.18f;
+                    if (jupiter)
+                    {
+                        // The Great Red Spot: rust-red oval with
+                        // a pale collar, painted over the bands.
+                        float dx = (x - JupiterSpotX) / JupiterSpotRadiusX;
+                        float dz = (z - JupiterSpotZ) / JupiterSpotRadiusZ;
+                        float d = Mathf.Sqrt(dx * dx + dz * dz);
+                        w[5] = Mathf.Max(w[5],
+                            SmoothStep(0.95f, 1.08f, d)
+                            * (1f - SmoothStep(1.12f, 1.30f, d)) * 0.9f);
+                        w[6] = SmoothStep(1.0f, 0.72f, d) * 1.6f;
+                    }
+                    break;
+                }
+                case WorldId.Uranus:
+                    // Near-featureless: broad, very subtle tonal
+                    // drift only, like the real disc.
+                    w[0] = 0.70f;
+                    w[2] = SmoothStep(0.45f, 0.80f, ValueNoise(x, z, 700f)) * 0.35f;
+                    w[3] = SmoothStep(0.45f, 0.80f, 1f - ValueNoise(x, z, 700f)) * 0.30f;
+                    w[4] = SmoothStep(0.80f, 0.95f, n) * 0.20f;
+                    break;
+                case WorldId.Neptune:
+                {
+                    float band = 0.5f + 0.5f * Mathf.Sin(z * 0.0036f);
+                    w[0] = 0.55f;
+                    w[2] = SmoothStep(0.55f, 0.85f, band) * 0.45f;
+                    w[3] = SmoothStep(0.45f, 0.15f, band) * 0.45f;
+                    // White cirrus streaks, stretched east-west
+                    // by the fast zonal winds.
+                    float streak = ValueNoise(x * 0.18f, z, 55f);
+                    w[4] = SmoothStep(0.70f, 0.86f, streak) * 0.85f;
+                    w[5] = SmoothStep(0.62f, 0.82f, streak) * 0.35f;
+                    // The Great Dark Spot over the streaks.
+                    float dx = (x - NeptuneSpotX) / NeptuneSpotRadiusX;
+                    float dz = (z - NeptuneSpotZ) / NeptuneSpotRadiusZ;
+                    float d = Mathf.Sqrt(dx * dx + dz * dz);
+                    w[6] = SmoothStep(1.0f, 0.70f, d) * 1.6f;
+                    break;
+                }
+                default: // Pluto
+                {
+                    w[0] = 0.55f;
+                    w[2] = SmoothStep(0.50f, 0.78f, n) * 0.45f;
+                    w[3] = SmoothStep(0.50f, 0.78f, 1f - n) * 0.40f;
+                    w[5] = SmoothStep(0.80f, 0.94f, nFine) * 0.30f;
+                    // Dark tholin country + the western
+                    // water-ice mountains read rocky (layer 6).
+                    w[6] = SmoothStep(0.30f, 0.14f, n) * 0.45f
+                        + SmoothStep(-900f, -1700f, x) * 0.55f;
+                    // The heart: classic implicit heart curve
+                    // (x^2+y^2-1)^3 - x^2 y^3 <= 0, lobes north,
+                    // point south, feathered at the edge.
+                    float hx = (x - PlutoHeartX) / PlutoHeartRadiusX;
+                    float hz = (z - PlutoHeartZ) / PlutoHeartRadiusZ;
+                    float heart = hx * hx + hz * hz - 1f;
+                    float heartValue = heart * heart * heart - hx * hx * hz * hz * hz;
+                    w[4] = SmoothStep(0.06f, -0.10f, heartValue) * 1.6f;
+                    break;
+                }
+            }
+            float sum = 0f;
+            for (int i = 0; i < 7; i++)
+            {
+                sum += w[i];
+            }
+            if (sum <= 0f)
+            {
+                w[0] = 1f;
+                return;
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                w[i] /= sum;
+            }
         }
 
         // Region splat weight: 1 inside the rect, feathering to 0
