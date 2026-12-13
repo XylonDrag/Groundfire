@@ -186,10 +186,13 @@ namespace Groundfire
         // fly band was not part of the request and keeps the
         // build-#334 stick loop (the pair never shows underground).
         // 2026-12-13 (build #380 — Jesse, pitch hold): centred
-        // stick / released PITCH button now HOLDS flyPitch where
-        // he let go in BOTH space and sky — no auto-level ease,
-        // including at the ceiling/floor (manual only; autopilot,
-        // mine and dive unchanged). See the pitch block.
+        // stick HOLDS flyPitch where he let go in SPACE — no
+        // auto-level ease, including at the ceiling/floor
+        // (manual only; autopilot, mine and dive unchanged).
+        // Build #381 (Jesse): sky reverted — centred stick /
+        // released PITCH button eases back to level in the sky
+        // again, ceiling/floor flatten included. Space holds.
+        // See the pitch block.
         public const float FlyDefaultAltitude = 14f;
         public const float FlyMinAltitude = 2f;
         public const float FlyMaxAltitude = 400f;
@@ -401,6 +404,11 @@ namespace Groundfire
         /// Any player input disengages it (see Update).
         /// </summary>
         public bool IsAutopilotActive { get { return autopilotActive; } }
+
+        /// <summary>Build #381 / v373 piece B: true while the
+        /// accelerating planet-approach run is engaged (see
+        /// EngagePlanetApproach).</summary>
+        public bool IsPlanetApproachActive { get { return planetApproachActive; } }
 
         /// <summary>Build #29: stunt state for StuntScoring — true
         /// while the vehicle is in a hill-jump arc (airJumping) or
@@ -678,6 +686,57 @@ namespace Groundfire
         // latch it (see IsSpaceStationDockWaypoint).
         private bool autopilotSpaceDockFinalApproach;
         private float autopilotSpaceDockSpeedCap;
+        // Build #381 / v373 piece B (Jesse): planet approach
+        // flight — the accelerating straight run at a locked
+        // neighbor planet's disc (SpaceEnvironment owns the
+        // state machine; this controller owns the flying). While
+        // set, Update's speed block commands a smoothstep ramp
+        // from the engagement speed to planetApproachPeakSpeed
+        // over planetApproachRampSeconds, ignoring the speed
+        // slider (a slider at zero must not strand the flight,
+        // the space-dock latch's lesson), and UpdateAutopilot
+        // may pitch up to PlanetApproachMaxPitchAngle at the
+        // disc (its centre sits well above the space Y band, so
+        // the general 30° cap would leave the nose under it)
+        // with no final-80 m brake creep. Fresh player input
+        // disengages exactly like any autopilot run. Cleared by
+        // every EngageAutopilot and by DisengageAutopilot, so a
+        // superseding engagement can never inherit it.
+        private bool planetApproachActive;
+        private float planetApproachStartSpeed;
+        private float planetApproachPeakSpeed;
+        private float planetApproachRampSeconds;
+        private float planetApproachElapsed;
+        private const float PlanetApproachMaxPitchAngle = 60f;
+        // Build #381 / v373 piece B: after an approach cancel at
+        // travel speed, Speed bleeds back to cruise at
+        // PlanetApproachBleedRate instead of the normal decel
+        // (240 m/s at Accel x1.5 would carry ~800 m past the
+        // cancel). Set by DisengageAutopilot when it ends an
+        // approach run fast; cleared at cruise, on any engage,
+        // and by SettleForPlanetArrival.
+        private bool planetApproachSpeedBleed;
+        private const float PlanetApproachBleedRate = 120f;
+        // Build #381 (Jesse — autopilot/DEST/Khador arrival must
+        // work in ALL terrain at ANY speed): generalized approach
+        // control, the space-station final approach above extended
+        // to every waypoint in every mode (space gate, sky, ground
+        // drive, dive, mine). Latched per waypoint inside
+        // AutopilotApproachLatchDistance; while latched the speed
+        // block commands autopilotApproachSpeedCap (distance-based,
+        // ending at brake-creep at a final/gate capture radius),
+        // steering sharpens, pitch may steepen, and the heading
+        // integrator gets a turn-authority floor. The old profile
+        // ran the player's speed slider (100% = full top speed,
+        // 2x that on a docking cruise) right up to an 80 m binary
+        // brake on final waypoints only — a gate leg never slowed
+        // at all — so at over 50% slider the turn radius
+        // (speed / yaw rate) was wider than the 14 m gate trigger
+        // / 5 m arrive sphere and the ship orbited the gate.
+        // Cleared on engage, disengage and waypoint change.
+        private bool autopilotApproachActive;
+        private float autopilotApproachSpeedCap;
+        private int autopilotApproachWaypointIndex = -1;
         // 2026-12-01 (Jesse): DEST sometimes didn't work — the
         // disengage guard in Update fired on the LEVEL of the
         // input, so input already held when the autopilot engaged
@@ -764,6 +823,47 @@ namespace Groundfire
         /// and every non-space-station autopilot route keep the
         /// exact old speedRatio rule.</summary>
         private const float AutopilotSpaceDockTurnAuthority = 0.75f;
+        /// <summary>Build #381: generalized approach control (all
+        /// modes, any slider speed) latches this far from the
+        /// current waypoint and stays latched for that waypoint
+        /// through any overshoot, so a fast pass cannot re-enter
+        /// full cruise and circle. 500 m at BrakeDecel (40 m/s^2)
+        /// is far more than the braking distance from the fastest
+        /// approach entry (2x docking cruise / boost), so the cap
+        /// profile below is always reachable before capture.</summary>
+        private const float AutopilotApproachLatchDistance = 500f;
+        /// <summary>Build #381: inside this distance the approach
+        /// speed cap eases from FlyCruiseFraction of top speed
+        /// down to the capture floor (between here and the latch
+        /// distance it eases from the docking cruise down to the
+        /// cruise fraction) — the same profile as the space-station
+        /// final approach, now for every waypoint.</summary>
+        private const float AutopilotApproachSlowDistance = 240f;
+        /// <summary>Build #381: capture radius of a jump-gate leg —
+        /// the gate trigger sphere (JumpGateSystem col.radius).
+        /// The approach cap reaches brake-creep here, so the ship
+        /// crosses the ring slow enough to turn into it instead
+        /// of orbiting outside the trigger.</summary>
+        private const float AutopilotGateCaptureRadius = 14f;
+        /// <summary>Build #381: capture radius of an intermediate
+        /// waypoint — the proximity advance distance in
+        /// UpdateAutopilot. Intermediate waypoints only need a
+        /// pass-through, so their cap floor is the cruise
+        /// fraction, not brake-creep.</summary>
+        private const float AutopilotIntermediateCaptureRadius = 40f;
+        /// <summary>Build #381: steepest pitch the generalized
+        /// approach may command (air/space/dive) — same 80° as
+        /// the space-station final approach, so a destination
+        /// almost straight above/below is reached directly
+        /// instead of spiralled around at the 30° cap.</summary>
+        private const float AutopilotApproachMaxPitchAngle = 80f;
+        /// <summary>Build #381: minimum heading authority while
+        /// approach control is latched, all modes — slowing to
+        /// brake-creep no longer collapses the turn (heading
+        /// integrates steer x speedRatio), so a missed pass turns
+        /// back into the capture radius instead of orbiting it.
+        /// Manual flight keeps the exact old speedRatio rule.</summary>
+        private const float AutopilotApproachTurnAuthority = 0.75f;
         // 2026-12-01 (Jesse): hill-jump airtime — monster-truck
         // style. Cresting a hill at speed launches the vehicle
         // off the crest instead of hugging the terrain down the
@@ -4125,6 +4225,16 @@ namespace Groundfire
             autopilotDockingCruise = false;
             autopilotSpaceDockFinalApproach = false;
             autopilotSpaceDockSpeedCap = 0f;
+            // Build #381 / v373 piece B: any ordinary engagement
+            // supersedes a planet approach — its speed ramp and
+            // pitch allowance never leak into another route.
+            // EngagePlanetApproach re-sets them after this call.
+            planetApproachActive = false;
+            planetApproachElapsed = 0f;
+            planetApproachSpeedBleed = false;
+            autopilotApproachActive = false;
+            autopilotApproachSpeedCap = 0f;
+            autopilotApproachWaypointIndex = -1;
             // 2026-12-01 (Jesse): snapshot the input baseline —
             // the disengage guard only fires on input that is NEW
             // relative to this (see FreshAutopilotInput). No takeoff
@@ -4146,6 +4256,38 @@ namespace Groundfire
             autopilotBaseAltitudeDown = InputProvider.AltitudeDownHeld;
         }
 
+        /// <summary>
+        /// Build #381 / v373 piece B (Jesse): engage the planet
+        /// approach run — autopilot straight at
+        /// <paramref name="waypoint"/> (the locked neighbor
+        /// disc's centre, far outside the space box; the flight
+        /// clamps keep the ship inside this world's space while
+        /// it closes) with speed ramping from the current speed
+        /// to <paramref name="peakSpeed"/> over
+        /// <paramref name="rampSeconds"/>. Same fresh-input
+        /// disengage, same steering, as every autopilot run;
+        /// SpaceEnvironment times the approach and loads the
+        /// destination space at its end, so this run never
+        /// "arrives" (arrive radius 5 m at a centre the clamps
+        /// keep 1600+ m away).
+        /// </summary>
+        public void EngagePlanetApproach(Vector3 waypoint, float peakSpeed,
+            float rampSeconds)
+        {
+            EngageAutopilot(new Vector3[] { waypoint }, 5f, -1, false);
+            if (!autopilotActive)
+            {
+                return;
+            }
+            planetApproachActive = true;
+            planetApproachStartSpeed = Mathf.Max(Speed,
+                Data.TopSpeed * FlyCruiseFraction);
+            planetApproachPeakSpeed = Mathf.Max(peakSpeed,
+                planetApproachStartSpeed);
+            planetApproachRampSeconds = Mathf.Max(0.1f, rampSeconds);
+            planetApproachElapsed = 0f;
+        }
+
         /// <summary>2026-11-30: drops the autopilot (player input,
         /// arrival, FLY tap, TargetLockSystem cycling off). The
         /// vehicle keeps its current speed and heading — it never
@@ -4158,6 +4300,18 @@ namespace Groundfire
             autopilotDockingCruise = false;
             autopilotSpaceDockFinalApproach = false;
             autopilotSpaceDockSpeedCap = 0f;
+            // Build #381 / v373 piece B: ending an approach run
+            // fast arms the speed bleed (see the field note).
+            if (planetApproachActive
+                && Speed > Data.TopSpeed * FlyCruiseFraction)
+            {
+                planetApproachSpeedBleed = true;
+            }
+            planetApproachActive = false;
+            planetApproachElapsed = 0f;
+            autopilotApproachActive = false;
+            autopilotApproachSpeedCap = 0f;
+            autopilotApproachWaypointIndex = -1;
             autopilotBaseSteerActive = false;
             autopilotBaseThrottleActive = false;
             autopilotBaseBrake = false;
@@ -4172,6 +4326,28 @@ namespace Groundfire
             autopilotWaypointIndex = 0;
             autopilotGateIndex = -1;
             autopilotGateWaitTimer = 0f;
+        }
+
+        /// <summary>
+        /// Build #381 / v373 piece B: planet-approach arrival
+        /// settle — called by JumpGateSystem.TeleportInterWorld
+        /// as the destination space loads (behind the loading
+        /// screen). The approach ends at travel speed pitched up
+        /// at the disc; arriving free-flying means cruise speed,
+        /// level pitch, no bleed — never 240 m/s nose-up 280 m
+        /// from the destination station.
+        /// </summary>
+        public void SettleForPlanetArrival()
+        {
+            planetApproachSpeedBleed = false;
+            float cruise = Data.TopSpeed * FlyCruiseFraction;
+            if (Speed > cruise)
+            {
+                Speed = cruise;
+            }
+            flyPitch = NearestLevelPitch(flyPitch);
+            pitch = 0f;
+            roll = 0f;
         }
 
         /// <summary>
@@ -4278,6 +4454,10 @@ namespace Groundfire
         /// </summary>
         private void UpdateAutopilot(float dt, ref float steer, ref float throttle, ref bool brake)
         {
+            if (planetApproachActive)
+            {
+                planetApproachElapsed += dt;
+            }
             if (autopilotWaypoints == null || autopilotWaypoints.Length == 0)
             {
                 DisengageAutopilot();
@@ -4423,6 +4603,72 @@ namespace Groundfire
                 }
                 autopilotSpaceDockSpeedCap = Data.TopSpeed * capFraction;
             }
+            // Build #381 (Jesse — arrival in ALL terrain at ANY
+            // speed): generalized approach control. Every waypoint
+            // that is not already under the space-station final
+            // approach gets the same treatment once inside the
+            // latch distance: a distance-based speed cap ending at
+            // brake-creep at the capture radius (gate trigger /
+            // final arrive radius), cruise fraction at an
+            // intermediate pass-through. The cap is commanded in
+            // the speed block and deliberately does not read the
+            // speed slider — at 100% slider (2x on a docking
+            // cruise) the old profile's turn radius was wider than
+            // the capture radius and the ship orbited the gate /
+            // destination; at 0% slider it never moved at all.
+            // Latched per waypoint: an overshoot stays under
+            // approach control instead of re-entering full cruise,
+            // and a waypoint change re-arms the latch for the new
+            // leg. Ground, sky, space, dive and mine all run this
+            // same block — the mode only changes how the speed
+            // block and pitch block consume the cap/steer/pitch.
+            bool gateLeg = autopilotGateIndex >= 0
+                && autopilotWaypointIndex == autopilotGateIndex;
+            if (autopilotApproachWaypointIndex != autopilotWaypointIndex)
+            {
+                autopilotApproachActive = false;
+                autopilotApproachSpeedCap = 0f;
+                autopilotApproachWaypointIndex = autopilotWaypointIndex;
+            }
+            if (!autopilotApproachActive && !autopilotSpaceDockFinalApproach
+                && dist3D <= AutopilotApproachLatchDistance)
+            {
+                autopilotApproachActive = true;
+            }
+            if (autopilotApproachActive)
+            {
+                float captureRadius = gateLeg
+                    ? AutopilotGateCaptureRadius
+                    : isFinal
+                        ? autopilotArriveRadius
+                        : AutopilotIntermediateCaptureRadius;
+                float captureFloor = isFinal || gateLeg
+                    ? FlyBrakeMinFraction
+                    : FlyCruiseFraction;
+                float capFraction;
+                if (dist3D >= AutopilotApproachLatchDistance)
+                {
+                    capFraction = FlyCruiseFraction * AutopilotDockingSpeedMultiplier;
+                }
+                else if (dist3D >= AutopilotApproachSlowDistance)
+                {
+                    float cruiseT = (dist3D - AutopilotApproachSlowDistance)
+                        / (AutopilotApproachLatchDistance - AutopilotApproachSlowDistance);
+                    capFraction = Mathf.Lerp(
+                        FlyCruiseFraction,
+                        FlyCruiseFraction * AutopilotDockingSpeedMultiplier,
+                        cruiseT);
+                }
+                else
+                {
+                    float approachT = Mathf.Clamp01(
+                        (dist3D - captureRadius)
+                        / Mathf.Max(1f, AutopilotApproachSlowDistance - captureRadius));
+                    capFraction = Mathf.Lerp(
+                        captureFloor, FlyCruiseFraction, approachT);
+                }
+                autopilotApproachSpeedCap = Data.TopSpeed * capFraction;
+            }
             // Arrival: inside the final waypoint's radius.
             // 2026-12-01 (Jesse): high final waypoint (the sky
             // pad) — computed once here, used by the arrival
@@ -4515,17 +4761,26 @@ namespace Groundfire
             // Build #359: the space-station final approach steers
             // twice as sharply for a given heading error, so a
             // tangent/orbiting pass is pulled back toward the
-            // centre instead of holding a wide circle.
+            // centre instead of holding a wide circle. Build #381:
+            // the generalized approach steers the same way in
+            // every mode.
             steer = Mathf.Clamp(
-                headingDiff / (autopilotSpaceDockFinalApproach ? 12f : 25f), -1f, 1f);
+                headingDiff / (autopilotSpaceDockFinalApproach
+                    || autopilotApproachActive || planetApproachActive ? 12f : 25f), -1f, 1f);
             float elevation = Mathf.Atan2(toWp.y, Mathf.Max(0.001f, horizDist)) * Mathf.Rad2Deg;
             // Build #359: pitchInput is in FlyMaxPitchAngle units
             // (the pitch block multiplies it back by 30°), so the
             // final approach's 80° cap is expressed as 80/30 here.
-            // Every other route keeps the exact ±1 (30°) clamp.
-            float pitchLimit = autopilotSpaceDockFinalApproach
+            // Build #381: generalized approach steep cap; planet
+            // approach pitches to PlanetApproachMaxPitchAngle
+            // (disc centre above space band). Others +-1 (30deg).
+            float pitchLimit = planetApproachActive
+                ? PlanetApproachMaxPitchAngle / FlyMaxPitchAngle
+                : autopilotSpaceDockFinalApproach
                 ? AutopilotSpaceDockMaxPitchAngle / FlyMaxPitchAngle
-                : 1f;
+                : autopilotApproachActive
+                    ? AutopilotApproachMaxPitchAngle / FlyMaxPitchAngle
+                    : 1f;
             float pitchInput = Mathf.Clamp(
                 elevation / FlyMaxPitchAngle, -pitchLimit, pitchLimit);
             // Creep in close to the destination (BRAKE = 10% creep
@@ -4535,8 +4790,11 @@ namespace Groundfire
             // Build #359: the latched final approach commands its
             // own distance-based speed cap in the speed block, so
             // the binary 80 m brake (and the 2x cruise outside it)
-            // no longer applies to space-station docking.
-            brake = !autopilotSpaceDockFinalApproach && isFinal && dist3D < 80f;
+            // no longer applies to space-station docking. Build
+            // #381: generalized approach cap / planet ramp
+            // replace the binary brake the same way.
+            brake = !autopilotSpaceDockFinalApproach && !autopilotApproachActive && !planetApproachActive
+                && isFinal && dist3D < 80f;
             // 2026-12-01 (Jesse): auto-dock at 2x — the docking
             // run travels at twice the normal autopilot cruise
             // speed. The cruise flag is true only outside the
@@ -4549,6 +4807,7 @@ namespace Groundfire
             // Update's speed block.
             autopilotDockingCruise = autopilotDocking && !brake
                 && !autopilotSpaceDockFinalApproach
+                && !autopilotApproachActive
                 && !(highFinalWaypoint && transform.position.y < wp.y - 0.5f);
             // The controller flips the pitch input when
             // PauseMenu.InvertPitch is on (the player's stick
@@ -5216,11 +5475,13 @@ namespace Groundfire
             // level, and the pair stays ALT UP / ALT DOWN above.
             // The mine band keeps the build-#334 stick loop (not
             // part of the request; the pair never shows there).
-            // Build #380 (Jesse, pitch hold): centred stick /
-            // released PITCH button holds flyPitch in both space
-            // and sky — the centred eases described above are
-            // superseded for manual flight (autopilot, mine,
-            // dive, input-blocked and STOP still ease level).
+            // Build #380 (Jesse, pitch hold): centred stick
+            // holds flyPitch in SPACE — the centred ease there
+            // is superseded for manual flight. Build #381
+            // (Jesse): sky reverted to the centred ease above
+            // (pitch levels back out in the sky, holds only in
+            // space). Autopilot, mine, dive, input-blocked and
+            // STOP still ease level everywhere.
             // Diving and the autopilot keep the old 30°
             // target-angle control below. Input blocked (dialogue /
             // garage / destroyed) also eases level — the vehicle
@@ -5428,20 +5689,11 @@ namespace Groundfire
                     // in place against the ceiling/floor. Mine,
                     // dive and autopilot suppression are
                     // unchanged.
-                    // Build #380 (Jesse, pitch hold): manual SKY
-                    // flight is exempt too. Suppression zeroed a
-                    // held outward input at the 400 m ceiling /
-                    // 2 m floor and the centred-stick ease then
-                    // flattened the ship — with pitch now holding
-                    // on release (below) that flatten would fight
-                    // the hold and freeze a sky PITCH-button loop
-                    // mid-angle at the limit. Manual sky now
-                    // behaves like manual space: the FollowAir Y
-                    // clamp owns altitude alone, pitch holds /
-                    // loops in place against the limit, and only
-                    // autopilot (and mine/dive) still flatten.
-                    bool manualPitchHold = !autopilotActive
-                        && (inSpace || inSky);
+                    // Build #381 (Jesse): exemption SPACE only;
+                    // sky pitch levels back out (pre-#380
+                    // suppression/flatten). Planet approach is
+                    // exempt in space so nose stays on disc.
+                    bool manualPitchHold = (!autopilotActive || planetApproachActive) && inSpace;
                     if (!manualPitchHold && climbAltitude >= altMax - 0.05f)
                     {
                         if (pitchInput > 0f)
@@ -5475,13 +5727,13 @@ namespace Groundfire
                         // unwrapped flyPitch at the build-#334 loop
                         // rate — straight up, over the top inverted,
                         // straight down, a full 360° turn in 4 s.
-                        // Build #380 (pitch hold): manual sky is
-                        // exempt from the ceiling/floor suppression
-                        // above, so a held button loops in place
-                        // against the limit (FollowAir's Y clamp
-                        // owns altitude) instead of flattening —
-                        // and releasing it mid-loop holds that
-                        // angle in the stick branch below.
+                        // Build #381 (Jesse): sky ceiling/floor
+                        // suppression applies again — the button
+                        // is zeroed at a limit and the loop
+                        // flattens there (pre-#380 behaviour);
+                        // releasing it mid-loop eases back to
+                        // the nearest level in the stick branch
+                        // below. Space pitch still holds.
                         flyPitch += skyPitchButtonInput * FlyPitchLoopRate * dt;
                     }
                     else if (inSpace || MineGateway.IsUnderground)
@@ -5524,40 +5776,29 @@ namespace Groundfire
                         // Build #342, sky stick: the original
                         // target-angle control — stick position sets
                         // a target pitch capped at FlyMaxPitchAngle
-                        // (±30°), slewed at FlyPitchSlewRate
-                        // (PageUp / PageDown are full-deflection
-                        // targets again). The target is taken at
-                        // the equivalent attitude NEAREST the
-                        // current unwrapped flyPitch (DeltaAngle is
-                        // the shortest signed difference), so a
-                        // deflected stick after a PITCH-button loop
-                        // hands back with no snap and no long-way
-                        // tumble. While the button is held this
-                        // branch never runs, so the two inputs
+                        // (±30°), centred = level, slewed at
+                        // FlyPitchSlewRate (PageUp / PageDown are
+                        // full-deflection targets again). The target
+                        // is taken at the equivalent attitude NEAREST
+                        // the current unwrapped flyPitch (DeltaAngle is
+                        // the shortest signed difference), so
+                        // releasing a PITCH button mid-loop hands
+                        // back to the stick with no snap and no
+                        // long-way tumble: released at 200° with the
+                        // stick centred it eases 200° -> 360° (the
+                        // nearest level); released at 170° it eases
+                        // back 170° -> 0°. While the button is held
+                        // this branch never runs, so the two inputs
                         // cannot fight.
-                        // Build #380 (Jesse, pitch hold): centred
-                        // stick no longer means level — pitch
-                        // HOLDS where he let go, whether he got
-                        // there with the stick (±30° cap) or
-                        // released a PITCH button mid-loop (any
-                        // angle, e.g. held at 170° inverted).
-                        // Levelling is now a deliberate opposite
-                        // input. Input blocked / STOP latched
-                        // still eases to the nearest level
-                        // (pitchInput is 0 there, so the target
-                        // below is the nearest level) so the
-                        // vehicle hovers with no input path.
-                        if (Mathf.Abs(pitchInput) > 0.05f
-                            || inputBlocked || stopLatched)
-                        {
-                            float stickTargetPitch = pitchInput * FlyMaxPitchAngle;
-                            float nearestStickTargetPitch = flyPitch
-                                + Mathf.DeltaAngle(flyPitch, stickTargetPitch);
-                            flyPitch = Mathf.MoveTowards(
-                                flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
-                        }
-                        // else: sky, stick centred, manual —
-                        // pitch holds exactly where it was left.
+                        // Build #381 (Jesse): sky auto-level
+                        // restored after build #380's pitch hold —
+                        // pitch levels back out in the sky and
+                        // holds only in space (branch above).
+                        float stickTargetPitch = pitchInput * FlyMaxPitchAngle;
+                        float nearestStickTargetPitch = flyPitch
+                            + Mathf.DeltaAngle(flyPitch, stickTargetPitch);
+                        flyPitch = Mathf.MoveTowards(
+                            flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
                     }
                 }
                 else
@@ -5773,7 +6014,19 @@ namespace Groundfire
                     // it, bottom = stop. Defaults are the old cruise
                     // fractions (0.6 flying / 0.4 diving), so the
                     // behaviour is unchanged until the player drags it.
-                    targetSpeed = topSpeed * speedSlider;
+                    // Build #381 (Jesse — arrival at ANY speed): the
+                    // autopilot floors its cruise at the old cruise
+                    // fraction, so a 0%/low slider cannot strand a
+                    // DEST/Khador run short of the approach latch;
+                    // a slider above cruise still cruises faster on
+                    // the long leg, and approach control (below)
+                    // owns the speed inside 500 m either way.
+                    // Manual flight keeps the exact slider target.
+                    float cruiseFraction = autopilotActive
+                        ? Mathf.Max(speedSlider,
+                            diving ? DiveCruiseFraction : FlyCruiseFraction)
+                        : speedSlider;
+                    targetSpeed = topSpeed * cruiseFraction;
                     rate = Data.Accel * (IsBoosting ? BoostAccelMultiplier : 1f);
                 }
             }
@@ -5787,7 +6040,12 @@ namespace Groundfire
                 // not the player, so IsPlayerVehicle gates the read and
                 // they keep the old uncapped behaviour.
                 float groundThrottle = throttle;
-                if (IsPlayerVehicle && throttle > 0f)
+                // Build #381: the autopilot's drive throttle is
+                // not slider-capped — a 0%/low ground slider used
+                // to strand a DEST drive leg exactly like the
+                // airborne slider stranded a flight leg. Manual
+                // driving keeps the exact slider cap.
+                if (IsPlayerVehicle && throttle > 0f && !autopilotActive)
                 {
                     groundThrottle = Mathf.Min(throttle, InputProvider.SpeedSliderFraction);
                 }
@@ -5863,6 +6121,67 @@ namespace Groundfire
                     ? BrakeDecel
                     : Mathf.Max(rate, Data.Accel);
             }
+            // Build #381 / v373 piece B: the planet approach speed
+            // ramp — smoothstep from the engagement speed to the
+            // peak SpaceEnvironment chose for the run across the
+            // box, commanded directly like the space-dock cap (the
+            // speed slider is not read, so a zero slider cannot
+            // strand the flight; STOP / blocked input still win,
+            // and fresh input disengages before this ever runs).
+            // The accel rate tracks the ramp's steepest slope so
+            // Speed follows the curve instead of lagging it.
+            if (autopilotActive && planetApproachActive
+                && !inputBlocked && !stopLatched)
+            {
+                float rampT = Mathf.Clamp01(
+                    planetApproachElapsed / planetApproachRampSeconds);
+                float rampEase = rampT * rampT * (3f - 2f * rampT);
+                targetSpeed = Mathf.Lerp(planetApproachStartSpeed,
+                    planetApproachPeakSpeed, rampEase);
+                float rampRate = 2f * (planetApproachPeakSpeed
+                    - planetApproachStartSpeed) / planetApproachRampSeconds;
+                rate = Speed > targetSpeed
+                    ? BrakeDecel
+                    : Mathf.Max(rate, Mathf.Max(Data.Accel, rampRate));
+            }
+            // Build #381 / v373 piece B: post-cancel speed bleed
+            // (see the field note) — travel speed returns to
+            // cruise in about two seconds while the player
+            // already has steering. STOP / blocked input keep
+            // their own targets; any engage clears the bleed.
+            if (planetApproachSpeedBleed && !autopilotActive
+                && !inputBlocked && !stopLatched)
+            {
+                float cruise = Data.TopSpeed * FlyCruiseFraction;
+                if (Speed <= cruise + 0.5f)
+                {
+                    planetApproachSpeedBleed = false;
+                }
+                else
+                {
+                    targetSpeed = cruise;
+                    rate = PlanetApproachBleedRate;
+                }
+            }
+            // Build #381 (Jesse — arrival in ALL terrain at ANY
+            // speed): the generalized approach cap, commanded the
+            // same way in every mode (space / sky / ground drive /
+            // dive / mine). It overrides the speed slider, the
+            // docking 2x and BOOST top speed inside the latch
+            // distance, braking at BrakeDecel whenever the vehicle
+            // enters fast, so by capture it is slow enough to turn
+            // into the gate trigger / arrive sphere instead of
+            // orbiting it. STOP / blocked input still win, a
+            // running maneuver still wins, and the stall override
+            // below still wins over this.
+            if (autopilotActive && autopilotApproachActive && !planetApproachActive
+                && !inputBlocked && !stopLatched && maneuverTimer <= 0f)
+            {
+                targetSpeed = autopilotApproachSpeedCap;
+                rate = Speed > targetSpeed
+                    ? BrakeDecel
+                    : Mathf.Max(rate, Data.Accel);
+            }
             // 2026-12-05 (build #141): stalled — the lift is cut,
             // so the forward speed bleeds off at the existing
             // brake decel (40 m/s^2: a 30 m/s cruise stops in
@@ -5921,11 +6240,18 @@ namespace Groundfire
             // see AutopilotSpaceDockTurnAuthority. This is the
             // other half of the circling fix: slowing down no
             // longer slows the turn, so the ship can always turn
-            // back into the dock sphere.
-            if (autopilotActive && autopilotSpaceDockFinalApproach)
+            // back into the dock sphere. Build #381: generalized
+            // approach gets same floor below, every mode.
+            if (autopilotActive && (autopilotSpaceDockFinalApproach
+                || planetApproachActive))
             {
                 turnAuthority = Mathf.Max(
                     turnAuthority, AutopilotSpaceDockTurnAuthority);
+            }
+            if (autopilotActive && autopilotApproachActive)
+            {
+                turnAuthority = Mathf.Max(
+                    turnAuthority, AutopilotApproachTurnAuthority);
             }
             heading += steer * Data.TurnRate * TurnSharpness * turnAuthority * dt * Mathf.Rad2Deg;
             heading = Mathf.Repeat(heading, 360f);
@@ -6363,7 +6689,9 @@ namespace Groundfire
             float exhaustDrive = 0f;
             if (!inputBlocked)
             {
-                if (IsBoosting)
+                // Build #381 / v373 piece B: the planet approach
+                // run burns full — the flame matches the ramp.
+                if (IsBoosting || (autopilotActive && planetApproachActive))
                 {
                     exhaustDrive = 1f;
                 }
@@ -6523,11 +6851,15 @@ namespace Groundfire
                 // The Y clamp below still holds the band; the
                 // ship loops in place against it. Autopilot keeps
                 // the old ease exactly.
-                if (autopilotActive && pos.y >= JumpGateSystem.SpaceMaxY && FlyPitchClimbing(flyPitch))
+                // Build #381 / v373 piece B: the planet approach
+                // keeps its pitch at the band edges (nose on the
+                // disc above the ceiling); the Y clamp below
+                // still owns altitude.
+                if (autopilotActive && !planetApproachActive && pos.y >= JumpGateSystem.SpaceMaxY && FlyPitchClimbing(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
-                else if (autopilotActive && pos.y <= spaceFloorY && FlyPitchDescending(flyPitch))
+                else if (autopilotActive && !planetApproachActive && pos.y <= spaceFloorY && FlyPitchDescending(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
@@ -6747,22 +7079,18 @@ namespace Groundfire
                 // at most 2 m, one frame, mid-takeoff. Every other
                 // arrival at the floor comes from above, where the
                 // clamp only trims a centimetre-scale overshoot.)
-                // Build #380 (Jesse, pitch hold): manual sky
-                // flight does NOT flatten at the ceiling/floor
-                // either — this ease fought the hold (pitch
-                // down to the floor, let go, ship brought
-                // itself back up). The Y clamp below still
-                // holds 2-400 m; the ship holds its angle
-                // against the limit until Jesse pitches back.
-                // Autopilot and NPCs keep the old flatten
-                // exactly. (Space manual got the same
-                // exemption above; mine/dive unchanged.)
-                bool skyPitchFlatten = autopilotActive || !IsPlayerVehicle;
-                if (skyPitchFlatten && pos.y >= maxY && FlyPitchClimbing(flyPitch))
+                // Build #381 (Jesse): sky ceiling/floor
+                // flatten restored for manual flight too
+                // (build #380 exempted it for pitch hold;
+                // Jesse wants pitch to level back out in the
+                // sky, holding only in space — the space
+                // branch above keeps its manual exemption,
+                // mine/dive unchanged).
+                if (pos.y >= maxY && FlyPitchClimbing(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
-                else if (skyPitchFlatten && pos.y <= minY && FlyPitchDescending(flyPitch))
+                else if (pos.y <= minY && FlyPitchDescending(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
@@ -7330,9 +7658,17 @@ namespace Groundfire
             // every zone the gate lifts and collisions are exactly
             // as before — same 2.4 m sphere, same thud, same 5 HP
             // tick, same anti-collision shield intake.
+            // Build #381 / v373 piece B: the planet approach run
+            // is collision-exempt like the hangar safe zone — at
+            // travel speed a station / asteroid clip would cut
+            // Speed 40%, tick damage and shove the ship off the
+            // straight line to the disc. The flight is a travel
+            // run, not a docking approach; collisions resume the
+            // frame it ends.
             if (IsPlayerVehicle
                 && ((GarageUI.Instance != null && GarageUI.Instance.IsOpen)
-                    || GarageZone.PlayerInsideAnyZone))
+                    || GarageZone.PlayerInsideAnyZone
+                    || planetApproachActive))
             {
                 return;
             }

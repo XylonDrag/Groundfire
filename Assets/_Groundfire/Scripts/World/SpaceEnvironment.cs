@@ -523,6 +523,15 @@ namespace Groundfire
             public Vector3 Center;
             public float Radius;
             public TextMesh Label;
+            // Build #381 / v373 piece B: the disc parts, so the
+            // planet-approach flight can grow the whole body
+            // (disc + atmosphere + Saturn ring + label offset)
+            // as the ship closes on it, and restore it exactly
+            // on cancel / arrival. Ring is Saturn-only (null
+            // for every other neighbor).
+            public Transform BodyTransform;
+            public Transform AtmoTransform;
+            public Transform RingTransform;
         }
 
         private readonly System.Collections.Generic.List<NeighborBody> neighborBodies =
@@ -554,6 +563,58 @@ namespace Groundfire
         private float lastNeighborLostTime = -100f;
         private string neighborPrompt;
         private float neighborPromptTime;
+        // Build #381 / v373 piece B: after an approach cancel /
+        // arrival, the lock prompt stays quiet this long so the
+        // cancel / welcome toast is readable (the crosshair may
+        // still be on a planet and would re-toast at once).
+        private float neighborPromptSuppressUntil;
+
+        // --- planet approach flight (build #381 / v373 piece B,
+        // Jesse 2026-12-13: "USE on locked planet must NOT use
+        // jumpgate — ship flies straight toward planet, then
+        // destination planet space loads") ---
+        // USE on an armed neighbor lock no longer engages the
+        // inter-world gate row. Instead: Align (autopilot turns
+        // the nose onto the disc at cruise) -> Approach
+        // (autopilot accelerates straight at the disc while the
+        // disc grows) -> Loading (JumpGateSystem loads the
+        // destination world's space behind the loading screen,
+        // arrival free-flying at its space-arrival point, never
+        // at a ring). The ship itself stays inside this world's
+        // space box / Y band the whole time — the disc centre
+        // sits 3050 m out and up to ~1600 m up, far outside the
+        // box the flight clamps enforce, so the closing distance
+        // is flown as far as the box allows and the disc's growth
+        // carries the rest of the approach read. Cancel any time
+        // before Loading: fresh stick / BRAKE / STOP / FLY /
+        // DRIVE / manual-aim input drops the autopilot (the
+        // controller's FreshAutopilotInput), DEST / KAHDOR /
+        // galaxy-map / world-map opening cancels here, and any
+        // other autopilot engagement (AUTO, a DEST row, a galaxy
+        // trip) supersedes it — every path restores the disc and
+        // leaves the ship free-flying where it is, inside the
+        // box. Once Loading starts the trip is committed (the
+        // loading screen owns the screen; the destination build
+        // may already be running).
+        private enum PlanetApproachPhase { None, Align, Approach, Loading }
+        private PlanetApproachPhase planetApproachPhase = PlanetApproachPhase.None;
+        private NeighborBody planetApproachBody;
+        private WorldId planetApproachFrom;
+        private Vector3 planetApproachWaypoint;
+        private float planetApproachPhaseTime;
+        private float planetApproachDuration;
+        private float planetApproachPeakSpeed;
+        private const float PlanetApproachAlignAngle = 10f;
+        private const float PlanetApproachAlignTimeout = 4f;
+        private const float PlanetApproachMaxTravel = 1200f;
+        private const float PlanetApproachMinDuration = 3.2f;
+        private const float PlanetApproachMaxDuration = 6.5f;
+        private const float PlanetApproachMaxPeakSpeed = 240f;
+        // Disc growth at the end of the approach: angular size
+        // of closing ~74% of the initial distance
+        // (1 / (1 - 0.74) ~= 3.85x), so the planet fills the
+        // view before the destination space loads.
+        private const float PlanetApproachCloseFraction = 0.74f;
 
         /// <summary>The neighbor planet currently crosshair-
         /// locked in this world's space, if any — for HUD /
@@ -565,6 +626,20 @@ namespace Groundfire
                 return instance != null && instance.lockedNeighbor != null
                     ? (WorldId?)instance.lockedNeighbor.World
                     : null;
+            }
+        }
+
+        /// <summary>Build #381 / v373 piece B: true while a
+        /// planet approach flight (align / approach / loading)
+        /// is running. JumpGateSystem reads this to suppress
+        /// ring triggers the straight approach line may cross —
+        /// the flight must never fire a jump gate.</summary>
+        public static bool PlanetApproachActive
+        {
+            get
+            {
+                return instance != null
+                    && instance.planetApproachPhase != PlanetApproachPhase.None;
             }
         }
 
@@ -593,6 +668,14 @@ namespace Groundfire
             if (instance == null || !JumpGateSystem.IsInSpace)
             {
                 return false;
+            }
+            // Build #381 / v373 piece B: LOCK never cycles the
+            // planet out from under a running approach flight.
+            // Returning true consumes the press (the cycle stops
+            // here instead of falling through to NPCs / gate).
+            if (instance.planetApproachPhase != PlanetApproachPhase.None)
+            {
+                return true;
             }
             return instance.CycleNeighborLockFromButtonInternal();
         }
@@ -3482,6 +3565,7 @@ namespace Groundfire
                 MeshRenderer amr = atmo.AddComponent<MeshRenderer>();
                 amr.sharedMaterial = NeighborAtmoMaterialFor(neighbor.World);
 
+                Transform ringTransform = null;
                 if (neighbor.World == WorldId.Saturn)
                 {
                     // Saturn's ring, the BuildPlanet recipe scaled
@@ -3498,6 +3582,7 @@ namespace Groundfire
                     MeshRenderer rmr = ring.AddComponent<MeshRenderer>();
                     rmr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(
                         new Color(0.88f, 0.78f, 0.55f, 0.55f));
+                    ringTransform = ring.transform;
                 }
 
                 // Name label above the disc, billboarded in
@@ -3529,6 +3614,9 @@ namespace Groundfire
                     Center = center,
                     Radius = radius,
                     Label = label,
+                    BodyTransform = body.transform,
+                    AtmoTransform = atmo.transform,
+                    RingTransform = ringTransform,
                 });
             }
             root.SetActive(JumpGateSystem.IsInSpace
@@ -4711,17 +4799,16 @@ namespace Groundfire
         /// aim definition) locks by itself, label turning gold,
         /// with hysteresis so the lock holds while the player
         /// turns a little past the disc. While locked the prompt
-        /// offers the travel choice — "Press USE to travel" —
-        /// and USE engages the existing inter-world gate row for
-        /// that planet through TargetLockSystem.EngageDestination
-        /// (the DEST picker's own gate row): autopilot to this
-        /// world's ring for the planet, through it, and arrival
-        /// free-flying in the destination planet's space area
-        /// (the ring routine drops the autopilot on arrival —
-        /// no Leg-2 pad landing, unlike the Galaxy Map trip).
-        /// The destination world lazy-builds behind the loading
-        /// screen inside the ring routine, exactly as a manual
-        /// ring flight does.
+        /// offers the travel choice — "Press USE to fly there" —
+        /// and USE starts the planet approach flight (build #381
+        /// / v373 piece B, Jesse: NOT the jumpgate): the ship
+        /// turns onto the disc, accelerates straight at it while
+        /// it grows, then the destination planet's space loads
+        /// behind the loading screen and the ship arrives
+        /// free-flying at that world's space-arrival point. The
+        /// destination world lazy-builds inside that load,
+        /// exactly as a manual ring flight does; no ring is
+        /// flown to, through, or arrived at.
         ///
         /// USE is a single-consume edge shared with GarageZone,
         /// DialogueUI and AsteroidMining, so it is read ONLY
@@ -4754,12 +4841,24 @@ namespace Groundfire
             }
             if (!inSpace)
             {
+                // Build #381 / v373 piece B: leaving space by any
+                // other path ends a running approach (disc
+                // restored, lock cleared, no toast — whatever
+                // moved the ship owns the screen).
+                if (planetApproachPhase != PlanetApproachPhase.None)
+                {
+                    CancelPlanetApproach(false, false);
+                }
                 ClearNeighborLock();
                 return;
             }
             Camera cam = Camera.main;
             if (cam == null)
             {
+                if (planetApproachPhase != PlanetApproachPhase.None)
+                {
+                    CancelPlanetApproach(false, false);
+                }
                 ClearNeighborLock();
                 return;
             }
@@ -4784,6 +4883,17 @@ namespace Groundfire
                 float yaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg
                     + 180f;
                 body.Label.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+
+            // Build #381 / v373 piece B: a running approach owns
+            // the lock — no crosshair re-aim, no prompt, no second
+            // USE read until it lands, cancels, or is superseded.
+            // (Pause freezes its timers with Time.deltaTime; the
+            // clear-lock guard below must not kill it.)
+            if (planetApproachPhase != PlanetApproachPhase.None)
+            {
+                UpdatePlanetApproach(current);
+                return;
             }
 
             GameManager gameManager = GameManager.Instance;
@@ -4894,7 +5004,7 @@ namespace Groundfire
             }
             ShowNeighborPrompt("TARGET — " + lockedNeighbor.Name
                 + " (" + lockedNeighbor.SystemName
-                + ") — Press USE to travel");
+                + ") — Press USE to fly there");
             if (InputProvider.InteractPressed)
             {
                 TravelToNeighbor(lockedNeighbor, current);
@@ -4955,6 +5065,10 @@ namespace Groundfire
 
         private void ShowNeighborPrompt(string text)
         {
+            if (Time.time < neighborPromptSuppressUntil)
+            {
+                return;
+            }
             if (text == neighborPrompt
                 && Time.time - neighborPromptTime < NeighborPromptRepeatSeconds)
             {
@@ -5023,10 +5137,38 @@ namespace Groundfire
             return false;
         }
 
+        /// <summary>
+        /// Build #381 / v373 piece B (Jesse 2026-12-13): USE on an
+        /// armed neighbor lock starts the planet approach flight
+        /// — NOT the jumpgate. The old path engaged the DEST
+        /// picker's inter-world gate row (autopilot to this
+        /// world's ring for the planet, through it, arrival at
+        /// the far ring); Jesse's correction is GoF2's own
+        /// shape: fly straight at the planet, then its space
+        /// loads. The lock is KEPT for the whole flight (gold
+        /// label, planet precedence over NPC/gate locks, LOCK
+        /// cannot cycle away mid-flight); UpdatePlanetApproach
+        /// runs Align -> Approach -> Loading from here. The
+        /// autopilot waypoint is the disc centre itself — far
+        /// outside the space box, so the flight clamps keep the
+        /// ship inside this world's space while it accelerates
+        /// at the disc, and the disc growth (SetNeighborDiscScale)
+        /// carries the closing read the box cannot. Arrival
+        /// radius 5 m is never reached inside the box, so the
+        /// autopilot never "arrives" (no arrival stamp, no
+        /// auto-dock) — the load at the end of the approach is
+        /// the arrival.
+        /// </summary>
         private void TravelToNeighbor(NeighborBody body, WorldId from)
         {
-            TargetLockSystem lockSystem = TargetLockSystem.Instance;
-            if (lockSystem == null)
+            if (planetApproachPhase != PlanetApproachPhase.None)
+            {
+                return;
+            }
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null
+                ? gameManager.PlayerVehicle : null;
+            if (vehicle == null || !vehicle.IsFlying || vehicle.Health <= 0f)
             {
                 if (HUD.IsCreated)
                 {
@@ -5034,29 +5176,323 @@ namespace Groundfire
                 }
                 return;
             }
-            WorldId to = body.World;
-            string name = body.Name;
-            ClearNeighborLock();
-            // The DEST picker's inter-world gate row for this
-            // pair, engaged the same way a row tap engages it.
-            lockSystem.EngageDestination(
-                new TargetLockSystem.AutopilotDestination
-                {
-                    Name = TargetLockSystem.InterWorldGateDestinationNameForPair(from, to),
-                    Position = JumpGateSystem.InterWorldGatePositionForPair(from, to),
-                    IsJumpgate = false,
-                    IsInterWorldGate = true,
-                    InterWorldDestination = to,
-                    Kind = TargetLockSystem.StationKind.Space,
-                    World = from,
-                    IsMineExit = false,
-                });
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager != null && gameManager.PlayerVehicle != null
-                && gameManager.PlayerVehicle.IsAutopilotActive
-                && HUD.IsCreated)
+            planetApproachBody = body;
+            planetApproachFrom = from;
+            planetApproachWaypoint = body.Center;
+            planetApproachPhase = PlanetApproachPhase.Align;
+            planetApproachPhaseTime = 0f;
+            neighborPrompt = null;
+            // Align runs as a planet-approach engagement at
+            // cruise speed, so the nose can pitch past the
+            // general 30° autopilot cap onto the disc above the
+            // band and a zero speed slider cannot strand the
+            // turn; BeginPlanetApproachAccel re-engages with the
+            // real ramp once aligned.
+            vehicle.EngagePlanetApproach(planetApproachWaypoint,
+                vehicle.Data.TopSpeed * VehicleController.FlyCruiseFraction,
+                0.1f);
+            if (!vehicle.IsAutopilotActive)
             {
-                HUD.Instance.ShowMessage("Travelling to " + name + "…", 3f);
+                planetApproachPhase = PlanetApproachPhase.None;
+                planetApproachBody = null;
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return;
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Flying to " + body.Name
+                    + " — stick, STOP or DEST cancels", 3.5f);
+            }
+        }
+
+        /// <summary>Build #381 / v373 piece B: one frame of the
+        /// planet approach flight. Align turns the nose onto the
+        /// disc at cruise; Approach accelerates straight at it
+        /// while it grows; Loading waits for the destination
+        /// space to load (success = CurrentWorld flipped, failure
+        /// = the jump routine ended still in the origin world —
+        /// its refusal toast already named the cause). Every
+        /// cancel path restores the disc and clears the lock;
+        /// only our own autopilot is ever disengaged.</summary>
+        private void UpdatePlanetApproach(WorldId current)
+        {
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null
+                ? gameManager.PlayerVehicle : null;
+            NeighborBody body = planetApproachBody;
+            if (body == null)
+            {
+                planetApproachPhase = PlanetApproachPhase.None;
+                return;
+            }
+            if (planetApproachPhase == PlanetApproachPhase.Loading)
+            {
+                if (current == body.World)
+                {
+                    FinishPlanetApproach();
+                    return;
+                }
+                if (current != planetApproachFrom)
+                {
+                    // Teleported somewhere else entirely (a load,
+                    // a Kahdor jump) — the approach is moot.
+                    CancelPlanetApproach(false, false);
+                    return;
+                }
+                planetApproachPhaseTime += Time.deltaTime;
+                if (!JumpGateSystem.IsJumpInProgress
+                    && planetApproachPhaseTime > 0.5f)
+                {
+                    // The destination build / teleport failed and
+                    // the routine refused with its own toast; end
+                    // the approach cleanly in the origin space.
+                    CancelPlanetApproach(true, false);
+                }
+                return;
+            }
+            if (current != planetApproachFrom
+                || vehicle == null || vehicle.Health <= 0f
+                || !vehicle.IsFlying)
+            {
+                CancelPlanetApproach(true, false);
+                return;
+            }
+            if (DialogueUI.IsDialogueOpen
+                || (GarageUI.Instance != null && GarageUI.Instance.IsOpen))
+            {
+                // A modal owns the ship now (docked mid-approach,
+                // a dialogue opened) — end the flight under it.
+                CancelPlanetApproach(true, false);
+                return;
+            }
+            MobileControls controls = MobileControls.Instance;
+            if (controls != null && controls.IsPickerOpen())
+            {
+                // DEST / KAHDOR / galaxy map / world map opening
+                // cancels the approach before the load (Jesse's
+                // cancel set) — the picker then owns the choice,
+                // and closing it leaves the ship free-flying.
+                CancelPlanetApproach(true, false);
+                return;
+            }
+            if (TargetLockSystem.ActiveGalaxyTripTarget.HasValue)
+            {
+                CancelPlanetApproach(false, false);
+                return;
+            }
+            if (!vehicle.IsAutopilotActive)
+            {
+                // Fresh stick / BRAKE / STOP / FLY / DRIVE /
+                // manual-aim input dropped the autopilot (the
+                // controller's FreshAutopilotInput, the dodge and
+                // manual-aim takeovers, CancelAutopilot) — the
+                // player has the ship.
+                CancelPlanetApproach(false, true);
+                return;
+            }
+            if ((vehicle.AutopilotTarget - planetApproachWaypoint).sqrMagnitude > 1f)
+            {
+                // Another engagement superseded the approach
+                // (AUTO, a DEST row, DOCK, a mission) — that
+                // autopilot owns the ship; never disengage it.
+                CancelPlanetApproach(false, false);
+                return;
+            }
+            planetApproachPhaseTime += Time.deltaTime;
+            if (planetApproachPhase == PlanetApproachPhase.Align)
+            {
+                Vector3 toBody = body.Center - vehicle.transform.position;
+                float angle = toBody.sqrMagnitude > 0.001f
+                    ? Vector3.Angle(vehicle.transform.forward, toBody)
+                    : 0f;
+                if (angle <= PlanetApproachAlignAngle
+                    || planetApproachPhaseTime >= PlanetApproachAlignTimeout)
+                {
+                    BeginPlanetApproachAccel(vehicle, body);
+                }
+                return;
+            }
+            // Approach: grow the disc on the closing curve, then
+            // commit to the load.
+            float progress = planetApproachDuration > 0f
+                ? Mathf.Clamp01(planetApproachPhaseTime / planetApproachDuration)
+                : 1f;
+            SetNeighborDiscScale(body, PlanetApproachDiscScale(progress));
+            if (progress >= 1f)
+            {
+                planetApproachPhase = PlanetApproachPhase.Loading;
+                planetApproachPhaseTime = 0f;
+                if (!JumpGateSystem.RequestPlanetTravel(body.World))
+                {
+                    CancelPlanetApproach(true, true);
+                }
+            }
+        }
+
+        /// <summary>Build #381 / v373 piece B: Align -> Approach.
+        /// Duration and peak speed come from how far the ship can
+        /// actually fly toward the disc before the space box /
+        /// Y band stops it (PlanetApproachWallDistance): a long
+        /// run across the box gets a longer, faster approach; a
+        /// ship already at the planet-side wall gets the short
+        /// form, with the disc growth carrying the close. The
+        /// controller ramps speed to the peak over most of the
+        /// duration (EngagePlanetApproach), ignoring the speed
+        /// slider — a slider at zero must not strand the flight.</summary>
+        private void BeginPlanetApproachAccel(VehicleController vehicle, NeighborBody body)
+        {
+            Vector3 toBody = body.Center - vehicle.transform.position;
+            Vector3 dir = toBody.sqrMagnitude > 0.001f
+                ? toBody.normalized : vehicle.transform.forward;
+            float travel = Mathf.Clamp(
+                PlanetApproachWallDistance(vehicle.transform.position, dir),
+                0f, PlanetApproachMaxTravel);
+            planetApproachDuration = Mathf.Clamp(
+                PlanetApproachMinDuration + travel / 260f,
+                PlanetApproachMinDuration, PlanetApproachMaxDuration);
+            float startSpeed = Mathf.Max(vehicle.Speed, 20f);
+            planetApproachPeakSpeed = Mathf.Clamp(
+                2f * travel / planetApproachDuration - startSpeed,
+                90f, PlanetApproachMaxPeakSpeed);
+            planetApproachPhase = PlanetApproachPhase.Approach;
+            planetApproachPhaseTime = 0f;
+            vehicle.EngagePlanetApproach(planetApproachWaypoint,
+                planetApproachPeakSpeed, planetApproachDuration * 0.85f);
+            if (!vehicle.IsAutopilotActive)
+            {
+                CancelPlanetApproach(false, true);
+            }
+        }
+
+        /// <summary>Build #381 / v373 piece B: distance from
+        /// <paramref name="pos"/> along <paramref name="dir"/>
+        /// to the inset space box / Y band the flight clamps
+        /// enforce (60 m inside the walls, 15 m under the
+        /// ceiling) — how far the approach can really travel
+        /// before the clamp holds the ship. Zero at the wall.</summary>
+        private float PlanetApproachWallDistance(Vector3 pos, Vector3 dir)
+        {
+            float centerX = JumpGateSystem.SpaceCenterXFor(planetApproachFrom);
+            float half = JumpGateSystem.SpaceHalfExtent - 60f;
+            float minY = JumpGateSystem.SpaceMinYFor(planetApproachFrom) + 10f;
+            float maxY = JumpGateSystem.SpaceMaxY - 15f;
+            float t = float.MaxValue;
+            t = Mathf.Min(t, PlanetApproachAxisExit(pos.x, dir.x, centerX - half, centerX + half));
+            t = Mathf.Min(t, PlanetApproachAxisExit(pos.z, dir.z,
+                JumpGateSystem.SpaceCenterZ - half, JumpGateSystem.SpaceCenterZ + half));
+            t = Mathf.Min(t, PlanetApproachAxisExit(pos.y, dir.y, minY, maxY));
+            return t == float.MaxValue ? 0f : Mathf.Max(0f, t);
+        }
+
+        private static float PlanetApproachAxisExit(float p, float d, float lo, float hi)
+        {
+            if (Mathf.Abs(d) < 0.0001f)
+            {
+                return float.MaxValue;
+            }
+            float t = d > 0f ? (hi - p) / d : (lo - p) / d;
+            return t < 0f ? 0f : t;
+        }
+
+        /// <summary>Build #381 / v373 piece B: disc scale at
+        /// approach progress — the angular size of a body whose
+        /// distance has closed by PlanetApproachCloseFraction,
+        /// eased so the growth itself accelerates.</summary>
+        private static float PlanetApproachDiscScale(float progress)
+        {
+            float closed = PlanetApproachCloseFraction
+                * Mathf.Pow(Mathf.Clamp01(progress), 1.35f);
+            return 1f / (1f - closed);
+        }
+
+        /// <summary>Build #381 / v373 piece B: scale a neighbor
+        /// body (disc + atmosphere + Saturn ring + label offset)
+        /// by <paramref name="scale"/>; scale 1 restores the
+        /// built sky exactly. Label size itself never scales —
+        /// it rides above the growing disc at its built size.</summary>
+        private static void SetNeighborDiscScale(NeighborBody body, float scale)
+        {
+            if (body == null)
+            {
+                return;
+            }
+            if (body.BodyTransform != null)
+            {
+                body.BodyTransform.localScale = Vector3.one * body.Radius * scale;
+            }
+            if (body.AtmoTransform != null)
+            {
+                body.AtmoTransform.localScale = Vector3.one * body.Radius * 1.05f * scale;
+            }
+            if (body.RingTransform != null)
+            {
+                body.RingTransform.localScale = new Vector3(
+                    body.Radius * 1.7f * scale,
+                    body.Radius * 0.102f * scale,
+                    body.Radius * 1.7f * scale);
+            }
+            if (body.Label != null)
+            {
+                body.Label.transform.position = body.Center
+                    + Vector3.up * (body.Radius * scale + 55f);
+            }
+        }
+
+        /// <summary>Build #381 / v373 piece B: end the approach
+        /// without travelling — disc restored, lock cleared,
+        /// prompt quieted briefly. Disengages the autopilot only
+        /// when asked AND it is still flying our waypoint (a
+        /// superseding engagement is never touched).</summary>
+        private void CancelPlanetApproach(bool disengage, bool toast)
+        {
+            NeighborBody body = planetApproachBody;
+            SetNeighborDiscScale(body, 1f);
+            planetApproachPhase = PlanetApproachPhase.None;
+            planetApproachBody = null;
+            planetApproachPhaseTime = 0f;
+            if (disengage)
+            {
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null
+                    ? gameManager.PlayerVehicle : null;
+                if (vehicle != null && vehicle.IsAutopilotActive
+                    && (vehicle.AutopilotTarget - planetApproachWaypoint).sqrMagnitude <= 1f)
+                {
+                    vehicle.DisengageAutopilot();
+                }
+            }
+            ClearNeighborLock();
+            neighborPrompt = null;
+            neighborPromptSuppressUntil = Time.time + 2f;
+            if (toast && body != null && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Approach to " + body.Name
+                    + " cancelled — manual control", 2.5f);
+            }
+        }
+
+        /// <summary>Build #381 / v373 piece B: the destination
+        /// space loaded — restore the origin sky's disc (for the
+        /// return visit), clear the lock, close any picker opened
+        /// during the load, and quiet the prompt so the welcome
+        /// toast reads. The teleport already dropped the
+        /// autopilot; the ship arrives free-flying.</summary>
+        private void FinishPlanetApproach()
+        {
+            SetNeighborDiscScale(planetApproachBody, 1f);
+            planetApproachPhase = PlanetApproachPhase.None;
+            planetApproachBody = null;
+            planetApproachPhaseTime = 0f;
+            ClearNeighborLock();
+            neighborPrompt = null;
+            neighborPromptSuppressUntil = Time.time + 2f;
+            MobileControls controls = MobileControls.Instance;
+            if (controls != null && controls.IsPickerOpen())
+            {
+                controls.ClosePickers();
             }
         }
 
@@ -6362,6 +6798,20 @@ namespace Groundfire
                 tumbleSpeeds[i] = 0.5f + (float)rng.NextDouble() * 1.5f;
                 asteroids[i] = go;
             }
+            // 2026-12-13 (build #381, Jesse: "Asteroids should not be
+            // visible from the sky"). The belt builds here in Start —
+            // a frame AFTER SpaceEnvironment.Awake's
+            // GroundVisibility.Reapply() hid the space side, and after
+            // any funnel/teleport Reapply that triggered this world's
+            // build — so the rocks spawned active and were never
+            // collected, floating over the land until the first space
+            // trip re-ran the funnel. Reapply now that the rocks
+            // exist: on the ground Collect finds the belt root (other
+            // worlds) / host children (Terran) and hides them; in
+            // space it shows them. Mining/collapse/respawn untouched
+            // (Asteroid only toggles renderer/collider, so a respawn
+            // under a hidden root/child stays hidden).
+            GroundVisibility.Reapply();
         }
 
         private void Update()

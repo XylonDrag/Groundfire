@@ -963,6 +963,21 @@ namespace Groundfire
                 "Skyscraper (city ring tower)", "Poly by Google", "CC-BY 3.0",
                 "https://poly.pizza/m/dIsZyy2FUY-",
                 "Stepped skyscraper used for city ring towers"),
+            // 2026-12-13 (v373 piece A — Jesse: replace the Terran
+            // tall buildings with his Terran_skycraper_3 GLB and the
+            // small buildings with his Terran_small_building_2 GLB).
+            // Both GLBs were supplied by Jesse with no author named,
+            // so both are credited to Jesse (his 2026-12-12 rule).
+            // Terran only: town ring towers + Eden Prime city
+            // infill. The Apartment / Office / Skyscraper entries
+            // above stay — those models still build every other
+            // world's towns.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Terran Skyscraper (Terran tall building)", "Jesse", "Non-commercial fan work", "",
+                "Model supplied by Jesse — Terran town ring towers and Eden Prime tall city infill"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Terran Small Building (Terran small building)", "Jesse", "Non-commercial fan work", "",
+                "Model supplied by Jesse — Terran town ring towers and Eden Prime small city infill"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Street Lamp (hangar light pole)", "vinish.dev", "CC-BY 4.0",
                 "https://vinish.dev/free-3d-models/low-poly-city",

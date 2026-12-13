@@ -856,6 +856,26 @@ namespace Groundfire
 
         private bool jumpInProgress;
         private float jumpCooldownUntil;
+        // Build #381 / v373 piece B (Jesse): true while the
+        // running inter-world routine is a planet-approach
+        // arrival (RequestPlanetTravel) rather than a ring
+        // jump — TeleportInterWorld then lands the ship at the
+        // destination's space-arrival point free-flying, never
+        // at a ring. Set by RequestPlanetTravel, cleared by
+        // RequestInterWorldJump and by the routine's finally,
+        // so a failed build can never leak it into a later
+        // ring jump.
+        private bool planetTravelArrival;
+
+        /// <summary>Build #381 / v373 piece B: true while any
+        /// jump routine (ring or planet travel) is running —
+        /// SpaceEnvironment's approach Loading phase reads it to
+        /// tell a finished-but-failed load from one still
+        /// building.</summary>
+        public static bool IsJumpInProgress
+        {
+            get { return instance != null && instance.jumpInProgress; }
+        }
 
         // 2026-12-08 (build #283 — Jesse: "The land should be
         // hidden from space"): frame counter for the space-side
@@ -1728,6 +1748,15 @@ namespace Groundfire
         /// <summary>Called by JumpGateTrigger when the player flies into a ring.</summary>
         public void RequestJump(bool toGround, WorldId world)
         {
+            // Build #381 / v373 piece B: a planet approach flight
+            // never fires a ring it crosses — Jesse's correction
+            // is that this travel does not use the jumpgate.
+            // No cooldown is armed, so the ring works normally
+            // the moment the approach ends.
+            if (SpaceEnvironment.PlanetApproachActive)
+            {
+                return;
+            }
             if (jumpInProgress || Time.time < jumpCooldownUntil)
             {
                 return;
@@ -1835,10 +1864,15 @@ namespace Groundfire
         /// BuildVosskThenTravel).</summary>
         public void RequestInterWorldJump(WorldId destination)
         {
+            if (SpaceEnvironment.PlanetApproachActive)
+            {
+                return;
+            }
             if (jumpInProgress || Time.time < jumpCooldownUntil)
             {
                 return;
             }
+            planetTravelArrival = false;
             if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
             {
                 return;
@@ -1849,6 +1883,52 @@ namespace Groundfire
             }
             jumpCooldownUntil = Time.time + 5f;
             StartCoroutine(InterWorldJumpRoutine(destination));
+        }
+
+        /// <summary>
+        /// Build #381 / v373 piece B (Jesse 2026-12-13): the
+        /// planet approach flight's arrival — load the
+        /// destination planet's space WITHOUT the jumpgate.
+        /// SpaceEnvironment flies the ship straight at the
+        /// locked neighbor disc first; this is only the load at
+        /// the end of that flight. It reuses
+        /// InterWorldJumpRoutine whole (lazy destination build
+        /// behind the loading screen, build/teleport failure
+        /// refusal with the cause named, world rollback) with
+        /// planetTravelArrival set, so TeleportInterWorld lands
+        /// the ship free-flying at the destination's
+        /// space-arrival point (280 m from its station, facing
+        /// it, clear of the dock zone and every ring) instead
+        /// of 40 m short of a ring. The ring cooldown does not
+        /// gate this entry — it is an anti-bounce guard for
+        /// ring arrivals, and the approach flight has already
+        /// taken seconds; the arrival re-arms it as usual.
+        /// False (nothing started) when a jump is already
+        /// running or there is no flying player in space.
+        /// </summary>
+        public static bool RequestPlanetTravel(WorldId destination)
+        {
+            Ensure();
+            if (instance == null || instance.jumpInProgress)
+            {
+                return false;
+            }
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
+            {
+                return false;
+            }
+            if (!GameManager.Instance.PlayerVehicle.IsFlying || !IsInSpace)
+            {
+                return false;
+            }
+            if (destination == GameManager.CurrentWorld)
+            {
+                return false;
+            }
+            instance.planetTravelArrival = true;
+            instance.jumpCooldownUntil = Time.time + 5f;
+            instance.StartCoroutine(instance.InterWorldJumpRoutine(destination));
+            return true;
         }
 
         /// <summary>
@@ -2077,7 +2157,9 @@ namespace Groundfire
                     {
                         teleportError = e;
                     }
-                }, "Jumping to the " + GalaxyTravel.DisplayName(destination) + "…"));
+                }, planetTravelArrival
+                    ? "Flying to the " + GalaxyTravel.DisplayName(destination) + "…"
+                    : "Jumping to the " + GalaxyTravel.DisplayName(destination) + "…"));
                 if (teleportError != null)
                 {
                     Debug.LogError("[JumpGateSystem] Inter-world teleport failed: "
@@ -2114,6 +2196,7 @@ namespace Groundfire
             finally
             {
                 jumpInProgress = false;
+                planetTravelArrival = false;
             }
         }
 
@@ -2177,8 +2260,25 @@ namespace Groundfire
             // (build #172 — Terran<->Void pair): Terran-from-Void
             // (8760, 250, 400) yaw 90°, Void-from-Terran (48840,
             // 250, 400) yaw 270° — the east rings.
-            vc.transform.position = InterWorldGateArrivalPositionForPair(origin, destination);
-            vc.transform.rotation = Quaternion.Euler(0f, InterWorldGateArrivalYawForPair(origin, destination), 0f);
+            // Build #381 / v373 piece B: a planet-approach
+            // arrival lands at the destination's space-arrival
+            // point — the same free-flying orbit point a ground
+            // jump-out uses (station + 280 m, facing the station,
+            // clear of its dock zone, the moon and every ring) —
+            // never at a ring. The autopilot drop above and the
+            // cooldown re-arm below apply exactly as a ring
+            // arrival's do.
+            if (planetTravelArrival)
+            {
+                vc.transform.position = SpaceArrivalPositionFor(destination);
+                vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
+                vc.SettleForPlanetArrival();
+            }
+            else
+            {
+                vc.transform.position = InterWorldGateArrivalPositionForPair(origin, destination);
+                vc.transform.rotation = Quaternion.Euler(0f, InterWorldGateArrivalYawForPair(origin, destination), 0f);
+            }
             vc.SyncHeading();
             // 2026-12-04 (build 83 — Jesse: the gate bounces back
             // to Terran): the 5 s cooldown was armed in

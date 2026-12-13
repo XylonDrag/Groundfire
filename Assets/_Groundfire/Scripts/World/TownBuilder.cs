@@ -828,6 +828,73 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-13 (v373 piece A — Jesse: Terran tall buildings
+        // become his Terran_skycraper_3 GLB, small buildings his
+        // Terran_small_building_2 GLB; author Jesse per the credits
+        // rule for GLBs he supplies with no author). Textured
+        // materials like PolyTower above: URP Lit _BaseMap from the
+        // staged albedo PNG, lazy-loaded once, shared by every
+        // instance. Terran only — no tinted copies for other
+        // worlds, which keep the Apartment / Office / Poly models
+        // (Void keeps its tapered-box infill, Vossk its station).
+        private static Material terranSkyscraperMaterial;
+        private static Material terranSmallBuildingMaterial;
+
+        public static Material TerranSkyscraper
+        {
+            get
+            {
+                if (terranSkyscraperMaterial == null)
+                {
+                    terranSkyscraperMaterial = TexturedBuildingMaterial(
+                        "Buildings/TerranSkyscraper/TerranSkyscraper_tex0", "TerranSkyscraper");
+                }
+                return terranSkyscraperMaterial;
+            }
+        }
+
+        public static Material TerranSmallBuilding
+        {
+            get
+            {
+                if (terranSmallBuildingMaterial == null)
+                {
+                    terranSmallBuildingMaterial = TexturedBuildingMaterial(
+                        "Buildings/TerranSmallBuilding/TerranSmallBuilding_tex0", "TerranSmallBuilding");
+                }
+                return terranSmallBuildingMaterial;
+            }
+        }
+
+        private static Material TexturedBuildingMaterial(string texturePath, string label)
+        {
+            Texture2D albedo = Resources.Load<Texture2D>(texturePath);
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                Debug.LogWarning("[WorldMaterials] No URP shader found; " + label + " falls back to glass.");
+                return GlassBlue;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", Color.white);
+            if (albedo != null)
+            {
+                mat.SetTexture("_BaseMap", albedo);
+            }
+            else
+            {
+                Debug.LogWarning("[WorldMaterials] " + label + " texture not found at Resources/"
+                    + texturePath + " — buildings will be white.");
+            }
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", 0.5f);
+            return mat;
+        }
+
         // 2026-12-05 (build #147 — Void homeworld): the Void
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
@@ -1121,6 +1188,66 @@ namespace Groundfire
                 MeshCollider collider = go.AddComponent<MeshCollider>();
                 collider.sharedMesh = mesh;
             }
+            return go;
+        }
+
+        // 2026-12-13 (v373 piece A): combined mesh split into
+        // spatial chunks (chunkSize metres in X/Z) so frustum
+        // culling can drop most of a city-wide combined mesh.
+        // The Terran infill models are 150 tris x ~23k instances
+        // (~3.5M tris if drawn whole); chunked at 750 m only the
+        // chunks in view draw. Same matrices, same material, no
+        // colliders (the infill collider is the tapered-box mesh
+        // below, exactly the old collision shape).
+        public static void CreateCombinedChunked(string name, Transform parent, Mesh source,
+            List<Matrix4x4> matrices, Material material, float chunkSize)
+        {
+            if (matrices.Count == 0)
+            {
+                return;
+            }
+            Dictionary<long, List<Matrix4x4>> chunks = new Dictionary<long, List<Matrix4x4>>();
+            for (int i = 0; i < matrices.Count; i++)
+            {
+                Matrix4x4 m = matrices[i];
+                int cx = Mathf.FloorToInt(m.m03 / chunkSize);
+                int cz = Mathf.FloorToInt(m.m23 / chunkSize);
+                long key = ((long)cx << 32) | (uint)cz;
+                List<Matrix4x4> list;
+                if (!chunks.TryGetValue(key, out list))
+                {
+                    list = new List<Matrix4x4>();
+                    chunks.Add(key, list);
+                }
+                list.Add(m);
+            }
+            foreach (KeyValuePair<long, List<Matrix4x4>> chunk in chunks)
+            {
+                int cx = (int)(chunk.Key >> 32);
+                int cz = (int)(chunk.Key & 0xffffffffL);
+                CreateCombined(name + "_" + cx + "_" + cz, parent, source, chunk.Value, material, false);
+            }
+        }
+
+        // 2026-12-13 (v373 piece A): collider-only combined mesh
+        // (no renderer) — the Terran infill keeps the old
+        // tapered-box collision while the visible building is
+        // Jesse's model, so driving/flying collision is unchanged
+        // and no 150-tri MeshCollider has to cook per building.
+        public static GameObject CreateColliderOnly(string name, Transform parent, Mesh source,
+            List<Matrix4x4> matrices)
+        {
+            if (matrices.Count == 0)
+            {
+                return null;
+            }
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Mesh mesh = Combine(matrices, source);
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshCollider collider = go.AddComponent<MeshCollider>();
+            collider.sharedMesh = mesh;
             return go;
         }
     }
@@ -2579,25 +2706,30 @@ namespace Groundfire
                 sun.transform.rotation = WorldTheme.SunRotation(elev, azim);
             }
             WorldMaterials.SetGlowLevel(glowLevel);
-            // 2026-12-13 (build 372, Jesse video): flying at cloud
-            // altitude near the cloud ring put the camera inside /
-            // against the giant flattened transparent cloud
-            // ellipsoids (BuildClouds: y 150-420, 120-220 m wide,
-            // double-sided, ZWrite off). The near plane slicing
-            // those surfaces filled the sky with huge flickering
-            // beige facets that popped frame to frame; below
-            // ~100 m the same video is clean. Fade each layer out
-            // smoothly while the camera is near that layer's
-            // altitude AND horizontally near the ring (clouds are
-            // centred on the world origin, radius 380-760), so
-            // there is no surface left to slice. From the ground
-            // or from far away the clouds are unchanged.
-            float cloudFadeLow = CloudProximityFade(175f);
-            float cloudFadeMid = CloudProximityFade(235f);
-            float cloudFadeHigh = CloudProximityFade(370f);
-            SetCloudColor(cloudLow, cloudTint, cloudLowBaseAlpha * cloudAlpha * cloudFadeLow);
-            SetCloudColor(cloudMid, cloudTint, cloudMidBaseAlpha * cloudAlpha * cloudFadeMid);
-            SetCloudColor(cloudHigh, cloudTint, cloudHighBaseAlpha * cloudAlpha * cloudFadeHigh);
+            // 2026-12-13 (build 373, Jesse: cloud flicker STILL
+            // happening in 372): the 372 per-layer proximity fade
+            // was too weak — it only fully hid a layer within
+            // 35 m of its centre altitude (clouds span y 150-420
+            // across layers, so a neighbouring layer was always
+            // partly visible at flight altitude), and its
+            // horizontal term RAISED the fade back toward 1 as
+            // the camera moved away from the origin (Max of fade and
+            // horizontal fade)), leaving 20-60% alpha on huge
+            // transparent ellipsoids the camera was flying
+            // through/against near the ring edge. The near plane
+            // slicing those surfaces is the flicker. Stronger,
+            // simpler: ALL cloud layers fade out together as the
+            // camera climbs through y 60-100 — well below the
+            // lowest cloud base (y ~144) — and stay fully hidden
+            // (alpha 0) at every flight altitude, any horizontal
+            // position, any world. No cloud surface exists in
+            // the flight band to slice. From the ground and low
+            // flight (camera below y 60) the sunset clouds look
+            // exactly as before.
+            float cloudFade = CloudAltitudeFade();
+            SetCloudColor(cloudLow, cloudTint, cloudLowBaseAlpha * cloudAlpha * cloudFade);
+            SetCloudColor(cloudMid, cloudTint, cloudMidBaseAlpha * cloudAlpha * cloudFade);
+            SetCloudColor(cloudHigh, cloudTint, cloudHighBaseAlpha * cloudAlpha * cloudFade);
             if (stars != null)
             {
                 Color c = stars.GetColor(BaseColorId);
@@ -2606,30 +2738,21 @@ namespace Groundfire
             }
         }
 
-        // 1 = clouds fully present, 0 = faded out because the
-        // camera is at this layer's altitude near the cloud ring.
-        // Vertical: fully out within 35 m of the layer centre,
-        // fully in beyond 95 m. Horizontal: the ring sits within
-        // ~870 m of the world origin, so beyond 1,100 m the
-        // clouds are distant scenery and never fade.
-        private float CloudProximityFade(float layerCentreY)
+        // 1 = clouds fully present (camera at/below y 60, ground
+        // and low flight), 0 = fully hidden (camera at/above
+        // y 100, below the lowest cloud base ~y 144). Smoothstep
+        // between. Altitude only — no horizontal term, so the
+        // fade can never weaken near the cloud ring edge, and
+        // no per-layer bands, so no layer is ever partly visible
+        // at flight altitude.
+        private float CloudAltitudeFade()
         {
             if (cam == null)
             {
                 return 1f;
             }
-            Vector3 p = cam.transform.position;
-            float localX = p.x - WorldData.WorldOffsetFor(world);
-            float horiz = Mathf.Sqrt(localX * localX + p.z * p.z);
-            if (horiz > 1100f)
-            {
-                return 1f;
-            }
-            float vert = Mathf.Abs(p.y - layerCentreY);
-            float fade = Mathf.Clamp01((vert - 35f) / 60f);
-            fade = fade * fade * (3f - 2f * fade);
-            float horizFade = Mathf.Clamp01((horiz - 850f) / 250f);
-            return Mathf.Max(fade, horizFade);
+            float fade = Mathf.Clamp01((100f - cam.transform.position.y) / 40f);
+            return fade * fade * (3f - 2f * fade);
         }
 
         private void SetCloudColor(Material mat, Color tint, float alpha)
@@ -3025,6 +3148,19 @@ namespace Groundfire
             // sharing the same matrices, so the three combined meshes
             // align exactly. Only filled in Vossk, only when the
             // station meshes loaded (see LoadStationModels).
+            // 2026-12-13 (v373 piece A): Jesse's Terran buildings.
+            // Ring lists hold the 6,000-tri LOD matrices (town ring
+            // towers), infill lists the 150-tri LOD (Eden Prime
+            // two-pass city infill), TerranInfillCollider the same
+            // infill matrices per taper for the tapered-box
+            // collider. Only filled in Terran, only when the Terran
+            // meshes loaded (see LoadTerranBuildingModels).
+            public List<Matrix4x4> TerranTall = new List<Matrix4x4>();
+            public List<Matrix4x4> TerranSmall = new List<Matrix4x4>();
+            public List<Matrix4x4> TerranTallInfill = new List<Matrix4x4>();
+            public List<Matrix4x4> TerranSmallInfill = new List<Matrix4x4>();
+            public List<Matrix4x4>[] TerranInfillCollider = new List<Matrix4x4>[3];
+
             public List<Matrix4x4> VosskStationBase = new List<Matrix4x4>();
             public List<Matrix4x4> VosskStationEmissive = new List<Matrix4x4>();
             public List<Matrix4x4> VosskStationLights = new List<Matrix4x4>();
@@ -3042,6 +3178,10 @@ namespace Groundfire
                 {
                     White[i] = new List<Matrix4x4>();
                     Accent[i] = new List<Matrix4x4>();
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    TerranInfillCollider[i] = new List<Matrix4x4>();
                 }
             }
         }
@@ -3108,6 +3248,29 @@ namespace Groundfire
                 && officeGlassMesh != null && officeWhiteMesh != null && officeRedMesh != null
                 && polyTowerMesh != null && streetLampPoleMesh != null && streetLampGlowMesh != null
                 && parkTreeGreenMesh != null && parkTreeTrunkMesh != null;
+        }
+
+        // 2026-12-13 (v373 piece A): Jesse's Terran building
+        // meshes (Resources/Buildings/TerranSkyscraper/ +
+        // TerranSmallBuilding/), ring LOD + infill LOD each.
+        // Loaded SEPARATELY from LoadBuildingModels on purpose,
+        // like the Vossk station meshes: a missing Terran mesh
+        // falls Terran back to the old Apartment / Office / Poly
+        // ring models + tapered-box infill, and never affects
+        // any other world.
+        private static Mesh terranSkyscraperMesh;
+        private static Mesh terranSkyscraperInfillMesh;
+        private static Mesh terranSmallBuildingMesh;
+        private static Mesh terranSmallBuildingInfillMesh;
+
+        private static bool LoadTerranBuildingModels()
+        {
+            terranSkyscraperMesh = LoadBuildingMesh("Buildings/TerranSkyscraper/TerranSkyscraper");
+            terranSkyscraperInfillMesh = LoadBuildingMesh("Buildings/TerranSkyscraper/TerranSkyscraperInfill");
+            terranSmallBuildingMesh = LoadBuildingMesh("Buildings/TerranSmallBuilding/TerranSmallBuilding");
+            terranSmallBuildingInfillMesh = LoadBuildingMesh("Buildings/TerranSmallBuilding/TerranSmallBuildingInfill");
+            return terranSkyscraperMesh != null && terranSkyscraperInfillMesh != null
+                && terranSmallBuildingMesh != null && terranSmallBuildingInfillMesh != null;
         }
 
         private static TownBuilder instance;
@@ -4976,12 +5139,21 @@ namespace Groundfire
             // keep the Terran building models (graceful fallback);
             // the Terran cities never depend on these meshes.
             bool useStationModels = LoadStationModels();
+            // 2026-12-13 (v373 piece A): Jesse's Terran buildings
+            // replace the Terran ring models + Eden Prime infill
+            // boxes. Terran only: Earth and Eden Prime are the same
+            // WorldId.Terran world, so both get them; Void (the
+            // other infill world) and every other world sharing
+            // the Apartment / Office / Poly ring models keep them
+            // byte-identical. False if any Terran mesh is missing
+            // — Terran then keeps the old buildings (fallback).
+            bool useTerranBuildings = world == WorldId.Terran && LoadTerranBuildingModels();
 
             foreach (TownId t in WorldData.GroundTownsFor(world))
             {
                 BuildTown(t, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
                     mullions, beaconRed, beaconWhite,
-                    terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels, useStationModels, parent);
+                    terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels, useStationModels, useTerranBuildings, parent);
             }
 
             // 2026-12-05 (build #166 — Jesse: the entire Void surface
@@ -5003,8 +5175,8 @@ namespace Groundfire
             // GameObjects; the glass colliders inherit the infill.
             if (world == WorldId.Void || world == WorldId.Terran)
             {
-                BuildCityInfill(world, glassByTaper, warmWindows, warmGold, warmRose);
-                BuildCityBlocks(world, glassByTaper, warmWindows, warmGold, warmRose);
+                BuildCityInfill(world, glassByTaper, warmWindows, warmGold, warmRose, modelLists, useTerranBuildings);
+                BuildCityBlocks(world, glassByTaper, warmWindows, warmGold, warmRose, modelLists, useTerranBuildings);
             }
 
             // Glass bodies, one combined mesh per (taper, material).
@@ -5050,6 +5222,32 @@ namespace Groundfire
                     streetLampPoleMesh, modelLists.LampPole, WorldMaterials.Get(PoleColorFor(world), 0.6f, 0.4f), false);
                 PropMeshUtil.CreateCombined("CityStreetLampGlow" + nameSuffix, parent,
                     streetLampGlowMesh, modelLists.LampGlow, WorldMaterials.GetEmissive(LampColorFor(world)), false);
+            }
+            // 2026-12-13 (v373 piece A): Jesse's Terran buildings.
+            // Ring towers are one combined mesh per model with
+            // colliders, like the Apartment / Office / Poly bodies
+            // they replace in Terran. The infill LODs are chunked
+            // combined meshes (frustum culling; ~23k instances at
+            // Eden Prime half density) with the old tapered-box
+            // collider kept as a collider-only mesh per taper, so
+            // collision, density, positions and sizes are exactly
+            // the v372 ones — only the visible building changes.
+            // Lists are empty in every other world (no-ops).
+            if (useTerranBuildings)
+            {
+                PropMeshUtil.CreateCombined("CityTerranSkyscraper" + nameSuffix, parent,
+                    terranSkyscraperMesh, modelLists.TerranTall, WorldMaterials.TerranSkyscraper, true);
+                PropMeshUtil.CreateCombined("CityTerranSmallBuilding" + nameSuffix, parent,
+                    terranSmallBuildingMesh, modelLists.TerranSmall, WorldMaterials.TerranSmallBuilding, true);
+                PropMeshUtil.CreateCombinedChunked("CityTerranSkyscraperInfill" + nameSuffix, parent,
+                    terranSkyscraperInfillMesh, modelLists.TerranTallInfill, WorldMaterials.TerranSkyscraper, 750f);
+                PropMeshUtil.CreateCombinedChunked("CityTerranSmallBuildingInfill" + nameSuffix, parent,
+                    terranSmallBuildingInfillMesh, modelLists.TerranSmallInfill, WorldMaterials.TerranSmallBuilding, 750f);
+                for (int t = 0; t < 3; t++)
+                {
+                    PropMeshUtil.CreateColliderOnly("CityTerranInfillCollider" + taperSuffix[t] + nameSuffix,
+                        parent, PropMeshUtil.TaperedBoxFor(tapers[t]), modelLists.TerranInfillCollider[t]);
+                }
             }
             // 2026-12-05 build 124: Vossk towns are built from the
             // GoF2 Vossk station mesh, not the Terran building
@@ -5274,7 +5472,8 @@ namespace Groundfire
         }
 
         private void BuildCityInfill(WorldId world, List<Matrix4x4>[,] glassByTaper,
-            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose)
+            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose,
+            ModelLists modelLists, bool useTerranBuildings)
         {
             const float spacing = 30f;
             const float townExclusion = 150f;
@@ -5370,6 +5569,23 @@ namespace Groundfire
                         new Vector3(x, y + h * 0.5f, z), rot, new Vector3(w, h, d));
                     int taperIdx = (int)(InfillHash(ix, iz, 7) * 3f) % 3;
                     int glassIdx = (int)(InfillHash(ix, iz, 8) * 2f) % 2;
+                    // 2026-12-13 (v373 piece A): in Terran the tall
+                    // infill building is Jesse's skyscraper (infill
+                    // LOD) at the exact same matrix; the tapered
+                    // box survives only as the collider, and the
+                    // lit window band is skipped (it is sized to
+                    // the box and would float around the spire —
+                    // the model's own texture carries its windows).
+                    // Grid, jitter, sizes, half-density thin and
+                    // clearances above are untouched. Void keeps
+                    // the tapered box + band byte-identical.
+                    if (useTerranBuildings)
+                    {
+                        modelLists.TerranTallInfill.Add(towerMatrix);
+                        modelLists.TerranInfillCollider[taperIdx].Add(towerMatrix);
+                        placed++;
+                        continue;
+                    }
                     glassByTaper[taperIdx, glassIdx].Add(towerMatrix);
                     // One lit window band at mid-height (beltY 0.05),
                     // same taper math as AddGlassTowerTrim; 3 in 4 lit,
@@ -5411,7 +5627,8 @@ namespace Groundfire
         // 101–109 so the second pass's random values never collide
         // with the first pass's salts 1–9 at the same cell.
         private void BuildCityBlocks(WorldId world, List<Matrix4x4>[,] glassByTaper,
-            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose)
+            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose,
+            ModelLists modelLists, bool useTerranBuildings)
         {
             const float spacing = 30f;
             const float offset = 15f;
@@ -5514,6 +5731,19 @@ namespace Groundfire
                         new Vector3(x, y + h * 0.5f, z), rot, new Vector3(w, h, d));
                     int taperIdx = (int)(InfillHash(jx, jz, 107) * 3f) % 3;
                     int glassIdx = (int)(InfillHash(jx, jz, 108) * 2f) % 2;
+                    // 2026-12-13 (v373 piece A): in Terran the
+                    // small second-pass building is Jesse's small
+                    // building (infill LOD) at the exact same
+                    // matrix, tapered box kept as collider only,
+                    // window band skipped — same rule as the tall
+                    // first pass above. Void byte-identical.
+                    if (useTerranBuildings)
+                    {
+                        modelLists.TerranSmallInfill.Add(towerMatrix);
+                        modelLists.TerranInfillCollider[taperIdx].Add(towerMatrix);
+                        placed++;
+                        continue;
+                    }
                     glassByTaper[taperIdx, glassIdx].Add(towerMatrix);
                     // One lit window band at mid-height (beltY 0.05),
                     // same taper math as the first pass; 3 in 4 lit,
@@ -6048,7 +6278,7 @@ namespace Groundfire
             List<Matrix4x4> crownFins,
             List<Matrix4x4> windows, List<Matrix4x4> roofs,
             List<Matrix4x4> poles, List<Matrix4x4> lamps, List<Matrix4x4> signs,
-            List<Matrix4x4>[] neonByTown, ModelLists modelLists, bool useModels, bool useStationModels, Transform parent)
+            List<Matrix4x4>[] neonByTown, ModelLists modelLists, bool useModels, bool useStationModels, bool useTerranBuildings, Transform parent)
         {
             Vector3 centre = WorldData.TownPos(town);
             float groundY = TerrainGenerator.SampleHeight(centre.x, centre.z);
@@ -6068,6 +6298,14 @@ namespace Groundfire
             // window glow). If the station meshes failed to load,
             // Vossk falls back to the Terran models.
             bool useVosskStation = (WorldData.WorldOf(town) == WorldId.Vossk || WorldData.WorldOf(town) == WorldId.Vossk2) && useStationModels;
+            // 2026-12-13 (v373 piece A): Terran ring towers are
+            // Jesse's buildings (small = the Apartment slot,
+            // tall = the Office + Poly slots) at the same
+            // towerMatrix, body-only like Office / Poly (the
+            // Apartment trim is sized to a box footprint and
+            // would float around the model). Every other world
+            // sharing the ring models keeps them unchanged.
+            bool useTerranRing = useTerranBuildings && WorldData.WorldOf(town) == WorldId.Terran;
             int townIdx = (int)town % 22;
 
             GameObject townRoot = new GameObject(town.ToString());
@@ -6180,6 +6418,17 @@ namespace Groundfire
                     modelLists.VosskStationBase.Add(towerMatrix);
                     modelLists.VosskStationEmissive.Add(towerMatrix);
                     modelLists.VosskStationLights.Add(towerMatrix);
+                }
+                else if (useTerranRing)
+                {
+                    if (taperIdx == 0)
+                    {
+                        modelLists.TerranSmall.Add(towerMatrix);
+                    }
+                    else
+                    {
+                        modelLists.TerranTall.Add(towerMatrix);
+                    }
                 }
                 else if (useModels)
                 {
