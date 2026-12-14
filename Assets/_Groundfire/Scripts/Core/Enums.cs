@@ -429,7 +429,11 @@ namespace Groundfire
         // 2026-12-14 build #385 (v377): 2002 Hummer H2 — Sketchfab by zairiq-zairiq-123-pixar-cars-bfdi (CC-BY-4.0).
         HummerH2 = 363,
         // 2026-12-14 build #385 (v377): Cybertruck Variant — Sketchfab by sumitsvlv (CC-BY-4.0).
-        CybertruckVariant = 364 }
+        CybertruckVariant = 364,
+        // 2026-12-14 build #386 (v378): Inspector Gadget Mobile 1 — Sketchfab by Snowy1225 (CC-BY-NC-ND-4.0), split van/car.
+        GadgetMobile1 = 365,
+        // 2026-12-14 build #386 (v378): Inspector Gadget Mobile 2 — Sketchfab by Snowy1225 (CC-BY-NC-ND-4.0), split van/car.
+        GadgetMobile2 = 366 }
 
     public static class WorldData
     {

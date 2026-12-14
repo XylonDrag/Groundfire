@@ -559,6 +559,28 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.72f, 0.77f, -3.32f), new Vector3(-0.72f, 0.77f, -3.32f) },
                         ExhaustPorts = new Vector3[] { new Vector3(-0.98f, 0.25f, 2.23f), new Vector3(0.98f, 0.25f, 2.23f), new Vector3(-0.98f, 0.25f, -2.23f), new Vector3(0.98f, 0.25f, -2.23f) },
                     };
+                case VehicleId.GadgetMobile1:
+                    // 2026-12-14 build #386 (v378): computed defaults
+                    // from converted bounds 3.50 W x 3.23 H x 6.85 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.49f, 1.78f, 2.81f), new Vector3(-1.49f, 1.78f, 2.81f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.57f, 2.42f, -1.88f), new Vector3(-1.57f, 2.42f, -1.88f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 3.27f, 0.51f), new Vector3(0f, 2.97f, -1.88f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.96f, 1.13f, -3.32f), new Vector3(-0.96f, 1.13f, -3.32f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-1.31f, 0.25f, 2.23f), new Vector3(1.31f, 0.25f, 2.23f), new Vector3(-1.31f, 0.25f, -2.23f), new Vector3(1.31f, 0.25f, -2.23f) },
+                    };
+                case VehicleId.GadgetMobile2:
+                    // 2026-12-14 build #386 (v378): computed defaults
+                    // from converted bounds 2.59 W x 2.01 H x 6.85 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.10f, 1.11f, 2.81f), new Vector3(-1.10f, 1.11f, 2.81f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.17f, 1.51f, -1.88f), new Vector3(-1.17f, 1.51f, -1.88f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.05f, 0.51f), new Vector3(0f, 1.85f, -1.88f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.71f, 0.70f, -3.32f), new Vector3(-0.71f, 0.70f, -3.32f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-0.97f, 0.25f, 2.23f), new Vector3(0.97f, 0.25f, 2.23f), new Vector3(-0.97f, 0.25f, -2.23f), new Vector3(0.97f, 0.25f, -2.23f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

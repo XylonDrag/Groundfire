@@ -1,0 +1,86 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Build #386: GPU-instanced Terran city infill (Jesse:
+    /// original building textures). One 3k-tri unit-cube mesh,
+    /// per-750 m-chunk matrix batches. Only chunks within
+    /// MaxDrawDistance of the camera and intersecting its
+    /// frustum are submitted, in DrawMeshInstanced batches of
+    /// at most 1023. No colliders here — the tapered-box
+    /// collider mesh is built separately, unchanged.
+    /// </summary>
+    public class TerranInfillRenderer : MonoBehaviour
+    {
+        public const float MaxDrawDistance = 1500f;
+        private const int BatchSize = 1023;
+
+        private Mesh mesh;
+        private Material material;
+        private float chunkSize = 750f;
+        private readonly List<Bounds> chunkBounds = new List<Bounds>();
+        private readonly List<Matrix4x4[]> chunkMatrices = new List<Matrix4x4[]>();
+        private readonly Plane[] frustumPlanes = new Plane[6];
+
+        public void Init(Mesh unitMesh, Material mat,
+            Dictionary<long, List<Matrix4x4>> chunks, float size)
+        {
+            mesh = unitMesh;
+            material = mat;
+            chunkSize = size;
+            foreach (KeyValuePair<long, List<Matrix4x4>> chunk in chunks)
+            {
+                int cx = (int)(chunk.Key >> 32);
+                int cz = (int)(chunk.Key & 0xffffffffL);
+                chunkBounds.Add(new Bounds(
+                    new Vector3((cx + 0.5f) * chunkSize, 0f, (cz + 0.5f) * chunkSize),
+                    new Vector3(chunkSize + 60f, 1200f, chunkSize + 60f)));
+                chunkMatrices.Add(chunk.Value.ToArray());
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (mesh == null || material == null)
+            {
+                return;
+            }
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return;
+            }
+            GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
+            Vector3 camPos = cam.transform.position;
+            for (int i = 0; i < chunkMatrices.Count; i++)
+            {
+                Bounds bounds = chunkBounds[i];
+                if (bounds.SqrDistance(camPos) > MaxDrawDistance * MaxDrawDistance)
+                {
+                    continue;
+                }
+                if (!GeometryUtility.TestPlanesAABB(frustumPlanes, bounds))
+                {
+                    continue;
+                }
+                Matrix4x4[] matrices = chunkMatrices[i];
+                for (int start = 0; start < matrices.Length; start += BatchSize)
+                {
+                    int count = Mathf.Min(BatchSize, matrices.Length - start);
+                    if (start == 0)
+                    {
+                        Graphics.DrawMeshInstanced(mesh, 0, material, matrices, count);
+                    }
+                    else
+                    {
+                        Matrix4x4[] slice = new Matrix4x4[count];
+                        System.Array.Copy(matrices, start, slice, 0, count);
+                        Graphics.DrawMeshInstanced(mesh, 0, material, slice, count);
+                    }
+                }
+            }
+        }
+    }
+}

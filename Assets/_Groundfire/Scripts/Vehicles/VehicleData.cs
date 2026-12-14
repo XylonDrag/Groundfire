@@ -2232,6 +2232,14 @@ namespace Groundfire
                     // 2026-12-14 build #385 (v377): stats PROPOSED.
                     return new VehicleData(VehicleId.CybertruckVariant, "Cybertruck Variant",
                         24000, 48f, 32f, 1.5f, 600f, 12, "Heavy MG", 14f, 6f);
+                case VehicleId.GadgetMobile1:
+                    // 2026-12-14 build #386 (v378): stats PROPOSED.
+                    return new VehicleData(VehicleId.GadgetMobile1, "Inspector Gadget Mobile 1",
+                        20000, 46f, 26f, 1.5f, 600f, 14, "Heavy MG", 14f, 6f);
+                case VehicleId.GadgetMobile2:
+                    // 2026-12-14 build #386 (v378): stats PROPOSED.
+                    return new VehicleData(VehicleId.GadgetMobile2, "Inspector Gadget Mobile 2",
+                        26000, 56f, 34f, 1.7f, 650f, 8, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

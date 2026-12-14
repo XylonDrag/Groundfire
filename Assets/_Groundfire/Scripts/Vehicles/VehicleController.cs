@@ -6481,60 +6481,18 @@ namespace Groundfire
             if (airborne && IsPlayerVehicle && !autopilotActive
                 && maneuverTimer <= 0f && !diving)
             {
-                // Build #384 (Jesse, v375 video ALT 500 held loop):
-                // manual pitch is ORIENTATION plus one-way height
-                // change only. The old pitched moveDir flew the
-                // full loop circle: past vertical cos(pitch) < 0
-                // translated the ship BACKWARD and sin(pitch) < 0
-                // on a pitch-up loop descended it straight back
-                // down from the height it had climbed to (at the
-                // ALT 500 ceiling the clamp hid the descent in
-                // the readout while the backward/downward loop
-                // translation and the flipping chase camera made
-                // the ship visibly drop). Build #383 only fixed
-                // the RELEASE (auto-level); a HELD loop still
-                // flew the circle. Now: horizontal = heading
-                // forward x max(cos,0) (never backward; at
-                // vertical/inverted the ship holds position),
-                // vertical = sin(pitch) clamped to the held
-                // input's sign (pitch up: climb or hold, never
-                // descend; pitch down: descend or hold, never
-                // climb; centred/auto-level: zero, flat cruise
-                // as build #383). ALT UP/DOWN still adds below.
-                float pitchRad = flyPitch * Mathf.Deg2Rad;
-                float horiz = Mathf.Max(Mathf.Cos(pitchRad), 0f);
-                float vert = Mathf.Sin(pitchRad);
-                if (pitchAutoLeveling || manualPitchDirection == 0f)
-                {
-                    vert = 0f;
-                    horiz = 1f;
-                }
-                else if (manualPitchDirection > 0f)
-                {
-                    vert = Mathf.Max(vert, 0f);
-                }
-                else
-                {
-                    vert = Mathf.Min(vert, 0f);
-                }
-                moveDir = forward * horiz + Vector3.up * vert;
-            }
-            else if (airborne && pitchAutoLeveling)
-            {
-                // Build #383 (Jesse, v374): pitch auto-level must
-                // not move the ship's position vertically. The
-                // old pitched moveDir flew the ease path itself:
-                // released past 180° (nearest level 360°) the
-                // sin(pitch) < 0 segment dived the ship straight
-                // back down from the height it had just climbed
-                // to, and released nose-up it kept climbing while
-                // levelling. Now the ship cruises flat along its
-                // heading at the current altitude while only the
-                // nose orientation eases level. Held pitch input
-                // never sets pitchAutoLeveling, so held climbs,
-                // dives and full 360° loops are unchanged; ALT
-                // UP/DOWN (verticalFly, below) still adds its
-                // deliberate vertical velocity on top.
+                // Build #386 DEFINITIVE (Jesse, v377 video ALT
+                // swinging 336 -> 252 -> 431 while pitching):
+                // manual pitch is ORIENTATION ONLY in space AND
+                // sky. Zero vertical translation from pitch,
+                // ever: the ship cruises flat along its
+                // horizontal heading at its current altitude
+                // while the nose pitches/loops/levels. Altitude
+                // changes only via ALT UP / ALT DOWN
+                // (verticalFly, space) and takeoff/landing/
+                // autopilot systems. Supersedes #383/#384
+                // one-way sin(pitch) climb, which still moved
+                // Y whenever the nose was off level.
                 moveDir = forward;
             }
             else if (airborne)

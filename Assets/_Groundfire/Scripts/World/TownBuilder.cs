@@ -900,24 +900,17 @@ namespace Groundfire
             // (1.9x) still shades them. Opaque state is pinned
             // explicitly so no shader default can make them
             // transparent or alpha-clipped away.
-            mat.SetColor("_BaseColor", new Color(1.9f, 1.9f, 1.9f, 1f));
-            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
-            mat.SetFloat("_CullMode", 0f);
-            if (mat.HasProperty("_Surface"))
-            {
-                mat.SetFloat("_Surface", 0f);
-            }
-            if (mat.HasProperty("_AlphaClip"))
-            {
-                mat.SetFloat("_AlphaClip", 0f);
-            }
-            if (mat.HasProperty("_ZWrite"))
-            {
-                mat.SetFloat("_ZWrite", 1f);
-            }
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+            // Build #386 (Jesse: buildings should use their
+            // ORIGINAL textures): bind the original 2048 GLB
+            // atlas as _BaseMap + _EmissionMap (0.9x, visibility
+            // under Gamma/dark albedo as #383), base colour lift
+            // 1.9x. Geometry now carries it: ring LOD 20k tris
+            // UV-seam-preserving collapse, infill 3k tris
+            // GPU-instanced (see CreateTerranInstanced).
             if (albedo != null)
             {
+                albedo.anisoLevel = 8;
+                albedo.mipMapBias = -0.5f;
                 mat.SetTexture("_BaseMap", albedo);
                 if (mat.HasProperty("_EmissionMap"))
                 {
@@ -926,16 +919,22 @@ namespace Groundfire
             }
             else
             {
-                Debug.LogWarning("[WorldMaterials] " + label + " texture not found at Resources/"
-                    + texturePath + " — buildings will be white.");
+                Debug.LogWarning("[WorldMaterials] " + label + " original texture missing at " + texturePath);
             }
+            mat.SetColor("_BaseColor", new Color(1.9f, 1.9f, 1.9f, 1f));
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", 0f);
+            if (mat.HasProperty("_Surface")) { mat.SetFloat("_Surface", 0f); }
+            if (mat.HasProperty("_AlphaClip")) { mat.SetFloat("_AlphaClip", 0f); }
+            if (mat.HasProperty("_ZWrite")) { mat.SetFloat("_ZWrite", 1f); }
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
             if (mat.HasProperty("_EmissionColor"))
             {
                 mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", new Color(0.9f, 0.9f, 0.9f, 1f));
             }
             mat.SetFloat("_Metallic", 0f);
-            mat.SetFloat("_Smoothness", 0.5f);
+            mat.SetFloat("_Smoothness", 0.1f); // GLB roughnessFactor 0.904
             return mat;
         }
 
@@ -990,7 +989,15 @@ namespace Groundfire
             mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.SetFloat("_Cull", 0f); // build #385: clouds restored as they were (Jesse) — double-sided
+            // Build #386 flicker root: double-sided transparent
+            // ellipsoids stack front+back faces (ZWrite 0, one
+            // combined mesh = no per-triangle sorting), so the
+            // grey sky polygons pulse as the camera moves.
+            // Front-face only: outside reads as a cloud, inside
+            // the far shell is backface-culled (invisible, no
+            // near-plane slice shards). Geometry/positions/
+            // colours/fade unchanged from Jesse's restored clouds.
+            mat.SetFloat("_Cull", 2f); // CullMode.Back
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             cache.Add(key, mat);
             return mat;
@@ -1001,6 +1008,7 @@ namespace Groundfire
     {
         private static Mesh cubeMesh;
         private static Mesh sphereMesh;
+        private static Mesh cloudSphereMesh;
         private static Mesh cylinderMesh;
         private static Mesh coneMesh;
 
@@ -1025,6 +1033,55 @@ namespace Groundfire
                     sphereMesh = PrimitiveMesh(PrimitiveType.Sphere);
                 }
                 return sphereMesh;
+            }
+        }
+
+        // Build #386: high-tessellation sphere for clouds.
+        // Unity's primitive sphere (~20x10) showed as large
+        // flat grey facet polygons in Jesse's sky videos.
+        public static Mesh CloudSphere
+        {
+            get
+            {
+                if (cloudSphereMesh == null)
+                {
+                    const int lon = 48, lat = 24;
+                    Vector3[] verts = new Vector3[(lon + 1) * (lat + 1)];
+                    Vector2[] uvs = new Vector2[verts.Length];
+                    for (int j = 0; j <= lat; j++)
+                    {
+                        float phi = Mathf.PI * j / lat;
+                        for (int i = 0; i <= lon; i++)
+                        {
+                            float theta = 2f * Mathf.PI * i / lon;
+                            int k = j * (lon + 1) + i;
+                            verts[k] = new Vector3(
+                                0.5f * Mathf.Sin(phi) * Mathf.Cos(theta),
+                                0.5f * Mathf.Cos(phi),
+                                0.5f * Mathf.Sin(phi) * Mathf.Sin(theta));
+                            uvs[k] = new Vector2((float)i / lon, (float)j / lat);
+                        }
+                    }
+                    int[] tris = new int[lon * lat * 6];
+                    int t = 0;
+                    for (int j = 0; j < lat; j++)
+                    {
+                        for (int i = 0; i < lon; i++)
+                        {
+                            int a = j * (lon + 1) + i, b = a + 1, c = a + lon + 1, d = c + 1;
+                            tris[t++] = a; tris[t++] = c; tris[t++] = b;
+                            tris[t++] = b; tris[t++] = c; tris[t++] = d;
+                        }
+                    }
+                    cloudSphereMesh = new Mesh();
+                    cloudSphereMesh.name = "CloudSphere48x24";
+                    cloudSphereMesh.vertices = verts;
+                    cloudSphereMesh.uv = uvs;
+                    cloudSphereMesh.triangles = tris;
+                    cloudSphereMesh.RecalculateNormals();
+                    cloudSphereMesh.RecalculateBounds();
+                }
+                return cloudSphereMesh;
             }
         }
 
@@ -1408,6 +1465,80 @@ namespace Groundfire
                 + batches + " batches, source " + srcVerts.Length + " verts / "
                 + (srcTris.Count / 3) + " tris, bounds " + size + " centre " + centre
                 + ", readable " + source.isReadable + ".");
+        }
+
+        // Build #386: GPU-instanced Terran infill. 3k-tri
+        // original-texture mesh x ~23k instances cannot be a
+        // combined mesh (memory), so one mesh + per-chunk
+        // matrix batches drawn by TerranInfillRenderer with
+        // distance + frustum chunk culling. Fallback: visible
+        // combined boxes if source unusable / instancing off.
+        public static void CreateTerranInstanced(string name, Transform parent, Mesh source,
+            List<Matrix4x4> matrices, Material material, Material fallbackMaterial)
+        {
+            if (matrices.Count == 0)
+            {
+                return;
+            }
+            if (!TerranSourceUsable(source, name) || !SystemInfo.supportsInstancing)
+            {
+                CreateCombinedChunked(name + "_FallbackBox", parent, TaperedBox,
+                    matrices, fallbackMaterial != null ? fallbackMaterial : material, 750f);
+                return;
+            }
+            // Normalise source to unit cube (same as combined path)
+            Vector3[] srcVerts = source.vertices;
+            Vector3[] srcNormals = source.normals;
+            Bounds b = source.bounds;
+            Vector3[] unitVerts = new Vector3[srcVerts.Length];
+            Vector3[] unitNormals = new Vector3[srcVerts.Length];
+            for (int i = 0; i < srcVerts.Length; i++)
+            {
+                Vector3 v = srcVerts[i];
+                unitVerts[i] = new Vector3(
+                    (v.x - b.center.x) / b.size.x,
+                    (v.y - b.center.y) / b.size.y,
+                    (v.z - b.center.z) / b.size.z);
+                Vector3 n = i < srcNormals.Length ? srcNormals[i] : Vector3.up;
+                n = new Vector3(n.x * b.size.x, n.y * b.size.y, n.z * b.size.z);
+                unitNormals[i] = n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up;
+            }
+            Mesh unit = new Mesh();
+            unit.name = name + "_Unit";
+            unit.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            unit.vertices = unitVerts;
+            unit.normals = unitNormals;
+            unit.uv = source.uv;
+            List<int> tris = new List<int>();
+            for (int sub = 0; sub < source.subMeshCount; sub++)
+            {
+                tris.AddRange(source.GetTriangles(sub));
+            }
+            unit.SetTriangles(tris, 0);
+            unit.bounds = new Bounds(Vector3.zero, Vector3.one);
+            Dictionary<long, List<Matrix4x4>> chunks = new Dictionary<long, List<Matrix4x4>>();
+            for (int i = 0; i < matrices.Count; i++)
+            {
+                Matrix4x4 m = matrices[i];
+                int cx = Mathf.FloorToInt(m.m03 / 750f);
+                int cz = Mathf.FloorToInt(m.m23 / 750f);
+                long key = ((long)cx << 32) | (uint)cz;
+                List<Matrix4x4> list;
+                if (!chunks.TryGetValue(key, out list))
+                {
+                    list = new List<Matrix4x4>();
+                    chunks.Add(key, list);
+                }
+                list.Add(m);
+            }
+            GameObject go = new GameObject(name);
+            go.layer = 0;
+            go.transform.SetParent(parent, false);
+            TerranInfillRenderer renderer = go.AddComponent<TerranInfillRenderer>();
+            renderer.Init(unit, material, chunks, 750f);
+            Debug.Log("[TownBuilder] " + name + ": " + matrices.Count
+                + " instanced, " + chunks.Count + " chunks, source "
+                + srcVerts.Length + " verts / " + (tris.Count / 3) + " tris.");
         }
 
         private static bool TerranSourceUsable(Mesh source, string name)
@@ -3644,7 +3775,8 @@ namespace Groundfire
         // is only a fallback if a TextAsset is missing.
         private static Mesh LoadTerranMesh(string path)
         {
-            TextAsset text = Resources.Load<TextAsset>(path);
+            // Build #386: .txt must NOT share .obj Resources path.
+            TextAsset text = Resources.Load<TextAsset>(path + "Text");
             if (text != null)
             {
                 Mesh parsed = ParseObjMesh(text.text, path);
@@ -5528,11 +5660,11 @@ namespace Groundfire
             List<Matrix4x4> cloudMid = new List<Matrix4x4>();
             List<Matrix4x4> cloudHigh = new List<Matrix4x4>();
             BuildClouds(cloudLow, cloudMid, cloudHigh, offsetX);
-            PropMeshUtil.CreateCombined("SunsetCloudLowMars", parent, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SunsetCloudLowMars", parent, PropMeshUtil.CloudSphere,
                 cloudLow, WorldMaterials.CloudLowMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetCloudsMars", parent, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SunsetCloudsMars", parent, PropMeshUtil.CloudSphere,
                 cloudMid, WorldMaterials.CloudMidMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetCloudHighMars", parent, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SunsetCloudHighMars", parent, PropMeshUtil.CloudSphere,
                 cloudHigh, WorldMaterials.CloudHighMaterial, false);
             List<Matrix4x4> stars = new List<Matrix4x4>();
             BuildStars(stars, offsetX);
@@ -5829,11 +5961,11 @@ namespace Groundfire
                 PropMeshUtil.CreateTerranCombined("CityTerranSmallBuilding" + nameSuffix, parent,
                     terranSmallBuildingMesh, modelLists.TerranSmall, WorldMaterials.TerranSmallBuilding, true,
                     WorldMaterials.GlassBlueFor(world));
-                PropMeshUtil.CreateTerranCombined("CityTerranSkyscraperInfill" + nameSuffix, parent,
-                    terranSkyscraperInfillMesh, modelLists.TerranTallInfill, WorldMaterials.TerranSkyscraper, false,
+                PropMeshUtil.CreateTerranInstanced("CityTerranSkyscraperInfill" + nameSuffix, parent,
+                    terranSkyscraperInfillMesh, modelLists.TerranTallInfill, WorldMaterials.TerranSkyscraper,
                     WorldMaterials.GlassBlueFor(world));
-                PropMeshUtil.CreateTerranCombined("CityTerranSmallBuildingInfill" + nameSuffix, parent,
-                    terranSmallBuildingInfillMesh, modelLists.TerranSmallInfill, WorldMaterials.TerranSmallBuilding, false,
+                PropMeshUtil.CreateTerranInstanced("CityTerranSmallBuildingInfill" + nameSuffix, parent,
+                    terranSmallBuildingInfillMesh, modelLists.TerranSmallInfill, WorldMaterials.TerranSmallBuilding,
                     WorldMaterials.GlassBlueFor(world));
                 for (int t = 0; t < 3; t++)
                 {
@@ -5937,11 +6069,11 @@ namespace Groundfire
                     neonByTown[(int)towns[i]], WorldMaterials.GetEmissive(NeonColor(towns[i])), false);
             }
             BuildClouds(cloudLow, cloudMid, cloudHigh, offsetX);
-            PropMeshUtil.CreateCombined("SunsetCloudLow" + nameSuffix, parent, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SunsetCloudLow" + nameSuffix, parent, PropMeshUtil.CloudSphere,
                 cloudLow, WorldMaterials.CloudLowMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetClouds" + nameSuffix, parent, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SunsetClouds" + nameSuffix, parent, PropMeshUtil.CloudSphere,
                 cloudMid, WorldMaterials.CloudMidMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetCloudHigh" + nameSuffix, parent, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SunsetCloudHigh" + nameSuffix, parent, PropMeshUtil.CloudSphere,
                 cloudHigh, WorldMaterials.CloudHighMaterial, false);
             // Faint stars fading in high up (2026-11-29 detail pass):
             // tiny white boxes, kept inside the 1000 m camera far

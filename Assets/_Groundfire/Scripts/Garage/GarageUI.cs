@@ -4323,6 +4323,8 @@ namespace Groundfire
                 VehicleId.HummerH2Limo,
                 VehicleId.HummerH2,
                 VehicleId.CybertruckVariant,
+                VehicleId.GadgetMobile1,
+                VehicleId.GadgetMobile2,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken

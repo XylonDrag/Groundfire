@@ -1211,6 +1211,20 @@ namespace Groundfire
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "Cybertruck", "CybertruckVariant",
                     0.00343454f, 1.100f, 2.60f, 2.20f, 6.85f, exhaustSettings);
             }
+            else if (id == VehicleId.GadgetMobile1)
+            {
+                frontZ = 3.425f;
+                // 2026-12-14 build #386 (v378): Inspector Gadget Mobile 1 by Snowy1225 CC-BY-NC-ND-4.0.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "GadgetMobile1", "GadgetMobile1",
+                    0.00343454f, 1.615f, 3.50f, 3.23f, 6.85f, exhaustSettings);
+            }
+            else if (id == VehicleId.GadgetMobile2)
+            {
+                frontZ = 3.425f;
+                // 2026-12-14 build #386 (v378): Inspector Gadget Mobile 2 by Snowy1225 CC-BY-NC-ND-4.0.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "GadgetMobile2", "GadgetMobile2",
+                    0.00343454f, 1.005f, 2.59f, 2.01f, 6.85f, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

@@ -224,6 +224,8 @@ namespace Groundfire
                 case VehicleId.HummerH2Limo: return 10.0f;
                 case VehicleId.HummerH2: return 6.85f;
                 case VehicleId.CybertruckVariant: return 6.85f;
+                case VehicleId.GadgetMobile1: return 6.85f;
+                case VehicleId.GadgetMobile2: return 6.85f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

@@ -175,6 +175,19 @@ namespace Groundfire
         // follow rates raised below, and drags starting on plain
         // tap Buttons now orbit (see TouchBeganOnButton).
         private const float OrbitDegreesPerPixel = 0.5f;
+        // Build #386 (Jesse: LOOK should also work by slowly
+        // dragging): sensitivity curve on per-frame drag size.
+        // Slow drag (<=2 px/frame) = 0.18 deg/px fine control,
+        // fast swipe (>=40 px/frame) = 0.65 deg/px orbit,
+        // smoothstep between. No deadzone/threshold: every
+        // sub-pixel delta applies, slow drags accumulate.
+        private static float OrbitSensitivity(Vector2 deltaPixels)
+        {
+            float mag = deltaPixels.magnitude;
+            float t = Mathf.Clamp01((mag - 2f) / 38f);
+            t = t * t * (3f - 2f * t);
+            return Mathf.Lerp(0.18f, 0.65f, t);
+        }
         // 2026-12-01 (Jesse): LOOK pinch covers the FULL zoom range —
         // 0.05 m per pixel of pinch spread (the old 0.02 over the old
         // 6–9 m range barely moved). The range itself is
@@ -886,19 +899,20 @@ namespace Groundfire
         /// </summary>
         public void ApplyOrbitDelta(Vector2 deltaPixels)
         {
+            float sensitivity = OrbitSensitivity(deltaPixels);
             if (IsCockpit)
             {
                 freeLookYaw = Mathf.Clamp(
-                    freeLookYaw + deltaPixels.x * OrbitDegreesPerPixel,
+                    freeLookYaw + deltaPixels.x * sensitivity,
                     CockpitLookMinYaw, CockpitLookMaxYaw);
                 freeLookPitch = Mathf.Clamp(
-                    freeLookPitch + deltaPixels.y * OrbitDegreesPerPixel,
+                    freeLookPitch + deltaPixels.y * sensitivity,
                     CockpitLookMinPitch, CockpitLookMaxPitch);
                 return;
             }
-            freeLookYaw -= deltaPixels.x * OrbitDegreesPerPixel;
+            freeLookYaw -= deltaPixels.x * sensitivity;
             freeLookPitch = Mathf.Clamp(
-                freeLookPitch + deltaPixels.y * OrbitDegreesPerPixel,
+                freeLookPitch + deltaPixels.y * sensitivity,
                 CurrentMinPitch, FreeLookMaxPitch);
         }
 
@@ -1669,6 +1683,8 @@ namespace Groundfire
             case VehicleId.HummerH2Limo: return new Vector3(0f, 2.14f, -0.20f);
             case VehicleId.HummerH2: return new Vector3(0f, 2.95f, -0.20f);
             case VehicleId.CybertruckVariant: return new Vector3(0f, 2.35f, -0.20f);
+            case VehicleId.GadgetMobile1: return new Vector3(0f, 3.38f, -0.20f);
+            case VehicleId.GadgetMobile2: return new Vector3(0f, 2.16f, -0.20f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

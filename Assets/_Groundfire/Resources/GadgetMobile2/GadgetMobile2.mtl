@@ -1,0 +1,4 @@
+newmtl GadgetMobile2
+map_Kd diffuse.png
+Kd 1 1 1
+illum 2
