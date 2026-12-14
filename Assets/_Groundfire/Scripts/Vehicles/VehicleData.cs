@@ -2190,6 +2190,24 @@ namespace Groundfire
                     // a hero car. Heavy MG like the Ornithopter.
                     return new VehicleData(VehicleId.Ecto1, "Ghostbusters Ecto-1",
                         26000, 44f, 24f, 1.4f, 650f, 10, "Heavy MG", 14f, 6f);
+                case VehicleId.Cybertruck:
+                    // 2026-12-14 build #384 (v376): Cybertruck —
+                    // Sketchfab model by sumitsvlv (CC-BY-4.0,
+                    // verified from the GLB asset.extras),
+                    // supplied by Jesse. Stats are PROPOSED
+                    // (agent-proposed, not Jesse's decision): an
+                    // electric pickup — quick for a truck (48 m/s,
+                    // ties the 1989 Batmobile) with the roster's
+                    // strongest launch (accel 32, above Iron Man's
+                    // 30, electric torque), turn 1.5 for its
+                    // 6.85 m length, stainless hull 600 HP (Tumbler
+                    // level), cargo 12 for the bed (above the
+                    // Ecto-1's 10). Price 24,000 cr sits just below
+                    // the Tumbler (25,000) / Ecto-1 (26,000) as a
+                    // production truck rather than a hero car.
+                    // Heavy MG like the Ecto-1.
+                    return new VehicleData(VehicleId.Cybertruck, "Cybertruck",
+                        24000, 48f, 32f, 1.5f, 600f, 12, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

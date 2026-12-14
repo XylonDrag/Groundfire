@@ -579,6 +579,17 @@ namespace Groundfire
                 "Ghostbusters Ecto-1", "-X-ScornGames", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/gh0sthunterambulance-2cdd0999e31c4d32be747b9fa733f90d",
                 "Fan-made model by -X-ScornGames — the Ghostbusters Ecto-1 ambulance with roof rack, dish and light bars"),
+            // 2026-12-14 build #384 (v376): Cybertruck —
+            // Sketchfab model by sumitsvlv, CC-BY-4.0 (author,
+            // license and source verified from the GLB
+            // asset.extras; supplied by Jesse). 26,990
+            // triangles, 35,452 vertices; flat material colours
+            // baked into a single diffuse atlas (no textures in
+            // the source).
+            new CreditEntry("DOWNLOADED MODELS",
+                "Cybertruck", "sumitsvlv", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/cybertruck-3ebad24e51a2427d83ac397056d0ab6f",
+                "Fan-made model by sumitsvlv — the Tesla Cybertruck electric pickup with angular stainless body and light bars"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —

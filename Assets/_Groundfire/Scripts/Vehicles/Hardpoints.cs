@@ -450,6 +450,49 @@ namespace Groundfire
                             new Vector3(1.10f, 0.30f, -2.20f),
                         },
                     };
+                case VehicleId.Cybertruck:
+                    // 2026-12-14 build #384 (v376): Cybertruck. No
+                    // hardpoints in the source model, so these are
+                    // computed defaults measured from the converted
+                    // OBJ (Arwing scale 1994.4448, builder scale
+                    // 0.00343454 -> 2.60 W x 2.20 H x 6.85 L m;
+                    // ground offset 1.100 m; frontZ 3.425 m; roof
+                    // apex y 2.20 at z 0.46, tail top y 1.67;
+                    // wheel centres z 2.31 / -2.11, radius 0.55):
+                    // primary mounts at the front fenders,
+                    // secondary at the bed sides, turrets on the
+                    // roof apex + bed slope, engine mounts at the
+                    // tail, underside ports under the body corners.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.15f, 1.05f, 2.95f),
+                            new Vector3(-1.15f, 1.05f, 2.95f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.20f, 1.65f, -1.70f),
+                            new Vector3(-1.20f, 1.65f, -1.70f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 2.24f, 0.45f),
+                            new Vector3(0f, 1.90f, -1.90f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.70f, 0.65f, -3.35f),
+                            new Vector3(-0.70f, 0.65f, -3.35f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.00f, 0.25f, 2.20f),
+                            new Vector3(1.00f, 0.25f, 2.20f),
+                            new Vector3(-1.00f, 0.25f, -2.20f),
+                            new Vector3(1.00f, 0.25f, -2.20f),
+                        },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

@@ -761,7 +761,9 @@ namespace Groundfire
             // TownIds; the built-town skip below keeps dots to
             // the towns that actually exist in the Sol planet
             // worlds.
-            for (int t = 0; t < 759; t++)
+            // 2026-12-14 (build #384): twelfth time — Earth towns
+            // 759-786 had no dots. Enum-derived, never stale again.
+            for (int t = 0; t < System.Enum.GetValues(typeof(TownId)).Length; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)

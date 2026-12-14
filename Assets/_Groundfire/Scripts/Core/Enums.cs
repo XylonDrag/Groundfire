@@ -413,7 +413,11 @@ namespace Groundfire
         // 2026-12-13 build #383 (v375): Ghostbusters Ecto-1 —
         // Sketchfab model by -X-ScornGames (CC-BY-4.0),
         // supplied by Jesse. Next free id after this is 358.
-        Ecto1 = 357 }
+        Ecto1 = 357,
+        // 2026-12-14 build #384 (v376): Cybertruck —
+        // Sketchfab model by sumitsvlv (CC-BY-4.0), supplied
+        // by Jesse. Next free id after this is 359.
+        Cybertruck = 358 }
 
     public static class WorldData
     {

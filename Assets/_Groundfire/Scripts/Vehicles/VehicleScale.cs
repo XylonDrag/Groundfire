@@ -213,6 +213,11 @@ namespace Groundfire
                 // ~6.4 m, below the Atlas Gold Manticore floor;
                 // builder scale 0.00343454), so no floor raise.
                 case VehicleId.Ecto1: return 6.85f;
+                // 2026-12-14 build #384 (v376): Cybertruck staged
+                // at the 6.85 m minimum length exactly (real truck
+                // ~5.68 m, below the Atlas Gold Manticore floor;
+                // builder scale 0.00343454), so no floor raise.
+                case VehicleId.Cybertruck: return 6.85f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

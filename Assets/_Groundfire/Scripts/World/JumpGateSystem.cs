@@ -1966,6 +1966,17 @@ namespace Groundfire
             vc.transform.position = GroundReturnPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, GroundReturnYaw, 0f);
             vc.SyncHeading();
+            // 2026-12-14 (build #384 / v376 — Jesse: gate arrival
+            // still landing from the ground instead of the sky):
+            // v375 set the arrival Y to terrain + FlyMaxAltitude,
+            // but the ship kept its space flyPitch/speed, so a
+            // descending entry dove straight back to the ground
+            // and read as a ground arrival. Settle level at
+            // cruise (same settle as planet-lock arrival) so the
+            // ship holds the top of the sky until Jesse flies it
+            // down himself. Autopilot gate legs keep theirs —
+            // Settle does not disengage.
+            vc.SettleForPlanetArrival();
             // 2026-12-03 (build #60 — Jesse: water effects in
             // space): same dive exit as TeleportToSpace — a dive
             // state must never survive a teleport (no-op unless

@@ -1130,6 +1130,45 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.50f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.Cybertruck)
+            {
+                frontZ = 3.425f;
+                // 2026-12-14 build #384 (v376): Cybertruck —
+                // Sketchfab by sumitsvlv (CC-BY-4.0). Imported
+                // mesh: 35,452 verts / 26,990 tris (not decimated
+                // — already light; the source has NO textures, so
+                // its 8 flat material base colours are baked into
+                // a single 1024x512 diffuse atlas, light bars at
+                // their emissive colour). Nose +Z (white front
+                // light bar), up +Y, centred at origin; bounds
+                // X 757.79 x Y 640.72 x Z 1994.44 in source units.
+                // Scale 0.00343454 makes it 6.85 m long (2.60 m
+                // wide x 2.20 m high); child offset +1.100 m puts
+                // the lowest point (tyres) on y = 0. Source
+                // normals kept, so the angular facets stay hard.
+                Mesh cybertruckMesh = Resources.Load<Mesh>("Cybertruck/Cybertruck");
+                if (cybertruckMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 1.100f, 0f);
+                    body.transform.localScale = new Vector3(0.00343454f, 0.00343454f, 0.00343454f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = cybertruckMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = CybertruckMaterial();
+                }
+                else
+                {
+                    Debug.LogError("[VehicleBuilder] Cybertruck mesh not found at Resources/Cybertruck/Cybertruck — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 1.10f, 0f),
+                        new Vector3(2.60f, 2.20f, 6.85f),
+                        MatMetal("cybertruckFallbackBody", new Color(0.48f, 0.47f, 0.45f), 0.35f, 0.5f));
+                }
+                AddCollider(root, new Vector3(0f, 1.10f, 0f), new Vector3(2.60f, 2.20f, 6.85f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;
@@ -2289,6 +2328,44 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["ecto1Body"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Cybertruck material (2026-12-14 build #384), built in
+        /// code from the single baked diffuse atlas
+        /// (Resources/Cybertruck/): diffuse as Base Map only —
+        /// same shape as Ecto1Material. The source GLB has no
+        /// textures; its 8 flat material colours (grey body,
+        /// black tyres/lower body, dark glass, white front /
+        /// red rear light bars) are baked into the atlas.
+        /// _Metallic 0.35 / _Smoothness 0.45 (no reflection
+        /// probes in the runtime world — higher metallic would
+        /// read near-black, same as the other hero vehicles).
+        /// </summary>
+        private static Material CybertruckMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("cybertruckBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Cybertruck material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("Cybertruck/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["cybertruckBody"] = mat;
             return mat;
         }
 

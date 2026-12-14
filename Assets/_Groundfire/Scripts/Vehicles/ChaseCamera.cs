@@ -316,9 +316,14 @@ namespace Groundfire
             // loop follows the ship's orientation through the
             // loop, instead of the camera sitting level while
             // the ship goes over it.
+            // Build #384 (Jesse, v375): manual steep pitch no
+            // longer drags the camera through the loop — that
+            // flip read as the ship dropping. Barrel rolls and
+            // air maneuvers keep the follow; a manual pitch
+            // loop keeps the camera level behind the heading
+            // (HeadingForward anchors below).
             bool maneuverCam = targetVehicle != null && !FreeLookEnabled
-                && (targetVehicle.IsBarrelRolling || targetVehicle.IsAirManeuverRunning
-                    || targetVehicle.IsSteepPitchFlying);
+                && (targetVehicle.IsBarrelRolling || targetVehicle.IsAirManeuverRunning);
             maneuverCamBlend = Mathf.MoveTowards(maneuverCamBlend,
                 maneuverCam ? 1f : 0f, dt / 0.35f);
 
@@ -461,7 +466,13 @@ namespace Groundfire
                 float rearHeight = IsVeryFar ? VeryFarHeight : HighRearHeight;
                 // 2026-12-02 (Jesse, build 42): +/− zoom offset.
                 ApplyZoom(ref rearDistance, ref rearHeight);
-                Vector3 targetForward = target.forward;
+                // Build #384: anchor to flat HEADING forward in
+                // flight — flattening ship forward flips sign on
+                // the inverted loop segment and swung the camera
+                // to the ship's front. Ground keeps ship forward.
+                Vector3 targetForward = targetVehicle != null && targetVehicle.IsFlying
+                    ? targetVehicle.HeadingForward
+                    : target.forward;
                 targetForward.y = 0f;
                 if (targetForward.sqrMagnitude < 0.001f)
                 {
@@ -503,7 +514,13 @@ namespace Groundfire
                 }
 #endif
 
-                Vector3 targetForward = target.forward;
+                // Build #384: anchor to flat HEADING forward in
+                // flight — flattening ship forward flips sign on
+                // the inverted loop segment and swung the camera
+                // to the ship's front. Ground keeps ship forward.
+                Vector3 targetForward = targetVehicle != null && targetVehicle.IsFlying
+                    ? targetVehicle.HeadingForward
+                    : target.forward;
                 targetForward.y = 0f;
                 if (targetForward.sqrMagnitude < 0.001f)
                 {
@@ -1594,6 +1611,9 @@ namespace Groundfire
             // 2026-12-13 build #383 (v375): Ecto-1 (roof 2.44 m,
             // 6.85 m long) — proposed offset.
             case VehicleId.Ecto1: return new Vector3(0f, 2.60f, -0.20f);
+            // 2026-12-14 build #384 (v376): Cybertruck (roof
+            // 2.20 m, 6.85 m long) — proposed offset.
+            case VehicleId.Cybertruck: return new Vector3(0f, 2.35f, -0.20f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

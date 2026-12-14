@@ -990,8 +990,8 @@ namespace Groundfire
             mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.SetFloat("_Cull", 0f);
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            mat.SetFloat("_Cull", 2f); // build #384 flicker round 5: front-face only (was double-sided; back faces stacked into opaque shards)
+            mat.renderQueue = 2900; // before water/gate transparents
             cache.Add(key, mat);
             return mat;
         }
@@ -5559,7 +5559,15 @@ namespace Groundfire
             // 372, so building any duplicate world threw
             // IndexOutOfRangeException here (confirmed in build
             // #318). Same guard as above, for the full TownId range.
-            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[759]; // 2026-12-12 (build #377): 563 + 7x28 Sol towns
+            // 2026-12-14 (build #384 / v376 — Jesse: cannot travel
+            // to Earth by any means): build #383 appended Earth
+            // TownIds 759-786 but left this array at 759, so
+            // building Earth threw IndexOutOfRangeException at
+            // EarthDusthaven (759) in the neon combine loop below
+            // and every travel channel refused the trip. Sized
+            // from the enum itself now — this exact stale-count
+            // bug bit at 372, 563 and 759; it cannot bite again.
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[System.Enum.GetValues(typeof(TownId)).Length];
             for (int i = 0; i < neonByTown.Length; i++)
             {
                 neonByTown[i] = new List<Matrix4x4>();
@@ -6361,6 +6369,18 @@ namespace Groundfire
             return (h & 0x7fffffff) / 2147483647f;
         }
 
+        // 2026-12-14 (build #384 flicker round 5 — Jesse: Kaamo
+        // shards still flickering): the ellipsoids sat at y
+        // 150-420, INSIDE the 400 m flight band, radius 380-760
+        // around the centre — the camera flew through/near them
+        // and near-plane slicing of the double-sided shells made
+        // the flat mauve shards in both videos (constant opaque
+        // RGB, ALT 100-371). Four fade/toggle rounds never cured
+        // it on device, so the geometry leaves the flight band:
+        // y 480-700, radius 1100-2000, scaled up to keep the
+        // ground angular size. Camera (ceiling 400 + chase
+        // offset) can never enter or slice one. Stars likewise
+        // y 560-780. Fade/toggle stay as a second layer.
         // Sunset clouds in three layers (2026-11-29 detail pass — was one
         // flat layer of 9): low layer big and warm near the horizon glow,
         // mid layer the original pink, high layer smaller and paler
@@ -6372,11 +6392,11 @@ namespace Groundfire
             for (int i = 0; i < 8; i++)
             {
                 float angle = i * (Mathf.PI * 2f / 8f) + 0.11f;
-                float radius = 380f + (float)rng.NextDouble() * 240f;
-                float y = 150f + (float)rng.NextDouble() * 50f;
-                float sx = 120f + (float)rng.NextDouble() * 100f;
-                float sy = 8f + (float)rng.NextDouble() * 5f;
-                float sz = 70f + (float)rng.NextDouble() * 60f;
+                float radius = 1100f + (float)rng.NextDouble() * 500f;
+                float y = 480f + (float)rng.NextDouble() * 60f;
+                float sx = 320f + (float)rng.NextDouble() * 200f;
+                float sy = 18f + (float)rng.NextDouble() * 12f;
+                float sz = 190f + (float)rng.NextDouble() * 130f;
                 low.Add(Matrix4x4.TRS(
                     new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
@@ -6385,11 +6405,11 @@ namespace Groundfire
             for (int i = 0; i < 9; i++)
             {
                 float angle = i * (Mathf.PI * 2f / 9f) + 0.23f;
-                float radius = 420f + (float)rng.NextDouble() * 260f;
-                float y = 190f + (float)rng.NextDouble() * 90f;
-                float sx = 90f + (float)rng.NextDouble() * 90f;
-                float sy = 7f + (float)rng.NextDouble() * 5f;
-                float sz = 55f + (float)rng.NextDouble() * 55f;
+                float radius = 1250f + (float)rng.NextDouble() * 550f;
+                float y = 540f + (float)rng.NextDouble() * 80f;
+                float sx = 260f + (float)rng.NextDouble() * 180f;
+                float sy = 16f + (float)rng.NextDouble() * 10f;
+                float sz = 160f + (float)rng.NextDouble() * 110f;
                 mid.Add(Matrix4x4.TRS(
                     new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
@@ -6398,11 +6418,11 @@ namespace Groundfire
             for (int i = 0; i < 7; i++)
             {
                 float angle = i * (Mathf.PI * 2f / 7f) + 0.41f;
-                float radius = 480f + (float)rng.NextDouble() * 280f;
-                float y = 320f + (float)rng.NextDouble() * 100f;
-                float sx = 60f + (float)rng.NextDouble() * 70f;
-                float sy = 5f + (float)rng.NextDouble() * 4f;
-                float sz = 40f + (float)rng.NextDouble() * 40f;
+                float radius = 1400f + (float)rng.NextDouble() * 600f;
+                float y = 610f + (float)rng.NextDouble() * 90f;
+                float sx = 200f + (float)rng.NextDouble() * 140f;
+                float sy = 14f + (float)rng.NextDouble() * 8f;
+                float sz = 130f + (float)rng.NextDouble() * 90f;
                 high.Add(Matrix4x4.TRS(
                     new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
@@ -6420,8 +6440,8 @@ namespace Groundfire
             for (int i = 0; i < 80; i++)
             {
                 float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float radius = 300f + (float)rng.NextDouble() * 250f;
-                float y = 380f + (float)rng.NextDouble() * 200f;
+                float radius = 900f + (float)rng.NextDouble() * 700f;
+                float y = 560f + (float)rng.NextDouble() * 220f;
                 float s = 1.5f + (float)rng.NextDouble() * 2f;
                 stars.Add(Matrix4x4.TRS(
                     new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),

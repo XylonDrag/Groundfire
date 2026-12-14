@@ -618,6 +618,14 @@ namespace Groundfire
         // the ease path (e.g. 270° -> 360°, sin(pitch) < 0)
         // flying it straight back down.
         private bool pitchAutoLeveling;
+        // Build #384 (Jesse, v375 video): sign of the manual pitch
+        // input this frame (+1 pitch up, -1 pitch down, 0 none).
+        // The movement step clamps manual vertical velocity to
+        // this sign, so a held pitch-up loop can climb or hold
+        // height but NEVER descend on its inverted segment, and
+        // a held pitch-down loop can descend or hold but never
+        // climb back. Reset every frame with pitchAutoLeveling.
+        private float manualPitchDirection;
         // 2026-11-29 flight banking: target roll (deg) for this
         // frame, computed in Update from the turn input and applied
         // by FollowAir / FollowDive. 0 when not flying/diving, not
@@ -1952,6 +1960,19 @@ namespace Groundfire
         /// maneuver (ChaseCamera maneuverCamBlend). DeltaAngle
         /// reads the unwrapped flyPitch against the nearest level.
         /// </summary>
+        /// <summary>Build #384: flat heading forward (yaw only),
+        /// immune to flyPitch — the chase camera anchors to this
+        /// in manual flight so a pitch loop cannot flip the
+        /// camera to the ship's front on the inverted segment.</summary>
+        public Vector3 HeadingForward
+        {
+            get
+            {
+                float yawRad = heading * Mathf.Deg2Rad;
+                return new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+            }
+        }
+
         public bool IsSteepPitchFlying
         {
             get { return IsFlying && Mathf.Abs(Mathf.DeltaAngle(0f, flyPitch)) > 45f; }
@@ -5502,6 +5523,7 @@ namespace Groundfire
             // block below; cleared here so a maneuver / autopilot
             // / dive frame can never inherit a stale altitude hold.
             pitchAutoLeveling = false;
+            manualPitchDirection = 0f;
             if (IsPlayerVehicle && airborne && maneuverTimer <= 0f)
             {
                 float pitchInput = 0f;
@@ -5747,6 +5769,7 @@ namespace Groundfire
                         // releasing it mid-loop eases back to
                         // the nearest level in the stick branch
                         // below. Space pitch still holds.
+                        manualPitchDirection = Mathf.Sign(skyPitchButtonInput);
                         flyPitch += skyPitchButtonInput * FlyPitchLoopRate * dt;
                     }
                     else if (inSpace || MineGateway.IsUnderground)
@@ -5771,6 +5794,7 @@ namespace Groundfire
                             float loopRate = inSpace
                                 ? SpaceFlyPitchLoopRate
                                 : FlyPitchLoopRate;
+                            manualPitchDirection = Mathf.Sign(pitchInput);
                             flyPitch += pitchInput * loopRate * dt;
                         }
                         else
@@ -5816,6 +5840,10 @@ namespace Groundfire
                         // climb/descent target and still moves Y.
                         pitchAutoLeveling = Mathf.Abs(pitchInput) <= 0.05f
                             && flyPitch != nearestStickTargetPitch;
+                        if (Mathf.Abs(pitchInput) > 0.05f)
+                        {
+                            manualPitchDirection = Mathf.Sign(pitchInput);
+                        }
                         flyPitch = Mathf.MoveTowards(
                             flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
                     }
@@ -6381,7 +6409,48 @@ namespace Groundfire
             // up climbs, nose down descends. On the ground the move
             // direction stays flat, as before.
             Vector3 moveDir = forward;
-            if (airborne && pitchAutoLeveling)
+            if (airborne && IsPlayerVehicle && !autopilotActive
+                && maneuverTimer <= 0f && !diving)
+            {
+                // Build #384 (Jesse, v375 video ALT 500 held loop):
+                // manual pitch is ORIENTATION plus one-way height
+                // change only. The old pitched moveDir flew the
+                // full loop circle: past vertical cos(pitch) < 0
+                // translated the ship BACKWARD and sin(pitch) < 0
+                // on a pitch-up loop descended it straight back
+                // down from the height it had climbed to (at the
+                // ALT 500 ceiling the clamp hid the descent in
+                // the readout while the backward/downward loop
+                // translation and the flipping chase camera made
+                // the ship visibly drop). Build #383 only fixed
+                // the RELEASE (auto-level); a HELD loop still
+                // flew the circle. Now: horizontal = heading
+                // forward x max(cos,0) (never backward; at
+                // vertical/inverted the ship holds position),
+                // vertical = sin(pitch) clamped to the held
+                // input's sign (pitch up: climb or hold, never
+                // descend; pitch down: descend or hold, never
+                // climb; centred/auto-level: zero, flat cruise
+                // as build #383). ALT UP/DOWN still adds below.
+                float pitchRad = flyPitch * Mathf.Deg2Rad;
+                float horiz = Mathf.Max(Mathf.Cos(pitchRad), 0f);
+                float vert = Mathf.Sin(pitchRad);
+                if (pitchAutoLeveling || manualPitchDirection == 0f)
+                {
+                    vert = 0f;
+                    horiz = 1f;
+                }
+                else if (manualPitchDirection > 0f)
+                {
+                    vert = Mathf.Max(vert, 0f);
+                }
+                else
+                {
+                    vert = Mathf.Min(vert, 0f);
+                }
+                moveDir = forward * horiz + Vector3.up * vert;
+            }
+            else if (airborne && pitchAutoLeveling)
             {
                 // Build #383 (Jesse, v374): pitch auto-level must
                 // not move the ship's position vertically. The

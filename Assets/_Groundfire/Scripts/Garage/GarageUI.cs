@@ -4312,6 +4312,11 @@ namespace Groundfire
                 // vehicles (Iron Man, Ornithopter). One uniform
                 // roster in every garage.
                 VehicleId.Ecto1,
+                // 2026-12-14 build #384 (v376): Cybertruck,
+                // 24,000 cr — sits with Jesse's hero vehicles
+                // (Iron Man, Ornithopter, Ecto-1). One uniform
+                // roster in every garage.
+                VehicleId.Cybertruck,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
