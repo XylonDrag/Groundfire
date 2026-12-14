@@ -454,6 +454,12 @@ namespace Groundfire
                 // Sketchfab by sumitsvlv (CC-BY-4.0, CreditsUI).
                 // Downloaded category.
                 case VehicleId.Cybertruck: return "Sketchfab — sumitsvlv";
+                case VehicleId.MysteryMachine: return "Sketchfab — zairiq-zairiq-123-pixar-cars-bfdi";
+                case VehicleId.JurassicJeep: return "Sketchfab — Zorg_Sinister";
+                case VehicleId.JurassicExplorer: return "Sketchfab — Zorg_Sinister";
+                case VehicleId.HummerH2Limo: return "Sketchfab — maregajavier";
+                case VehicleId.HummerH2: return "Sketchfab — zairiq-zairiq-123-pixar-cars-bfdi";
+                case VehicleId.CybertruckVariant: return "Sketchfab — sumitsvlv";
                 // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
                 // Batman" by unleasharun (CC-BY-4.0, CreditsUI).
                 case VehicleId.Batpod: return "Sketchfab — unleasharun";

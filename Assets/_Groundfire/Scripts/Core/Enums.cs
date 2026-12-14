@@ -417,7 +417,19 @@ namespace Groundfire
         // 2026-12-14 build #384 (v376): Cybertruck —
         // Sketchfab model by sumitsvlv (CC-BY-4.0), supplied
         // by Jesse. Next free id after this is 359.
-        Cybertruck = 358 }
+        Cybertruck = 358,
+        // 2026-12-14 build #385 (v377): Mystery Machine — Sketchfab by zairiq-zairiq-123-pixar-cars-bfdi (CC-BY-4.0).
+        MysteryMachine = 359,
+        // 2026-12-14 build #385 (v377): Jurassic Park Jeep — Sketchfab by Zorg_Sinister (CC-BY-4.0).
+        JurassicJeep = 360,
+        // 2026-12-14 build #385 (v377): Jurassic Park Explorer — Sketchfab by Zorg_Sinister (CC-BY-4.0).
+        JurassicExplorer = 361,
+        // 2026-12-14 build #385 (v377): GMC Hummer H2 Limo — Sketchfab by maregajavier (CC-BY-4.0).
+        HummerH2Limo = 362,
+        // 2026-12-14 build #385 (v377): 2002 Hummer H2 — Sketchfab by zairiq-zairiq-123-pixar-cars-bfdi (CC-BY-4.0).
+        HummerH2 = 363,
+        // 2026-12-14 build #385 (v377): Cybertruck Variant — Sketchfab by sumitsvlv (CC-BY-4.0).
+        CybertruckVariant = 364 }
 
     public static class WorldData
     {

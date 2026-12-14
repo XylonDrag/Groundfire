@@ -493,6 +493,72 @@ namespace Groundfire
                             new Vector3(1.00f, 0.25f, -2.20f),
                         },
                     };
+                case VehicleId.MysteryMachine:
+                    // 2026-12-14 build #385 (v377): computed defaults
+                    // from converted bounds 3.02 W x 4.39 H x 6.85 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.28f, 2.41f, 2.81f), new Vector3(-1.28f, 2.41f, 2.81f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.36f, 3.29f, -1.88f), new Vector3(-1.36f, 3.29f, -1.88f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 4.43f, 0.51f), new Vector3(0f, 4.04f, -1.88f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.83f, 1.54f, -3.32f), new Vector3(-0.83f, 1.54f, -3.32f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-1.13f, 0.25f, 2.23f), new Vector3(1.13f, 0.25f, 2.23f), new Vector3(-1.13f, 0.25f, -2.23f), new Vector3(1.13f, 0.25f, -2.23f) },
+                    };
+                case VehicleId.JurassicJeep:
+                    // 2026-12-14 build #385 (v377): computed defaults
+                    // from converted bounds 3.28 W x 3.70 H x 6.85 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.39f, 2.04f, 2.81f), new Vector3(-1.39f, 2.04f, 2.81f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.48f, 2.78f, -1.88f), new Vector3(-1.48f, 2.78f, -1.88f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 3.74f, 0.51f), new Vector3(0f, 3.40f, -1.88f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.90f, 1.29f, -3.32f), new Vector3(-0.90f, 1.29f, -3.32f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-1.23f, 0.25f, 2.23f), new Vector3(1.23f, 0.25f, 2.23f), new Vector3(-1.23f, 0.25f, -2.23f), new Vector3(1.23f, 0.25f, -2.23f) },
+                    };
+                case VehicleId.JurassicExplorer:
+                    // 2026-12-14 build #385 (v377): computed defaults
+                    // from converted bounds 3.06 W x 2.81 H x 6.85 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.30f, 1.55f, 2.81f), new Vector3(-1.30f, 1.55f, 2.81f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.38f, 2.11f, -1.88f), new Vector3(-1.38f, 2.11f, -1.88f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.85f, 0.51f), new Vector3(0f, 2.59f, -1.88f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.84f, 0.98f, -3.32f), new Vector3(-0.84f, 0.98f, -3.32f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-1.15f, 0.25f, 2.23f), new Vector3(1.15f, 0.25f, 2.23f), new Vector3(-1.15f, 0.25f, -2.23f), new Vector3(1.15f, 0.25f, -2.23f) },
+                    };
+                case VehicleId.HummerH2Limo:
+                    // 2026-12-14 build #385 (v377): computed defaults
+                    // from converted bounds 2.18 W x 1.99 H x 10.00 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(0.93f, 1.09f, 4.10f), new Vector3(-0.93f, 1.09f, 4.10f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(0.98f, 1.49f, -2.75f), new Vector3(-0.98f, 1.49f, -2.75f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.03f, 0.75f), new Vector3(0f, 1.83f, -2.75f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.60f, 0.70f, -4.85f), new Vector3(-0.60f, 0.70f, -4.85f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-0.82f, 0.25f, 3.25f), new Vector3(0.82f, 0.25f, 3.25f), new Vector3(-0.82f, 0.25f, -3.25f), new Vector3(0.82f, 0.25f, -3.25f) },
+                    };
+                case VehicleId.HummerH2:
+                    // 2026-12-14 build #385 (v377): computed defaults
+                    // from converted bounds 3.78 W x 2.80 H x 6.85 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.61f, 1.54f, 2.81f), new Vector3(-1.61f, 1.54f, 2.81f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.70f, 2.10f, -1.88f), new Vector3(-1.70f, 2.10f, -1.88f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.84f, 0.51f), new Vector3(0f, 2.58f, -1.88f) },
+                        EngineMounts = new Vector3[] { new Vector3(1.04f, 0.98f, -3.32f), new Vector3(-1.04f, 0.98f, -3.32f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-1.42f, 0.25f, 2.23f), new Vector3(1.42f, 0.25f, 2.23f), new Vector3(-1.42f, 0.25f, -2.23f), new Vector3(1.42f, 0.25f, -2.23f) },
+                    };
+                case VehicleId.CybertruckVariant:
+                    // 2026-12-14 build #385 (v377): computed defaults
+                    // from converted bounds 2.60 W x 2.20 H x 6.85 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.10f, 1.21f, 2.81f), new Vector3(-1.10f, 1.21f, 2.81f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.17f, 1.65f, -1.88f), new Vector3(-1.17f, 1.65f, -1.88f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.24f, 0.51f), new Vector3(0f, 2.02f, -1.88f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.72f, 0.77f, -3.32f), new Vector3(-0.72f, 0.77f, -3.32f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-0.98f, 0.25f, 2.23f), new Vector3(0.98f, 0.25f, 2.23f), new Vector3(-0.98f, 0.25f, -2.23f), new Vector3(0.98f, 0.25f, -2.23f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

@@ -1169,6 +1169,48 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.50f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.MysteryMachine)
+            {
+                frontZ = 3.425f;
+                // 2026-12-14 build #385 (v377): Mystery Machine by zairiq-zairiq-123-pixar-cars-bfdi CC-BY-4.0.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "MysteryMachine", "MysteryMachine",
+                    0.00343454f, 2.195f, 3.02f, 4.39f, 6.85f, exhaustSettings);
+            }
+            else if (id == VehicleId.JurassicJeep)
+            {
+                frontZ = 3.425f;
+                // 2026-12-14 build #385 (v377): Jurassic Park Jeep by Zorg_Sinister CC-BY-4.0.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "JurassicJeep", "JurassicJeep",
+                    0.00343454f, 1.850f, 3.28f, 3.70f, 6.85f, exhaustSettings);
+            }
+            else if (id == VehicleId.JurassicExplorer)
+            {
+                frontZ = 3.425f;
+                // 2026-12-14 build #385 (v377): Jurassic Park Explorer by Zorg_Sinister CC-BY-4.0.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "JurassicExplorer", "JurassicExplorer",
+                    0.00343454f, 1.405f, 3.06f, 2.81f, 6.85f, exhaustSettings);
+            }
+            else if (id == VehicleId.HummerH2Limo)
+            {
+                frontZ = 5.000f;
+                // 2026-12-14 build #385 (v377): GMC Hummer H2 Limo by maregajavier CC-BY-4.0.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "HummerH2Limo", "HummerH2Limo",
+                    0.00501393f, 0.995f, 2.18f, 1.99f, 10.00f, exhaustSettings);
+            }
+            else if (id == VehicleId.HummerH2)
+            {
+                frontZ = 3.425f;
+                // 2026-12-14 build #385 (v377): 2002 Hummer H2 by zairiq-zairiq-123-pixar-cars-bfdi CC-BY-4.0.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "HummerH2", "HummerH2",
+                    0.00343454f, 1.400f, 3.78f, 2.80f, 6.85f, exhaustSettings);
+            }
+            else if (id == VehicleId.CybertruckVariant)
+            {
+                frontZ = 3.425f;
+                // 2026-12-14 build #385 (v377): Cybertruck Variant by sumitsvlv CC-BY-4.0.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "Cybertruck", "CybertruckVariant",
+                    0.00343454f, 1.100f, 2.60f, 2.20f, 6.85f, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;
@@ -2331,6 +2373,58 @@ namespace Groundfire
             return mat;
         }
 
+        // 2026-12-14 build #385 (v377): shared builder/material for
+        // six downloaded vehicles. Materials double-sided (all source
+        // materials doubleSided; Cybertruck holes lesson) + alpha-clip
+        // so JP logo/number/window decals don't show opaque rectangles.
+        private static RearExhaustParts BuildDownloadedVehicle377(GameObject root, HardpointSet hp,
+            string resource, string cacheKey, float scale, float yOffset,
+            float width, float height, float length, VehicleExhaustStore.VehicleExhaustSettings exhaustSettings)
+        {
+            Mesh mesh = Resources.Load<Mesh>(resource + "/" + resource);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, yOffset, 0f);
+                body.transform.localScale = new Vector3(scale, scale, scale);
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = DownloadedMaterial377(resource, cacheKey);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] " + cacheKey + " mesh not found at Resources/" + resource + " — fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, yOffset, 0f),
+                    new Vector3(width, height, length),
+                    MatMetal(cacheKey + "Fallback", new Color(0.45f, 0.45f, 0.45f), 0.35f, 0.5f));
+            }
+            AddCollider(root, new Vector3(0f, yOffset, 0f), new Vector3(width, height, length));
+            return AddRearExhaustFlame(root, hp.EngineMounts, 0.50f, null, null, false, exhaustSettings);
+        }
+
+        private static Material DownloadedMaterial377(string resource, string cacheKey)
+        {
+            Material cached;
+            if (materialCache.TryGetValue(cacheKey + "Body377", out cached)) return cached;
+            Shader shader = FindLitShader();
+            if (shader == null) return null;
+            Texture2D diffuse = Resources.Load<Texture2D>(resource + "/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(diffuse, null, null, null, null, null, shader);
+            if (mat == null) return null;
+            mat.SetFloat("_Metallic", 0.25f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            mat.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", (float)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_AlphaClip", 1f);
+            mat.SetFloat("_Cutoff", 0.5f);
+            mat.EnableKeyword("_ALPHATEST_ON");
+            mat.doubleSidedGI = true;
+            materialCache[cacheKey + "Body377"] = mat;
+            return mat;
+        }
+
         /// <summary>
         /// Cybertruck material (2026-12-14 build #384), built in
         /// code from the single baked diffuse atlas
@@ -2365,6 +2459,14 @@ namespace Groundfire
             }
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
+            // v377: source GLB is inward-wound with every
+            // material doubleSided — the OBJ winding/normals
+            // are flipped outward, and the material stays
+            // double-sided like the source so open-shell
+            // panels never read as holes (Jesse v376).
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", 0f);
+            mat.doubleSidedGI = true;
             materialCache["cybertruckBody"] = mat;
             return mat;
         }

@@ -4317,6 +4317,12 @@ namespace Groundfire
                 // (Iron Man, Ornithopter, Ecto-1). One uniform
                 // roster in every garage.
                 VehicleId.Cybertruck,
+                VehicleId.MysteryMachine,
+                VehicleId.JurassicJeep,
+                VehicleId.JurassicExplorer,
+                VehicleId.HummerH2Limo,
+                VehicleId.HummerH2,
+                VehicleId.CybertruckVariant,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken

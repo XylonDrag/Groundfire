@@ -2208,6 +2208,30 @@ namespace Groundfire
                     // Heavy MG like the Ecto-1.
                     return new VehicleData(VehicleId.Cybertruck, "Cybertruck",
                         24000, 48f, 32f, 1.5f, 600f, 12, "Heavy MG", 14f, 6f);
+                case VehicleId.MysteryMachine:
+                    // 2026-12-14 build #385 (v377): stats PROPOSED.
+                    return new VehicleData(VehicleId.MysteryMachine, "Mystery Machine",
+                        18000, 42f, 22f, 1.3f, 550f, 14, "Heavy MG", 14f, 6f);
+                case VehicleId.JurassicJeep:
+                    // 2026-12-14 build #385 (v377): stats PROPOSED.
+                    return new VehicleData(VehicleId.JurassicJeep, "Jurassic Park Jeep",
+                        20000, 46f, 26f, 1.6f, 600f, 8, "Heavy MG", 14f, 6f);
+                case VehicleId.JurassicExplorer:
+                    // 2026-12-14 build #385 (v377): stats PROPOSED.
+                    return new VehicleData(VehicleId.JurassicExplorer, "Jurassic Park Explorer",
+                        22000, 44f, 24f, 1.4f, 650f, 12, "Heavy MG", 14f, 6f);
+                case VehicleId.HummerH2Limo:
+                    // 2026-12-14 build #385 (v377): stats PROPOSED.
+                    return new VehicleData(VehicleId.HummerH2Limo, "GMC Hummer H2 Limo",
+                        30000, 42f, 20f, 1.0f, 800f, 20, "Heavy MG", 14f, 6f);
+                case VehicleId.HummerH2:
+                    // 2026-12-14 build #385 (v377): stats PROPOSED.
+                    return new VehicleData(VehicleId.HummerH2, "2002 Hummer H2",
+                        24000, 44f, 24f, 1.3f, 750f, 14, "Heavy MG", 14f, 6f);
+                case VehicleId.CybertruckVariant:
+                    // 2026-12-14 build #385 (v377): stats PROPOSED.
+                    return new VehicleData(VehicleId.CybertruckVariant, "Cybertruck Variant",
+                        24000, 48f, 32f, 1.5f, 600f, 12, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

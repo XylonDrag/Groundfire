@@ -626,6 +626,18 @@ namespace Groundfire
         // a held pitch-down loop can descend or hold but never
         // climb back. Reset every frame with pitchAutoLeveling.
         private float manualPitchDirection;
+        // Build #385 (Jesse): release-stop pitch loop.
+        // Letting go of the pitch button (sky) or stick
+        // (space) stops the loop rotation at once; the
+        // ship settles level by UNWINDING back the way it
+        // came (never continuing around to complete the
+        // 360), heading retained — nose ends pointed the
+        // same way, level, position held (pitchAutoLeveling
+        // flat cruise during the settle).
+        private bool pitchLoopSettling;
+        private float pitchLoopSettleTarget;
+        private float pitchLoopDirection;
+        private bool pitchLoopInputHeld;
         // 2026-11-29 flight banking: target roll (deg) for this
         // frame, computed in Update from the turn input and applied
         // by FollowAir / FollowDive. 0 when not flying/diving, not
@@ -1977,6 +1989,16 @@ namespace Groundfire
         {
             get { return IsFlying && Mathf.Abs(Mathf.DeltaAngle(0f, flyPitch)) > 45f; }
         }
+
+        // Build #385 (Jesse): true while a pitch LOOP is
+        // running — PITCH UP/DOWN buttons in the sky, or
+        // stick pitch in space (space behaviour restored to
+        // v376: stick loops 45°/s, pair is ALT UP/DOWN).
+        // Latched until the nose returns near level, so the
+        // chase camera keeps the scenery rolling around the
+        // upright ship through the loop and the auto-level
+        // ease back. Sky stick (±30° target) never sets it.
+        public bool IsPitchLooping { get; private set; }
 
         /// <summary>
         /// 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
@@ -5524,6 +5546,12 @@ namespace Groundfire
             // / dive frame can never inherit a stale altitude hold.
             pitchAutoLeveling = false;
             manualPitchDirection = 0f;
+            // Build #385: pitch-loop latch clears near level
+            // (re-set below while button/space-stick held).
+            if (Mathf.Abs(Mathf.DeltaAngle(0f, flyPitch)) < 2f)
+            {
+                IsPitchLooping = false;
+            }
             if (IsPlayerVehicle && airborne && maneuverTimer <= 0f)
             {
                 float pitchInput = 0f;
@@ -5752,9 +5780,39 @@ namespace Groundfire
                         }
                     }
                 }
+                // Build #385 release-stop: input let go while
+                // looping -> settle level by unwinding.
+                bool pitchLoopHeldNow = skyPitchButtonInput != 0f
+                    || (inSpace && Mathf.Abs(pitchInput) > 0.05f);
+                if (pitchLoopInputHeld && !pitchLoopHeldNow && IsPitchLooping)
+                {
+                    pitchLoopSettling = true;
+                    pitchLoopSettleTarget = pitchLoopDirection > 0f
+                        ? Mathf.Floor(flyPitch / 360f) * 360f
+                        : Mathf.Ceil(flyPitch / 360f) * 360f;
+                    if (Mathf.Abs(flyPitch - pitchLoopSettleTarget) < 0.01f)
+                    {
+                        pitchLoopSettling = false;
+                        IsPitchLooping = false;
+                    }
+                }
+                pitchLoopInputHeld = pitchLoopHeldNow;
                 if (flying && !autopilotActive)
                 {
-                    if (skyPitchButtonInput != 0f)
+                    if (pitchLoopSettling && skyPitchButtonInput == 0f
+                        && !(inSpace && Mathf.Abs(pitchInput) > 0.05f))
+                    {
+                        pitchAutoLeveling = true;
+                        flyPitch = Mathf.MoveTowards(flyPitch,
+                            pitchLoopSettleTarget, FlyPitchSlewRate * dt);
+                        if (Mathf.Abs(flyPitch - pitchLoopSettleTarget) < 0.01f)
+                        {
+                            flyPitch = pitchLoopSettleTarget;
+                            pitchLoopSettling = false;
+                            IsPitchLooping = false;
+                        }
+                    }
+                    else if (skyPitchButtonInput != 0f)
                     {
                         // Build #342, sky PITCH UP / PITCH DOWN:
                         // while held the button owns pitch outright
@@ -5770,6 +5828,10 @@ namespace Groundfire
                         // the nearest level in the stick branch
                         // below. Space pitch still holds.
                         manualPitchDirection = Mathf.Sign(skyPitchButtonInput);
+                        IsPitchLooping = true;
+                        pitchLoopDirection = Mathf.Sign(skyPitchButtonInput);
+                        pitchLoopInputHeld = true;
+                        pitchLoopSettling = false;
                         flyPitch += skyPitchButtonInput * FlyPitchLoopRate * dt;
                     }
                     else if (inSpace || MineGateway.IsUnderground)
@@ -5795,6 +5857,13 @@ namespace Groundfire
                                 ? SpaceFlyPitchLoopRate
                                 : FlyPitchLoopRate;
                             manualPitchDirection = Mathf.Sign(pitchInput);
+                            if (inSpace)
+                            {
+                                IsPitchLooping = true;
+                                pitchLoopDirection = Mathf.Sign(pitchInput);
+                                pitchLoopInputHeld = true;
+                                pitchLoopSettling = false;
+                            }
                             flyPitch += pitchInput * loopRate * dt;
                         }
                         else

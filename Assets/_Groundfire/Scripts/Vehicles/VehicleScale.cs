@@ -218,6 +218,12 @@ namespace Groundfire
                 // ~5.68 m, below the Atlas Gold Manticore floor;
                 // builder scale 0.00343454), so no floor raise.
                 case VehicleId.Cybertruck: return 6.85f;
+                case VehicleId.MysteryMachine: return 6.85f;
+                case VehicleId.JurassicJeep: return 6.85f;
+                case VehicleId.JurassicExplorer: return 6.85f;
+                case VehicleId.HummerH2Limo: return 10.0f;
+                case VehicleId.HummerH2: return 6.85f;
+                case VehicleId.CybertruckVariant: return 6.85f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

@@ -1963,6 +1963,16 @@ namespace Groundfire
                 return;
             }
             IsInSpace = false;
+            // Build #385 (Jesse: gate from space STILL shows
+            // up on the ground): arrival Y was already top
+            // of sky, but a surviving autopilot gate leg
+            // then flew the ship down to its ground target,
+            // reading as a ground arrival. The jump IS the
+            // arrival — drop the autopilot (same rule as
+            // TeleportInterWorld), settle level at cruise,
+            // and re-assert the sky-top position last so
+            // nothing downstream can override Y.
+            vc.DisengageAutopilot();
             vc.transform.position = GroundReturnPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, GroundReturnYaw, 0f);
             vc.SyncHeading();
@@ -1977,6 +1987,7 @@ namespace Groundfire
             // down himself. Autopilot gate legs keep theirs —
             // Settle does not disengage.
             vc.SettleForPlanetArrival();
+            vc.transform.position = GroundReturnPositionFor(world);
             // 2026-12-03 (build #60 — Jesse: water effects in
             // space): same dive exit as TeleportToSpace — a dive
             // state must never survive a teleport (no-op unless

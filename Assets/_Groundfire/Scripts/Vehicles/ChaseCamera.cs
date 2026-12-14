@@ -168,7 +168,13 @@ namespace Groundfire
         public const float CockpitLookMaxYaw = 120f;
         public const float CockpitLookMinPitch = -60f;
         public const float CockpitLookMaxPitch = 60f;
-        private const float OrbitDegreesPerPixel = 0.25f;
+        // 2026-12-14 (Jesse v376): LOOK drag barely responded —
+        // lots of swiping to move the camera. 0.25°/px doubled
+        // to 0.5°/px (a half-screen swipe now orbits ~180°+
+        // instead of needing repeated swipes), free-look camera
+        // follow rates raised below, and drags starting on plain
+        // tap Buttons now orbit (see TouchBeganOnButton).
+        private const float OrbitDegreesPerPixel = 0.5f;
         // 2026-12-01 (Jesse): LOOK pinch covers the FULL zoom range —
         // 0.05 m per pixel of pinch spread (the old 0.02 over the old
         // 6–9 m range barely moved). The range itself is
@@ -326,6 +332,26 @@ namespace Groundfire
                 && (targetVehicle.IsBarrelRolling || targetVehicle.IsAirManeuverRunning);
             maneuverCamBlend = Mathf.MoveTowards(maneuverCamBlend,
                 maneuverCam ? 1f : 0f, dt / 0.35f);
+            // Build #385 (Jesse 2026-12-14): in SPACE a 360 roll
+            // rolls space with the ship — the camera locks to
+            // the ship's up axis exactly (no 0.35 s blend lag,
+            // offset/look along ship up, position snapped to
+            // the roll orbit), so the ship stays upright in
+            // frame and the world spins around it. Atmosphere
+            // keeps the eased blend; free-look / pan stay
+            // player-owned. Pitch position hold untouched
+            // (manual pitch never sets maneuverCam).
+            // Build #385 (Jesse): scenery rolls with the ship
+            // — space barrel roll AND pitch loops (sky PITCH
+            // buttons, space stick loop) lock the camera to
+            // ship up/forward exactly, ship upright in frame,
+            // world rotates around it. Space flight behaviour
+            // itself is v376 (stick loop 45°/s, ALT pair).
+            bool pitchLoopCam = targetVehicle != null && !FreeLookEnabled
+                && targetVehicle.IsPitchLooping && !pan360Active;
+            bool worldRollCam = ((maneuverCam && JumpGateSystem.IsInSpace)
+                || pitchLoopCam) && !pan360Active;
+            Vector3 rollUp = worldRollCam ? target.up : Vector3.up;
 
             // 2026-12-01 (Jesse): cockpit mode hides the player
             // vehicle's own opaque hull so the pilot sees out.
@@ -486,13 +512,17 @@ namespace Groundfire
                 // of sitting level while the ship goes over it.
                 // A pure roll never changes forward, so rolls move
                 // only the up vector (see LookAt below).
-                targetForward = Vector3.Slerp(targetForward, target.forward, maneuverCamBlend);
+                targetForward = worldRollCam ? target.forward
+                    : Vector3.Slerp(targetForward, target.forward, maneuverCamBlend);
                 desiredPos = target.position
                     - targetForward * rearDistance
-                    + Vector3.up * rearHeight;
-                float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
-                desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
-                desiredLook = target.position + Vector3.up * 1.5f;
+                    + rollUp * rearHeight;
+                if (!worldRollCam)
+                {
+                    float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
+                    desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
+                }
+                desiredLook = target.position + rollUp * 1.5f;
             }
             else
             {
@@ -530,7 +560,8 @@ namespace Groundfire
                 // 2026-12-03 (build #82): same follow as the
                 // high-rear branch above — the offset follows the
                 // ship's full forward while an air maneuver runs.
-                targetForward = Vector3.Slerp(targetForward, target.forward, maneuverCamBlend);
+                targetForward = worldRollCam ? target.forward
+                    : Vector3.Slerp(targetForward, target.forward, maneuverCamBlend);
                 Quaternion orbit = Quaternion.AngleAxis(orbitYaw, Vector3.up);
                 Vector3 offsetDir = orbit * -targetForward;
                 // 2026-12-02 (Jesse, build 42): +/− zoom offset.
@@ -539,12 +570,15 @@ namespace Groundfire
                 ApplyZoom(ref chaseDistance, ref chaseHeight);
                 desiredPos = target.position
                     + offsetDir * chaseDistance
-                    + Vector3.up * chaseHeight;
+                    + rollUp * chaseHeight;
 
-                float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
-                desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
+                if (!worldRollCam)
+                {
+                    float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
+                    desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
+                }
 
-                desiredLook = target.position + Vector3.up * 1.5f + targetForward * 4f;
+                desiredLook = target.position + rollUp * 1.5f + targetForward * 4f;
             }
 
             // 2026-12-03 (build #68 — Jesse: fly in the mines): the
@@ -589,7 +623,7 @@ namespace Groundfire
             // overrides cockpit, so it keeps its own smoothing, as
             // do chase / high-rear / free-look). A first-person
             // camera has no trailing to smooth.
-            bool cockpitSnap = IsCockpit && !pan360Active;
+            bool cockpitSnap = (IsCockpit && !pan360Active) || worldRollCam;
             if (cockpitSnap)
             {
                 transform.position = desiredPos;
@@ -598,7 +632,11 @@ namespace Groundfire
             }
             else
             {
-                float posRate = pan360SpaceCentre ? Pan360SpacePositionRate : 6f;
+                // Free-look drag must track the finger: the shared
+                // 6/s chase lerp made LOOK feel unresponsive even
+                // when the orbit angle had moved (Jesse 2026-12-14).
+                float posRate = pan360SpaceCentre ? Pan360SpacePositionRate
+                    : FreeLookEnabled ? 20f : 6f;
                 float posK = 1f - Mathf.Exp(-posRate * dt);
                 transform.position = Vector3.Lerp(transform.position, desiredPos, posK);
 
@@ -607,7 +645,8 @@ namespace Groundfire
                     lookPoint = desiredLook;
                     lookInitialised = true;
                 }
-                float lookRate = pan360SpaceCentre ? Pan360SpaceLookRate : 8f;
+                float lookRate = pan360SpaceCentre ? Pan360SpaceLookRate
+                    : FreeLookEnabled ? 24f : 8f;
                 float lookK = 1f - Mathf.Exp(-lookRate * dt);
                 lookPoint = Vector3.Lerp(lookPoint, desiredLook, lookK);
             }
@@ -626,7 +665,11 @@ namespace Groundfire
             // after the maneuver, so the camera never sticks
             // rolled.
             Vector3 camUp = Vector3.up;
-            if (maneuverCamBlend > 0f)
+            if (worldRollCam)
+            {
+                camUp = target.up;
+            }
+            else if (maneuverCamBlend > 0f)
             {
                 float upBlend = maneuverCamBlend;
                 if (Vector3.Dot(Vector3.up, target.up) < -0.999f)
@@ -642,6 +685,12 @@ namespace Groundfire
             {
                 speedRatio = Mathf.Clamp01(Mathf.Abs(targetVehicle.Speed) / targetVehicle.Data.TopSpeed);
             }
+            // Build #385 flicker: near 0.3 / far 3000 gave
+            // poor depth precision (z-fight shimmer on dense
+            // distant city geometry). Chase views sit metres
+            // from the ship, so near 1.2 is safe there and
+            // quadruples depth precision; cockpit keeps 0.1.
+            cam.nearClipPlane = IsCockpit && !pan360Active ? 0.1f : 1.2f;
             float targetFov = Mathf.Lerp(60f, 72f, speedRatio);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-4f * dt));
         }
@@ -1614,6 +1663,12 @@ namespace Groundfire
             // 2026-12-14 build #384 (v376): Cybertruck (roof
             // 2.20 m, 6.85 m long) — proposed offset.
             case VehicleId.Cybertruck: return new Vector3(0f, 2.35f, -0.20f);
+            case VehicleId.MysteryMachine: return new Vector3(0f, 4.54f, -0.20f);
+            case VehicleId.JurassicJeep: return new Vector3(0f, 3.85f, -0.20f);
+            case VehicleId.JurassicExplorer: return new Vector3(0f, 2.96f, -0.20f);
+            case VehicleId.HummerH2Limo: return new Vector3(0f, 2.14f, -0.20f);
+            case VehicleId.HummerH2: return new Vector3(0f, 2.95f, -0.20f);
+            case VehicleId.CybertruckVariant: return new Vector3(0f, 2.35f, -0.20f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }
@@ -1822,10 +1877,14 @@ namespace Groundfire
                 {
                     continue;
                 }
-                if (go.GetComponent<UnityEngine.UI.Button>() != null)
-                {
-                    return true;
-                }
+                // Plain tap Buttons do NOT block the orbit
+                // (2026-12-14, Jesse: LOOK barely responded). The
+                // HUD is dense with tap buttons, so most swipes
+                // began on one and were dead touches. A tap still
+                // clicks (no drag = no orbit); a drag orbits and
+                // Unity cancels the click on release outside.
+                // Hold buttons / slider / joystick below still
+                // keep their own behaviour.
                 if (go.GetComponent<MobileControls.HoldButtonHandler>() != null)
                 {
                     return true;

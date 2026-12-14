@@ -990,8 +990,8 @@ namespace Groundfire
             mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.SetFloat("_Cull", 2f); // build #384 flicker round 5: front-face only (was double-sided; back faces stacked into opaque shards)
-            mat.renderQueue = 2900; // before water/gate transparents
+            mat.SetFloat("_Cull", 0f); // build #385: clouds restored as they were (Jesse) — double-sided
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             cache.Add(key, mat);
             return mat;
         }
@@ -3632,12 +3632,151 @@ namespace Groundfire
         private static Mesh terranSmallBuildingMesh;
         private static Mesh terranSmallBuildingInfillMesh;
 
+        // Build #385 (Jesse: STILL old blue infill blocks on
+        // Earth/Eden, only hero spire): the imported-mesh
+        // path kept failing on device (useTerranBuildings
+        // false -> tapered blue infill + warm bands in his
+        // screenshots), so the geometry no longer depends
+        // on Unity's OBJ importer at all. The same OBJ
+        // files are staged as .txt TextAssets and parsed
+        // here (v/vt/vn/f, fan triangulation); the parsed
+        // mesh is readable by construction. Importer mesh
+        // is only a fallback if a TextAsset is missing.
+        private static Mesh LoadTerranMesh(string path)
+        {
+            TextAsset text = Resources.Load<TextAsset>(path);
+            if (text != null)
+            {
+                Mesh parsed = ParseObjMesh(text.text, path);
+                if (parsed != null)
+                {
+                    return parsed;
+                }
+            }
+            return LoadBuildingMesh(path);
+        }
+
+        private static Mesh ParseObjMesh(string obj, string label)
+        {
+            List<Vector3> verts = new List<Vector3>();
+            List<Vector2> uvs = new List<Vector2>();
+            List<Vector3> normals = new List<Vector3>();
+            List<Vector3> outVerts = new List<Vector3>();
+            List<Vector2> outUvs = new List<Vector2>();
+            List<Vector3> outNormals = new List<Vector3>();
+            List<int> tris = new List<int>();
+            System.Globalization.CultureInfo inv =
+                System.Globalization.CultureInfo.InvariantCulture;
+            string[] lines = obj.Split('\n');
+            for (int li = 0; li < lines.Length; li++)
+            {
+                string line = lines[li].Trim();
+                if (line.Length < 2)
+                {
+                    continue;
+                }
+                string[] parts = line.Split(new char[] { ' ', '\t' },
+                    System.StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0)
+                {
+                    continue;
+                }
+                float a, b, c;
+                if (parts[0] == "v" && parts.Length >= 4
+                    && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out a)
+                    && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, inv, out b)
+                    && float.TryParse(parts[3], System.Globalization.NumberStyles.Float, inv, out c))
+                {
+                    verts.Add(new Vector3(a, b, c));
+                }
+                else if (parts[0] == "vt" && parts.Length >= 3
+                    && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out a)
+                    && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, inv, out b))
+                {
+                    uvs.Add(new Vector2(a, b));
+                }
+                else if (parts[0] == "vn" && parts.Length >= 4
+                    && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out a)
+                    && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, inv, out b)
+                    && float.TryParse(parts[3], System.Globalization.NumberStyles.Float, inv, out c))
+                {
+                    normals.Add(new Vector3(a, b, c));
+                }
+                else if (parts[0] == "f" && parts.Length >= 4)
+                {
+                    int[] face = new int[parts.Length - 1];
+                    bool ok = true;
+                    for (int i = 1; i < parts.Length; i++)
+                    {
+                        string[] idx = parts[i].Split('/');
+                        int vi;
+                        if (!int.TryParse(idx[0], out vi))
+                        {
+                            ok = false;
+                            break;
+                        }
+                        if (vi < 0)
+                        {
+                            vi = verts.Count + vi + 1;
+                        }
+                        if (vi < 1 || vi > verts.Count)
+                        {
+                            ok = false;
+                            break;
+                        }
+                        int ti = 0;
+                        int ni = 0;
+                        if (idx.Length > 1)
+                        {
+                            int.TryParse(idx[1], out ti);
+                        }
+                        if (idx.Length > 2)
+                        {
+                            int.TryParse(idx[2], out ni);
+                        }
+                        face[i - 1] = outVerts.Count;
+                        outVerts.Add(verts[vi - 1]);
+                        outUvs.Add(ti >= 1 && ti <= uvs.Count ? uvs[ti - 1] : Vector2.zero);
+                        outNormals.Add(ni >= 1 && ni <= normals.Count
+                            ? normals[ni - 1] : Vector3.up);
+                    }
+                    if (!ok)
+                    {
+                        continue;
+                    }
+                    for (int i = 1; i + 1 < face.Length; i++)
+                    {
+                        tris.Add(face[0]);
+                        tris.Add(face[i]);
+                        tris.Add(face[i + 1]);
+                    }
+                }
+            }
+            if (outVerts.Count < 3 || tris.Count < 3)
+            {
+                Debug.LogWarning("[TownBuilder] " + label
+                    + " OBJ text parse empty — importer fallback.");
+                return null;
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = label;
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices = outVerts.ToArray();
+            mesh.uv = outUvs.ToArray();
+            mesh.normals = outNormals.ToArray();
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            Debug.Log("[TownBuilder] " + label + " parsed from OBJ text: "
+                + outVerts.Count + " verts / " + (tris.Count / 3) + " tris.");
+            return mesh;
+        }
+
         private static bool LoadTerranBuildingModels()
         {
-            terranSkyscraperMesh = LoadBuildingMesh("Buildings/TerranSkyscraper/TerranSkyscraper");
-            terranSkyscraperInfillMesh = LoadBuildingMesh("Buildings/TerranSkyscraper/TerranSkyscraperInfill");
-            terranSmallBuildingMesh = LoadBuildingMesh("Buildings/TerranSmallBuilding/TerranSmallBuilding");
-            terranSmallBuildingInfillMesh = LoadBuildingMesh("Buildings/TerranSmallBuilding/TerranSmallBuildingInfill");
+            terranSkyscraperMesh = LoadTerranMesh("Buildings/TerranSkyscraper/TerranSkyscraper");
+            terranSkyscraperInfillMesh = LoadTerranMesh("Buildings/TerranSkyscraper/TerranSkyscraperInfill");
+            terranSmallBuildingMesh = LoadTerranMesh("Buildings/TerranSmallBuilding/TerranSmallBuilding");
+            terranSmallBuildingInfillMesh = LoadTerranMesh("Buildings/TerranSmallBuilding/TerranSmallBuildingInfill");
             // Build #383: non-null is NOT enough — in v373/v374
             // the meshes loaded (the old buildings were
             // suppressed) yet nothing rendered, while the
@@ -6086,7 +6225,14 @@ namespace Groundfire
                     // the tapered box + band byte-identical.
                     if (useTerranBuildings)
                     {
-                        modelLists.TerranTallInfill.Add(towerMatrix);
+                        // Build #385: spire aspect — the old
+                        // stubby matrix squashed the model
+                        // into a tapered block. Narrower +
+                        // taller reads as Jesse's skyscraper;
+                        // collider matrix unchanged.
+                        modelLists.TerranTallInfill.Add(Matrix4x4.TRS(
+                            new Vector3(x, y + h * 0.8f, z), rot,
+                            new Vector3(w * 0.72f, h * 1.6f, d * 0.72f)));
                         AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx], towerMatrix, true);
                         placed++;
                         continue;
@@ -6244,7 +6390,9 @@ namespace Groundfire
                     // first pass above. Void byte-identical.
                     if (useTerranBuildings)
                     {
-                        modelLists.TerranSmallInfill.Add(towerMatrix);
+                        modelLists.TerranSmallInfill.Add(Matrix4x4.TRS(
+                            new Vector3(x, y + h * 0.65f, z), rot,
+                            new Vector3(w * 0.85f, h * 1.3f, d * 0.85f)));
                         AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx], towerMatrix, false);
                         placed++;
                         continue;
@@ -6369,18 +6517,10 @@ namespace Groundfire
             return (h & 0x7fffffff) / 2147483647f;
         }
 
-        // 2026-12-14 (build #384 flicker round 5 — Jesse: Kaamo
-        // shards still flickering): the ellipsoids sat at y
-        // 150-420, INSIDE the 400 m flight band, radius 380-760
-        // around the centre — the camera flew through/near them
-        // and near-plane slicing of the double-sided shells made
-        // the flat mauve shards in both videos (constant opaque
-        // RGB, ALT 100-371). Four fade/toggle rounds never cured
-        // it on device, so the geometry leaves the flight band:
-        // y 480-700, radius 1100-2000, scaled up to keep the
-        // ground angular size. Camera (ceiling 400 + chase
-        // offset) can never enter or slice one. Stars likewise
-        // y 560-780. Fade/toggle stay as a second layer.
+        // Build #385 (Jesse): clouds restored exactly as
+        // they were before round 5 — the flicker was not
+        // the clouds (see NOTES: MSAA disabled in the URP
+        // asset + near/far depth precision).
         // Sunset clouds in three layers (2026-11-29 detail pass — was one
         // flat layer of 9): low layer big and warm near the horizon glow,
         // mid layer the original pink, high layer smaller and paler
@@ -6392,11 +6532,11 @@ namespace Groundfire
             for (int i = 0; i < 8; i++)
             {
                 float angle = i * (Mathf.PI * 2f / 8f) + 0.11f;
-                float radius = 1100f + (float)rng.NextDouble() * 500f;
-                float y = 480f + (float)rng.NextDouble() * 60f;
-                float sx = 320f + (float)rng.NextDouble() * 200f;
-                float sy = 18f + (float)rng.NextDouble() * 12f;
-                float sz = 190f + (float)rng.NextDouble() * 130f;
+                float radius = 380f + (float)rng.NextDouble() * 240f;
+                float y = 150f + (float)rng.NextDouble() * 50f;
+                float sx = 120f + (float)rng.NextDouble() * 100f;
+                float sy = 8f + (float)rng.NextDouble() * 5f;
+                float sz = 70f + (float)rng.NextDouble() * 60f;
                 low.Add(Matrix4x4.TRS(
                     new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
@@ -6405,11 +6545,11 @@ namespace Groundfire
             for (int i = 0; i < 9; i++)
             {
                 float angle = i * (Mathf.PI * 2f / 9f) + 0.23f;
-                float radius = 1250f + (float)rng.NextDouble() * 550f;
-                float y = 540f + (float)rng.NextDouble() * 80f;
-                float sx = 260f + (float)rng.NextDouble() * 180f;
-                float sy = 16f + (float)rng.NextDouble() * 10f;
-                float sz = 160f + (float)rng.NextDouble() * 110f;
+                float radius = 420f + (float)rng.NextDouble() * 260f;
+                float y = 190f + (float)rng.NextDouble() * 90f;
+                float sx = 90f + (float)rng.NextDouble() * 90f;
+                float sy = 7f + (float)rng.NextDouble() * 5f;
+                float sz = 55f + (float)rng.NextDouble() * 55f;
                 mid.Add(Matrix4x4.TRS(
                     new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
@@ -6418,11 +6558,11 @@ namespace Groundfire
             for (int i = 0; i < 7; i++)
             {
                 float angle = i * (Mathf.PI * 2f / 7f) + 0.41f;
-                float radius = 1400f + (float)rng.NextDouble() * 600f;
-                float y = 610f + (float)rng.NextDouble() * 90f;
-                float sx = 200f + (float)rng.NextDouble() * 140f;
-                float sy = 14f + (float)rng.NextDouble() * 8f;
-                float sz = 130f + (float)rng.NextDouble() * 90f;
+                float radius = 480f + (float)rng.NextDouble() * 280f;
+                float y = 320f + (float)rng.NextDouble() * 100f;
+                float sx = 60f + (float)rng.NextDouble() * 70f;
+                float sy = 5f + (float)rng.NextDouble() * 4f;
+                float sz = 40f + (float)rng.NextDouble() * 40f;
                 high.Add(Matrix4x4.TRS(
                     new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
@@ -6440,8 +6580,8 @@ namespace Groundfire
             for (int i = 0; i < 80; i++)
             {
                 float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float radius = 900f + (float)rng.NextDouble() * 700f;
-                float y = 560f + (float)rng.NextDouble() * 220f;
+                float radius = 300f + (float)rng.NextDouble() * 250f;
+                float y = 380f + (float)rng.NextDouble() * 200f;
                 float s = 1.5f + (float)rng.NextDouble() * 2f;
                 stars.Add(Matrix4x4.TRS(
                     new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),

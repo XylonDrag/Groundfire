@@ -118,6 +118,22 @@ namespace Groundfire
                 diamondRenderer.enabled = false;
                 return;
             }
+            // Build #385: no diamond for a cross-world
+            // objective (it would sit 540 km away).
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null
+                && Mathf.Abs(objectivePos.x
+                    - gm.PlayerVehicle.transform.position.x) > 10000f)
+            {
+                diamondRenderer.enabled = false;
+                lineTimer += Time.deltaTime;
+                if (lineTimer >= 0.25f)
+                {
+                    lineTimer = 0f;
+                    UpdateObjectiveLine();
+                }
+                return;
+            }
 
             if (cachedCamera == null)
             {
@@ -186,6 +202,15 @@ namespace Groundfire
             Vector3 playerPos = gameManager.PlayerVehicle.transform.position;
             float dx = objectivePos.x - playerPos.x;
             float dz = objectivePos.z - playerPos.z;
+            // Build #385: worlds sit at +20,000 m X offsets
+            // (Earth +540,000) — an objective in another
+            // world read as "Smuggler's Trail — 540064 m".
+            // Cross-world objectives say so instead.
+            if (Mathf.Abs(dx) > 10000f)
+            {
+                HUD.Instance.SetObjective(objectiveLabel + "  —  other world");
+                return;
+            }
             int distance = Mathf.RoundToInt(Mathf.Sqrt(dx * dx + dz * dz));
             HUD.Instance.SetObjective(objectiveLabel + "  —  " + distance + " m");
         }

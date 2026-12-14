@@ -501,6 +501,13 @@ namespace Groundfire
         // never a surface, and the space clamp keeps the player
         // 1600+ m short of the nearest body anyway.
         public const float NeighborDistance = 3050f;
+        // Build #385 (Jesse 2026-12-14): every planet visible
+        // from space sits at ALT 300 — neighbor disc CENTRES
+        // are pinned to this altitude in every system/world
+        // (was elevations 7-26 degrees, centres up to ~1600 m
+        // up). Azimuth spread and NeighborDistance unchanged;
+        // planet-lock / approach read Center, so they follow.
+        public const float NeighborAltitude = 300f;
         // Crosshair lock-on time before USE travel arms — a
         // planet merely crossing the crosshair in a turn never
         // steals a USE press meant for a rock or a dock.
@@ -3577,9 +3584,8 @@ namespace Groundfire
         /// Eden Prime, so Terran's sky carries all twelve; the
         /// one other planet in Shima), evenly spread in azimuth
         /// around the station in system/member order (Sol reads
-        /// Mercury..Pluto around the sky), elevations cycling
-        /// 7-26 degrees so the ring of planets sits above the
-        /// home planet's limb and clear of the gate columns.
+        /// Mercury..Pluto around the sky), all centres at ALT 300
+        /// (build #385, Jesse) on one level plane.
         /// Each body wears its own world's planet texture (the
         /// same procedural disc BuildPlanet paints for it at
         /// home, cached per world) on an Unlit material — the
@@ -3628,22 +3634,21 @@ namespace Groundfire
                 : 215f;
             Vector3 station = JumpGateSystem.StationPositionFor(host);
             // Per-host azimuth phase so two worlds' skies do not
-            // line up identically; elevations cycle so adjacent
-            // planets never share a sight line.
+            // line up identically. Build #385 (Jesse): no
+            // elevation cycle — every neighbor centre is at
+            // ALT NeighborAltitude (300), so the ring of
+            // planets sits on one level plane in every sky.
             float azimuthPhase = (int)host * 37f;
-            float[] elevations = new float[] { 14f, 26f, 7f, 20f };
             for (int i = 0; i < neighbors.Length; i++)
             {
                 GalaxyTravel.NeighborPlanetInfo neighbor = neighbors[i];
                 float azimuth = (azimuthPhase
                     + i * 360f / neighbors.Length) * Mathf.Deg2Rad;
-                float elevation = elevations[(i + (int)host) % elevations.Length]
-                    * Mathf.Deg2Rad;
-                Vector3 dir = new Vector3(
-                    Mathf.Cos(elevation) * Mathf.Sin(azimuth),
-                    Mathf.Sin(elevation),
-                    Mathf.Cos(elevation) * Mathf.Cos(azimuth));
-                Vector3 center = station + dir * NeighborDistance;
+                Vector3 center = station + new Vector3(
+                    Mathf.Sin(azimuth) * NeighborDistance,
+                    0f,
+                    Mathf.Cos(azimuth) * NeighborDistance);
+                center.y = NeighborAltitude;
 
                 GameObject body = new GameObject(
                     "NeighborPlanet_" + host + "_" + neighbor.World);
