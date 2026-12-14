@@ -392,7 +392,11 @@ namespace Groundfire
         // 2026-12-11 build #364: Iron Man — Jesse's red-arm
         // repaint conversion, added as a vehicle. Next free id
         // after this is 356.
-        IronMan = 355 }
+        IronMan = 355,
+        // 2026-12-13 build #382 (v374): Atreides Ornithopter —
+        // Sketchfab model by narchl (CC-BY-4.0), supplied by
+        // Jesse. Next free id after this is 357.
+        Ornithopter = 356 }
 
     public static class WorldData
     {

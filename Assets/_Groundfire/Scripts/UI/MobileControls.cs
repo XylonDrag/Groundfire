@@ -8950,6 +8950,13 @@ namespace Groundfire
 
         private static int GalaxySystemIndexFor(WorldId world)
         {
+            // Build #382: Terran sits in two systems (Sol Earth,
+            // Astere Eden Prime) — resolve to the identity last
+            // travelled to, never both (see GameManager.TerranIsEarth).
+            if (world == WorldId.Terran)
+            {
+                return GameManager.TerranIsEarth ? 0 : 1;
+            }
             for (int i = 0; i < GalaxySystems.Length; i++)
             {
                 for (int j = 0; j < GalaxySystems[i].Worlds.Length; j++)
@@ -10303,7 +10310,8 @@ namespace Groundfire
             // every planet is its own homeworld, so current is
             // a plain world match (Earth Terran, Mars, and the
             // seven new worlds alike).
-            bool isCurrent = planet.World == current;
+            bool isCurrent = planet.World == current
+                && (planet.World != WorldId.Terran || GameManager.TerranIsEarth);
             GameObject pointObj = new GameObject("GalaxySolPoint_" + index);
             pointObj.transform.SetParent(galaxyMapContent, false);
             Image hitImage = pointObj.AddComponent<Image>();
@@ -10398,6 +10406,15 @@ namespace Groundfire
             // for its own world (fly / gates / Khador).
             if (planet.World == GameManager.CurrentWorld)
             {
+                // Build #382: tapping Earth while in Terran as
+                // Eden Prime switches the map identity to Earth
+                // (same world, no travel); tapping it again closes.
+                if (planet.World == WorldId.Terran && !GameManager.TerranIsEarth)
+                {
+                    GameManager.TerranIsEarth = true;
+                    RebuildGalaxyMapPoints();
+                    return;
+                }
                 CloseGalaxyMap();
                 return;
             }
@@ -10407,7 +10424,11 @@ namespace Groundfire
 
         private void AddGalaxyWorldPoint(WorldId world, Vector2 pos, WorldId current)
         {
-            bool isCurrent = world == current;
+            // Build #382: the Astere Eden Prime point is current
+            // only under the Eden Prime identity (see
+            // GameManager.TerranIsEarth).
+            bool isCurrent = world == current
+                && (world != WorldId.Terran || !GameManager.TerranIsEarth);
             Color accent = GalaxyMapWorldAccent(world);
             GameObject pointObj = new GameObject("GalaxyPoint_" + world);
             pointObj.transform.SetParent(galaxyMapContent, false);
@@ -10532,6 +10553,14 @@ namespace Groundfire
             galaxySelectedWorld = (int)world;
             if (world == GameManager.CurrentWorld)
             {
+                // Build #382: tapping Eden Prime while in Terran
+                // as Earth switches the map identity back.
+                if (world == WorldId.Terran && GameManager.TerranIsEarth)
+                {
+                    GameManager.TerranIsEarth = false;
+                    RebuildGalaxyMapPoints();
+                    return;
+                }
                 CloseGalaxyMap();
                 return;
             }
@@ -10644,10 +10673,18 @@ namespace Groundfire
             {
                 if (galaxyTravelPromptSolPlanet >= 0)
                 {
+                    if (GalaxyTravel.SolPlanets[galaxyTravelPromptSolPlanet].World == WorldId.Terran)
+                    {
+                        GameManager.TerranIsEarth = true;
+                    }
                     lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 0);
                 }
                 else
                 {
+                    if (world == WorldId.Terran)
+                    {
+                        GameManager.TerranIsEarth = false;
+                    }
                     lockSystem.BeginGalaxyTravel(world);
                 }
             }
@@ -10666,10 +10703,18 @@ namespace Groundfire
             {
                 if (galaxyTravelPromptSolPlanet >= 0)
                 {
+                    if (GalaxyTravel.SolPlanets[galaxyTravelPromptSolPlanet].World == WorldId.Terran)
+                    {
+                        GameManager.TerranIsEarth = true;
+                    }
                     lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 1);
                 }
                 else
                 {
+                    if (world == WorldId.Terran)
+                    {
+                        GameManager.TerranIsEarth = false;
+                    }
                     lockSystem.BeginGateTrip(world);
                 }
             }
@@ -10688,10 +10733,18 @@ namespace Groundfire
             {
                 if (galaxyTravelPromptSolPlanet >= 0)
                 {
+                    if (GalaxyTravel.SolPlanets[galaxyTravelPromptSolPlanet].World == WorldId.Terran)
+                    {
+                        GameManager.TerranIsEarth = true;
+                    }
                     lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 2);
                 }
                 else
                 {
+                    if (world == WorldId.Terran)
+                    {
+                        GameManager.TerranIsEarth = false;
+                    }
                     lockSystem.BeginKhadorTrip(world);
                 }
             }

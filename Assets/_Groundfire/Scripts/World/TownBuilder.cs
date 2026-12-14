@@ -880,7 +880,16 @@ namespace Groundfire
                 return GlassBlue;
             }
             Material mat = new Material(shader);
-            mat.SetColor("_BaseColor", Color.white);
+            // Build #382 (Jesse: new Terran buildings not
+            // visible, colliders live): render both faces —
+            // decimated AI-model shells are open/irregular, so
+            // backface culling can erase whole buildings from
+            // some angles (same fix as Vossk station, #380) —
+            // and lift the very dark albedo so the buildings
+            // read against bright desert.
+            mat.SetColor("_BaseColor", new Color(1.45f, 1.45f, 1.45f, 1f));
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", 0f);
             if (albedo != null)
             {
                 mat.SetTexture("_BaseMap", albedo);
@@ -1225,7 +1234,29 @@ namespace Groundfire
             {
                 int cx = (int)(chunk.Key >> 32);
                 int cz = (int)(chunk.Key & 0xffffffffL);
-                CreateCombined(name + "_" + cx + "_" + cz, parent, source, chunk.Value, material, false);
+                GameObject go = CreateCombined(name + "_" + cx + "_" + cz, parent, source, chunk.Value, material, false);
+                if (go == null)
+                {
+                    continue;
+                }
+                // Build #382: never let frustum/occlusion
+                // culling erase a chunk whose combined-mesh
+                // bounds came out wrong — pin the bounds to
+                // the chunk's actual footprint (instances are
+                // unit-cube matrices, <=40 m tall) and opt out
+                // of occlusion culling.
+                MeshFilter filter = go.GetComponent<MeshFilter>();
+                if (filter != null && filter.sharedMesh != null)
+                {
+                    filter.sharedMesh.bounds = new Bounds(
+                        new Vector3((cx + 0.5f) * chunkSize, 0f, (cz + 0.5f) * chunkSize),
+                        new Vector3(chunkSize + 60f, 1200f, chunkSize + 60f));
+                }
+                MeshRenderer renderer = go.GetComponent<MeshRenderer>();
+                if (renderer != null)
+                {
+                    renderer.allowOcclusionWhenDynamic = false;
+                }
             }
         }
 
@@ -2745,14 +2776,97 @@ namespace Groundfire
         // fade can never weaken near the cloud ring edge, and
         // no per-layer bands, so no layer is ever partly visible
         // at flight altitude.
+        // 2026-12-13 (build #382, Jesse: flicker STILL happening on
+        // Kaamo at ALT 367 down to ~150 — dark/red flat shards):
+        // round 2's alpha fade alone did not kill it on device.
+        // Two holes: (1) cam is captured ONCE in Start — if
+        // Camera.main was null/not yet the flight camera then, the
+        // old code returned fade 1 forever; (2) alpha 0 on a
+        // double-sided transparent combined mesh is the only thing
+        // hiding huge ellipsoids the camera slices through, and
+        // stacked front/back faces read near-opaque dark red under
+        // Kaamo's tint. Round 3: re-resolve the camera, take the
+        // HIGHER of camera and player altitude (a rig-parent camera
+        // near y 0 can no longer keep clouds alive at flight
+        // altitude), and HARD-TOGGLE the cloud renderers off when
+        // the fade reaches 0 — no cloud surface exists to slice,
+        // whatever the material does. Ground look below y 60 is
+        // unchanged; renderers return as the player descends.
+        private readonly List<MeshRenderer> cloudRenderers = new List<MeshRenderer>();
+        private int cloudRendererScanFrame = -1000;
+
         private float CloudAltitudeFade()
         {
-            if (cam == null)
+            if (cam == null || !cam.isActiveAndEnabled)
             {
-                return 1f;
+                cam = Camera.main;
             }
-            float fade = Mathf.Clamp01((100f - cam.transform.position.y) / 40f);
-            return fade * fade * (3f - 2f * fade);
+            float altitude = cam != null ? cam.transform.position.y : 0f;
+            if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
+            {
+                altitude = Mathf.Max(altitude,
+                    GameManager.Instance.PlayerVehicle.transform.position.y);
+            }
+            float fade = Mathf.Clamp01((100f - altitude) / 40f);
+            fade = fade * fade * (3f - 2f * fade);
+            SetCloudRenderersEnabled(fade > 0.001f);
+            return fade;
+        }
+
+        private void SetCloudRenderersEnabled(bool enabled)
+        {
+            // Cloud meshes are built per world (SunsetCloudLow*,
+            // SunsetClouds*, SunsetCloudHigh*) and worlds build
+            // lazily, so re-scan roots at most once a second and
+            // cache; destroyed entries pruned. Toggling only on
+            // disagreement keeps steady state free.
+            if (Time.frameCount - cloudRendererScanFrame >= 60)
+            {
+                cloudRendererScanFrame = Time.frameCount;
+                GameObject[] roots = UnityEngine.SceneManagement.SceneManager
+                    .GetActiveScene().GetRootGameObjects();
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    CollectCloudRenderers(roots[r].transform, 0);
+                }
+            }
+            for (int i = cloudRenderers.Count - 1; i >= 0; i--)
+            {
+                MeshRenderer mr = cloudRenderers[i];
+                if (mr == null)
+                {
+                    cloudRenderers.RemoveAt(i);
+                    continue;
+                }
+                if (mr.enabled != enabled)
+                {
+                    mr.enabled = enabled;
+                }
+            }
+        }
+
+        private void CollectCloudRenderers(Transform t, int depth)
+        {
+            if (t.name.StartsWith("SunsetCloud"))
+            {
+                MeshRenderer mr = t.GetComponent<MeshRenderer>();
+                if (mr != null && !cloudRenderers.Contains(mr))
+                {
+                    cloudRenderers.Add(mr);
+                }
+                return;
+            }
+            // Cloud meshes sit at most a couple of levels under a
+            // world/town root; cap the walk so the once-a-second
+            // scan never traverses whole NPC/vehicle hierarchies.
+            if (depth >= 4)
+            {
+                return;
+            }
+            for (int c = 0; c < t.childCount; c++)
+            {
+                CollectCloudRenderers(t.GetChild(c), depth + 1);
+            }
         }
 
         private void SetCloudColor(Material mat, Color tint, float alpha)
@@ -5431,11 +5545,28 @@ namespace Groundfire
         // range): the mine surface entrance/return around (40,-10)
         // and the target range at (1800,-300). Towns/roads/sky
         // station already clear via the shared rules.
+        // 2026-12-13 (build #382 / v374 — Jesse colliding with
+        // something invisible at the Eden Prime stunt area gate):
+        // the stunt gate (-450,-450, StuntGate.TerranGateXZ) was
+        // missing here. It sits 212 m from Dusthaven, outside the
+        // 150 m town exclusion, so infill towers spawned on top
+        // of it — re-derived placement puts a 17.8x16.1 m, 23.8 m
+        // tall tower 9.4 m from the ring centre (inside the 12 m
+        // ring) and another 17.2 m away. Their tapered-box
+        // colliders blocked the gate approach at ground and
+        // flight height. 90 m clears the ring, the 40 m arrival
+        // point and the Dusthaven approach corridor.
         private static bool EarthInfillBlocked(WorldId world, float x, float z)
         {
             if (world != WorldId.Terran)
             {
                 return false;
+            }
+            float gdx = x + 450f;
+            float gdz = z + 450f;
+            if (gdx * gdx + gdz * gdz <= 90f * 90f)
+            {
+                return true;
             }
             float mdx = x - 40f;
             float mdz = z + 10f;
@@ -5469,6 +5600,40 @@ namespace Groundfire
         private static bool EdenPrimeInfillThinned(WorldId world, int ix, int iz, int salt)
         {
             return world == WorldId.Terran && InfillHash(ix, iz, salt) >= 0.5f;
+        }
+
+        // 2026-12-13 (build #382 / v374 — Jesse: random
+        // collisions anywhere on the Terran surface): v373 kept
+        // the old full-size tapered-box collider (14-24 m wide,
+        // taper 0.62-0.82 at the top) around Jesse's building
+        // models, whose silhouettes are irregular spires — wide
+        // skirt at the base, ~0.60 of footprint at upper-mid
+        // height, ~0.32 at the top (measured on the staged
+        // infill OBJs). Every infill building therefore carried
+        // invisible box corners/walls metres outside the visible
+        // model, and infill covers the whole landmass, so the
+        // player hit invisible walls at random anywhere on
+        // Eden Prime/Earth. The collider is now two stacked
+        // tapered boxes approximating the silhouette: lower half
+        // at 0.85 (tall) / 0.92 (small) of footprint, upper half
+        // at 0.55 / 0.62 (the box taper then narrows the top to
+        // ~0.34-0.45 / ~0.38-0.51, matching the spire). No part
+        // of the collider stands more than ~1 m outside the
+        // visible model; the widest visual band may clip in by
+        // up to ~2 m before contact, which reads as touching
+        // the building instead of an invisible wall. Same
+        // combined collider-only meshes, twice the 12-tri boxes.
+        private static void AddTerranInfillCollider(List<Matrix4x4> list,
+            Matrix4x4 towerMatrix, bool tall)
+        {
+            float lower = tall ? 0.85f : 0.92f;
+            float upper = tall ? 0.55f : 0.62f;
+            list.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(0f, -0.25f, 0f), Quaternion.identity,
+                new Vector3(lower, 0.5f, lower)));
+            list.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(0f, 0.25f, 0f), Quaternion.identity,
+                new Vector3(upper, 0.5f, upper)));
         }
 
         private void BuildCityInfill(WorldId world, List<Matrix4x4>[,] glassByTaper,
@@ -5556,7 +5721,7 @@ namespace Groundfire
                     // no tower ever touches a road — the ring code's
                     // flat 12 m lets the widest towers overlap the
                     // road edge by up to 2 m.
-                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + w * 0.5f)
+                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + Mathf.Max(w, d) * 0.5f)
                     {
                         continue;
                     }
@@ -5582,7 +5747,7 @@ namespace Groundfire
                     if (useTerranBuildings)
                     {
                         modelLists.TerranTallInfill.Add(towerMatrix);
-                        modelLists.TerranInfillCollider[taperIdx].Add(towerMatrix);
+                        AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx], towerMatrix, true);
                         placed++;
                         continue;
                     }
@@ -5710,7 +5875,7 @@ namespace Groundfire
                     float h = 6f + InfillHash(jx, jz, 105) * 14f;
                     // Clearance is per-building (12 m + half-width), so
                     // no block ever touches a road.
-                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + w * 0.5f)
+                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + Mathf.Max(w, d) * 0.5f)
                     {
                         continue;
                     }
@@ -5740,7 +5905,7 @@ namespace Groundfire
                     if (useTerranBuildings)
                     {
                         modelLists.TerranSmallInfill.Add(towerMatrix);
-                        modelLists.TerranInfillCollider[taperIdx].Add(towerMatrix);
+                        AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx], towerMatrix, false);
                         placed++;
                         continue;
                     }
@@ -5785,6 +5950,7 @@ namespace Groundfire
             x = xMin + ix * 30f + (InfillHash(ix, iz, 1) - 0.5f) * 8f;
             z = zMin + iz * 30f + (InfillHash(ix, iz, 2) - 0.5f) * 8f;
             w = 14f + InfillHash(ix, iz, 3) * 10f;
+            float d = 12f + InfillHash(ix, iz, 4) * 8f;
             // Build #379 / v371: mirror the first pass's Eden
             // Prime half-density thin (salt 201) — a thinned
             // tower is not there for the second pass to clear,
@@ -5817,7 +5983,7 @@ namespace Groundfire
             {
                 return false;
             }
-            if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= 12f + w * 0.5f)
+            if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= 12f + Mathf.Max(w, d) * 0.5f)
             {
                 return false;
             }

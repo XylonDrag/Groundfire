@@ -85,6 +85,35 @@ namespace Groundfire
         }
         public float PlaytimeSeconds { get; private set; }
 
+        // 2026-12-13 (build #382 / v374 — Jesse: Galaxy Map said
+        // he was in BOTH Earth and Eden Prime): Terran is one
+        // WorldId wearing two map identities — Sol's Earth and
+        // Astere's Eden Prime — so a plain WorldId match marked
+        // both detail views "YOU ARE HERE". This records which
+        // identity he last travelled to (Galaxy Map travel
+        // choice, or tapping the other identity while already
+        // in Terran); default Eden Prime, the spawn identity.
+        // PlayerPrefs, not the save: display identity only, no
+        // gameplay state, and old saves need no migration.
+        private static bool? terranIsEarth;
+        public static bool TerranIsEarth
+        {
+            get
+            {
+                if (!terranIsEarth.HasValue)
+                {
+                    terranIsEarth = PlayerPrefs.GetInt("TerranIsEarth", 0) != 0;
+                }
+                return terranIsEarth.Value;
+            }
+            set
+            {
+                terranIsEarth = value;
+                PlayerPrefs.SetInt("TerranIsEarth", value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
         // Fuel of the live vehicle; the saved value while no vehicle exists.
         public float Fuel
         {

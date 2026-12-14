@@ -5566,6 +5566,8 @@ namespace Groundfire
     public class SpaceTraffic : MonoBehaviour
     {
         private const int ShipCount = 40;
+        // Build #382 sky-hide throttle (see Update).
+        private static int s_skyHideCheckFrame;
 
         private GameObject[] ships = new GameObject[ShipCount];
         private Vector3[] directions = new Vector3[ShipCount];
@@ -6069,6 +6071,19 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-13 (build #382, Jesse: NO asteroids in ANY
+            // sky of ANY planet): space traffic is space-only too —
+            // if this root is somehow active while the player is
+            // not in space (funnel bypass, lazy world build, stale
+            // collect), re-apply ground visibility to hide the
+            // whole space layer. Throttled by the shared frame
+            // stamp. In space this never fires.
+            if (!JumpGateSystem.IsInSpace
+                && Time.frameCount - s_skyHideCheckFrame >= 60)
+            {
+                s_skyHideCheckFrame = Time.frameCount;
+                GroundVisibility.Reapply();
+            }
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
             // the far world's traffic doesn't fly — 40 ships a
             // world, every frame, 20,000 m away past the far plane.
@@ -6260,6 +6275,8 @@ namespace Groundfire
     public class SpaceAsteroids : MonoBehaviour
     {
         private const int AsteroidCount = 24;
+        // Build #382 sky-hide throttle (see Update).
+        private static int s_skyHideCheckFrame;
 
         private GameObject[] asteroids = new GameObject[AsteroidCount];
         private Vector3[] tumbleAxes = new Vector3[AsteroidCount];
@@ -6816,6 +6833,20 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-13 (build #382, Jesse: NO asteroids in ANY
+            // sky of ANY planet): if this belt is somehow active
+            // while the player is not in space (funnel bypass, lazy
+            // world build, stale collect), re-apply ground
+            // visibility — it hides this belt root / the Terran
+            // host rocks. Throttled by the shared frame stamp so
+            // all belts cost one re-collect a second total. In
+            // space this never fires; mining untouched.
+            if (!JumpGateSystem.IsInSpace
+                && Time.frameCount - s_skyHideCheckFrame >= 60)
+            {
+                s_skyHideCheckFrame = Time.frameCount;
+                GroundVisibility.Reapply();
+            }
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
             // the far world's belt doesn't tumble — 24 asteroids a
             // world, every frame, 20,000 m away past the far plane.

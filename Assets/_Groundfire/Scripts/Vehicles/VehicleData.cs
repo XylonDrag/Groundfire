@@ -2161,6 +2161,20 @@ namespace Groundfire
                     // Batpod (28,000) as the premium hero suit.
                     return new VehicleData(VehicleId.IronMan, "Iron Man",
                         32000, 52f, 30f, 1.8f, 500f, 4, "Light MG", 10f, 8f);
+                case VehicleId.Ornithopter:
+                    // 2026-12-13 build #382 (v374): Atreides
+                    // Ornithopter — Sketchfab "Atreides
+                    // Ornithopter" by narchl (CC-BY-4.0, verified
+                    // from the GLB asset.extras), supplied by
+                    // Jesse. Stats are PROPOSED (agent-proposed,
+                    // not Jesse's decision): a premium flyer —
+                    // fastest hero vehicle (54 m/s vs Iron Man
+                    // 52), strong accel (28), less agile for its
+                    // 23.8 m wingspan (turn 1.6), tough hull
+                    // (800 HP). Price 38,000 cr sits above Iron
+                    // Man (32,000) as the premium flyer.
+                    return new VehicleData(VehicleId.Ornithopter, "Atreides Ornithopter",
+                        38000, 54f, 28f, 1.6f, 800f, 10, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

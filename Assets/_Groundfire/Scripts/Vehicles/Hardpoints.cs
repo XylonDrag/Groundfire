@@ -365,6 +365,48 @@ namespace Groundfire
                             new Vector3(1.20f, 0.06f, -2.80f),
                         },
                     };
+                case VehicleId.Ornithopter:
+                    // 2026-12-13 build #382 (v374): Atreides
+                    // Ornithopter. No hardpoints in the source
+                    // model, so these are computed defaults
+                    // measured from the converted OBJ (Arwing
+                    // scale 1994.4448, builder scale 0.00601671
+                    // -> 23.82 span x 3.60 H x 12.00 L m; ground
+                    // offset 1.798 m; frontZ 6.0 m): primary
+                    // mounts at the nose sides, secondary at
+                    // the wing roots, turrets on the roof spine,
+                    // engine mounts at the tail root, underside
+                    // ports under the body (underside y ~0.88).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.85f, 2.20f, 5.20f),
+                            new Vector3(-0.85f, 2.20f, 5.20f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.10f, 3.00f, 2.60f),
+                            new Vector3(-1.10f, 3.00f, 2.60f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 3.40f, 1.80f),
+                            new Vector3(0f, 3.20f, -1.20f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.60f, 2.20f, -2.80f),
+                            new Vector3(-0.60f, 2.20f, -2.80f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.80f, 0.88f, 3.50f),
+                            new Vector3(0.80f, 0.88f, 3.50f),
+                            new Vector3(-0.80f, 0.88f, -0.50f),
+                            new Vector3(0.80f, 0.88f, -0.50f),
+                        },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

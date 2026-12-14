@@ -882,6 +882,10 @@ namespace Groundfire
         // safety net in Update (see there). Time.frameCount, not
         // Time.time, so it still runs in PhotoMode (timeScale 0).
         private int m_spaceVisibilityCheckFrame;
+        // 2026-12-13 (build #382, Jesse: asteroids STILL in the sky
+        // + Kaamo flicker shards): frame counter for the ground-side
+        // mirror safety net in Update (see there).
+        private int m_groundVisibilityCheckFrame;
 
         // Ground rendering state, captured at jump-out, restored at
         // jump-back (RenderSettings + camera). The day/night cycle
@@ -1700,6 +1704,30 @@ namespace Groundfire
             // would have stayed flagged in-space.)
             if (!IsInSpace)
             {
+                // 2026-12-13 (build #382, Jesse: "Asteroids still
+                // showing up in sky" on v373 + dark flickering shards
+                // over Kaamo at ALT ~370): the ground-side mirror of
+                // the space safety net below, which never existed.
+                // GroundVisibility was funnel-only: any path that
+                // built a world's space layer after the last funnel
+                // call (lazy Ensure* world builds, save loads, planet
+                // approach arrivals) or left a belt root uncollected
+                // left the moon/belt/station/traffic visible over the
+                // land forever — the belt ring sits at y 100-400
+                // above every world's terrain, exactly sky-flight
+                // altitude. Re-apply once a second while NOT in
+                // space, every world: Reapply re-collects (picking
+                // up roots built since) and SetSpaceMode is
+                // idempotent, so steady state is one re-collect a
+                // second and no SetActive calls. NO asteroids in ANY
+                // planet's sky, regardless of how the player got
+                // there. Mining is untouched: in space this never
+                // runs, and the funnel restores the belt on entry.
+                if (Time.frameCount - m_groundVisibilityCheckFrame >= 60)
+                {
+                    m_groundVisibilityCheckFrame = Time.frameCount;
+                    GroundVisibility.Reapply();
+                }
                 return;
             }
             // 2026-12-08 (build #283 — Jesse: "The land should be
@@ -2445,6 +2473,17 @@ namespace Groundfire
                 // touches the rendering funnel (the world is built by ApplySaveData before this
                 // event fires), so the new world's moon / belt / station / gates would stay
                 // visible above the land. Reapply hides the space side for the ground load.
+                // 2026-12-13 (build #382): this is a GROUND save — clear
+                // a stale IsInSpace first (loading a ground save from
+                // the pause menu while in space left it true, so
+                // Reapply applied the SPACE side: belt/moon/station
+                // shown over the land, asteroids in the sky). Restore
+                // ground rendering if the flag was set.
+                if (IsInSpace)
+                {
+                    IsInSpace = false;
+                    RestoreGroundRendering();
+                }
                 GroundVisibility.Reapply();
                 return;
             }

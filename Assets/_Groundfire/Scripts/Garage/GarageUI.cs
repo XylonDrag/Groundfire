@@ -4302,6 +4302,11 @@ namespace Groundfire
                 // Jesse's red-arm repaint suit; sits with his
                 // other hero vehicles (RoboCop Car).
                 VehicleId.IronMan,
+                // 2026-12-13 build #382 (v374): Atreides
+                // Ornithopter, 38,000 cr — sits with Jesse's
+                // hero vehicles (Iron Man). One uniform roster
+                // in every garage.
+                VehicleId.Ornithopter,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken

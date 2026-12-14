@@ -1045,6 +1045,49 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.50f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.Ornithopter)
+            {
+                frontZ = 6.0f;
+                // 2026-12-13 build #382 (v374): Atreides
+                // Ornithopter — Sketchfab by narchl (CC-BY-4.0).
+                // Imported mesh: 88,314 verts / 43,953 tris (NOT
+                // decimated — hi-poly rule; the 48 MB GLB was
+                // 72 textures, baked to one 2048 atlas). Nose
+                // +Z, up +Y, centred at origin; bounds X
+                // 3959.71 (wingspan) x Y 597.69 x Z 1994.44 in
+                // source units. Scale 0.00601671 makes it
+                // 12.00 m long (23.82 m wingspan x 3.60 m
+                // high); child offset +1.798 m puts the lowest
+                // point (feet) on y = 0. No thruster bar — the
+                // rear flames sit at the tail root (engine
+                // mounts (+/-0.60, 2.20, -2.80), computed).
+                // Exhaust is the yellow default. Collider is
+                // BODY-only (2.20 m wide): a full-span collider
+                // would block hangars/doors; wings pass through
+                // (flagged for Jesse).
+                Mesh ornithopterMesh = Resources.Load<Mesh>("Ornithopter/Ornithopter");
+                if (ornithopterMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 1.798f, 0f);
+                    body.transform.localScale = new Vector3(0.00601671f, 0.00601671f, 0.00601671f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = ornithopterMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = OrnithopterMaterial();
+                }
+                else
+                {
+                    Debug.LogError("[VehicleBuilder] Ornithopter mesh not found at Resources/Ornithopter/Ornithopter — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 1.80f, 0f),
+                        new Vector3(2.20f, 1.20f, 12.00f),
+                        MatMetal("ornithopterFallbackBody", new Color(0.25f, 0.28f, 0.18f), 0.35f, 0.5f));
+                }
+                AddCollider(root, new Vector3(0f, 1.80f, 0f), new Vector3(2.20f, 3.60f, 12.00f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.60f, null, null, false, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;
@@ -2138,6 +2181,39 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["ironManBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Ornithopter material (2026-12-13 build #382),
+        /// built in code from the single baked atlas
+        /// (Resources/Ornithopter/): diffuse as Base Map
+        /// only — same shape as IronManMaterial.
+        /// _Metallic 0.35 / _Smoothness 0.45.
+        /// </summary>
+        private static Material OrnithopterMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("ornithopterBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Ornithopter material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("Ornithopter/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["ornithopterBody"] = mat;
             return mat;
         }
 

@@ -5747,15 +5747,12 @@ namespace Groundfire
                         // speed (SpaceFlyPitchLoopRate, 45°/s);
                         // the mine band was not part of the
                         // request and keeps FlyPitchLoopRate.
-                        // Build #380 (Jesse, pitch hold): centred
-                        // stick in SPACE now HOLDS flyPitch where
-                        // he let go — no ease back to level. The
-                        // mine band keeps the old centred ease
-                        // (not part of the request), and input
-                        // blocked (dialogue / garage / destroyed)
-                        // or STOP latched still eases level so the
-                        // vehicle hovers instead of cruising at a
-                        // held angle with no input path.
+                        // Build #382 (Jesse): pitch auto-levels
+                        // back out in SPACE too — centred stick
+                        // eases to the nearest level in space,
+                        // sky and mine alike. A HELD stick still
+                        // loops the full 360 (ceiling exemption
+                        // above unchanged); only release levels.
                         if (Mathf.Abs(pitchInput) > 0.05f)
                         {
                             float loopRate = inSpace
@@ -5763,13 +5760,11 @@ namespace Groundfire
                                 : FlyPitchLoopRate;
                             flyPitch += pitchInput * loopRate * dt;
                         }
-                        else if (!inSpace || inputBlocked || stopLatched)
+                        else
                         {
                             float level = NearestLevelPitch(flyPitch);
                             flyPitch = Mathf.MoveTowards(flyPitch, level, FlyPitchSlewRate * dt);
                         }
-                        // else: space, stick centred, manual —
-                        // pitch holds exactly where it was left.
                     }
                     else
                     {

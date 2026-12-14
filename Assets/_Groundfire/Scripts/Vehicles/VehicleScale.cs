@@ -204,6 +204,10 @@ namespace Groundfire
                 // 6.85 m minimum length exactly (builder scale
                 // 0.00343454), so no floor raise applies.
                 case VehicleId.IronMan: return 6.85f;
+                // 2026-12-13 build #382 (v374): Ornithopter
+                // staged at 12.00 m (builder scale 0.00601671),
+                // above the 6.85 m floor.
+                case VehicleId.Ornithopter: return 12.0f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

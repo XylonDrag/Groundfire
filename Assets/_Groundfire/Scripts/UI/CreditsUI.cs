@@ -548,6 +548,15 @@ namespace Groundfire
             new CreditEntry("DOWNLOADED MODELS",
                 "Iron Man", "Unknown — to confirm", "Unknown — to confirm", "",
                 "Iron Man powered suit in a prone flying pose, red/gold armour — Jesse's red-arm repaint conversion. Source, author and license to confirm (see build #364 notes)"),
+            // 2026-12-13 build #382 (v374): Atreides
+            // Ornithopter — Sketchfab "Atreides Ornithopter"
+            // by narchl, CC-BY-4.0 (author, license and source
+            // verified from the GLB asset.extras; supplied by
+            // Jesse). 43,953 triangles, 88,314 vertices.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Atreides Ornithopter", "narchl", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/atreides-ornithopter-07403015ec1d48098704aa6e621eb375",
+                "Fan-made model by narchl — the Atreides ornithopter from Dune, eight flapping wings and landing legs"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —
