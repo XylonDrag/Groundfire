@@ -85,34 +85,13 @@ namespace Groundfire
         }
         public float PlaytimeSeconds { get; private set; }
 
-        // 2026-12-13 (build #382 / v374 — Jesse: Galaxy Map said
-        // he was in BOTH Earth and Eden Prime): Terran is one
-        // WorldId wearing two map identities — Sol's Earth and
-        // Astere's Eden Prime — so a plain WorldId match marked
-        // both detail views "YOU ARE HERE". This records which
-        // identity he last travelled to (Galaxy Map travel
-        // choice, or tapping the other identity while already
-        // in Terran); default Eden Prime, the spawn identity.
-        // PlayerPrefs, not the save: display identity only, no
-        // gameplay state, and old saves need no migration.
-        private static bool? terranIsEarth;
-        public static bool TerranIsEarth
-        {
-            get
-            {
-                if (!terranIsEarth.HasValue)
-                {
-                    terranIsEarth = PlayerPrefs.GetInt("TerranIsEarth", 0) != 0;
-                }
-                return terranIsEarth.Value;
-            }
-            set
-            {
-                terranIsEarth = value;
-                PlayerPrefs.SetInt("TerranIsEarth", value ? 1 : 0);
-                PlayerPrefs.Save();
-            }
-        }
+        // 2026-12-13 (build #383 / v375): the #382
+        // dual-identity flag is REMOVED — Earth is
+        // its own WorldId (27) and Terran is Eden Prime only,
+        // so YOU ARE HERE is a plain CurrentWorld match. The
+        // old PlayerPrefs key is simply never read again; old
+        // saves load as Terran/Eden Prime exactly as before
+        // (additive enum append, no migration).
 
         // Fuel of the live vehicle; the saved value while no vehicle exists.
         public float Fuel
@@ -990,6 +969,12 @@ namespace Groundfire
             if (data.currentWorld == WorldId.Pluto && !PlutoWorld.IsBuilt)
             {
                 PlutoWorld.EnsureBuilt();
+            }
+            // 2026-12-13 (build #383): an Earth (27) save
+            // loaded directly builds Earth first, same rule.
+            if (data.currentWorld == WorldId.Earth && !EarthWorld.IsBuilt)
+            {
+                EarthWorld.EnsureBuilt();
             }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)

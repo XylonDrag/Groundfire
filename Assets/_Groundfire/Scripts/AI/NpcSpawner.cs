@@ -555,6 +555,24 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-13 (build #383 — Earth separate world): creates
+        /// the Earth instance (same pattern as EnsureWater).
+        /// Called by the EarthWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Earth world. Terran-model NPCs (Earth keeps its pre-#383 Terran population: earth-traffic mixture, police, raider roll — NOT the #377 mixture model).
+        /// </summary>
+        public static void EnsureEarth()
+        {
+            if (InstanceFor(WorldId.Earth) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Earth;
+            GameObject go = new GameObject("NpcSpawnerEarth");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -950,7 +968,7 @@ namespace Groundfire
             get
             {
                 if (World == WorldId.Vossk) return VosskSpaceNpcCount;
-                if (World == WorldId.Terran) return TerranSpaceNpcCount;
+                if (World == WorldId.Terran || World == WorldId.Earth) return TerranSpaceNpcCount; // build #383 Earth = Terran count
                 if (World == WorldId.Nivelian) return NivelianSpaceNpcCount;
                 if (World == WorldId.Midorian) return MidorianSpaceNpcCount;
                 if (World == WorldId.Pirate) return PirateSpaceNpcCount;
@@ -1887,6 +1905,10 @@ namespace Groundfire
         // them all instead of seven copies at every gate.
         private static bool IsSolWorld(WorldId world)
         {
+            // Build #383: Earth (27) is deliberately outside
+            // this range — it keeps the Terran NPC model
+            // (presence gate, earth-traffic mixture, police,
+            // raider roll), not the #377 mixture model.
             return (int)world >= 20 && (int)world <= 26;
         }
 
@@ -3329,6 +3351,26 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-13 (build #383 — Earth separate world):
+            // presence gate, Terran mirror — the Earth
+            // population only exists while the player is in
+            // Earth; leaving clears it and return re-seeds.
+                        if (World == WorldId.Earth)
+            {
+                if (GameManager.CurrentWorld != WorldId.Earth)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
             // 2026-12-04 (build #103, Jesse — same NPC count in
             // the stunt area): stunt presence gate (Terran only).
             // The same pattern as the Vossk gate above, but for
@@ -3674,7 +3716,7 @@ namespace Groundfire
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
                 }
-                if (World == WorldId.Terran)
+                if (World == WorldId.Terran || World == WorldId.Earth) // build #383
                 {
                     for (int i = 0; i < TerranSpaceNpcCount; i++)
                     {
@@ -4092,7 +4134,7 @@ namespace Groundfire
             // NPCs keep the mixed car roster and the existing
             // faction roll below; the stunt area is excluded
             // (its manifest is unchanged).
-            bool earthFlyer = World == WorldId.Terran && isFlyer && !isStunt;
+            bool earthFlyer = (World == WorldId.Terran || World == WorldId.Earth) && isFlyer && !isStunt; // build #383
             FactionId earthFaction = FactionId.TerranFederation;
             VehicleId id = earthFlyer
                 ? PickEarthTrafficShip(out earthFaction)
@@ -5024,7 +5066,7 @@ namespace Groundfire
             {
                 id = PickVoidShipId();
             }
-            else if (World == WorldId.Terran)
+            else if (World == WorldId.Terran || World == WorldId.Earth) // build #383
             {
                 id = PickEarthTrafficShip(out earthFaction);
             }
@@ -5103,7 +5145,7 @@ namespace Groundfire
             // fresh space spawn starts hostile only while its
             // world's retaliation / bribe-hostile flag is set
             // (RetaliationActiveForWorld — same as SpawnOne).
-            npcAI.SetFaction(World == WorldId.Vossk || World == WorldId.Vossk2 ? FactionId.VosskEmpire : World == WorldId.Terran ? earthFaction : World == WorldId.Nivelian || World == WorldId.Nivelian2 ? FactionId.NivelianRepublic : World == WorldId.Midorian || World == WorldId.Midorian2 ? FactionId.MidorianConfederation : World == WorldId.Pirate || World == WorldId.Pirate2 ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
+            npcAI.SetFaction(World == WorldId.Vossk || World == WorldId.Vossk2 ? FactionId.VosskEmpire : (World == WorldId.Terran || World == WorldId.Earth) ? earthFaction : World == WorldId.Nivelian || World == WorldId.Nivelian2 ? FactionId.NivelianRepublic : World == WorldId.Midorian || World == WorldId.Midorian2 ? FactionId.MidorianConfederation : World == WorldId.Pirate || World == WorldId.Pirate2 ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
@@ -5541,7 +5583,7 @@ namespace Groundfire
             // and divers keep Deep subs. Proximity never
             // spawns in the stunt area (CurrentPlayerDomain
             // returns None there), so no stunt gate is needed.
-            bool earthFlyer = World == WorldId.Terran
+            bool earthFlyer = (World == WorldId.Terran || World == WorldId.Earth) // build #383
                 && kind == ProximityKind.Fly;
             FactionId earthFaction = FactionId.TerranFederation;
             VehicleId id = earthFlyer

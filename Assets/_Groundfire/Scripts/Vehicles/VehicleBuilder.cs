@@ -1088,6 +1088,48 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.60f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.Ecto1)
+            {
+                frontZ = 3.425f;
+                // 2026-12-13 build #383 (v375): Ghostbusters
+                // Ecto-1 — Sketchfab by -X-ScornGames
+                // (CC-BY-4.0). Imported mesh: 81,893 verts /
+                // 149,999 tris (decimated from the source's
+                // 1,478,466 tris — excessive for a car; single
+                // 4096 diffuse slimmed to 2048). Nose +Z, up
+                // +Y, centred at origin; bounds X 907.91 x Y
+                // 1094.00 x Z 1994.44 in source units. Scale
+                // 0.00343454 makes it 6.85 m long (3.12 m wide
+                // x 3.76 m high incl. roof dish — the source
+                // model is stylised/chunky vs the real car);
+                // child offset +1.879 m puts the lowest point
+                // (tyres) on y = 0. Collider is BODY-height
+                // only (2.44 m roof): a full-height collider
+                // would let the roof dish block hangar doors;
+                // the dish passes through (flagged for Jesse).
+                Mesh ecto1Mesh = Resources.Load<Mesh>("Ecto1/Ecto1");
+                if (ecto1Mesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 1.879f, 0f);
+                    body.transform.localScale = new Vector3(0.00343454f, 0.00343454f, 0.00343454f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = ecto1Mesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = Ecto1Material();
+                }
+                else
+                {
+                    Debug.LogError("[VehicleBuilder] Ecto1 mesh not found at Resources/Ecto1/Ecto1 — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 1.22f, 0f),
+                        new Vector3(3.12f, 2.44f, 6.85f),
+                        MatMetal("ecto1FallbackBody", new Color(0.85f, 0.85f, 0.82f), 0.35f, 0.5f));
+                }
+                AddCollider(root, new Vector3(0f, 1.22f, 0f), new Vector3(3.12f, 2.44f, 6.85f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;
@@ -2214,6 +2256,39 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["ornithopterBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Ecto-1 material (2026-12-13 build #383), built in
+        /// code from the single diffuse texture
+        /// (Resources/Ecto1/): diffuse as Base Map only — same
+        /// shape as OrnithopterMaterial.
+        /// _Metallic 0.35 / _Smoothness 0.45.
+        /// </summary>
+        private static Material Ecto1Material()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("ecto1Body", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Ecto-1 material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("Ecto1/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["ecto1Body"] = mat;
             return mat;
         }
 

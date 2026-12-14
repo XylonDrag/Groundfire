@@ -349,6 +349,20 @@ namespace Groundfire
                 RowColor = new Color(0.26f, 0.28f, 0.30f, 0.85f),
                 AccentColor = new Color(0.75f, 0.80f, 0.85f, 1f),
             },
+            // 2026-12-13 (build #383 / v375 — Jesse: Earth is a
+            // SEPARATE world from Eden Prime): Earth appended
+            // last (Homeworlds order = WorldId order, so every
+            // existing index/slot is unchanged). Terran colours
+            // (Earth keeps the Terran theme); subtitle counts
+            // the Terran station set Earth mirrors.
+            new HomeworldInfo
+            {
+                Id = WorldId.Earth,
+                Name = "Earth",
+                Subtitle = "22 stations — land, sea, space, mine",
+                RowColor = new Color(0.12f, 0.14f, 0.18f, 0.85f),
+                AccentColor = new Color(0.25f, 0.55f, 0.90f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
@@ -421,8 +435,8 @@ namespace Groundfire
             new SystemInfo
             {
                 Name = "Sol System",
-                Members = new WorldId[] { WorldId.Mercury, WorldId.Venus, WorldId.Terran, WorldId.Mars, WorldId.Jupiter, WorldId.Saturn, WorldId.Uranus, WorldId.Neptune, WorldId.Pluto },
-                MemberNames = new string[] { "Mercury", "Venus", "Earth [Terran Home World]", "Mars [Martian Home]", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto" },
+                Members = new WorldId[] { WorldId.Mercury, WorldId.Venus, WorldId.Earth, WorldId.Mars, WorldId.Jupiter, WorldId.Saturn, WorldId.Uranus, WorldId.Neptune, WorldId.Pluto }, // build #383: Sol Earth is WorldId.Earth; Terran is Eden Prime in Astere only
+                MemberNames = new string[] { "Mercury", "Venus", "Earth", "Mars [Martian Home]", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto" },
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
             },
             // 2026-12-08 (build #260 — seven new systems, design
@@ -608,7 +622,7 @@ namespace Groundfire
         {
             new SolPlanetInfo { Name = "Mercury", World = WorldId.Mercury, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.62f, 0.55f, 0.48f, 1f) },
             new SolPlanetInfo { Name = "Venus", World = WorldId.Venus, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.92f, 0.78f, 0.50f, 1f) },
-            new SolPlanetInfo { Name = "Earth [Terran Home World]", World = WorldId.Terran, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.25f, 0.55f, 0.90f, 1f) },
+            new SolPlanetInfo { Name = "Earth", World = WorldId.Earth, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.25f, 0.55f, 0.90f, 1f) },
             new SolPlanetInfo { Name = "Mars [Martian Home]", World = WorldId.Mars, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f) },
             new SolPlanetInfo { Name = "Jupiter", World = WorldId.Jupiter, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.85f, 0.55f, 0.30f, 1f) },
             new SolPlanetInfo { Name = "Saturn", World = WorldId.Saturn, IsHomeWorld = true, AnchorLocal = Vector3.zero, Radius = 0f, AccentColor = new Color(0.88f, 0.78f, 0.55f, 1f) },
@@ -973,6 +987,12 @@ namespace Groundfire
         public const float CorridorMaxXPluto = 517450f;
         public const float TransitClampMinXPluto = 497450f;
         public const float TransitClampMaxXPluto = 519450f;
+        // 2026-12-13 (build #383 — Earth separate world):
+        // Pluto<->Earth corridor, same 18,000 m gap recipe.
+        public const float CorridorMinXEarth = 519450f;
+        public const float CorridorMaxXEarth = 537450f;
+        public const float TransitClampMinXEarth = 517450f;
+        public const float TransitClampMaxXEarth = 539450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -1147,7 +1167,8 @@ namespace Groundfire
                     || (pos.x > CorridorMinXSaturn && pos.x < CorridorMaxXSaturn)
                     || (pos.x > CorridorMinXUranus && pos.x < CorridorMaxXUranus)
                     || (pos.x > CorridorMinXNeptune && pos.x < CorridorMaxXNeptune)
-                    || (pos.x > CorridorMinXPluto && pos.x < CorridorMaxXPluto));
+                    || (pos.x > CorridorMinXPluto && pos.x < CorridorMaxXPluto)
+                    || (pos.x > CorridorMinXEarth && pos.x < CorridorMaxXEarth)); // build #383
         }
 
         /// <summary>Is this position in the corridor for one

@@ -1591,6 +1591,9 @@ namespace Groundfire
             // 2026-12-13 build #382 (v374): Ornithopter
             // (3.60 m tall, 12 m long) — proposed offset.
             case VehicleId.Ornithopter: return new Vector3(0f, 2.70f, 0.50f);
+            // 2026-12-13 build #383 (v375): Ecto-1 (roof 2.44 m,
+            // 6.85 m long) — proposed offset.
+            case VehicleId.Ecto1: return new Vector3(0f, 2.60f, -0.20f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

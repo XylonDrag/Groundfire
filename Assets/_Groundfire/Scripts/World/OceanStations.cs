@@ -709,6 +709,26 @@ namespace Groundfire
             new StationDef(TownId.PlutoDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.PlutoOffset),
         };
 
+        // Earth side/deep pads (8 + the six #253 stations; the main
+        // WaterStation is OceanBuilder's) — Terran positions + EarthOffset.
+        private static readonly StationDef[] EarthStations = new StationDef[]
+        {
+            new StationDef(TownId.EarthWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthWaterStationEast, WorldData.WaterStationEastPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthWaterStationWest, WorldData.WaterStationWestPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationEast, WorldData.DeepStationEastPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationWest, WorldData.DeepStationWestPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.EarthOffset),
+            new StationDef(TownId.EarthDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.EarthOffset),
+        };
+
         // 2026-12-08 (build #266 — Water World): the 19
         // underwater stations (TownIds 350-368, design §5.3) —
         // the world's ONLY towns. Positions/depths are WorldData's
@@ -848,6 +868,7 @@ namespace Groundfire
             if (TryDeckHeightIn(x, z, UranusStations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, NeptuneStations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, PlutoStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, EarthStations, out deckY)) return true;
             // 2026-12-08 (build #266): the 19 Water stations.
             if (TryDeckHeightIn(x, z, WaterStations, out deckY)) return true;
             deckY = 0f;
@@ -1422,6 +1443,29 @@ namespace Groundfire
             s_plutoBuilt = true;
         }
 
+        // 2026-12-13 (build #383 — Earth separate world): builds the fourteen
+        // Earth stations. Idempotent; same pattern as EnsureKaamo.
+        // Called by the EarthWorld OceanStations step.
+        private static bool s_earthBuilt;
+        public static void EnsureEarth()
+        {
+            if (s_earthBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureEarth before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < EarthStations.Length; i++)
+            {
+                instance.BuildStation(EarthStations[i].Town, EarthStations[i].Pos);
+            }
+            s_earthBuilt = true;
+        }
+
         private void Awake()
         {
             instance = this;
@@ -1482,7 +1526,7 @@ namespace Groundfire
                 || IsNearPad(p, Vossk2Stations) || IsNearPad(p, Nivelian2Stations)
                 || IsNearPad(p, Midorian2Stations) || IsNearPad(p, Pirate2Stations)
                 // 2026-12-12 (build #377 — Sol planet worlds)
-                || IsNearPad(p, MercuryStations) || IsNearPad(p, VenusStations) || IsNearPad(p, JupiterStations) || IsNearPad(p, SaturnStations) || IsNearPad(p, UranusStations) || IsNearPad(p, NeptuneStations) || IsNearPad(p, PlutoStations)
+                || IsNearPad(p, MercuryStations) || IsNearPad(p, VenusStations) || IsNearPad(p, JupiterStations) || IsNearPad(p, SaturnStations) || IsNearPad(p, UranusStations) || IsNearPad(p, NeptuneStations) || IsNearPad(p, PlutoStations) || IsNearPad(p, EarthStations)
                 || IsNearPad(p, WaterStations))
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
@@ -1513,7 +1557,8 @@ namespace Groundfire
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.SaturnOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.UranusOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.NeptuneOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.PlutoOffset) > WorldData.GarageRadius)
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.PlutoOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.EarthOffset) > WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
             }

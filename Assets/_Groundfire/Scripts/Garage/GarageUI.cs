@@ -4307,6 +4307,11 @@ namespace Groundfire
                 // hero vehicles (Iron Man). One uniform roster
                 // in every garage.
                 VehicleId.Ornithopter,
+                // 2026-12-13 build #383 (v375): Ghostbusters
+                // Ecto-1, 26,000 cr — sits with Jesse's hero
+                // vehicles (Iron Man, Ornithopter). One uniform
+                // roster in every garage.
+                VehicleId.Ecto1,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
@@ -9981,6 +9986,65 @@ namespace Groundfire
                     return "Pluto West Drift";
                 case TownId.PlutoMineEastDrift:
                     return "Pluto East Drift";
+                // 2026-12-13 (build #383): the 28 Earth towns — Terran-twin
+                // ground names, Earth-prefixed station names,
+                // matching MissionText.TownName.
+                case TownId.EarthDusthaven:
+                    return "Dusthaven";
+                case TownId.EarthIronFlats:
+                    return "Iron Flats";
+                case TownId.EarthRustport:
+                    return "Rustport";
+                case TownId.EarthOilRig:
+                    return "Earth Oil Rig";
+                case TownId.EarthSkyStation:
+                    return "Earth Sky Station";
+                case TownId.EarthWaterStation:
+                    return "Earth Water Station";
+                case TownId.EarthWaterStationNorth:
+                    return "Earth North Water Station";
+                case TownId.EarthWaterStationEast:
+                    return "Earth East Water Station";
+                case TownId.EarthWaterStationWest:
+                    return "Earth West Water Station";
+                case TownId.EarthDeepStationNorth:
+                    return "Earth North Deep Station";
+                case TownId.EarthDeepStationEast:
+                    return "Earth East Deep Station";
+                case TownId.EarthDeepStationWest:
+                    return "Earth West Deep Station";
+                case TownId.EarthDeepStationSouth:
+                    return "Earth South Deep Station";
+                case TownId.EarthDeepStationAbyss:
+                    return "Earth Abyss Deep Station";
+                case TownId.EarthWaterStationFarNorth:
+                    return "Earth Far North Water Station";
+                case TownId.EarthDeepStationNorthEast:
+                    return "Earth North-East Deep Station";
+                case TownId.EarthDeepStationNorthWest:
+                    return "Earth North-West Deep Station";
+                case TownId.EarthDeepStationSouthEast:
+                    return "Earth South-East Deep Station";
+                case TownId.EarthDeepStationSouthWest:
+                    return "Earth South-West Deep Station";
+                case TownId.EarthDeepStationFarSouth:
+                    return "Earth Far South Deep Station";
+                case TownId.EarthTimberfall:
+                    return "Timberfall";
+                case TownId.EarthGoldfield:
+                    return "Goldfield";
+                case TownId.EarthCanopy:
+                    return "Canopy";
+                case TownId.EarthFrostholm:
+                    return "Frostholm";
+                case TownId.EarthStonepeak:
+                    return "Stonepeak";
+                case TownId.EarthMineCentral:
+                    return "Earth Mine Central";
+                case TownId.EarthMineWestDrift:
+                    return "Earth West Drift";
+                case TownId.EarthMineEastDrift:
+                    return "Earth East Drift";
                 default:
                     return "Dusthaven";
             }

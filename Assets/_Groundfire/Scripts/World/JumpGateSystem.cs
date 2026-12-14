@@ -162,7 +162,25 @@ namespace Groundfire
 
         public static Vector3 GroundReturnPositionFor(WorldId world)
         {
-            return GroundReturnPosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+            // 2026-12-13 (build #383 / v375 — Jesse: using a
+            // planet jumpgate from its space area should put the
+            // ship at the TOP OF THE SKY, not the ground): the
+            // space->planet return-gate arrival keeps its x/z
+            // (60 m south of the ground gate) but its altitude
+            // is the top of the sky zone — FlyMaxAltitude above
+            // the terrain at that point, the same ceiling
+            // VehicleController clamps sky flight to, for EVERY
+            // world (Earth included; SampleHeight routes by
+            // world X). Scoped to this arrival only:
+            // GroundReturnPositionFor's sole caller is
+            // TeleportToGround (the return gate); ground-gate,
+            // DEST/Khador/map and planet-lock arrivals do not
+            // read it and are unchanged.
+            Vector3 pos = GroundReturnPosition
+                + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+            pos.y = TerrainGenerator.SampleHeight(pos.x, pos.z)
+                + VehicleController.FlyMaxAltitude;
+            return pos;
         }
 
         public static float SpaceCenterXFor(WorldId world)
@@ -362,6 +380,10 @@ namespace Groundfire
             WorldId.Midorian2, WorldId.Pirate2, WorldId.Mercury,
             WorldId.Venus, WorldId.Jupiter, WorldId.Saturn,
             WorldId.Uranus, WorldId.Neptune,
+            // 2026-12-13 (build #383): Earth->Pluto
+            // (nearest-lower neighbour, same rule; Earth takes
+            // slot 27, existing slots unchanged).
+            WorldId.Pluto,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -400,6 +422,9 @@ namespace Groundfire
             "West3North", "West3South2", "West3Centre2", "West3North2",
             "West3Far2", "South", "Centre", "WestSouth", "WestNorth",
             "West2South", "West2Centre2", "West2North",
+            // 2026-12-13 (build #383): slot 26 (the Earth ring
+            // in every other world / the 27th ring in Earth).
+            "EastCentre",
         };
 
         /// <summary>
@@ -437,7 +462,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 27; i++)
+            for (int i = 0; i < 28; i++) // build #383: 28 worlds (Earth appended last, slots 0-25 unchanged)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -582,9 +607,13 @@ namespace Groundfire
             // all 380 existing ordered pairs keep their exact
             // positions.
             int slot = PairSlot(from, to);
-            float x = SpaceCenterX + (slot == 19 || slot == 20 ? 800f : slot == 21 || slot == 22 ? 200f : slot >= 23 && slot <= 25 ? -400f : slot < 3 ? 800f : slot < 6 ? 200f : slot < 9 ? -400f : -1000f)
+            // 2026-12-13 (build #383): slot 26 at local
+            // (-750, 350) — X+800 column, z SpaceCenterZ-200,
+            // 200 m from slots 0/20, clear of station/return
+            // gate/moon; slots 0-25 unchanged.
+            float x = SpaceCenterX + (slot == 19 || slot == 20 || slot == 26 ? 800f : slot == 21 || slot == 22 ? 200f : slot >= 23 && slot <= 25 ? -400f : slot < 3 ? 800f : slot < 6 ? 200f : slot < 9 ? -400f : -1000f)
                 + WorldData.WorldOffsetFor(from);
-            float z = slot == 19 || slot == 21 || slot == 23 ? SpaceCenterZ - 900f : slot == 20 ? SpaceCenterZ : slot == 22 || slot == 25 ? SpaceCenterZ + 600f : slot == 24 ? SpaceCenterZ + 200f : slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : slot == 14 ? SpaceCenterZ + 600f : slot == 15 ? SpaceCenterZ - 700f : slot == 16 ? SpaceCenterZ - 200f : slot == 17 ? SpaceCenterZ + 200f : slot == 18 ? SpaceCenterZ + 800f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
+            float z = slot == 26 ? SpaceCenterZ - 200f : slot == 19 || slot == 21 || slot == 23 ? SpaceCenterZ - 900f : slot == 20 ? SpaceCenterZ : slot == 22 || slot == 25 ? SpaceCenterZ + 600f : slot == 24 ? SpaceCenterZ + 200f : slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : slot == 14 ? SpaceCenterZ + 600f : slot == 15 ? SpaceCenterZ - 700f : slot == 16 ? SpaceCenterZ - 200f : slot == 17 ? SpaceCenterZ + 200f : slot == 18 ? SpaceCenterZ + 800f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
             return new Vector3(x, SpaceCenterY, z);
         }
 
@@ -959,6 +988,7 @@ namespace Groundfire
         private Material uranusGateDiscMat;
         private Material neptuneGateDiscMat;
         private Material plutoGateDiscMat;
+        private Material earthGateDiscMat; // build #383 Earth
 
         // 2026-12-06 (build #195, Jesse — pulsing glow on every
         // jump gate, in the gate's own colour): one additive halo
@@ -1565,6 +1595,30 @@ namespace Groundfire
             s_plutoBuilt = true;
         }
 
+        // 2026-12-13 (build #383 — Earth separate world):
+        // the Earth ground gate + light column at
+        // (540000, 300, 0), built lazily by
+        // EarthWorld.EnsureBuilt. Disc/emblem textures take
+        // the Terran default (see GetGateDiscTexture).
+        private static bool s_earthBuilt;
+
+        public static void EnsureEarth()
+        {
+            if (s_earthBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureEarth called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 earthGate = GroundGatePositionFor(WorldId.Earth);
+            BuildGate(earthGate, GroundGateYaw, "JumpGateGroundEarth", false, out instance.earthGateDiscMat, WorldId.Earth);
+            instance.BuildLightColumn(earthGate, earthGate.y, WorldId.Earth);
+            s_earthBuilt = true;
+        }
+
         private static bool s_vosskBuilt;
 
         public static void EnsureVossk()
@@ -1688,6 +1742,7 @@ namespace Groundfire
             PulseGateDisc(uranusGateDiscMat, WorldId.Uranus, Time.time, 0f);
             PulseGateDisc(neptuneGateDiscMat, WorldId.Neptune, Time.time, 0f);
             PulseGateDisc(plutoGateDiscMat, WorldId.Pluto, Time.time, 0f);
+            PulseGateDisc(earthGateDiscMat, WorldId.Earth, Time.time, 0f); // build #383
 
             // 2026-12-06 (build #195): pulse every jump gate's
             // glow — ground gates here, return / inter-world
@@ -1727,6 +1782,32 @@ namespace Groundfire
                 {
                     m_groundVisibilityCheckFrame = Time.frameCount;
                     GroundVisibility.Reapply();
+                    // 2026-12-13 (build #383, flicker round 4 —
+                    // Jesse v374 Kaamo video: a mauve cloud
+                    // ellipsoid still swept the sky at ALT ~203,
+                    // long after the round-3 hard toggle should
+                    // have removed every cloud surface above
+                    // y 100, and the CityStars cubes burned white
+                    // in a dusk sky). The cloud/star fade lives in
+                    // DayNightCycle.Apply, and the cycle's enabled
+                    // flag was funnel-only: ApplySpaceRendering
+                    // disables it, RestoreGroundRendering is the
+                    // ONLY re-enable, and the round-3 ground-save
+                    // fix only restores when IsInSpace was still
+                    // true. Any arrival that left the cycle
+                    // disabled with IsInSpace already false (a
+                    // ground save loaded after a space session, a
+                    // same-side teleport, a planet-approach
+                    // landing) froze the sky, fog, cloud alpha and
+                    // star alpha at their last space-side values
+                    // forever — clouds back on at flight altitude,
+                    // sliced by the near plane into dark shards.
+                    // Reconcile once a second on the ground, the
+                    // same net shape as GroundVisibility above:
+                    // on the ground the cycle runs, in space it
+                    // does not, regardless of how the player got
+                    // there. Every world.
+                    ReconcileDayNightCycle();
                 }
                 return;
             }
@@ -1756,6 +1837,11 @@ namespace Groundfire
             {
                 m_spaceVisibilityCheckFrame = Time.frameCount;
                 SpaceVisibility.Reapply();
+                // Mirror of the ground net above (build #383
+                // flicker round 4): in space the cycle stays
+                // frozen even if a bypassed entry never called
+                // ApplySpaceRendering.
+                ReconcileDayNightCycle();
             }
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
             if (vc == null || vc.IsFlying)
@@ -1770,6 +1856,34 @@ namespace Groundfire
             {
                 IsInSpace = false;
                 RestoreGroundRendering();
+            }
+        }
+
+        // Build #383 (flicker round 4): DayNightCycle.enabled is
+        // reconciled with IsInSpace once a second by the two
+        // visibility nets in Update — never left to the
+        // ApplySpaceRendering / RestoreGroundRendering funnel
+        // alone. Cached lookup; only touches the flag on
+        // disagreement, so steady state is free. A missing cycle
+        // (not started yet) is left alone — TownBuilder starts it
+        // and the next net pass reconciles it.
+        private DayNightCycle m_dayNightCycle;
+
+        private void ReconcileDayNightCycle()
+        {
+            if (m_dayNightCycle == null)
+            {
+                m_dayNightCycle =
+                    UnityEngine.Object.FindFirstObjectByType<DayNightCycle>();
+            }
+            if (m_dayNightCycle == null)
+            {
+                return;
+            }
+            bool wantEnabled = !IsInSpace;
+            if (m_dayNightCycle.enabled != wantEnabled)
+            {
+                m_dayNightCycle.enabled = wantEnabled;
             }
         }
 
@@ -2046,7 +2160,8 @@ namespace Groundfire
                     || (destination == WorldId.Saturn && !SaturnWorld.IsBuilt)
                     || (destination == WorldId.Uranus && !UranusWorld.IsBuilt)
                     || (destination == WorldId.Neptune && !NeptuneWorld.IsBuilt)
-                    || (destination == WorldId.Pluto && !PlutoWorld.IsBuilt))
+                    || (destination == WorldId.Pluto && !PlutoWorld.IsBuilt)
+                    || (destination == WorldId.Earth && !EarthWorld.IsBuilt))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
@@ -2076,10 +2191,11 @@ namespace Groundfire
                     bool toUranus = destination == WorldId.Uranus;
                     bool toNeptune = destination == WorldId.Neptune;
                     bool toPluto = destination == WorldId.Pluto;
-                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : toVossk2 ? "Vossk" : toNivelian2 ? "Nivelian" : toMidorian2 ? "Midorian" : toPirate2 ? "Pirate" : toMercury ? "Mercury" : toVenus ? "Venus" : toJupiter ? "Jupiter" : toSaturn ? "Saturn" : toUranus ? "Uranus" : toNeptune ? "Neptune" : toPluto ? "Pluto" : "Vossk";
+                    bool toEarth = destination == WorldId.Earth; // build #383
+                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : toVossk2 ? "Vossk" : toNivelian2 ? "Nivelian" : toMidorian2 ? "Midorian" : toPirate2 ? "Pirate" : toMercury ? "Mercury" : toVenus ? "Venus" : toJupiter ? "Jupiter" : toSaturn ? "Saturn" : toUranus ? "Uranus" : toNeptune ? "Neptune" : toPluto ? "Pluto" : toEarth ? "Earth" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : toVossk2 ? Vossk2World.EnsureBuiltAsync() : toNivelian2 ? Nivelian2World.EnsureBuiltAsync() : toMidorian2 ? Midorian2World.EnsureBuiltAsync() : toPirate2 ? Pirate2World.EnsureBuiltAsync() : toMercury ? MercuryWorld.EnsureBuiltAsync() : toVenus ? VenusWorld.EnsureBuiltAsync() : toJupiter ? JupiterWorld.EnsureBuiltAsync() : toSaturn ? SaturnWorld.EnsureBuiltAsync() : toUranus ? UranusWorld.EnsureBuiltAsync() : toNeptune ? NeptuneWorld.EnsureBuiltAsync() : toPluto ? PlutoWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : toVossk2 ? Vossk2World.EnsureBuiltAsync() : toNivelian2 ? Nivelian2World.EnsureBuiltAsync() : toMidorian2 ? Midorian2World.EnsureBuiltAsync() : toPirate2 ? Pirate2World.EnsureBuiltAsync() : toMercury ? MercuryWorld.EnsureBuiltAsync() : toVenus ? VenusWorld.EnsureBuiltAsync() : toJupiter ? JupiterWorld.EnsureBuiltAsync() : toSaturn ? SaturnWorld.EnsureBuiltAsync() : toUranus ? UranusWorld.EnsureBuiltAsync() : toNeptune ? NeptuneWorld.EnsureBuiltAsync() : toPluto ? PlutoWorld.EnsureBuiltAsync() : toEarth ? EarthWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -2140,6 +2256,8 @@ namespace Groundfire
                                                                                             ? NeptuneWorld.LastBuildError ?? LoadingScreen.LastError
                                                                                         : toPluto
                                                                                             ? PlutoWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                                        : toEarth
+                                                                                            ? EarthWorld.LastBuildError ?? LoadingScreen.LastError
                                                                                             : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
@@ -2154,7 +2272,7 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
-                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater && !toVossk2 && !toNivelian2 && !toMidorian2 && !toPirate2 && !toMercury && !toVenus && !toJupiter && !toSaturn && !toUranus && !toNeptune && !toPluto)
+                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater && !toVossk2 && !toNivelian2 && !toMidorian2 && !toPirate2 && !toMercury && !toVenus && !toJupiter && !toSaturn && !toUranus && !toNeptune && !toPluto && !toEarth)
                         {
                             VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         }

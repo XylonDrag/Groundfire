@@ -887,17 +887,52 @@ namespace Groundfire
             // some angles (same fix as Vossk station, #380) —
             // and lift the very dark albedo so the buildings
             // read against bright desert.
-            mat.SetColor("_BaseColor", new Color(1.45f, 1.45f, 1.45f, 1f));
+            // Build #383 (STILL invisible on phone in v374):
+            // the staged textures average only ~40/255 and the
+            // project is Gamma colour space, so even the 1.45x
+            // lift rendered near-black under Lit — and if the
+            // imported normals are zero/inward the diffuse term
+            // vanishes entirely. The albedo now also feeds the
+            // emission slot (same map, 0.9x; _EMISSION is in
+            // the ShaderVariantCollection via GetEmissive), so
+            // the buildings are visible regardless of sun,
+            // ambient or normal direction, while Lit diffuse
+            // (1.9x) still shades them. Opaque state is pinned
+            // explicitly so no shader default can make them
+            // transparent or alpha-clipped away.
+            mat.SetColor("_BaseColor", new Color(1.9f, 1.9f, 1.9f, 1f));
             mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
             mat.SetFloat("_CullMode", 0f);
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 0f);
+            }
+            if (mat.HasProperty("_AlphaClip"))
+            {
+                mat.SetFloat("_AlphaClip", 0f);
+            }
+            if (mat.HasProperty("_ZWrite"))
+            {
+                mat.SetFloat("_ZWrite", 1f);
+            }
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
             if (albedo != null)
             {
                 mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_EmissionMap"))
+                {
+                    mat.SetTexture("_EmissionMap", albedo);
+                }
             }
             else
             {
                 Debug.LogWarning("[WorldMaterials] " + label + " texture not found at Resources/"
                     + texturePath + " — buildings will be white.");
+            }
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", new Color(0.9f, 0.9f, 0.9f, 1f));
             }
             mat.SetFloat("_Metallic", 0f);
             mat.SetFloat("_Smoothness", 0.5f);
@@ -1258,6 +1293,226 @@ namespace Groundfire
                     renderer.allowOcclusionWhenDynamic = false;
                 }
             }
+        }
+
+        // 2026-12-14 (build #383 — Jesse: Terran buildings
+        // STILL invisible in v374, colliders live, and no old
+        // Apartment/Poly buildings either, which proves
+        // useTerranBuildings was true: the four meshes loaded
+        // non-null and suppressed the fallback, yet produced
+        // nothing visible). The v382 fixes (double-sided,
+        // 1.45x albedo, pinned chunk bounds) did not cure it,
+        // so this path no longer trusts Mesh.CombineMeshes,
+        // the imported mesh scale/pivot, its bounds, or the
+        // renderer culling defaults for these models:
+        //  - the source geometry is read directly and
+        //    NORMALISED to the unit cube centred at the origin
+        //    from its own bounds, so an importer scale/pivot
+        //    surprise (tiny/huge/offset mesh) cannot shrink
+        //    the buildings to invisibility;
+        //  - combined meshes are built by hand (UInt32 always,
+        //    batches capped by vertex count, spatial 750 m
+        //    chunks like the old infill path) with bounds
+        //    pinned to the actual instance footprint;
+        //  - every renderer is explicitly enabled, layer 0,
+        //    occlusion-culling opted out;
+        //  - if the source is unreadable/empty/degenerate, or
+        //    a batch somehow comes out empty, a VISIBLE
+        //    tapered-box building is combined at the same
+        //    matrices instead — never an invisible building
+        //    with a live collider. (LoadTerranBuildingModels
+        //    also validates up front and falls the whole city
+        //    back to the old Apartment/Office/Poly models.)
+        public static void CreateTerranCombined(string name, Transform parent, Mesh source,
+            List<Matrix4x4> matrices, Material material, bool withCollider,
+            Material fallbackMaterial)
+        {
+            if (matrices.Count == 0)
+            {
+                return;
+            }
+            if (!TerranSourceUsable(source, name))
+            {
+                CreateCombinedChunked(name + "_FallbackBox", parent, TaperedBox,
+                    matrices, fallbackMaterial != null ? fallbackMaterial : material, 750f);
+                return;
+            }
+            Vector3[] srcVerts = source.vertices;
+            Vector3[] srcNormals = source.normals;
+            Vector2[] srcUvs = source.uv;
+            List<int> srcTris = new List<int>();
+            for (int sub = 0; sub < source.subMeshCount; sub++)
+            {
+                srcTris.AddRange(source.GetTriangles(sub));
+            }
+            Bounds srcBounds = source.bounds;
+            Vector3 centre = srcBounds.center;
+            Vector3 size = srcBounds.size;
+            Vector3[] unitVerts = new Vector3[srcVerts.Length];
+            Vector3[] unitNormals = new Vector3[srcVerts.Length];
+            for (int i = 0; i < srcVerts.Length; i++)
+            {
+                Vector3 v = srcVerts[i];
+                unitVerts[i] = new Vector3(
+                    (v.x - centre.x) / size.x,
+                    (v.y - centre.y) / size.y,
+                    (v.z - centre.z) / size.z);
+                Vector3 n = i < srcNormals.Length ? srcNormals[i] : Vector3.up;
+                // Inverse-transpose of the per-axis normalise
+                // scale is diag(size); zero normals (the staged
+                // OBJs carry a handful) become up, never NaN.
+                n = new Vector3(n.x * size.x, n.y * size.y, n.z * size.z);
+                unitNormals[i] = n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up;
+            }
+            // Spatial chunks (750 m) for frustum culling, then
+            // vertex-capped batches inside each chunk.
+            Dictionary<long, List<Matrix4x4>> chunks = new Dictionary<long, List<Matrix4x4>>();
+            for (int i = 0; i < matrices.Count; i++)
+            {
+                Matrix4x4 m = matrices[i];
+                int cx = Mathf.FloorToInt(m.m03 / 750f);
+                int cz = Mathf.FloorToInt(m.m23 / 750f);
+                long key = ((long)cx << 32) | (uint)cz;
+                List<Matrix4x4> list;
+                if (!chunks.TryGetValue(key, out list))
+                {
+                    list = new List<Matrix4x4>();
+                    chunks.Add(key, list);
+                }
+                list.Add(m);
+            }
+            int maxInstances = Mathf.Max(1, 60000 / Mathf.Max(1, srcVerts.Length));
+            int batches = 0;
+            foreach (KeyValuePair<long, List<Matrix4x4>> chunk in chunks)
+            {
+                int cx = (int)(chunk.Key >> 32);
+                int cz = (int)(chunk.Key & 0xffffffffL);
+                List<Matrix4x4> list = chunk.Value;
+                for (int start = 0; start < list.Count; start += maxInstances)
+                {
+                    int count = Mathf.Min(maxInstances, list.Count - start);
+                    string batchName = name + "_" + cx + "_" + cz
+                        + (list.Count > maxInstances ? "_" + (start / maxInstances) : "");
+                    if (!CreateTerranBatch(batchName, parent, unitVerts, unitNormals,
+                        srcUvs, srcTris, list, start, count, material, withCollider))
+                    {
+                        List<Matrix4x4> slice = list.GetRange(start, count);
+                        CreateCombined(batchName + "_FallbackBox", parent, TaperedBox,
+                            slice, fallbackMaterial != null ? fallbackMaterial : material,
+                            withCollider);
+                    }
+                    batches++;
+                }
+            }
+            Debug.Log("[TownBuilder] " + name + ": " + matrices.Count + " instances, "
+                + batches + " batches, source " + srcVerts.Length + " verts / "
+                + (srcTris.Count / 3) + " tris, bounds " + size + " centre " + centre
+                + ", readable " + source.isReadable + ".");
+        }
+
+        private static bool TerranSourceUsable(Mesh source, string name)
+        {
+            if (source == null || !source.isReadable || source.vertexCount < 3
+                || source.subMeshCount < 1)
+            {
+                Debug.LogWarning("[TownBuilder] " + name + " source mesh unusable ("
+                    + (source == null ? "null" : "readable " + source.isReadable
+                    + ", verts " + source.vertexCount) + ") — visible fallback boxes.");
+                return false;
+            }
+            long indices = 0;
+            for (int sub = 0; sub < source.subMeshCount; sub++)
+            {
+                indices += source.GetIndexCount(sub);
+            }
+            Vector3 size = source.bounds.size;
+            Vector3 centre = source.bounds.center;
+            bool finite = !float.IsNaN(size.x) && !float.IsNaN(size.y) && !float.IsNaN(size.z)
+                && !float.IsNaN(centre.x) && !float.IsNaN(centre.y) && !float.IsNaN(centre.z)
+                && !float.IsInfinity(size.x) && !float.IsInfinity(size.y)
+                && !float.IsInfinity(size.z);
+            if (indices < 3 || !finite || size.x < 1e-5f || size.y < 1e-5f || size.z < 1e-5f)
+            {
+                Debug.LogWarning("[TownBuilder] " + name + " source mesh degenerate (indices "
+                    + indices + ", bounds size " + size + ") — visible fallback boxes.");
+                return false;
+            }
+            return true;
+        }
+
+        private static bool CreateTerranBatch(string name, Transform parent,
+            Vector3[] unitVerts, Vector3[] unitNormals, Vector2[] srcUvs,
+            List<int> srcTris, List<Matrix4x4> matrices, int start, int count,
+            Material material, bool withCollider)
+        {
+            int vertCount = unitVerts.Length * count;
+            Vector3[] verts = new Vector3[vertCount];
+            Vector3[] normals = new Vector3[vertCount];
+            Vector2[] uvs = new Vector2[vertCount];
+            int[] tris = new int[srcTris.Count * count];
+            Bounds bounds = new Bounds();
+            bool boundsInit = false;
+            for (int inst = 0; inst < count; inst++)
+            {
+                Matrix4x4 m = matrices[start + inst];
+                Matrix4x4 normalMatrix = m.inverse.transpose;
+                int vBase = inst * unitVerts.Length;
+                for (int i = 0; i < unitVerts.Length; i++)
+                {
+                    verts[vBase + i] = m.MultiplyPoint3x4(unitVerts[i]);
+                    Vector3 n = normalMatrix.MultiplyVector(unitNormals[i]);
+                    normals[vBase + i] = n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up;
+                    uvs[vBase + i] = i < srcUvs.Length ? srcUvs[i] : Vector2.zero;
+                }
+                int tBase = inst * srcTris.Count;
+                for (int t = 0; t < srcTris.Count; t++)
+                {
+                    tris[tBase + t] = vBase + srcTris[t];
+                }
+                Vector3 pos = m.GetColumn(3);
+                float radius = 0.5f * Mathf.Sqrt(
+                    m.GetColumn(0).sqrMagnitude + m.GetColumn(1).sqrMagnitude
+                    + m.GetColumn(2).sqrMagnitude) + 1f;
+                Bounds instanceBounds = new Bounds(pos,
+                    new Vector3(radius * 2f, radius * 2f, radius * 2f));
+                if (!boundsInit)
+                {
+                    bounds = instanceBounds;
+                    boundsInit = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(instanceBounds);
+                }
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = name;
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.SetTriangles(tris, 0);
+            mesh.bounds = bounds;
+            if (mesh.vertexCount == 0 || mesh.GetIndexCount(0) == 0)
+            {
+                Object.Destroy(mesh);
+                return false;
+            }
+            GameObject go = new GameObject(name);
+            go.layer = 0;
+            go.transform.SetParent(parent, false);
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.enabled = true;
+            renderer.allowOcclusionWhenDynamic = false;
+            if (withCollider)
+            {
+                MeshCollider collider = go.AddComponent<MeshCollider>();
+                collider.sharedMesh = mesh;
+            }
+            return true;
         }
 
         // 2026-12-13 (v373 piece A): collider-only combined mesh
@@ -2847,7 +3102,7 @@ namespace Groundfire
 
         private void CollectCloudRenderers(Transform t, int depth)
         {
-            if (t.name.StartsWith("SunsetCloud"))
+            if (t.name.StartsWith("SunsetCloud") || t.name.StartsWith("CityStars")) // build #383 flicker r4: stars share altitude hard-toggle
             {
                 MeshRenderer mr = t.GetComponent<MeshRenderer>();
                 if (mr != null && !cloudRenderers.Contains(mr))
@@ -3383,8 +3638,48 @@ namespace Groundfire
             terranSkyscraperInfillMesh = LoadBuildingMesh("Buildings/TerranSkyscraper/TerranSkyscraperInfill");
             terranSmallBuildingMesh = LoadBuildingMesh("Buildings/TerranSmallBuilding/TerranSmallBuilding");
             terranSmallBuildingInfillMesh = LoadBuildingMesh("Buildings/TerranSmallBuilding/TerranSmallBuildingInfill");
-            return terranSkyscraperMesh != null && terranSkyscraperInfillMesh != null
-                && terranSmallBuildingMesh != null && terranSmallBuildingInfillMesh != null;
+            // Build #383: non-null is NOT enough — in v373/v374
+            // the meshes loaded (the old buildings were
+            // suppressed) yet nothing rendered, while the
+            // separate tapered-box colliders stayed live. A
+            // mesh that is unreadable (CombineMeshes then
+            // yields an empty mesh), empty, or degenerate must
+            // fall Terran back to the old visible Apartment /
+            // Office / Poly buildings + tapered infill, never
+            // to invisible buildings with colliders. Scale /
+            // pivot surprises are salvaged instead: the
+            // manual combine normalises from the mesh bounds
+            // (PropMeshUtil.CreateTerranCombined). The log
+            // line records the on-device import state either
+            // way, so a still-invisible report can be pinned
+            // to readable/verts/bounds instead of guessed at.
+            return TerranMeshUsable(terranSkyscraperMesh, "TerranSkyscraper")
+                && TerranMeshUsable(terranSkyscraperInfillMesh, "TerranSkyscraperInfill")
+                && TerranMeshUsable(terranSmallBuildingMesh, "TerranSmallBuilding")
+                && TerranMeshUsable(terranSmallBuildingInfillMesh, "TerranSmallBuildingInfill");
+        }
+
+        private static bool TerranMeshUsable(Mesh mesh, string label)
+        {
+            if (mesh == null)
+            {
+                Debug.LogWarning("[TownBuilder] " + label + " mesh null — Terran keeps old buildings.");
+                return false;
+            }
+            long indices = 0;
+            for (int sub = 0; sub < mesh.subMeshCount; sub++)
+            {
+                indices += mesh.GetIndexCount(sub);
+            }
+            Vector3 size = mesh.bounds.size;
+            bool usable = mesh.isReadable && mesh.vertexCount >= 3 && indices >= 3
+                && size.x > 1e-5f && size.y > 1e-5f && size.z > 1e-5f
+                && !float.IsNaN(size.x) && !float.IsNaN(size.y) && !float.IsNaN(size.z);
+            Debug.Log("[TownBuilder] " + label + " mesh: readable " + mesh.isReadable
+                + ", verts " + mesh.vertexCount + ", tris " + (indices / 3)
+                + ", bounds size " + size + " centre " + mesh.bounds.center
+                + (usable ? "." : " — UNUSABLE, Terran keeps old buildings."));
+            return usable;
         }
 
         private static TownBuilder instance;
@@ -4097,6 +4392,28 @@ namespace Groundfire
             s_plutoBuilt = true;
         }
 
+        // 2026-12-13 (build #383 — Jesse: Earth and Eden Prime are
+        // separate places): Earth is its own world at +540,000 m,
+        // Terran theme/buildings/infill (half density, like Eden
+        // Prime), eight ground towns + Earth Sky Station.
+        private static bool s_earthBuilt;
+        public static void EnsureEarth()
+        {
+            if (s_earthBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureEarth before the Terran towns exist.");
+                return;
+            }
+            GameObject go = new GameObject("TownBuilderEarth");
+            instance.BuildTownsForWorld(WorldId.Earth, go.transform, "Earth");
+            instance.BuildEarthSkyStation(go.transform);
+            s_earthBuilt = true;
+        }
+
         // 2026-12-08 (build #257): the towns that are actually
         // built in each new world — the ground towns plus the sky
         // station. Everything else in the world's mirror (oil rig,
@@ -4727,6 +5044,12 @@ namespace Groundfire
                 "Pluto", WorldTheme.PlutoAccent);
         }
 
+        private void BuildEarthSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Earth, TownId.EarthSkyStation,
+                "Earth", new Color(0.15f, 0.75f, 1.00f));
+        }
+
         private void BuildSkyStationForWorld(Transform parent, WorldId world, TownId skyTown,
             string nameSuffix, Color accent)
         {
@@ -5261,7 +5584,7 @@ namespace Groundfire
             // the Apartment / Office / Poly ring models keep them
             // byte-identical. False if any Terran mesh is missing
             // — Terran then keeps the old buildings (fallback).
-            bool useTerranBuildings = world == WorldId.Terran && LoadTerranBuildingModels();
+            bool useTerranBuildings = (world == WorldId.Terran || world == WorldId.Earth) && LoadTerranBuildingModels();
 
             foreach (TownId t in WorldData.GroundTownsFor(world))
             {
@@ -5287,7 +5610,7 @@ namespace Groundfire
             // CreateCombined calls below, so the infill matrices join
             // the same combined meshes — no new draw calls, no new
             // GameObjects; the glass colliders inherit the infill.
-            if (world == WorldId.Void || world == WorldId.Terran)
+            if (world == WorldId.Void || world == WorldId.Terran || world == WorldId.Earth)
             {
                 BuildCityInfill(world, glassByTaper, warmWindows, warmGold, warmRose, modelLists, useTerranBuildings);
                 BuildCityBlocks(world, glassByTaper, warmWindows, warmGold, warmRose, modelLists, useTerranBuildings);
@@ -5349,14 +5672,22 @@ namespace Groundfire
             // Lists are empty in every other world (no-ops).
             if (useTerranBuildings)
             {
-                PropMeshUtil.CreateCombined("CityTerranSkyscraper" + nameSuffix, parent,
-                    terranSkyscraperMesh, modelLists.TerranTall, WorldMaterials.TerranSkyscraper, true);
-                PropMeshUtil.CreateCombined("CityTerranSmallBuilding" + nameSuffix, parent,
-                    terranSmallBuildingMesh, modelLists.TerranSmall, WorldMaterials.TerranSmallBuilding, true);
-                PropMeshUtil.CreateCombinedChunked("CityTerranSkyscraperInfill" + nameSuffix, parent,
-                    terranSkyscraperInfillMesh, modelLists.TerranTallInfill, WorldMaterials.TerranSkyscraper, 750f);
-                PropMeshUtil.CreateCombinedChunked("CityTerranSmallBuildingInfill" + nameSuffix, parent,
-                    terranSmallBuildingInfillMesh, modelLists.TerranSmallInfill, WorldMaterials.TerranSmallBuilding, 750f);
+                // Build #383: manual normalised combine with
+                // pinned bounds + visible-box fallback (see
+                // PropMeshUtil.CreateTerranCombined) instead of
+                // CombineMeshes / chunked CombineMeshes.
+                PropMeshUtil.CreateTerranCombined("CityTerranSkyscraper" + nameSuffix, parent,
+                    terranSkyscraperMesh, modelLists.TerranTall, WorldMaterials.TerranSkyscraper, true,
+                    WorldMaterials.GlassBlueFor(world));
+                PropMeshUtil.CreateTerranCombined("CityTerranSmallBuilding" + nameSuffix, parent,
+                    terranSmallBuildingMesh, modelLists.TerranSmall, WorldMaterials.TerranSmallBuilding, true,
+                    WorldMaterials.GlassBlueFor(world));
+                PropMeshUtil.CreateTerranCombined("CityTerranSkyscraperInfill" + nameSuffix, parent,
+                    terranSkyscraperInfillMesh, modelLists.TerranTallInfill, WorldMaterials.TerranSkyscraper, false,
+                    WorldMaterials.GlassBlueFor(world));
+                PropMeshUtil.CreateTerranCombined("CityTerranSmallBuildingInfill" + nameSuffix, parent,
+                    terranSmallBuildingInfillMesh, modelLists.TerranSmallInfill, WorldMaterials.TerranSmallBuilding, false,
+                    WorldMaterials.GlassBlueFor(world));
                 for (int t = 0; t < 3; t++)
                 {
                     PropMeshUtil.CreateColliderOnly("CityTerranInfillCollider" + taperSuffix[t] + nameSuffix,
@@ -5558,10 +5889,11 @@ namespace Groundfire
         // point and the Dusthaven approach corridor.
         private static bool EarthInfillBlocked(WorldId world, float x, float z)
         {
-            if (world != WorldId.Terran)
+            if (world != WorldId.Terran && world != WorldId.Earth)
             {
                 return false;
             }
+            x -= WorldData.WorldOffsetFor(world);
             float gdx = x + 450f;
             float gdz = z + 450f;
             if (gdx * gdx + gdz * gdz <= 90f * 90f)
@@ -5599,7 +5931,7 @@ namespace Groundfire
         // halving them would change every world.
         private static bool EdenPrimeInfillThinned(WorldId world, int ix, int iz, int salt)
         {
-            return world == WorldId.Terran && InfillHash(ix, iz, salt) >= 0.5f;
+            return (world == WorldId.Terran || world == WorldId.Earth) && InfillHash(ix, iz, salt) >= 0.5f;
         }
 
         // 2026-12-13 (build #382 / v374 — Jesse: random
@@ -6471,7 +6803,7 @@ namespace Groundfire
             // Apartment trim is sized to a box footprint and
             // would float around the model). Every other world
             // sharing the ring models keeps them unchanged.
-            bool useTerranRing = useTerranBuildings && WorldData.WorldOf(town) == WorldId.Terran;
+            bool useTerranRing = useTerranBuildings && (WorldData.WorldOf(town) == WorldId.Terran || WorldData.WorldOf(town) == WorldId.Earth);
             int townIdx = (int)town % 22;
 
             GameObject townRoot = new GameObject(town.ToString());

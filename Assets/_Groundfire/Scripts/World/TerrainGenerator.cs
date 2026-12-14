@@ -1531,6 +1531,27 @@ namespace Groundfire
             s_plutoBuilt = true;
         }
 
+        // 2026-12-13 (build #383 — Earth separate world): the Earth
+        // terrain — same pattern as EnsureKaamo (Terran template,
+        // position-routed, Terran theme (Earth is not a #377 Sol-theme world, so heights/splat take the Terran default)). Idempotent;
+        // called by EarthWorld.EnsureBuilt on first travel.
+        private static bool s_earthBuilt;
+        public static void EnsureEarth()
+        {
+            if (s_earthBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureEarth before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Earth, Instance.transform, "Earth");
+            s_earthBuilt = true;
+        }
+
         // 2026-12-08 (build #266 — Water World, marker
         // WaterNoLand): NO terrain for Water World — there is
         // deliberately NO EnsureWater here. The entire planet is

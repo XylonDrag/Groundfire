@@ -701,6 +701,7 @@ namespace Groundfire
         private Material waterMaterialUranus;
         private Material waterMaterialNeptune;
         private Material waterMaterialPluto;
+        private Material waterMaterialEarth; // build #383 Earth (Terran colour, own material so it scrolls)
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -1727,6 +1728,41 @@ namespace Groundfire
             plutoFishing.World = WorldId.Pluto;
         }
 
+        // 2026-12-13 (build #383 — Earth separate world): builds the whole
+        // Earth ocean (water + seabed + bridge + rig + water station +
+        // beacons + fishing), Terran water (Earth takes the Terran WaterColorFor default). Same pattern as EnsureKaamo;
+        // sky station is TownBuilder's. Idempotent; called by
+        // EarthWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_earthBuilt;
+        public static void EnsureEarth()
+        {
+            if (s_earthBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureEarth before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildEarthWorld();
+            s_earthBuilt = true;
+        }
+
+        private void BuildEarthWorld()
+        {
+            float offsetX = WorldData.EarthOffsetX;
+            BuildWater(offsetX, "Earth");
+            BuildSeabedExtension(offsetX, "Earth");
+            BuildBridge(offsetX, "Earth");
+            BuildRig(offsetX, "Earth", TownId.EarthOilRig);
+            BuildWaterStation(offsetX, "Earth", TownId.EarthWaterStation);
+            BuildGuideBeacons(offsetX, "Earth");
+            OceanFishing earthFishing = gameObject.AddComponent<OceanFishing>();
+            earthFishing.World = WorldId.Earth;
+        }
+
         // 2026-12-08 (build #266 — Water World): the flat seabed
         // for the all-water world — ONE mesh over the whole ocean
         // rect at SeabedDepth (-30,000 m), 100 m grid like
@@ -2613,6 +2649,10 @@ namespace Groundfire
             else if (world == WorldId.Pluto)
             {
                 waterMaterialPluto = mat;
+            }
+            else if (world == WorldId.Earth)
+            {
+                waterMaterialEarth = mat;
             }
 
             // 2026-12-08 (build #266 — Water World, marker
@@ -3578,7 +3618,7 @@ namespace Groundfire
                 || waterMaterialVossk2 != null || waterMaterialNivelian2 != null
                 || waterMaterialMidorian2 != null || waterMaterialPirate2 != null
                 // 2026-12-12 (build #377 — Sol planet worlds)
-                || waterMaterialMercury != null || waterMaterialVenus != null || waterMaterialJupiter != null || waterMaterialSaturn != null || waterMaterialUranus != null || waterMaterialNeptune != null || waterMaterialPluto != null)
+                || waterMaterialMercury != null || waterMaterialVenus != null || waterMaterialJupiter != null || waterMaterialSaturn != null || waterMaterialUranus != null || waterMaterialNeptune != null || waterMaterialPluto != null || waterMaterialEarth != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -3687,6 +3727,10 @@ namespace Groundfire
                 if (waterMaterialPluto != null)
                 {
                     waterMaterialPluto.mainTextureOffset = offset;
+                }
+                if (waterMaterialEarth != null)
+                {
+                    waterMaterialEarth.mainTextureOffset = offset;
                 }
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise

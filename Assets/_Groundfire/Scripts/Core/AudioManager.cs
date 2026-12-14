@@ -345,6 +345,19 @@ namespace Groundfire
         // TRIBUTE BEST PART") but no performer (see the credits
         // entry — performer unknown, to confirm).
         private AudioClip ironManClip;
+        // 2026-12-13 (Jesse, build #383): "Ghostbusters" by
+        // Ray Parker Jr. (Resources/Audio/Ghostbusters.mp3,
+        // 4:05, 320 kbps, supplied by Jesse) — the Ecto-1's
+        // track while equipped, looped. The file's own tags
+        // name no artist; the filename does (see credits).
+        private AudioClip ghostbustersClip;
+        // 2026-12-13 (Jesse, build #383): the Ecto-1 siren
+        // (Resources/Audio/Ecto1Siren.mp3, 0:18, supplied by
+        // Jesse; file title "Ecto-1_Ecto-1A Siren Sound") —
+        // looped SFX while the Ecto-1 is moving, on its own
+        // source (see UpdateEcto1Siren). Never on the menu.
+        private AudioClip ecto1SirenClip;
+        private AudioSource ecto1SirenSource;
         // 2026-12-01 (Jesse): his "Ground Fire" tracks (made with
         // Suno) — GroundFireMenu.mp3 is the main-menu music,
         // GroundFireDefault.mp3 is the default gameplay music for
@@ -627,6 +640,14 @@ namespace Groundfire
             voidCallSource = gameObject.AddComponent<AudioSource>();
             voidCallSource.loop = false;
             voidCallSource.playOnAwake = false;
+            // 2026-12-13 (build #383): one looping source for
+            // the Ecto-1 siren, same pattern as the engine
+            // loops. Never plays on the main menu
+            // (UpdateEcto1Siren guards on menuShowing).
+            ecto1SirenSource = gameObject.AddComponent<AudioSource>();
+            ecto1SirenSource.loop = true;
+            ecto1SirenSource.playOnAwake = false;
+            ecto1SirenSource.volume = 0f;
             // 2026-12-01 (Jesse): Options menu — restore the user's
             // volume / mute choices (defaults: full volume, unmuted).
             musicVolumeUser = PlayerPrefs.GetFloat(MusicVolumeKey, 1f);
@@ -961,6 +982,8 @@ namespace Groundfire
             portalClip = LoadWeaponClip("PortalWormhole");
             splashInClip = LoadWeaponClip("SplashIn");
             splashOutClip = LoadWeaponClip("SplashOut");
+            // 2026-12-13 (build #383): Ecto-1 siren loop.
+            ecto1SirenClip = LoadWeaponClip("Ecto1Siren");
         }
 
         private static AudioClip LoadWeaponClip(string resourceName)
@@ -1691,6 +1714,7 @@ namespace Groundfire
             // run before UpdateEngine so the hum-suppression flag
             // (downloadedLoopActive) is fresh when the hum reads it.
             UpdateDriveFlyLoops(vehicle, menuShowing, paused);
+            UpdateEcto1Siren(vehicle, menuShowing, paused);
             UpdateSonarPing(vehicle, menuShowing, paused);
             UpdateEngine(vehicle, menuShowing, paused);
             UpdateFlyBoostEdges(vehicle);
@@ -2048,6 +2072,30 @@ namespace Groundfire
                 (0.08f + 0.22f * speedRatio) * SfxFactor(), 0.90f + 0.40f * speedRatio);
             UpdateLoopSource(diveLoopSource, diveLoopClip, diveActive,
                 (0.10f + 0.30f * speedRatio) * SfxFactor(), 0.85f + 0.50f * speedRatio);
+        }
+
+        /// <summary>2026-12-13 (build #383, Jesse): the Ecto-1
+        /// siren — looped SFX while the built-in Ecto-1 is the
+        /// player vehicle and moving (|Speed| &gt; 0.5, driving
+        /// or flying); stops when parked, swapped out, paused,
+        /// in dialogue, or on the main menu (no menu SFX).
+        /// Same UpdateLoopSource shape as the engine loops;
+        /// volume follows the SFX channel.</summary>
+        private void UpdateEcto1Siren(VehicleController vehicle, bool menuShowing, bool paused)
+        {
+            if (ecto1SirenSource == null)
+            {
+                return;
+            }
+            EnsureDownloadedSfx();
+            bool active = vehicle != null && vehicle.IsPlayerVehicle
+                && vehicle.Data != null && vehicle.Data.Id == VehicleId.Ecto1
+                && ModManager.SelectedDef == null
+                && !menuShowing && !paused
+                && !DialogueUI.IsDialogueOpen
+                && Mathf.Abs(vehicle.Speed) > 0.5f;
+            UpdateLoopSource(ecto1SirenSource, ecto1SirenClip, active,
+                0.35f * SfxFactor(), 1.0f);
         }
 
         /// <summary>2026-12-04 (build #106, Jesse): the sonar ping
@@ -2503,6 +2551,21 @@ namespace Groundfire
             {
                 return ironManClip != null ? ironManClip : battleClip;
             }
+            // 2026-12-13 (Jesse, build #383): "Ghostbusters" by
+            // Ray Parker Jr. whenever the built-in Ecto-1 is
+            // equipped — driving or flying. It loops and never
+            // swaps back to the default track (same stay-rule
+            // as the Batwing fanfare and the DeLorean theme).
+            // Exact VehicleId match, and per-mod music (checked
+            // above) still wins over it. Fallback is the
+            // synthesized battle loop, same as the Iron Man rule.
+            bool isEcto1 = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.Ecto1
+                && ModManager.SelectedDef == null;
+            if (isEcto1)
+            {
+                return ghostbustersClip != null ? ghostbustersClip : battleClip;
+            }
             // 2026-12-05 (Jesse, build #119; precedence flipped
             // 2026-12-05 per Jesse — "Yes vehicle music wins"):
             // the Vossk homeworld has its own music — "Methodic
@@ -2747,6 +2810,20 @@ namespace Groundfire
                 if (ironManClip == null)
                 {
                     Debug.LogWarning("[AudioManager] IronManTribute not found — Iron Man falls back to the synthesized battle loop.");
+                }
+            }
+            if (ghostbustersClip == null)
+            {
+                // 2026-12-13 (Jesse, build #383): his track —
+                // "Ghostbusters" by Ray Parker Jr.
+                // (Resources/Audio/Ghostbusters.mp3, 4:05,
+                // supplied by Jesse) is the Ecto-1's music,
+                // looped, whenever it is equipped (driving or
+                // flying).
+                ghostbustersClip = Resources.Load<AudioClip>("Audio/Ghostbusters");
+                if (ghostbustersClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] Ghostbusters not found — the Ecto-1 falls back to the synthesized battle loop.");
                 }
             }
             if (menuClip == null)

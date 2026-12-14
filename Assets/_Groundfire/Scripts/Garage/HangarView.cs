@@ -525,9 +525,24 @@ namespace Groundfire
         // VehicleController's flame-length / disc-pulse writes
         // keep working unchanged, and reparenting them back to
         // the root on exit restores their exact placement.
-        private Transform spinGlowNode;
-        private Transform spinGlowVehicle;
-        private readonly List<Transform> spinGlowParts = new List<Transform>();
+        // 2026-12-13 (build #383 — hangar turrets, Jesse v374
+        // Blackjack/Kaamo screenshot): the fitted turret heads
+        // are the same shape of bug — VehicleTurretSystem builds
+        // "Turret1"/"Turret2" as direct children of the vehicle
+        // ROOT at their root-space mounts, so the spinning Body
+        // turned away and left the turret floating detached in
+        // the middle of the hangar. They ride this same node
+        // now (renamed spinAttach*): mount position, head scale
+        // and aimed yaw stay in vehicle space under the node,
+        // the hangar gate in VehicleTurretSystem stops tracking
+        // while docked so nothing fights the node, and detach
+        // on exit restores the exact built placement. Parenting
+        // the heads to Body instead was rejected: Body carries
+        // a ~0.002 model scale and a Y offset on most vehicles,
+        // which would shrink and shift the turret.
+        private Transform spinAttachNode;
+        private Transform spinAttachVehicle;
+        private readonly List<Transform> spinAttachParts = new List<Transform>();
         private Vector3 framingForward = Vector3.forward;
         private int spinTouchId = -1;
         private float spinLastX;
@@ -1391,6 +1406,12 @@ namespace Groundfire
             // not here — a just-spawned vehicle's controller
             // caches its Thruster disc by name in Start(), and
             // reparenting before that runs would hide it.
+            // 2026-12-13 (build #383): the turret heads join
+            // there too — VehicleTurretSystem builds/rebuilds
+            // them in its own Update when the loadout version
+            // changes (fitting a turret in this hangar), so
+            // ApplySpin re-scans every frame instead of
+            // attaching once here.
         }
 
         /// <summary>
@@ -1436,6 +1457,19 @@ namespace Groundfire
             {
                 previewRoot.transform.localRotation =
                     Quaternion.Euler(0f, spinYawOffset, 0f);
+                // 2026-12-13 (build #383): keep the live
+                // vehicle's glows + turret heads on the
+                // turntable at the same angle while previewing
+                // (their renderers are hidden with the live
+                // vehicle) — a turret fitted during the preview
+                // joins here, so clearing the preview never
+                // reveals it detached from the spun ship.
+                AttachSpinAttachedParts();
+                if (spinAttachNode != null)
+                {
+                    spinAttachNode.localRotation =
+                        Quaternion.Euler(0f, spinYawOffset, 0f);
+                }
                 return;
             }
             if (spinBody != null)
@@ -1447,22 +1481,28 @@ namespace Groundfire
                 // 2026-12-12 (build #378 — v370 hangar engines):
                 // the engine glows turn by exactly the Body's
                 // spin yaw, so the plumes stay on the nozzles.
-                // Attach is idempotent and runs here, in Update,
-                // so a just-spawned controller's Start() has
-                // already cached its Thruster disc by name.
-                AttachSpinGlowParts();
-                if (spinGlowNode != null)
+                // 2026-12-13 (build #383): the turret heads turn
+                // by the same yaw, so they stay on their mounts.
+                // Attach runs here, in Update, so a just-spawned
+                // controller's Start() has already cached its
+                // Thruster disc by name; it re-scans the root
+                // every frame (cheap: one child list) so a
+                // turret rebuilt by a loadout change in the
+                // hangar joins the turntable the next frame.
+                AttachSpinAttachedParts();
+                if (spinAttachNode != null)
                 {
-                    spinGlowNode.localRotation =
+                    spinAttachNode.localRotation =
                         Quaternion.Euler(0f, spinYawOffset, 0f);
                 }
                 return;
             }
             // 2026-12-12 (build #378 — v370 hangar engines): no
             // Body — the root itself turns below and the glows
-            // ride it directly, so any spin node must go first
-            // or they would turn twice.
-            DetachSpinGlowParts();
+            // (and, build #383, the turret heads) ride it
+            // directly, so any spin node must go first or they
+            // would turn twice.
+            DetachSpinAttachedParts();
             Vector3 e = shownVehicle.eulerAngles;
             shownVehicle.rotation = Quaternion.Euler(e.x, snapshotYaw + spinYawOffset, e.z);
         }
@@ -1481,7 +1521,9 @@ namespace Groundfire
             // hand the engine glows back to the vehicle root
             // before anything else, so no spun glow node is
             // left behind on exit or vehicle switch.
-            DetachSpinGlowParts();
+            // 2026-12-13 (build #383): same hand-back for the
+            // turret heads riding the node.
+            DetachSpinAttachedParts();
             if (shownVehicle == null)
             {
                 return;
@@ -1514,12 +1556,23 @@ namespace Groundfire
         /// + outer plume + core plume per engine mount (the
         /// Batmobile's disc pair keeps the Thruster names). Same
         /// name set ModelExporter skips as effect geometry.
+        /// 2026-12-13 (build #383 — hangar turrets): plus the
+        /// fitted turret heads VehicleTurretSystem builds as
+        /// direct children of the root ("Turret" + slot, slots
+        /// 1..WeaponLoadoutStore.MaxTurretSlots = 2, on every
+        /// ship/vehicle). Exact names only: "TurretTracer1/2"
+        /// (world-space LineRenderer) and "TurretFlash1/2"
+        /// (inactive quad placed in world space on fire) must
+        /// NOT ride the node — they are invisible in the hangar
+        /// (the turret hangar gate stops firing) and their
+        /// placement is world-space, not vehicle-space.
         /// </summary>
-        private static bool IsSpinGlowPart(string partName)
+        private static bool IsSpinAttachedPart(string partName)
         {
             return partName == "FlameBlue" || partName == "FlameCore"
                 || partName == "ExhaustDisc" || partName == "ExhaustCore"
-                || partName == "Thruster" || partName == "ThrusterCore";
+                || partName == "Thruster" || partName == "ThrusterCore"
+                || partName == "Turret1" || partName == "Turret2";
         }
 
         /// <summary>
@@ -1527,25 +1580,44 @@ namespace Groundfire
         /// the shown vehicle's engine glow parts under a spin
         /// node at the root origin, so ApplySpin turns them by
         /// exactly the Body's yaw and the plumes stay attached
-        /// to the nozzles while spinning. Idempotent; a stale
-        /// node on another vehicle is handed back first. No
-        /// node when the vehicle has no Body — ApplySpin then
-        /// turns the root itself and the glows already ride it,
-        /// so a node would double the rotation. The preview
-        /// model needs none of this: it spins as a whole root,
-        /// glows included.
+        /// to the nozzles while spinning. A stale node on
+        /// another vehicle is handed back first. No node when
+        /// the vehicle has no Body — ApplySpin then turns the
+        /// root itself and the parts already ride it, so a node
+        /// would double the rotation.
+        /// 2026-12-13 (build #383 — hangar turrets): the turret
+        /// heads ride the same node, so they stay on their
+        /// mounts while spinning. Unlike the glows (built once
+        /// with the vehicle) a turret head can appear, vanish
+        /// or be rebuilt mid-hangar — VehicleTurretSystem
+        /// rebuilds on every loadout-version change, e.g.
+        /// fitting/unfitting in the Weapons tab — so this is
+        /// NOT attach-once: ApplySpin calls it every frame, it
+        /// re-scans the root's direct children, adopts any
+        /// newly built head/glow it finds there, and prunes
+        /// destroyed parts from the tracked list. Parts already
+        /// under the node are not root children, so the scan
+        /// never re-adopts them.
         /// </summary>
-        private void AttachSpinGlowParts()
+        private void AttachSpinAttachedParts()
         {
-            if (spinGlowNode != null && spinGlowVehicle == shownVehicle
-                && spinBody != null)
+            if (spinAttachNode != null
+                && spinAttachVehicle != shownVehicle)
             {
-                return;
+                DetachSpinAttachedParts();
             }
-            DetachSpinGlowParts();
             if (shownVehicle == null || spinBody == null)
             {
+                DetachSpinAttachedParts();
                 return;
+            }
+            if (spinAttachNode == null)
+            {
+                // No live node (never created, or it went with a
+                // destroyed vehicle): any tracked parts are
+                // stale references — drop them before adopting.
+                spinAttachParts.Clear();
+                spinAttachVehicle = null;
             }
             // Collect before reparenting — SetParent mutates the
             // root's child list being walked.
@@ -1553,33 +1625,43 @@ namespace Groundfire
             for (int i = 0; i < shownVehicle.childCount; i++)
             {
                 Transform child = shownVehicle.GetChild(i);
-                if (child != null && IsSpinGlowPart(child.name))
+                if (child != null && IsSpinAttachedPart(child.name))
                 {
                     parts.Add(child);
                 }
             }
             if (parts.Count == 0)
             {
+                // Nothing new to adopt. Prune parts destroyed
+                // under the node (an unfitted turret's head) so
+                // the tracked list never holds stale references.
+                spinAttachParts.RemoveAll(part => part == null);
                 return;
             }
-            GameObject node = new GameObject("HangarSpinGlow");
-            node.transform.SetParent(shownVehicle, false);
-            node.transform.localPosition = Vector3.zero;
-            node.transform.localScale = Vector3.one;
-            // Join the turntable at the current spun angle, like
-            // the preview model does.
-            node.transform.localRotation =
-                Quaternion.Euler(0f, spinYawOffset, 0f);
+            if (spinAttachNode == null)
+            {
+                GameObject node = new GameObject("HangarSpinAttach");
+                node.transform.SetParent(shownVehicle, false);
+                node.transform.localPosition = Vector3.zero;
+                node.transform.localScale = Vector3.one;
+                // Join the turntable at the current spun angle,
+                // like the preview model does.
+                node.transform.localRotation =
+                    Quaternion.Euler(0f, spinYawOffset, 0f);
+                spinAttachNode = node.transform;
+                spinAttachVehicle = shownVehicle;
+            }
             for (int i = 0; i < parts.Count; i++)
             {
                 // worldPositionStays false: the part's local
-                // transform is already vehicle space, and the
-                // node adds only the spin yaw on top of it.
-                parts[i].SetParent(node.transform, false);
-                spinGlowParts.Add(parts[i]);
+                // transform is already vehicle space (glow
+                // placement, turret mount + head scale + aimed
+                // yaw), and the node adds only the spin yaw on
+                // top of it.
+                parts[i].SetParent(spinAttachNode, false);
+                spinAttachParts.Add(parts[i]);
             }
-            spinGlowNode = node.transform;
-            spinGlowVehicle = shownVehicle;
+            spinAttachParts.RemoveAll(part => part == null);
         }
 
         /// <summary>
@@ -1593,28 +1675,32 @@ namespace Groundfire
         /// while docked. Safe when the vehicle is already gone
         /// (destroyed objects compare null; the node and parts
         /// were its children and went with it).
+        /// 2026-12-13 (build #383): same hand-back for the
+        /// turret heads — mount, scale and the yaw they were
+        /// aimed at before docking are restored exactly, so
+        /// leaving the hangar never moves a turret.
         /// </summary>
-        private void DetachSpinGlowParts()
+        private void DetachSpinAttachedParts()
         {
-            if (spinGlowNode == null)
+            if (spinAttachNode == null)
             {
-                spinGlowParts.Clear();
-                spinGlowVehicle = null;
+                spinAttachParts.Clear();
+                spinAttachVehicle = null;
                 return;
             }
-            Transform vehicle = spinGlowVehicle;
-            for (int i = 0; i < spinGlowParts.Count; i++)
+            Transform vehicle = spinAttachVehicle;
+            for (int i = 0; i < spinAttachParts.Count; i++)
             {
-                Transform part = spinGlowParts[i];
+                Transform part = spinAttachParts[i];
                 if (part != null && vehicle != null)
                 {
                     part.SetParent(vehicle, false);
                 }
             }
-            Destroy(spinGlowNode.gameObject);
-            spinGlowNode = null;
-            spinGlowVehicle = null;
-            spinGlowParts.Clear();
+            Destroy(spinAttachNode.gameObject);
+            spinAttachNode = null;
+            spinAttachVehicle = null;
+            spinAttachParts.Clear();
         }
 
         /// <summary>

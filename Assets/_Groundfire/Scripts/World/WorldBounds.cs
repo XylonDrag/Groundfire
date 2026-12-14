@@ -114,6 +114,8 @@ namespace Groundfire
                     ? "Turn back — edge of the Neptune homeworld"
                     : world == WorldId.Pluto
                     ? "Turn back — edge of the Pluto homeworld"
+                    : world == WorldId.Earth // build #383
+                    ? "Turn back — edge of the Earth homeworld"
                     : "Turn back — edge of the Dustlands", 2f);
             }
             warnTimer = 2f;

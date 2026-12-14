@@ -407,6 +407,49 @@ namespace Groundfire
                             new Vector3(0.80f, 0.88f, -0.50f),
                         },
                     };
+                case VehicleId.Ecto1:
+                    // 2026-12-13 build #383 (v375): Ghostbusters
+                    // Ecto-1. No hardpoints in the source model,
+                    // so these are computed defaults measured
+                    // from the converted OBJ (Arwing scale
+                    // 1994.4448, builder scale 0.00343454 ->
+                    // 3.12 W x 3.76 H incl. roof dish x 6.85 L m;
+                    // body roof 2.44 m; ground offset 1.879 m;
+                    // frontZ 3.425 m): primary mounts at the
+                    // front fenders, secondary at the roof-rack
+                    // sides, turrets on the roof spine, engine
+                    // mounts at the tail, underside ports under
+                    // the body corners.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.35f, 1.35f, 3.00f),
+                            new Vector3(-1.35f, 1.35f, 3.00f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.20f, 2.60f, 0.80f),
+                            new Vector3(-1.20f, 2.60f, 0.80f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 2.55f, 1.60f),
+                            new Vector3(0f, 2.55f, -1.40f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.70f, 0.65f, -3.35f),
+                            new Vector3(-0.70f, 0.65f, -3.35f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.10f, 0.30f, 2.20f),
+                            new Vector3(1.10f, 0.30f, 2.20f),
+                            new Vector3(-1.10f, 0.30f, -2.20f),
+                            new Vector3(1.10f, 0.30f, -2.20f),
+                        },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

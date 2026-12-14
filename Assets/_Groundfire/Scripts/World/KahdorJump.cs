@@ -339,6 +339,13 @@ public class KahdorJump : MonoBehaviour
             StartCoroutine(BuildPlutoThenJump(dest));
             return;
         }
+        // 2026-12-13 (build #383): Earth separate from Eden
+        // Prime — same lazy-build safety net.
+        if (dest.World == WorldId.Earth && !EarthWorld.IsBuilt)
+        {
+            StartCoroutine(BuildEarthThenJump(dest));
+            return;
+        }
         BeginJumpNow(dest);
     }
 
@@ -876,6 +883,26 @@ public class KahdorJump : MonoBehaviour
         BeginJumpNow(dest);
     }
 
+    // 2026-12-12 (build #377 — Sol planet worlds): the Earth mirror
+    // (build #383 — Earth separate from Eden Prime).
+    private IEnumerator BuildEarthThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => EarthWorld.EnsureBuilt(), "Building the Earth homeworld…"));
+        string buildError = EarthWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Earth build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Earth homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
     /// <summary>
     /// The portal flight itself. The two reachability refusals
     /// are the DEST autopilot's own (see EngageStation): from
@@ -1065,7 +1092,9 @@ public class KahdorJump : MonoBehaviour
                 // the widest span now ends at the Pluto clamp
                 // (Pirate2 was the easternmost world before the
                 // seven planets).
-                spaceMaxX = GalaxyTravel.TransitClampMaxXPluto;
+                // 2026-12-13 (build #383): widest span ends at
+                // the Earth clamp (Earth easternmost now).
+                spaceMaxX = GalaxyTravel.TransitClampMaxXEarth;
             }
             else
             {

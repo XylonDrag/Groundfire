@@ -2175,6 +2175,21 @@ namespace Groundfire
                     // Man (32,000) as the premium flyer.
                     return new VehicleData(VehicleId.Ornithopter, "Atreides Ornithopter",
                         38000, 54f, 28f, 1.6f, 800f, 10, "Heavy MG", 14f, 6f);
+                case VehicleId.Ecto1:
+                    // 2026-12-13 build #383 (v375): Ghostbusters
+                    // Ecto-1 — Sketchfab model by -X-ScornGames
+                    // (CC-BY-4.0, verified from the GLB
+                    // asset.extras), supplied by Jesse. Stats are
+                    // PROPOSED (agent-proposed, not Jesse's
+                    // decision): a big heavy wagon — Tumbler pace
+                    // (44 m/s), slower accel (24) and turn (1.4)
+                    // for its 6.85 m length, tough hull (650 HP,
+                    // between the Tumbler's 600 and the
+                    // Ornithopter's 800), cargo 10. Price 26,000
+                    // cr sits just above the Tumbler (25,000) as
+                    // a hero car. Heavy MG like the Ornithopter.
+                    return new VehicleData(VehicleId.Ecto1, "Ghostbusters Ecto-1",
+                        26000, 44f, 24f, 1.4f, 650f, 10, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

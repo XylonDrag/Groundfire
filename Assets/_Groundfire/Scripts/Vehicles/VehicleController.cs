@@ -609,6 +609,15 @@ namespace Groundfire
         // PITCH DOWN buttons integrate it at FlyPitchLoopRate.
         // Diving / autopilot still use it as a ±30° target angle.
         private float flyPitch;
+        // Build #383 (Jesse, v374): true only on frames where a
+        // centred stick is auto-levelling flyPitch in manual
+        // flight. The movement step reads it to cruise flat
+        // (heading-forward, zero vertical) while the nose eases
+        // level, so levelling changes ORIENTATION only — the
+        // altitude the ship climbed to is retained instead of
+        // the ease path (e.g. 270° -> 360°, sin(pitch) < 0)
+        // flying it straight back down.
+        private bool pitchAutoLeveling;
         // 2026-11-29 flight banking: target roll (deg) for this
         // frame, computed in Update from the turn input and applied
         // by FollowAir / FollowDive. 0 when not flying/diving, not
@@ -5489,6 +5498,10 @@ namespace Groundfire
             // gated off while a maneuver runs — the maneuver owns
             // flyPitch (AdvanceManeuver sets it directly), so
             // neither stick nor buttons may fight it.
+            // Build #383: recomputed every frame by the pitch
+            // block below; cleared here so a maneuver / autopilot
+            // / dive frame can never inherit a stale altitude hold.
+            pitchAutoLeveling = false;
             if (IsPlayerVehicle && airborne && maneuverTimer <= 0f)
             {
                 float pitchInput = 0f;
@@ -5763,6 +5776,11 @@ namespace Groundfire
                         else
                         {
                             float level = NearestLevelPitch(flyPitch);
+                            // Build #383 (Jesse): auto-level is
+                            // orientation only — altitude holds
+                            // while the nose eases level (see
+                            // pitchAutoLeveling / movement step).
+                            pitchAutoLeveling = flyPitch != level;
                             flyPitch = Mathf.MoveTowards(flyPitch, level, FlyPitchSlewRate * dt);
                         }
                     }
@@ -5792,6 +5810,12 @@ namespace Groundfire
                         float stickTargetPitch = pitchInput * FlyMaxPitchAngle;
                         float nearestStickTargetPitch = flyPitch
                             + Mathf.DeltaAngle(flyPitch, stickTargetPitch);
+                        // Build #383 (Jesse): centred stick =
+                        // auto-level, orientation only, altitude
+                        // holds. A deflected stick is a deliberate
+                        // climb/descent target and still moves Y.
+                        pitchAutoLeveling = Mathf.Abs(pitchInput) <= 0.05f
+                            && flyPitch != nearestStickTargetPitch;
                         flyPitch = Mathf.MoveTowards(
                             flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
                     }
@@ -6357,7 +6381,25 @@ namespace Groundfire
             // up climbs, nose down descends. On the ground the move
             // direction stays flat, as before.
             Vector3 moveDir = forward;
-            if (airborne)
+            if (airborne && pitchAutoLeveling)
+            {
+                // Build #383 (Jesse, v374): pitch auto-level must
+                // not move the ship's position vertically. The
+                // old pitched moveDir flew the ease path itself:
+                // released past 180° (nearest level 360°) the
+                // sin(pitch) < 0 segment dived the ship straight
+                // back down from the height it had just climbed
+                // to, and released nose-up it kept climbing while
+                // levelling. Now the ship cruises flat along its
+                // heading at the current altitude while only the
+                // nose orientation eases level. Held pitch input
+                // never sets pitchAutoLeveling, so held climbs,
+                // dives and full 360° loops are unchanged; ALT
+                // UP/DOWN (verticalFly, below) still adds its
+                // deliberate vertical velocity on top.
+                moveDir = forward;
+            }
+            else if (airborne)
             {
                 moveDir = Quaternion.Euler(-flyPitch, heading, 0f) * Vector3.forward;
             }

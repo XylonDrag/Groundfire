@@ -150,6 +150,19 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Iron Man Tribute", "Jesse Middleton A.K.A. Batman (music edit); Black Sabbath (original song)", "Non-commercial fan work", "",
                 "Music edit by Jesse Middleton A.K.A. Batman — tribute to \"Iron Man\" by Black Sabbath (written by Tony Iommi, Geezer Butler, Bill Ward and Ozzy Osbourne), played for the Iron Man vehicle. The file's own tags name no tribute performer; performer to confirm (see build #372 notes)"),
+            // 2026-12-13 build #383 (v375): "Ghostbusters" by
+            // Ray Parker Jr., supplied by Jesse for the Ecto-1
+            // (4:05, 320 kbps; the file's own tags name no
+            // artist — the filename does).
+            new CreditEntry("MUSIC",
+                "Ghostbusters", "Ray Parker Jr.", "Non-commercial fan work", "",
+                "\"Ghostbusters\" by Ray Parker Jr., supplied by Jesse, played for the Ghostbusters Ecto-1"),
+            // 2026-12-13 build #383 (v375): the Ecto-1 siren,
+            // supplied by Jesse (0:18; the file's own ID3 title
+            // is "Ecto-1_Ecto-1A Siren Sound", no author named).
+            new CreditEntry("MUSIC",
+                "Ecto-1 Siren", "Unknown — supplied by Jesse", "Non-commercial fan work", "",
+                "Ecto-1 siren sound (file title \"Ecto-1_Ecto-1A Siren Sound\"), supplied by Jesse, looped while the Ecto-1 is moving"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade.
@@ -557,6 +570,15 @@ namespace Groundfire
                 "Atreides Ornithopter", "narchl", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/atreides-ornithopter-07403015ec1d48098704aa6e621eb375",
                 "Fan-made model by narchl — the Atreides ornithopter from Dune, eight flapping wings and landing legs"),
+            // 2026-12-13 build #383 (v375): Ghostbusters Ecto-1
+            // — Sketchfab model by -X-ScornGames, CC-BY-4.0
+            // (author, license and source verified from the GLB
+            // asset.extras; supplied by Jesse). Decimated from
+            // 1,478,466 to 149,999 triangles, 81,893 vertices.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Ghostbusters Ecto-1", "-X-ScornGames", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/gh0sthunterambulance-2cdd0999e31c4d32be747b9fa733f90d",
+                "Fan-made model by -X-ScornGames — the Ghostbusters Ecto-1 ambulance with roof rack, dish and light bars"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —

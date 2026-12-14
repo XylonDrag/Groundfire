@@ -1689,6 +1689,24 @@ namespace Groundfire
                         dest.Name = "Charon Ring";
                         dest.Kind = StationKind.Sky;
                         break;
+                    // 2026-12-13 (build #383): Earth separate
+                    // from Eden Prime — Terran-twin names.
+                    case TownId.EarthDusthaven:
+                        if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(WorldId.Earth)) <= 500f)
+                        {
+                            dest.Name = "Earth Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Dusthaven";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.EarthSkyStation:
+                        dest.Name = "Earth Sky Station";
+                        dest.Kind = StationKind.Sky;
+                        break;
                     default:
                         // Unknown town (a station added later): name
                         // it from the TownId — names MUST stay unique
@@ -2867,7 +2885,8 @@ namespace Groundfire
                 : world == WorldId.Saturn ? "Jupiter Gate"
                 : world == WorldId.Uranus ? "Saturn Gate"
                 : world == WorldId.Neptune ? "Uranus Gate"
-                : world == WorldId.Pluto ? "Neptune Gate" : "Vossk Gate";
+                : world == WorldId.Pluto ? "Neptune Gate"
+                : world == WorldId.Earth ? "Pluto Gate" : "Vossk Gate"; // build #383: Earth pair-A is Pluto
         }
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
@@ -2924,7 +2943,8 @@ namespace Groundfire
                 : to == WorldId.Saturn ? "Saturn Gate"
                 : to == WorldId.Uranus ? "Uranus Gate"
                 : to == WorldId.Neptune ? "Neptune Gate"
-                : to == WorldId.Pluto ? "Pluto Gate" : "Eden Prime Gate";
+                : to == WorldId.Pluto ? "Pluto Gate"
+                : to == WorldId.Earth ? "Earth Gate" : "Eden Prime Gate"; // build #383
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -3338,7 +3358,8 @@ namespace Groundfire
                     || GameManager.CurrentWorld == WorldId.Saturn
                     || GameManager.CurrentWorld == WorldId.Uranus
                     || GameManager.CurrentWorld == WorldId.Neptune
-                    || GameManager.CurrentWorld == WorldId.Pluto))
+                    || GameManager.CurrentWorld == WorldId.Pluto
+                    || GameManager.CurrentWorld == WorldId.Earth)) // build #383
             {
                 // 2026-12-02 (galaxy map, build 20 — inter-world
                 // gate): this world's end of the inter-world link
@@ -3703,6 +3724,10 @@ namespace Groundfire
             AddHomeworldRow(list, WorldId.Uranus, underground);
             AddHomeworldRow(list, WorldId.Neptune, underground);
             AddHomeworldRow(list, WorldId.Pluto, underground);
+            // 2026-12-13 (build #383): Earth row (separate
+            // from Eden Prime/Terran) — BeginJump builds it
+            // on demand (BuildEarthThenJump).
+            AddHomeworldRow(list, WorldId.Earth, underground);
             return list;
         }
 
@@ -3864,6 +3889,10 @@ namespace Groundfire
             {
                 return PlutoWorld.IsBuilt;
             }
+            if (world == WorldId.Earth)
+            {
+                return EarthWorld.IsBuilt; // build #383
+            }
             return VoidWorld.IsBuilt;
         }
 
@@ -3879,9 +3908,10 @@ namespace Groundfire
                 // names in KAHDOR — Earth [Terran Home World]
                 // and Mars [Martian Home]; other worlds keep
                 // their display names.
-                Name = world == WorldId.Terran
-                    ? "Earth [Terran Home World]"
-                    : world == WorldId.Mars
+                // Build #383: Terran is Eden Prime only;
+                // Earth is its own world (DisplayName
+                // "Earth" from Homeworlds).
+                Name = world == WorldId.Mars
                     ? "Mars [Martian Home]"
                     : GalaxyTravel.DisplayName(world),
                 Position = GalaxyTravel.SpawnPadFor(world),
@@ -4690,6 +4720,8 @@ namespace Groundfire
                     ? TownId.NeptuneTriton
                     : landWorld == WorldId.Pluto
                     ? TownId.PlutoCharon
+                    : landWorld == WorldId.Earth
+                    ? TownId.EarthDusthaven
                     : TownId.PirateJackSparrow;
                 StationDestination gate = new StationDestination
                 {
@@ -5773,6 +5805,12 @@ namespace Groundfire
                 StartCoroutine(BuildPlutoThenTravel(target));
                 return;
             }
+            // 2026-12-13 (build #383): Earth lazy build.
+            if (target == WorldId.Earth && !EarthWorld.IsBuilt)
+            {
+                StartCoroutine(BuildEarthThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -6354,6 +6392,25 @@ namespace Groundfire
             BeginGalaxyTravel(target);
         }
 
+        // 2026-12-12 (build #377 — Sol planet worlds): the Earth
+        // mirror of BuildPirate2ThenTravel.
+        private System.Collections.IEnumerator BuildEarthThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                EarthWorld.EnsureBuiltAsync(), "Building the Earth homeworld…"));
+            string buildError = EarthWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Earth homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
         private void StartGalaxyTrip(WorldId target)
         {
             WorldId origin = GameManager.CurrentWorld;
@@ -6692,6 +6749,11 @@ namespace Groundfire
                     lastError = () => PlutoWorld.LastBuildError;
                     shortName = "Pluto";
                     break;
+                case WorldId.Earth: // build #383
+                    work = EarthWorld.EnsureBuiltAsync();
+                    lastError = () => EarthWorld.LastBuildError;
+                    shortName = "Earth";
+                    break;
                 default:
                     // Terran is always built; nothing to build.
                     break;
@@ -6878,6 +6940,8 @@ namespace Groundfire
                 ? TownId.NeptuneTriton
                 : galaxyTripTarget == WorldId.Pluto
                 ? TownId.PlutoCharon
+                : galaxyTripTarget == WorldId.Earth
+                ? TownId.EarthDusthaven
                 : TownId.Dusthaven;
             List<StationDestination> stations = BuildStationList();
             for (int i = 0; i < stations.Count; i++)

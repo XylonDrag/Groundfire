@@ -748,6 +748,21 @@ namespace Groundfire
             go.AddComponent<CreatureSpawner>();
         }
 
+        // 2026-12-13 (build #383 — Earth separate world): the Earth
+        // ambient population — same counts, same homes, offset
+        // +EarthOffsetX. Land + sea like Terran (see SpawnAll:
+        // seaOnly excludes Earth), Terran kinds.
+        public static void EnsureEarth()
+        {
+            if (InstanceFor(WorldId.Earth) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Earth;
+            GameObject go = new GameObject("CreatureSpawnerEarth");
+            go.AddComponent<CreatureSpawner>();
+        }
+
 
         // 2026-12-05 (build #151 — Void homeworld): there is
         // deliberately NO EnsureVoid. The Void homeworld has NO
@@ -1943,7 +1958,7 @@ namespace Groundfire
             // has no land at all). Terran/Vossk keep everything
             // they had; Vossk keeps its Vossk land/sea kinds
             // AND gains the Deep sea kinds above.
-            bool seaOnly = World != WorldId.Terran && World != WorldId.Vossk;
+            bool seaOnly = World != WorldId.Terran && World != WorldId.Vossk && World != WorldId.Earth; // build #383: Earth keeps Terran land+sea kinds
             Kind fishKind = vossk ? Kind.VosskFish : Kind.Fish;
             Kind sharkKind = vossk ? Kind.VosskAngler : Kind.Shark;
             Kind whaleKind = vossk ? Kind.VosskWhale : Kind.Whale;

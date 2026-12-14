@@ -154,7 +154,7 @@ namespace Groundfire
             "TerrainSaturn",
             "TerrainUranus",
             "TerrainNeptune",
-            "TerrainPluto",
+            "TerrainPluto", "TerrainEarth", // build #383
             "TerrainStunt",
             "TerrainMarsRect",
             "OceanBuilder",
@@ -186,7 +186,7 @@ namespace Groundfire
             "TownBuilderSaturn",
             "TownBuilderUranus",
             "TownBuilderNeptune",
-            "TownBuilderPluto",
+            "TownBuilderPluto", "TownBuilderEarth", // build #383
             "RoadBuilder",
             "RoadBuilderVossk",
             "RoadBuilderVoid",
@@ -213,7 +213,7 @@ namespace Groundfire
             "RoadBuilderSaturn",
             "RoadBuilderUranus",
             "RoadBuilderNeptune",
-            "RoadBuilderPluto",
+            "RoadBuilderPluto", "RoadBuilderEarth", // build #383
             "PropPlacer",
             "PropPlacerVossk",
             "PropPlacerVoid",
@@ -241,7 +241,7 @@ namespace Groundfire
             "PropPlacerSaturn",
             "PropPlacerUranus",
             "PropPlacerNeptune",
-            "PropPlacerPluto",
+            "PropPlacerPluto", "PropPlacerEarth", // build #383
             "StuntArea",
             "StuntVolcano",
             "StuntGateTerran",

@@ -191,6 +191,12 @@ namespace Groundfire
         private GameObject[] markerObjs = new GameObject[MaxStationMarkers];
         private Text[] markerTexts = new Text[MaxStationMarkers];
         private string[] markerLastText = new string[MaxStationMarkers];
+        // Build #383 (flicker round 4): identity of the destination
+        // each pooled slot currently shows, so a slot whose station
+        // changed recomposes its text the same frame instead of
+        // wearing the old station's name at the new station's
+        // position until the 4 Hz text refresh.
+        private string[] markerSlotKey = new string[MaxStationMarkers];
         // 2026-11-30 marker spacing: screen positions (px) of the
         // visible markers this frame, for the de-overlap pass.
         private float[] markerPosX = new float[MaxStationMarkers];
@@ -600,9 +606,16 @@ namespace Groundfire
                     glyph = dy > 0f ? "▲" : "▼";
                 }
                 bool firstShow = !markerObjs[i].activeSelf;
+                string slotKey = StationMarkerKey(dest);
+                bool identityChanged = markerSlotKey[i] != slotKey;
+                if (identityChanged)
+                {
+                    markerSlotKey[i] = slotKey;
+                    markerLastText[i] = null;
+                }
                 // Set the text BEFORE clamping: the clamp below
                 // needs the label's real width (see halfLabelW).
-                if (refreshText || firstShow)
+                if (refreshText || firstShow || identityChanged)
                 {
                     // 2026-12-02 (Jesse): HIDE LABELS — words
                     // hidden means the glyph alone: the diamond /
@@ -685,7 +698,8 @@ namespace Groundfire
             {
                 int key = order[a];
                 int b = a - 1;
-                while (b >= 0 && markerPosY[order[b]] > markerPosY[key])
+                while (b >= 0 && (markerPosY[order[b]] > markerPosY[key]
+                    || (markerPosY[order[b]] == markerPosY[key] && order[b] > key)))
                 {
                     order[b + 1] = order[b];
                     b--;
@@ -1271,7 +1285,8 @@ namespace Groundfire
             {
                 int key = order[a];
                 int b = a - 1;
-                while (b >= 0 && missionMarkerPosY[order[b]] > missionMarkerPosY[key])
+                while (b >= 0 && (missionMarkerPosY[order[b]] > missionMarkerPosY[key]
+                    || (missionMarkerPosY[order[b]] == missionMarkerPosY[key] && order[b] > key)))
                 {
                     order[b + 1] = order[b];
                     b--;
@@ -1418,6 +1433,26 @@ namespace Groundfire
             {
                 markerStations = new System.Collections.Generic.List<TargetLockSystem.AutopilotDestination>();
             }
+            // Build #383 (flicker round 4 — Jesse v374 Kaamo:
+            // destination labels flicker/teleport in flight).
+            // GetAutopilotDestinations is nearest-first, so the
+            // 1 s refresh reordered this list whenever two
+            // stations' distances crossed, and the pooled labels
+            // are addressed by INDEX: slot i silently became a
+            // different station, jumping to its projection while
+            // still wearing the old name/distance for up to
+            // 0.25 s. Keep the previous order for destinations
+            // that are still present (new ones append in
+            // nearest-first order), so a slot keeps its station
+            // across refreshes; the identity check in
+            // UpdateStationMarkers covers the remaining swaps
+            // (zone flips, stations entering/leaving the cap).
+            System.Collections.Generic.List<string> previousKeys =
+                new System.Collections.Generic.List<string>();
+            for (int i = 0; i < markerStations.Count; i++)
+            {
+                previousKeys.Add(StationMarkerKey(markerStations[i]));
+            }
             markerStations.Clear();
             if (all == null)
             {
@@ -1485,6 +1520,51 @@ namespace Groundfire
                 }
                 markerStations.Add(all[i]);
             }
+            if (previousKeys.Count > 0 && markerStations.Count > 1)
+            {
+                // Stable insertion sort by previous slot index;
+                // destinations not seen before keep their
+                // nearest-first order after the known ones.
+                for (int a = 1; a < markerStations.Count; a++)
+                {
+                    TargetLockSystem.AutopilotDestination keyDest = markerStations[a];
+                    int keyRank = previousKeys.IndexOf(StationMarkerKey(keyDest));
+                    if (keyRank < 0)
+                    {
+                        keyRank = previousKeys.Count + a;
+                    }
+                    int b = a - 1;
+                    while (b >= 0)
+                    {
+                        int rankB = previousKeys.IndexOf(
+                            StationMarkerKey(markerStations[b]));
+                        if (rankB < 0)
+                        {
+                            rankB = previousKeys.Count + b;
+                        }
+                        if (rankB <= keyRank)
+                        {
+                            break;
+                        }
+                        markerStations[b + 1] = markerStations[b];
+                        b--;
+                    }
+                    markerStations[b + 1] = keyDest;
+                }
+            }
+        }
+
+        // Stable identity for a pooled station-marker slot: name +
+        // world + rounded position (the mine-mouth substitution
+        // keeps the station name at the mouth position, so the
+        // position term separates same-name stations).
+        private static string StationMarkerKey(
+            TargetLockSystem.AutopilotDestination dest)
+        {
+            return dest.Name + "|" + (int)dest.World + "|"
+                + Mathf.RoundToInt(dest.Position.x) + ","
+                + Mathf.RoundToInt(dest.Position.y) + ","
+                + Mathf.RoundToInt(dest.Position.z);
         }
 
         /// <summary>

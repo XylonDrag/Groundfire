@@ -411,6 +411,7 @@ namespace Groundfire
                 case WorldId.Uranus: return TownId.UranusTitania;
                 case WorldId.Neptune: return TownId.NeptuneTriton;
                 case WorldId.Pluto: return TownId.PlutoCharon;
+                case WorldId.Earth: return TownId.EarthDusthaven; // build #383
             }
             return TownId.Dusthaven;
         }

@@ -446,6 +446,10 @@ namespace Groundfire
                 // Ornithopter — Sketchfab by narchl (CC-BY-4.0,
                 // CreditsUI). Downloaded category.
                 case VehicleId.Ornithopter: return "Sketchfab — narchl";
+                // 2026-12-13 build #383 (v375): Ghostbusters
+                // Ecto-1 — Sketchfab by -X-ScornGames
+                // (CC-BY-4.0, CreditsUI). Downloaded category.
+                case VehicleId.Ecto1: return "Sketchfab — -X-ScornGames";
                 // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
                 // Batman" by unleasharun (CC-BY-4.0, CreditsUI).
                 case VehicleId.Batpod: return "Sketchfab — unleasharun";

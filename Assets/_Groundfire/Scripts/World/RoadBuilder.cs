@@ -224,6 +224,9 @@ namespace Groundfire
             OffsetPolylines(RoadPolylines, WorldData.NeptuneOffsetX);
         private static readonly Vector2[][] PlutoRoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.PlutoOffsetX);
+        // 2026-12-13 (build #383 — Earth separate world)
+        private static readonly Vector2[][] EarthRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.EarthOffsetX);
 
         // 2026-12-08 (build #257 — Jesse, 01:02 EST: the Pirate
         // world has SIXTEEN towns, connected by intersecting
@@ -469,6 +472,10 @@ namespace Groundfire
             if (world == WorldId.Pluto)
             {
                 return PlutoRoadPolylines;
+            }
+            if (world == WorldId.Earth)
+            {
+                return EarthRoadPolylines;
             }
             return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
         }
@@ -1066,6 +1073,29 @@ namespace Groundfire
             s_plutoBuilt = true;
         }
 
+        // 2026-12-13 (build #383 — Earth separate world): the Earth
+        // road graph — same pattern as EnsureKaamo (Terran mirror,
+        // Terran palette (NeonBlueFor/ThemeColor default)). Idempotent;
+        // called by EarthWorld.EnsureBuilt on first travel.
+        private static bool s_earthBuilt;
+        public static void EnsureEarth()
+        {
+            if (s_earthBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureEarth before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderEarth");
+            instance.BuildRoadsForWorld(go.transform, EarthRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Earth), "Earth", WorldId.Earth);
+            s_earthBuilt = true;
+        }
+
         // 2026-12-08 (build #266 — Water World, marker
         // WaterNoLand): NO roads for Water World — there is
         // deliberately NO EnsureWater here. The entire planet is
@@ -1429,6 +1459,20 @@ namespace Groundfire
             DrivewayPoints(TownId.PlutoKuiper),
         };
 
+        // 2026-12-13 (build #383 — Earth separate world): the Earth driveways
+        // (8 — DrivewayPoints is world-aware: TownPos + slot ArriveDir).
+        private static readonly Vector2[][] EarthDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.EarthDusthaven),
+            DrivewayPoints(TownId.EarthIronFlats),
+            DrivewayPoints(TownId.EarthRustport),
+            DrivewayPoints(TownId.EarthTimberfall),
+            DrivewayPoints(TownId.EarthGoldfield),
+            DrivewayPoints(TownId.EarthCanopy),
+            DrivewayPoints(TownId.EarthFrostholm),
+            DrivewayPoints(TownId.EarthStonepeak),
+        };
+
         public static bool IsOnDriveway(Vector3 pos)
         {
             return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
@@ -1539,6 +1583,10 @@ namespace Groundfire
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
+            foreach (Vector2[] poly in EarthDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
             return bestDist;
         }
 
@@ -1642,6 +1690,10 @@ namespace Groundfire
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
             foreach (Vector2[] poly in PlutoRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in EarthRoadPolylines)
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }

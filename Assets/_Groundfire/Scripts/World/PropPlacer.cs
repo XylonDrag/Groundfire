@@ -145,6 +145,7 @@ namespace Groundfire
                 // kelp ribbons are open geometry, single-sided would
                 // make half of them vanish from behind.
                 mat.SetFloat("_CullMode", 0f);
+                mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
             }
             if (alphaCutout)
             {
@@ -754,6 +755,29 @@ namespace Groundfire
             s_plutoBuilt = true;
         }
 
+        // 2026-12-13 (build #383 — Earth separate world): the Earth
+        // props — Terran scatter (trees/rocks, ScatterForWorld
+        // routes by WorldForX; Earth keeps the Terran palette,
+        // NOT ScatterSolPlanet). Idempotent;
+        // called by EarthWorld.EnsureBuilt on first travel.
+        private static bool s_earthBuilt;
+        public static void EnsureEarth()
+        {
+            if (s_earthBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureEarth before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerEarth");
+            instance.ScatterForWorld(go.transform, WorldData.EarthOffsetX, "Earth");
+            s_earthBuilt = true;
+        }
+
         // Coral + kelp only (see EnsureWater): the shelf/trench/
         // side-shelf zones of ScatterCoral, translated to the
         // Water offset — same lists, same combine calls as the
@@ -1244,13 +1268,28 @@ namespace Groundfire
             // model found for either). 20 draw calls total.
             PropMeshUtil.CreateCombined("PropTrunks" + nameSuffix, parent,
                 PropModel("TreeTrunk", PropMeshUtil.Cylinder),
-                Translate(trunks, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.47f, 0.33f, 0.27f), world)), false);
+                Translate(trunks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.47f, 0.33f, 0.27f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("PropPineTrunks" + nameSuffix, parent,
                 PropModel("PineTrunk", PropMeshUtil.Cylinder),
-                Translate(pineTrunks, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.47f, 0.33f, 0.27f), world)), false);
+                Translate(pineTrunks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.47f, 0.33f, 0.27f), world), "", true, false), false);
+            // Build #383 (flicker round 4 — Jesse v374 Kaamo:
+            // dark triangular shards across the desert at every
+            // altitude). The shards are these canopies: a 76-tri
+            // flat-faceted blob, 3.6-6 m wide, tinted so dark
+            // under the Kaamo hue shift that it renders near-black
+            // against bright sand, shimmering/popping facet by
+            // facet as the camera moves (no MSAA in the project).
+            // Same class as the v373 Terran buildings: open /
+            // low-poly model shells must not rely on backface
+            // culling or a near-black albedo. Foliage (and the
+            // pine/rock shells below, which are genuinely open —
+            // PineCanopy 504 open edges, Rock 216) now renders
+            // double-sided, and the desert canopy tint is lifted
+            // so it reads as coloured foliage, not a black shard,
+            // in every world's hue. Placement/counts unchanged.
             PropMeshUtil.CreateCombined("PropFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
-                Translate(foliage, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.12f, 0.55f, 0.50f), world)), false);
+                Translate(foliage, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.22f, 0.74f, 0.66f), world), "", true, false), false);
             // 2026-12-05 (build #122, Jesse): rock tint raised
             // 0.18/0.19/0.23 -> 0.35/0.36/0.40. The old tint x the
             // rock texture's mean (77,88,64)/255 gave ~5% effective
@@ -1261,16 +1300,16 @@ namespace Groundfire
             // untouched.
             PropMeshUtil.CreateCombined("PropRocks" + nameSuffix, parent,
                 PropModel("Rock", PropMeshUtil.Sphere),
-                Translate(rocks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.35f, 0.36f, 0.40f), world), "Props/Rock/Rock_tex0", false, false), true);
+                Translate(rocks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.35f, 0.36f, 0.40f), world), "Props/Rock/Rock_tex0", true, false), true);
             PropMeshUtil.CreateCombined("PropCrates" + nameSuffix, parent,
                 PropModel("Crate", PropMeshUtil.Cube),
-                Translate(crates, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.58f, 0.44f, 0.24f), world)), false);
+                Translate(crates, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.58f, 0.44f, 0.24f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("PropSignPosts" + nameSuffix, parent,
                 PropModel("SignPost", PropMeshUtil.Cylinder),
-                Translate(signPosts, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.49f, 0.33f, 0.16f), world)), false);
+                Translate(signPosts, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.49f, 0.33f, 0.16f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("PropSignBoards" + nameSuffix, parent,
                 PropModel("SignBoard", PropMeshUtil.Cube),
-                Translate(signBoards, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.69f, 0.50f, 0.30f), world)), false);
+                Translate(signBoards, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.69f, 0.50f, 0.30f), world), "", true, false), false);
             // Ocean floor: branch/tube coral + kelp are real models
             // (one per cluster/specimen); brain coral stays a
             // procedural sphere (no good brain-coral model found).
@@ -1281,7 +1320,7 @@ namespace Groundfire
                 PropModel("CoralTube", PropMeshUtil.Cylinder),
                 Translate(coralTubes, offsetX), PropTexturedMat(Color.white, "Props/CoralTube/CoralTube_tex0", false, false), false);
             PropMeshUtil.CreateCombined("CoralBrains" + nameSuffix, parent, PropMeshUtil.Sphere,
-                Translate(coralBrains, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.62f, 0.52f, 0.30f), world)), false);
+                Translate(coralBrains, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.62f, 0.52f, 0.30f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("Kelp" + nameSuffix, parent,
                 PropModel("Kelp", PropMeshUtil.Cone),
                 Translate(kelp, offsetX), PropTexturedMat(Color.white, "Props/Kelp/Kelp_tex0", true, true), false);
@@ -1290,33 +1329,33 @@ namespace Groundfire
             // mountains (forest green). Vines stay procedural.
             PropMeshUtil.CreateCombined("JungleFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
-                Translate(jungleFoliage, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.08f, 0.35f, 0.12f), world)), false);
+                Translate(jungleFoliage, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.08f, 0.35f, 0.12f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("ForestFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
-                Translate(forestFoliage, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.16f, 0.30f, 0.12f), world)), false);
+                Translate(forestFoliage, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.16f, 0.30f, 0.12f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("WinterFoliage" + nameSuffix, parent,
                 PropModel("PineCanopy", PropMeshUtil.Cone),
-                Translate(winterFoliage, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.85f, 0.90f, 0.95f), world)), false);
+                Translate(winterFoliage, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.85f, 0.90f, 0.95f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("MountainFoliage" + nameSuffix, parent,
                 PropModel("PineCanopy", PropMeshUtil.Cone),
-                Translate(mountainFoliage, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.16f, 0.30f, 0.12f), world)), false);
+                Translate(mountainFoliage, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.16f, 0.30f, 0.12f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("SavannaFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
-                Translate(savannaFoliage, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.35f, 0.32f, 0.14f), world)), false);
+                Translate(savannaFoliage, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.35f, 0.32f, 0.14f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("SavannaGrass" + nameSuffix, parent,
                 PropModel("Grass", PropMeshUtil.Cone),
                 Translate(savannaGrass, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.45f, 0.38f, 0.16f), world), "", true, false), false);
             PropMeshUtil.CreateCombined("JungleVines" + nameSuffix, parent, PropMeshUtil.Cylinder,
-                Translate(jungleVines, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.12f, 0.35f, 0.14f), world)), false);
+                Translate(jungleVines, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.12f, 0.35f, 0.14f), world), "", true, false), false);
             // Mountain boulders have no colliders (unlike the 80
             // desert rocks): they sit off-road at altitude, and
             // ~180 extra rock colliders are not worth the cost.
             PropMeshUtil.CreateCombined("MountainRocks" + nameSuffix, parent,
                 PropModel("Rock", PropMeshUtil.Sphere),
-                Translate(mountainRocks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.35f, 0.35f, 0.37f), world), "Props/Rock/Rock_tex0", false, false), false);
+                Translate(mountainRocks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.35f, 0.35f, 0.37f), world), "Props/Rock/Rock_tex0", true, false), false);
             PropMeshUtil.CreateCombined("WinterRocks" + nameSuffix, parent,
                 PropModel("Rock", PropMeshUtil.Sphere),
-                Translate(winterRocks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.75f, 0.78f, 0.82f), world), "Props/Rock/Rock_tex0", false, false), false);
+                Translate(winterRocks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.75f, 0.78f, 0.82f), world), "Props/Rock/Rock_tex0", true, false), false);
         }
 
         private void ScatterTrees(System.Random rng, List<Matrix4x4> trunks, List<Matrix4x4> foliage)

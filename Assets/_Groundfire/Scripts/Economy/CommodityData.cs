@@ -105,7 +105,7 @@ namespace Groundfire
         // town past Void warned on every price lookup — see below.
         // 2026-12-12 (build #377 — Sol planet worlds): 563 -> 759
         // (the seven Sol planet worlds, TownIds 563..758).
-        private const int TownCount = 759;
+        private const int TownCount = 787;
 
         private static readonly int[] basePrices = new int[]
         {
