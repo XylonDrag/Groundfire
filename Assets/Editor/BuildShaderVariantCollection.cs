@@ -54,6 +54,12 @@ public static class BuildShaderVariantCollection
         {
             "FOG_LINEAR", "_RECEIVE_SHADOWS_OFF",
             "_NORMALMAP", "_METALLICSPECGLOSSMAP", "_EMISSION",
+            // Build #392: Terran infill is GPU-instanced
+            // (DrawMeshInstanced). Without INSTANCING_ON
+            // variants in this collection the instanced
+            // draws render nothing on device while their
+            // colliders stay live (invisible buildings).
+            "INSTANCING_ON",
         };
         // PassType values are the Unity 6 enum (verified by ListPassTypes):
         // URP forward passes are PassType.ScriptableRenderPipeline (13).

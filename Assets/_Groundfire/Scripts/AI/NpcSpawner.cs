@@ -1046,6 +1046,9 @@ namespace Groundfire
             get
             {
                 if (World == WorldId.Water) return WaterSeaNpcCount;
+                // Build #392 / v384 (Jesse): Arrakis has no
+                // ocean — no submarine NPCs in its desert.
+                if (World == WorldId.Arrakis) return 0;
                 return WaterNpcCount;
             }
         }
@@ -3726,7 +3729,8 @@ namespace Groundfire
                 // §6.1, proposed: 3x the standard count,
                 // because the world is all water).
                 if (!stunt && World != WorldId.Void && World != WorldId.Mars
-                    && World != WorldId.Grey && World != WorldId.Leonid)
+                    && World != WorldId.Grey && World != WorldId.Leonid
+                    && World != WorldId.Arrakis)
                 {
                     for (int i = 0; i < WaterNpcCap; i++)
                     {

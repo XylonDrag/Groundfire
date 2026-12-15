@@ -557,6 +557,29 @@ namespace Groundfire
         // up). Azimuth spread and NeighborDistance unchanged;
         // planet-lock / approach read Center, so they follow.
         public const float NeighborAltitude = 300f;
+        // Build #392 (Jesse 2026-12-15): "Increase the font
+        // for the planets viewable in space five times so
+        // the user can actually read them." Label glyph
+        // height at the disc: fontSize 160 x characterSize
+        // 12 / 10 = 192 m, 5.05x the old 64 x 6 / 10 = 38 m,
+        // with glyphs rasterised 2.5x larger so the bigger
+        // text stays crisp instead of stretching the 64 px
+        // atlas. Labels are distance-compensated in
+        // UpdateNeighborPlanets (apparent size holds at this
+        // station view), and long names in crowded skies
+        // wrap / fit-scale to the neighbour spacing arc in
+        // BuildNeighborPlanets, so adjacent labels never
+        // collide. World-space text renders under the
+        // ScreenSpaceOverlay HUD canvases — a label can
+        // never cover a button.
+        private const int NeighborLabelFontSize = 160;
+        private const float NeighborLabelCharacterSize = 12f;
+        private const float NeighborLabelHeight =
+            NeighborLabelFontSize * NeighborLabelCharacterSize / 10f;
+        // Clear gap between disc top and label bottom at
+        // station-view scale (the old 55 m centre offset
+        // minus the old 19 m half-height, kept).
+        private const float NeighborLabelGap = 36f;
         // Crosshair lock-on time before USE travel arms — a
         // planet merely crossing the crosshair in a turn never
         // steals a USE press meant for a rock or a dock.
@@ -597,6 +620,20 @@ namespace Groundfire
             // flies straight down and loads the sky instead of
             // travelling to another world's space.
             public bool IsHomePlanet;
+            // Build #392 (Jesse): 5x planet-label bookkeeping.
+            // LabelHalfHeight is the unscaled half-height of
+            // the (possibly two-line) label block;
+            // LabelFitScale is the build-time wrap/fit factor
+            // for crowded skies (1 unless the name would
+            // collide with its neighbours); LabelScale is the
+            // live combined scale (fit x distance
+            // compensation); DiscScale mirrors the approach
+            // disc growth so the label offset can ride the
+            // growing disc at its compensated size.
+            public float LabelHalfHeight;
+            public float LabelFitScale = 1f;
+            public float LabelScale = 1f;
+            public float DiscScale = 1f;
         }
 
         private readonly System.Collections.Generic.List<NeighborBody> neighborBodies =
@@ -3974,19 +4011,74 @@ namespace Groundfire
                 // Name label above the disc, billboarded in
                 // UpdateNeighborPlanets (StuntGate's TextMesh
                 // pattern — legacy 3D text, Arial, no collider).
-                // fontSize 64 x characterSize 6 reads ~38 m tall
-                // at the body, legible across the space box
-                // without covering the disc.
+                // Build #392 (Jesse): font 5x — 192 m tall at
+                // the body (was ~38 m), raised so the label
+                // bottom clears the disc top by NeighborLabelGap
+                // instead of covering the disc. In a crowded
+                // sky (Dune's 23 neighbours sit 15.7 degrees /
+                // ~833 m of arc apart) a long name at 5x would
+                // run into its neighbours, so a name wider
+                // than 95% of the spacing arc wraps at its
+                // middle space into two lines, and a still-
+                // wider line fit-scales down just enough to
+                // clear (worst case "Harmonthep", ~4x). Short
+                // names and sparse skies keep the full 5x.
+                float spacingArc = 2f * Mathf.PI * NeighborDistance
+                    / neighbors.Length;
+                string labelText = neighbor.Name;
+                float labelFit = 1f;
+                int labelLines = 1;
+                // Arial mixed-case advance averages ~0.52 em.
+                System.Func<string, float> estWidth = s =>
+                    s.Length * 0.52f * NeighborLabelHeight;
+                if (estWidth(labelText) > spacingArc * 0.95f)
+                {
+                    int split = -1;
+                    int bestDist = int.MaxValue;
+                    for (int s = 0; s < labelText.Length; s++)
+                    {
+                        if (labelText[s] != ' ')
+                        {
+                            continue;
+                        }
+                        int dist = System.Math.Abs(
+                            labelText.Length - 2 * s);
+                        if (dist < bestDist)
+                        {
+                            bestDist = dist;
+                            split = s;
+                        }
+                    }
+                    if (split > 0)
+                    {
+                        labelText = labelText.Substring(0, split)
+                            + "\n" + labelText.Substring(split + 1);
+                        labelLines = 2;
+                    }
+                    float widest = 0f;
+                    foreach (string line in labelText.Split('\n'))
+                    {
+                        widest = Mathf.Max(widest, estWidth(line));
+                    }
+                    if (widest > spacingArc * 0.95f)
+                    {
+                        labelFit = spacingArc * 0.95f / widest;
+                    }
+                }
+                float labelHalfHeight =
+                    labelLines * NeighborLabelHeight * 0.5f;
                 GameObject labelObj = new GameObject(
                     "NeighborLabel_" + host + "_" + neighbor.World);
                 labelObj.transform.SetParent(root.transform, false);
-                labelObj.transform.position =
-                    center + Vector3.up * (radius + 55f);
+                labelObj.transform.position = center + Vector3.up
+                    * (radius + (NeighborLabelGap + labelHalfHeight)
+                        * labelFit);
+                labelObj.transform.localScale = Vector3.one * labelFit;
                 TextMesh label = labelObj.AddComponent<TextMesh>();
-                label.text = neighbor.Name;
+                label.text = labelText;
                 label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-                label.fontSize = 64;
-                label.characterSize = 6f;
+                label.fontSize = NeighborLabelFontSize;
+                label.characterSize = NeighborLabelCharacterSize;
                 label.anchor = TextAnchor.MiddleCenter;
                 label.alignment = TextAlignment.Center;
                 label.color = Color.white;
@@ -4003,6 +4095,9 @@ namespace Groundfire
                     BodyTransform = body.transform,
                     AtmoTransform = atmo.transform,
                     RingTransform = ringTransform,
+                    LabelHalfHeight = labelHalfHeight,
+                    LabelFitScale = labelFit,
+                    LabelScale = labelFit,
                 });
             }
             root.SetActive(JumpGateSystem.IsInSpace
@@ -5381,6 +5476,25 @@ namespace Groundfire
                 float yaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg
                     + 180f;
                 body.Label.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                // Build #392 (Jesse): hold the label's apparent
+                // size at the 5x station view. Closing on the
+                // disc (box edge ~1,640 m out, or the approach
+                // flight) shrinks the world label in step with
+                // distance so it never balloons over the
+                // screen; backing to the far side of the box
+                // grows it up to 1.25x so it stays readable.
+                // The offset rides the (possibly approach-
+                // grown) disc top at the compensated size.
+                float camDist = toCam.magnitude;
+                float distScale = Mathf.Clamp(
+                    camDist / NeighborDistance, 0.35f, 1.25f);
+                body.LabelScale = body.LabelFitScale * distScale;
+                body.Label.transform.localScale =
+                    Vector3.one * body.LabelScale;
+                body.Label.transform.position = body.Center
+                    + Vector3.up * (body.Radius * body.DiscScale
+                        + (NeighborLabelGap + body.LabelHalfHeight)
+                            * body.LabelScale);
             }
 
             // Build #381 / v373 piece B: a running approach owns
@@ -5965,14 +6079,17 @@ namespace Groundfire
         /// <summary>Build #381 / v373 piece B: scale a neighbor
         /// body (disc + atmosphere + Saturn ring + label offset)
         /// by <paramref name="scale"/>; scale 1 restores the
-        /// built sky exactly. Label size itself never scales —
-        /// it rides above the growing disc at its built size.</summary>
+        /// built sky exactly. Build #392: the label itself is
+        /// distance-compensated in UpdateNeighborPlanets; here
+        /// its offset rides the growing disc top at its live
+        /// compensated size, clear of the disc.</summary>
         private static void SetNeighborDiscScale(NeighborBody body, float scale)
         {
             if (body == null)
             {
                 return;
             }
+            body.DiscScale = scale;
             if (body.BodyTransform != null)
             {
                 body.BodyTransform.localScale = Vector3.one * body.Radius * scale;
@@ -5991,7 +6108,9 @@ namespace Groundfire
             if (body.Label != null)
             {
                 body.Label.transform.position = body.Center
-                    + Vector3.up * (body.Radius * scale + 55f);
+                    + Vector3.up * (body.Radius * scale
+                        + (NeighborLabelGap + body.LabelHalfHeight)
+                            * body.LabelScale);
             }
         }
 

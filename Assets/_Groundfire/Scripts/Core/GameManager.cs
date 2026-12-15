@@ -1148,16 +1148,19 @@ namespace Groundfire
             // a remembered 100% fly slider launched it out of the
             // station into black space on LEAVE, and the pre-load
             // target lock died with a LOCK LOST toast over the
-            // hangar. Stop the ship, zero the airborne sliders
-            // (undock = stopped, raise the slider to move), and
-            // drop any stale lock silently — a loaded save has no
-            // lock. Mode/world/position above are exactly as saved:
+            // hangar. Stop the ship and drop any stale lock
+            // silently — a loaded save has no lock. Build #392
+            // (Jesse): undocking is at 50% speed instead of zero,
+            // so set the airborne sliders to 50% here too; the
+            // ship stays parked in the hangar and accelerates to
+            // half top speed on LEAVE (CloseGarage sets it again).
+            // Mode/world/position above are exactly as saved:
             // a space-station dock stays in space, a ground dock
             // stays on the ground.
             vc.StopForDockedRestore();
             if (MobileControls.IsCreated)
             {
-                MobileControls.Instance.ZeroAirborneSpeedSliders();
+                MobileControls.Instance.SetUndockSpeedSliders();
             }
             if (TargetLockSystem.Instance != null)
             {

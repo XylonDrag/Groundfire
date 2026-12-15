@@ -37,6 +37,18 @@ namespace Groundfire
         {
             mesh = unitMesh;
             material = mat;
+            // Build #392: DrawMeshInstanced needs the
+            // INSTANCING_ON shader variant in the player
+            // build (see TexturedBuildingMaterial in
+            // TownBuilder.cs — the variant was stripped, so
+            // the infill rendered nothing on device while
+            // its colliders stayed live). The material flag
+            // is set at creation; set it here too so no
+            // future material swap can re-break the draw.
+            if (material != null)
+            {
+                material.enableInstancing = true;
+            }
             chunkSize = size;
             foreach (KeyValuePair<long, List<Matrix4x4>> chunk in chunks)
             {
@@ -51,6 +63,15 @@ namespace Groundfire
 
         private void LateUpdate()
         {
+            // Build #392 (Jesse: landmass visible from space):
+            // DrawMeshInstanced bypasses renderer culling, so
+            // never submit ground buildings while in space —
+            // even if a parent root is ever active there. The
+            // planet sphere is drawn elsewhere and stays.
+            if (JumpGateSystem.IsInSpace)
+            {
+                return;
+            }
             if (mesh == null || material == null)
             {
                 return;

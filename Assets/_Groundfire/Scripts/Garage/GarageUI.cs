@@ -688,25 +688,35 @@ namespace Groundfire
             // at the sky station), and to wasOpen so a second
             // CloseGarage call can never toggle fly back off.
             // Other garages untouched.
-            // Build #391 (Jesse — load saved game): leaving a hangar
-            // flying or diving starts STOPPED, loaded save or not.
-            // The remembered fly/dive slider (100% in Jesse's video)
-            // otherwise auto-forwards the ship out of the station
-            // bounds at full speed the frame the hangar closes.
-            // Ground leaves are untouched (stick centred = stopped),
-            // and leave-first DEST/Khador/Galaxy travel is untouched
-            // (the autopilot floors its cruise fraction).
+            // Build #392 (Jesse): after undocking the ship is at
+            // 50% speed instead of zero — every garage, flying,
+            // diving or space. Supersedes build #391's stopped
+            // leave: the remembered fly/dive slider (100% in
+            // Jesse's video) otherwise auto-forwards the ship out
+            // of the station bounds at full speed the frame the
+            // hangar closes. Park the ship and set both airborne
+            // sliders to 50%, so it accelerates to half top speed
+            // on LEAVE. Runs on grounded leaves too (the sky
+            // station takes off below; a ground garage's next
+            // takeoff/dive starts at 50%) — the ground slider cap
+            // is untouched, and leave-first DEST/Khador/Galaxy
+            // travel is untouched (the autopilot floors its cruise
+            // fraction). CloseGarageForLoad skips it: the loaded
+            // save's own restore sets the undock speed.
             if (wasOpen && !forLoad
                 && GameManager.Instance != null
-                && GameManager.Instance.PlayerVehicle != null
-                && (GameManager.Instance.PlayerVehicle.IsFlying
-                    || GameManager.Instance.PlayerVehicle.IsDiving))
+                && GameManager.Instance.PlayerVehicle != null)
             {
                 GameManager.Instance.PlayerVehicle.StopForDockedRestore();
                 if (MobileControls.IsCreated)
                 {
-                    MobileControls.Instance.ZeroAirborneSpeedSliders();
+                    MobileControls.Instance.SetUndockSpeedSliders();
                 }
+                // Build #392 (Jesse): undocking voice — random
+                // male user line on LEAVE / leave-first travel.
+                // wasOpen && !forLoad above, so a save load (or a
+                // second CloseGarage) never plays it.
+                AudioManager.PlayUndockingVoice();
             }
             if (wasOpen && !forLoad && currentTown == TownId.SkyStation
                 && GameManager.Instance != null

@@ -31,7 +31,7 @@ namespace Groundfire
             {
                 World = WorldId.Arrakis,
                 Name = "Arrakis",
-                Subtitle = "19 stations — spice desert, amber skies",
+                Subtitle = "9 stations — spice desert, amber skies, no ocean",
                 AccentColor = new Color(0.85f, 0.55f, 0.20f, 1f),
                 GroundTowns = new string[] { "Arrakeen", "Carthag", "Sietch Tabr", "Tsimpo", "Atsum", "Hole-in-the-Rock", "Gara Kulon", "Tuck's Sietch" },
                 SkyStationName = "Arrakis Highport",

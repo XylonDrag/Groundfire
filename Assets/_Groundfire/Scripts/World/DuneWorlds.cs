@@ -32,6 +32,7 @@ namespace Groundfire
         {
             "Terrain", "Ocean", "Towns", "Roads", "Props",
             "OceanStations", "Space", "JumpGate", "NPCs", "Creatures",
+            "ArrakisDressing",
         };
 
         private static Action[] StepsFor(WorldId world)
@@ -48,6 +49,10 @@ namespace Groundfire
                 () => JumpGateSystem.EnsureDune(world),
                 () => NpcSpawner.EnsureDune(world),
                 () => CreatureSpawner.EnsureDune(world),
+                // Build #392 / v384: Arrakis dressing (wind traps,
+                // dune patches, sandworms, ornithopter/harvester
+                // NPCs) — no-op on every other Dune world.
+                () => ArrakisDressing.EnsureBuilt(world),
             };
         }
 

@@ -198,13 +198,21 @@ namespace Groundfire
             // 2026-12-15 (build #390 / v382 — Dune system): the
             // Dune planets' desert height character, before the
             // town/road flattening exactly like Mars/Sol above.
-            if (WorldData.IsDuneWorld(world))
+            if (world == WorldId.Arrakis)
+            {
+                // 2026-12-15 (build #392 / v384 — Jesse): Arrakis
+                // is real desert across the WHOLE map — no
+                // oceans, sand dunes at all heights. Its height
+                // character replaces the generic Dune field.
+                h = ArrakisHeight(x, z);
+            }
+            else if (WorldData.IsDuneWorld(world))
             {
                 h = DuneHeight(x, z, h, world);
             }
             h = FlattenNearTowns(x, z, h);
             h = FlattenNearRoads(x, z, h, world);
-            if (world != WorldId.Mars)
+            if (world != WorldId.Mars && world != WorldId.Arrakis)
             {
                 h = ShoreBerm(x, z, h);
                 // Build 372: no Terran biomes on the Sol planets
@@ -510,6 +518,35 @@ namespace Groundfire
             return d;
         }
 
+        // 2026-12-15 (build #392 / v384 — Jesse: "Arrakis
+        // terrain across the whole map — no oceans, sand dunes
+        // at all heights, real desert"): the Arrakis height
+        // field. Pure function of local coords, valid over the
+        // whole playable rect INCLUDING the old ocean ring
+        // (OceanCarve skips Arrakis, OceanBuilder builds land
+        // bands there instead of water): a large erg band
+        // (~1,400 m wavelength, warped), a medium dune band
+        // (~520 m), fine ridged crests and broad noise, all
+        // positive terms on a +6 m base — the desert floor
+        // never dips to the old -1 m waterline anywhere, and
+        // crests reach ~+55 m. Town/road flattening still runs
+        // after this in LandHeight, so pads and roads stay
+        // flat exactly as on every other world.
+        private static float ArrakisHeight(float x, float z)
+        {
+            float warp = (ValueNoise(x, z, 900f) - 0.5f) * 4.0f;
+            float erg = 0.5f + 0.5f * Mathf.Sin(
+                (x * 0.42f + z) * 0.0045f + warp);
+            float warp2 = (ValueNoise(x + 5000f, z, 420f) - 0.5f) * 3.0f;
+            float med = 0.5f + 0.5f * Mathf.Sin(
+                (x * 0.55f - z * 0.35f) * 0.012f + 1.7f + warp2);
+            return 6f
+                + 30f * erg * erg * (0.35f + 0.65f * erg)
+                + 12f * med * med
+                + 4f * RidgedNoise(x, z, 150f)
+                + 6f * ValueNoise(x, z, 650f);
+        }
+
         // 2026-11-30 (Jesse: new ground regions): per-region height
         // character. Desert is identity — the existing hills, towns,
         // roads and shore never move. Mountains add big ridged
@@ -715,8 +752,11 @@ namespace Groundfire
             // on Mars — no carve, no beach, no trench, no station
             // bowls. The land runs to the terrain edge as rugged
             // rust desert.
-            if (world == WorldId.Mars)
+            if (world == WorldId.Mars || world == WorldId.Arrakis)
             {
+                // Arrakis (build #392 / v384, Jesse): no ocean —
+                // no carve, no beach, no trench, no station
+                // bowls; the dune field runs to the map edge.
                 return h;
             }
             // 2026-12-07 (build #251 — Jesse: space dock above the
@@ -899,6 +939,13 @@ namespace Groundfire
             // pipeline height at the nearest road point (local
             // coords; NearestRoadPoint's local query reads the
             // Terran graph, same shape as every Dune graph).
+            else if (world == WorldId.Arrakis)
+            {
+                // Build #392: same lesson — Arrakis roads pull
+                // toward the Arrakis dune pipeline height.
+                roadHeight = ArrakisHeight(nearest.x, nearest.y);
+                roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight);
+            }
             else if (WorldData.IsDuneWorld(world))
             {
                 roadHeight = DuneHeight(nearest.x, nearest.y,

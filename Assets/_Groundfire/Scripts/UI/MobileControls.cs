@@ -336,6 +336,28 @@ namespace Groundfire
             return saved;
         }
 
+        /// <summary>Build #392 (Jesse): after undocking the ship is
+        /// at 50% speed instead of zero. Supersedes build #391's
+        /// zeroed sliders: flying/diving auto-forward comes from the
+        /// remembered slider, so a slider left at 100% before docking
+        /// launched the ship out of the station at full speed on
+        /// LEAVE, and 0% left it hovering. Set the fly + dive
+        /// fractions to 50% on every garage leave and on a docked
+        /// save restore (parked in the hangar, 50% takes effect on
+        /// LEAVE) — flying, diving and space (space shares the fly
+        /// fraction) all undock at half top speed, slider reading
+        /// 50%. The ground fraction (a throttle cap, stick centred
+        /// = stopped) is untouched. DEST / Khador / Galaxy
+        /// autopilot floors its cruise fraction, so leave-first
+        /// travel still runs.</summary>
+        public const float UndockSpeedFraction = 0.5f;
+
+        public void SetUndockSpeedSliders()
+        {
+            speedSliderFly = UndockSpeedFraction;
+            speedSliderDive = UndockSpeedFraction;
+        }
+
         /// <summary>
         /// 2026-12-02 (Jesse): Kahdor jump — restore the speed
         /// slider fraction saved by EnsureKahdorCruise. Restores
@@ -345,21 +367,6 @@ namespace Groundfire
         /// value lands on the new mode — harmless (the slider is
         /// per-mode and player-settable).
         /// </summary>
-        /// <summary>Build #391 (Jesse — load saved game): an undock
-        /// starts stopped. Flying/diving auto-forward comes from the
-        /// remembered slider, so a slider left at 100% before docking
-        /// launched the ship out of the station at full speed on
-        /// LEAVE. Zero the fly + dive fractions on a docked restore
-        /// and on an ordinary flying/diving leave; the ground
-        /// fraction (a throttle cap, stick centred = stopped) is
-        /// untouched. DEST / Khador / Galaxy autopilot floors its
-        /// cruise fraction, so leave-first travel still runs.</summary>
-        public void ZeroAirborneSpeedSliders()
-        {
-            speedSliderFly = 0f;
-            speedSliderDive = 0f;
-        }
-
         public void RestoreSpeedSliderFraction(float saved)
         {
             GameManager gameManager = GameManager.Instance;
@@ -1444,6 +1451,14 @@ namespace Groundfire
         private bool schemeDoubleTapAutoFire;
         private bool schemeForceAutoFire;
         private float lastFireDownTime = -10f;
+        // Build #392 (Jesse): double-tap move joystick in space =
+        // auto-level. Tap state: down time, worst deflection this
+        // touch, last completed tap time. Steering drags (deflection
+        // >= 0.35) and holds (> 0.25 s) never count as taps, so a
+        // single tap or normal steering cannot trigger it.
+        private float joystickDownTime = -10f;
+        private float joystickTouchMaxDeflection;
+        private float lastJoystickTapTime = -10f;
         private bool savedAutoFireOn;
         private bool hasSavedAutoFire;
         private bool autoFireButtonVisible;
@@ -4451,9 +4466,17 @@ namespace Groundfire
             }
         }
 
+        internal void OnJoystickDown()
+        {
+            joystickDownTime = Time.time;
+            joystickTouchMaxDeflection = 0f;
+        }
+
         internal void OnJoystickDrag(Vector2 localPoint, float radius)
         {
             Vector2 value = localPoint / radius;
+            joystickTouchMaxDeflection = Mathf.Max(
+                joystickTouchMaxDeflection, value.magnitude);
             if (value.magnitude > 1f)
             {
                 value = value.normalized;
@@ -4482,6 +4505,28 @@ namespace Groundfire
 
         internal void OnJoystickReleased()
         {
+            float now = Time.time;
+            bool isTap = now - joystickDownTime <= 0.25f
+                && joystickTouchMaxDeflection < 0.35f;
+            if (isTap && now - lastJoystickTapTime <= 0.35f)
+            {
+                lastJoystickTapTime = -10f;
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null
+                    ? gameManager.PlayerVehicle : null;
+                if (vehicle != null && vehicle.IsManualSpaceFlight)
+                {
+                    vehicle.RequestSpaceAutoLevel();
+                }
+            }
+            else if (isTap)
+            {
+                lastJoystickTapTime = now;
+            }
+            else
+            {
+                lastJoystickTapTime = -10f;
+            }
             ResetJoystick();
         }
 
@@ -11965,6 +12010,10 @@ namespace Groundfire
 
             public void OnPointerDown(PointerEventData eventData)
             {
+                if (!isRightStick && owner != null)
+                {
+                    owner.OnJoystickDown();
+                }
                 OnDrag(eventData);
             }
 

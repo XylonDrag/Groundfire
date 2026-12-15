@@ -772,6 +772,13 @@ namespace Groundfire
         // with no branch needed.
         public static void EnsureDune(WorldId world)
         {
+            // Build #392 / v384 (Jesse): Arrakis has no ocean —
+            // no sea creature population there; its wildlife is
+            // the sandworms in ArrakisDressing.
+            if (world == WorldId.Arrakis)
+            {
+                return;
+            }
             if (!WorldData.IsDuneWorld(world) || InstanceFor(world) != null)
             {
                 return;

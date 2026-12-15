@@ -1522,6 +1522,15 @@ namespace Groundfire
                 Debug.LogWarning("[OceanStations] EnsureDune before the Terran stations exist.");
                 return;
             }
+            if (world == WorldId.Arrakis)
+            {
+                // Build #392 / v384 (Jesse): Arrakis has no
+                // ocean, so its water/deep stations are never
+                // built (Mars precedent). The 8 ground towns +
+                // sky station are its garages.
+                s_duneBuilt[WorldData.DuneIndex(world)] = true;
+                return;
+            }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             StationDef[] defs = DuneStationsFor(world);
             for (int i = 0; i < defs.Length; i++)

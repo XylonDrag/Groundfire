@@ -148,6 +148,27 @@ namespace Groundfire
         private Vector2 crosshairViewport = new Vector2(0.5f, 0.5f);
         private GameObject destroyedPanel;
         private Text destroyedText;
+        // Build #392 (Jesse): sky-ceiling YES/NO prompt — its
+        // own modal canvas (sortingOrder 123, above the flight
+        // controls 50 and the DEST/WINGMEN pickers 120-122,
+        // below the save picker 130 and loading screen 200),
+        // built lazily on first show. The full-screen dim
+        // raycast-blocks every button under it while it is up,
+        // so no underlying button can be tapped through it;
+        // YES/NO are separated half-width buttons inside the
+        // box and never overlap each other.
+        private GameObject skyCeilingCanvasObj;
+        private Text skyCeilingHintText;
+        private System.Func<bool> skyCeilingYes;
+        private System.Action skyCeilingNo;
+        public bool IsSkyCeilingPromptOpen
+        {
+            get
+            {
+                return skyCeilingCanvasObj != null
+                    && skyCeilingCanvasObj.activeSelf;
+            }
+        }
 
         // Compass strip (pooled labels, repositioned — no per-frame allocs).
         private RectTransform compassPanelRect;
@@ -1755,6 +1776,185 @@ namespace Groundfire
             {
                 voidCallRoot.SetActive(false);
             }
+        }
+
+        /// <summary>
+        /// Build #392 (Jesse): "once the user hits a thousand
+        /// meters have a display pop up that asks do you want
+        /// to fly to space yes or no. And then do the
+        /// appropriate action." VehicleController owns the
+        /// trigger/repeat logic; this is only the display.
+        /// YES runs onYes: returning true (the space jump
+        /// started) closes the prompt; returning false (jump
+        /// unavailable — cooldown, garage, pause) keeps it up
+        /// with a hint so Jesse can retry or tap NO. NO runs
+        /// onNo and closes. False when already open.
+        /// </summary>
+        public bool ShowSkyCeilingPrompt(
+            System.Func<bool> onYes, System.Action onNo)
+        {
+            if (IsSkyCeilingPromptOpen)
+            {
+                return false;
+            }
+            if (skyCeilingCanvasObj == null)
+            {
+                BuildSkyCeilingPrompt();
+            }
+            if (skyCeilingCanvasObj == null)
+            {
+                return false;
+            }
+            skyCeilingYes = onYes;
+            skyCeilingNo = onNo;
+            if (skyCeilingHintText != null)
+            {
+                skyCeilingHintText.text =
+                    "YES flies to orbit. NO stays in the sky.";
+            }
+            skyCeilingCanvasObj.SetActive(true);
+            return true;
+        }
+
+        public void HideSkyCeilingPrompt()
+        {
+            skyCeilingYes = null;
+            skyCeilingNo = null;
+            if (skyCeilingCanvasObj != null)
+            {
+                skyCeilingCanvasObj.SetActive(false);
+            }
+        }
+
+        private void BuildSkyCeilingPrompt()
+        {
+            skyCeilingCanvasObj = new GameObject("SkyCeilingPromptCanvas");
+            skyCeilingCanvasObj.transform.SetParent(transform, false);
+            Canvas canvas = skyCeilingCanvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 123;
+            CanvasScaler scaler =
+                skyCeilingCanvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            skyCeilingCanvasObj.AddComponent<GraphicRaycaster>();
+
+            // Full-screen dim: modal blocker (raycast on), so
+            // flight buttons under it cannot be tapped through.
+            GameObject dimObj = new GameObject("SkyCeilingDim");
+            dimObj.transform.SetParent(skyCeilingCanvasObj.transform, false);
+            Image dim = dimObj.AddComponent<Image>();
+            dim.color = new Color(0f, 0f, 0f, 0.55f);
+            dim.raycastTarget = true;
+            RectTransform dimRect = dimObj.GetComponent<RectTransform>();
+            dimRect.anchorMin = Vector2.zero;
+            dimRect.anchorMax = Vector2.one;
+            dimRect.offsetMin = Vector2.zero;
+            dimRect.offsetMax = Vector2.zero;
+
+            // Centred box 620x300 (1280x720 reference).
+            GameObject boxObj = CreatePanel(
+                skyCeilingCanvasObj.transform, "SkyCeilingBox",
+                new Color(0.05f, 0.06f, 0.09f, 0.97f));
+            boxObj.GetComponent<Image>().raycastTarget = true;
+            RectTransform boxRect = boxObj.GetComponent<RectTransform>();
+            boxRect.anchorMin = new Vector2(0.5f, 0.5f);
+            boxRect.anchorMax = new Vector2(0.5f, 0.5f);
+            boxRect.pivot = new Vector2(0.5f, 0.5f);
+            boxRect.anchoredPosition = Vector2.zero;
+            boxRect.sizeDelta = new Vector2(620f, 300f);
+
+            Text title = CreateText(boxObj.transform, "SkyCeilingTitle",
+                "1,000 m — top of the sky", 26, AccentColor,
+                TextAnchor.MiddleCenter);
+            RectTransform titleRect = title.rectTransform;
+            titleRect.anchorMin = new Vector2(0.5f, 0.5f);
+            titleRect.anchorMax = new Vector2(0.5f, 0.5f);
+            titleRect.anchoredPosition = new Vector2(0f, 112f);
+            titleRect.sizeDelta = new Vector2(572f, 40f);
+
+            Text question = CreateText(boxObj.transform, "SkyCeilingQuestion",
+                "Do you want to fly to space?", 36, TextColor,
+                TextAnchor.MiddleCenter);
+            RectTransform questionRect = question.rectTransform;
+            questionRect.anchorMin = new Vector2(0.5f, 0.5f);
+            questionRect.anchorMax = new Vector2(0.5f, 0.5f);
+            questionRect.anchoredPosition = new Vector2(0f, 52f);
+            questionRect.sizeDelta = new Vector2(572f, 52f);
+
+            skyCeilingHintText = CreateText(boxObj.transform,
+                "SkyCeilingHint",
+                "YES flies to orbit. NO stays in the sky.", 20,
+                TextColor, TextAnchor.MiddleCenter);
+            RectTransform hintRect = skyCeilingHintText.rectTransform;
+            hintRect.anchorMin = new Vector2(0.5f, 0.5f);
+            hintRect.anchorMax = new Vector2(0.5f, 0.5f);
+            hintRect.anchoredPosition = new Vector2(0f, -6f);
+            hintRect.sizeDelta = new Vector2(572f, 36f);
+
+            // YES / NO: 272x84 each, 28 px gap, 24 px box
+            // margins — separated, neither covers the other.
+            Button yes = CreateSkyCeilingButton(boxObj.transform,
+                "SkyCeilingYes", "YES",
+                new Color(0.12f, 0.45f, 0.20f, 1f), -150f);
+            yes.onClick.AddListener(() =>
+            {
+                if (skyCeilingYes != null && skyCeilingYes())
+                {
+                    HideSkyCeilingPrompt();
+                }
+                else if (skyCeilingHintText != null)
+                {
+                    skyCeilingHintText.text =
+                        "Space jump unavailable right now — "
+                        + "try YES again, or tap NO.";
+                }
+            });
+            Button no = CreateSkyCeilingButton(boxObj.transform,
+                "SkyCeilingNo", "NO",
+                new Color(0.45f, 0.16f, 0.14f, 1f), 150f);
+            no.onClick.AddListener(() =>
+            {
+                System.Action onNo = skyCeilingNo;
+                HideSkyCeilingPrompt();
+                if (onNo != null)
+                {
+                    onNo();
+                }
+            });
+
+            skyCeilingCanvasObj.SetActive(false);
+        }
+
+        private Button CreateSkyCeilingButton(Transform parent,
+            string name, string label, Color color, float centreX)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = color;
+            image.raycastTarget = true;
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
+            colors.pressedColor = new Color(0.75f, 0.75f, 0.75f, 1f);
+            button.colors = colors;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(centreX, -86f);
+            rect.sizeDelta = new Vector2(272f, 84f);
+            Text labelText = CreateText(go.transform, "Label", label, 30,
+                Color.white, TextAnchor.MiddleCenter);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            return button;
         }
 
         private void BuildVoidCallPanel()

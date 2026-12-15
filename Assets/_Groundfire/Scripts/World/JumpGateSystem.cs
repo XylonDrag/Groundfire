@@ -2265,6 +2265,51 @@ namespace Groundfire
         /// arrival never did). Same 10 s as the gate's own arrival
         /// re-arm (covers approaches down to 2.6 m/s).
         /// </summary>
+        /// <summary>
+        /// Build #392 (Jesse): sky-ceiling YES — fly to space
+        /// from the top of the sky (1,000 m) without the ground
+        /// gate ring. Same route the ring takes: JumpRoutine
+        /// -> TeleportToSpace (loading screen, station arrival
+        /// facing the dock, space rendering). False when a jump
+        /// is running / on cooldown, the player is not flying
+        /// in this world's sky, or a modal state (garage,
+        /// dialogue, pause, photo, main menu) owns the screen —
+        /// the prompt stays up and Jesse can retry or tap NO.
+        /// </summary>
+        public static bool RequestSkyAscent(WorldId world)
+        {
+            Ensure();
+            if (instance == null || instance.jumpInProgress
+                || Time.time < instance.jumpCooldownUntil)
+            {
+                return false;
+            }
+            if (GameManager.Instance == null
+                || GameManager.Instance.PlayerVehicle == null)
+            {
+                return false;
+            }
+            VehicleController vc = GameManager.Instance.PlayerVehicle;
+            if (!vc.IsFlying || vc.IsDiving || IsInSpace
+                || MineGateway.IsUnderground
+                || world != GameManager.CurrentWorld
+                || vc.Health <= 0f)
+            {
+                return false;
+            }
+            if ((GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                || DialogueUI.IsDialogueOpen
+                || (PauseMenu.IsCreated && PauseMenu.Instance.IsOpen)
+                || PhotoMode.IsPhotoModeActive
+                || (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing))
+            {
+                return false;
+            }
+            instance.jumpCooldownUntil = Time.time + 5f;
+            instance.StartCoroutine(instance.JumpRoutine(false, world));
+            return true;
+        }
+
         public static void RearmInterWorldCooldown()
         {
             if (instance != null)

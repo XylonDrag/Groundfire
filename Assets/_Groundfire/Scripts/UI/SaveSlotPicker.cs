@@ -37,10 +37,14 @@ namespace Groundfire
     /// a confirmation dialog showed the slot's detail line and
     /// OVERWRITE / CANCEL buttons (build #192). 2026-12-07
     /// (build 231, Jesse): the dialog never appeared on the
-    /// phone, so the flow is reverted — tapping any slot saves
-    /// over it at once, no dialog, no second tap. The active
-    /// slot counts as occupied, so re-saving to it overwrites
-    /// it directly too.
+    /// phone, so the flow was reverted to save-at-once.
+    /// 2026-12-15 (Jesse): confirmation is back and supersedes
+    /// save-at-once — tapping an occupied slot (the active slot
+    /// included) shows the slot and its detail line with
+    /// OVERWRITE / CANCEL, and nothing is written until
+    /// OVERWRITE is tapped. Empty slots still save on the tap.
+    /// Pick-only (import) mode is unchanged: the caller owns
+    /// its confirmations.
     ///
     /// 2026-12-01 (Jesse): pick-only mode for save import —
     /// ShowPickSlot(onPicked) reports the tapped slot and saves
@@ -119,6 +123,10 @@ namespace Groundfire
         // nothing. Set by ShowPickSlot, cleared by Hide.
         private bool pickOnly;
         private Action<int> onPicked;
+        // 2026-12-15 (Jesse): overwrite confirmation state.
+        private GameObject confirmObj;
+        private Text confirmText;
+        private int pendingOverwriteSlot;
 
         private void Awake()
         {
@@ -171,7 +179,7 @@ namespace Groundfire
             }
             if (pickerStatusText != null)
             {
-                pickerStatusText.text = "Tap a slot to save there. Saving to a different slot makes it the active slot.";
+                pickerStatusText.text = "Tap a slot to save there. Saving over an existing save asks first.";
             }
             RebuildRows();
             if (pickerObj != null)
@@ -211,6 +219,7 @@ namespace Groundfire
         /// <summary>Hides the picker with nothing written.</summary>
         public void Hide()
         {
+            HideOverwriteConfirm();
             if (pickerObj != null)
             {
                 pickerObj.SetActive(false);
@@ -334,15 +343,122 @@ namespace Groundfire
 
             scroll.viewport = viewportRect;
             scroll.content = contentRect;
+            // 2026-12-15 (Jesse): the yellow scrollbar, same as
+            // the load screen (shared builder).
+            SaveSlotUI.AddYellowScrollbar(scrollGO, scroll, viewportRect);
             pickerContent = contentGO.transform;
 
             Text statusText = CreateText(panelGO.transform,
-                "Tap a slot to save there. Saving to a different slot makes it the active slot.",
+                "Tap a slot to save there. Saving over an existing save asks first.",
                 18, mutedColor, TextAnchor.MiddleCenter);
             pickerStatusText = statusText;
             LayoutElement statusSize = statusText.gameObject.AddComponent<LayoutElement>();
             statusSize.minHeight = 26f;
             statusSize.flexibleWidth = 1f;
+
+            BuildConfirmPanel(canvasObj.transform);
+        }
+
+        /// <summary>
+        /// 2026-12-15 (Jesse): overwrite confirmation — a centred
+        /// box over a full-screen dim on the picker canvas, above
+        /// the slot list. The dim's Image raycasts, so row taps
+        /// cannot reach the list while it is up; OVERWRITE and
+        /// CANCEL are full-width halves, far apart. Same shape
+        /// as SaveSlotUI's confirm box (620x300).
+        /// </summary>
+        private void BuildConfirmPanel(Transform canvasTransform)
+        {
+            confirmObj = new GameObject("SaveConfirmPanel", typeof(RectTransform));
+            confirmObj.transform.SetParent(canvasTransform, false);
+            RectTransform confirmRect = confirmObj.GetComponent<RectTransform>();
+            confirmRect.anchorMin = Vector2.zero;
+            confirmRect.anchorMax = Vector2.one;
+            confirmRect.offsetMin = Vector2.zero;
+            confirmRect.offsetMax = Vector2.zero;
+            Image confirmDim = confirmObj.AddComponent<Image>();
+            confirmDim.color = new Color(0f, 0f, 0f, 0.60f);
+
+            GameObject panelGO = CreatePanel(confirmObj.transform, panelColor, "SaveConfirmBox");
+            RectTransform panelRect = panelGO.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(620f, 300f);
+            VerticalLayoutGroup panelLayout = panelGO.AddComponent<VerticalLayoutGroup>();
+            panelLayout.spacing = 10f;
+            panelLayout.padding = new RectOffset(16, 16, 16, 16);
+            panelLayout.childControlWidth = true;
+            panelLayout.childControlHeight = true;
+            panelLayout.childForceExpandWidth = true;
+            panelLayout.childForceExpandHeight = false;
+
+            confirmText = CreateText(panelGO.transform, string.Empty, 20, textColor, TextAnchor.MiddleCenter);
+            LayoutElement textSize = confirmText.gameObject.AddComponent<LayoutElement>();
+            textSize.flexibleHeight = 1f;
+            textSize.flexibleWidth = 1f;
+
+            GameObject buttonsGO = new GameObject("Buttons", typeof(RectTransform));
+            buttonsGO.transform.SetParent(panelGO.transform, false);
+            HorizontalLayoutGroup buttonsLayout = buttonsGO.AddComponent<HorizontalLayoutGroup>();
+            buttonsLayout.spacing = 12f;
+            buttonsLayout.childControlWidth = true;
+            buttonsLayout.childControlHeight = true;
+            buttonsLayout.childForceExpandWidth = true;
+            buttonsLayout.childForceExpandHeight = false;
+            LayoutElement buttonsSize = buttonsGO.AddComponent<LayoutElement>();
+            buttonsSize.minHeight = 56f;
+            buttonsSize.flexibleWidth = 1f;
+
+            Button overwriteButton = CreateButton(buttonsGO.transform, "OVERWRITE", 20,
+                new Color(0.75f, 0.20f, 0.12f, 1f), OnOverwriteConfirmed);
+            LayoutElement overwriteSize = overwriteButton.gameObject.AddComponent<LayoutElement>();
+            overwriteSize.flexibleWidth = 1f;
+            overwriteSize.minHeight = 56f;
+
+            Button cancelButton = CreateButton(buttonsGO.transform, "CANCEL", 20,
+                new Color(0.22f, 0.24f, 0.28f, 1f), OnOverwriteCancelled);
+            LayoutElement cancelSize = cancelButton.gameObject.AddComponent<LayoutElement>();
+            cancelSize.flexibleWidth = 1f;
+            cancelSize.minHeight = 56f;
+
+            confirmObj.SetActive(false);
+        }
+
+        private void ShowOverwriteConfirm(int slot, SaveData data)
+        {
+            pendingOverwriteSlot = slot;
+            string activeNote = slot == SaveSystem.ActiveSlot
+                ? " (the active slot)" : string.Empty;
+            confirmText.text = "Slot " + slot + activeNote
+                + " already has a save:\n"
+                + SaveSlotUI.SlotDetailLine(data)
+                + "\n\nOverwrite it with the current game?";
+            confirmObj.SetActive(true);
+        }
+
+        private void HideOverwriteConfirm()
+        {
+            if (confirmObj != null)
+            {
+                confirmObj.SetActive(false);
+            }
+            pendingOverwriteSlot = 0;
+        }
+
+        private void OnOverwriteConfirmed()
+        {
+            int slot = pendingOverwriteSlot;
+            HideOverwriteConfirm();
+            if (slot > 0)
+            {
+                SaveToSlot(slot);
+            }
+        }
+
+        private void OnOverwriteCancelled()
+        {
+            // Nothing written; the picker stays open underneath.
+            HideOverwriteConfirm();
         }
 
         private void RebuildRows()
@@ -442,10 +558,20 @@ namespace Groundfire
                 }
                 return;
             }
-            // 2026-12-07 (build 231, Jesse): no confirmation —
-            // tapping a slot saves over it at once, occupied or
-            // empty (the #192 overwrite dialog is removed; it
-            // never appeared on the phone, so the flow was stuck).
+            // 2026-12-15 (Jesse): saving over an existing save
+            // asks first — supersedes the build #231 save-at-once
+            // flow. The confirm dim blocks the rows while it is
+            // up, and this guard drops any tap already in flight.
+            if (confirmObj != null && confirmObj.activeSelf)
+            {
+                return;
+            }
+            SaveData existing = SaveSystem.PeekSlot(slot);
+            if (existing != null)
+            {
+                ShowOverwriteConfirm(slot, existing);
+                return;
+            }
             SaveToSlot(slot);
         }
 

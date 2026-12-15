@@ -866,8 +866,13 @@ namespace Groundfire
 
             ScatterSolRocks(rng, rocks, offsetX);
             ScatterSolSignsAndCrates(rng, crates, signPosts, signBoards, offsetX);
-            ScatterCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
-            ScatterSideShelfCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
+            // Build #392 / v384 (Jesse): Arrakis has no ocean —
+            // no coral or kelp in its desert ring.
+            if (world != WorldId.Arrakis)
+            {
+                ScatterCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
+                ScatterSideShelfCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
+            }
 
             PropMeshUtil.CreateCombined("PropRocks" + nameSuffix, parent,
                 PropModel("Rock", PropMeshUtil.Sphere),

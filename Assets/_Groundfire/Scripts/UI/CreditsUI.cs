@@ -165,11 +165,15 @@ namespace Groundfire
                 "Ecto-1 siren sound (file title \"Ecto-1_Ecto-1A Siren Sound\"), supplied by Jesse, looped while the Ecto-1 is moving"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
-            // taken from Space Commander: War and Trade.
+            // taken from Space Commander: War and Trade. Build #392
+            // (2026-12-15): expanded to the full random docking /
+            // undocking voice pools (male user + female station
+            // flight control), extracted from Jesse's own screen
+            // recording of Space Commander: War and Trade.
             new CreditEntry("MUSIC",
-                "Docking voice line — \"Ground crew is ready. Welcome home!\"",
+                "Docking / undocking voice lines",
                 "Home Net Games", "Space Commander: War and Trade", "",
-                "Docking voice line from Space Commander: War and Trade"),
+                "Random male user and female station docking lines and male undocking lines from Space Commander: War and Trade (Home Net Games), extracted from Jesse's screen recording of the game"),
             // 2026-11-30 (Jesse: credit every game we use data from,
             // to the original creators). The Back to the Future and
             // Magic School Bus theme files name no composer in their
@@ -648,6 +652,25 @@ namespace Groundfire
                 "N8 Flying Car", "NIXO", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/free-sci-fi-flying-car-n8-black-edition-3cd0eb3802b1481ab6dbf1fad3db634b",
                 "Sci-fi flying car N8 black edition by NIXO"),
+            // 2026-12-15 build #392 (v384): Arrakis dressing —
+            // author/license/source verified from each GLB's
+            // asset.extras; supplied by Jesse.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Wind Trap (Dune)", "Danylo Tyupa", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/wind-trap-dune-a216ac6895194eb9bf985822a6a1911a",
+                "Fan-made model by Danylo Tyupa — Fremen wind trap on Arrakis"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Sand Dune", "Helindu", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/sand-dune-6bd9a0d96ef4463a8efd45af2be595ac",
+                "Fan-made model by Helindu — sand dune patches across Arrakis"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Dune Sandworm (emerging)", "Wavebe", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/dune-sandworm-8d4fe90ed22f4e4293b8cdfeb4968c0f",
+                "Fan-made model by Wavebe — sandworm breaching the Arrakis desert"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Dune Sandworm", "solodovnykov", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/dune-sandworm-9f214d9ec26044e6aae75ff105c83989",
+                "Fan-made model by solodovnykov — great sandworm roaming Arrakis"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —

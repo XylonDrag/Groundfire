@@ -970,6 +970,23 @@ namespace Groundfire
             }
             mat.SetFloat("_Metallic", 0f);
             mat.SetFloat("_Smoothness", 0.1f); // GLB roughnessFactor 0.904
+            // Build #392 (Jesse: invisible buildings on Eden
+            // Prime — ship manoeuvring around empty desert):
+            // the infill draws are GPU-instanced
+            // (TerranInfillRenderer / DrawMeshInstanced), but
+            // this material never enabled instancing and the
+            // player build carried no INSTANCING_ON variant
+            // of URP Lit (the ShaderVariantCollection listed
+            // none; Lit is not Always Included; instancing
+            // stripping was StripUnused), so on device every
+            // instanced infill building rendered nothing
+            // while its tapered-box collider stayed live.
+            // Ring/hero combined meshes share this material
+            // non-instanced, which is why towns drew and the
+            // infill desert did not. Flag here + INSTANCING_ON
+            // variants in GroundfireVariants.shadervariants +
+            // GraphicsSettings instancing stripping KeepAll.
+            mat.enableInstancing = true;
             return mat;
         }
 
@@ -6462,15 +6479,27 @@ namespace Groundfire
         // up to ~2 m before contact, which reads as touching
         // the building instead of an invisible wall. Same
         // combined collider-only meshes, twice the 12-tri boxes.
+        // Build #392: the collider is derived from the VISUAL
+        // matrix itself. Before, callers passed a separate
+        // matrix (full w x h x d at 5x) while the visual is
+        // narrower and taller (tall 0.72w x 1.6h, small
+        // 0.85w x 1.3h), so the lower collider stood up to
+        // 7.8 m per side OUTSIDE the visible building (an
+        // invisible wall the avoidance steered around) and
+        // the spire top above the collider had no collision
+        // at all. Now: lower half 0.95 of the visual
+        // footprint, upper half 0.60 (tall spire) / 0.65
+        // (small) of it, full visual height — no part of the
+        // collider stands outside the visual silhouette box.
         private static void AddTerranInfillCollider(List<Matrix4x4> list,
-            Matrix4x4 towerMatrix, bool tall)
+            Matrix4x4 visualMatrix, bool tall)
         {
-            float lower = tall ? 0.85f : 0.92f;
-            float upper = tall ? 0.55f : 0.62f;
-            list.Add(towerMatrix * Matrix4x4.TRS(
+            float lower = 0.95f;
+            float upper = tall ? 0.60f : 0.65f;
+            list.Add(visualMatrix * Matrix4x4.TRS(
                 new Vector3(0f, -0.25f, 0f), Quaternion.identity,
                 new Vector3(lower, 0.5f, lower)));
-            list.Add(towerMatrix * Matrix4x4.TRS(
+            list.Add(visualMatrix * Matrix4x4.TRS(
                 new Vector3(0f, 0.25f, 0f), Quaternion.identity,
                 new Vector3(upper, 0.5f, upper)));
         }
@@ -6617,16 +6646,14 @@ namespace Groundfire
                         // towerMatrix scales the same way so
                         // collision keeps its exact v378
                         // proportions to the visual.
-                        modelLists.TerranTallInfill.Add(Matrix4x4.TRS(
+                        Matrix4x4 tallVisual = Matrix4x4.TRS(
                             new Vector3(x, y + h * 0.8f * TerranBuildingScale, z), rot,
                             new Vector3(w * 0.72f * TerranBuildingScale,
                                 h * 1.6f * TerranBuildingScale,
-                                d * 0.72f * TerranBuildingScale)));
+                                d * 0.72f * TerranBuildingScale));
+                        modelLists.TerranTallInfill.Add(tallVisual);
                         AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx],
-                            Matrix4x4.TRS(new Vector3(x, y + h * 0.5f * TerranBuildingScale, z), rot,
-                                new Vector3(w * TerranBuildingScale,
-                                    h * TerranBuildingScale,
-                                    d * TerranBuildingScale)), true);
+                            tallVisual, true);
                         placed++;
                         continue;
                     }
@@ -6806,16 +6833,14 @@ namespace Groundfire
                         // Build #387: 5x about the ground point,
                         // collider scaled with the visual (see
                         // the tall pass).
-                        modelLists.TerranSmallInfill.Add(Matrix4x4.TRS(
+                        Matrix4x4 smallVisual = Matrix4x4.TRS(
                             new Vector3(x, y + h * 0.65f * TerranBuildingScale, z), rot,
                             new Vector3(w * 0.85f * TerranBuildingScale,
                                 h * 1.3f * TerranBuildingScale,
-                                d * 0.85f * TerranBuildingScale)));
+                                d * 0.85f * TerranBuildingScale));
+                        modelLists.TerranSmallInfill.Add(smallVisual);
                         AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx],
-                            Matrix4x4.TRS(new Vector3(x, y + h * 0.5f * TerranBuildingScale, z), rot,
-                                new Vector3(w * TerranBuildingScale,
-                                    h * TerranBuildingScale,
-                                    d * TerranBuildingScale)), false);
+                            smallVisual, false);
                         placed++;
                         continue;
                     }

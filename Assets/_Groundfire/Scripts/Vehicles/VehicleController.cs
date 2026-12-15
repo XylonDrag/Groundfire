@@ -197,7 +197,26 @@ namespace Groundfire
         // See the pitch block.
         public const float FlyDefaultAltitude = 14f;
         public const float FlyMinAltitude = 2f;
-        public const float FlyMaxAltitude = 400f;
+        // Build #392 (Jesse): "Make the ceiling in sky 1000
+        // meters. And once the user hits a thousand meters have
+        // a display pop up that asks do you want to fly to
+        // space yes or no." The ceiling is the ALT readout
+        // height — metres above the terrain (above the water
+        // surface over the ocean), the same reference FollowAir
+        // clamps and the HUD altimeter shows — raised 400 ->
+        // 1,000. Every consumer reads this constant (pitch
+        // suppression, FollowAir clamp, space-return arrival at
+        // top of sky), so the whole sky band follows. The mine
+        // fly band and the space Y band (60-500) are separate
+        // clamps and unchanged. Prompt state machine:
+        // UpdateSkyCeilingPrompt below.
+        public const float FlyMaxAltitude = 1000f;
+        // Build #392: after answering NO (or arriving at the
+        // top of the sky), the prompt does not ask again until
+        // the ship has descended to this altitude and climbed
+        // back to the ceiling — no repeat popups while cruising
+        // at 1,000 m or dipping just under it.
+        public const float SkyCeilingPromptRearmAltitude = 950f;
         public const float FlyMaxPitchAngle = 30f;
         public const float FlyPitchSlewRate = 90f;
         public const float FlyPitchLoopRate = 90f;
@@ -383,7 +402,7 @@ namespace Groundfire
         /// diving (0 otherwise). HUD readout, via SetDiveStatus.</summary>
         public float DiveDepth { get; private set; }
 
-        /// <summary>Current fly altitude (m above the terrain), 2–400 m.
+        /// <summary>Current fly altitude (m above the terrain), 2–1,000 m.
         /// Live readout, updated by FollowAir while flying; 0 on the
         /// ground. (Used to be the pitch buttons' target altitude —
         // 2026-11-29 pitch now angles the vehicle instead.)</summary>
@@ -667,6 +686,58 @@ namespace Groundfire
         private bool spaceOrientationValid;
         private float spacePitchInput;
         private bool manualSpaceFlight;
+        // Build #392 (Jesse): double-tap move button in space =
+        // auto-level smoothly, heading retained. Target is the
+        // yaw-only attitude at the heading captured on request
+        // (nose XZ heading; near-vertical nose keeps the derived
+        // heading readout). Slerp eases in/out; any stick input,
+        // autopilot, maneuver or leaving manual space cancels.
+        private bool spaceAutoLevelActive;
+        private Quaternion spaceAutoLevelTarget = Quaternion.identity;
+        public bool IsSpaceAutoLeveling { get { return spaceAutoLevelActive; } }
+        public void RequestSpaceAutoLevel()
+        {
+            if (!manualSpaceFlight || !spaceOrientationValid
+                || autopilotActive || maneuverTimer > 0f)
+            {
+                return;
+            }
+            Vector3 nose = spaceOrientation * Vector3.forward;
+            float levelHeading = heading;
+            if (Mathf.Abs(nose.y) < 0.98f)
+            {
+                levelHeading = Mathf.Repeat(
+                    Mathf.Atan2(nose.x, nose.z) * Mathf.Rad2Deg, 360f);
+            }
+            spaceAutoLevelTarget = Quaternion.Euler(0f, levelHeading, 0f);
+            spaceAutoLevelActive = true;
+        }
+        // Build #392 (Jesse): manual UNDERWATER attitude, same
+        // user-controlled model as manual space above. Stick
+        // left/right rotates about the ship's OWN up axis and
+        // stick up/down about its OWN right axis, proportional
+        // to deflection, through the full 360° range; releasing
+        // the stick HOLDS the attitude exactly (no automatic
+        // loop, no auto-level). Velocity follows the nose.
+        // diveOrientationValid seeds from the live transform on
+        // entry and clears whenever autopilot / a maneuver /
+        // another mode owns attitude, so re-entry never snaps.
+        private Quaternion diveOrientation = Quaternion.identity;
+        private bool diveOrientationValid;
+        private float divePitchInput;
+        private bool manualDiveFlight;
+        // Build #392 (Jesse): sky-ceiling prompt state. Armed
+        // only after the ship has been at/below the rearm
+        // altitude in the sky; firing needs a manual crossing
+        // into the ceiling (prev below, now at), so arrivals
+        // AT the top of the sky (return gate / planet descent /
+        // save restore — SyncHeading disarms) never pop it.
+        // While open, inputBlocked holds the ship (brake) until
+        // Jesse answers YES (JumpGateSystem.RequestSkyAscent)
+        // or NO (stay in the sky, disarmed until rearm).
+        private bool skyCeilingPromptOpen;
+        private bool skyCeilingPromptArmed;
+        private float prevSkyAltitude = -1f;
         // 2026-11-29 flight banking: target roll (deg) for this
         // frame, computed in Update from the turn input and applied
         // by FollowAir / FollowDive. 0 when not flying/diving, not
@@ -1413,6 +1484,15 @@ namespace Groundfire
         {
             heading = transform.eulerAngles.y;
             spaceOrientationValid = false;
+            diveOrientationValid = false;
+            manualDiveFlight = false;
+            // Build #392: SyncHeading runs on spawn / teleport /
+            // save restore only, never in normal flight — an
+            // arrival at the top of the sky must not read as
+            // "hitting" the 1,000 m ceiling. Disarm; descending
+            // to the rearm altitude in the sky re-arms it.
+            skyCeilingPromptArmed = false;
+            prevSkyAltitude = -1f;
         }
 
         private void Start()
@@ -1479,10 +1559,14 @@ namespace Groundfire
         }
 
         /// <summary>Build #391 (Jesse — load saved game): a docked
-        /// restore / undock starts STOPPED. The ship is parked at the
-        /// dock point (inside the station bounds for a space dock);
-        /// any retained speed, vertical rate or autopilot would fly
-        /// it out through the station the moment the hangar closes.
+        /// restore / undock parks the ship. It sits at the dock
+        /// point (inside the station bounds for a space dock); any
+        /// retained speed, vertical rate or autopilot would fly it
+        /// out through the station the moment the hangar closes.
+        /// Build #392 (Jesse): undocking is at 50% speed instead of
+        /// zero — the fly/dive sliders are set to 50%
+        /// (MobileControls.SetUndockSpeedSliders), so on LEAVE the
+        /// ship accelerates from parked to half top speed.
         /// Mode (flying/diving/grounded) is untouched — only motion.</summary>
         public void StopForDockedRestore()
         {
@@ -1973,6 +2057,8 @@ namespace Groundfire
             IsFlying = true;
             DiveDepth = 0f;
             flyPitch = 0f;
+            manualDiveFlight = false;
+            diveOrientationValid = false;
             flyTakeoffAssist = true;
         }
 
@@ -2126,6 +2212,23 @@ namespace Groundfire
             get { return manualSpaceFlight; }
         }
 
+        /// <summary>Build #392: true while the player manually
+        /// controls underwater attitude (full 360 pitch/yaw,
+        /// release holds). Camera locks behind the ship frame
+        /// exactly as manual space; autopilot / maneuvers /
+        /// NPCs are false and keep existing behaviour.</summary>
+        public bool IsManualDiveFlight
+        {
+            get { return manualDiveFlight; }
+        }
+
+        /// <summary>Manual space OR manual dive: full-attitude
+        /// ship-frame control (camera anchor).</summary>
+        public bool IsManualAttitudeFlight
+        {
+            get { return manualSpaceFlight || manualDiveFlight; }
+        }
+
         /// <summary>Build #390: ship nose direction in manual
         /// space (velocity direction); transform.forward
         /// otherwise.</summary>
@@ -2133,9 +2236,47 @@ namespace Groundfire
         {
             get
             {
-                return manualSpaceFlight && spaceOrientationValid
-                    ? spaceOrientation * Vector3.forward
-                    : transform.forward;
+                if (manualSpaceFlight && spaceOrientationValid)
+                {
+                    return spaceOrientation * Vector3.forward;
+                }
+                if (manualDiveFlight && diveOrientationValid)
+                {
+                    return diveOrientation * Vector3.forward;
+                }
+                return transform.forward;
+            }
+        }
+
+        /// <summary>Build #392 (Jesse: space tilt not working):
+        /// camera-frame up — the clean GoF2/dive attitude plus
+        /// barrel/maneuver/dodge roll, WITHOUT the visual lean
+        /// (spaceVisualBank/PitchLean). ChaseCamera must frame
+        /// from this, not transform.up: transform.up includes
+        /// the lean, so the camera rolled/pitched with the ship
+        /// and cancelled the tilt on screen (sky bank shows
+        /// only because the sky camera stays level). Lean stays
+        /// visual-only on the model, exactly like sky banking;
+        /// attitude/velocity/camera lock are untouched.
+        /// transform.up outside manual attitude flight.</summary>
+        public Vector3 CameraFrameUp
+        {
+            get
+            {
+                if (manualSpaceFlight && spaceOrientationValid)
+                {
+                    return spaceOrientation
+                        * Quaternion.Euler(0f, 0f, barrelRollAngle
+                            + maneuverRollAngle + dodgeRoll)
+                        * Vector3.up;
+                }
+                if (manualDiveFlight && diveOrientationValid)
+                {
+                    return diveOrientation
+                        * Quaternion.Euler(0f, 0f, dodgeRoll)
+                        * Vector3.up;
+                }
+                return transform.up;
             }
         }
 
@@ -2145,9 +2286,15 @@ namespace Groundfire
         {
             get
             {
-                return manualSpaceFlight && spaceOrientationValid
-                    ? spaceOrientation * Vector3.up
-                    : transform.up;
+                if (manualSpaceFlight && spaceOrientationValid)
+                {
+                    return spaceOrientation * Vector3.up;
+                }
+                if (manualDiveFlight && diveOrientationValid)
+                {
+                    return diveOrientation * Vector3.up;
+                }
+                return transform.up;
             }
         }
 
@@ -5226,7 +5373,10 @@ namespace Groundfire
             // vehicle while the player is reading/advancing dialogue.
             bool inputBlocked = (health != null && health.Destroyed) ||
                 (GarageUI.Instance != null && GarageUI.Instance.IsOpen) ||
-                DialogueUI.IsDialogueOpen;
+                DialogueUI.IsDialogueOpen ||
+                // Build #392: the sky-ceiling YES/NO prompt holds
+                // the ship (brake, no pitch/steer) until answered.
+                skyCeilingPromptOpen;
             if (inputBlocked)
             {
                 steer = 0f;
@@ -5709,6 +5859,8 @@ namespace Groundfire
             // it (FollowAir rotation + camera read it).
             manualSpaceFlight = false;
             spacePitchInput = 0f;
+            manualDiveFlight = false;
+            divePitchInput = 0f;
             // Build #385: pitch-loop latch clears near level
             // (re-set below while button/space-stick held).
             if (Mathf.Abs(Mathf.DeltaAngle(0f, flyPitch)) < 2f)
@@ -5771,11 +5923,16 @@ namespace Groundfire
                 // At the ceiling/floor the stick can't push further
                 // out: level off instead of fighting the clamp in
                 // FollowAir / FollowDive.
-                if (diving)
+                if (diving && autopilotActive)
                 {
-                    // Dive limits: the surface above, the seabed/deck
-                    // below (DiveFloorY — decks above the water never
-                    // count as a dive floor).
+                    // Autopilot dive limits unchanged: surface above,
+                    // seabed/deck below; ease level at limits.
+                    // Build #392: MANUAL dive is exempt, exactly as
+                    // manual space is exempt at its band edges — the
+                    // player may pitch through the full 360 at the
+                    // surface/floor; FollowDive's Y clamp (and its
+                    // surfacing/beach exits) owns position, attitude
+                    // is never flattened or auto-levelled.
                     float floorY = DiveFloorY(transform.position);
                     if (transform.position.y >= OceanBuilder.WaterY - DiveCeilingClearance - 0.05f && pitchInput > 0f)
                     {
@@ -5789,7 +5946,7 @@ namespace Groundfire
                 else
                 {
                     // 2026-11-29 jump gate: in space the ceiling/floor
-                    // are the space band (60–500 m absolute), not 2–400 m
+                    // are the space band (60–500 m absolute), not 2–1,000 m
                     // above the terrain — there is no terrain out there.
                     float altitude;
                     float climbAltitude;
@@ -5840,8 +5997,8 @@ namespace Groundfire
                         }
                         // 2026-12-04 (build #100 — Jesse: climb over
                         // the ocean): the climb ceiling over the ocean
-                        // is the water surface + 400 m, not the seabed
-                        // + 400 m — the seabed (down to -30,000 m in
+                        // is the water surface + 1,000 m, not the seabed
+                        // + 1,000 m — the seabed (down to -30,000 m in
                         // the trench) made the stick think it was
                         // already 30 km up, so a climb was suppressed
                         // the moment the vehicle left the water. This
@@ -5881,7 +6038,7 @@ namespace Groundfire
                     // push-down is suppressed only 2 m above the
                     // seabed, like everywhere else. The ceiling
                     // check below already uses the surface
-                    // reference in both worlds, so the 400 m
+                    // reference in both worlds, so the 1,000 m
                     // ceiling is unchanged. Player only.
                     if (!inSpace && IsPlayerVehicle
                         && GameManager.CurrentWorld == WorldId.Void
@@ -5971,6 +6128,33 @@ namespace Groundfire
                 else
                 {
                     spaceOrientationValid = false;
+                    spaceAutoLevelActive = false;
+                }
+                // Build #392 (Jesse): manual dive = player diving,
+                // no autopilot, no maneuver. Stick pitch is
+                // proportional rate input (applied with yaw in
+                // the heading step); centred/released stick holds
+                // attitude. DIVE/ASCEND buttons keep straight
+                // vertical translation (movement override) and
+                // simply hold this attitude while they run.
+                bool manualDive = diving && !autopilotActive
+                    && maneuverTimer <= 0f && IsPlayerVehicle;
+                manualDiveFlight = manualDive;
+                divePitchInput = manualDive ? pitchInput : 0f;
+                if (manualDive)
+                {
+                    pitchLoopSettling = false;
+                    pitchLoopInputHeld = false;
+                    IsPitchLooping = pitchInput != 0f;
+                    if (!diveOrientationValid)
+                    {
+                        diveOrientation = transform.rotation;
+                        diveOrientationValid = true;
+                    }
+                }
+                else
+                {
+                    diveOrientationValid = false;
                 }
                 bool pitchLoopHeldNow = skyPitchButtonInput != 0f
                     || (inSpace && !manualSpace && pitchInput != 0f);
@@ -6160,9 +6344,17 @@ namespace Groundfire
                             flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
                     }
                 }
+                else if (manualDiveFlight)
+                {
+                    // Build #392: attitude integrated in heading
+                    // step; flyPitch derived readout. Release
+                    // holds exactly — no auto-level/settle.
+                    manualPitchDirection = divePitchInput != 0f
+                        ? Mathf.Sign(divePitchInput) : 0f;
+                }
                 else
                 {
-                    // Diving and autopilot: the old 30° target
+                    // Autopilot dive (and autopilot flight): old 30° target
                     // angle. The autopilot's pitchInput is an
                     // elevation error, not a stick hold — rate
                     // control would overshoot the waypoint
@@ -6627,9 +6819,10 @@ namespace Groundfire
             // velocity deflection is applied to moveDir below.
             float buildingAvoidHeadingDelta = UpdateBuildingAvoidance(
                 dt, steer, speedRatio, diving, inputBlocked);
-            if (manualSpaceFlight && spaceOrientationValid)
+            if ((manualSpaceFlight && spaceOrientationValid)
+                || (manualDiveFlight && diveOrientationValid))
             {
-                // Build #390 (382, GoF2): stick rotates the ship
+                // Build #390 (382, GoF2) space + #392 dive: stick rotates ship
                 // about its OWN axes — left/right about ship up,
                 // up/down about ship right — both at the exact
                 // yaw rate (TurnRate x TurnSharpness x
@@ -6640,13 +6833,53 @@ namespace Groundfire
                 // integration: inverted, left still turns the
                 // nose screen-left. heading/flyPitch synced as
                 // derived readouts only.
+                if (manualSpaceFlight && spaceAutoLevelActive)
+                {
+                    // Stick input takes back control at once.
+                    if (Mathf.Abs(steer) > 0.01f
+                        || Mathf.Abs(spacePitchInput) > 0.01f)
+                    {
+                        spaceAutoLevelActive = false;
+                    }
+                    else
+                    {
+                        float levelK = 1f - Mathf.Exp(-2.2f * dt);
+                        spaceOrientation = Quaternion.Normalize(
+                            Quaternion.Slerp(spaceOrientation,
+                                spaceAutoLevelTarget, levelK));
+                        if (Quaternion.Angle(spaceOrientation,
+                                spaceAutoLevelTarget) < 0.1f)
+                        {
+                            spaceOrientation = spaceAutoLevelTarget;
+                            spaceAutoLevelActive = false;
+                        }
+                        Vector3 levelNose = spaceOrientation
+                            * Vector3.forward;
+                        heading = Mathf.Repeat(Mathf.Atan2(
+                            levelNose.x, levelNose.z)
+                            * Mathf.Rad2Deg, 360f);
+                        flyPitch = Mathf.Asin(Mathf.Clamp(
+                            levelNose.y, -1f, 1f)) * Mathf.Rad2Deg;
+                    }
+                }
                 float rateDeg = Data.TurnRate * TurnSharpness
                     * turnAuthority * Mathf.Rad2Deg;
-                Quaternion localTurn =
-                    Quaternion.AngleAxis(steer * rateDeg * dt, Vector3.up)
-                    * Quaternion.AngleAxis(-spacePitchInput * rateDeg * dt, Vector3.right);
-                spaceOrientation = Quaternion.Normalize(spaceOrientation * localTurn);
-                Vector3 nose = spaceOrientation * Vector3.forward;
+                float attitudePitchInput = manualDiveFlight
+                    ? divePitchInput : spacePitchInput;
+                Quaternion localTurn = spaceAutoLevelActive
+                    ? Quaternion.identity
+                    : Quaternion.AngleAxis(steer * rateDeg * dt, Vector3.up)
+                    * Quaternion.AngleAxis(-attitudePitchInput * rateDeg * dt, Vector3.right);
+                if (manualDiveFlight)
+                {
+                    diveOrientation = Quaternion.Normalize(diveOrientation * localTurn);
+                }
+                else
+                {
+                    spaceOrientation = Quaternion.Normalize(spaceOrientation * localTurn);
+                }
+                Vector3 nose = (manualDiveFlight ? diveOrientation : spaceOrientation)
+                    * Vector3.forward;
                 heading = Mathf.Repeat(
                     Mathf.Atan2(nose.x, nose.z) * Mathf.Rad2Deg, 360f);
                 flyPitch = Mathf.Asin(Mathf.Clamp(nose.y, -1f, 1f))
@@ -6680,11 +6913,12 @@ namespace Groundfire
             // Euler X, nose leans further up).
             float visualBankTarget = 0f;
             float visualPitchTarget = 0f;
-            if (manualSpaceFlight && !inputBlocked)
+            if ((manualSpaceFlight || manualDiveFlight) && !inputBlocked)
             {
                 visualBankTarget = -Mathf.Clamp(steer, -1f, 1f)
                     * SpaceVisualMaxBankAngle;
-                visualPitchTarget = -Mathf.Clamp(spacePitchInput, -1f, 1f)
+                visualPitchTarget = -Mathf.Clamp(
+                    manualDiveFlight ? divePitchInput : spacePitchInput, -1f, 1f)
                     * SpaceVisualMaxPitchLeanAngle;
             }
             float visualK = 1f - Mathf.Exp(-6f * dt);
@@ -6787,7 +7021,16 @@ namespace Groundfire
             // up climbs, nose down descends. On the ground the move
             // direction stays flat, as before.
             Vector3 moveDir = forward;
-            if (airborne && IsPlayerVehicle && !autopilotActive
+            if (manualDiveFlight && diveOrientationValid)
+            {
+                // Build #392: underwater velocity along nose,
+                // always — held pitch flies the loop trajectory,
+                // release keeps travelling in held attitude
+                // (inverted included). DIVE/ASCEND override below
+                // still replaces this with straight vertical.
+                moveDir = diveOrientation * Vector3.forward;
+            }
+            else if (airborne && IsPlayerVehicle && !autopilotActive
                 && maneuverTimer <= 0f && !diving)
             {
                 // Build #386 made manual pitch orientation
@@ -6840,7 +7083,7 @@ namespace Groundfire
                 // settle auto-levels flat at the current
                 // altitude (pitchAutoLeveling, build #383).
                 // Ceiling/floor suppression in the pitch
-                // block above and FollowAir's 2-400 m clamp
+                // block above and FollowAir's 2-1,000 m clamp
                 // still own the sky limits. The mine band
                 // keeps the #386 flat-heading hold (Jesse
                 // asked for the sky; the 10 m mine band was
@@ -7241,6 +7484,11 @@ namespace Groundfire
             {
                 FollowGround(forward, dt);
             }
+            // Build #392 (Jesse): 1,000 m sky ceiling prompt —
+            // after FollowAir has clamped Y and written the live
+            // altitude readout, so the crossing test reads the
+            // same ALT value the HUD shows.
+            UpdateSkyCeilingPrompt();
             // 2026-11-29 exhaust animation: how hard the engine is
             // working (0 = idling, 1 = full throttle / boost). On the
             // ground it is the stick throttle; in the air the stick
@@ -7321,6 +7569,91 @@ namespace Groundfire
             // and the garage Refuel tab is a no-op.
         }
 
+        /// <summary>
+        /// Build #392 (Jesse): the 1,000 m sky ceiling asks
+        /// "Do you want to fly to space?" YES jumps to this
+        /// world's orbit (JumpGateSystem.RequestSkyAscent — the
+        /// ground gate's own TeleportToSpace route, loading
+        /// screen and station arrival included); NO stays in
+        /// the sky. Repeat handling: fires once per manual
+        /// crossing into the ceiling, then stays disarmed until
+        /// the ship descends to SkyCeilingPromptRearmAltitude
+        /// (950 m) and climbs back — cruising at 1,000 m, or
+        /// dipping just under it, never re-pops the display.
+        /// Arrivals at the top of the sky never fire it
+        /// (SyncHeading disarms; a crossing, not mere presence
+        /// at the ceiling, is required). Manual flight only:
+        /// autopilot / maneuver / stall / DRIVE descent /
+        /// garage / dialogue crossings do not interrupt — the
+        /// prompt stays armed for the next manual climb.
+        /// While the display is up, inputBlocked holds the ship.
+        /// </summary>
+        private void UpdateSkyCeilingPrompt()
+        {
+            if (!IsPlayerVehicle)
+            {
+                return;
+            }
+            bool inSky = IsFlying && !IsDiving
+                && !JumpGateSystem.IsInSpace
+                && !MineGateway.IsUnderground;
+            if (!inSky)
+            {
+                if (skyCeilingPromptOpen)
+                {
+                    // Mode left the sky under an open prompt
+                    // (destroyed / docked / teleported): close
+                    // it rather than strand the modal.
+                    skyCeilingPromptOpen = false;
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.HideSkyCeilingPrompt();
+                    }
+                }
+                prevSkyAltitude = -1f;
+                return;
+            }
+            float altitude = FlyTargetAltitude;
+            if (altitude <= SkyCeilingPromptRearmAltitude)
+            {
+                skyCeilingPromptArmed = true;
+            }
+            bool manual = !autopilotActive
+                && maneuverTimer <= 0f
+                && !stallActive
+                && !driveDescentActive
+                && (health == null || !health.Destroyed)
+                && !(GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                && !DialogueUI.IsDialogueOpen
+                && !PhotoMode.IsPhotoModeActive;
+            float trigger = FlyMaxAltitude - 0.05f;
+            if (skyCeilingPromptArmed && manual && !skyCeilingPromptOpen
+                && prevSkyAltitude >= 0f
+                && prevSkyAltitude < trigger
+                && altitude >= trigger
+                && HUD.Instance.ShowSkyCeilingPrompt(
+                    () =>
+                    {
+                        bool ok = JumpGateSystem.RequestSkyAscent(
+                            GameManager.CurrentWorld);
+                        if (ok)
+                        {
+                            skyCeilingPromptOpen = false;
+                        }
+                        return ok;
+                    },
+                    () =>
+                    {
+                        skyCeilingPromptOpen = false;
+                        skyCeilingPromptArmed = false;
+                    }))
+            {
+                skyCeilingPromptOpen = true;
+                skyCeilingPromptArmed = false;
+            }
+            prevSkyAltitude = altitude;
+        }
+
         /// <summary>2026-12-10 (build #334): flyPitch is unwrapped
         /// in manual flight, so a bare sign test on it no longer
         /// says whether the nose is climbing or descending
@@ -7346,7 +7679,7 @@ namespace Groundfire
         /// <summary>
         /// v5: airborne follow — the vehicle flies along its pitched
         /// nose direction (see Update: vertical speed = forward speed
-        /// x sin(pitch)), so Y is held only by the 2–400 m clamp, not
+        /// x sin(pitch)), so Y is held only by the 2–1,000 m clamp, not
         /// by a target-altitude lerp. At the ceiling/floor the pitch
         /// eases back to level (no snap, no pushing through the
         /// limit). Right after takeoff the vehicle rises to the 14 m
@@ -7572,7 +7905,7 @@ namespace Groundfire
             }
             else
             {
-                // Altitude clamp (2–400 m above terrain — or above
+                // Altitude clamp (2–1,000 m above terrain — or above
                 // the water surface over the ocean, see above). If the
                 // clamp bites while still pitched, ease the pitch back
                 // to level at the same slew rate — level off, don't snap.
@@ -7754,6 +8087,8 @@ namespace Groundfire
                 IsDiving = false;
                 DiveDepth = 0f;
                 flyPitch = 0f;
+                manualDiveFlight = false;
+                diveOrientationValid = false;
                 // 2026-12-01 (Jesse): splash — driving back up the
                 // beach out of the water. Player only, once: this
                 // branch fires on the single frame the mode flips
@@ -7800,6 +8135,8 @@ namespace Groundfire
                 IsFlying = true;
                 DiveDepth = 0f;
                 flyPitch = 0f;
+                manualDiveFlight = false;
+                diveOrientationValid = false;
                 pos.y = OceanBuilder.WaterY + 0.5f;
                 transform.position = pos;
                 flyTakeoffAssist = true;
@@ -7811,11 +8148,16 @@ namespace Groundfire
                 FollowAir(forward, dt);
                 return;
             }
-            if (pos.y >= ceilingY && FlyPitchClimbing(flyPitch))
+            // Build #392: manual dive attitude is never eased
+            // level at surface/floor — Y clamp only, player can
+            // pitch through 360 against either limit (surfacing
+            // exit above still fires when nose is climbing at
+            // ceiling / ASCEND held; beach exit above unchanged).
+            if (!manualDiveFlight && pos.y >= ceilingY && FlyPitchClimbing(flyPitch))
             {
                 flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
             }
-            else if (pos.y <= floorY && FlyPitchDescending(flyPitch))
+            else if (!manualDiveFlight && pos.y <= floorY && FlyPitchDescending(flyPitch))
             {
                 flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
             }
@@ -7823,11 +8165,20 @@ namespace Groundfire
             transform.position = pos;
             DiveDepth = OceanBuilder.WaterY - pos.y;
             float levelK = 1f - Mathf.Exp(-4f * dt);
-            // 2026-11-29 flight banking: diving shares the flight
-            // path, so it banks the same way (0 when not turning).
             roll = Mathf.Lerp(roll, flyBankTarget, levelK);
             pitch = -flyPitch;
-            transform.rotation = Quaternion.Euler(pitch, heading, roll + dodgeRoll);
+            if (manualDiveFlight && diveOrientationValid)
+            {
+                // Full attitude + visual lean/dodge in ship-local
+                // space (lean settles on release; attitude holds).
+                transform.rotation = diveOrientation
+                    * Quaternion.Euler(spaceVisualPitchLean, 0f,
+                        spaceVisualBank + dodgeRoll);
+            }
+            else
+            {
+                transform.rotation = Quaternion.Euler(pitch, heading, roll + dodgeRoll);
+            }
         }
 
         /// <summary>
@@ -8315,6 +8666,17 @@ namespace Groundfire
         private float UpdateBuildingAvoidance(float dt, float steer,
             float speedRatio, bool diving, bool inputBlocked)
         {
+            // Build #392 / v384 (Jesse): settings toggle for
+            // auto building maneuvering. OFF = no steer-around
+            // at all, signal zeroed this frame (no glide-out
+            // deflection). GuardBuildingEntry is deliberately
+            // NOT gated — see BuildingManeuverSettings.
+            if (!BuildingManeuverSettings.Enabled)
+            {
+                buildingAvoidSteer = 0f;
+                buildingAvoidDeflect = 0f;
+                return 0f;
+            }
             bool active = IsPlayerVehicle && !useExternalInput
                 && !autopilotActive && !planetApproachActive
                 && !inputBlocked && !stopLatched

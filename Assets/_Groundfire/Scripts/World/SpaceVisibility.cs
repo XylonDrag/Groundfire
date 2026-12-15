@@ -259,6 +259,64 @@ namespace Groundfire
 
         // Persistent cache — never cleared (a hidden object cannot be found again).
         private static readonly List<GameObject> s_cached = new List<GameObject>();
+        // Build #392: membership mirror of s_cached. The generic
+        // scene scan below tests every GameObject once a second;
+        // List.Contains over the cache would make that quadratic.
+        private static readonly HashSet<GameObject> s_cachedSet =
+            new HashSet<GameObject>();
+
+        // Build #392 (Jesse: "The landmass is still visible from
+        // space — it should be invisible from any space"): land
+        // builder prefixes for the generic scan. A name matches
+        // only as <prefix><WorldId enum name> (or bare prefix for
+        // Terran, or TerrainStunt / TerrainMarsRect), so the
+        // TerrainGenerator host and builder children (TownNeon_*,
+        // Roads*, OceanWater*) are never matched, and every
+        // current/future world (Sol, Earth, Dune, GoF2, Neox,
+        // GoF1, Alliances) is covered with no list edit.
+        private static readonly string[] s_landBuilderPrefixes = new string[]
+        {
+            "Terrain", "TownBuilder", "RoadBuilder", "PropPlacer",
+        };
+        private static HashSet<string> s_worldSuffixes;
+
+        private static bool IsLandRootName(string name)
+        {
+            if (name == "OceanBuilder" || name == "OceanStations"
+                || name == "StuntArea" || name == "StuntVolcano"
+                || name == "StuntGateTerran" || name == "StuntGateReturn"
+                || name == "StuntCourses" || name == "SkyRingCourse")
+            {
+                return true;
+            }
+            if (s_worldSuffixes == null)
+            {
+                s_worldSuffixes = new HashSet<string>(
+                    System.Enum.GetNames(typeof(WorldId)));
+                s_worldSuffixes.Add("");
+                s_worldSuffixes.Add("Stunt");
+                s_worldSuffixes.Add("MarsRect");
+                s_worldSuffixes.Add("Water");
+            }
+            for (int p = 0; p < s_landBuilderPrefixes.Length; p++)
+            {
+                string prefix = s_landBuilderPrefixes[p];
+                if (name.StartsWith(prefix)
+                    && s_worldSuffixes.Contains(name.Substring(prefix.Length)))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void Cache(GameObject go)
+        {
+            if (go != null && s_cachedSet.Add(go))
+            {
+                s_cached.Add(go);
+            }
+        }
 
         /// <summary>Re-applies the visibility for the current side (space vs ground).</summary>
         public static void Reapply()
@@ -276,6 +334,7 @@ namespace Groundfire
                 GameObject go = s_cached[i];
                 if (go == null)
                 {
+                    s_cachedSet.Remove(go);
                     s_cached.RemoveAt(i);
                     continue;
                 }
@@ -295,11 +354,7 @@ namespace Groundfire
 
         private static void CollectRoot(string name)
         {
-            GameObject go = GameObject.Find(name);
-            if (go != null && !s_cached.Contains(go))
-            {
-                s_cached.Add(go);
-            }
+            Cache(GameObject.Find(name));
         }
 
         // Re-collects the land-side roots and merges them into the cache. GameObject.Find only
@@ -310,10 +365,31 @@ namespace Groundfire
         {
             for (int i = 0; i < s_landRoots.Length; i++)
             {
-                GameObject go = GameObject.Find(s_landRoots[i]);
-                if (go != null && !s_cached.Contains(go))
+                Cache(GameObject.Find(s_landRoots[i]));
+            }
+            // Build #392: generic land-root scan. GameObject.Find
+            // above returns only the first ACTIVE object of each
+            // exact name — a duplicate terrain/town/ocean root
+            // (rebuilt or copy world) or a world missing from the
+            // hand list stayed visible from space forever, and
+            // the 1 s safety net missed it identically. Scan
+            // every scene GameObject (inactive and children
+            // included, so already-hidden roots are re-found and
+            // duplicates are all caught) and cache every land
+            // root by name pattern. Planet spheres (Planet*),
+            // moon, station, gates and traffic never match.
+            GameObject[] all = Resources.FindObjectsOfTypeAll<GameObject>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                GameObject go = all[i];
+                if (go == null || !go.scene.IsValid()
+                    || !go.scene.isLoaded)
                 {
-                    s_cached.Add(go);
+                    continue;
+                }
+                if (IsLandRootName(go.name))
+                {
+                    Cache(go);
                 }
             }
             // 2026-12-15 (build #390 / v382 — Dune system):
@@ -339,7 +415,7 @@ namespace Groundfire
             for (int r = 0; r < roots.Length; r++)
             {
                 GameObject root = roots[r];
-                if (root == null || s_cached.Contains(root))
+                if (root == null || s_cachedSet.Contains(root))
                 {
                     continue;
                 }
@@ -347,7 +423,7 @@ namespace Groundfire
                 {
                     if (root.name.StartsWith(s_landRootPrefixes[p]))
                     {
-                        s_cached.Add(root);
+                        Cache(root);
                         break;
                     }
                 }

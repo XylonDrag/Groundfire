@@ -108,8 +108,33 @@ namespace Groundfire
         /// hangar panel: centre-right, clear of the left station
         /// menu. SHIP VIEW (compact): centre of the 0.32 strip
         /// the narrowed panel reveals.</summary>
-        public const float StationVehicleScreenX = 0.60f;
+        public const float StationVehicleScreenX = 0.61f;
         public const float CompactVehicleScreenX = 0.16f;
+
+        /// <summary>Build #392 (Jesse, Oil Rig screenshot: featured
+        /// vehicle clipped by the screen edge / hidden under the
+        /// station UI): the featured vehicle is fitted, WITH
+        /// PADDING, inside the exposed safe rect — station screen:
+        /// right of the menu buttons (x to 0.208) and title bar,
+        /// above the bottom bar (y to 0.085), clear of every edge;
+        /// SHIP VIEW: inside the 0.32 strip, clear of the panel.
+        /// The fit is a bounding-sphere fit (width, height and
+        /// spin diagonal all count, not just length), so no part
+        /// of any vehicle/ship — wide, tall, spinning, orbiting,
+        /// previewed, mod, or the 7,500 m City Destroyer — can
+        /// leave the safe rect at the default framing.</summary>
+        public const float VehicleScreenY = 0.54f;
+        private const float StationSafeHalfX = 0.375f;   // x 0.235..0.985
+        private const float CompactSafeHalfX = 0.145f;   // x 0.015..0.305
+        private const float SafeHalfY = 0.43f;           // y 0.11..0.97
+        private const float FitPadding = 1.12f;
+        // Adaptive FOV: widen the lens (to these caps) before
+        // pulling the camera out of the shell, so normal ships
+        // keep the hangar backdrop; past the cap the shell hides
+        // (visibility wins over the room).
+        private const float ShellFitDistance = 14.5f;
+        private const float StationMaxFov = 72f;
+        private const float CompactMaxFov = 88f;
 
         /// <summary>2026-12-02 (Jesse, build #33): SHIP VIEW —
         /// the panel narrows to x 0.32–1.0 and the ship preview
@@ -408,6 +433,12 @@ namespace Groundfire
         private float dragMaxX = 1f;
         private float dragMinY = 0.09f;
         private Transform shownVehicle;
+        // Build #392: featured bounds cache (per featured
+        // transform; preview/switch changes the transform).
+        private Transform boundsCacheFor;
+        private float boundsCacheRadius;
+        private float boundsCacheCenterHeight;
+        private float savedNearClip = 1.2f;
         private bool savedHudVisible = true;
         private bool savedControlsVisible = true;
         private bool cameraSnapped;
@@ -722,6 +753,8 @@ namespace Groundfire
             }
 
             savedViewport = mainCamera.rect;
+            savedNearClip = mainCamera.nearClipPlane;
+            boundsCacheFor = null;
             savedHudVisible = HUD.IsCreated && HUD.Instance.IsHUDVisible;
             savedControlsVisible = MobileControls.IsCreated && MobileControls.Instance.IsVisible;
 
@@ -840,21 +873,29 @@ namespace Groundfire
                 return;
             }
             mainCamera.rect = new Rect(0f, 0f, HangarViewportWidth, 1f);
-            mainCamera.fieldOfView = compactPreview ? CompactFov : HangarFov;
+            // Build #392: bounds-fit framing (see the safe-rect
+            // constants). FOV adapts to the featured bounds;
+            // near plane drops to 0.3 so a small vehicle can
+            // frame close without its nose clipping (restored
+            // on Hide); far covers fit distance + radius.
+            float radius;
+            float centerHeight;
+            FeaturedBounds(out radius, out centerHeight);
+            float aspect = mainCamera.aspect > 0.1f
+                ? mainCamera.aspect : 16f / 9f;
+            mainCamera.fieldOfView = FeaturedFov(radius, aspect);
+            mainCamera.nearClipPlane = 0.3f;
             float screenX = compactPreview
                 ? CompactVehicleScreenX : StationVehicleScreenX;
-            // Build #390 (382): the 1500 m City Destroyer frames
-            // at 2325 m with its far rim ~3075 m out — past the
-            // default 3000 m far plane. Widen the hangar
-            // projection's far plane to cover the featured
-            // ship (floor = today's far plane, normal ships
-            // byte-identical).
+            float fitDist = FitDistance(radius, compactPreview,
+                aspect, mainCamera.fieldOfView);
             float hangarFar = Mathf.Max(mainCamera.farClipPlane,
-                FramingDistance(VehicleLength(FeaturedTransform)) + 1600f);
+                fitDist + radius + 1600f);
             Matrix4x4 projection = Matrix4x4.Perspective(
-                mainCamera.fieldOfView, mainCamera.aspect,
+                mainCamera.fieldOfView, aspect,
                 mainCamera.nearClipPlane, hangarFar);
             projection[0, 2] = 1f - 2f * screenX;
+            projection[1, 2] = 1f - 2f * VehicleScreenY;
             mainCamera.projectionMatrix = projection;
         }
 
@@ -941,6 +982,7 @@ namespace Groundfire
                     restore = new Rect(0f, 0f, 1f, 1f);
                 }
                 mainCamera.rect = restore;
+                mainCamera.nearClipPlane = savedNearClip;
                 // Build #356: drop the lens shift with the hangar.
                 mainCamera.ResetProjectionMatrix();
             }
@@ -1886,61 +1928,78 @@ namespace Groundfire
         /// </summary>
         private void FramingWithPan(out Vector3 cameraPos, out Vector3 lookAt)
         {
-            // 2026-11-30 vehicle spin: the camera frames from the
-            // heading captured at Show() (framingForward), NOT the
-            // live vehicle forward — the vehicle spins under a
-            // fixed camera, showroom-turntable style. Framing from
-            // the live forward would swing the camera around with
-            // the vehicle and no spin would be visible.
-            // 2026-12-02 (Jesse, build #33): compact (full-screen)
-            // mode pulls the camera back ×1.15 so the ship still fits
-            // the narrow strip — see the framing sim (the vault pull
-            // binds past that, so a bigger factor only makes the
-            // camera end up closer again).
-            float featuredLength = VehicleLength(FeaturedTransform);
-            FramingForForward(shownVehicle.position, framingForward,
-                featuredLength, orbitYawOffset, out cameraPos, out lookAt,
-                1f, compactPreview ? CompactDistanceFactor : 1f);
-            // Build #389 (381): oversize featured ship (300 m City
-            // Destroyer) — no in-shell clamp (it would drag the
-            // camera inside the hull), shell hidden, pan still
-            // shifts both points. Normal ships unchanged below.
-            bool oversize = featuredLength > OversizeHangarLength;
-            UpdateOversizeShell(oversize);
-            if (oversize)
+            // Build #392 (Jesse): bounds-fit framing with padding.
+            // The camera sits at the exact distance that fits the
+            // featured vehicle's bounding sphere inside the safe
+            // rect (see constants), looking at the bounds centre
+            // height — width/height/spin-diagonal all count, a
+            // small vehicle frames close (not tiny), a wide/tall/
+            // giant one frames far enough (not clipped). Heading
+            // captured at Show() (framingForward), so a spinning
+            // vehicle turns under a fixed camera; the sphere fit
+            // holds at every spin and orbit angle.
+            float radius;
+            float centerHeight;
+            FeaturedBounds(out radius, out centerHeight);
+            float aspect = mainCamera != null && mainCamera.aspect > 0.1f
+                ? mainCamera.aspect : 16f / 9f;
+            float fov = FeaturedFov(radius, aspect);
+            if (mainCamera != null
+                && Mathf.Abs(mainCamera.fieldOfView - fov) > 0.25f)
             {
-                if (hangarRoot != null)
-                {
-                    Vector3 oversizePan = hangarRoot.transform.TransformDirection(
-                        new Vector3(panOffset.x, 0f, panOffset.y));
-                    cameraPos += oversizePan;
-                    lookAt += oversizePan;
-                }
-                return;
+                // Featured vehicle changed size class (preview /
+                // switch): re-apply the lens for the new bounds.
+                ApplyHangarViewport();
             }
+            float dist = FitDistance(radius, compactPreview, aspect, fov);
+            Vector3 center = shownVehicle.position
+                + Vector3.up * centerHeight;
+            Vector3 fwd = framingForward;
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            Vector3 dir = (fwd * 0.82f + right * 0.45f
+                + Vector3.up * 0.32f).normalized;
+            if (orbitYawOffset != 0f)
+            {
+                dir = Quaternion.AngleAxis(orbitYawOffset, Vector3.up) * dir;
+            }
+            // Pan is clamped to the padding slack, so panning can
+            // never push the vehicle under the UI or off-screen.
+            // Projected sphere half-extents vs the safe rect give
+            // the slack; pan is horizontal, so its vertical screen
+            // shift carries the camera-elevation factor (~0.35).
+            float tanHalf = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+            float sphereSlope = radius
+                / Mathf.Sqrt(Mathf.Max(dist * dist - radius * radius, 0.01f));
+            float projX = sphereSlope / (2f * aspect * tanHalf);
+            float projY = sphereSlope / (2f * tanHalf);
+            float halfX = compactPreview
+                ? CompactSafeHalfX : StationSafeHalfX;
+            float maxPan = Mathf.Min(
+                Mathf.Max(halfX - projX, 0f) * 2f * dist * aspect * tanHalf,
+                Mathf.Max(SafeHalfY - projY, 0f) * 2f * dist * tanHalf / 0.35f);
+            if (panOffset.magnitude > maxPan)
+            {
+                panOffset = panOffset.normalized * maxPan;
+            }
+            Vector3 worldPan = hangarRoot != null
+                ? hangarRoot.transform.TransformDirection(
+                    new Vector3(panOffset.x, 0f, panOffset.y))
+                : Vector3.zero;
+            lookAt = center + worldPan;
+            cameraPos = center + dir * dist + worldPan;
             if (hangarRoot == null)
             {
+                UpdateOversizeShell(true);
                 return;
             }
-            Vector3 worldPan = hangarRoot.transform.TransformDirection(
-                new Vector3(panOffset.x, 0f, panOffset.y));
-            cameraPos += worldPan;
-            lookAt += worldPan;
+            // Shell decision: if the fit camera cannot stay inside
+            // the shell (box / vault / space-room ceiling), or the
+            // vehicle itself is wider than the room, hide the
+            // shell and parked ships and frame from outside at
+            // the full fit distance. The old clamp + vault pull
+            // dragged the camera closer than the fit and clipped
+            // the vehicle — visibility wins over the room.
             Vector3 local = hangarRoot.transform.InverseTransformPoint(cameraPos);
-            local.x = Mathf.Clamp(local.x, -PanCameraMaxX, PanCameraMaxX);
-            // 2026-12-06 (build #172): the GoF2 space hangars have
-            // no barrel vault. The Terran room has a FLAT ceiling
-            // (7.04 m), so its camera max is a flat 6.0 m instead
-            // of the vault pull below; the Vossk/Void bay wall is a
-            // backdrop behind the vehicle (face at local z +13.62),
-            // so the box clamp alone keeps the camera in front of
-            // it and the vault pull must NOT drag the camera down
-            // for a roof that isn't there. The GLB path is
-            // byte-identical to before.
-            // 2026-12-08 (build #305): Midorian and Nivelian are
-            // rooms too, each with its own flat camera max
-            // (Midorian 5.5 m — its secondary ceiling is 6.15 m
-            // above the floor over the centre; Nivelian 6.0 m).
             bool spaceHangar = SpaceHangarActive;
             float maxY = PanCameraMaxY;
             if (spaceHangar)
@@ -1953,9 +2012,6 @@ namespace Groundfire
                 else if (world == WorldId.Midorian || world == WorldId.Midorian2
                     || world == WorldId.Venus || world == WorldId.Kaamo)
                 {
-                    // Build 372: Kaamo Club shows the Midorian
-                    // room, so it takes the Midorian camera cap
-                    // (Midorian2/Venus share the room too).
                     maxY = SpaceHangarMidorianCameraMaxY;
                 }
                 else if (world == WorldId.Nivelian || world == WorldId.Nivelian2
@@ -1964,30 +2020,169 @@ namespace Groundfire
                     maxY = SpaceHangarNivelianCameraMaxY;
                 }
             }
+            bool cameraInside = Mathf.Abs(local.x) <= PanCameraMaxX + 0.05f
+                && Mathf.Abs(local.z) <= PanCameraMaxZ + 0.05f
+                && local.y >= PanCameraMinY - 0.05f
+                && local.y <= maxY + 0.05f
+                && (spaceHangar || IsInsideVault(local));
+            bool hideShell = !cameraInside || radius > 11f;
+            UpdateOversizeShell(hideShell);
+            if (hideShell)
+            {
+                return;
+            }
+            // Inside: only sub-5 cm clamp corrections remain, so
+            // the fit distance is never meaningfully shortened.
+            local.x = Mathf.Clamp(local.x, -PanCameraMaxX, PanCameraMaxX);
             local.y = Mathf.Clamp(local.y, PanCameraMinY, maxY);
             local.z = Mathf.Clamp(local.z, -PanCameraMaxZ, PanCameraMaxZ);
-            if (!spaceHangar)
+            cameraPos = hangarRoot.transform.TransformPoint(local);
+        }
+
+        /// <summary>Build #392: featured bounds (cached per
+        /// featured transform): bounding-sphere radius around the
+        /// vertical axis through the vehicle, and the bounds
+        /// centre height above the vehicle origin. Sphere around
+        /// the spin axis, so the fit holds through spin/orbit.</summary>
+        private void FeaturedBounds(out float radius, out float centerHeight)
+        {
+            Transform featured = FeaturedTransform;
+            if (featured != null && featured == boundsCacheFor)
             {
-                // 2026-12-02 (Jesse): barrel-vault pull — the box clamp
-                // above cannot keep the camera under a curved roof (see
-                // the vault note at VaultCeilingTop). Pull the camera
-                // toward the look target along its own view ray — the
-                // framing direction never changes, the shot just gets
-                // closer — until it sits inside the vault. The look
-                // target is always inside (the pan clamps keep it
-                // there), so this always terminates; 10 steps of 25%
-                // is far more than enough (the worst case, a 27 m
-                // SeaQuest at full clamp, needs ~3). This is the one
-                // funnel for every hangar camera position (Show, orbit,
-                // pan, preview, switch) at every garage, so one fix
-                // covers all of them.
-                Vector3 localLook = hangarRoot.transform.InverseTransformPoint(lookAt);
-                for (int i = 0; i < 10 && !IsInsideVault(local); i++)
+                radius = boundsCacheRadius;
+                centerHeight = boundsCacheCenterHeight;
+                return;
+            }
+            radius = MeasureBoundsRadius(featured, out centerHeight);
+            boundsCacheFor = featured;
+            boundsCacheRadius = radius;
+            boundsCacheCenterHeight = centerHeight;
+        }
+
+        /// <summary>Measure a vehicle's bounding sphere: local
+        /// AABB of every visible mesh renderer (flames / exhaust
+        /// glow / particles / trails excluded — the hull is what
+        /// must be visible), radius from the vertical axis through
+        /// the root at bounds-centre height. Falls back to the
+        /// collider length when no renderers are found.</summary>
+        public static float MeasureBoundsRadius(Transform vehicle,
+            out float centerHeight)
+        {
+            centerHeight = 0.8f;
+            if (vehicle == null)
+            {
+                return 3f;
+            }
+            Bounds local = new Bounds();
+            bool any = false;
+            Renderer[] renderers =
+                vehicle.GetComponentsInChildren<Renderer>(false);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null || !r.enabled
+                    || !r.gameObject.activeInHierarchy
+                    || r is ParticleSystemRenderer
+                    || r is TrailRenderer || r is LineRenderer)
                 {
-                    local = Vector3.Lerp(local, localLook, 0.25f);
+                    continue;
+                }
+                string n = r.gameObject.name;
+                if (n.IndexOf("Flame", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("ExhaustGlow", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+                Bounds wb = r.bounds;
+                for (int c = 0; c < 8; c++)
+                {
+                    Vector3 corner = new Vector3(
+                        (c & 1) == 0 ? wb.min.x : wb.max.x,
+                        (c & 2) == 0 ? wb.min.y : wb.max.y,
+                        (c & 4) == 0 ? wb.min.z : wb.max.z);
+                    Vector3 lp = vehicle.InverseTransformPoint(corner);
+                    if (!any)
+                    {
+                        local = new Bounds(lp, Vector3.zero);
+                        any = true;
+                    }
+                    else
+                    {
+                        local.Encapsulate(lp);
+                    }
                 }
             }
-            cameraPos = hangarRoot.transform.TransformPoint(local);
+            Vector3 scale = vehicle.lossyScale;
+            if (!any)
+            {
+                centerHeight = 0.8f * Mathf.Abs(scale.y);
+                return Mathf.Max(0.35f, VehicleLength(vehicle) * 0.55f);
+            }
+            centerHeight = local.center.y * scale.y;
+            float radius = 0.35f;
+            for (int c = 0; c < 8; c++)
+            {
+                Vector3 corner = new Vector3(
+                    (c & 1) == 0 ? local.min.x : local.max.x,
+                    (c & 2) == 0 ? local.min.y : local.max.y,
+                    (c & 4) == 0 ? local.min.z : local.max.z);
+                Vector3 offset = new Vector3(
+                    corner.x * scale.x,
+                    (corner.y - local.center.y) * scale.y,
+                    corner.z * scale.z);
+                radius = Mathf.Max(radius, offset.magnitude);
+            }
+            return radius;
+        }
+
+        /// <summary>Build #392: camera distance that fits a
+        /// bounding sphere of this radius inside a safe rect of
+        /// the given half-extents (screen fractions), with
+        /// padding. Exact sphere fit: the sphere's tangent cone
+        /// must clear the tighter of the horizontal/vertical
+        /// safe angles.</summary>
+        public static float FitDistanceFor(float radius, float halfX,
+            float halfY, float aspect, float fovDeg)
+        {
+            float k = Mathf.Min(2f * halfX * aspect, 2f * halfY);
+            float t = k * Mathf.Tan(fovDeg * 0.5f * Mathf.Deg2Rad);
+            float dist = FitPadding * radius
+                * Mathf.Sqrt(1f + 1f / (t * t));
+            // Never inside the sphere / near plane.
+            return Mathf.Max(dist, radius + 0.45f);
+        }
+
+        private static float FitDistance(float radius, bool compact,
+            float aspect, float fovDeg)
+        {
+            return FitDistanceFor(radius,
+                compact ? CompactSafeHalfX : StationSafeHalfX,
+                SafeHalfY, aspect, fovDeg);
+        }
+
+        /// <summary>Build #392: lens for the featured bounds —
+        /// base FOV, widened (to the cap) only as far as needed
+        /// to keep the fit camera inside the shell.</summary>
+        private float FeaturedFov(float radius, float aspect)
+        {
+            float baseFov = compactPreview ? CompactFov : HangarFov;
+            float maxFov = compactPreview ? CompactMaxFov : StationMaxFov;
+            if (FitDistance(radius, compactPreview, aspect, baseFov)
+                <= ShellFitDistance)
+            {
+                return baseFov;
+            }
+            float halfX = compactPreview
+                ? CompactSafeHalfX : StationSafeHalfX;
+            float k = Mathf.Min(2f * halfX * aspect, 2f * SafeHalfY);
+            float ratio = ShellFitDistance / (FitPadding * radius);
+            if (ratio <= 1f)
+            {
+                return maxFov;
+            }
+            float t = 1f / (k * Mathf.Sqrt(ratio * ratio - 1f));
+            float fov = 2f * Mathf.Atan(t) * Mathf.Rad2Deg;
+            return Mathf.Clamp(fov, baseFov, maxFov);
         }
 
         // ------------------------------------------------------------------
@@ -2169,6 +2364,7 @@ namespace Groundfire
                 go.transform.SetParent(hangarRoot.transform, false);
                 go.transform.localPosition = ParkedBayLocalPos[i];
                 go.transform.localRotation = Quaternion.Euler(0f, ParkedBayLocalYaw[i], 0f);
+                go.SetActive(!oversizeShellHidden);
                 parkedRoots.Add(go);
             }
         }
@@ -2323,11 +2519,20 @@ namespace Groundfire
 
         private void UpdateOversizeShell(bool oversize)
         {
-            if (oversize == oversizeShellHidden)
-            {
-                return;
-            }
+            // Build #392: re-assert the hide every call (a theme
+            // re-apply on environment flip re-shows the shell);
+            // parked ships hide with the shell so they can never
+            // occlude the featured vehicle from outside.
+            bool changed = oversize != oversizeShellHidden;
             oversizeShellHidden = oversize;
+            for (int i = 0; i < parkedRoots.Count; i++)
+            {
+                if (parkedRoots[i] != null
+                    && parkedRoots[i].activeSelf == oversize)
+                {
+                    parkedRoots[i].SetActive(!oversize);
+                }
+            }
             if (oversize)
             {
                 if (hangarModel != null)
@@ -2347,7 +2552,7 @@ namespace Groundfire
                     }
                 }
             }
-            else
+            else if (changed)
             {
                 // Back to a normal ship: restore exactly the shell
                 // this environment/world would show.

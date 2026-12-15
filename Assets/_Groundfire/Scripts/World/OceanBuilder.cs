@@ -1795,6 +1795,34 @@ namespace Groundfire
         {
             float offsetX = WorldData.WorldOffsetFor(world);
             string nameSuffix = world.ToString();
+            if (world == WorldId.Arrakis)
+            {
+                // 2026-12-15 (build #392 / v384 — Jesse): Arrakis
+                // has NO ocean. No water plane, no seabed, no
+                // bridge, no oil rig, no water station, no guide
+                // beacons, no fishing (Mars precedent, build
+                // #186). The old ocean ring is dune desert: four
+                // land bands over the ring at a coarse 26 m grid
+                // (the ring is the full 5x ocean rect, far larger
+                // than Mars' frozen rect — 7.8 m would be ~3M
+                // verts; Arrakis dune wavelengths are 520 m+, so
+                // 26 m reads the same and meets the terrain edge
+                // at SampleHeight's own heights).
+                Material sandMat = ArrakisLandMaterial();
+                BuildMarsLandBand("ArrakisLandSouth",
+                    WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX,
+                    WorldData.OceanMinZ, -1000f, sandMat, 26f);
+                BuildMarsLandBand("ArrakisLandNorth",
+                    WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX,
+                    3300f, WorldData.OceanMaxZ, sandMat, 26f);
+                BuildMarsLandBand("ArrakisLandWest",
+                    WorldData.OceanMinX + offsetX, -3300f + offsetX,
+                    -1000f, 3300f, sandMat, 26f);
+                BuildMarsLandBand("ArrakisLandEast",
+                    3300f + offsetX, WorldData.OceanMaxX + offsetX,
+                    -1000f, 3300f, sandMat, 26f);
+                return;
+            }
             BuildWater(offsetX, nameSuffix);
             BuildSeabedExtension(offsetX, nameSuffix);
             BuildBridge(offsetX, nameSuffix);
@@ -2017,11 +2045,36 @@ namespace Groundfire
         // the seam at the terrain edge is continuous. Winding faces
         // +Y (up), IndexFormat.UInt32: the south/north bands are
         // ~281k verts, past the 65k UInt16 limit.
-        private void BuildMarsLandBand(string name, float xMin, float xMax,
-            float zMin, float zMax, Material landMat)
+        // Arrakis desert-sand material for the land bands
+        // (build #392): the terrain's desert-dust texture
+        // tinted toward Arrakis amber sand, flat fallback if
+        // the texture is missing (MarsLandMaterial recipe).
+        private static Material ArrakisLandMaterial()
         {
-            int cols = Mathf.RoundToInt((xMax - xMin) / 7.8f) + 1;
-            int rows = Mathf.RoundToInt((zMax - zMin) / 7.8f) + 1;
+            Texture2D tex = Resources.Load<Texture2D>("GroundTextures/DesertDust");
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (tex == null || shader == null)
+            {
+                return WorldMaterials.Get(new Color(0.76f, 0.58f, 0.34f));
+            }
+            tex.wrapMode = TextureWrapMode.Repeat;
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", new Color(1.15f, 0.95f, 0.70f));
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", 0.35f);
+            mat.SetTexture("_BaseMap", tex);
+            return mat;
+        }
+
+        private void BuildMarsLandBand(string name, float xMin, float xMax,
+            float zMin, float zMax, Material landMat, float grid = 7.8f)
+        {
+            int cols = Mathf.RoundToInt((xMax - xMin) / grid) + 1;
+            int rows = Mathf.RoundToInt((zMax - zMin) / grid) + 1;
             float stepX = (xMax - xMin) / (cols - 1);
             float stepZ = (zMax - zMin) / (rows - 1);
             Vector3[] verts = new Vector3[cols * rows];
@@ -2348,8 +2401,12 @@ namespace Groundfire
             // skirt is over land, never in an ocean. Position-routed
             // so the dive-entry, fishing and sonar readers all get
             // the same answer.
-            if (WorldData.WorldForX(pos.x) == WorldId.Mars)
+            if (WorldData.WorldForX(pos.x) == WorldId.Mars
+                || WorldData.WorldForX(pos.x) == WorldId.Arrakis)
             {
+                // Arrakis (build #392 / v384): no ocean there
+                // either — a low flyer over the dune ring is
+                // over land, never in water.
                 return false;
             }
             return !JumpGateSystem.IsInSpace && pos.y < WaterY && IsOutsideLandRect(pos);
@@ -3932,7 +3989,8 @@ namespace Groundfire
             if (camPos.y < WaterY && !MineGateway.IsUnderground
                 && !overLand && !JumpGateSystem.IsInSpace
                 && WorldData.WorldForX(camPos.x) != WorldId.Void
-                && WorldData.WorldForX(camPos.x) != WorldId.Mars)
+                && WorldData.WorldForX(camPos.x) != WorldId.Mars
+                && WorldData.WorldForX(camPos.x) != WorldId.Arrakis)
             {
                 // 2026-12-02 (galaxy map, build 21 — Vossk green
                 // theme): the fog follows the CAMERA's world — the

@@ -26,8 +26,13 @@ namespace Groundfire
     /// Two modes: Load (main menu CONTINUE / pause LOAD) and New Game
     /// (main menu NEW GAME). Occupied rows show the vehicle, credits,
     /// town, story progress and last-saved time; empty rows say so.
-    /// Load mode: tap an occupied row to load it (it becomes the
-    /// active slot). New Game mode: tap an empty row to start fresh
+    /// Load mode: tap an occupied row and a LOAD / CANCEL
+    /// confirmation shows the slot and its detail line first
+    /// (2026-12-15, Jesse) — nothing loads on the row tap itself;
+    /// confirming loads it (it becomes the active slot). The
+    /// autosave row confirms the same way. Export mode is a pick,
+    /// not a load, and does not confirm. New Game mode: tap an
+    /// empty row to start fresh
     /// there; tap an occupied row and an overwrite confirmation
     /// appears first — nothing is overwritten without that confirm.
     /// The loaded/started slot becomes the active slot, so every later
@@ -348,7 +353,19 @@ namespace Groundfire
                 statusText.text = "No autosave yet — dock at a hangar or station.";
                 return;
             }
-            LoadAutosave();
+            // 2026-12-15 (Jesse): confirm before loading — the
+            // row tap alone never loads. Cancel changes nothing.
+            if (pendingConfirmYes != null)
+            {
+                return;
+            }
+            SaveData data = SaveSystem.PeekAutosave();
+            ShowConfirm("Load the autosave?\n"
+                + SlotDetailLine(data)
+                + "\n\nUnsaved progress will be lost.",
+                "LOAD", "CANCEL",
+                () => LoadAutosave(),
+                null);
         }
 
         private void BuildRow(int slot, SaveData data)
@@ -420,7 +437,23 @@ namespace Groundfire
                     statusText.text = "Slot " + slot + " is empty.";
                     return;
                 }
-                LoadSlot(slot);
+                // 2026-12-15 (Jesse): confirm before loading —
+                // the row tap alone never loads, so a stray tap
+                // cannot throw away unsaved progress. Cancel
+                // changes nothing. (Export mode above is a pick,
+                // not a load, and stays confirm-free.)
+                if (pendingConfirmYes != null)
+                {
+                    return;
+                }
+                SaveData loadData = SaveSystem.PeekSlot(slot);
+                int loadSlot = slot;
+                ShowConfirm("Load slot " + slot + "?\n"
+                    + SlotDetailLine(loadData)
+                    + "\n\nUnsaved progress will be lost.",
+                    "LOAD", "CANCEL",
+                    () => LoadSlot(loadSlot),
+                    null);
                 return;
             }
             // New Game mode.
@@ -1144,6 +1177,68 @@ namespace Groundfire
 
             scroll.viewport = viewportRect;
             scroll.content = contentRect;
+            AddYellowScrollbar(scrollGO, scroll, viewportRect);
+        }
+
+        /// <summary>
+        /// 2026-12-15 (Jesse): the yellow scrollbar on the save
+        /// and load screens — same gold thumb on a dark track as
+        /// the DEST/Khador pickers (MobileControls), always
+        /// visible, draggable by touch. The viewport gives up a
+        /// 34 px strip on its right so the bar sits beside the
+        /// rows, never over a row or any button (CLOSE above,
+        /// IMPORT/EXPORT below are outside the scroll area).
+        /// Shared with SaveSlotPicker so both screens match.
+        /// </summary>
+        public static void AddYellowScrollbar(GameObject scrollGO, ScrollRect scroll, RectTransform viewportRect)
+        {
+            viewportRect.offsetMax = new Vector2(-34f, 0f);
+
+            GameObject barGO = new GameObject("YellowScrollbar",
+                typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            barGO.transform.SetParent(scrollGO.transform, false);
+            RectTransform barRect = barGO.GetComponent<RectTransform>();
+            barRect.anchorMin = new Vector2(1f, 0f);
+            barRect.anchorMax = new Vector2(1f, 1f);
+            barRect.pivot = new Vector2(1f, 0.5f);
+            barRect.offsetMin = new Vector2(-28f, 0f);
+            barRect.offsetMax = new Vector2(-4f, 0f);
+            Image trackImage = barGO.GetComponent<Image>();
+            trackImage.color = new Color(0.16f, 0.18f, 0.24f, 0.90f);
+            Scrollbar scrollbar = barGO.GetComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            GameObject slidingGO = new GameObject("Sliding Area", typeof(RectTransform));
+            slidingGO.transform.SetParent(barGO.transform, false);
+            RectTransform slidingRect = slidingGO.GetComponent<RectTransform>();
+            slidingRect.anchorMin = Vector2.zero;
+            slidingRect.anchorMax = Vector2.one;
+            slidingRect.offsetMin = Vector2.zero;
+            slidingRect.offsetMax = Vector2.zero;
+
+            GameObject handleGO = new GameObject("Handle",
+                typeof(RectTransform), typeof(Image));
+            handleGO.transform.SetParent(slidingGO.transform, false);
+            RectTransform handleRect = handleGO.GetComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            Image handleImage = handleGO.GetComponent<Image>();
+            handleImage.color = new Color(0.85f, 0.68f, 0.25f, 1f);
+            scrollbar.handleRect = handleRect;
+            scrollbar.targetGraphic = handleImage;
+            ColorBlock colors = scrollbar.colors;
+            colors.normalColor = new Color(0.85f, 0.68f, 0.25f, 1f);
+            colors.highlightedColor = new Color(0.95f, 0.78f, 0.35f, 1f);
+            colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            colors.disabledColor = new Color(0.40f, 0.42f, 0.48f, 0.80f);
+            scrollbar.colors = colors;
+
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility =
+                ScrollRect.ScrollbarVisibility.Permanent;
+            scroll.verticalScrollbarSpacing = 0f;
         }
 
         private void BuildConfirmPanel()
@@ -1294,6 +1389,7 @@ namespace Groundfire
 
             scroll.viewport = viewportRect;
             scroll.content = contentRect;
+            AddYellowScrollbar(scrollGO, scroll, viewportRect);
 
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 20, buttonNormal, HideImportPanel);
             LayoutElement closeSize = closeButton.gameObject.AddComponent<LayoutElement>();

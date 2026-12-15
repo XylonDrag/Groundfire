@@ -772,24 +772,26 @@ namespace Groundfire
             {
                 return;
             }
-            // Same three-quarter showroom framing as the hangar
-            // (HangarView.FramingForForward): distance from the
-            // WORLD length, so a scaled model frames at its own
-            // size; look-at height follows the vertical scale.
-            float length = HangarView.VehicleLength(previewRoot.transform);
-            float dist = HangarView.FramingDistance(length) * previewZoomFactor;
-            // Zoom-in floor: the forward offset is dist*0.82 and
-            // the nose sits length/2 ahead of the centre — never
-            // let the camera cross the nose. 0.5x on a 5.7 m ship
-            // would sit 0.05 m off it, so the floor (4.7 m there)
-            // bites first; at default zoom it never does (8.8 m).
-            float minDist = (length * 0.5f + 1f) / 0.82f;
-            dist = Mathf.Max(dist, minDist);
+            // Build #392: same bounds-fit-with-padding as the
+            // hangar (width/height/spin diagonal, not just
+            // length), fitted inside the preview panel with a
+            // margin on every side at default zoom. The preview
+            // render target is 800x300, camera FOV 60.
+            float centerHeight;
+            float radius = HangarView.MeasureBoundsRadius(
+                previewRoot.transform, out centerHeight);
+            float dist = HangarView.FitDistanceFor(radius,
+                0.44f, 0.44f, 800f / 300f, 60f) * previewZoomFactor;
+            // Zoom-in floor: never inside the bounding sphere.
+            dist = Mathf.Max(dist, radius + 0.45f);
+            previewCamera.farClipPlane = dist + radius + 100f;
             Vector3 fwd = Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
-            Vector3 horiz = fwd * (dist * 0.82f) + right * (dist * 0.45f);
-            previewCamera.transform.position = PreviewOrigin + horiz + Vector3.up * (dist * 0.32f);
-            previewCamera.transform.LookAt(PreviewOrigin + Vector3.up * (0.8f * previewRoot.transform.lossyScale.y));
+            Vector3 dir = (fwd * 0.82f + right * 0.45f
+                + Vector3.up * 0.32f).normalized;
+            Vector3 center = PreviewOrigin + Vector3.up * centerHeight;
+            previewCamera.transform.position = center + dir * dist;
+            previewCamera.transform.LookAt(center);
         }
 
         // ---------- preview view controls (zoom / pause / drag) ----------

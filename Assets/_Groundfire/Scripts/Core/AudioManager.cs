@@ -429,6 +429,52 @@ namespace Groundfire
         // the player docks at any hangar/garage (GarageZone), as a
         // one-shot over the ducked music, never looped.
         private AudioClip welcomeHomeClip;
+        // Build #392 (Jesse): docking/undocking voice pools,
+        // extracted from Jesse's Space Commander: War and Trade
+        // screen recording (2026-12-15; boundaries from the
+        // on-screen subtitles + dock/undock transitions, one
+        // cleanest occurrence per unique line) and staged in
+        // Resources/Audio/DockingVoices/. Male = the user/pilot,
+        // female = station flight control, matching the video:
+        // user docking lines play on arrival immediately before
+        // docking, station lines are docking clearance/welcome,
+        // user undocking lines play just after lift-off. The
+        // video has no female station undocking line, so there
+        // is no station-undocking pool. Played on a dedicated
+        // source (dockingVoiceSource) so the male->female dock
+        // sequence never overlaps itself or an undock line, and
+        // a new dock/undock cleanly cuts the previous sequence.
+        // Random per pool, never the same line twice in a row
+        // (lastDockingVoiceIndex). Lazily loaded + cached; a
+        // missing clip is skipped, never an exception.
+        private static readonly string[] UserDockingVoices =
+        {
+            "UserDockDestination", // "We've reached our destination."
+            "UserDockSafe", // "No enemy activity. We're safe for now."
+        };
+        private static readonly string[] StationDockingVoices =
+        {
+            "StationDockWelcomeHome", // "Ground crew is ready. Welcome home!"
+            "StationDockRelaxStay", // "Please relax and enjoy the stay!"
+            "StationDockFlightControl", // flight-control docking coordinates
+            "StationDockNiceAboard", // "Nice to have you aboard..."
+            "StationDockCheckSpeed", // "This is flight control, check your speed..."
+            "StationDockSecurityScan", // "Security scan confirmed. You're clear..."
+            "StationDockInitiating", // "Initiating docking procedure..."
+            "StationDockGuidelines", // "Abide the ground crew guidelines..."
+        };
+        private static readonly string[] UserUndockingVoices =
+        {
+            "UserUndockSmoothStart", // "That was a smooth start."
+            "UserUndockAction", // "Time for some action."
+            "UserUndockCaptainLog", // "Captain's log, stardate... oh wait, I wish."
+            "UserUndockSystemsChecked", // "Okay, all systems checked..."
+        };
+        private AudioSource dockingVoiceSource;
+        private Coroutine dockingVoiceRoutine;
+        private readonly Dictionary<string, AudioClip> dockingVoiceCache =
+            new Dictionary<string, AudioClip>();
+        private readonly int[] lastDockingVoiceIndex = { -1, -1, -1 };
         // 2026-12-06 (build #175, Jesse): the Void docking voice line
         // — Cornelius Tenner (half-Void, the Void's translator)
         // saying "Boss, a ship is approaching!" from the Void-system
@@ -632,6 +678,12 @@ namespace Groundfire
             sfxSource = gameObject.AddComponent<AudioSource>();
             sfxSource.loop = false;
             sfxSource.playOnAwake = false;
+            // Build #392: dedicated docking/undocking voice source
+            // (see the pool fields above) — sequenced lines, cut
+            // cleanly by the next dock/undock.
+            dockingVoiceSource = gameObject.AddComponent<AudioSource>();
+            dockingVoiceSource.loop = false;
+            dockingVoiceSource.playOnAwake = false;
             // 2026-12-08 (build #304, Jesse): one dedicated source
             // for the periodic Void vocal — separate from sfxSource
             // so a periodic play can be stopped cleanly when the
@@ -1490,14 +1542,31 @@ namespace Groundfire
                     manager.voidDockingClip = Resources.Load<AudioClip>("Audio/Gof2VoidDocking");
                     if (manager.voidDockingClip == null)
                     {
-                        Debug.LogWarning("[AudioManager] Gof2VoidDocking not found — falling back to the Space Commander docking line.");
+                        Debug.LogWarning("[AudioManager] Gof2VoidDocking not found — falling back to the Space Commander docking lines.");
                     }
                 }
                 if (manager.voidDockingClip != null)
                 {
+                    manager.StopDockingVoices();
                     manager.sfxSource.PlayOneShot(manager.voidDockingClip, 0.9f);
                     return;
                 }
+            }
+            // Build #392 (Jesse): random docking voices from his
+            // Space Commander recording — the male user line on
+            // arrival, then the female station line, sequenced so
+            // they never overlap (the video's order). Supersedes
+            // the single fixed welcome-home line, which is in the
+            // station pool; the old staged clip below is only the
+            // fallback if both pools are missing.
+            AudioClip userLine = manager.PickDockingVoice(UserDockingVoices, 0);
+            AudioClip stationLine = manager.PickDockingVoice(StationDockingVoices, 1);
+            if (userLine != null || stationLine != null)
+            {
+                manager.StopDockingVoices();
+                manager.dockingVoiceRoutine = manager.StartCoroutine(
+                    manager.PlayDockingVoiceSequence(userLine, stationLine));
+                return;
             }
             if (manager.welcomeHomeClip == null)
             {
@@ -1509,6 +1578,97 @@ namespace Groundfire
                 }
             }
             manager.sfxSource.PlayOneShot(manager.welcomeHomeClip, 0.9f);
+        }
+
+        /// <summary>Build #392 (Jesse): undocking voice — a random
+        /// male user line from his Space Commander recording
+        /// ("That was a smooth start." / "Time for some action." /
+        /// "Captain's log..." / "Okay, all systems checked..."),
+        /// played once when the player leaves a hangar/station
+        /// (GarageUI.CloseGarage: LEAVE and every leave-first
+        /// travel/mission close; a save load never calls it).
+        /// There is no female station undocking line in the video
+        /// — every female line is docking clearance/welcome — so
+        /// undocking is the user line only. Cuts any docking
+        /// sequence still playing. Never on the main menu.</summary>
+        public static void PlayUndockingVoice()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            AudioClip line = manager.PickDockingVoice(UserUndockingVoices, 2);
+            if (line == null)
+            {
+                return;
+            }
+            manager.StopDockingVoices();
+            manager.dockingVoiceSource.clip = line;
+            manager.dockingVoiceSource.Play();
+        }
+
+        // Build #392: random clip from a docking-voice pool,
+        // never the same line twice in a row; lazily loaded from
+        // Resources/Audio/DockingVoices/ and cached (a missing
+        // file caches null and is skipped).
+        private AudioClip PickDockingVoice(string[] pool, int poolIndex)
+        {
+            int pick = UnityEngine.Random.Range(0, pool.Length);
+            if (pool.Length > 1 && pick == lastDockingVoiceIndex[poolIndex])
+            {
+                pick = (pick + 1) % pool.Length;
+            }
+            lastDockingVoiceIndex[poolIndex] = pick;
+            string name = pool[pick];
+            AudioClip clip;
+            if (!dockingVoiceCache.TryGetValue(name, out clip))
+            {
+                clip = Resources.Load<AudioClip>("Audio/DockingVoices/" + name);
+                if (clip == null)
+                {
+                    Debug.LogWarning("[AudioManager] DockingVoices/" + name
+                        + " not found — voice line skipped.");
+                }
+                dockingVoiceCache[name] = clip;
+            }
+            return clip;
+        }
+
+        // Build #392: cut the current docking/undocking voice (a
+        // new dock/undock supersedes the previous sequence).
+        private void StopDockingVoices()
+        {
+            if (dockingVoiceRoutine != null)
+            {
+                StopCoroutine(dockingVoiceRoutine);
+                dockingVoiceRoutine = null;
+            }
+            if (dockingVoiceSource != null)
+            {
+                dockingVoiceSource.Stop();
+            }
+        }
+
+        // Build #392: male user line, then female station line,
+        // back to back with a short radio gap. Either may be null
+        // (missing file). If the main menu opens mid-sequence the
+        // station line is dropped — no gameplay SFX on the menu.
+        private IEnumerator PlayDockingVoiceSequence(
+            AudioClip userLine, AudioClip stationLine)
+        {
+            if (userLine != null)
+            {
+                dockingVoiceSource.clip = userLine;
+                dockingVoiceSource.Play();
+                yield return new WaitForSeconds(userLine.length + 0.25f);
+            }
+            if (stationLine != null && !MenuShowing())
+            {
+                dockingVoiceSource.clip = stationLine;
+                dockingVoiceSource.Play();
+            }
+            dockingVoiceRoutine = null;
         }
 
         /// <summary>2026-12-08 (build #304, Jesse): the periodic Void
@@ -1688,6 +1848,10 @@ namespace Groundfire
             if (voidCallSource != null)
             {
                 voidCallSource.volume = SfxFactor() * VoidCallVolume;
+            }
+            if (dockingVoiceSource != null)
+            {
+                dockingVoiceSource.volume = SfxFactor() * 0.9f;
             }
 
             // Battle hold decays in real gameplay time only.

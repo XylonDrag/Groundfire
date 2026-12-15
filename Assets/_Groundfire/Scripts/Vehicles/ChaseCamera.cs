@@ -446,7 +446,7 @@ namespace Groundfire
             // it, release keeps the new heading with no camera
             // swing back to a world-level frame.
             bool gof2SpaceCam = targetVehicle != null && !FreeLookEnabled
-                && targetVehicle.IsManualSpaceFlight && !pan360Active;
+                && targetVehicle.IsManualAttitudeFlight && !pan360Active;
             bool worldRollCam = ((maneuverCam && JumpGateSystem.IsInSpace)
                 || pitchLoopCam || gof2SpaceCam) && !pan360Active;
             // Build #389: blend the roll frame in/out (0.35 s)
@@ -454,9 +454,13 @@ namespace Groundfire
             // blend 1 rollUp is the ship's up exactly.
             worldRollBlend = Mathf.MoveTowards(worldRollBlend,
                 worldRollCam ? 1f : 0f, dt / 0.35f);
-            Vector3 rollUp = worldRollBlend >= 1f ? target.up
+            // Build #392: frame up excludes the visual lean
+            // (CameraFrameUp), or the camera cancels the tilt.
+            Vector3 frameUp = targetVehicle != null
+                ? targetVehicle.CameraFrameUp : target.up;
+            Vector3 rollUp = worldRollBlend >= 1f ? frameUp
                 : worldRollBlend <= 0f ? Vector3.up
-                : Vector3.Slerp(Vector3.up, target.up, worldRollBlend).normalized;
+                : Vector3.Slerp(Vector3.up, frameUp, worldRollBlend).normalized;
             float hullScale = HullFramingScale();
 
             // 2026-12-01 (Jesse): cockpit mode hides the player
@@ -607,12 +611,12 @@ namespace Groundfire
                 // through pitch/inversion; other flight keeps
                 // flat HeadingForward.
                 Vector3 targetForward = targetVehicle != null
-                    && targetVehicle.IsManualSpaceFlight
+                    && targetVehicle.IsManualAttitudeFlight
                     ? targetVehicle.NoseForward
                     : targetVehicle != null && targetVehicle.IsFlying
                     ? targetVehicle.HeadingForward
                     : target.forward;
-                if (targetVehicle == null || !targetVehicle.IsManualSpaceFlight)
+                if (targetVehicle == null || !targetVehicle.IsManualAttitudeFlight)
                 {
                     targetForward.y = 0f;
                 }
@@ -668,12 +672,12 @@ namespace Groundfire
                 // through pitch/inversion; other flight keeps
                 // flat HeadingForward.
                 Vector3 targetForward = targetVehicle != null
-                    && targetVehicle.IsManualSpaceFlight
+                    && targetVehicle.IsManualAttitudeFlight
                     ? targetVehicle.NoseForward
                     : targetVehicle != null && targetVehicle.IsFlying
                     ? targetVehicle.HeadingForward
                     : target.forward;
-                if (targetVehicle == null || !targetVehicle.IsManualSpaceFlight)
+                if (targetVehicle == null || !targetVehicle.IsManualAttitudeFlight)
                 {
                     targetForward.y = 0f;
                 }
@@ -804,11 +808,11 @@ namespace Groundfire
             else if (maneuverCamBlend > 0f)
             {
                 float upBlend = maneuverCamBlend;
-                if (Vector3.Dot(Vector3.up, target.up) < -0.999f)
+                if (Vector3.Dot(Vector3.up, frameUp) < -0.999f)
                 {
                     upBlend = maneuverCamBlend > 0.5f ? 1f : 0f;
                 }
-                camUp = Vector3.Slerp(Vector3.up, target.up, upBlend);
+                camUp = Vector3.Slerp(Vector3.up, frameUp, upBlend);
             }
             transform.LookAt(lookPoint, camUp);
 
@@ -1232,17 +1236,24 @@ namespace Groundfire
         /// </summary>
         private Vector3 BlendedRollForward(Vector3 headingForward)
         {
+            // Build #392: in manual attitude flight the frame
+            // forward is the clean nose (NoseForward, no visual
+            // pitch lean); target.forward includes the lean and
+            // cancelled the up/down tilt on screen.
+            Vector3 frameForward = targetVehicle != null
+                && targetVehicle.IsManualAttitudeFlight
+                ? targetVehicle.NoseForward : target.forward;
             if (worldRollBlend >= 1f)
             {
-                return target.forward;
+                return frameForward;
             }
             Vector3 baseForward = Vector3.Slerp(headingForward,
-                target.forward, maneuverCamBlend);
+                frameForward, maneuverCamBlend);
             if (worldRollBlend <= 0f)
             {
                 return baseForward;
             }
-            return Vector3.Slerp(baseForward, target.forward,
+            return Vector3.Slerp(baseForward, frameForward,
                 worldRollBlend).normalized;
         }
 
