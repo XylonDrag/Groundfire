@@ -210,7 +210,14 @@ namespace Groundfire
             {
                 h = DuneHeight(x, z, h, world);
             }
-            h = FlattenNearTowns(x, z, h);
+            // Build #393: Arrakis towns flatten over a wide
+            // basin (flat to 70 m, blending out to 430 m) —
+            // the standard 130 m blend against 500 m dunes
+            // would wall every town in a cliff. Buildings ring
+            // the towns at 240-400 m, inside the basin blend.
+            h = world == WorldId.Arrakis
+                ? FlattenNearTowns(x, z, h, 70f, 430f)
+                : FlattenNearTowns(x, z, h);
             h = FlattenNearRoads(x, z, h, world);
             if (world != WorldId.Mars && world != WorldId.Arrakis)
             {
@@ -520,31 +527,132 @@ namespace Groundfire
 
         // 2026-12-15 (build #392 / v384 — Jesse: "Arrakis
         // terrain across the whole map — no oceans, sand dunes
-        // at all heights, real desert"): the Arrakis height
-        // field. Pure function of local coords, valid over the
-        // whole playable rect INCLUDING the old ocean ring
+        // at all heights, real desert"; build #393 — Jesse:
+        // "Need more highs and lows with the sand dunes
+        // heights, and levels in between. Heights should be
+        // at least 500 meters"): the Arrakis height field.
+        // Pure function of local coords, valid over the whole
+        // playable rect INCLUDING the old ocean ring
         // (OceanCarve skips Arrakis, OceanBuilder builds land
-        // bands there instead of water): a large erg band
-        // (~1,400 m wavelength, warped), a medium dune band
-        // (~520 m), fine ridged crests and broad noise, all
-        // positive terms on a +6 m base — the desert floor
-        // never dips to the old -1 m waterline anywhere, and
-        // crests reach ~+55 m. Town/road flattening still runs
-        // after this in LandHeight, so pads and roads stay
-        // flat exactly as on every other world.
+        // bands there instead of water).
+        //
+        // Two warped erg bands (gradient wavelengths ~6,000 m
+        // and ~7,900 m — broad enough that a 500 m crest is a
+        // dune face, not a cliff) under a regional amplitude
+        // envelope (240-760 m by 2,400 m noise), so some
+        // country is low erg, some is mid dunes and some
+        // crests pass 500 m; a medium band (~1,650 m), ridged
+        // crests and broad noise fill the levels between.
+        // Simulated over the terrain rect: min -7 (town pads),
+        // median ~73 m, p90 ~267 m, max ~534 m, ~1.2% of the
+        // rect above 500 m; over the whole map incl. the old
+        // ocean ring max ~625 m, ~7.9% above 500 m. A soft
+        // cap above 420 m (asymptote 640 m) keeps crests
+        // rounded plateaus under the 1,000 m sky ceiling
+        // (ALT is terrain-relative, so the ceiling prompt
+        // still fires 1,000 m above the crest).
+        //
+        // Playability envelope: relief is damped toward the
+        // towns (full beyond 1,050 m), the sky station at the
+        // origin (full beyond 700 m — its deck is y 200, the
+        // ground under it stays ~7 m) and the road graph
+        // (full beyond 820 m), so towns sit in low basins,
+        // roads run in dune valleys (max road grade ~6 deg
+        // simulated) and the 500 m crests stand between and
+        // beyond them. Town/road flattening still runs after
+        // this in LandHeight (widened for Arrakis below).
         private static float ArrakisHeight(float x, float z)
         {
-            float warp = (ValueNoise(x, z, 900f) - 0.5f) * 4.0f;
+            float warp = (ValueNoise(x, z, 1500f) - 0.5f) * 3.2f;
             float erg = 0.5f + 0.5f * Mathf.Sin(
-                (x * 0.42f + z) * 0.0045f + warp);
-            float warp2 = (ValueNoise(x + 5000f, z, 420f) - 0.5f) * 3.0f;
+                (x * 0.38f + z) * 0.00105f + warp);
+            float erg2 = 0.5f + 0.5f * Mathf.Sin(
+                (x * 0.72f - z * 0.46f) * 0.0008f + 2.1f
+                + (ValueNoise(x + 7000f, z, 1800f) - 0.5f) * 2.6f);
+            float region = ValueNoise(x + 3000f, z - 2000f, 2400f);
+            float amp = 240f + 520f * SmoothStep(0.2f, 0.85f, region);
+            float broad = amp * (0.85f * Mathf.Pow(erg, 1.9f)
+                + 0.48f * Mathf.Pow(erg2, 2.2f));
             float med = 0.5f + 0.5f * Mathf.Sin(
-                (x * 0.55f - z * 0.35f) * 0.012f + 1.7f + warp2);
-            return 6f
-                + 30f * erg * erg * (0.35f + 0.65f * erg)
-                + 12f * med * med
-                + 4f * RidgedNoise(x, z, 150f)
-                + 6f * ValueNoise(x, z, 650f);
+                (x * 0.55f - z * 0.35f) * 0.0038f + 1.7f
+                + (ValueNoise(x + 5000f, z, 700f) - 0.5f) * 2.4f);
+            float h = 4f + broad
+                + 46f * med * med
+                + 14f * RidgedNoise(x, z, 420f)
+                + 10f * ValueNoise(x, z, 650f);
+
+            float townDist = ArrakisTownDistance(x, z);
+            float skyDist = Mathf.Sqrt(x * x + z * z);
+            float roadDist = ArrakisRoadDistance(x, z);
+            float scale = Mathf.Min(
+                SmoothStep(220f, 1050f, townDist),
+                Mathf.Min(SmoothStep(160f, 700f, skyDist),
+                    SmoothStep(80f, 820f, roadDist)));
+            h = 4f + (h - 4f) * (0.03f + 0.97f * scale);
+            if (h > 420f)
+            {
+                h = 420f + 220f * (1f - Mathf.Exp(-(h - 420f) / 220f));
+            }
+            return h;
+        }
+
+        // Distance to the nearest Arrakis ground town (the
+        // 8-town template positions, local coords).
+        private static float ArrakisTownDistance(float x, float z)
+        {
+            float best = float.MaxValue;
+            best = Mathf.Min(best, Dist2(x, z, WorldData.DusthavenPos));
+            best = Mathf.Min(best, Dist2(x, z, WorldData.IronFlatsPos));
+            best = Mathf.Min(best, Dist2(x, z, WorldData.RustportPos));
+            best = Mathf.Min(best, Dist2(x, z, WorldData.TimberfallPos));
+            best = Mathf.Min(best, Dist2(x, z, WorldData.GoldfieldPos));
+            best = Mathf.Min(best, Dist2(x, z, WorldData.CanopyPos));
+            best = Mathf.Min(best, Dist2(x, z, WorldData.FrostholmPos));
+            best = Mathf.Min(best, Dist2(x, z, WorldData.StonepeakPos));
+            return Mathf.Sqrt(best);
+        }
+
+        private static float Dist2(float x, float z, Vector3 p)
+        {
+            float dx = x - p.x;
+            float dz = z - p.z;
+            return dx * dx + dz * dz;
+        }
+
+        // Distance to the road graph (local coords; the same
+        // 13 segments RoadBuilder builds — loop, spur, bridge
+        // approach and the seven connectors). Own cheap scan:
+        // RoadBuilder.NearestRoadPoint walks every world's
+        // graph, far too heavy to call per height sample.
+        private static float ArrakisRoadDistance(float x, float z)
+        {
+            float best = float.MaxValue;
+            best = Mathf.Min(best, SegDist(x, z, -600f, -600f, 600f, -500f));
+            best = Mathf.Min(best, SegDist(x, z, 600f, -500f, 0f, 600f));
+            best = Mathf.Min(best, SegDist(x, z, 0f, 600f, -600f, -600f));
+            best = Mathf.Min(best, SegDist(x, z, -600f, -600f, -580f, -580f));
+            best = Mathf.Min(best, SegDist(x, z, 0f, -550f, 0f, -680f));
+            best = Mathf.Min(best, SegDist(x, z, -300f, 0f, -2000f, 0f));
+            best = Mathf.Min(best, SegDist(x, z, 300f, 50f, 2000f, 0f));
+            best = Mathf.Min(best, SegDist(x, z, 0f, 600f, 0f, 2000f));
+            best = Mathf.Min(best, SegDist(x, z, -2000f, 0f, -2000f, 2000f));
+            best = Mathf.Min(best, SegDist(x, z, 2000f, 0f, 2000f, 2000f));
+            best = Mathf.Min(best, SegDist(x, z, 2000f, 2000f, 2070f, 2270f));
+            best = Mathf.Min(best, SegDist(x, z, 0f, 2000f, -2000f, 2000f));
+            best = Mathf.Min(best, SegDist(x, z, 0f, 2000f, 2000f, 2000f));
+            return best;
+        }
+
+        private static float SegDist(float x, float z,
+            float ax, float az, float bx, float bz)
+        {
+            float dx = bx - ax;
+            float dz = bz - az;
+            float t = Mathf.Clamp01(
+                ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz));
+            float px = x - (ax + dx * t);
+            float pz = z - (az + dz * t);
+            return Mathf.Sqrt(px * px + pz * pz);
         }
 
         // 2026-11-30 (Jesse: new ground regions): per-region height
@@ -855,32 +963,36 @@ namespace Groundfire
             return hills + noise - 6f;
         }
 
-        private static float FlattenNearTowns(float x, float z, float h)
+        private static float FlattenNearTowns(float x, float z, float h,
+            float flatRadius = 60f, float blendRadius = 130f)
         {
-            h = FlattenNearTown(x, z, h, WorldData.DusthavenPos);
-            h = FlattenNearTown(x, z, h, WorldData.IronFlatsPos);
-            h = FlattenNearTown(x, z, h, WorldData.RustportPos);
+            h = FlattenNearTown(x, z, h, WorldData.DusthavenPos, flatRadius, blendRadius);
+            h = FlattenNearTown(x, z, h, WorldData.IronFlatsPos, flatRadius, blendRadius);
+            h = FlattenNearTown(x, z, h, WorldData.RustportPos, flatRadius, blendRadius);
             // 2026-11-30 (Jesse: new towns in the five new regions):
             // same TownFlattenRadius 130 as the desert towns.
-            h = FlattenNearTown(x, z, h, WorldData.TimberfallPos);
-            h = FlattenNearTown(x, z, h, WorldData.GoldfieldPos);
-            h = FlattenNearTown(x, z, h, WorldData.CanopyPos);
-            h = FlattenNearTown(x, z, h, WorldData.FrostholmPos);
-            h = FlattenNearTown(x, z, h, WorldData.StonepeakPos);
+            h = FlattenNearTown(x, z, h, WorldData.TimberfallPos, flatRadius, blendRadius);
+            h = FlattenNearTown(x, z, h, WorldData.GoldfieldPos, flatRadius, blendRadius);
+            h = FlattenNearTown(x, z, h, WorldData.CanopyPos, flatRadius, blendRadius);
+            h = FlattenNearTown(x, z, h, WorldData.FrostholmPos, flatRadius, blendRadius);
+            h = FlattenNearTown(x, z, h, WorldData.StonepeakPos, flatRadius, blendRadius);
             return h;
         }
 
-        private static float FlattenNearTown(float x, float z, float h, Vector3 townPos)
+        private static float FlattenNearTown(float x, float z, float h,
+            Vector3 townPos, float flatRadius = 60f, float blendRadius = 130f)
         {
             float dx = x - townPos.x;
             float dz = z - townPos.z;
             float dist = Mathf.Sqrt(dx * dx + dz * dz);
-            if (dist >= WorldData.TownFlattenRadius)
+            if (dist >= blendRadius)
             {
                 return h;
             }
-            // Fully flat within 60 m of the centre, blending out to 130 m.
-            float t = 1f - SmoothStep(60f, WorldData.TownFlattenRadius, dist);
+            // Fully flat within flatRadius of the centre (60 m
+            // standard), blending out to blendRadius (130 m
+            // standard, 430 m Arrakis basin — build #393).
+            float t = 1f - SmoothStep(flatRadius, blendRadius, dist);
             return Mathf.Lerp(h, townPos.y, t);
         }
 
@@ -900,11 +1012,17 @@ namespace Groundfire
             }
             float dist;
             Vector2 nearest = RoadBuilder.NearestRoadPoint(new Vector2(x, z), out dist);
-            if (dist >= 12f)
+            // Build #393: Arrakis roads get a wide shoulder
+            // (blend 14-48 m instead of 4-12 m) so the ribbon
+            // never sits on a cut/fill cliff where a dune face
+            // crosses the valley corridor.
+            float shoulderOuter = world == WorldId.Arrakis ? 48f : 12f;
+            if (dist >= shoulderOuter)
             {
                 return h;
             }
-            float t = 1f - SmoothStep(4f, 12f, dist);
+            float t = 1f - SmoothStep(
+                world == WorldId.Arrakis ? 14f : 4f, shoulderOuter, dist);
             // 2026-12-07 (build #248 — Mars hangar float): on Mars
             // the road blend used to pull toward the Terran
             // RawHeight at the nearest road point, digging a trench
@@ -944,7 +1062,7 @@ namespace Groundfire
                 // Build #392: same lesson — Arrakis roads pull
                 // toward the Arrakis dune pipeline height.
                 roadHeight = ArrakisHeight(nearest.x, nearest.y);
-                roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight);
+                roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight, 70f, 430f);
             }
             else if (WorldData.IsDuneWorld(world))
             {
@@ -1011,9 +1129,16 @@ namespace Groundfire
         private static Terrain GenerateForWorld(WorldId world, Transform parent, string nameSuffix)
         {
             float offsetX = WorldData.WorldOffsetFor(world);
+            // Build #393: Arrakis crests reach ~625 m, past the
+            // standard TerrainData ceiling (TerrainHeight -
+            // HeightOffset = +270 m) — its data gets a taller
+            // range (max +670 m, same -30030 origin, heightmap
+            // step 0.469 m). Every other world byte-identical.
+            float terrainHeight = world == WorldId.Arrakis
+                ? 30700f : TerrainHeight;
             TerrainData data = new TerrainData();
             data.heightmapResolution = HeightmapResolution;
-            data.size = new Vector3(TerrainWidth, TerrainHeight, TerrainDepth);
+            data.size = new Vector3(TerrainWidth, terrainHeight, TerrainDepth);
             data.baseMapResolution = SplatResolution;
             // 2026-11-30 (Jesse: terrain never changes between
             // regions): alphamapResolution MUST be set explicitly.
@@ -1066,7 +1191,7 @@ namespace Groundfire
                     {
                         h -= 250f;
                     }
-                    heights[z, x] = Mathf.Clamp01((h + HeightOffset) / TerrainHeight);
+                    heights[z, x] = Mathf.Clamp01((h + HeightOffset) / terrainHeight);
                 }
             }
             data.SetHeights(0, 0, heights);

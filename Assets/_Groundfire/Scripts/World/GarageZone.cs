@@ -497,6 +497,17 @@ namespace Groundfire
         /// </summary>
         private bool ShouldAutoDock()
         {
+            // Build #393 (Jesse: City Destroyer travel): a planet
+            // approach / home descent (lock USE, DEST, Khador) is a
+            // travel flight, never a docking run. The Destroyer's
+            // 7,500 m collider overlaps the station zone wherever
+            // it sits in space, and entered-flying + space
+            // IsReadyToDock would open the hangar mid-approach and
+            // cancel the descent. Manual INTERACT is untouched.
+            if (SpaceEnvironment.PlanetApproachActive)
+            {
+                return false;
+            }
             VehicleController controller = GameManager.Instance != null
                 ? GameManager.Instance.PlayerVehicle : null;
             if (controller != null && !controller.IsReadyToDock)

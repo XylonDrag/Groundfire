@@ -2258,6 +2258,10 @@ namespace Groundfire
                     // 2026-12-15 build #391 (v383): stats PROPOSED.
                     return new VehicleData(VehicleId.N8FlyingCar, "N8 Flying Car",
                         48000, 62f, 36f, 1.7f, 750f, 8, "Heavy MG", 14f, 6f);
+                case VehicleId.MenInBlackFlyingCar:
+                    // 2026-12-15 build #393 (v385): stats PROPOSED.
+                    return new VehicleData(VehicleId.MenInBlackFlyingCar, "Men in Black Flying Car",
+                        38000, 58f, 34f, 1.6f, 700f, 10, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

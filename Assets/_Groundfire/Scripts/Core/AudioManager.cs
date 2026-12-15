@@ -442,8 +442,9 @@ namespace Groundfire
         // video has no female station undocking line, so there
         // is no station-undocking pool. Played on a dedicated
         // source (dockingVoiceSource) so the male->female dock
-        // sequence never overlaps itself or an undock line, and
-        // a new dock/undock cleanly cuts the previous sequence.
+        // sequence never overlaps itself or an undock line.
+        // Build #393: lines queue and always play in full —
+        // a new dock/undock waits its turn, never cuts.
         // Random per pool, never the same line twice in a row
         // (lastDockingVoiceIndex). Lazily loaded + cached; a
         // missing clip is skipped, never an exception.
@@ -472,6 +473,23 @@ namespace Groundfire
         };
         private AudioSource dockingVoiceSource;
         private Coroutine dockingVoiceRoutine;
+        // Build #393 (Jesse): docking/undocking vocals were
+        // cutting each other off — a dock sequence still playing
+        // was stopped by the undock line (and vice versa), and
+        // the long female station line rarely finished. Lines
+        // now QUEUE on the dedicated source: every clip plays
+        // its full length plus a radio gap before the next
+        // starts, in trigger order (male dock -> female station
+        // -> male undock -> ...). Nothing cuts a playing or
+        // queued line. A repeated trigger of the same event
+        // within 2 s (double INTERACT tap in the zone) is a
+        // duplicate, not a new dock/undock, and is ignored so
+        // the queue cannot fill with copies of one event.
+        private readonly Queue<AudioClip> dockingVoiceQueue =
+            new Queue<AudioClip>();
+        private const float DockingVoiceGapSeconds = 0.35f;
+        private int lastDockingVoiceEvent;
+        private float lastDockingVoiceEventTime = -10f;
         private readonly Dictionary<string, AudioClip> dockingVoiceCache =
             new Dictionary<string, AudioClip>();
         private readonly int[] lastDockingVoiceIndex = { -1, -1, -1 };
@@ -1547,8 +1565,7 @@ namespace Groundfire
                 }
                 if (manager.voidDockingClip != null)
                 {
-                    manager.StopDockingVoices();
-                    manager.sfxSource.PlayOneShot(manager.voidDockingClip, 0.9f);
+                    manager.EnqueueDockingVoices(1, manager.voidDockingClip);
                     return;
                 }
             }
@@ -1563,9 +1580,7 @@ namespace Groundfire
             AudioClip stationLine = manager.PickDockingVoice(StationDockingVoices, 1);
             if (userLine != null || stationLine != null)
             {
-                manager.StopDockingVoices();
-                manager.dockingVoiceRoutine = manager.StartCoroutine(
-                    manager.PlayDockingVoiceSequence(userLine, stationLine));
+                manager.EnqueueDockingVoices(1, userLine, stationLine);
                 return;
             }
             if (manager.welcomeHomeClip == null)
@@ -1577,7 +1592,7 @@ namespace Groundfire
                     return;
                 }
             }
-            manager.sfxSource.PlayOneShot(manager.welcomeHomeClip, 0.9f);
+            manager.EnqueueDockingVoices(1, manager.welcomeHomeClip);
         }
 
         /// <summary>Build #392 (Jesse): undocking voice — a random
@@ -1589,8 +1604,9 @@ namespace Groundfire
         /// travel/mission close; a save load never calls it).
         /// There is no female station undocking line in the video
         /// — every female line is docking clearance/welcome — so
-        /// undocking is the user line only. Cuts any docking
-        /// sequence still playing. Never on the main menu.</summary>
+        /// undocking is the user line only. Queued behind any
+        /// docking sequence still playing (build #393) so no
+        /// line is ever cut off. Never on the main menu.</summary>
         public static void PlayUndockingVoice()
         {
             if (MenuShowing())
@@ -1603,9 +1619,7 @@ namespace Groundfire
             {
                 return;
             }
-            manager.StopDockingVoices();
-            manager.dockingVoiceSource.clip = line;
-            manager.dockingVoiceSource.Play();
+            manager.EnqueueDockingVoices(2, line);
         }
 
         // Build #392: random clip from a docking-voice pool,
@@ -1635,38 +1649,70 @@ namespace Groundfire
             return clip;
         }
 
-        // Build #392: cut the current docking/undocking voice (a
-        // new dock/undock supersedes the previous sequence).
-        private void StopDockingVoices()
+        // Build #393 (Jesse): queue docking/undocking lines so
+        // each vocal plays in full. eventKind 1 = dock (male
+        // user line then female station line, in that order),
+        // 2 = undock (male user line). A new dock/undock NEVER
+        // stops the line playing or the lines queued ahead of
+        // it — it waits its turn. Only a same-event repeat
+        // within 2 s is dropped (duplicate trigger for one
+        // dock/undock, e.g. a double INTERACT tap).
+        private void EnqueueDockingVoices(int eventKind, params AudioClip[] clips)
         {
-            if (dockingVoiceRoutine != null)
+            float now = Time.realtimeSinceStartup;
+            if (eventKind == lastDockingVoiceEvent
+                && now - lastDockingVoiceEventTime < 2f)
             {
-                StopCoroutine(dockingVoiceRoutine);
-                dockingVoiceRoutine = null;
+                return;
             }
-            if (dockingVoiceSource != null)
+            bool any = false;
+            foreach (AudioClip clip in clips)
             {
-                dockingVoiceSource.Stop();
+                if (clip != null)
+                {
+                    dockingVoiceQueue.Enqueue(clip);
+                    any = true;
+                }
+            }
+            if (!any)
+            {
+                return;
+            }
+            lastDockingVoiceEvent = eventKind;
+            lastDockingVoiceEventTime = now;
+            if (dockingVoiceRoutine == null)
+            {
+                dockingVoiceRoutine = StartCoroutine(PlayDockingVoiceQueue());
             }
         }
 
-        // Build #392: male user line, then female station line,
-        // back to back with a short radio gap. Either may be null
-        // (missing file). If the main menu opens mid-sequence the
-        // station line is dropped — no gameplay SFX on the menu.
-        private IEnumerator PlayDockingVoiceSequence(
-            AudioClip userLine, AudioClip stationLine)
+        // Build #393: play the queue in order, one line at a
+        // time. Each clip gets its FULL length plus the radio
+        // gap, waited in realtime (pause/photo timeScale 0 can
+        // neither stretch nor shorten the wait), and the next
+        // line starts only once the source has actually stopped
+        // — so a clip whose reported length is short still
+        // finishes before the next vocal. If the main menu
+        // opens, queued lines are dropped (no gameplay SFX on
+        // the menu); the line already playing finishes.
+        private IEnumerator PlayDockingVoiceQueue()
         {
-            if (userLine != null)
+            while (dockingVoiceQueue.Count > 0)
             {
-                dockingVoiceSource.clip = userLine;
+                if (MenuShowing())
+                {
+                    dockingVoiceQueue.Clear();
+                    break;
+                }
+                AudioClip clip = dockingVoiceQueue.Dequeue();
+                dockingVoiceSource.clip = clip;
                 dockingVoiceSource.Play();
-                yield return new WaitForSeconds(userLine.length + 0.25f);
-            }
-            if (stationLine != null && !MenuShowing())
-            {
-                dockingVoiceSource.clip = stationLine;
-                dockingVoiceSource.Play();
+                yield return new WaitForSecondsRealtime(
+                    clip.length + DockingVoiceGapSeconds);
+                while (dockingVoiceSource.isPlaying)
+                {
+                    yield return new WaitForSecondsRealtime(0.05f);
+                }
             }
             dockingVoiceRoutine = null;
         }

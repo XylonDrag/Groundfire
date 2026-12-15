@@ -463,13 +463,22 @@ namespace Groundfire
                 case VehicleId.CybertruckVariant: return "Sketchfab — sumitsvlv";
                 case VehicleId.GadgetMobile1: return "Sketchfab — Snowy1225";
                 case VehicleId.GadgetMobile2: return "Sketchfab — Snowy1225";
-                case VehicleId.AlienFighterID4: return "Supplied by Jesse";
-                case VehicleId.CityDestroyerID4: return "Supplied by Jesse";
-                case VehicleId.DuneHarvester: return "Supplied by Jesse";
+                // 2026-12-15 (Jesse): alien fighter, City Destroyer
+                // and Dune Harvester are made by him — Made by
+                // Jesse category, not Downloaded.
+                case VehicleId.AlienFighterID4: return "Made by Jesse";
+                case VehicleId.CityDestroyerID4: return "Made by Jesse";
+                case VehicleId.DuneHarvester: return "Made by Jesse";
                 case VehicleId.N8FlyingCar: return "Sketchfab — NIXO";
+                case VehicleId.MenInBlackFlyingCar: return "Made by Jesse";
                 // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
                 // Batman" by unleasharun (CC-BY-4.0, CreditsUI).
                 case VehicleId.Batpod: return "Sketchfab — unleasharun";
+                // 2026-12-15 audit: 1989 Batwing model by
+                // perceval-66 (Sketchfab CC BY 4.0, CreditsUI);
+                // Groundfire mod by Jesse. Downloaded category
+                // (still under Batman vehicles).
+                case VehicleId.Batwing1989: return "Sketchfab — perceval-66";
                 // 2026-12-02 build #54: second Tumbler — Sketchfab
                 // "The Tumbler - Textured and Rigged" by Light.k
                 // (CC-BY-4.0, CreditsUI).
@@ -567,10 +576,10 @@ namespace Groundfire
                 case VehicleId.BatwingJLCrisis:
                 case VehicleId.BatwingTDKR:
                 case VehicleId.BatwingArkhamKnight:
-                case VehicleId.Batwing1989:
                 case VehicleId.InnerspaceXForm:
                 case VehicleId.StarFury:
                 case VehicleId.ShadowShip:
+                case VehicleId.VoidNecro:
                 case VehicleId.VoidCommandShip:
                 // 2026-12-08 build #267: the 33 missing Babylon 5
                 // ships (enums 301..333) — also Made by Jesse.

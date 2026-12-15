@@ -441,7 +441,9 @@ namespace Groundfire
         // 2026-12-14 build #389 (v381): Dune harvester — supplied by Jesse (no author in GLB metadata).
         DuneHarvester = 369,
         // 2026-12-15 build #391 (v383): N8 flying car — Sketchfab by NIXO (CC-BY-4.0).
-        N8FlyingCar = 370 }
+        N8FlyingCar = 370,
+        // 2026-12-15 build #393 (v385): Men in Black flying car — supplied by Jesse (no author in GLB metadata).
+        MenInBlackFlyingCar = 371 }
 
     public static class WorldData
     {

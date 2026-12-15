@@ -443,17 +443,17 @@ namespace Groundfire
         // fully transparent (alpha 0) and fade in at night.
         public static Material CloudLowMaterial
         {
-            get { return GetTransparentUnlit(new Color(0.98f, 0.62f, 0.50f, 0.28f)); }
+            get { return GetTransparentUnlit(new Color(0.98f, 0.62f, 0.50f, 0.28f), 3); }
         }
 
         public static Material CloudMidMaterial
         {
-            get { return GetTransparentUnlit(new Color(0.98f, 0.78f, 0.66f, 0.22f)); }
+            get { return GetTransparentUnlit(new Color(0.98f, 0.78f, 0.66f, 0.22f), 2); }
         }
 
         public static Material CloudHighMaterial
         {
-            get { return GetTransparentUnlit(new Color(0.85f, 0.72f, 0.85f, 0.15f)); }
+            get { return GetTransparentUnlit(new Color(0.85f, 0.72f, 0.85f, 0.15f), 1); }
         }
 
         public static Material StarMaterial
@@ -1014,10 +1014,19 @@ namespace Groundfire
         // VehicleWeapon.CreateUnlitMaterial non-additive): used for the
         // sunset clouds. _SURFACE_TYPE_TRANSPARENT + FOG_LINEAR variants
         // are in the SVC (Unlit forward pass).
-        public static Material GetTransparentUnlit(Color color)
+        // Build #393 (patch_arrakis_cloud_flicker): optional
+        // render-queue offset so the three cloud layers draw in a
+        // FIXED painter order (high, mid, low). All three are
+        // combined meshes centred on the world centre, so at one
+        // shared Transparent queue Unity's distance sort between
+        // layers flipped with camera position and the alpha
+        // stacking popped — the Arrakis sky flicker. Beams/stars
+        // keep offset 0 (draw before the clouds).
+        public static Material GetTransparentUnlit(Color color, int queueOffset = 0)
         {
             string key = "transparent," + color.r.ToString("F2") + "," + color.g.ToString("F2")
-                + "," + color.b.ToString("F2") + "," + color.a.ToString("F2");
+                + "," + color.b.ToString("F2") + "," + color.a.ToString("F2")
+                + "," + queueOffset;
             Material mat;
             if (cache.TryGetValue(key, out mat))
             {
@@ -1050,7 +1059,7 @@ namespace Groundfire
             // near-plane slice shards). Geometry/positions/
             // colours/fade unchanged from Jesse's restored clouds.
             mat.SetFloat("_Cull", 2f); // CullMode.Back
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + queueOffset;
             cache.Add(key, mat);
             return mat;
         }
@@ -1097,7 +1106,7 @@ namespace Groundfire
             {
                 if (cloudSphereMesh == null)
                 {
-                    const int lon = 48, lat = 24;
+                    const int lon = 64, lat = 32;
                     Vector3[] verts = new Vector3[(lon + 1) * (lat + 1)];
                     Vector2[] uvs = new Vector2[verts.Length];
                     for (int j = 0; j <= lat; j++)
@@ -1126,7 +1135,7 @@ namespace Groundfire
                         }
                     }
                     cloudSphereMesh = new Mesh();
-                    cloudSphereMesh.name = "CloudSphere48x24";
+                    cloudSphereMesh.name = "CloudSphere64x32"; // build #393: finer bottom cap, fewer shard edges
                     cloudSphereMesh.vertices = verts;
                     cloudSphereMesh.uv = uvs;
                     cloudSphereMesh.triangles = tris;
@@ -3343,6 +3352,7 @@ namespace Groundfire
         // unchanged; renderers return as the player descends.
         private readonly List<MeshRenderer> cloudRenderers = new List<MeshRenderer>();
         private int cloudRendererScanFrame = -1000;
+        private bool cloudRenderersOn = true; // build #393 hysteresis state
 
         private float CloudAltitudeFade()
         {
@@ -3351,14 +3361,41 @@ namespace Groundfire
                 cam = Camera.main;
             }
             float altitude = cam != null ? cam.transform.position.y : 0f;
+            Vector3 probe = cam != null ? cam.transform.position : Vector3.zero;
             if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
             {
-                altitude = Mathf.Max(altitude,
-                    GameManager.Instance.PlayerVehicle.transform.position.y);
+                Vector3 playerPos = GameManager.Instance.PlayerVehicle.transform.position;
+                altitude = Mathf.Max(altitude, playerPos.y);
+                probe = playerPos;
             }
-            float fade = Mathf.Clamp01((100f - altitude) / 40f);
+            // Build #393 (Jesse: flickering on Arrakis): the fade
+            // band was ABSOLUTE Y (60-100), but Arrakis dune crests
+            // reach ~55 m — low flight/driving over crests sat
+            // inside the band and cloud alpha pulsed with every
+            // dune high/low (the translucent sky polygons). Fade
+            // on height above the terrain instead (same 60-100
+            // band, matching the ALT readout): ground/low flight
+            // keeps the full restored clouds on any terrain height,
+            // and the layers are still gone well before the camera
+            // can slice a cloud shell in normal flight. Ocean
+            // floor samples below the waterline clamp to 0.
+            float groundY = Mathf.Max(0f,
+                TerrainGenerator.SampleHeight(probe.x, probe.z));
+            float agl = Mathf.Max(0f, altitude - groundY);
+            float fade = Mathf.Clamp01((100f - agl) / 40f);
             fade = fade * fade * (3f - 2f * fade);
-            SetCloudRenderersEnabled(fade > 0.001f);
+            // Hysteresis: hard-off only at fade 0, back on only
+            // once clearly descending into the band — the toggle
+            // can never chatter frame to frame at the threshold.
+            if (cloudRenderersOn && fade <= 0.001f)
+            {
+                cloudRenderersOn = false;
+            }
+            else if (!cloudRenderersOn && fade > 0.02f)
+            {
+                cloudRenderersOn = true;
+            }
+            SetCloudRenderersEnabled(cloudRenderersOn);
             return fade;
         }
 

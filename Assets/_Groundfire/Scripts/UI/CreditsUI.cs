@@ -562,8 +562,8 @@ namespace Groundfire
             // source, author and license; the entry must be updated
             // once he does. 79,957 triangles, 52,439 vertices.
             new CreditEntry("DOWNLOADED MODELS",
-                "RoboCop Car", "Unknown — to confirm", "Unknown — to confirm", "",
-                "The 1986 Ford Taurus police cruiser from RoboCop (1987) — black, red/blue roof light bar, push bar. Source, author and license to confirm (see build #323 notes)"),
+                "RoboCop Car", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse — the 1986 Ford Taurus police cruiser from RoboCop (1987), black, red/blue roof light bar, push bar"),
             // 2026-12-11 build #364: Iron Man — Jesse's red-arm
             // repaint conversion (2026-11-11) of the Iron Man GLB
             // he supplied (iron_man__1__1_2osg.glb). AUTHOR AND
@@ -573,8 +573,8 @@ namespace Groundfire
             // must be updated once he does. 142,841 triangles,
             // 164,455 vertices.
             new CreditEntry("DOWNLOADED MODELS",
-                "Iron Man", "Unknown — to confirm", "Unknown — to confirm", "",
-                "Iron Man powered suit in a prone flying pose, red/gold armour — Jesse's red-arm repaint conversion. Source, author and license to confirm (see build #364 notes)"),
+                "Iron Man", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse — Iron Man powered suit in a prone flying pose, red/gold armour, Jesse's red-arm repaint conversion"),
             // 2026-12-13 build #382 (v374): Atreides
             // Ornithopter — Sketchfab "Atreides Ornithopter"
             // by narchl, CC-BY-4.0 (author, license and source
@@ -639,19 +639,23 @@ namespace Groundfire
             new CreditEntry("DOWNLOADED MODELS",
                 "Independence Day Alien Fighter", "Jesse", "Non-commercial fan work",
                 "",
-                "Fan-made model supplied by Jesse — Independence Day alien attacker"),
+                "Model made by Jesse — Independence Day alien attacker"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Independence Day City Destroyer", "Jesse", "Non-commercial fan work",
                 "",
-                "Fan-made model supplied by Jesse — Independence Day city destroyer, underside texture supplied by Jesse"),
+                "Model made by Jesse — Independence Day city destroyer, underside texture made by Jesse"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Dune Harvester", "Jesse", "Non-commercial fan work",
                 "",
-                "Fan-made model supplied by Jesse — Dune spice harvester"),
+                "Model made by Jesse — Dune spice harvester"),
             new CreditEntry("DOWNLOADED MODELS",
                 "N8 Flying Car", "NIXO", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/free-sci-fi-flying-car-n8-black-edition-3cd0eb3802b1481ab6dbf1fad3db634b",
                 "Sci-fi flying car N8 black edition by NIXO"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Men in Black Flying Car", "Jesse", "Non-commercial fan work",
+                "",
+                "Model made by Jesse — Men in Black flying car"),
             // 2026-12-15 build #392 (v384): Arrakis dressing —
             // author/license/source verified from each GLB's
             // asset.extras; supplied by Jesse.

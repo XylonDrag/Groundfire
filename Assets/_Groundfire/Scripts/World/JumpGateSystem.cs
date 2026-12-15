@@ -4264,9 +4264,18 @@ namespace Groundfire
     /// <summary>
     /// Trigger ring for a jump gate. Fires when the player's flying
     /// vehicle passes through the ring centre (sphere radius 14 m —
-    /// the middle two-thirds of the 18 m opening). The vehicle has
-    /// no Rigidbody, so the trigger carries its own kinematic one,
-    /// same pattern as GarageZone.
+    /// the middle two-thirds of the 18 m opening).
+    /// Build #393 (Jesse: City Destroyer "will not go into a
+    /// planet"): this used to be a physics OnTriggerEnter sphere.
+    /// The Destroyer's collider is 7,500 m across — in the 2,000 m
+    /// space box it overlaps every ring at all times, so the one
+    /// enter event was consumed while docked / on cooldown / during
+    /// a planet approach and flying the centre through the ring
+    /// never produced another. The ship CENTRE is now polled
+    /// against the ring centre on an outside->inside edge: hull
+    /// size is irrelevant, and a rejected edge (cooldown, approach,
+    /// not flying) still requires an exit + re-entry, which keeps
+    /// the 40 m arrival anti-bounce rule exactly as it was.
     /// </summary>
     public class JumpGateTrigger : MonoBehaviour
     {
@@ -4294,40 +4303,72 @@ namespace Groundfire
         public WorldId World = WorldId.Terran;
 
         private JumpGateSystem system;
+        // Build #393: centre-edge state (see class summary).
+        private bool centreInside;
+        private Vector3 prevCentre;
+        private bool prevCentreValid;
+        private const float TriggerRadius = 14f;
 
-        private void Awake()
+        private void Update()
         {
-            SphereCollider col = gameObject.AddComponent<SphereCollider>();
-            col.isTrigger = true;
-            col.radius = 14f;
-            Rigidbody rb = gameObject.GetComponent<Rigidbody>();
-            if (rb == null)
+            // Only this world's ring on the side it serves can
+            // fire: return / inter-world rings in space, the
+            // ground ring in the sky. Every other ring in the
+            // scene (other worlds are 20 km+ away) skips the
+            // distance test entirely.
+            bool spaceRing = IsReturnGate || IsInterWorldGate;
+            if (World != GameManager.CurrentWorld
+                || JumpGateSystem.IsInSpace != spaceRing)
             {
-                rb = gameObject.AddComponent<Rigidbody>();
+                centreInside = false;
+                prevCentreValid = false;
+                return;
             }
-            rb.isKinematic = true;
-            rb.useGravity = false;
-        }
-
-        private void Start()
-        {
-            system = UnityEngine.Object.FindFirstObjectByType<JumpGateSystem>();
-        }
-
-        private void OnTriggerEnter(Collider other)
-        {
-            if (system == null || GameManager.Instance == null)
+            VehicleController vc = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                centreInside = false;
+                prevCentreValid = false;
+                return;
+            }
+            Vector3 centre = vc.transform.position;
+            bool inside = (centre - transform.position)
+                .sqrMagnitude <= TriggerRadius * TriggerRadius;
+            // Swept centre segment, so a fast ship or a laggy
+            // frame cannot step clean over the 28 m sphere
+            // between polls. A teleport-sized step (>100 m in a
+            // frame) is a point test only — arrivals never
+            // sweep-fire a ring they were placed beyond.
+            bool crossed = inside;
+            if (!crossed && prevCentreValid && !centreInside)
+            {
+                Vector3 step = centre - prevCentre;
+                float stepSq = step.sqrMagnitude;
+                if (stepSq > 0.0001f && stepSq <= 10000f)
+                {
+                    float t = Mathf.Clamp01(Vector3.Dot(
+                        transform.position - prevCentre, step) / stepSq);
+                    crossed = (prevCentre + step * t - transform.position)
+                        .sqrMagnitude <= TriggerRadius * TriggerRadius;
+                }
+            }
+            bool entered = crossed && !centreInside;
+            centreInside = inside;
+            prevCentre = centre;
+            prevCentreValid = true;
+            if (!entered || !vc.IsFlying)
             {
                 return;
             }
-            VehicleController vc = other.GetComponentInParent<VehicleController>();
-            if (vc == null || vc != GameManager.Instance.PlayerVehicle)
+            if (system == null)
             {
-                return;
-            }
-            if (!vc.IsFlying)
-            {
-                return;
+                system = UnityEngine.Object
+                    .FindFirstObjectByType<JumpGateSystem>();
+                if (system == null)
+                {
+                    return;
+                }
             }
             if (IsInterWorldGate)
             {

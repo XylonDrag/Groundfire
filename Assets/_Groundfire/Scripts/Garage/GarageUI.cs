@@ -447,6 +447,19 @@ namespace Groundfire
             }
             currentTown = town;
             GarageOpen = true;
+            // Build #393 (Jesse): dock level with the station /
+            // hangar whatever direction the ship approached
+            // from. OpenGarage is the one funnel for every dock
+            // (GarageZone INTERACT / auto-dock / DOCK button /
+            // autopilot arrival, docked-save restore), so
+            // levelling here covers every station and hangar.
+            // Before HangarView.Show, so the hangar display and
+            // the undock both start from the level attitude.
+            if (GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null)
+            {
+                GameManager.Instance.PlayerVehicle.LevelForDocking();
+            }
             // Build #356 (Jesse): no flight HUD behind the station
             // / hangar screens, ever — hide it here, before
             // HangarView.Show (which also hides it; its saved
@@ -4362,6 +4375,7 @@ namespace Groundfire
                 // hero vehicles. One uniform roster in every garage.
                 VehicleId.DuneHarvester,
                 VehicleId.N8FlyingCar,
+                VehicleId.MenInBlackFlyingCar,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken

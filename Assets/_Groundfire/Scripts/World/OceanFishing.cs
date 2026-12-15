@@ -157,11 +157,13 @@ namespace Groundfire
         // to spent fish: a fresh fish fights the line at
         // ReelInMinSpeed, a spent one is drawn in at
         // ReelInMaxSpeed, linear in the stamina fraction left.
-        // Reeling stops at ReelCatchRange from the player, where
-        // the fish is caught (Catch) — except a hard fish on the
-        // weakest harpoon, which can never be landed that way and
-        // holds at ReelCatchRange until it breaks free, exactly
-        // as Deep's harpoon ladder already required.
+        // Reeling draws the fish to ReelCatchRange from the
+        // player. Build #393 (Jesse): once a reeled fish gets
+        // close to the ship (ReelAutoCatchRange) it auto-catches
+        // — no extra press and no exception (the old hard-fish /
+        // weakest-harpoon hold-at-the-ship rule is gone; that
+        // fish can still break free on the way in, but if it
+        // reaches the ship it is caught).
         // Build #391 / v383 (Jesse): reel speeds raised and
         // distance-scaled in TickHunt (a 1.5 m/s draw at 50 m
         // never visibly closed); a spent fish is drawn in at
@@ -171,6 +173,12 @@ namespace Groundfire
         private const float ReelInMaxSpeed = 8f;
         private const float LandingSpeed = 10f;
         private const float ReelCatchRange = 5f;
+        // Build #393 (Jesse): close-to-the-ship auto-catch
+        // radius while reeling. Wider than ReelCatchRange so
+        // orbit drift, the shore-cancel, or the surface Y clamp
+        // can never strand a reeled fish hovering just outside
+        // the catch check.
+        private const float ReelAutoCatchRange = 10f;
 
         private const float PromptRepeatSeconds = 5f;
 
@@ -1118,6 +1126,17 @@ namespace Groundfire
             {
                 outOfRangeTimer = 0f;
             }
+            // Build #393 (Jesse): a reeled fish that gets close
+            // to the ship auto-catches — checked first, on the
+            // fish's actual distance, so no break-free, stamina,
+            // shore-cancel, or orbit-drift frame can snatch it
+            // away at the ship. Applies to every species and
+            // harpoon, landing included (landing forces reeling).
+            if (reeling && dist <= ReelAutoCatchRange)
+            {
+                Catch();
+                return;
+            }
             // The fish flees away from the player, with a slow
             // vertical wander; it tires as its stamina drains, so
             // the flee slows and the player closes in. Clamped to
@@ -1258,41 +1277,25 @@ namespace Groundfire
                 // Build #391 / v383 (Jesse): a spent fish is
                 // caught, but it comes VISIBLY to the ship
                 // first — landing draws it in (reeling forced)
-                // and Catch fires at ReelCatchRange below,
+                // and the auto-catch above fires when it gets
+                // close to the ship (build #393, Jesse),
                 // instead of the fish vanishing at range. A
-                // hard fish on the weakest harpoon keeps the
-                // old instant outcome (its break-free race
-                // above decides first either way).
-                if (huntSpecies.Difficulty == 2
-                    && huntHarpoon.Tier == 0)
-                {
-                    Catch();
-                    return;
-                }
+                // hard fish on the weakest harpoon races its
+                // break-free timer on the way in, same as any
+                // other fish.
                 landing = true;
                 reeling = true;
                 ShowToast("The " + huntSpecies.DisplayName
                     + " is caught — reeling it to the ship…", 3f);
             }
-            // 2026-12-12 (build #378 — v370 fishing reel-in): a
-            // reeled fish that reaches the player is caught by
-            // the existing Catch path. Checked after the
-            // break-free escape above, so a hard fish on the
-            // weakest harpoon still gets away at BreakFreeSeconds
-            // even at the boat — and it is never landed by
-            // reeling alone before that either: it holds at
-            // ReelCatchRange (step cap above) until it breaks
-            // free, keeping Deep's harpoon ladder intact. The
-            // distance is measured after this frame's step, so
-            // the frame the fish arrives is the frame it lands.
-            // The 0.25 m tolerance covers the water-surface Y
-            // clamp above, which can otherwise leave a fish
-            // reeled to a near-surface player hovering a hair
-            // beyond ReelCatchRange forever.
+            // Build #393 (Jesse): the frame a reeled fish gets
+            // close to the ship is the frame it auto-catches —
+            // measured after this frame's step as well as
+            // before it (early check above), every species and
+            // harpoon, no extra press.
             if (reeling
                 && Vector3.Distance(playerPos, next)
-                    <= ReelCatchRange + 0.25f
-                && !(huntSpecies.Difficulty == 2 && huntHarpoon.Tier == 0))
+                    <= ReelAutoCatchRange)
             {
                 Catch();
                 return;

@@ -5969,7 +5969,17 @@ namespace Groundfire
                 float angle = toBody.sqrMagnitude > 0.001f
                     ? Vector3.Angle(vehicle.transform.forward, toBody)
                     : 0f;
+                // Build #393: home descent's waypoint is straight
+                // down and the autopilot pitch cap is 60 degrees,
+                // so the nose can never get closer than 30 degrees
+                // to it — the 10-degree threshold was unreachable
+                // and every descent burned the full align timeout
+                // (worst on the slow-turning City Destroyer).
+                // Aligned-enough (<=35 degrees after 1 s of turn)
+                // starts the approach; the autopilot keeps
+                // steering onto the waypoint throughout it.
                 if (angle <= PlanetApproachAlignAngle
+                    || (planetApproachPhaseTime >= 1f && angle <= 35f)
                     || planetApproachPhaseTime >= PlanetApproachAlignTimeout)
                 {
                     BeginPlanetApproachAccel(vehicle, body);

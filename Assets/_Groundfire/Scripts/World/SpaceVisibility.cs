@@ -248,6 +248,7 @@ namespace Groundfire
             "StuntGateReturn",
             "StuntCourses",
             "SkyRingCourse",
+            "ArrakisDressing",
         };
 
         // Scene-root prefixes hidden while in space (course rings are scene roots).
@@ -264,6 +265,85 @@ namespace Groundfire
         // List.Contains over the cache would make that quadratic.
         private static readonly HashSet<GameObject> s_cachedSet =
             new HashSet<GameObject>();
+
+        // Build #393 (Jesse v384 screenshot: tan land plane still
+        // visible from space): SetActive alone did not keep the
+        // land hidden on device. The space zone sits directly
+        // over the terrain rect (local x -2550..-550 inside
+        // terrain x -3300..3300), so any root that is missed,
+        // duplicated, or re-activated by a later builder pass
+        // shows as the full tan slab under the ship. Belt and
+        // braces: while in space every Renderer and every Unity
+        // Terrain component under a cached land root is disabled
+        // outright (prior enabled state remembered and restored
+        // exactly on return), so even a re-activated root draws
+        // nothing. Terrain is NOT a Renderer subclass, which is
+        // why it is handled separately.
+        private static readonly Dictionary<Renderer, bool> s_rendererWasEnabled =
+            new Dictionary<Renderer, bool>();
+        private static readonly Dictionary<Terrain, bool> s_terrainWasEnabled =
+            new Dictionary<Terrain, bool>();
+
+        private static void SetLandRenderersEnabled(bool enabled)
+        {
+            for (int i = 0; i < s_cached.Count; i++)
+            {
+                GameObject go = s_cached[i];
+                if (go == null)
+                {
+                    continue;
+                }
+                Renderer[] renderers =
+                    go.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < renderers.Length; r++)
+                {
+                    Renderer rend = renderers[r];
+                    if (rend == null)
+                    {
+                        continue;
+                    }
+                    if (!enabled)
+                    {
+                        if (!s_rendererWasEnabled.ContainsKey(rend))
+                        {
+                            s_rendererWasEnabled[rend] = rend.enabled;
+                        }
+                        rend.enabled = false;
+                    }
+                    else if (s_rendererWasEnabled.TryGetValue(rend, out bool was))
+                    {
+                        rend.enabled = was;
+                    }
+                }
+                Terrain[] terrains =
+                    go.GetComponentsInChildren<Terrain>(true);
+                for (int t = 0; t < terrains.Length; t++)
+                {
+                    Terrain terrain = terrains[t];
+                    if (terrain == null)
+                    {
+                        continue;
+                    }
+                    if (!enabled)
+                    {
+                        if (!s_terrainWasEnabled.ContainsKey(terrain))
+                        {
+                            s_terrainWasEnabled[terrain] = terrain.enabled;
+                        }
+                        terrain.enabled = false;
+                    }
+                    else if (s_terrainWasEnabled.TryGetValue(terrain, out bool wasT))
+                    {
+                        terrain.enabled = wasT;
+                    }
+                }
+            }
+            if (enabled)
+            {
+                s_rendererWasEnabled.Clear();
+                s_terrainWasEnabled.Clear();
+            }
+        }
 
         // Build #392 (Jesse: "The landmass is still visible from
         // space — it should be invisible from any space"): land
@@ -285,7 +365,8 @@ namespace Groundfire
             if (name == "OceanBuilder" || name == "OceanStations"
                 || name == "StuntArea" || name == "StuntVolcano"
                 || name == "StuntGateTerran" || name == "StuntGateReturn"
-                || name == "StuntCourses" || name == "SkyRingCourse")
+                || name == "StuntCourses" || name == "SkyRingCourse"
+                || name == "ArrakisDressing")
             {
                 return true;
             }
@@ -328,6 +409,10 @@ namespace Groundfire
         public static void SetSpaceMode(bool inSpace)
         {
             Collect();
+            if (inSpace)
+            {
+                SetLandRenderersEnabled(false);
+            }
             int changed = 0;
             for (int i = s_cached.Count - 1; i >= 0; i--)
             {
@@ -345,10 +430,30 @@ namespace Groundfire
                     changed++;
                 }
             }
+            if (!inSpace)
+            {
+                SetLandRenderersEnabled(true);
+            }
             if (changed > 0)
             {
                 Debug.Log("[SpaceVisibility] " + (inSpace ? "Hid " : "Restored ")
                     + changed + " land-side objects (" + s_cached.Count + " tracked).");
+            }
+        }
+
+        private static void CacheComponents<T>() where T : Component
+        {
+            T[] found = Resources.FindObjectsOfTypeAll<T>();
+            for (int i = 0; i < found.Length; i++)
+            {
+                T comp = found[i];
+                if (comp == null || comp.gameObject == null
+                    || !comp.gameObject.scene.IsValid()
+                    || !comp.gameObject.scene.isLoaded)
+                {
+                    continue;
+                }
+                Cache(comp.gameObject);
             }
         }
 
@@ -411,6 +516,20 @@ namespace Groundfire
                 CollectRoot("RoadBuilder" + suffix);
                 CollectRoot("PropPlacer" + suffix);
             }
+            // Build #393: component-based collection, name-free.
+            // Every Unity Terrain in the scene is land by
+            // definition; every builder host (town/road/prop/
+            // ocean/dressing) is a land root whatever its
+            // GameObject is called. The TerrainGenerator host
+            // itself is NOT cached (SampleHeight must keep
+            // working) — only its Terrain children are.
+            CacheComponents<Terrain>();
+            CacheComponents<TownBuilder>();
+            CacheComponents<RoadBuilder>();
+            CacheComponents<PropPlacer>();
+            CacheComponents<OceanBuilder>();
+            CacheComponents<OceanStations>();
+            CacheComponents<ArrakisDressing>();
             GameObject[] roots = SceneManager.GetActiveScene().GetRootGameObjects();
             for (int r = 0; r < roots.Length; r++)
             {

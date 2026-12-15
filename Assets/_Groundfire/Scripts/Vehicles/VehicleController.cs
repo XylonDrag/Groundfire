@@ -695,6 +695,47 @@ namespace Groundfire
         private bool spaceAutoLevelActive;
         private Quaternion spaceAutoLevelTarget = Quaternion.identity;
         public bool IsSpaceAutoLeveling { get { return spaceAutoLevelActive; } }
+        /// <summary>Build #393 (Jesse): docking always levels
+        /// the ship with the station/hangar, whatever direction
+        /// or attitude it approached from — inverted, rolled or
+        /// pitched in space, sky or underwater. Heading is kept
+        /// (nose XZ projection; a near-vertical nose keeps the
+        /// derived heading readout), pitch/roll/bank/lean and
+        /// every attitude state (space, dive, pitch loop,
+        /// auto-level) reset to that level attitude, so the
+        /// hangar shows it level and undocking leaves level.
+        /// Called by GarageUI.OpenGarage, the one funnel for
+        /// every dock (INTERACT, auto-dock, DOCK button,
+        /// autopilot arrival, docked-save restore).</summary>
+        public void LevelForDocking()
+        {
+            Vector3 nose = transform.forward;
+            float levelHeading = heading;
+            if (Mathf.Abs(nose.y) < 0.98f)
+            {
+                levelHeading = Mathf.Repeat(
+                    Mathf.Atan2(nose.x, nose.z) * Mathf.Rad2Deg, 360f);
+            }
+            heading = levelHeading;
+            pitch = 0f;
+            roll = 0f;
+            flyPitch = 0f;
+            flyBankTarget = 0f;
+            spaceVisualBank = 0f;
+            spaceVisualPitchLean = 0f;
+            pitchAutoLeveling = false;
+            manualPitchDirection = 0f;
+            pitchLoopSettling = false;
+            pitchLoopInputHeld = false;
+            spaceAutoLevelActive = false;
+            Quaternion level = Quaternion.Euler(0f, heading, 0f);
+            transform.rotation = level;
+            spaceOrientation = level;
+            spaceOrientationValid = true;
+            diveOrientation = level;
+            diveOrientationValid = true;
+        }
+
         public void RequestSpaceAutoLevel()
         {
             if (!manualSpaceFlight || !spaceOrientationValid

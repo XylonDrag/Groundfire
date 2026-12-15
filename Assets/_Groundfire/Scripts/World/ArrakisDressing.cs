@@ -51,6 +51,16 @@ namespace Groundfire
             public float BobRate;
             public float PitchAmp;
             public bool SlopeAlign;    // harvesters
+            // Sandworm base seating (Jesse 2026-12-15: base
+            // level with the ground, no floating slab).
+            public bool SeatToGround;
+            public float SampleHalfX;  // footprint sample extent
+            public float SampleHalfZ;
+            public float SeatSink;     // below lowest terrain
+            public float SeatY;
+            public float SeatPitch;
+            public float SeatRoll;
+            public bool SeatInit;
             public Vector3 Target;     // local, harvesters
             public bool HasTarget;
             // Ornithopter orbit
@@ -60,6 +70,8 @@ namespace Groundfire
             public float OrbitAngle;
             public float OrbitAlt;
             public float OrbitDir;
+            public float OrbitY;
+            public bool OrbitInit;
         }
 
         private readonly List<Mover> movers = new List<Mover>();
@@ -125,7 +137,10 @@ namespace Groundfire
             }
             mat.SetColor("_BaseColor", Color.white);
             mat.SetFloat("_Metallic", 0f);
-            mat.SetFloat("_Smoothness", 0.35f);
+            // Sandworm skin/sand is rough (source metallic 0,
+            // roughness ~0.64+); 0.35 read as dark chrome.
+            mat.SetFloat("_Smoothness",
+                resource.StartsWith("Sandworm") ? 0.08f : 0.35f);
             // Source materials are double-sided (Sketchfab);
             // keep both faces so thin sheets never hole.
             mat.SetFloat("_Cull", 0f);
@@ -199,8 +214,26 @@ namespace Groundfire
         private void PlaceWindTrap(Transform parent, float x, float z,
             float yaw, float scale, string name)
         {
-            // Sink 1.5 m so the base skirt meets sloping sand.
-            float y = GroundY(x, z) - 1.5f;
+            // Build #393 (500 m dunes): seat on the LOWEST
+            // terrain point under the rotated footprint
+            // (29 x 43 m) minus 1.5 m — centre seating floated
+            // the downhill skirt metres clear on a dune face.
+            float rad = yaw * Mathf.Deg2Rad;
+            float sinY = Mathf.Sin(rad);
+            float cosY = Mathf.Cos(rad);
+            float y = float.MaxValue;
+            for (int ix = -1; ix <= 1; ix++)
+            {
+                for (int iz = -1; iz <= 1; iz++)
+                {
+                    float ox = ix * 0.67f * scale;
+                    float oz = iz * 1.0f * scale;
+                    float gx = x + ox * cosY + oz * sinY;
+                    float gz = z - ox * sinY + oz * cosY;
+                    y = Mathf.Min(y, GroundY(gx, gz));
+                }
+            }
+            y -= 1.5f;
             GameObject go = SpawnModel(parent, "WindTrap", name,
                 new Vector3(x, y, z), yaw, scale);
             if (go == null)
@@ -249,7 +282,18 @@ namespace Groundfire
                 float width = 150f + (float)rng.NextDouble() * 150f;
                 float scale = width / 9.86f;
                 float height = 0.84f * scale;
-                float y = GroundY(x, z) - height * 0.55f;
+                // Build #393: seat from the lowest sampled
+                // point under the patch (centre + corners at
+                // 0.35 width) so a patch on a tall dune face
+                // never floats its downhill edge; the uphill
+                // side buries into the face instead.
+                float y = GroundY(x, z);
+                float c = width * 0.35f;
+                y = Mathf.Min(y, GroundY(x - c, z - c));
+                y = Mathf.Min(y, GroundY(x + c, z - c));
+                y = Mathf.Min(y, GroundY(x - c, z + c));
+                y = Mathf.Min(y, GroundY(x + c, z + c));
+                y -= height * 0.55f;
                 float yaw = (float)rng.NextDouble() * 360f;
                 SpawnModel(parent, "SandDunePatch", "SandDunePatch" + placed,
                     new Vector3(x, y, z), yaw, scale);
@@ -282,10 +326,14 @@ namespace Groundfire
                         HeadingDeg = i * 140f,
                         Speed = 7f,
                         Phase = i * 2.1f,
-                        GroundSink = -7f,
-                        BobAmp = 2.5f,
+                        GroundSink = -6f,
+                        BobAmp = 2f,
                         BobRate = 0.35f,
-                        PitchAmp = 4f,
+                        PitchAmp = 3f,
+                        SeatToGround = true,
+                        SampleHalfX = 0f,
+                        SampleHalfZ = 95f,
+                        SeatSink = 6f,
                     });
                 }
             }
@@ -309,6 +357,10 @@ namespace Groundfire
                         BobAmp = 2f,
                         BobRate = 0.22f,
                         PitchAmp = 2f,
+                        SeatToGround = true,
+                        SampleHalfX = 44f,
+                        SampleHalfZ = 44f,
+                        SeatSink = 1.5f,
                     });
                 }
             }
@@ -392,10 +444,23 @@ namespace Groundfire
             {
                 float x = -2600f + (float)rng.NextDouble() * 5200f;
                 float z = -450f + (float)rng.NextDouble() * 3200f;
-                if (ClearOfTowns(x, z, 380f) && ClearOfRoads(x, z, 70f))
+                if (!ClearOfTowns(x, z, 380f) || !ClearOfRoads(x, z, 70f))
                 {
-                    return new Vector3(x, 0f, z);
+                    continue;
                 }
+                // Build #393: harvesters crawl the low/mid
+                // country — reject waypoints on steep faces
+                // (gradient > 0.45 over +-45 m) or above
+                // 380 m, so a 36 m crawler is never routed
+                // straight up a 500 m slip face.
+                float gx = (GroundY(x + 45f, z) - GroundY(x - 45f, z)) / 90f;
+                float gz = (GroundY(x, z + 45f) - GroundY(x, z - 45f)) / 90f;
+                if (gx * gx + gz * gz > 0.45f * 0.45f
+                    || GroundY(x, z) > 380f)
+                {
+                    continue;
+                }
+                return new Vector3(x, 0f, z);
             }
             return new Vector3(0f, 0f, 1200f);
         }
@@ -431,8 +496,28 @@ namespace Groundfire
             m.OrbitAngle += m.OrbitDir * (m.Speed / m.OrbitRadius) * dt;
             float x = m.OrbitCentre.x + Mathf.Cos(m.OrbitAngle) * m.OrbitRadius;
             float z = m.OrbitCentre.z + Mathf.Sin(m.OrbitAngle) * m.OrbitRadius;
-            float y = GroundY(x, z) + m.OrbitAlt
+            // Build #393: over 500 m crests the raw
+            // terrain-relative orbit altitude jumps with the
+            // face. Descend at most 16 m/s (smooth), but
+            // never below ground + 35 m — rising ground
+            // still lifts the ornithopter clear at once.
+            float groundY = GroundY(x, z);
+            float targetY = groundY + m.OrbitAlt
                 + Mathf.Sin(t * 0.5f + m.Phase) * 4f;
+            if (!m.OrbitInit)
+            {
+                m.OrbitY = targetY;
+                m.OrbitInit = true;
+            }
+            else if (targetY < m.OrbitY)
+            {
+                m.OrbitY = Mathf.Max(targetY, m.OrbitY - 16f * dt);
+            }
+            else
+            {
+                m.OrbitY = targetY;
+            }
+            float y = Mathf.Max(m.OrbitY, groundY + 35f);
             m.Root.position = new Vector3(x + s_offsetX, y, z);
             // Tangent heading, banked into the turn.
             Vector3 tangent = new Vector3(
@@ -441,6 +526,116 @@ namespace Groundfire
             float yaw = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
             m.Root.rotation = Quaternion.Euler(0f, yaw, 0f)
                 * Quaternion.Euler(0f, 0f, -18f * m.OrbitDir);
+        }
+
+        // Seat a sandworm's base flush with the terrain
+        // (Jesse 2026-12-15). Samples the terrain over the
+        // rotated footprint, aligns pitch/roll to the slope
+        // (plus the breach pitch oscillation), and puts the
+        // base plane at the lowest sampled point, tilt-
+        // compensated, minus SeatSink — no edge can float,
+        // the uphill side buries into the dune instead.
+        private void SeatWorm(Mover m, float dt, float breachPitch,
+            float bob, out float y, out float pitch, out float roll)
+        {
+            float rad = m.HeadingDeg * Mathf.Deg2Rad;
+            float sinH = Mathf.Sin(rad);
+            float cosH = Mathf.Cos(rad);
+            // Terrain slope over the footprint: fore/aft and
+            // left/right edge averages.
+            float fore = 0f, aft = 0f, left = 0f, right = 0f;
+            int nEdge = 0;
+            for (int i = -1; i <= 1; i++)
+            {
+                float ox = i * m.SampleHalfX;
+                fore += SampleLocal(m, sinH, cosH, ox, m.SampleHalfZ);
+                aft += SampleLocal(m, sinH, cosH, ox, -m.SampleHalfZ);
+                left += SampleLocal(m, sinH, cosH, -m.SampleHalfX,
+                    i * m.SampleHalfZ);
+                right += SampleLocal(m, sinH, cosH, m.SampleHalfX,
+                    i * m.SampleHalfZ);
+                nEdge++;
+            }
+            fore /= nEdge; aft /= nEdge; left /= nEdge; right /= nEdge;
+            float slopePitch = m.SampleHalfZ > 1f
+                ? -Mathf.Atan2(fore - aft, 2f * m.SampleHalfZ)
+                    * Mathf.Rad2Deg
+                : 0f;
+            float slopeRoll = m.SampleHalfX > 1f
+                ? Mathf.Atan2(right - left, 2f * m.SampleHalfX)
+                    * Mathf.Rad2Deg
+                : 0f;
+            float targetPitch = Mathf.Clamp(
+                slopePitch + breachPitch, -14f, 14f);
+            float targetRoll = Mathf.Clamp(slopeRoll, -14f, 14f);
+            if (!m.SeatInit)
+            {
+                m.SeatPitch = targetPitch;
+                m.SeatRoll = targetRoll;
+            }
+            else
+            {
+                m.SeatPitch = Mathf.MoveTowards(
+                    m.SeatPitch, targetPitch, 10f * dt);
+                m.SeatRoll = Mathf.MoveTowards(
+                    m.SeatRoll, targetRoll, 10f * dt);
+            }
+            pitch = m.SeatPitch;
+            roll = m.SeatRoll;
+            float sinP = Mathf.Sin(pitch * Mathf.Deg2Rad);
+            float sinR = Mathf.Sin(roll * Mathf.Deg2Rad);
+            // Lowest terrain point under the tilted base plane:
+            // base height at local (ox, oz) is
+            // y - oz*sin(pitch) + ox*sin(roll), so seating y at
+            // min(h + oz*sinP - ox*sinR) - SeatSink keeps every
+            // sampled base point at or below the terrain.
+            float lowest = float.MaxValue;
+            for (int ix = -2; ix <= 2; ix++)
+            {
+                for (int iz = -4; iz <= 4; iz++)
+                {
+                    float ox = ix * 0.5f * m.SampleHalfX;
+                    float oz = iz * 0.25f * m.SampleHalfZ;
+                    float h = SampleLocal(m, sinH, cosH, ox, oz);
+                    float seat = h + oz * sinP - ox * sinR;
+                    if (seat < lowest)
+                    {
+                        lowest = seat;
+                    }
+                }
+            }
+            float targetY = lowest - m.SeatSink + bob;
+            if (!m.SeatInit)
+            {
+                m.SeatY = targetY;
+                m.SeatInit = true;
+            }
+            else if (targetY < m.SeatY)
+            {
+                // Falling ground: drop fast, never hover.
+                m.SeatY = Mathf.Max(targetY, m.SeatY - 8f * dt);
+            }
+            else
+            {
+                // Rising ground: rise toward the target (never
+                // above it, so never floating). Build #393:
+                // 7 m/s, not 2.5 — on a tall dune face the
+                // ground under a 7 m/s worm rises faster than
+                // 2.5 m/s and the worm buried itself to the
+                // sheet; 7 m/s tracks the face, still capped
+                // by the lowest-point target.
+                m.SeatY = Mathf.Min(targetY, m.SeatY + 7f * dt);
+            }
+            y = m.SeatY;
+        }
+
+        private float SampleLocal(Mover m, float sinH, float cosH,
+            float ox, float oz)
+        {
+            // Local (right, forward) -> world local coords.
+            float x = m.Pos.x + ox * cosH + oz * sinH;
+            float z = m.Pos.z - ox * sinH + oz * cosH;
+            return GroundY(x, z);
         }
 
         private void UpdateRoam(Mover m, float dt, float t)
@@ -488,13 +683,19 @@ namespace Groundfire
                 * m.Speed * dt;
 
             float ground = GroundY(m.Pos.x, m.Pos.z);
-            float y = ground + m.GroundSink
-                + Mathf.Sin(t * m.BobRate + m.Phase) * m.BobAmp;
-            m.Root.position = new Vector3(m.Pos.x + s_offsetX, y, m.Pos.z);
-
+            // Bob only sinks from flush, never lifts the base
+            // above the ground (sandworms; harvesters BobAmp 0).
+            float bob = -(0.5f + 0.5f
+                * Mathf.Sin(t * m.BobRate + m.Phase)) * m.BobAmp;
+            float y = ground + m.GroundSink + bob;
             float pitch = Mathf.Sin(t * m.BobRate + m.Phase + 1.2f)
                 * m.PitchAmp;
             float roll = Mathf.Sin(t * m.BobRate * 0.7f + m.Phase) * 2f;
+            if (m.SeatToGround)
+            {
+                SeatWorm(m, dt, pitch, bob, out y, out pitch, out roll);
+            }
+            m.Root.position = new Vector3(m.Pos.x + s_offsetX, y, m.Pos.z);
             if (m.SlopeAlign)
             {
                 float fore = GroundY(m.Pos.x + Mathf.Sin(rad) * 18f,
@@ -502,8 +703,16 @@ namespace Groundfire
                 float aft = GroundY(m.Pos.x - Mathf.Sin(rad) * 18f,
                     m.Pos.z - Mathf.Cos(rad) * 18f);
                 pitch = -Mathf.Atan2(fore - aft, 36f) * Mathf.Rad2Deg;
-                pitch = Mathf.Clamp(pitch, -10f, 10f);
-                roll = 0f;
+                // Build #393: tall-dune faces need pitch AND
+                // roll alignment (was pitch-only, clamp 10).
+                pitch = Mathf.Clamp(pitch, -18f, 18f);
+                float rightH = GroundY(m.Pos.x + Mathf.Cos(rad) * 14f,
+                    m.Pos.z - Mathf.Sin(rad) * 14f);
+                float leftH = GroundY(m.Pos.x - Mathf.Cos(rad) * 14f,
+                    m.Pos.z + Mathf.Sin(rad) * 14f);
+                roll = Mathf.Clamp(
+                    Mathf.Atan2(rightH - leftH, 28f) * Mathf.Rad2Deg,
+                    -14f, 14f);
             }
             m.Root.rotation = Quaternion.Euler(0f, m.HeadingDeg, 0f)
                 * Quaternion.Euler(pitch, 0f, roll);

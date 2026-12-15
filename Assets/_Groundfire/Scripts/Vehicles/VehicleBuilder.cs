@@ -1261,6 +1261,12 @@ namespace Groundfire
                 frontZ = 3.425f;
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "N8FlyingCar", "N8FlyingCar", 0.00343454f, 0.650f, 2.96f, 1.30f, 6.85f, exhaustSettings);
             }
+            else if (id == VehicleId.MenInBlackFlyingCar)
+            {
+                frontZ = 3.425f;
+                // 2026-12-15 build #393 (v385): MIB flying car supplied by Jesse (no author in GLB metadata). Headlights nose +Z, twin blue jets aft.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "MenInBlackFlyingCar", "MenInBlackFlyingCar", 0.00343454f, 1.083f, 2.45f, 2.17f, 6.85f, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

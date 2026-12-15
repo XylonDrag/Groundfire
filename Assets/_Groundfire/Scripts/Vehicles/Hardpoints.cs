@@ -637,6 +637,15 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.85f, 0.55f, -3.32f), new Vector3(-0.85f, 0.55f, -3.32f) },
                         ExhaustPorts = new Vector3[] { new Vector3(-1.10f, 0.25f, 2.23f), new Vector3(1.10f, 0.25f, 2.23f), new Vector3(-1.10f, 0.25f, -2.23f), new Vector3(1.10f, 0.25f, -2.23f) },
                     };
+                case VehicleId.MenInBlackFlyingCar:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(0.95f, 0.75f, 2.90f), new Vector3(-0.95f, 0.75f, 2.90f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.00f, 1.00f, -2.40f), new Vector3(-1.00f, 1.00f, -2.40f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.05f, 0.30f), new Vector3(0f, 2.00f, -1.10f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.60f, 1.35f, -3.40f), new Vector3(-0.60f, 1.35f, -3.40f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-0.60f, 1.35f, -3.42f), new Vector3(0.60f, 1.35f, -3.42f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

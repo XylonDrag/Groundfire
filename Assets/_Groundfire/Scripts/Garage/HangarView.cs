@@ -439,6 +439,8 @@ namespace Groundfire
         private float boundsCacheRadius;
         private float boundsCacheCenterHeight;
         private float savedNearClip = 1.2f;
+        private float savedFarClip = 3000f;
+        private float savedFov = 60f;
         private bool savedHudVisible = true;
         private bool savedControlsVisible = true;
         private bool cameraSnapped;
@@ -754,6 +756,8 @@ namespace Groundfire
 
             savedViewport = mainCamera.rect;
             savedNearClip = mainCamera.nearClipPlane;
+            savedFarClip = mainCamera.farClipPlane;
+            savedFov = mainCamera.fieldOfView;
             boundsCacheFor = null;
             savedHudVisible = HUD.IsCreated && HUD.Instance.IsHUDVisible;
             savedControlsVisible = MobileControls.IsCreated && MobileControls.Instance.IsVisible;
@@ -777,6 +781,10 @@ namespace Groundfire
 
             chaseCamera.RestoreOwnShipRenderers();
             chaseCamera.enabled = false;
+            // Build393: the featured vehicle must be set BEFORE
+            // ApplyHangarViewport measures its bounds — it used to
+            // fit the lens to a null/stale vehicle on Show.
+            shownVehicle = vehicle;
             // 2026-12-02 (Jesse, build #33): compact (full-screen)
             // mode narrows the viewport and widens the FOV — see the
             // constants above. Applied here too (not only in
@@ -884,13 +892,19 @@ namespace Groundfire
             float aspect = mainCamera.aspect > 0.1f
                 ? mainCamera.aspect : 16f / 9f;
             mainCamera.fieldOfView = FeaturedFov(radius, aspect);
-            mainCamera.nearClipPlane = 0.3f;
+            // Build393: near scales with the hull (giant ships) and
+            // far is BOUNDED to the hangar + doorway view. The old
+            // far kept whatever gameplay left behind (up to ~29 km
+            // behind the City Destroyer) against a 0.3 m near —
+            // depth precision collapsed and shell panels z-fought /
+            // flickered; planet discs and their labels 3 km out
+            // also rendered through the hangar opening.
+            mainCamera.nearClipPlane = Mathf.Clamp(radius * 0.02f, 0.3f, 50f);
             float screenX = compactPreview
                 ? CompactVehicleScreenX : StationVehicleScreenX;
             float fitDist = FitDistance(radius, compactPreview,
                 aspect, mainCamera.fieldOfView);
-            float hangarFar = Mathf.Max(mainCamera.farClipPlane,
-                fitDist + radius + 1600f);
+            float hangarFar = fitDist + radius + 600f;
             Matrix4x4 projection = Matrix4x4.Perspective(
                 mainCamera.fieldOfView, aspect,
                 mainCamera.nearClipPlane, hangarFar);
@@ -983,6 +997,8 @@ namespace Groundfire
                 }
                 mainCamera.rect = restore;
                 mainCamera.nearClipPlane = savedNearClip;
+                mainCamera.farClipPlane = savedFarClip;
+                mainCamera.fieldOfView = savedFov;
                 // Build #356: drop the lens shift with the hangar.
                 mainCamera.ResetProjectionMatrix();
             }
@@ -1078,6 +1094,14 @@ namespace Groundfire
                 ApplyEnvironmentLighting();
                 ApplyHangarTheme(GameManager.CurrentWorld);
                 shownEnvironment = CurrentEnvironment;
+                // Build393: the theme re-apply re-shows a shell;
+                // if framing had hidden it (oversize / camera
+                // outside), re-assert now instead of flashing the
+                // shell for a frame until LateUpdate.
+                if (oversizeShellHidden)
+                {
+                    UpdateOversizeShell(true);
+                }
             }
             ApplySpin();
         }
@@ -1956,8 +1980,13 @@ namespace Groundfire
                 + Vector3.up * centerHeight;
             Vector3 fwd = framingForward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            // Build393: space-station rooms have a ~7 m ceiling;
+            // the shelter's 0.32 elevation put the camera up in
+            // the ceiling walkways looking down the room. A
+            // shallower three-quarter keeps it inside the room.
+            float elevation = SpaceHangarActive ? 0.22f : 0.32f;
             Vector3 dir = (fwd * 0.82f + right * 0.45f
-                + Vector3.up * 0.32f).normalized;
+                + Vector3.up * elevation).normalized;
             if (orbitYawOffset != 0f)
             {
                 dir = Quaternion.AngleAxis(orbitYawOffset, Vector3.up) * dir;
@@ -2000,43 +2029,46 @@ namespace Groundfire
             // dragged the camera closer than the fit and clipped
             // the vehicle — visibility wins over the room.
             Vector3 local = hangarRoot.transform.InverseTransformPoint(cameraPos);
-            bool spaceHangar = SpaceHangarActive;
-            float maxY = PanCameraMaxY;
-            if (spaceHangar)
-            {
-                WorldId world = GameManager.CurrentWorld;
-                if (world == WorldId.Terran)
-                {
-                    maxY = SpaceHangarTerranCameraMaxY;
-                }
-                else if (world == WorldId.Midorian || world == WorldId.Midorian2
-                    || world == WorldId.Venus || world == WorldId.Kaamo)
-                {
-                    maxY = SpaceHangarMidorianCameraMaxY;
-                }
-                else if (world == WorldId.Nivelian || world == WorldId.Nivelian2
-                    || world == WorldId.Uranus)
-                {
-                    maxY = SpaceHangarNivelianCameraMaxY;
-                }
-            }
-            bool cameraInside = Mathf.Abs(local.x) <= PanCameraMaxX + 0.05f
-                && Mathf.Abs(local.z) <= PanCameraMaxZ + 0.05f
-                && local.y >= PanCameraMinY - 0.05f
-                && local.y <= maxY + 0.05f
-                && (spaceHangar || IsInsideVault(local));
-            bool hideShell = !cameraInside || radius > 11f;
+            // Build393 (Jesse video: hangar wall filling the frame,
+            // shell vanishing, room seen from the ceiling): the
+            // shell decision used the GLB shelter's camera box for
+            // EVERY shell. The GoF2 rooms are far bigger
+            // (Terran x +/-14.8 z +/-16.6, Midorian x +/-24.2,
+            // Nivelian x +/-27.6 — measured from the shipped
+            // OBJs), so normal large ships tripped the shelter box
+            // and the whole shell hid; orbiting flipped the shell
+            // in and out at the box edge. Decide against the
+            // ACTIVE shell's true interior, with hysteresis so the
+            // boundary cannot flicker.
+            float maxX, minZ, maxZ, maxY, shellFit;
+            bool vault;
+            ShellInteriorBounds(out maxX, out minZ, out maxZ,
+                out maxY, out shellFit, out vault);
+            bool insideStrict = Mathf.Abs(local.x) <= maxX - 0.25f
+                && local.z >= minZ + 0.25f && local.z <= maxZ - 0.25f
+                && local.y >= PanCameraMinY - 0.25f
+                && local.y <= maxY - 0.25f
+                && (!vault || IsInsideVault(local));
+            bool outsideLoose = Mathf.Abs(local.x) > maxX + 0.75f
+                || local.z < minZ - 0.75f || local.z > maxZ + 0.75f
+                || local.y < PanCameraMinY - 0.75f
+                || local.y > maxY + 0.75f
+                || (vault && !IsInsideVault(local + Vector3.up * 0.75f));
+            bool hideShell = radius > 11f
+                || (oversizeShellHidden ? !insideStrict : outsideLoose);
             UpdateOversizeShell(hideShell);
             if (hideShell)
             {
                 return;
             }
-            // Inside: only sub-5 cm clamp corrections remain, so
-            // the fit distance is never meaningfully shortened.
-            local.x = Mathf.Clamp(local.x, -PanCameraMaxX, PanCameraMaxX);
+            // Inside: clamp to the room so the camera can never sit
+            // in a wall; corrections stay small because the fit
+            // distance is chosen against this shell (FeaturedFov).
+            local.x = Mathf.Clamp(local.x, -maxX, maxX);
             local.y = Mathf.Clamp(local.y, PanCameraMinY, maxY);
-            local.z = Mathf.Clamp(local.z, -PanCameraMaxZ, PanCameraMaxZ);
+            local.z = Mathf.Clamp(local.z, minZ, maxZ);
             cameraPos = hangarRoot.transform.TransformPoint(local);
+            UpdateParkedOcclusion(local, centerHeight);
         }
 
         /// <summary>Build #392: featured bounds (cached per
@@ -2089,18 +2121,30 @@ namespace Groundfire
                 }
                 string n = r.gameObject.name;
                 if (n.IndexOf("Flame", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("ExhaustGlow", StringComparison.OrdinalIgnoreCase) >= 0)
+                    || n.IndexOf("ExhaustGlow", StringComparison.OrdinalIgnoreCase) >= 0
+                    || r.GetComponent<TextMesh>() != null)
                 {
                     continue;
                 }
-                Bounds wb = r.bounds;
+                // Build393: exact mesh-OBB corners, not the world
+                // AABB. Docking rolled/pitched (space flight) made
+                // the world AABB of the hull far bigger than the
+                // hull, so the fit framed from too far / hid the
+                // shell. Mesh bounds through the renderer's own
+                // transform are attitude-independent.
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                Bounds wb = mf != null && mf.sharedMesh != null
+                    ? mf.sharedMesh.bounds : r.bounds;
+                bool meshLocal = mf != null && mf.sharedMesh != null;
                 for (int c = 0; c < 8; c++)
                 {
                     Vector3 corner = new Vector3(
                         (c & 1) == 0 ? wb.min.x : wb.max.x,
                         (c & 2) == 0 ? wb.min.y : wb.max.y,
                         (c & 4) == 0 ? wb.min.z : wb.max.z);
-                    Vector3 lp = vehicle.InverseTransformPoint(corner);
+                    Vector3 wp = meshLocal
+                        ? r.transform.TransformPoint(corner) : corner;
+                    Vector3 lp = vehicle.InverseTransformPoint(wp);
                     if (!any)
                     {
                         local = new Bounds(lp, Vector3.zero);
@@ -2167,15 +2211,20 @@ namespace Groundfire
         {
             float baseFov = compactPreview ? CompactFov : HangarFov;
             float maxFov = compactPreview ? CompactMaxFov : StationMaxFov;
+            // Build393: widen only as far as the ACTIVE shell
+            // needs — the GoF2 rooms fit a longer camera than the
+            // shelter, so normal ships keep a calmer lens and the
+            // room around them instead of a 72-degree wall of room.
+            float shellFit = ShellFitDistanceFor();
             if (FitDistance(radius, compactPreview, aspect, baseFov)
-                <= ShellFitDistance)
+                <= shellFit)
             {
                 return baseFov;
             }
             float halfX = compactPreview
                 ? CompactSafeHalfX : StationSafeHalfX;
             float k = Mathf.Min(2f * halfX * aspect, 2f * SafeHalfY);
-            float ratio = ShellFitDistance / (FitPadding * radius);
+            float ratio = shellFit / (FitPadding * radius);
             if (ratio <= 1f)
             {
                 return maxFov;
@@ -2332,6 +2381,9 @@ namespace Groundfire
         /// </summary>
         private void RefreshParkedShips()
         {
+            // Build393: featured may have changed size (switch /
+            // preview / model scale) under the same transform.
+            boundsCacheFor = null;
             DestroyParkedShips();
             if (!IsShown || hangarRoot == null)
             {
@@ -2457,7 +2509,105 @@ namespace Groundfire
         private void PlaceHangar(Transform vehicle)
         {
             hangarRoot.transform.position = vehicle.position;
-            hangarRoot.transform.rotation = Quaternion.Euler(0f, vehicle.eulerAngles.y, 0f);
+            // Build393 (Jesse video): yaw from the nose heading
+            // (forward projected to the ground — the same heading
+            // the camera framing uses), NOT eulerAngles.y. Docking
+            // rolled/pitched/inverted made euler Y arbitrary, so
+            // the shell rotated away from the camera: wall filling
+            // the frame, camera outside the shell, shell hidden.
+            // Heading placement makes the camera's hangar-local
+            // position identical at every docking attitude.
+            Vector3 fwd = vehicle.forward;
+            fwd.y = 0f;
+            float yaw = fwd.sqrMagnitude > 0.001f
+                ? Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg
+                : vehicle.eulerAngles.y;
+            hangarRoot.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        /// <summary>Build393: interior camera bounds + fit
+        /// distance for the ACTIVE shell, measured from the
+        /// shipped meshes (Terran room x +/-14.84 z +/-16.59
+        /// ceiling 7.0; Midorian x +/-24.21 z +/-17.85; Nivelian
+        /// x +/-27.60 z +/-18.83; Vossk/Void bay wall face at
+        /// local z +13.62, open in front; GLB shelter vault).
+        /// Bounds sit ~1.5 m inside the walls so the camera never
+        /// sits in wall structure.</summary>
+        private void ShellInteriorBounds(out float maxX, out float minZ,
+            out float maxZ, out float maxY, out float fitDistance,
+            out bool vault)
+        {
+            vault = false;
+            Transform root = SpaceHangarActive
+                ? SpaceHangarRootFor(GameManager.CurrentWorld) : null;
+            if (root != null && root == spaceHangarTerran)
+            {
+                maxX = 13.2f; minZ = -15f; maxZ = 15f;
+                maxY = SpaceHangarTerranCameraMaxY; fitDistance = 17f;
+            }
+            else if (root != null && root == spaceHangarMidorian)
+            {
+                maxX = 21f; minZ = -16f; maxZ = 16f;
+                maxY = SpaceHangarMidorianCameraMaxY; fitDistance = 19f;
+            }
+            else if (root != null && root == spaceHangarNivelian)
+            {
+                maxX = 25f; minZ = -17f; maxZ = 17f;
+                maxY = SpaceHangarNivelianCameraMaxY; fitDistance = 19f;
+            }
+            else if (root != null)
+            {
+                // Vossk / Void bay wall: open in front (negative z
+                // unbounded), never behind the wall face.
+                maxX = 20f; minZ = -60f; maxZ = 12.2f;
+                maxY = 11f; fitDistance = 14f;
+            }
+            else
+            {
+                maxX = PanCameraMaxX; minZ = -PanCameraMaxZ;
+                maxZ = PanCameraMaxZ; maxY = PanCameraMaxY;
+                fitDistance = ShellFitDistance; vault = true;
+            }
+        }
+
+        private float ShellFitDistanceFor()
+        {
+            float maxX, minZ, maxZ, maxY, fitDistance;
+            bool vault;
+            ShellInteriorBounds(out maxX, out minZ, out maxZ,
+                out maxY, out fitDistance, out vault);
+            return fitDistance;
+        }
+
+        /// <summary>Build393: a parked display ship sitting
+        /// between the camera and the featured vehicle hides for
+        /// that framing (orbit/pan) instead of filling the frame;
+        /// it returns as soon as the line of sight clears.</summary>
+        private void UpdateParkedOcclusion(Vector3 cameraLocal,
+            float centerHeight)
+        {
+            Vector3 target = new Vector3(panOffset.x, centerHeight,
+                panOffset.y);
+            Vector3 seg = target - cameraLocal;
+            float len2 = seg.sqrMagnitude;
+            for (int i = 0; i < parkedRoots.Count; i++)
+            {
+                GameObject go = parkedRoots[i];
+                if (go == null)
+                {
+                    continue;
+                }
+                Vector3 p = go.transform.localPosition;
+                float t = len2 > 0.01f
+                    ? Vector3.Dot(p - cameraLocal, seg) / len2 : 0f;
+                bool blocking = t > 0.15f && t < 0.95f
+                    && Vector3.Distance(p, cameraLocal + seg * t) < 5.5f;
+                bool want = !blocking;
+                if (go.activeSelf != want)
+                {
+                    go.SetActive(want);
+                }
+            }
         }
 
         // ------------------------------------------------------------------
