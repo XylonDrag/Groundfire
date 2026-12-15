@@ -581,6 +581,17 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.71f, 0.70f, -3.32f), new Vector3(-0.71f, 0.70f, -3.32f) },
                         ExhaustPorts = new Vector3[] { new Vector3(-0.97f, 0.25f, 2.23f), new Vector3(0.97f, 0.25f, 2.23f), new Vector3(-0.97f, 0.25f, -2.23f), new Vector3(0.97f, 0.25f, -2.23f) },
                     };
+                case VehicleId.AlienFighterID4:
+                    // 2026-12-14 build #387 (v379): computed defaults
+                    // from converted bounds 14.27 W x 4.99 H x 15.00 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(6.06f, 2.74f, 6.15f), new Vector3(-6.06f, 2.74f, 6.15f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(6.42f, 3.74f, -4.12f), new Vector3(-6.42f, 3.74f, -4.12f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 5.03f, 1.12f), new Vector3(0f, 4.59f, -4.12f) },
+                        EngineMounts = new Vector3[] { new Vector3(3.92f, 1.75f, -7.27f), new Vector3(-3.92f, 1.75f, -7.27f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-5.35f, 0.25f, 4.88f), new Vector3(5.35f, 0.25f, 4.88f), new Vector3(-5.35f, 0.25f, -4.88f), new Vector3(5.35f, 0.25f, -4.88f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

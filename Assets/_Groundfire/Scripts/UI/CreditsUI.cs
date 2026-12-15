@@ -622,6 +622,10 @@ namespace Groundfire
                 "Inspector Gadget Mobile 2", "Snowy1225", "CC-BY-NC-ND-4.0",
                 "https://sketchfab.com/3d-models/gadget-mobile-from-inspector-gadget-1983-25fa0592b8dd4b838ba848ec294e37a4",
                 "Fan-made model by Snowy1225 — Gadget Mobile police-car mode, split from the combined Inspector Gadget (1983) model"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Independence Day Alien Fighter", "Jesse", "Non-commercial fan work",
+                "",
+                "Fan-made model supplied by Jesse — Independence Day alien attacker"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —

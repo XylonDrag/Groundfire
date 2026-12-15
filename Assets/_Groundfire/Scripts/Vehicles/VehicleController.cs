@@ -208,6 +208,13 @@ namespace Groundfire
         // mine band keep looping at 90°/s exactly as before.
         // Centred-stick easing to level still slews at
         // FlyPitchSlewRate, unchanged.
+        // Build #387 (Jesse, v378 video ALT 288 held): SUPERSEDED
+        // in space — "in space the up and down should work like
+        // the left and right". Space pitch now integrates at
+        // the yaw rate (Data.TurnRate x TurnSharpness x
+        // turnAuthority) and the ship translates along the
+        // pitched nose, so altitude changes going up/down.
+        // Kept only as a legacy constant; no longer read.
         public const float SpaceFlyPitchLoopRate = 45f;
         // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN
         // buttons — straight vertical climb / descend while flying,
@@ -1992,8 +1999,9 @@ namespace Groundfire
 
         // Build #385 (Jesse): true while a pitch LOOP is
         // running — PITCH UP/DOWN buttons in the sky, or
-        // stick pitch in space (space behaviour restored to
-        // v376: stick loops 45°/s, pair is ALT UP/DOWN).
+        // stick pitch in space (build #387: stick pitch at the
+        // yaw rate, translating along the nose; pair is ALT
+        // UP/DOWN).
         // Latched until the nose returns near level, so the
         // chase camera keeps the scenery rolling around the
         // upright ship through the loop and the auto-level
@@ -5782,8 +5790,12 @@ namespace Groundfire
                 }
                 // Build #385 release-stop: input let go while
                 // looping -> settle level by unwinding.
+                // Build #387: space pitch answers any nonzero
+                // stick Y (like yaw answers any nonzero stick X
+                // past the joystick's radial dead zone) — no
+                // extra 0.05 gate eating diagonal deflections.
                 bool pitchLoopHeldNow = skyPitchButtonInput != 0f
-                    || (inSpace && Mathf.Abs(pitchInput) > 0.05f);
+                    || (inSpace && pitchInput != 0f);
                 if (pitchLoopInputHeld && !pitchLoopHeldNow && IsPitchLooping)
                 {
                     pitchLoopSettling = true;
@@ -5800,7 +5812,7 @@ namespace Groundfire
                 if (flying && !autopilotActive)
                 {
                     if (pitchLoopSettling && skyPitchButtonInput == 0f
-                        && !(inSpace && Mathf.Abs(pitchInput) > 0.05f))
+                        && !(inSpace && pitchInput != 0f))
                     {
                         pitchAutoLeveling = true;
                         flyPitch = Mathf.MoveTowards(flyPitch,
@@ -5851,11 +5863,55 @@ namespace Groundfire
                         // sky and mine alike. A HELD stick still
                         // loops the full 360 (ceiling exemption
                         // above unchanged); only release levels.
-                        if (Mathf.Abs(pitchInput) > 0.05f)
+                        // Build #387 (Jesse): space up/down works
+                        // like left/right — pitch integrates at
+                        // the EXACT yaw rate: Data.TurnRate x
+                        // TurnSharpness x turnAuthority, where
+                        // authority is speedRatio (Speed over the
+                        // boost-adjusted top speed), or full
+                        // ZeroSpeedTurnAuthority when zero speed
+                        // is commanded (BRAKE held or slider 0%),
+                        // mirroring the heading integrator below
+                        // (build #352). Deflection-proportional,
+                        // no extra dead zone. This block runs
+                        // before the speed step, so Speed is the
+                        // pre-step value — at steady cruise the
+                        // pitch and yaw rates are identical; they
+                        // differ by at most one frame of accel
+                        // while speed is changing. Mine band
+                        // unchanged (FlyPitchLoopRate, 0.05 gate).
+                        if (inSpace ? pitchInput != 0f
+                            : Mathf.Abs(pitchInput) > 0.05f)
                         {
-                            float loopRate = inSpace
-                                ? SpaceFlyPitchLoopRate
-                                : FlyPitchLoopRate;
+                            float loopRate;
+                            if (inSpace)
+                            {
+                                float spaceTopSpeed = Data.TopSpeed
+                                    * (IsBoosting
+                                        ? BoostTopSpeedMultiplier
+                                            + EquipmentEffects.BoostTopSpeedBonus()
+                                        : 1f);
+                                float spaceSpeedRatio =
+                                    spaceTopSpeed > 0.001f
+                                        ? Mathf.Clamp(
+                                            Speed / spaceTopSpeed, -1f, 1f)
+                                        : 0f;
+                                bool zeroSpeedCommanded = brake
+                                    || InputProvider.SpeedSliderFraction
+                                        <= 0.001f;
+                                float spaceTurnAuthority =
+                                    zeroSpeedCommanded
+                                        ? ZeroSpeedTurnAuthority
+                                        : spaceSpeedRatio;
+                                loopRate = Data.TurnRate
+                                    * TurnSharpness
+                                    * spaceTurnAuthority
+                                    * Mathf.Rad2Deg;
+                            }
+                            else
+                            {
+                                loopRate = FlyPitchLoopRate;
+                            }
                             manualPitchDirection = Mathf.Sign(pitchInput);
                             if (inSpace)
                             {
@@ -6481,19 +6537,72 @@ namespace Groundfire
             if (airborne && IsPlayerVehicle && !autopilotActive
                 && maneuverTimer <= 0f && !diving)
             {
-                // Build #386 DEFINITIVE (Jesse, v377 video ALT
-                // swinging 336 -> 252 -> 431 while pitching):
-                // manual pitch is ORIENTATION ONLY in space AND
-                // sky. Zero vertical translation from pitch,
-                // ever: the ship cruises flat along its
-                // horizontal heading at its current altitude
-                // while the nose pitches/loops/levels. Altitude
-                // changes only via ALT UP / ALT DOWN
-                // (verticalFly, space) and takeoff/landing/
-                // autopilot systems. Supersedes #383/#384
-                // one-way sin(pitch) climb, which still moved
-                // Y whenever the nose was off level.
-                moveDir = forward;
+                // Build #386 made manual pitch orientation
+                // only (flat heading, zero vertical translation)
+                // in space AND sky. Build #387 (Jesse): that is
+                // superseded in both — altitude changes with
+                // the ship going up/down again.
+                // SPACE: up/down works like left/right —
+                // manual flight translates along the pitched
+                // nose at the current Speed: nose up climbs,
+                // nose down descends, a held loop flies the
+                // loop trajectory (vertical speed = Speed x
+                // sin(flyPitch)), and the release-stop settle
+                // keeps travelling along the nose while it
+                // levels. At commanded zero speed the ship
+                // pitches in place (no travel), exactly like
+                // yaw turning in place. The space-band clamp
+                // in FollowAir still owns the Y limits
+                // (60-500 m, moon floor). ALT UP / ALT DOWN
+                // (verticalFly) still adds straight vertical
+                // velocity on top.
+                // SKY: back how it was pre-378 (build #384) —
+                // pitch climbs/descends altitude: stick
+                // target ±30° and the PITCH UP / PITCH DOWN
+                // loop both move Y at Speed x sin(flyPitch),
+                // one-way clamped to the held input's sign
+                // (pitch up: climb or hold, never descend;
+                // pitch down: descend or hold, never climb),
+                // horizontal = heading forward x max(cos,0)
+                // (never backward; vertical/inverted holds
+                // position), and centred stick / release-stop
+                // settle auto-levels flat at the current
+                // altitude (pitchAutoLeveling, build #383).
+                // Ceiling/floor suppression in the pitch
+                // block above and FollowAir's 2-400 m clamp
+                // still own the sky limits. The mine band
+                // keeps the #386 flat-heading hold (Jesse
+                // asked for the sky; the 10 m mine band was
+                // not part of the request).
+                if (JumpGateSystem.IsInSpace)
+                {
+                    moveDir = Quaternion.Euler(-flyPitch, heading, 0f)
+                        * Vector3.forward;
+                }
+                else if (MineGateway.IsUnderground)
+                {
+                    moveDir = forward;
+                }
+                else
+                {
+                    float pitchRad = flyPitch * Mathf.Deg2Rad;
+                    float horiz = Mathf.Max(Mathf.Cos(pitchRad), 0f);
+                    float vert = Mathf.Sin(pitchRad);
+                    if (pitchAutoLeveling || manualPitchDirection == 0f)
+                    {
+                        vert = 0f;
+                        horiz = 1f;
+                    }
+                    else if (manualPitchDirection > 0f)
+                    {
+                        vert = Mathf.Max(vert, 0f);
+                    }
+                    else
+                    {
+                        vert = Mathf.Min(vert, 0f);
+                    }
+                    moveDir = forward * horiz + Vector3.up * vert;
+                }
             }
             else if (airborne)
             {

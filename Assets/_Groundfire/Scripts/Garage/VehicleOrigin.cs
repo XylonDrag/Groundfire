@@ -462,6 +462,7 @@ namespace Groundfire
                 case VehicleId.CybertruckVariant: return "Sketchfab — sumitsvlv";
                 case VehicleId.GadgetMobile1: return "Sketchfab — Snowy1225";
                 case VehicleId.GadgetMobile2: return "Sketchfab — Snowy1225";
+                case VehicleId.AlienFighterID4: return "Supplied by Jesse";
                 // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
                 // Batman" by unleasharun (CC-BY-4.0, CreditsUI).
                 case VehicleId.Batpod: return "Sketchfab — unleasharun";

@@ -10,11 +10,19 @@ namespace Groundfire
     /// MaxDrawDistance of the camera and intersecting its
     /// frustum are submitted, in DrawMeshInstanced batches of
     /// at most 1023. No colliders here — the tapered-box
-    /// collider mesh is built separately, unchanged.
+    /// collider mesh is built separately, scaled with the
+    /// visual (build #387).
+    ///
+    /// Build #387 (Jesse: Terran buildings 5x): draw distance
+    /// 1500 -> 3000 m so 96-304 m towers do not pop in at
+    /// half the old range; instance count fell ~11x with the
+    /// 100 m grid, so the wider draw is still far cheaper
+    /// than the v378 city. Chunk bounds pad 60 -> 120 m to
+    /// cover the 5x half-diagonal (~56 m) at chunk edges.
     /// </summary>
     public class TerranInfillRenderer : MonoBehaviour
     {
-        public const float MaxDrawDistance = 1500f;
+        public const float MaxDrawDistance = 3000f;
         private const int BatchSize = 1023;
 
         private Mesh mesh;
@@ -36,7 +44,7 @@ namespace Groundfire
                 int cz = (int)(chunk.Key & 0xffffffffL);
                 chunkBounds.Add(new Bounds(
                     new Vector3((cx + 0.5f) * chunkSize, 0f, (cz + 0.5f) * chunkSize),
-                    new Vector3(chunkSize + 60f, 1200f, chunkSize + 60f)));
+                    new Vector3(chunkSize + 120f, 1200f, chunkSize + 120f)));
                 chunkMatrices.Add(chunk.Value.ToArray());
             }
         }

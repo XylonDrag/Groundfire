@@ -3267,6 +3267,24 @@ namespace Groundfire
 
     public class TownBuilder : MonoBehaviour
     {
+        // 2026-12-14 (build #387 — Jesse, v378: "New terran
+        // buildings look good, now increase the scale 5x"):
+        // every Terran building (town ring + both infill
+        // passes, Terran + Earth) scales uniformly by this
+        // factor — footprint AND height, colliders with the
+        // visual. Layout grows around them so nothing
+        // overlaps: ring radius x5 with an exact road /
+        // driveway / garage clearance search, infill grid
+        // 30 -> 100 m (tall footprint max 86 m), town
+        // exclusion 150 -> 550 m (ring reach ~467 m), and
+        // the Earth keep-clear zones grow by the extra
+        // half-footprint. Density falls with the grid
+        // (~1/11 the cells, half-density thin kept). Void
+        // and every other world are byte-identical: all
+        // of it is gated on useTerranBuildings /
+        // useTerranRing, which only Terran + Earth set.
+        private const float TerranBuildingScale = 5f;
+
         // v5: windows glow cyan (emissive, not dark glass).
         // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
         // the town accent colours are world-aware — cyan in Terran,
@@ -6173,21 +6191,25 @@ namespace Groundfire
                 return false;
             }
             x -= WorldData.WorldOffsetFor(world);
+            // Build #387: radii grow by ~45 m, the extra
+            // half-diagonal of a 5x tall infill footprint
+            // (max ~56 m vs ~11 m before), so a giant tower
+            // centre can never put its skirt in the zone.
             float gdx = x + 450f;
             float gdz = z + 450f;
-            if (gdx * gdx + gdz * gdz <= 90f * 90f)
+            if (gdx * gdx + gdz * gdz <= 135f * 135f)
             {
                 return true;
             }
             float mdx = x - 40f;
             float mdz = z + 10f;
-            if (mdx * mdx + mdz * mdz <= 60f * 60f)
+            if (mdx * mdx + mdz * mdz <= 105f * 105f)
             {
                 return true;
             }
             float rdx = x - 1800f;
             float rdz = z + 300f;
-            return rdx * rdx + rdz * rdz <= 250f * 250f;
+            return rdx * rdx + rdz * rdz <= 295f * 295f;
         }
 
         // 2026-12-12 (build #379 / v371 — Jesse: Eden Prime
@@ -6251,9 +6273,17 @@ namespace Groundfire
             List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose,
             ModelLists modelLists, bool useTerranBuildings)
         {
-            const float spacing = 30f;
-            const float townExclusion = 150f;
-            const float skyExclusion = 30f;
+            // Build #387 (5x Terran buildings): grid 30 -> 100 m
+            // (tall visual footprint max 86.4 x 72 m, jitter
+            // +-4 m, so neighbours keep >= ~5 m gap), town
+            // exclusion 150 -> 550 m (5x ring reach ~467 m +
+            // infill half-diagonal ~56 m would overlap the
+            // ring inside that), SkyStation 30 -> 90 m.
+            // Void (useTerranBuildings false) keeps the
+            // historical constants exactly.
+            float spacing = useTerranBuildings ? 100f : 30f;
+            float townExclusion = useTerranBuildings ? 550f : 150f;
+            float skyExclusion = useTerranBuildings ? 90f : 30f;
             const float roadClearance = 12f;
             float xMin = WorldData.LandMinXFor(world);
             float xMax = WorldData.LandMaxXFor(world);
@@ -6331,8 +6361,14 @@ namespace Groundfire
                     // Clearance is per-building (12 m + half-width), so
                     // no tower ever touches a road — the ring code's
                     // flat 12 m lets the widest towers overlap the
-                    // road edge by up to 2 m.
-                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + Mathf.Max(w, d) * 0.5f)
+                    // road edge by up to 2 m. Build #387: a 5x
+                    // Terran tower clears by its visual
+                    // half-diagonal (0.72 aspect x scale / 2 *
+                    // sqrt(w^2+d^2)), not the unscaled half-width.
+                    float roadHalf = useTerranBuildings
+                        ? 0.72f * TerranBuildingScale * 0.5f * Mathf.Sqrt(w * w + d * d)
+                        : Mathf.Max(w, d) * 0.5f;
+                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + roadHalf)
                     {
                         continue;
                     }
@@ -6360,12 +6396,24 @@ namespace Groundfire
                         // Build #385: spire aspect — the old
                         // stubby matrix squashed the model
                         // into a tapered block. Narrower +
-                        // taller reads as Jesse's skyscraper;
-                        // collider matrix unchanged.
+                        // taller reads as Jesse's skyscraper.
+                        // Build #387: the whole matrix scales
+                        // 5x about the ground point (centre
+                        // height and size together, base stays
+                        // on the terrain), and the collider
+                        // towerMatrix scales the same way so
+                        // collision keeps its exact v378
+                        // proportions to the visual.
                         modelLists.TerranTallInfill.Add(Matrix4x4.TRS(
-                            new Vector3(x, y + h * 0.8f, z), rot,
-                            new Vector3(w * 0.72f, h * 1.6f, d * 0.72f)));
-                        AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx], towerMatrix, true);
+                            new Vector3(x, y + h * 0.8f * TerranBuildingScale, z), rot,
+                            new Vector3(w * 0.72f * TerranBuildingScale,
+                                h * 1.6f * TerranBuildingScale,
+                                d * 0.72f * TerranBuildingScale)));
+                        AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx],
+                            Matrix4x4.TRS(new Vector3(x, y + h * 0.5f * TerranBuildingScale, z), rot,
+                                new Vector3(w * TerranBuildingScale,
+                                    h * TerranBuildingScale,
+                                    d * TerranBuildingScale)), true);
                         placed++;
                         continue;
                     }
@@ -6413,10 +6461,14 @@ namespace Groundfire
             List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose,
             ModelLists modelLists, bool useTerranBuildings)
         {
-            const float spacing = 30f;
-            const float offset = 15f;
-            const float townExclusion = 150f;
-            const float skyExclusion = 30f;
+            // Build #387: same 100 m grid as the tall pass,
+            // offset half a cell (50 m) so small buildings
+            // sit between the giants; exclusions match the
+            // tall pass. Void keeps 30 / 15 / 150 / 30.
+            float spacing = useTerranBuildings ? 100f : 30f;
+            float offset = useTerranBuildings ? 50f : 15f;
+            float townExclusion = useTerranBuildings ? 550f : 150f;
+            float skyExclusion = useTerranBuildings ? 90f : 30f;
             const float roadClearance = 12f;
             const float minGap = 2f;
             float xMin = WorldData.LandMinXFor(world);
@@ -6492,8 +6544,14 @@ namespace Groundfire
                     float d = 6f + InfillHash(jx, jz, 104) * 4f;
                     float h = 6f + InfillHash(jx, jz, 105) * 14f;
                     // Clearance is per-building (12 m + half-width), so
-                    // no block ever touches a road.
-                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + Mathf.Max(w, d) * 0.5f)
+                    // no block ever touches a road. Build #387:
+                    // 5x Terran blocks clear by visual
+                    // half-diagonal (0.85 aspect x scale / 2 *
+                    // sqrt(w^2+d^2)).
+                    float roadHalf = useTerranBuildings
+                        ? 0.85f * TerranBuildingScale * 0.5f * Mathf.Sqrt(w * w + d * d)
+                        : Mathf.Max(w, d) * 0.5f;
+                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + roadHalf)
                     {
                         continue;
                     }
@@ -6501,7 +6559,12 @@ namespace Groundfire
                     // the four cells around this one — without it the
                     // 21 m diagonal spacing would let the blocks
                     // intersect the (up to 24 m wide) towers.
-                    if (!ClearOfFirstPassTowers(world, jx, jz, x, z, w, minGap, townCentres, skyGround))
+                    // Build #387: at 5x the gap is measured
+                    // between visual footprints (small max
+                    // dimension 0.85 x 5 x max(w,d)).
+                    float footprint = useTerranBuildings
+                        ? 0.85f * TerranBuildingScale * Mathf.Max(w, d) : w;
+                    if (!ClearOfFirstPassTowers(world, jx, jz, x, z, footprint, minGap, townCentres, skyGround, useTerranBuildings))
                     {
                         continue;
                     }
@@ -6522,10 +6585,19 @@ namespace Groundfire
                     // first pass above. Void byte-identical.
                     if (useTerranBuildings)
                     {
+                        // Build #387: 5x about the ground point,
+                        // collider scaled with the visual (see
+                        // the tall pass).
                         modelLists.TerranSmallInfill.Add(Matrix4x4.TRS(
-                            new Vector3(x, y + h * 0.65f, z), rot,
-                            new Vector3(w * 0.85f, h * 1.3f, d * 0.85f)));
-                        AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx], towerMatrix, false);
+                            new Vector3(x, y + h * 0.65f * TerranBuildingScale, z), rot,
+                            new Vector3(w * 0.85f * TerranBuildingScale,
+                                h * 1.3f * TerranBuildingScale,
+                                d * 0.85f * TerranBuildingScale)));
+                        AddTerranInfillCollider(modelLists.TerranInfillCollider[taperIdx],
+                            Matrix4x4.TRS(new Vector3(x, y + h * 0.5f * TerranBuildingScale, z), rot,
+                                new Vector3(w * TerranBuildingScale,
+                                    h * TerranBuildingScale,
+                                    d * TerranBuildingScale)), false);
                         placed++;
                         continue;
                     }
@@ -6561,16 +6633,24 @@ namespace Groundfire
         // with what the first pass placed. Cells outside the first
         // pass's grid fall outside the rect and return false.
         private bool FirstPassTowerKept(WorldId world, int ix, int iz, out float x, out float z, out float w,
-            Vector2[] townCentres, Vector2 skyGround)
+            Vector2[] townCentres, Vector2 skyGround, bool useTerranBuildings)
         {
             float xMin = WorldData.LandMinXFor(world);
             float xMax = WorldData.LandMaxXFor(world);
             float zMin = WorldData.LandMinZ;
             float zMax = WorldData.LandMaxZ;
-            x = xMin + ix * 30f + (InfillHash(ix, iz, 1) - 0.5f) * 8f;
-            z = zMin + iz * 30f + (InfillHash(ix, iz, 2) - 0.5f) * 8f;
+            // Build #387: mirror the tall pass's 100 m grid;
+            // w reports the visual footprint max dimension
+            // (0.72 x 5 x max(w,d)) for the gap measure.
+            float spacing = useTerranBuildings ? 100f : 30f;
+            x = xMin + ix * spacing + (InfillHash(ix, iz, 1) - 0.5f) * 8f;
+            z = zMin + iz * spacing + (InfillHash(ix, iz, 2) - 0.5f) * 8f;
             w = 14f + InfillHash(ix, iz, 3) * 10f;
             float d = 12f + InfillHash(ix, iz, 4) * 8f;
+            if (useTerranBuildings)
+            {
+                w = 0.72f * TerranBuildingScale * Mathf.Max(w, d);
+            }
             // Build #379 / v371: mirror the first pass's Eden
             // Prime half-density thin (salt 201) — a thinned
             // tower is not there for the second pass to clear,
@@ -6584,18 +6664,26 @@ namespace Groundfire
             {
                 return false;
             }
+            // Build #387: mirror the tall pass's exclusions
+            // (550 / 90 at 5x, 150 / 30 otherwise) and its
+            // visual half-diagonal road clearance. w was
+            // already converted to the visual footprint
+            // above, so the unscaled w/d are re-derived
+            // for the diagonal.
+            float townExclusion = useTerranBuildings ? 550f : 150f;
+            float skyExclusion = useTerranBuildings ? 90f : 30f;
             for (int t = 0; t < townCentres.Length; t++)
             {
                 float dx = x - townCentres[t].x;
                 float dz = z - townCentres[t].y;
-                if (dx * dx + dz * dz <= 150f * 150f)
+                if (dx * dx + dz * dz <= townExclusion * townExclusion)
                 {
                     return false;
                 }
             }
             float sdx = x - skyGround.x;
             float sdz = z - skyGround.y;
-            if (sdx * sdx + sdz * sdz <= 30f * 30f)
+            if (sdx * sdx + sdz * sdz <= skyExclusion * skyExclusion)
             {
                 return false;
             }
@@ -6603,7 +6691,11 @@ namespace Groundfire
             {
                 return false;
             }
-            if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= 12f + Mathf.Max(w, d) * 0.5f)
+            float rawW = 14f + InfillHash(ix, iz, 3) * 10f;
+            float roadHalf = useTerranBuildings
+                ? 0.72f * TerranBuildingScale * 0.5f * Mathf.Sqrt(rawW * rawW + d * d)
+                : Mathf.Max(w, d) * 0.5f;
+            if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= 12f + roadHalf)
             {
                 return false;
             }
@@ -6615,14 +6707,14 @@ namespace Groundfire
         // it? Gap = centre distance minus half-widths, the same
         // measure the first pass's gap notes use.
         private bool ClearOfFirstPassTowers(WorldId world, int jx, int jz, float x, float z, float w, float minGap,
-            Vector2[] townCentres, Vector2 skyGround)
+            Vector2[] townCentres, Vector2 skyGround, bool useTerranBuildings)
         {
             for (int ox = jx; ox <= jx + 1; ox++)
             {
                 for (int oz = jz; oz <= jz + 1; oz++)
                 {
                     if (!FirstPassTowerKept(world, ox, oz, out float tx, out float tz, out float tw,
-                        townCentres, skyGround))
+                        townCentres, skyGround, useTerranBuildings))
                     {
                         continue;
                     }
@@ -7159,17 +7251,50 @@ namespace Groundfire
             for (int i = 0; i < buildingCount; i++)
             {
                 float angle = i * (Mathf.PI * 2f / buildingCount) + townIdx * 0.35f;
+                // Build #387: the Terran ring scales with the
+                // buildings — radius 48/64/80 -> 240/320/400 m
+                // (adjacent chord at 240 m is ~184 m, clear of
+                // the 100 m max footprint; inner edge ~172 m
+                // clears the hero tower's ~142 m reach). The
+                // placement search sweeps +-0.35 rad inside
+                // the building's own 45-degree sector across
+                // three radius tiers (capped 400 m, so ring
+                // reach ~467 m stays inside half the closest
+                // town spacing) and demands exact clearance:
+                // road/driveway > 12 m + max half-diagonal
+                // (~68 m), garage > shelter reach + half-
+                // diagonal + gap. If no spot in the sector
+                // clears, the building is skipped below
+                // rather than overlapping a street. Other
+                // worlds keep the historical 4-attempt search.
                 float radius = 48f + (i % 3) * 16f;
+                if (useTerranRing)
+                {
+                    radius *= TerranBuildingScale;
+                }
                 Vector3 pos = Vector3.zero;
                 bool placed = false;
-                for (int attempt = 0; attempt < 4 && !placed; attempt++)
+                int attempts = useTerranRing ? 33 : 4;
+                for (int attempt = 0; attempt < attempts && !placed; attempt++)
                 {
-                    float a = angle + attempt * 0.3f;
-                    float r = radius + attempt * 15f;
+                    float a;
+                    float r;
+                    if (useTerranRing)
+                    {
+                        a = angle + ((attempt % 11) - 5) * 0.07f;
+                        r = Mathf.Min(radius + (attempt / 11) * 80f, 400f);
+                    }
+                    else
+                    {
+                        a = angle + attempt * 0.3f;
+                        r = radius + attempt * 15f;
+                    }
                     pos = new Vector3(centre.x + Mathf.Cos(a) * r, 0f, centre.z + Mathf.Sin(a) * r);
-                    if (RoadBuilder.DistanceToRoad(pos) > 12f
-                        && RoadBuilder.DistanceToDriveway(pos) > 12f
-                        && Vector2.Distance(new Vector2(pos.x, pos.z), garage2D) > 22f)
+                    float roadClear = useTerranRing ? 80f : 12f;
+                    float garageClear = useTerranRing ? 110f : 22f;
+                    if (RoadBuilder.DistanceToRoad(pos) > roadClear
+                        && RoadBuilder.DistanceToDriveway(pos) > roadClear
+                        && Vector2.Distance(new Vector2(pos.x, pos.z), garage2D) > garageClear)
                     {
                         placed = true;
                     }
@@ -7186,6 +7311,18 @@ namespace Groundfire
                 float w = 12f + (float)rng.NextDouble() * 8f;
                 float h = 18f + (float)rng.NextDouble() * 37f;
                 float d = 10f + (float)rng.NextDouble() * 8f;
+                if (useTerranRing)
+                {
+                    // Build #387: 5x footprint and height
+                    // (60-100 x 90-275 x 50-90 m). The ring
+                    // collider is the combined mesh itself,
+                    // so it scales with the visual exactly.
+                    // Same rng draw count — town variation
+                    // sequence unchanged.
+                    w *= TerranBuildingScale;
+                    h *= TerranBuildingScale;
+                    d *= TerranBuildingScale;
+                }
                 float y = TerrainGenerator.SampleHeight(pos.x, pos.z);
                 // Face the town centre so the windows look inward.
                 float yaw = Mathf.Atan2(centre.x - pos.x, centre.z - pos.z) * Mathf.Rad2Deg;
@@ -7195,6 +7332,14 @@ namespace Groundfire
                 int taperIdx = (i + townIdx) % 3;
                 float taper = 0.62f + 0.10f * taperIdx;
                 int glassIdx = rng.Next(2);
+                if (useTerranRing && !placed)
+                {
+                    // Build #387: no street-clear spot in this
+                    // sector at 5x — skip the building (rng
+                    // draws above already consumed, so the
+                    // rest of the town is unchanged).
+                    continue;
+                }
                 if (useVosskStation)
                 {
                     // 2026-12-05 build 124: the whole station — base

@@ -433,7 +433,9 @@ namespace Groundfire
         // 2026-12-14 build #386 (v378): Inspector Gadget Mobile 1 — Sketchfab by Snowy1225 (CC-BY-NC-ND-4.0), split van/car.
         GadgetMobile1 = 365,
         // 2026-12-14 build #386 (v378): Inspector Gadget Mobile 2 — Sketchfab by Snowy1225 (CC-BY-NC-ND-4.0), split van/car.
-        GadgetMobile2 = 366 }
+        GadgetMobile2 = 366,
+        // 2026-12-14 build #387 (v379): Independence Day alien fighter — supplied by Jesse (no author in GLB metadata).
+        AlienFighterID4 = 367 }
 
     public static class WorldData
     {

@@ -1225,6 +1225,13 @@ namespace Groundfire
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "GadgetMobile2", "GadgetMobile2",
                     0.00343454f, 1.005f, 2.59f, 2.01f, 6.85f, exhaustSettings);
             }
+            else if (id == VehicleId.AlienFighterID4)
+            {
+                frontZ = 7.500f;
+                // 2026-12-14 build #387 (v379): Independence Day alien fighter supplied by Jesse.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "AlienFighterID4", "AlienFighterID4",
+                    0.00752090f, 2.495f, 14.27f, 4.99f, 15.00f, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;
