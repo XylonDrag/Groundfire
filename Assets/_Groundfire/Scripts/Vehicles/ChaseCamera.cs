@@ -249,6 +249,30 @@ namespace Groundfire
         // 0→1 while an air maneuver runs and back to 0 after
         // (0.35 s each way) — see LateUpdate.
         private float maneuverCamBlend;
+        // Build #389 (Jesse v380 video: ID4 fills the screen,
+        // camera inside the hull): chase framing scales with
+        // the vehicle's bounding radius. The fixed 9 m far
+        // distance sat inside a 15 m-wide fighter (tail 7.5 m
+        // behind centre) and inside the 30 m City Destroyer
+        // disc entirely. HullFramingScale() is 1 for a
+        // standard ~6.85 m ship (bounding radius <= 4 m, so
+        // every existing framing is byte-identical) and grows
+        // in proportion for larger hulls, user-scaled models
+        // included (root lossy scale is in the bounds).
+        private Transform hullScaleTarget;
+        private Vector3 hullScaleLossy;
+        private float hullFramingScale = 1f;
+        // Build #389: scenery-roll blend. worldRollCam used to
+        // snap the camera rigidly to the ship frame the frame
+        // pitch input started — from a chase position trailing
+        // v/6 behind (metres at cruise) straight to the rigid
+        // offset, a visible jump into the hull, and the same
+        // jump back on release. The roll frame now blends in
+        // and out over 0.35 s (pitch is near level at both
+        // ends, so the slerp never crosses a singularity);
+        // at blend 1 the camera is rigid exactly as before —
+        // ship upright, scenery rolls around it.
+        private float worldRollBlend;
         // Touch tracking: only touches that BEGIN on empty screen (not
         // on UI) may orbit/pinch. IDs are TouchControl touchIds.
         private int orbitTouchId = -1;
@@ -280,12 +304,58 @@ namespace Groundfire
 
         private float CurrentDistance
         {
-            get { return distanceIndex == 0 ? FarDistance : NearDistance; }
+            get { return (distanceIndex == 0 ? FarDistance : NearDistance) * HullFramingScale(); }
         }
 
         private float CurrentHeight
         {
-            get { return distanceIndex == 0 ? FarHeight : NearHeight; }
+            get { return (distanceIndex == 0 ? FarHeight : NearHeight) * HullFramingScale(); }
+        }
+
+        /// <summary>
+        /// Build #389: framing scale from the target's hull
+        /// bounds — half the BoxCollider diagonal in world
+        /// metres (root lossy scale applied, so Model Settings
+        /// scale counts), over the 4 m reference radius of a
+        /// standard ship, floored at 1 (small vehicles keep
+        /// today's framing exactly) and capped at 60. The cap
+        /// was 6 in the first #389 cut — build #389 follow-up
+        /// (381, Jesse: City Destroyer scale 10x = 300 m disc,
+        /// bounding radius ~212 m, framing scale ~53) raised it
+        /// so the chase camera frames the whole saucer
+        /// (~478 m back) instead of sitting inside it at the
+        /// old 54 m cap. Hulls under ~48 m bounding radius are
+        /// unaffected (their scale was already under 6... the
+        /// 30 m City Destroyer was 5.31); only genuinely huge
+        /// hulls / 4x user-scaled giants frame farther now,
+        /// which is the point. No collider -> 1. Cached per
+        /// target + lossy scale.
+        /// </summary>
+        private float HullFramingScale()
+        {
+            if (target == null)
+            {
+                return 1f;
+            }
+            if (hullScaleTarget == target
+                && hullScaleLossy == target.lossyScale)
+            {
+                return hullFramingScale;
+            }
+            hullScaleTarget = target;
+            hullScaleLossy = target.lossyScale;
+            hullFramingScale = 1f;
+            BoxCollider box = target.GetComponent<BoxCollider>();
+            if (box != null)
+            {
+                Vector3 worldSize = Vector3.Scale(box.size,
+                    new Vector3(Mathf.Abs(target.lossyScale.x),
+                        Mathf.Abs(target.lossyScale.y),
+                        Mathf.Abs(target.lossyScale.z)));
+                float radius = worldSize.magnitude * 0.5f;
+                hullFramingScale = Mathf.Clamp(radius / 4f, 1f, 60f);
+            }
+            return hullFramingScale;
         }
 
         private void Awake()
@@ -364,7 +434,15 @@ namespace Groundfire
                 && targetVehicle.IsPitchLooping && !pan360Active;
             bool worldRollCam = ((maneuverCam && JumpGateSystem.IsInSpace)
                 || pitchLoopCam) && !pan360Active;
-            Vector3 rollUp = worldRollCam ? target.up : Vector3.up;
+            // Build #389: blend the roll frame in/out (0.35 s)
+            // instead of snapping — see worldRollBlend. At
+            // blend 1 rollUp is the ship's up exactly.
+            worldRollBlend = Mathf.MoveTowards(worldRollBlend,
+                worldRollCam ? 1f : 0f, dt / 0.35f);
+            Vector3 rollUp = worldRollBlend >= 1f ? target.up
+                : worldRollBlend <= 0f ? Vector3.up
+                : Vector3.Slerp(Vector3.up, target.up, worldRollBlend).normalized;
+            float hullScale = HullFramingScale();
 
             // 2026-12-01 (Jesse): cockpit mode hides the player
             // vehicle's own opaque hull so the pilot sees out.
@@ -415,13 +493,13 @@ namespace Groundfire
                 float panHeight = CurrentHeight;
                 if (IsVeryFar)
                 {
-                    panDistance = VeryFarDistance;
-                    panHeight = VeryFarHeight;
+                    panDistance = VeryFarDistance * hullScale;
+                    panHeight = VeryFarHeight * hullScale;
                 }
                 else if (IsHighRear)
                 {
-                    panDistance = HighRearDistance;
-                    panHeight = HighRearHeight;
+                    panDistance = HighRearDistance * hullScale;
+                    panHeight = HighRearHeight * hullScale;
                 }
                 ApplyZoom(ref panDistance, ref panHeight);
                 Vector3 chaseOffset = -flatForward * panDistance + Vector3.up * panHeight;
@@ -436,7 +514,7 @@ namespace Groundfire
                 {
                     desiredPos.y = Mathf.Min(desiredPos.y, UndergroundMine.CeilingY - 1f);
                 }
-                desiredLook = target.position + Vector3.up * 1.5f;
+                desiredLook = target.position + Vector3.up * (1.5f * hullScale);
                 // 2026-12-06 (build #179 — Jesse: in space the
                 // vehicle must stay centred through a 360 pan):
                 // the pan look has no forward lead (unlike the
@@ -490,7 +568,7 @@ namespace Groundfire
                     freeLookPitch = Mathf.Max(freeLookPitch, FreeLookMinPitch);
                 }
                 desiredPos = ComputeFreeLookDesiredPosition();
-                desiredLook = target.position + Vector3.up * 1.5f;
+                desiredLook = target.position + Vector3.up * (1.5f * hullScale);
             }
             else if (IsHighRear || IsVeryFar)
             {
@@ -501,8 +579,8 @@ namespace Groundfire
                 // while it is on). 2026-12-02 (Jesse, screenshot 223):
                 // VeryFar shares this branch — same fixed-offset shape,
                 // pulled back to 18 m / 7 m.
-                float rearDistance = IsVeryFar ? VeryFarDistance : HighRearDistance;
-                float rearHeight = IsVeryFar ? VeryFarHeight : HighRearHeight;
+                float rearDistance = (IsVeryFar ? VeryFarDistance : HighRearDistance) * hullScale;
+                float rearHeight = (IsVeryFar ? VeryFarHeight : HighRearHeight) * hullScale;
                 // 2026-12-02 (Jesse, build 42): +/− zoom offset.
                 ApplyZoom(ref rearDistance, ref rearHeight);
                 // Build #384: anchor to flat HEADING forward in
@@ -525,17 +603,16 @@ namespace Groundfire
                 // of sitting level while the ship goes over it.
                 // A pure roll never changes forward, so rolls move
                 // only the up vector (see LookAt below).
-                targetForward = worldRollCam ? target.forward
-                    : Vector3.Slerp(targetForward, target.forward, maneuverCamBlend);
+                targetForward = BlendedRollForward(targetForward);
                 desiredPos = target.position
                     - targetForward * rearDistance
                     + rollUp * rearHeight;
-                if (!worldRollCam)
+                if (worldRollBlend <= 0f)
                 {
                     float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
                     desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
                 }
-                desiredLook = target.position + rollUp * 1.5f;
+                desiredLook = target.position + rollUp * (1.5f * hullScale);
             }
             else
             {
@@ -573,8 +650,7 @@ namespace Groundfire
                 // 2026-12-03 (build #82): same follow as the
                 // high-rear branch above — the offset follows the
                 // ship's full forward while an air maneuver runs.
-                targetForward = worldRollCam ? target.forward
-                    : Vector3.Slerp(targetForward, target.forward, maneuverCamBlend);
+                targetForward = BlendedRollForward(targetForward);
                 Quaternion orbit = Quaternion.AngleAxis(orbitYaw, Vector3.up);
                 Vector3 offsetDir = orbit * -targetForward;
                 // 2026-12-02 (Jesse, build 42): +/− zoom offset.
@@ -585,13 +661,18 @@ namespace Groundfire
                     + offsetDir * chaseDistance
                     + rollUp * chaseHeight;
 
-                if (!worldRollCam)
+                if (worldRollBlend <= 0f)
                 {
                     float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
                     desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
                 }
 
-                desiredLook = target.position + rollUp * 1.5f + targetForward * 4f;
+                // Build #389: the 4 m look lead fades out as
+                // the roll frame locks in, so the ship sits
+                // centred while the scenery rolls around it
+                // instead of riding off-centre through the loop.
+                desiredLook = target.position + rollUp * (1.5f * hullScale)
+                    + targetForward * (4f * hullScale * (1f - worldRollBlend));
             }
 
             // 2026-12-03 (build #68 — Jesse: fly in the mines): the
@@ -636,7 +717,8 @@ namespace Groundfire
             // overrides cockpit, so it keeps its own smoothing, as
             // do chase / high-rear / free-look). A first-person
             // camera has no trailing to smooth.
-            bool cockpitSnap = (IsCockpit && !pan360Active) || worldRollCam;
+            bool cockpitSnap = (IsCockpit && !pan360Active)
+                || worldRollBlend >= 1f;
             if (cockpitSnap)
             {
                 transform.position = desiredPos;
@@ -649,7 +731,8 @@ namespace Groundfire
                 // 6/s chase lerp made LOOK feel unresponsive even
                 // when the orbit angle had moved (Jesse 2026-12-14).
                 float posRate = pan360SpaceCentre ? Pan360SpacePositionRate
-                    : FreeLookEnabled ? 20f : 6f;
+                    : FreeLookEnabled ? 20f
+                    : worldRollBlend > 0f ? 20f : 6f;
                 float posK = 1f - Mathf.Exp(-posRate * dt);
                 transform.position = Vector3.Lerp(transform.position, desiredPos, posK);
 
@@ -659,7 +742,8 @@ namespace Groundfire
                     lookInitialised = true;
                 }
                 float lookRate = pan360SpaceCentre ? Pan360SpaceLookRate
-                    : FreeLookEnabled ? 24f : 8f;
+                    : FreeLookEnabled ? 24f
+                    : worldRollBlend > 0f ? 24f : 8f;
                 float lookK = 1f - Mathf.Exp(-lookRate * dt);
                 lookPoint = Vector3.Lerp(lookPoint, desiredLook, lookK);
             }
@@ -678,9 +762,9 @@ namespace Groundfire
             // after the maneuver, so the camera never sticks
             // rolled.
             Vector3 camUp = Vector3.up;
-            if (worldRollCam)
+            if (worldRollBlend > 0f && !FreeLookEnabled && !pan360Active)
             {
-                camUp = target.up;
+                camUp = rollUp;
             }
             else if (maneuverCamBlend > 0f)
             {
@@ -932,8 +1016,11 @@ namespace Groundfire
         {
             float minDist, maxDist;
             FreeLookDistanceRange(out minDist, out maxDist);
+            // Build #389: pinch step scales with hull framing
+            // so a big ship's wider range pinches at the same
+            // relative rate as a standard ship's.
             freeLookDistance = Mathf.Clamp(
-                freeLookDistance - pinchDeltaPixels * PinchDistancePerPixel,
+                freeLookDistance - pinchDeltaPixels * PinchDistancePerPixel * HullFramingScale(),
                 minDist, maxDist);
         }
 
@@ -960,6 +1047,10 @@ namespace Groundfire
             }
             float minDist, maxDist;
             FreeLookDistanceRange(out minDist, out maxDist);
+            // Build #389: +/- step scales with hull framing
+            // (1 m on a standard ship, proportionally more on
+            // a big hull whose framing sits farther out).
+            deltaMetres *= HullFramingScale();
             if (FreeLookEnabled)
             {
                 freeLookDistance = Mathf.Clamp(
@@ -994,11 +1085,11 @@ namespace Groundfire
         {
             if (IsVeryFar)
             {
-                return VeryFarDistance;
+                return VeryFarDistance * HullFramingScale();
             }
             if (IsHighRear)
             {
-                return HighRearDistance;
+                return HighRearDistance * HullFramingScale();
             }
             return CurrentDistance;
         }
@@ -1054,14 +1145,50 @@ namespace Groundfire
         /// </summary>
         private void FreeLookDistanceRange(out float min, out float max)
         {
-            max = FreeLookMaxDistance;
+            // Build #389: range follows hull bounds — the old
+            // 15 m inner cap sat on the City Destroyer's rim
+            // and the 30 m outer cap was inside its scaled
+            // chase framing. Standard ships unchanged
+            // (scale 1: min as before, max 30 m).
+            float scale = HullFramingScale();
+            max = Mathf.Max(FreeLookMaxDistance, FarDistance * scale * 1.5f);
             min = 2.5f;
             BoxCollider box = target != null ? target.GetComponent<BoxCollider>() : null;
             if (box != null)
             {
                 float halfLen = box.size.z * 0.5f * Mathf.Abs(target.lossyScale.z);
-                min = Mathf.Clamp(halfLen + 1.5f, 2.5f, 15f);
+                min = Mathf.Clamp(halfLen + 1.5f, 2.5f, 15f * scale);
             }
+            if (max < min + 1f)
+            {
+                max = min + 1f;
+            }
+        }
+
+        /// <summary>
+        /// Build #389: chase offset forward blended between
+        /// the flat heading (level chase / maneuver blend)
+        /// and the ship's full forward (scenery-roll frame).
+        /// Blend changes only near level (pitch input start /
+        /// release settle / maneuver start-end), where the
+        /// two forwards are never opposite, so the slerp is
+        /// always well-defined; at blend 1 it is the ship's
+        /// forward exactly.
+        /// </summary>
+        private Vector3 BlendedRollForward(Vector3 headingForward)
+        {
+            if (worldRollBlend >= 1f)
+            {
+                return target.forward;
+            }
+            Vector3 baseForward = Vector3.Slerp(headingForward,
+                target.forward, maneuverCamBlend);
+            if (worldRollBlend <= 0f)
+            {
+                return baseForward;
+            }
+            return Vector3.Slerp(baseForward, target.forward,
+                worldRollBlend).normalized;
         }
 
         /// <summary>
@@ -1686,7 +1813,10 @@ namespace Groundfire
             case VehicleId.GadgetMobile1: return new Vector3(0f, 3.38f, -0.20f);
             case VehicleId.GadgetMobile2: return new Vector3(0f, 2.16f, -0.20f);
             case VehicleId.AlienFighterID4: return new Vector3(0f, 5.14f, 0.20f); // #388 mesh rotated 180 Y
-            case VehicleId.CityDestroyerID4: return new Vector3(0f, 4.50f, -0.20f);
+            // Build #389 (381): 10x hull — offset x10 with it.
+            case VehicleId.CityDestroyerID4: return new Vector3(0f, 45.00f, -2.00f);
+            // Build #389 (v381): 36 m harvester, dome top ~12 m.
+            case VehicleId.DuneHarvester: return new Vector3(0f, 13.50f, -2.00f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }
@@ -1735,6 +1865,11 @@ namespace Groundfire
             Vector3 flatDir = yawRot * -targetForward;
             Vector3 offsetDir = flatDir * Mathf.Cos(freeLookPitch * Mathf.Deg2Rad)
                 + Vector3.up * Mathf.Sin(freeLookPitch * Mathf.Deg2Rad);
+            // Build #389: keep the orbit outside the current
+            // hull even after a vehicle switch mid-LOOK.
+            float minDist, maxDist;
+            FreeLookDistanceRange(out minDist, out maxDist);
+            freeLookDistance = Mathf.Clamp(freeLookDistance, minDist, maxDist);
             Vector3 desiredPos = target.position + offsetDir * freeLookDistance;
             float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
             desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);

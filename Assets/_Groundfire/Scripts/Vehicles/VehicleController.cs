@@ -149,8 +149,10 @@ namespace Groundfire
         // v5: FLY (toggle) — hover 14 m above the terrain. Tallest
         // building is 12 m, tallest tree ~11 m, so the 2.4 m collision
         // sphere (centre 1 m above the vehicle, bottom 12.6 m up) clears
-        // everything while airborne; building collision still applies if
-        // you descend into one. (Fuel used to drain x2 while flying —
+        // everything while airborne. (Build #390: building
+        // collision is OFF for the player — descending into a
+        // building steers around it instead; see
+        // UpdateBuildingAvoidance.) (Fuel used to drain x2 while flying —
         // gone 2026-11-29: fuel never runs out.)
         // 2026-11-29 (Jesse): pitch changes the VEHICLE'S ANGLE while
         // flying — push the stick up and the nose points up, pull down
@@ -1242,6 +1244,53 @@ namespace Groundfire
         private readonly List<Color[]> cloakFadeBaseColors = new List<Color[]>();
         private readonly List<Color[]> cloakFadeEmissions = new List<Color[]>();
         private readonly Collider[] overlapBuffer = new Collider[16];
+        // Build #390 / v381 piece B (Jesse — building collisions
+        // OFF, steer around instead): the building-avoidance
+        // state. buildingAvoidSteer is the smoothed signed steer
+        // the avoidance adds to the heading (+ = turn right, in
+        // travel-direction terms, so reverse works too);
+        // buildingAvoidDeflect is the same signal smoothed for
+        // the velocity deflection in the movement step (the
+        // travel direction is rotated tangentially by up to
+        // BuildingAvoidMaxDeflectDegrees, so the path curves
+        // around the footprint even where the yaw rate alone
+        // could not turn tightly enough). buildingAvoidSide is
+        // the last chosen side (+1 right / -1 left) — the
+        // hysteresis that stops a head-on approach flip-flopping
+        // left/right every frame. All three decay to neutral
+        // whenever the avoidance is gated off (autopilot,
+        // garage zone, space, dive, mine, maneuver...), so no
+        // stale deflection can leak into another mode.
+        private float buildingAvoidSteer;
+        private float buildingAvoidDeflect;
+        private float buildingAvoidSide = 1f;
+        private readonly RaycastHit[] buildingProbeBuffer = new RaycastHit[16];
+        /// <summary>Build #390: whisker probe half-angle (deg).
+        /// The two side probes at +/- this angle are what tell
+        /// the avoidance which side of a building has clearance
+        /// (corner approaches) and catch a wall the centre probe
+        /// would only clip.</summary>
+        private const float BuildingAvoidWhiskerDegrees = 18f;
+        /// <summary>Build #390: lookahead = clamp(min + |Speed| x
+        /// seconds, min, max) metres. ~1.1 s of travel: 26 m at
+        /// a 15 m/s drive, 43 m at a 30 m/s fly cruise, capped
+        /// at 60 m under boost so a dense city does not steer
+        /// the ship from two blocks away.</summary>
+        private const float BuildingAvoidLookaheadMin = 14f;
+        private const float BuildingAvoidLookaheadMax = 60f;
+        private const float BuildingAvoidLookaheadSeconds = 1.1f;
+        /// <summary>Build #390: the avoidance never commands
+        /// more than this fraction of full steer, so a full
+        /// opposite player steer always out-turns it — the
+        /// player can still deliberately squeeze past / through
+        /// (building collision is off, so nothing stops them).</summary>
+        private const float BuildingAvoidMaxSteer = 0.85f;
+        /// <summary>Build #390: peak tangential velocity
+        /// deflection (deg) at full urgency. The nose turns by
+        /// the steer term; the travel direction additionally
+        /// rotates by up to this much, then eases back to the
+        /// nose as the building clears.</summary>
+        private const float BuildingAvoidMaxDeflectDegrees = 38f;
         /// <summary>
         /// Build #44 (Jesse 2026-12-02): ship-to-ship collision
         /// damage. Grounded against weapon damage (WeaponCatalogue:
@@ -1394,8 +1443,9 @@ namespace Groundfire
         /// <summary>v5: FLY toggle (player only). Tap to rise to the hover
         /// altitude, tap again to descend and resume driving. Blocked by
         /// the caller when input is blocked (dialogue / garage / destroyed).
-        /// Landing is anywhere — FollowGround resumes on the next frame and
-        /// ResolveCollisions still pushes out of buildings.</summary>
+        /// Landing is anywhere — FollowGround resumes on the next frame.
+        /// (Build #390: buildings no longer push the player out — the
+        /// steering avoidance manoeuvres around them.)</summary>
         public void ToggleFly()
         {
             if (!IsPlayerVehicle)
@@ -6425,7 +6475,23 @@ namespace Groundfire
                 turnAuthority = Mathf.Max(
                     turnAuthority, AutopilotApproachTurnAuthority);
             }
-            heading += steer * Data.TurnRate * TurnSharpness * turnAuthority * dt * Mathf.Rad2Deg;
+            // Build #390 / v381 piece B (Jesse): building
+            // steering avoidance. Manual player flight/drive
+            // only — the method gates itself off for the
+            // autopilot (untouched), NPCs/raiders (external
+            // input), space, diving, the mine, maneuvers,
+            // stalls, jumps/loops, STOP, blocked input and
+            // inside any garage zone (docking entry untouched),
+            // and decays its state to neutral there. It probes
+            // ahead along the travel direction for BUILDING
+            // colliders only (IsBuildingCollider) and returns
+            // the extra heading change (deg) that steers
+            // tangentially around the footprint; the matching
+            // velocity deflection is applied to moveDir below.
+            float buildingAvoidHeadingDelta = UpdateBuildingAvoidance(
+                dt, steer, speedRatio, diving, inputBlocked);
+            heading += steer * Data.TurnRate * TurnSharpness * turnAuthority * dt * Mathf.Rad2Deg
+                + buildingAvoidHeadingDelta;
             heading = Mathf.Repeat(heading, 360f);
 
             // 2026-11-29 flight banking (Jesse): while flying or
@@ -6473,7 +6539,8 @@ namespace Groundfire
             // — the autocorrect, no player input needed. The
             // slide is pure direction: forward speed is untouched,
             // and the existing ResolveCollisions path still stops
-            // the car at props / buildings. A slide started
+            // the car at props (build #390: buildings no longer
+            // collide — the avoidance steers around them). A slide started
             // before a hill-jump launch keeps its travel
             // direction through the air (ballistic) and decays
             // there; it cannot re-engage until the wheels are
@@ -6546,13 +6613,15 @@ namespace Groundfire
                 // (build #387 rate), but build #388 (Jesse,
                 // v379 video: up/down "still not keeping
                 // it's position", ALT swinging) decouples
-                // translation from the pitched nose. The XZ
-                // velocity is the flat-heading cruise exactly
-                // (forward x Speed) whatever flyPitch does —
-                // pitch adds no XZ component, so it cannot
-                // slow, reverse or drift the ship around a
-                // loop trajectory; XZ position is exactly
-                // where flat cruise puts it. Altitude is a
+                // translation from the pitched nose, and
+                // build #389 (Jesse v380 video: "space
+                // flight still not fixed") freezes XZ
+                // outright while pitch input is held: the
+                // ship does not cruise forward at all while
+                // pitching — XZ position is exactly frozen,
+                // only altitude moves, straight vertical.
+                // Cruise resumes the frame the input is
+                // released (settle / centred stick). Altitude is a
                 // pure vertical velocity, Speed x
                 // sin(flyPitch), one-way clamped to the held
                 // input's sign (pitch up: climb or hold,
@@ -6563,8 +6632,8 @@ namespace Groundfire
                 // inverted half instead of swinging back.
                 // Release-stop settle / centred stick:
                 // vert = 0, ALT holds at the height reached
-                // while the nose levels and cruise stays
-                // flat. At commanded zero speed the ship
+                // while the nose levels and flat cruise
+                // resumes. At commanded zero speed the ship
                 // pitches in place (no travel, ALT
                 // unchanged), exactly like yaw turning in
                 // place. The space-band clamp in FollowAir
@@ -6606,9 +6675,14 @@ namespace Groundfire
                     {
                         vert = Mathf.Min(vert, 0f);
                     }
-                    // XZ = flat-heading cruise, untouched by
-                    // pitch; pitch contributes vertical only.
-                    moveDir = forward + Vector3.up * vert;
+                    // Build #389: pitch input held -> XZ
+                    // frozen exactly, altitude vertical
+                    // only. No pitch input (settle /
+                    // centred) -> flat cruise resumes,
+                    // vert is 0 there by construction.
+                    moveDir = manualPitchDirection != 0f
+                        ? Vector3.up * vert
+                        : forward;
                 }
                 else if (MineGateway.IsUnderground)
                 {
@@ -6643,6 +6717,29 @@ namespace Groundfire
             {
                 float travelRad = (heading - driftAngle) * Mathf.Deg2Rad;
                 moveDir = new Vector3(Mathf.Sin(travelRad), 0f, Mathf.Cos(travelRad));
+            }
+            // Build #390 / v381 piece B (Jesse): the tangential
+            // velocity deflection — rotate moveDir's horizontal
+            // component by the avoidance signal (up to
+            // BuildingAvoidMaxDeflectDegrees at full urgency),
+            // preserving its magnitude and the vertical
+            // component, so a pitched climb/descent keeps its
+            // climb rate while the ground track curves around
+            // the building. Heading-sign rotation: (sin, cos)
+            // heading convention, + angle turns the travel
+            // direction right, forward or reverse alike. Zero
+            // whenever the avoidance is gated off / clear, so
+            // ordinary flight and driving are byte-identical.
+            if (buildingAvoidDeflect != 0f)
+            {
+                float deflectRad = buildingAvoidDeflect
+                    * BuildingAvoidMaxDeflectDegrees * Mathf.Deg2Rad;
+                float cosD = Mathf.Cos(deflectRad);
+                float sinD = Mathf.Sin(deflectRad);
+                moveDir = new Vector3(
+                    moveDir.x * cosD + moveDir.z * sinD,
+                    moveDir.y,
+                    -moveDir.x * sinD + moveDir.z * cosD);
             }
             // 2026-12-01 (Jesse): swipe to dodge — tick the dodge
             // and cooldown here, in the shared movement step, so
@@ -7874,6 +7971,280 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// Build #390 / v381 piece B (Jesse): is this collider a
+        /// BUILDING — the thing building-collision-off and the
+        /// steering avoidance apply to? Buildings are the
+        /// combined city/town meshes TownBuilder builds with
+        /// colliders, identified by their GameObject name
+        /// prefix (the nameSuffix / taper / chunk suffixes ride
+        /// after the prefix, so StartsWith covers every world):
+        /// the glass tower bodies (CityGlassBlue/Light, every
+        /// taper — hero tower and Void/Terran/Earth infill
+        /// included), the Apartment / Office / Poly ring-tower
+        /// bodies, Jesse's Terran skyscraper / small building
+        /// (ring batches and their _FallbackBox chunks) and the
+        /// Terran infill collider-only tapered boxes, the Vossk
+        /// town ring buildings (station-mesh bodies — they ARE
+        /// Vossk's town buildings; the actual space station and
+        /// the hangar exteriors are different objects and are
+        /// NOT in this list), and the Mars outpost town bodies
+        /// (one baked collider for all 8 towns; the Mars
+        /// garages are separate HangarExterior shelters).
+        /// Deliberately NOT buildings: hangar/garage shells,
+        /// station structures, pads/decks (no colliders),
+        /// GarageZone triggers, NPC/raider hulls, asteroids,
+        /// rocks/props, stunt props, mine geometry, terrain.
+        /// MeshCollider only — every building collider in the
+        /// game is one, and the type check keeps a same-named
+        /// primitive from ever matching.
+        /// </summary>
+        private static bool IsBuildingCollider(Collider col)
+        {
+            if (!(col is MeshCollider))
+            {
+                return false;
+            }
+            string name = col.gameObject.name;
+            return name.StartsWith("CityGlassBlue")
+                || name.StartsWith("CityApartmentGlass")
+                || name.StartsWith("CityOfficeGlass")
+                || name.StartsWith("CityPolyTower")
+                || name.StartsWith("CityTerranSkyscraper")
+                || name.StartsWith("CityTerranSmallBuilding")
+                || name.StartsWith("CityTerranInfillCollider")
+                || name.StartsWith("VosskStationBase")
+                || name.StartsWith("MarsOutpostCollider");
+        }
+
+        /// <summary>
+        /// Build #390: one avoidance probe ray — the nearest
+        /// BUILDING hit within lookahead, or -1 when clear.
+        /// Everything else the ray passes (terrain, NPCs, props,
+        /// the hangar shell, triggers) is ignored, so the
+        /// avoidance steers for buildings only and never
+        /// swerves for a ship or a rock. A ray starting inside
+        /// a building mesh does not hit its exit face (back
+        /// faces are not raycast), so a ship already inside a
+        /// footprint — collision is off — is not steered by
+        /// that building; it simply passes through and the
+        /// next building ahead still probes normally.
+        /// </summary>
+        private float ProbeBuilding(Vector3 origin, Vector3 dir,
+            float lookahead, out Vector3 hitNormal)
+        {
+            hitNormal = Vector3.zero;
+            float best = -1f;
+            int count = Physics.RaycastNonAlloc(
+                origin, dir, buildingProbeBuffer, lookahead);
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = buildingProbeBuffer[i];
+                if (hit.collider == null || hit.collider.isTrigger
+                    || !IsBuildingCollider(hit.collider))
+                {
+                    continue;
+                }
+                if (best < 0f || hit.distance < best)
+                {
+                    best = hit.distance;
+                    hitNormal = hit.normal;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Build #390 / v381 piece B (Jesse — "turn off building
+        /// collisions, ship/vehicle steers around buildings
+        /// instead, flying and driving"): one frame of building
+        /// steering avoidance. Returns the extra heading change
+        /// (degrees) for this frame and refreshes
+        /// buildingAvoidDeflect for the movement step.
+        ///
+        /// Manual player only. Gated OFF (state decays to
+        /// neutral, returns 0) for: NPCs/raiders (external
+        /// input), the autopilot and planet approach (untouched
+        /// — their routes, arrival and docking behave exactly
+        /// as before; they simply no longer get pushed out of
+        /// a building they cross), space (no buildings; the
+        /// station keeps its own rules), diving, the mine,
+        /// maneuvers / barrel rolls / hill jumps / stunt loops
+        /// / stalls / dodges (those own the trajectory), STOP,
+        /// blocked input, inside any garage zone or with the
+        /// garage open (docking/garage entry untouched), and
+        /// near-zero speed (nothing to steer around yet).
+        ///
+        /// Probes: centre + two whiskers at
+        /// +/-BuildingAvoidWhiskerDegrees, from the collision
+        /// sphere's centre (position + 1 m), horizontal along
+        /// the TRAVEL direction (reverse probes rearward), so
+        /// flying below a roof probes the wall, flying above
+        /// it probes clear air, and driving probes the wall —
+        /// one rule for both. Lookahead scales with speed.
+        ///
+        /// Steering: a centre hit steers tangentially — toward
+        /// the side with whisker clearance when one side is
+        /// clearly freer, else along the wall tangent that
+        /// keeps the travel direction's progress, else the
+        /// last chosen side (hysteresis). Whisker-only hits
+        /// (clipping a corner) steer away from that side,
+        /// weaker. Urgency grows as the hit closes in; the
+        /// signal is smoothed (fast attack, slower release)
+        /// and capped under full player steer, and a player
+        /// steering deliberately the other way scales it down
+        /// — player intent wins. The heading term turns the
+        /// nose; buildingAvoidDeflect additionally rotates the
+        /// velocity tangentially in the movement step, so the
+        /// ground track curves around the footprint smoothly
+        /// instead of stopping against it.
+        /// </summary>
+        private float UpdateBuildingAvoidance(float dt, float steer,
+            float speedRatio, bool diving, bool inputBlocked)
+        {
+            bool active = IsPlayerVehicle && !useExternalInput
+                && !autopilotActive && !planetApproachActive
+                && !inputBlocked && !stopLatched
+                && maneuverTimer <= 0f && barrelRollTimer <= 0f
+                && dodgeTimer <= 0f
+                && !airJumping && !loopActive && !stallActive
+                && !diving && !JumpGateSystem.IsInSpace
+                && !MineGateway.IsUnderground
+                && !(GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                && !GarageZone.PlayerInsideAnyZone
+                && Mathf.Abs(Speed) > 1.5f;
+            float desired = 0f;
+            if (active)
+            {
+                float travelSign = Speed >= 0f ? 1f : -1f;
+                float yawRad = heading * Mathf.Deg2Rad;
+                Vector3 travelDir = new Vector3(
+                    Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad)) * travelSign;
+                // Travel-direction right (steer + = this way).
+                Vector3 travelRight = new Vector3(
+                    travelDir.z, 0f, -travelDir.x);
+                Vector3 origin = transform.position + Vector3.up * 1f;
+                float lookahead = Mathf.Clamp(
+                    BuildingAvoidLookaheadMin
+                        + Mathf.Abs(Speed) * BuildingAvoidLookaheadSeconds,
+                    BuildingAvoidLookaheadMin, BuildingAvoidLookaheadMax);
+                Vector3 centreNormal;
+                float centreDist = ProbeBuilding(
+                    origin, travelDir, lookahead, out centreNormal);
+                float whiskerRad = BuildingAvoidWhiskerDegrees * Mathf.Deg2Rad;
+                float cosW = Mathf.Cos(whiskerRad);
+                float sinW = Mathf.Sin(whiskerRad);
+                Vector3 leftDir = travelDir * cosW - travelRight * sinW;
+                Vector3 rightDir = travelDir * cosW + travelRight * sinW;
+                Vector3 whiskerNormal;
+                float leftDist = ProbeBuilding(
+                    origin, leftDir, lookahead, out whiskerNormal);
+                float rightDist = ProbeBuilding(
+                    origin, rightDir, lookahead, out whiskerNormal);
+                // Clearance per side: no hit = full lookahead.
+                float leftClear = leftDist < 0f ? lookahead : leftDist;
+                float rightClear = rightDist < 0f ? lookahead : rightDist;
+                if (centreDist >= 0f)
+                {
+                    float urgency = 1f - centreDist / lookahead;
+                    float side;
+                    if (Mathf.Abs(leftClear - rightClear)
+                        > 0.25f * lookahead)
+                    {
+                        // One side is clearly freer — go that way
+                        // (corner approaches, gaps between towers).
+                        side = rightClear > leftClear ? 1f : -1f;
+                    }
+                    else
+                    {
+                        // Tangential: the wall tangent that keeps
+                        // making progress along the travel
+                        // direction. Head-on (|tangentRight| ~ 1
+                        // but either way round is equal progress)
+                        // and flat-wall cases fall through to the
+                        // hysteresis side when the tangent gives
+                        // no clear preference.
+                        Vector3 tangent = new Vector3(
+                            centreNormal.z, 0f, -centreNormal.x);
+                        if (Vector3.Dot(tangent, travelDir) < 0f)
+                        {
+                            tangent = -tangent;
+                        }
+                        float tangentRight = Vector3.Dot(tangent, travelRight);
+                        float forwardIntoWall = -Vector3.Dot(
+                            centreNormal, travelDir);
+                        side = forwardIntoWall < 0.85f
+                                && Mathf.Abs(tangentRight) > 0.25f
+                            ? Mathf.Sign(tangentRight)
+                            : buildingAvoidSide;
+                    }
+                    buildingAvoidSide = side;
+                    desired = side * (0.25f + 0.75f
+                        * urgency * Mathf.Sqrt(urgency));
+                }
+                else
+                {
+                    // No centre hit: a whisker clipping a corner
+                    // nudges away from that side, weaker than a
+                    // centre hit so threading a gap stays calm.
+                    if (leftDist >= 0f)
+                    {
+                        float u = 1f - leftDist / lookahead;
+                        desired += 0.45f * u * Mathf.Sqrt(u);
+                    }
+                    if (rightDist >= 0f)
+                    {
+                        float u = 1f - rightDist / lookahead;
+                        desired -= 0.45f * u * Mathf.Sqrt(u);
+                    }
+                    if (desired != 0f)
+                    {
+                        buildingAvoidSide = Mathf.Sign(desired);
+                    }
+                }
+                // Player intent wins: steering deliberately
+                // against the avoidance scales it down (full
+                // opposite steer leaves a quarter of it, and the
+                // cap below already lets full steer out-turn
+                // what remains). Player steer is in heading
+                // terms; in reverse its heading effect inverts,
+                // hence the speedRatio sign.
+                float playerHeadingSteer = steer * Mathf.Sign(speedRatio);
+                if (desired != 0f
+                    && Mathf.Sign(playerHeadingSteer) == -Mathf.Sign(desired))
+                {
+                    desired *= 1f - 0.75f
+                        * Mathf.Clamp01(Mathf.Abs(playerHeadingSteer));
+                }
+                desired = Mathf.Clamp(desired,
+                    -BuildingAvoidMaxSteer, BuildingAvoidMaxSteer);
+            }
+            // Smooth: fast attack toward a stronger signal,
+            // slower release back to neutral — the steer-in is
+            // prompt, the steer-out is a glide, never a snap.
+            float steerRate = Mathf.Abs(desired) > Mathf.Abs(buildingAvoidSteer)
+                || Mathf.Sign(desired) != Mathf.Sign(buildingAvoidSteer)
+                ? 3.5f : 2.0f;
+            buildingAvoidSteer = Mathf.MoveTowards(
+                buildingAvoidSteer, desired, steerRate * dt);
+            float deflectRate = Mathf.Abs(desired) > Mathf.Abs(buildingAvoidDeflect)
+                || Mathf.Sign(desired) != Mathf.Sign(buildingAvoidDeflect)
+                ? 3.0f : 2.5f;
+            buildingAvoidDeflect = Mathf.MoveTowards(
+                buildingAvoidDeflect, desired, deflectRate * dt);
+            if (!active)
+            {
+                return 0f;
+            }
+            // Yaw authority: the vehicle's own turn rate, with a
+            // floor so slow driving still steers around a wall
+            // instead of creeping into it, capped at the full-
+            // speed rate under boost.
+            float authority = Mathf.Clamp(Mathf.Abs(speedRatio), 0.35f, 1f);
+            return buildingAvoidSteer * Data.TurnRate * TurnSharpness
+                * authority * dt * Mathf.Rad2Deg;
+        }
+
+        /// <summary>
         /// Sphere-overlap push-out vs building/prop colliders (§2).
         /// Triggers (garage zones) and our own colliders are ignored.
         /// A hit pushes the vehicle out along the normal and kills a
@@ -7957,6 +8328,30 @@ namespace Groundfire
                     continue;
                 }
                 if (col is TerrainCollider)
+                {
+                    continue;
+                }
+                // Build #390 / v381 piece B (Jesse — building
+                // collisions OFF): a BUILDING collider never
+                // pushes the player out, never cuts Speed, never
+                // plays the thud — the steering avoidance
+                // (UpdateBuildingAvoidance) manoeuvres the
+                // ship/vehicle around the footprint instead,
+                // flying (below the roof) and driving, in every
+                // world. The colliders themselves stay live in
+                // the scene: weapon raycasts, NPC raycasts and
+                // NPC/raider push-out (external input — the skip
+                // is player-only) are all untouched. Everything
+                // that is NOT a building keeps colliding exactly
+                // as before: hangar/garage shell (Arch / Shell /
+                // DoorFrame and the custom station exteriors),
+                // NPC/raider hulls (ship-collision damage
+                // below), asteroids (bump shatter below), rocks
+                // and other props, stunt props, mine geometry.
+                // GarageZone triggers were never collided with
+                // (isTrigger skip above) and the inside-a-zone
+                // safe gate above still owns docking entry.
+                if (IsPlayerVehicle && IsBuildingCollider(col))
                 {
                     continue;
                 }

@@ -437,7 +437,9 @@ namespace Groundfire
         // 2026-12-14 build #387 (v379): Independence Day alien fighter — supplied by Jesse (no author in GLB metadata).
         AlienFighterID4 = 367,
         // 2026-12-14 build #388 (v380): Independence Day City Destroyer — supplied by Jesse (no author in GLB metadata), underside texture supplied by Jesse.
-        CityDestroyerID4 = 368 }
+        CityDestroyerID4 = 368,
+        // 2026-12-14 build #389 (v381): Dune harvester — supplied by Jesse (no author in GLB metadata).
+        DuneHarvester = 369 }
 
     public static class WorldData
     {

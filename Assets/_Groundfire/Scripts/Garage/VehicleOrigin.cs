@@ -151,6 +151,7 @@ namespace Groundfire
                 case "GoF Alliances": return OriginCategory.GoFAlliances;
                 case "Crash Drive 2": return OriginCategory.CrashDrive2;
                 case "Made by Jesse": return OriginCategory.MadeByJesse;
+                case "Supplied by Jesse": return OriginCategory.Downloaded;
                 case "Built in-game": return OriginCategory.BuiltInGame;
                 default:
                     break;
@@ -464,6 +465,7 @@ namespace Groundfire
                 case VehicleId.GadgetMobile2: return "Sketchfab — Snowy1225";
                 case VehicleId.AlienFighterID4: return "Supplied by Jesse";
                 case VehicleId.CityDestroyerID4: return "Supplied by Jesse";
+                case VehicleId.DuneHarvester: return "Supplied by Jesse";
                 // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
                 // Batman" by unleasharun (CC-BY-4.0, CreditsUI).
                 case VehicleId.Batpod: return "Sketchfab — unleasharun";

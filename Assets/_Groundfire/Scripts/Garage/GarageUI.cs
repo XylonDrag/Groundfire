@@ -4327,6 +4327,10 @@ namespace Groundfire
                 VehicleId.GadgetMobile2,
                 VehicleId.AlienFighterID4,
                 VehicleId.CityDestroyerID4,
+                // 2026-12-14 build #389 (v381): Dune Harvester,
+                // 175,000 cr proposed — sits with the Jesse-supplied
+                // hero vehicles. One uniform roster in every garage.
+                VehicleId.DuneHarvester,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken

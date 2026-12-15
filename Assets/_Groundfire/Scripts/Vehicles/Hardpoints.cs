@@ -599,13 +599,32 @@ namespace Groundfire
                 case VehicleId.CityDestroyerID4:
                     // 2026-12-14 build #388 (v380): computed defaults
                     // from converted bounds 30.02 W x 1.42 H x 30.00 L m.
+                    // Build #389 (381, Jesse: scale 10x): every mount
+                    // x10 with the hull (300.2 x 14.2 x 300 m), same
+                    // relative stations on the disc.
                     return new HardpointSet
                     {
-                        PrimaryMounts = new Vector3[] { new Vector3(10.00f, 0.71f, 11.00f), new Vector3(-10.00f, 0.71f, 11.00f) },
-                        SecondaryMounts = new Vector3[] { new Vector3(13.00f, 0.71f, -6.00f), new Vector3(-13.00f, 0.71f, -6.00f) },
-                        TurretMounts = new Vector3[] { new Vector3(0f, 1.45f, 0f), new Vector3(0f, 1.45f, -10.00f) },
-                        EngineMounts = new Vector3[] { new Vector3(4.00f, 0.71f, -14.20f), new Vector3(-4.00f, 0.71f, -14.20f) },
-                        ExhaustPorts = new Vector3[] { new Vector3(-12.00f, 0.35f, 8.00f), new Vector3(12.00f, 0.35f, 8.00f), new Vector3(-12.00f, 0.35f, -8.00f), new Vector3(12.00f, 0.35f, -8.00f) },
+                        PrimaryMounts = new Vector3[] { new Vector3(100.00f, 7.10f, 110.00f), new Vector3(-100.00f, 7.10f, 110.00f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(130.00f, 7.10f, -60.00f), new Vector3(-130.00f, 7.10f, -60.00f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 14.50f, 0f), new Vector3(0f, 14.50f, -100.00f) },
+                        EngineMounts = new Vector3[] { new Vector3(40.00f, 7.10f, -142.00f), new Vector3(-40.00f, 7.10f, -142.00f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-120.00f, 3.50f, 80.00f), new Vector3(120.00f, 3.50f, 80.00f), new Vector3(-120.00f, 3.50f, -80.00f), new Vector3(120.00f, 3.50f, -80.00f) },
+                    };
+                case VehicleId.DuneHarvester:
+                    // 2026-12-14 build #389 (v381): computed defaults
+                    // from converted bounds 29.87 W x 16.21 H x 36.00 L m
+                    // (y from ground). Wide domed hull z -18..+3,
+                    // narrow intake arm z +3..+18, mast top y 16.21
+                    // at z +4..+8; primaries on the dome shoulders,
+                    // turrets on the dome top (y ~11.9 at z -6,
+                    // ~13.0 at z -14).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(11.00f, 8.50f, 1.00f), new Vector3(-11.00f, 8.50f, 1.00f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(10.50f, 9.50f, -11.00f), new Vector3(-10.50f, 9.50f, -11.00f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 12.00f, -6.00f), new Vector3(0f, 13.00f, -14.00f) },
+                        EngineMounts = new Vector3[] { new Vector3(6.00f, 6.00f, -17.20f), new Vector3(-6.00f, 6.00f, -17.20f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-12.00f, 1.20f, 2.00f), new Vector3(12.00f, 1.20f, 2.00f), new Vector3(-12.00f, 1.20f, -12.00f), new Vector3(12.00f, 1.20f, -12.00f) },
                     };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.

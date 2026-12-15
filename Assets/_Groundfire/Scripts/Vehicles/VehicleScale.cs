@@ -227,7 +227,9 @@ namespace Groundfire
                 case VehicleId.GadgetMobile1: return 6.85f;
                 case VehicleId.GadgetMobile2: return 6.85f;
                 case VehicleId.AlienFighterID4: return 15.00f;
-                case VehicleId.CityDestroyerID4: return 30.00f;
+                // Build #389 (381, Jesse: scale 10x): 300 m disc.
+                case VehicleId.CityDestroyerID4: return 300.00f;
+                case VehicleId.DuneHarvester: return 36.00f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

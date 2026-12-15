@@ -1234,10 +1234,25 @@ namespace Groundfire
             }
             else if (id == VehicleId.CityDestroyerID4)
             {
-                frontZ = 15.000f;
+                frontZ = 150.000f;
                 // 2026-12-14 build #388 (v380): Independence Day City Destroyer supplied by Jesse, underside texture supplied by Jesse.
+                // Build #389 (381, Jesse: "Make the scale of the City
+                // destroyer 10x"): staged size x10 — 300.2 m wide x
+                // 14.2 m tall x 300 m long (was 30.02 x 1.42 x 30).
+                // Builder scale, ground offset, collider dims and
+                // frontZ all x10; hardpoints x10 in Hardpoints.cs;
+                // base length 300 in VehicleScale.cs. Exhaust flame
+                // diameter 5.0 m (was the shared 0.50) so the discs
+                // stay proportional to the hull.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "CityDestroyerID4", "CityDestroyerID4",
-                    0.01504178f, 0.710f, 30.02f, 1.42f, 30.00f, exhaustSettings);
+                    0.15041780f, 7.100f, 300.20f, 14.20f, 300.00f, exhaustSettings, 5.0f);
+            }
+            else if (id == VehicleId.DuneHarvester)
+            {
+                frontZ = 18.000f;
+                // 2026-12-14 build #389 (v381): Dune harvester supplied by Jesse (no author in GLB metadata). Intake arm nose +Z, domed hull aft, mast over arm root.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "DuneHarvester", "DuneHarvester",
+                    0.01805014f, 8.103f, 29.87f, 16.21f, 36.00f, exhaustSettings);
             }
             else if (id == VehicleId.Batpod)
             {
@@ -2407,7 +2422,8 @@ namespace Groundfire
         // so JP logo/number/window decals don't show opaque rectangles.
         private static RearExhaustParts BuildDownloadedVehicle377(GameObject root, HardpointSet hp,
             string resource, string cacheKey, float scale, float yOffset,
-            float width, float height, float length, VehicleExhaustStore.VehicleExhaustSettings exhaustSettings)
+            float width, float height, float length, VehicleExhaustStore.VehicleExhaustSettings exhaustSettings,
+            float flameDiameter = 0.50f)
         {
             Mesh mesh = Resources.Load<Mesh>(resource + "/" + resource);
             if (mesh != null)
@@ -2429,7 +2445,7 @@ namespace Groundfire
                     MatMetal(cacheKey + "Fallback", new Color(0.45f, 0.45f, 0.45f), 0.35f, 0.5f));
             }
             AddCollider(root, new Vector3(0f, yOffset, 0f), new Vector3(width, height, length));
-            return AddRearExhaustFlame(root, hp.EngineMounts, 0.50f, null, null, false, exhaustSettings);
+            return AddRearExhaustFlame(root, hp.EngineMounts, flameDiameter, null, null, false, exhaustSettings);
         }
 
         private static Material DownloadedMaterial377(string resource, string cacheKey)

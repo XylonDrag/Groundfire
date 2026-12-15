@@ -911,6 +911,11 @@ namespace Groundfire
             CurrentEnvironment = HangarEnvironment.Ground;
             shownEnvironment = HangarEnvironment.Ground;
             shownVehicle = null;
+            // Build #389 (381): if an oversize ship hid the shell,
+            // restore it so the next visit starts from the normal
+            // shell state (Show re-applies theme/visibility anyway,
+            // but never leave the flag latched).
+            UpdateOversizeShell(false);
             if (hangarRoot != null)
             {
                 hangarRoot.SetActive(false);
@@ -1884,9 +1889,27 @@ namespace Groundfire
             // the narrow strip — see the framing sim (the vault pull
             // binds past that, so a bigger factor only makes the
             // camera end up closer again).
+            float featuredLength = VehicleLength(FeaturedTransform);
             FramingForForward(shownVehicle.position, framingForward,
-                VehicleLength(FeaturedTransform), orbitYawOffset, out cameraPos, out lookAt,
+                featuredLength, orbitYawOffset, out cameraPos, out lookAt,
                 1f, compactPreview ? CompactDistanceFactor : 1f);
+            // Build #389 (381): oversize featured ship (300 m City
+            // Destroyer) — no in-shell clamp (it would drag the
+            // camera inside the hull), shell hidden, pan still
+            // shifts both points. Normal ships unchanged below.
+            bool oversize = featuredLength > OversizeHangarLength;
+            UpdateOversizeShell(oversize);
+            if (oversize)
+            {
+                if (hangarRoot != null)
+                {
+                    Vector3 oversizePan = hangarRoot.transform.TransformDirection(
+                        new Vector3(panOffset.x, 0f, panOffset.y));
+                    cameraPos += oversizePan;
+                    lookAt += oversizePan;
+                }
+                return;
+            }
             if (hangarRoot == null)
             {
                 return;
@@ -2214,6 +2237,16 @@ namespace Groundfire
             {
                 return CurrentEnvironment == HangarEnvironment.Underwater;
             }
+            // Build #389 (381): an oversize ship (300 m City
+            // Destroyer) never parks in an 8 m bay — it would
+            // engulf the hangar. Base length x its Model Settings
+            // scale, same measure as the featured framing.
+            float parkedLength = VehicleScaleStore.BaseLengthFor(id)
+                * VehicleScaleStore.GetScale(id);
+            if (parkedLength > OversizeHangarLength)
+            {
+                return false;
+            }
             return true;
         }
 
@@ -2250,16 +2283,66 @@ namespace Groundfire
         }
 
         /// <summary>Camera distance for a vehicle of this length:
-        /// 1.55x the length, clamped to the 8.5–60 m showroom range.
+        /// 1.55x the length, clamped to the 8.5–600 m showroom range.
         /// Batmobile 5.7 m -> 8.8 m; Mammoth 7.5 m -> 11.6 m. The
         /// top of the range used to be 12.5 m — raised for the
         /// per-model scale (2026-12-01): a 2x Batmobile is 11.4 m
-        /// and needs 17.7 m, a 27 m SeaQuest needs 41.9 m.
+        /// and needs 17.7 m, a 27 m SeaQuest needs 41.9 m. Raised
+        /// again build #389 (381, Jesse: City Destroyer scale 10x
+        /// = 300 m disc): it frames at 465 m, outside the shell
+        /// (hidden for oversize ships — see FramingWithPan).
         /// Unscaled vehicles never reach past 11.6 m, so their
         /// framing is byte-identical.</summary>
         public static float FramingDistance(float vehicleLength)
         {
-            return Mathf.Clamp(vehicleLength * 1.55f, 8.5f, 60f);
+            return Mathf.Clamp(vehicleLength * 1.55f, 8.5f, 600f);
+        }
+
+        /// <summary>Build #389 (381): a featured vehicle longer
+        /// than the hangar shell is wide (~24.7 m interior) cannot
+        /// be shown inside it — the 300 m City Destroyer would
+        /// engulf the room and the camera clamp would put the
+        /// camera inside the hull. Oversize ships frame from
+        /// outside at their full framing distance with the shell
+        /// hidden (lights stay — they are hangarRoot children,
+        /// not shell children); normal ships are byte-identical.
+        /// 24 m threshold: the 27 m SeaQuest already poked
+        /// through the vault, so it takes the outside shot too.</summary>
+        private const float OversizeHangarLength = 24f;
+        private bool oversizeShellHidden;
+
+        private void UpdateOversizeShell(bool oversize)
+        {
+            if (oversize == oversizeShellHidden)
+            {
+                return;
+            }
+            oversizeShellHidden = oversize;
+            if (oversize)
+            {
+                if (hangarModel != null)
+                {
+                    hangarModel.gameObject.SetActive(false);
+                }
+                Transform[] shells = new Transform[]
+                {
+                    spaceHangarTerran, spaceHangarVossk, spaceHangarVoid,
+                    spaceHangarMidorian, spaceHangarNivelian,
+                };
+                for (int i = 0; i < shells.Length; i++)
+                {
+                    if (shells[i] != null)
+                    {
+                        shells[i].gameObject.SetActive(false);
+                    }
+                }
+            }
+            else
+            {
+                // Back to a normal ship: restore exactly the shell
+                // this environment/world would show.
+                ApplySpaceHangarVisibility(GameManager.CurrentWorld);
+            }
         }
 
         /// <summary>
