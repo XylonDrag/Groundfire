@@ -774,6 +774,34 @@ namespace Groundfire
             new StationDef(TownId.WaterNadir, WorldData.WaterNadirPos + WorldData.WaterOffset),
         };
 
+        // 2026-12-15 (build #390 / v382 — Dune system): the
+        // fourteen side/deep station slots of a Dune planet
+        // (6-13 + the six #253 stations 22-27; slot 5, the main
+        // Water Station, is OceanBuilder's). Definitions are
+        // cached lazily per planet from TownPos — the single
+        // source of truth for positions.
+        private static readonly int[] DuneStationSlots = new int[]
+        {
+            6, 7, 8, 9, 10, 11, 12, 13, 22, 23, 24, 25, 26, 27,
+        };
+        private static readonly StationDef[][] s_duneStations =
+            new StationDef[WorldData.DuneWorldCount][];
+        private static StationDef[] DuneStationsFor(WorldId world)
+        {
+            int i = WorldData.DuneIndex(world);
+            if (s_duneStations[i] == null)
+            {
+                StationDef[] defs = new StationDef[DuneStationSlots.Length];
+                for (int k = 0; k < DuneStationSlots.Length; k++)
+                {
+                    TownId town = WorldData.DuneTown(world, DuneStationSlots[k]);
+                    defs[k] = new StationDef(town, WorldData.TownPos(town));
+                }
+                s_duneStations[i] = defs;
+            }
+            return s_duneStations[i];
+        }
+
         private const float PadHalfSize = 20f;
         private const float GarageZoneRadius = 15f;
 
@@ -822,6 +850,17 @@ namespace Groundfire
         /// </summary>
         public static bool TryDeckHeight(float x, float z, out float deckY)
         {
+            // 2026-12-15 (build #390 — Dune system): a query
+            // standing in a Dune world scans only that planet's
+            // fourteen pads (every pad sits well inside its own
+            // world's territory, so routing by WorldForX is
+            // exact and the legacy multi-world scan below never
+            // pays for 24 more worlds).
+            WorldId duneWorld = WorldData.WorldForX(x);
+            if (WorldData.IsDuneWorld(duneWorld))
+            {
+                return TryDeckHeightIn(x, z, DuneStationsFor(duneWorld), out deckY);
+            }
             for (int i = 0; i < Stations.Length; i++)
             {
                 Vector3 p = Stations[i].Pos;
@@ -1466,6 +1505,32 @@ namespace Groundfire
             s_earthBuilt = true;
         }
 
+        // 2026-12-15 (build #390 / v382 — Dune system): builds
+        // one Dune planet's fourteen side/deep stations
+        // (slots 6-13, 22-27), generic for all 24. Idempotent
+        // per planet; same pattern as EnsureEarth. Called by
+        // the DuneWorlds OceanStations step.
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureDune before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            StationDef[] defs = DuneStationsFor(world);
+            for (int i = 0; i < defs.Length; i++)
+            {
+                instance.BuildStation(defs[i].Town, defs[i].Pos);
+            }
+            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+        }
+
         private void Awake()
         {
             instance = this;
@@ -1506,6 +1571,28 @@ namespace Groundfire
                 return;
             }
             Vector3 p = GameManager.Instance.PlayerVehicle.transform.position;
+            // 2026-12-15 (build #390 — Dune system): routed by
+            // the player's world — near one of this planet's
+            // fourteen pads the hangar environment is Underwater;
+            // leaving them (and clear of the planet's south Water
+            // Station pad, OceanBuilder's) resets to Ground. The
+            // legacy multi-world poll below never pays for 24
+            // more worlds, and Dune never falls into it.
+            WorldId playerWorld = WorldData.WorldForX(p.x);
+            if (WorldData.IsDuneWorld(playerWorld))
+            {
+                if (IsNearPad(p, DuneStationsFor(playerWorld)))
+                {
+                    HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
+                }
+                else if (HangarView.CurrentEnvironment == HangarView.HangarEnvironment.Underwater
+                    && Vector3.Distance(p, WorldData.WaterStationPos
+                        + new Vector3(WorldData.WorldOffsetFor(playerWorld), 0f, 0f)) > WorldData.GarageRadius)
+                {
+                    HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
+                }
+                return;
+            }
             // 2026-12-02 (build 17): both worlds' pads; the reset
             // also requires clearing the Vossk south pad, so it can
             // never clobber Underwater while the player is there.

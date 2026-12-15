@@ -8341,6 +8341,13 @@ namespace Groundfire
 
         private string TownName(TownId town)
         {
+            // build #390 (Dune system): Dune town names from
+            // DuneData — the switch default read "Dusthaven"
+            // for every Dune town.
+            if (WorldData.IsDuneTown(town))
+            {
+                return DuneData.TownName(town);
+            }
             switch (town)
             {
                 case TownId.IronFlats:
@@ -10106,6 +10113,23 @@ namespace Groundfire
             // name would collide with the Terran moon station in
             // cross-world lists). The town case falls through to
             // TownName() (B'akrram / Xy'thar).
+            // build #390 (Dune system): a Dune planet's space
+            // dock zone carries Town = its slot-0 ground town —
+            // proximity to the station (500 m) reads "<Planet>
+            // Station", otherwise the real town. No Dune moons.
+            if (WorldData.IsDuneTown(town) && WorldData.DuneTownSlot(town) == 0)
+            {
+                WorldId duneWorld = WorldData.DuneWorldOfTown(town);
+                if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
+                {
+                    Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
+                    if (Vector3.Distance(pos, StationMaterials.StationDockPositionFor(duneWorld)) <= 500f)
+                    {
+                        return DuneData.NameFor(duneWorld) + " Station";
+                    }
+                }
+                return TownName(town);
+            }
             if (town == TownId.VosskDusthaven)
             {
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)

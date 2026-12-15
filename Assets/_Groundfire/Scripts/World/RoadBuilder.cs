@@ -228,6 +228,24 @@ namespace Groundfire
         private static readonly Vector2[][] EarthRoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.EarthOffsetX);
 
+        // 2026-12-15 (build #390 / v382 — Dune system): the same
+        // road graph at each Dune planet's offset, cached lazily
+        // per planet (24 graphs, built on first use — never 24
+        // static initialisers). Same shapes, standard 8-town
+        // layout, world coords.
+        private static readonly Vector2[][][] s_duneRoadPolylines =
+            new Vector2[WorldData.DuneWorldCount][][];
+        private static Vector2[][] DuneRoadPolylinesFor(WorldId world)
+        {
+            int i = WorldData.DuneIndex(world);
+            if (s_duneRoadPolylines[i] == null)
+            {
+                s_duneRoadPolylines[i] = OffsetPolylines(RoadPolylines,
+                    WorldData.WorldOffsetFor(world));
+            }
+            return s_duneRoadPolylines[i];
+        }
+
         // 2026-12-08 (build #257 — Jesse, 01:02 EST: the Pirate
         // world has SIXTEEN towns, connected by intersecting
         // roads): the Pirate extra-8 towns sit OFF the Terran
@@ -371,6 +389,11 @@ namespace Groundfire
         // X). NPC spawning picks length-weighted points from these.
         public static Vector2[][] AllRoadPolylinesFor(WorldId world)
         {
+            // 2026-12-15 (build #390 — Dune system)
+            if (WorldData.IsDuneWorld(world))
+            {
+                return DuneRoadPolylinesFor(world);
+            }
             if (world == WorldId.Void)
             {
                 return VoidRoadPolylines;
@@ -1096,6 +1119,31 @@ namespace Groundfire
             s_earthBuilt = true;
         }
 
+        // 2026-12-15 (build #390 / v382 — Dune system): one Dune
+        // planet's road graph — same pattern as EnsureEarth
+        // (Terran mirror, planet accent through
+        // NeonBlueFor/ThemeColor), generic for all 24.
+        // Idempotent per planet; called by
+        // DuneWorlds.EnsureBuilt on first travel.
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureDune before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilder" + world);
+            instance.BuildRoadsForWorld(go.transform, DuneRoadPolylinesFor(world),
+                WorldData.GroundTownsFor(world), world.ToString(), world);
+            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+        }
+
         // 2026-12-08 (build #266 — Water World, marker
         // WaterNoLand): NO roads for Water World — there is
         // deliberately NO EnsureWater here. The entire planet is
@@ -1473,6 +1521,29 @@ namespace Groundfire
             DrivewayPoints(TownId.EarthStonepeak),
         };
 
+        // 2026-12-15 (build #390 — Dune system): the eight
+        // driveways of one Dune planet, cached lazily per planet
+        // (DrivewayPoints is world-aware: TownPos + slot
+        // ArriveDir). Lazy, not static-initialised, so 24
+        // planets cost nothing until first queried/built.
+        private static readonly Vector2[][][] s_duneDrivewayPolylines =
+            new Vector2[WorldData.DuneWorldCount][][];
+        private static Vector2[][] DuneDrivewayPolylinesFor(WorldId world)
+        {
+            int i = WorldData.DuneIndex(world);
+            if (s_duneDrivewayPolylines[i] == null)
+            {
+                TownId[] towns = WorldData.GroundTownsFor(world);
+                Vector2[][] polys = new Vector2[towns.Length][];
+                for (int t = 0; t < towns.Length; t++)
+                {
+                    polys[t] = DrivewayPoints(towns[t]);
+                }
+                s_duneDrivewayPolylines[i] = polys;
+            }
+            return s_duneDrivewayPolylines[i];
+        }
+
         public static bool IsOnDriveway(Vector3 pos)
         {
             return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
@@ -1480,6 +1551,25 @@ namespace Groundfire
 
         public static float DistanceToDriveway(Vector3 pos)
         {
+            // 2026-12-15 (build #390 — Dune system): a world-coord
+            // query standing in a Dune world scans only that
+            // planet's eight cached driveways (the networks are
+            // 20,000 m apart, so the nearest is always its own;
+            // scanning all 24 would tax every frame). Local-coord
+            // queries never route Dune (local |x| <= ~3000), so
+            // the legacy scan below is untouched for them.
+            WorldId duneWorld = WorldData.WorldForX(pos.x);
+            if (WorldData.IsDuneWorld(duneWorld))
+            {
+                Vector2 dp = new Vector2(pos.x, pos.z);
+                float duneBestDist = float.MaxValue;
+                Vector2 duneBest = dp;
+                foreach (Vector2[] poly in DuneDrivewayPolylinesFor(duneWorld))
+                {
+                    NearestOnPolyline(dp, poly, ref duneBest, ref duneBestDist);
+                }
+                return duneBestDist;
+            }
             // 2026-12-02 (build 17): all three worlds' driveways
             // — the networks are ~14,000 m apart, so the nearest is
             // always the caller's own world.
@@ -1596,6 +1686,27 @@ namespace Groundfire
         // always the caller's own world.
         public static Vector2 NearestRoadPoint(Vector2 p, out float distance)
         {
+            // 2026-12-15 (build #390 — Dune system): a world-coord
+            // query standing in a Dune world scans only that
+            // planet's cached graph and returns the nearest point
+            // in WORLD coords (splatmap, NPCs, off-road check).
+            // Terrain flattening passes LOCAL coords, which never
+            // route Dune (local |x| <= ~3000), so it keeps reading
+            // the Terran graph below and gets the local nearest
+            // point its road-height blend expects — the Dune
+            // graph is the same shape, so the distance is exact.
+            WorldId duneWorld = WorldData.WorldForX(p.x);
+            if (WorldData.IsDuneWorld(duneWorld))
+            {
+                Vector2 duneBest = p;
+                float duneBestDist = float.MaxValue;
+                foreach (Vector2[] poly in DuneRoadPolylinesFor(duneWorld))
+                {
+                    NearestOnPolyline(p, poly, ref duneBest, ref duneBestDist);
+                }
+                distance = duneBestDist;
+                return duneBest;
+            }
             Vector2 best = LoopPoints[0];
             float bestDist = float.MaxValue;
             foreach (Vector2[] poly in RoadPolylines)

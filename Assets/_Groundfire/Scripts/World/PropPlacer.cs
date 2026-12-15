@@ -778,6 +778,34 @@ namespace Groundfire
             s_earthBuilt = true;
         }
 
+        // 2026-12-15 (build #390 / v382 — Dune system): one Dune
+        // planet's props — desert scatter, generic for all 24.
+        // ScatterSolPlanet is the generic bare-planet recipe
+        // (rocks + road signs/crates + ocean coral/kelp, no
+        // trees/grass/region foliage; heights sampled at world
+        // coords so props sit on the Dune dune terrain, palette
+        // through ThemeColor's accent branch). Idempotent per
+        // planet; called by DuneWorlds.EnsureBuilt on first
+        // travel, never at startup.
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureDune before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacer" + world);
+            instance.ScatterSolPlanet(go.transform,
+                WorldData.WorldOffsetFor(world), world.ToString());
+            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+        }
+
         // Coral + kelp only (see EnsureWater): the shelf/trench/
         // side-shelf zones of ScatterCoral, translated to the
         // Water offset — same lists, same combine calls as the

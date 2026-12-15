@@ -360,6 +360,18 @@ namespace Groundfire
             // Mercury (563) .. Pluto (731), 28 towns each —
             // the first six are the delivery range, as every
             // other world.
+            // 2026-12-15 (build #390 / v382 — Dune system): a
+            // Dune planet's delivery range starts at its slot 0;
+            // Earth (759) joins too — it fell through to Terran
+            // before. Neither may route to Terran.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return (int)WorldData.DuneTown(world, 0);
+            }
+            if (world == WorldId.Earth)
+            {
+                return WorldData.EarthTownOffset;
+            }
             return world == WorldId.Pluto
                 ? WorldData.PlutoTownOffset
                 : world == WorldId.Neptune
@@ -435,13 +447,13 @@ namespace Groundfire
             WorldId destWorld = boardWorld;
             if (rng.Next(0, 3) == 0)
             {
-                // WorldId is contiguous 0..26 (Terran..Pluto,
-                // build #377 added Mercury 20 .. Pluto 26):
-                // roll over the 26 other worlds, skipping the
+                // WorldId is contiguous 0..51 (Terran..Sikun,
+                // build #390 added Earth 27 + Dune 28..51):
+                // roll over the 51 other worlds, skipping the
                 // board's own (roll >= boardWorld shifts up
                 // one, so destWorld is never boardWorld and
                 // never past Pluto).
-                int roll = rng.Next(0, 26);
+                int roll = rng.Next(0, 51);
                 destWorld = (WorldId)(roll >= (int)boardWorld ? roll + 1 : roll);
             }
             TownId dest = town;

@@ -91,6 +91,41 @@ namespace Groundfire
         private static readonly Dictionary<WorldId, Vector3> dockPositionCache =
             new Dictionary<WorldId, Vector3>();
 
+        // 2026-12-15 (build #390 / v382 — Dune system): the 24
+        // Dune worlds reuse existing station meshes generically,
+        // cycling these 13 source worlds by Dune index. Kaamo is
+        // deliberately absent (the Kaamo Club mesh is never used
+        // for another world), Void is absent (5x scale / dock
+        // special case) and Ceti is absent (base-only ISS, needs
+        // the missing-submesh tolerance). Every source here has
+        // base + emissive + lights meshes, so Dune stations take
+        // the standard three-mesh path with no tolerance branch.
+        // No new mesh, no new credit.
+        private static readonly WorldId[] DuneStationSourceWorlds = new WorldId[]
+        {
+            WorldId.Terran, WorldId.Vossk, WorldId.Mars,
+            WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate,
+            WorldId.Octopod, WorldId.Grey, WorldId.Bobolian,
+            WorldId.Leonid, WorldId.Occular, WorldId.OldOnes,
+            WorldId.Water,
+        };
+
+        /// <summary>
+        /// Build #390 / v382: which existing world's station mesh
+        /// (and gate disc/emblem art) a Dune world reuses. Cycles
+        /// DuneStationSourceWorlds by Dune index; non-Dune worlds
+        /// return themselves, so callers can use it unguarded.
+        /// </summary>
+        public static WorldId DuneStationSourceWorldFor(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world))
+            {
+                return world;
+            }
+            return DuneStationSourceWorlds[
+                WorldData.DuneIndex(world) % DuneStationSourceWorlds.Length];
+        }
+
         /// <summary>
         /// Build #359 (Jesse): the one resource-name owner for each
         /// world's space-station mesh. SpaceEnvironment builds the
@@ -101,6 +136,12 @@ namespace Groundfire
         /// </summary>
         public static string StationMeshResourceFor(WorldId world)
         {
+            // Build #390 / v382: Dune worlds reuse their source
+            // world's mesh (never Kaamo — see the source list).
+            if (WorldData.IsDuneWorld(world))
+            {
+                return StationMeshResourceFor(DuneStationSourceWorldFor(world));
+            }
             if (world == WorldId.Void) return "VoidStation";
             if (world == WorldId.Vossk || world == WorldId.Vossk2) return "VosskStation";
             if (world == WorldId.Mars) return "MarsStation";
@@ -353,6 +394,40 @@ namespace Groundfire
         public static Material StationBaseMaterial(string station) { return Base(station, Color.white); }
         public static Material StationEmissiveMaterial(string station) { return Emissive(station, Color.white); }
         public static Material StationLightsMaterial(string station) { return Lights(station, Color.white); }
+
+        // 2026-12-15 (build #390 / v382 — Dune system): accent-
+        // tinted variants of the reused source station's
+        // materials, so each Dune station reads in its planet's
+        // accent colour (DuneData.AccentFor) without new art.
+        // The tint/emission colour is part of the Base/Emissive/
+        // Lights cache key, so these never mutate the source
+        // world's shared white materials. Alpha stays 1 (a raw
+        // Color multiply would scale it).
+        private static Color DuneAccentTint(WorldId world, float amount)
+        {
+            Color tint = Color.Lerp(Color.white,
+                DuneData.AccentFor(world), amount);
+            tint.a = 1f;
+            return tint;
+        }
+
+        public static Material DuneStationBaseFor(WorldId world)
+        {
+            return Base(StationMeshResourceFor(world),
+                DuneAccentTint(world, 0.35f));
+        }
+
+        public static Material DuneStationEmissiveFor(WorldId world)
+        {
+            return Emissive(StationMeshResourceFor(world),
+                DuneAccentTint(world, 0.50f));
+        }
+
+        public static Material DuneStationLightsFor(WorldId world)
+        {
+            return Lights(StationMeshResourceFor(world),
+                DuneAccentTint(world, 0.50f));
+        }
 
 
         // 2026-12-13 (build #380 — Jesse, v370 screenshots):

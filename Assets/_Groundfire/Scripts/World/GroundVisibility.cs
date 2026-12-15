@@ -108,6 +108,17 @@ namespace Groundfire
             "SpaceStation",     // space stations (SpaceStation, SpaceStationVossk, ...).
             "JumpGateSpace",    // return gates (JumpGateSpace, JumpGateSpaceVossk, ...).
             "InterWorldGate",   // all inter-world rings (InterWorldGate, InterWorldGateTerranEast, ...).
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // no new prefix needed — every Dune space root
+            // already matches above by construction
+            // (SpaceStation<World>, JumpGateSpace<World>,
+            // InterWorldGate<World>Grid27..50,
+            // SpaceTraffic<World>, SpaceAsteroids<World>).
+            // Neighbor-planet roots (NeighborPlanets_<Host>,
+            // children of the SpaceEnvironment host) are
+            // deliberately NOT collected here: UpdateNeighbor-
+            // Planets shows only the current host's sky, and
+            // collecting them would fight that toggling.
         };
 
         // Children of the SpaceEnvironment host hidden while on the ground. The Terran belt,

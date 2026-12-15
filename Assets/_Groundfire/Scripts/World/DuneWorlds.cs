@@ -1,0 +1,138 @@
+// Groundfire — Dune System worlds coordinator (build #390 / v382, Jesse).
+//
+// 24 Dune planet worlds (Arrakis .. Sikun), each a full world in
+// the Sol/Earth template: terrain, ocean, towns, roads, props,
+// ocean stations, space, ground gate, NPCs, creatures — built
+// LAZILY on first travel, never at startup, one generic path for
+// all 24 (data in DuneData, slot arithmetic in WorldData).
+// No mine interior, no moon, no stunt area, no Target Range —
+// same omissions as Sol/Earth. Arrakis dressing (wind trap,
+// sandworms, ornithopter/harvester NPCs) is a later build.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public static class DuneWorlds
+    {
+        private static readonly HashSet<WorldId> s_built = new HashSet<WorldId>();
+        private static readonly Dictionary<WorldId, string> s_errors = new Dictionary<WorldId, string>();
+
+        public static bool IsBuilt(WorldId world) { return s_built.Contains(world); }
+
+        public static string LastBuildError(WorldId world)
+        {
+            string e;
+            return s_errors.TryGetValue(world, out e) ? e : null;
+        }
+
+        private static readonly string[] s_stepNames = new string[]
+        {
+            "Terrain", "Ocean", "Towns", "Roads", "Props",
+            "OceanStations", "Space", "JumpGate", "NPCs", "Creatures",
+        };
+
+        private static Action[] StepsFor(WorldId world)
+        {
+            return new Action[]
+            {
+                () => TerrainGenerator.EnsureDune(world),
+                () => OceanBuilder.EnsureDune(world),
+                () => TownBuilder.EnsureDune(world),
+                () => RoadBuilder.EnsureDune(world),
+                () => PropPlacer.EnsureDune(world),
+                () => OceanStations.EnsureDune(world),
+                () => SpaceEnvironment.EnsureDune(world),
+                () => JumpGateSystem.EnsureDune(world),
+                () => NpcSpawner.EnsureDune(world),
+                () => CreatureSpawner.EnsureDune(world),
+            };
+        }
+
+        public static void EnsureBuilt(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_built.Contains(world))
+            {
+                return;
+            }
+            s_errors.Remove(world);
+            Action[] steps = StepsFor(world);
+            for (int i = 0; i < steps.Length; i++)
+            {
+                Exception err;
+                if (!TryRunStep(world, i, steps[i], out err))
+                {
+                    s_errors[world] = s_stepNames[i] + ": " + LoadingScreen.FormatError(err);
+                    return;
+                }
+            }
+            s_built.Add(world);
+            Debug.Log("[DuneWorlds] " + DuneData.NameFor(world) + " world built (terrain + ocean + towns + roads + props + ocean stations + space + ground gate + NPCs + creatures; no mine, no moon, no stunt area, no target range).");
+        }
+
+        public static IEnumerator EnsureBuiltAsync(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_built.Contains(world))
+            {
+                yield break;
+            }
+            s_errors.Remove(world);
+            Action[] steps = StepsFor(world);
+            for (int i = 0; i < steps.Length; i++)
+            {
+                SafeSetProgress(0.25f + 0.75f * i / steps.Length,
+                    "Building the " + DuneData.NameFor(world) + " homeworld…");
+                Exception err;
+                if (!TryRunStep(world, i, steps[i], out err))
+                {
+                    s_errors[world] = s_stepNames[i] + ": " + LoadingScreen.FormatError(err);
+                    yield break;
+                }
+                yield return null;
+            }
+            SafeSetProgress(1f, "Building the " + DuneData.NameFor(world) + " homeworld…");
+            s_built.Add(world);
+            Debug.Log("[DuneWorlds] " + DuneData.NameFor(world) + " world built.");
+        }
+
+        private static bool TryRunStep(WorldId world, int i, Action run, out Exception error)
+        {
+            error = null;
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                run();
+            }
+            catch (Exception e)
+            {
+                error = e;
+                Debug.LogError("[DuneWorlds] " + DuneData.NameFor(world) + " builder " + s_stepNames[i]
+                    + " failed after " + sw.ElapsedMilliseconds + " ms: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+                return false;
+            }
+            Debug.Log("[DuneWorlds] " + DuneData.NameFor(world) + " builder " + s_stepNames[i]
+                + " done in " + sw.ElapsedMilliseconds + " ms.");
+            return true;
+        }
+
+        private static void SafeSetProgress(float value, string status)
+        {
+            try
+            {
+                if (LoadingScreen.IsCreated)
+                {
+                    LoadingScreen.Instance.SetProgress(value, status);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[DuneWorlds] progress update failed: "
+                    + e.GetType().Name + ": " + e.Message);
+            }
+        }
+    }
+}

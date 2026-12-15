@@ -146,6 +146,11 @@ public class KahdorJump : MonoBehaviour
     private static Texture2D spiralTextureUranus;
     private static Texture2D spiralTextureNeptune;
     private static Texture2D spiralTexturePluto;
+    // 2026-12-15 (build #390 / v382 — Dune system): one cached
+    // spiral per Dune planet, indexed by DuneIndex, each in
+    // the planet's DuneData accent colour.
+    private static readonly Texture2D[] spiralTexturesDune =
+        new Texture2D[WorldData.DuneWorldCount];
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -344,6 +349,13 @@ public class KahdorJump : MonoBehaviour
         if (dest.World == WorldId.Earth && !EarthWorld.IsBuilt)
         {
             StartCoroutine(BuildEarthThenJump(dest));
+            return;
+        }
+        // 2026-12-15 (build #390 / v382 — Dune system): same
+        // lazy-build safety net, generic over the 24 planets.
+        if (WorldData.IsDuneWorld(dest.World) && !DuneWorlds.IsBuilt(dest.World))
+        {
+            StartCoroutine(BuildDuneThenJump(dest));
             return;
         }
         BeginJumpNow(dest);
@@ -903,6 +915,30 @@ public class KahdorJump : MonoBehaviour
         BeginJumpNow(dest);
     }
 
+    // 2026-12-15 (build #390 / v382 — Dune system): the Earth
+    // mirror, generic over the 24 Dune planets — build first
+    // behind the loading screen, refuse with the error named.
+    private IEnumerator BuildDuneThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        WorldId world = dest.World;
+        string name = DuneData.NameFor(world);
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => DuneWorlds.EnsureBuilt(world),
+            "Building the " + name + " homeworld…"));
+        string buildError = DuneWorlds.LastBuildError(world) ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] " + name + " build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the " + name
+                    + " homeworld (" + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
     /// <summary>
     /// The portal flight itself. The two reachability refusals
     /// are the DEST autopilot's own (see EngageStation): from
@@ -1094,7 +1130,9 @@ public class KahdorJump : MonoBehaviour
                 // seven planets).
                 // 2026-12-13 (build #383): widest span ends at
                 // the Earth clamp (Earth easternmost now).
-                spaceMaxX = GalaxyTravel.TransitClampMaxXEarth;
+                // 2026-12-15 (build #390 / v382 — Dune system):
+                // widest span ends at the Sikun clamp now.
+                spaceMaxX = GalaxyTravel.TransitClampMaxXDuneLast;
             }
             else
             {
@@ -1360,6 +1398,16 @@ public class KahdorJump : MonoBehaviour
     /// </summary>
     private static Color PortalAccentColor(WorldId world)
     {
+        // 2026-12-15 (build #390 / v382 — Dune system): the
+        // planet's DuneData accent lifted to emissive strength
+        // (brightest channel to 2.0, the Sol pattern).
+        if (WorldData.IsDuneWorld(world))
+        {
+            Color accent = DuneData.AccentFor(world);
+            float lift = 2.0f / Mathf.Max(0.01f,
+                Mathf.Max(accent.r, Mathf.Max(accent.g, accent.b)));
+            return new Color(accent.r * lift, accent.g * lift, accent.b * lift);
+        }
         if (world == WorldId.Void)
         {
             return new Color(1.6f, 0.45f, 1.1f);
@@ -1704,6 +1752,14 @@ public class KahdorJump : MonoBehaviour
                 return spiralTexturePluto;
             }
         }
+        else if (WorldData.IsDuneWorld(world))
+        {
+            Texture2D cached = spiralTexturesDune[WorldData.DuneIndex(world)];
+            if (cached != null)
+            {
+                return cached;
+            }
+        }
         else if (world == WorldId.Vossk)
         {
             if (spiralTextureVossk != null)
@@ -1737,7 +1793,10 @@ public class KahdorJump : MonoBehaviour
                 float arm = Mathf.Clamp01(wave * 0.5f + 0.5f);
                 float core = Mathf.Clamp01(1f - r * 0.7f);
                 float brightness = 0.25f + 0.75f * arm * core;
-                Color col = world == WorldId.Void
+                Color col = WorldData.IsDuneWorld(world)
+                    ? Color.Lerp(DuneData.AccentFor(world),
+                        DuneData.AccentFor(world) * 0.35f, r)
+                    : world == WorldId.Void
                     ? Color.Lerp(new Color(1.0f, 0.45f, 0.80f), new Color(0.6f, 0.10f, 0.50f), r)
                     : world == WorldId.Mars
                     ? Color.Lerp(new Color(1.0f, 0.55f, 0.15f), new Color(0.45f, 0.16f, 0.04f), r)
@@ -1899,6 +1958,10 @@ public class KahdorJump : MonoBehaviour
         else if (world == WorldId.Pluto)
         {
             spiralTexturePluto = tex;
+        }
+        else if (WorldData.IsDuneWorld(world))
+        {
+            spiralTexturesDune[WorldData.DuneIndex(world)] = tex;
         }
         else if (world == WorldId.Vossk)
         {

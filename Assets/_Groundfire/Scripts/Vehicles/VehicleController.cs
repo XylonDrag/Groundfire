@@ -647,6 +647,26 @@ namespace Groundfire
         private float pitchLoopSettleTarget;
         private float pitchLoopDirection;
         private bool pitchLoopInputHeld;
+        // Build #390 (382, Jesse GoF2 reference video): manual
+        // SPACE flight is true 6DOF orientation, GoF2-style.
+        // spaceOrientation is the ship's full attitude; stick
+        // left/right rotates it about the ship's OWN up axis and
+        // stick up/down about its OWN right axis (both at the
+        // yaw rate), velocity is along the nose, and releasing
+        // the stick holds the attitude/heading exactly — no
+        // auto-level, no settle-unwind, no flat-heading cruise,
+        // no XZ freeze, no one-way vertical clamp. heading /
+        // flyPitch are kept synced as derived readouts for HUD /
+        // autopilot handoff; they no longer define the attitude
+        // in manual space. spaceOrientationValid is false until
+        // first manual-space frame (seeded from the live
+        // transform) and cleared whenever another system owns
+        // attitude (autopilot, maneuver, sky, ground, dive), so
+        // re-entry always seeds from the current pose, no snap.
+        private Quaternion spaceOrientation = Quaternion.identity;
+        private bool spaceOrientationValid;
+        private float spacePitchInput;
+        private bool manualSpaceFlight;
         // 2026-11-29 flight banking: target roll (deg) for this
         // frame, computed in Update from the turn input and applied
         // by FollowAir / FollowDive. 0 when not flying/diving, not
@@ -1276,21 +1296,26 @@ namespace Groundfire
         /// a 15 m/s drive, 43 m at a 30 m/s fly cruise, capped
         /// at 60 m under boost so a dense city does not steer
         /// the ship from two blocks away.</summary>
-        private const float BuildingAvoidLookaheadMin = 14f;
-        private const float BuildingAvoidLookaheadMax = 60f;
-        private const float BuildingAvoidLookaheadSeconds = 1.1f;
+        private const float BuildingAvoidLookaheadMin = 35f;
+        private const float BuildingAvoidLookaheadMax = 240f;
+        private const float BuildingAvoidLookaheadSeconds = 2.4f;
         /// <summary>Build #390: the avoidance never commands
         /// more than this fraction of full steer, so a full
         /// opposite player steer always out-turns it — the
         /// player can still deliberately squeeze past / through
         /// (building collision is off, so nothing stops them).</summary>
-        private const float BuildingAvoidMaxSteer = 0.85f;
+        private const float BuildingAvoidMaxSteer = 1.0f;
         /// <summary>Build #390: peak tangential velocity
         /// deflection (deg) at full urgency. The nose turns by
         /// the steer term; the travel direction additionally
         /// rotates by up to this much, then eases back to the
         /// nose as the building clears.</summary>
-        private const float BuildingAvoidMaxDeflectDegrees = 38f;
+        private const float BuildingAvoidMaxDeflectDegrees = 85f;
+        /// <summary>382: probe/guard sphere radius — the 2.4 m
+        /// collision sphere plus a skin margin, so the hull
+        /// width (not just the centre ray) is what gets kept
+        /// out of the footprint.</summary>
+        private const float BuildingAvoidRadius = 2.65f;
         /// <summary>
         /// Build #44 (Jesse 2026-12-02): ship-to-ship collision
         /// damage. Grounded against weapon damage (WeaponCatalogue:
@@ -1375,6 +1400,7 @@ namespace Groundfire
         public void SyncHeading()
         {
             heading = transform.eulerAngles.y;
+            spaceOrientationValid = false;
         }
 
         private void Start()
@@ -2057,6 +2083,44 @@ namespace Groundfire
         // upright ship through the loop and the auto-level
         // ease back. Sky stick (±30° target) never sets it.
         public bool IsPitchLooping { get; private set; }
+
+        /// <summary>Build #390 (382): true while the player is
+        /// manually flying in space (GoF2 orientation mode). The
+        /// chase camera locks behind the ship frame whenever
+        /// this is true — not only while pitch input is held —
+        /// so the ship stays upright in frame and the scenery
+        /// pitches/rolls around it, exactly as the GoF2
+        /// reference. Autopilot / maneuver / sky / ground are
+        /// false (their existing camera behaviour is kept).</summary>
+        public bool IsManualSpaceFlight
+        {
+            get { return manualSpaceFlight; }
+        }
+
+        /// <summary>Build #390: ship nose direction in manual
+        /// space (velocity direction); transform.forward
+        /// otherwise.</summary>
+        public Vector3 NoseForward
+        {
+            get
+            {
+                return manualSpaceFlight && spaceOrientationValid
+                    ? spaceOrientation * Vector3.forward
+                    : transform.forward;
+            }
+        }
+
+        /// <summary>Build #390: ship up in manual space (camera
+        /// up / offset axis); transform.up otherwise.</summary>
+        public Vector3 ShipUp
+        {
+            get
+            {
+                return manualSpaceFlight && spaceOrientationValid
+                    ? spaceOrientation * Vector3.up
+                    : transform.up;
+            }
+        }
 
         /// <summary>
         /// 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
@@ -5537,7 +5601,13 @@ namespace Groundfire
             // floor included), applied after the move, so holding a
             // button at a limit just holds there.
             float verticalFly = 0f;
-            if (IsPlayerVehicle && flying && !diving && !inputBlocked
+            // Build #390 (382, GoF2 reference): ALT UP / ALT DOWN
+            // no longer add straight vertical velocity in manual
+            // space — GoF2 has no collective; up/down is stick
+            // pitch and velocity is along the nose only. The pair
+            // is inert in space (labels are MobileControls'; the
+            // sky PITCH pair is unchanged).
+            if (false && IsPlayerVehicle && flying && !diving && !inputBlocked
                 && !stopLatched && !autopilotActive && maneuverTimer <= 0f
                 && JumpGateSystem.IsInSpace && !MineGateway.IsUnderground)
             {
@@ -5604,6 +5674,12 @@ namespace Groundfire
             // / dive frame can never inherit a stale altitude hold.
             pitchAutoLeveling = false;
             manualPitchDirection = 0f;
+            // Build #390: manual-space mode is recomputed in the
+            // pitch block below; clear it here so a maneuver /
+            // autopilot / sky / ground frame can never inherit
+            // it (FollowAir rotation + camera read it).
+            manualSpaceFlight = false;
+            spacePitchInput = 0f;
             // Build #385: pitch-loop latch clears near level
             // (re-set below while button/space-stick held).
             if (Mathf.Abs(Mathf.DeltaAngle(0f, flyPitch)) < 2f)
@@ -5844,8 +5920,31 @@ namespace Groundfire
                 // stick Y (like yaw answers any nonzero stick X
                 // past the joystick's radial dead zone) — no
                 // extra 0.05 gate eating diagonal deflections.
+                // Build #390 (382, GoF2): manual space pitch is
+                // orientation input, applied with yaw in the
+                // heading step below (local-axis quaternion).
+                // No flyPitch integration, no release settle.
+                bool manualSpace = inSpace && flying && !autopilotActive
+                    && maneuverTimer <= 0f && IsPlayerVehicle;
+                manualSpaceFlight = manualSpace;
+                spacePitchInput = manualSpace ? pitchInput : 0f;
+                if (manualSpace)
+                {
+                    pitchLoopSettling = false;
+                    pitchLoopInputHeld = false;
+                    IsPitchLooping = pitchInput != 0f;
+                    if (!spaceOrientationValid)
+                    {
+                        spaceOrientation = transform.rotation;
+                        spaceOrientationValid = true;
+                    }
+                }
+                else
+                {
+                    spaceOrientationValid = false;
+                }
                 bool pitchLoopHeldNow = skyPitchButtonInput != 0f
-                    || (inSpace && pitchInput != 0f);
+                    || (inSpace && !manualSpace && pitchInput != 0f);
                 if (pitchLoopInputHeld && !pitchLoopHeldNow && IsPitchLooping)
                 {
                     pitchLoopSettling = true;
@@ -5895,6 +5994,15 @@ namespace Groundfire
                         pitchLoopInputHeld = true;
                         pitchLoopSettling = false;
                         flyPitch += skyPitchButtonInput * FlyPitchLoopRate * dt;
+                    }
+                    else if (manualSpace)
+                    {
+                        // Build #390: attitude integrated in the
+                        // heading step; flyPitch stays a derived
+                        // readout (synced there). Release holds
+                        // attitude exactly — nothing eases level.
+                        manualPitchDirection = pitchInput != 0f
+                            ? Mathf.Sign(pitchInput) : 0f;
                     }
                     else if (inSpace || MineGateway.IsUnderground)
                     {
@@ -6490,9 +6598,37 @@ namespace Groundfire
             // velocity deflection is applied to moveDir below.
             float buildingAvoidHeadingDelta = UpdateBuildingAvoidance(
                 dt, steer, speedRatio, diving, inputBlocked);
-            heading += steer * Data.TurnRate * TurnSharpness * turnAuthority * dt * Mathf.Rad2Deg
-                + buildingAvoidHeadingDelta;
-            heading = Mathf.Repeat(heading, 360f);
+            if (manualSpaceFlight && spaceOrientationValid)
+            {
+                // Build #390 (382, GoF2): stick rotates the ship
+                // about its OWN axes — left/right about ship up,
+                // up/down about ship right — both at the exact
+                // yaw rate (TurnRate x TurnSharpness x
+                // turnAuthority; full authority at commanded
+                // zero speed, so the ship rotates in place like
+                // GoF2). Simultaneous diagonal input composes in
+                // one local rotation. No world-Y heading
+                // integration: inverted, left still turns the
+                // nose screen-left. heading/flyPitch synced as
+                // derived readouts only.
+                float rateDeg = Data.TurnRate * TurnSharpness
+                    * turnAuthority * Mathf.Rad2Deg;
+                Quaternion localTurn =
+                    Quaternion.AngleAxis(steer * rateDeg * dt, Vector3.up)
+                    * Quaternion.AngleAxis(-spacePitchInput * rateDeg * dt, Vector3.right);
+                spaceOrientation = Quaternion.Normalize(spaceOrientation * localTurn);
+                Vector3 nose = spaceOrientation * Vector3.forward;
+                heading = Mathf.Repeat(
+                    Mathf.Atan2(nose.x, nose.z) * Mathf.Rad2Deg, 360f);
+                flyPitch = Mathf.Asin(Mathf.Clamp(nose.y, -1f, 1f))
+                    * Mathf.Rad2Deg;
+            }
+            else
+            {
+                heading += steer * Data.TurnRate * TurnSharpness * turnAuthority * dt * Mathf.Rad2Deg
+                    + buildingAvoidHeadingDelta;
+                heading = Mathf.Repeat(heading, 360f);
+            }
 
             // 2026-11-29 flight banking (Jesse): while flying or
             // diving, roll into the turn — left turn rolls left,
@@ -6659,30 +6795,29 @@ namespace Groundfire
                 // keeps the #386 flat-heading hold (Jesse
                 // asked for the sky; the 10 m mine band was
                 // not part of the request).
-                if (JumpGateSystem.IsInSpace)
+                if (manualSpaceFlight && spaceOrientationValid)
                 {
-                    float pitchRad = flyPitch * Mathf.Deg2Rad;
-                    float vert = Mathf.Sin(pitchRad);
-                    if (pitchAutoLeveling || manualPitchDirection == 0f)
-                    {
-                        vert = 0f;
-                    }
-                    else if (manualPitchDirection > 0f)
-                    {
-                        vert = Mathf.Max(vert, 0f);
-                    }
-                    else
-                    {
-                        vert = Mathf.Min(vert, 0f);
-                    }
-                    // Build #389: pitch input held -> XZ
-                    // frozen exactly, altitude vertical
-                    // only. No pitch input (settle /
-                    // centred) -> flat cruise resumes,
-                    // vert is 0 there by construction.
-                    moveDir = manualPitchDirection != 0f
-                        ? Vector3.up * vert
-                        : forward;
+                    // Build #390 (382, GoF2 reference): velocity
+                    // is along the nose, always — held pitch
+                    // flies the loop trajectory, release keeps
+                    // flying the held attitude/heading, inverted
+                    // flight travels inverted. Supersedes #386
+                    // orientation-only, #387 nose translation
+                    // with world-Y heading, #388 decoupled
+                    // vertical, and #389 XZ freeze. The space
+                    // band Y clamp in FollowAir still owns the
+                    // Groundfire space layout limits (station /
+                    // gates / planets sit in the 60-500 m band);
+                    // attitude is never flattened by it.
+                    moveDir = spaceOrientation * Vector3.forward;
+                }
+                else if (JumpGateSystem.IsInSpace)
+                {
+                    // Autopilot / maneuver space: pitched-nose
+                    // direction from heading + flyPitch, as the
+                    // airborne branch below (unchanged).
+                    moveDir = Quaternion.Euler(-flyPitch, heading, 0f)
+                        * Vector3.forward;
                 }
                 else if (MineGateway.IsUnderground)
                 {
@@ -6978,6 +7113,13 @@ namespace Groundfire
                     pos.z = Mathf.Clamp(pos.z, -halfSize, halfSize);
                 }
             }
+            // 382: swept building guard — the frame's whole
+            // displacement (cruise + dodge + maneuver slide +
+            // clamps) is sphere-cast against building
+            // colliders and slid tangentially, so no speed,
+            // drift, dodge or dense-block geometry can put the
+            // ship inside a footprint, flying or driving.
+            pos = GuardBuildingEntry(transform.position, pos);
             transform.position = pos;
 
             // 2026-11-30 mine (underground world): tunnel clamp —
@@ -7244,7 +7386,19 @@ namespace Groundfire
                 // maneuver roll angle (0 unless a maneuver runs).
                 roll = Mathf.Lerp(roll, flyBankTarget, spaceLevelK);
                 pitch = -flyPitch;
-                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + maneuverRollAngle + dodgeRoll);
+                if (manualSpaceFlight && spaceOrientationValid)
+                {
+                    // Build #390 (GoF2): full attitude from the
+                    // orientation quaternion; bank/barrel/maneuver
+                    // roll compose in ship-local space.
+                    transform.rotation = spaceOrientation
+                        * Quaternion.Euler(0f, 0f,
+                            roll + barrelRollAngle + maneuverRollAngle + dodgeRoll);
+                }
+                else
+                {
+                    transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + maneuverRollAngle + dodgeRoll);
+                }
                 return;
             }
 
@@ -8034,8 +8188,12 @@ namespace Groundfire
         {
             hitNormal = Vector3.zero;
             float best = -1f;
-            int count = Physics.RaycastNonAlloc(
-                origin, dir, buildingProbeBuffer, lookahead);
+            // 382: sphere cast, not a zero-width ray — the hull
+            // has width, and corner/drift approaches the centre
+            // ray missed until too late are caught by the sphere.
+            int count = Physics.SphereCastNonAlloc(
+                origin, BuildingAvoidRadius, dir,
+                buildingProbeBuffer, lookahead);
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = buildingProbeBuffer[i];
@@ -8140,6 +8298,31 @@ namespace Groundfire
                     origin, leftDir, lookahead, out whiskerNormal);
                 float rightDist = ProbeBuilding(
                     origin, rightDir, lookahead, out whiskerNormal);
+                // 382: outer whiskers at +/-42 deg — in dense
+                // blocks they see the neighbouring tower the
+                // inner pair threads between, so the chosen side
+                // is the side with real clearance, and a wall
+                // approached at an angle registers before the
+                // centre probe is committed.
+                float outerRad = 42f * Mathf.Deg2Rad;
+                float cosO = Mathf.Cos(outerRad);
+                float sinO = Mathf.Sin(outerRad);
+                float outerLeftDist = ProbeBuilding(origin,
+                    travelDir * cosO - travelRight * sinO,
+                    lookahead, out whiskerNormal);
+                float outerRightDist = ProbeBuilding(origin,
+                    travelDir * cosO + travelRight * sinO,
+                    lookahead, out whiskerNormal);
+                if (outerLeftDist >= 0f
+                    && (leftDist < 0f || outerLeftDist < leftDist))
+                {
+                    leftDist = outerLeftDist;
+                }
+                if (outerRightDist >= 0f
+                    && (rightDist < 0f || outerRightDist < rightDist))
+                {
+                    rightDist = outerRightDist;
+                }
                 // Clearance per side: no hit = full lookahead.
                 float leftClear = leftDist < 0f ? lookahead : leftDist;
                 float rightClear = rightDist < 0f ? lookahead : rightDist;
@@ -8201,20 +8384,15 @@ namespace Groundfire
                         buildingAvoidSide = Mathf.Sign(desired);
                     }
                 }
-                // Player intent wins: steering deliberately
-                // against the avoidance scales it down (full
-                // opposite steer leaves a quarter of it, and the
-                // cap below already lets full steer out-turn
-                // what remains). Player steer is in heading
-                // terms; in reverse its heading effect inverts,
-                // hence the speedRatio sign.
-                float playerHeadingSteer = steer * Mathf.Sign(speedRatio);
-                if (desired != 0f
-                    && Mathf.Sign(playerHeadingSteer) == -Mathf.Sign(desired))
-                {
-                    desired *= 1f - 0.75f
-                        * Mathf.Clamp01(Mathf.Abs(playerHeadingSteer));
-                }
+                // 382 (Jesse video: ship drove straight through
+                // the hero building): player steer no longer
+                // cancels the avoidance. Steering away still
+                // adds to it; holding the stick toward a building
+                // curves around it instead of overriding into
+                // the footprint. The swept guard below is the
+                // hard backstop either way.
+                _ = steer;
+                _ = speedRatio;
                 desired = Mathf.Clamp(desired,
                     -BuildingAvoidMaxSteer, BuildingAvoidMaxSteer);
             }
@@ -8223,12 +8401,12 @@ namespace Groundfire
             // prompt, the steer-out is a glide, never a snap.
             float steerRate = Mathf.Abs(desired) > Mathf.Abs(buildingAvoidSteer)
                 || Mathf.Sign(desired) != Mathf.Sign(buildingAvoidSteer)
-                ? 3.5f : 2.0f;
+                ? 5.0f : 2.0f;
             buildingAvoidSteer = Mathf.MoveTowards(
                 buildingAvoidSteer, desired, steerRate * dt);
             float deflectRate = Mathf.Abs(desired) > Mathf.Abs(buildingAvoidDeflect)
                 || Mathf.Sign(desired) != Mathf.Sign(buildingAvoidDeflect)
-                ? 3.0f : 2.5f;
+                ? 6.0f : 2.5f;
             buildingAvoidDeflect = Mathf.MoveTowards(
                 buildingAvoidDeflect, desired, deflectRate * dt);
             if (!active)
@@ -8242,6 +8420,109 @@ namespace Groundfire
             float authority = Mathf.Clamp(Mathf.Abs(speedRatio), 0.35f, 1f);
             return buildingAvoidSteer * Data.TurnRate * TurnSharpness
                 * authority * dt * Mathf.Rad2Deg;
+        }
+
+
+        /// <summary>
+        /// 382 (Jesse: "This should not happen" — ship through
+        /// the hero building): swept backstop for the steering
+        /// avoidance. Sphere-casts the frame displacement
+        /// against BUILDING colliders only; on a hit, stops at
+        /// the wall skin and slides the remaining motion along
+        /// the wall tangent, iterating up to 4 times so a
+        /// corner or a dense block (two walls in one frame)
+        /// resolves wall by wall. Head-on: the tangential
+        /// remainder is ~zero and the ship simply stops at the
+        /// wall until the avoidance/player steer turns it —
+        /// no thud, no damage, no Speed cut (building
+        /// collision stays OFF; this is steering geometry).
+        /// Player only, flying and driving, every world;
+        /// autopilot included (its town arrivals slide around
+        /// towers instead of crossing them). Exempt: space
+        /// (no buildings), the mine (tunnel clamp owns it),
+        /// garage open / inside a garage zone (docking entry
+        /// untouched). If the ship already overlaps a
+        /// building at frame start (teleport/spawn inside a
+        /// footprint) the guard stands down for that frame so
+        /// it can always exit — entry is what is prevented.
+        /// NPCs/raiders keep their existing push-out.
+        /// </summary>
+        private Vector3 GuardBuildingEntry(Vector3 from, Vector3 to)
+        {
+            if (!IsPlayerVehicle || JumpGateSystem.IsInSpace
+                || MineGateway.IsUnderground
+                || (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                || GarageZone.PlayerInsideAnyZone)
+            {
+                return to;
+            }
+            Vector3 start = from + Vector3.up * 1f;
+            // Already inside a footprint: allow the exit.
+            int overlapCount = Physics.OverlapSphereNonAlloc(
+                start, BuildingAvoidRadius, overlapBuffer);
+            for (int i = 0; i < overlapCount; i++)
+            {
+                Collider c = overlapBuffer[i];
+                if (c != null && !c.isTrigger
+                    && !c.transform.IsChildOf(transform)
+                    && IsBuildingCollider(c))
+                {
+                    return to;
+                }
+            }
+            Vector3 current = start;
+            Vector3 remaining = (to + Vector3.up * 1f) - start;
+            for (int iter = 0; iter < 4; iter++)
+            {
+                float dist = remaining.magnitude;
+                if (dist < 0.0001f)
+                {
+                    break;
+                }
+                Vector3 dir = remaining / dist;
+                int count = Physics.SphereCastNonAlloc(
+                    current, BuildingAvoidRadius, dir,
+                    buildingProbeBuffer, dist);
+                float bestDist = -1f;
+                Vector3 bestNormal = Vector3.zero;
+                for (int i = 0; i < count; i++)
+                {
+                    RaycastHit hit = buildingProbeBuffer[i];
+                    if (hit.collider == null || hit.collider.isTrigger
+                        || hit.collider.transform.IsChildOf(transform)
+                        || !IsBuildingCollider(hit.collider))
+                    {
+                        continue;
+                    }
+                    if (bestDist < 0f || hit.distance < bestDist)
+                    {
+                        bestDist = hit.distance;
+                        bestNormal = hit.normal;
+                    }
+                }
+                if (bestDist < 0f)
+                {
+                    current += remaining;
+                    remaining = Vector3.zero;
+                    break;
+                }
+                // Advance to just short of the wall, then slide
+                // what is left along the tangent plane. The
+                // normal is used whole (not flattened): a roof
+                // descent slides horizontally across the roof
+                // edge instead of sinking through it, and a
+                // wall slide keeps the climb/descent component.
+                float advance = Mathf.Max(bestDist - 0.05f, 0f);
+                current += dir * advance;
+                Vector3 leftover = remaining - dir * advance;
+                float intoWall = Vector3.Dot(leftover, bestNormal);
+                if (intoWall < 0f)
+                {
+                    leftover -= bestNormal * intoWall;
+                }
+                remaining = leftover;
+            }
+            return current - Vector3.up * 1f;
         }
 
         /// <summary>

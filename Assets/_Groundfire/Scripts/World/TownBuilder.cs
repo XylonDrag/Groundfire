@@ -38,11 +38,20 @@ namespace Groundfire
                 // 2026-12-12 (build #377 — Sol planet worlds)
                 || world == WorldId.Mercury || world == WorldId.Venus || world == WorldId.Jupiter
                 || world == WorldId.Saturn || world == WorldId.Uranus || world == WorldId.Neptune
-                || world == WorldId.Pluto;
+                || world == WorldId.Pluto
+                // 2026-12-15 (build #390 / v382 — Dune system):
+                // the 24 Dune planets join the new-world set —
+                // Terran-base palettes hue-shifted toward each
+                // planet's accent by WorldTheme.ThemeColor.
+                || WorldData.IsDuneWorld(world);
         }
 
         private static Color NewWorldAccent(WorldId world)
         {
+            // 2026-12-15 (build #390 — Dune system): the planet
+            // accent, value-lifted so a dark/grey accent (Giedi
+            // Prime) still reads as neon/beacon glow.
+            if (WorldData.IsDuneWorld(world)) return WorldTheme.DuneAccent(world);
             if (world == WorldId.Nivelian) return WorldTheme.NivelianBlueAccent;
             if (world == WorldId.Nivelian2) return WorldTheme.NivelianBlueAccent;
             if (world == WorldId.Midorian) return WorldTheme.MidorianYellowAccent;
@@ -682,8 +691,34 @@ namespace Groundfire
         private static Material polyTowerMaterialUranus;
         private static Material polyTowerMaterialNeptune;
         private static Material polyTowerMaterialPluto;
+        // 2026-12-15 (build #390 — Dune system): one tinted copy
+        // per Dune planet, cached lazily (accent multiply, same
+        // recipe as the Sol tints below).
+        private static readonly Material[] polyTowerMaterialsDune =
+            new Material[WorldData.DuneWorldCount];
         public static Material PolyTowerFor(WorldId world)
         {
+            if (WorldData.IsDuneWorld(world))
+            {
+                int duneIndex = WorldData.DuneIndex(world);
+                if (polyTowerMaterialsDune[duneIndex] != null)
+                {
+                    return polyTowerMaterialsDune[duneIndex];
+                }
+                Material duneBase = PolyTower;
+                if (duneBase == null)
+                {
+                    return GlassBlueFor(world);
+                }
+                Material duneTinted = new Material(duneBase.shader);
+                duneTinted.CopyPropertiesFromMaterial(duneBase);
+                // Pale accent multiply (white-lerped, like the
+                // Sol tints) so the window texture stays readable.
+                duneTinted.SetColor("_BaseColor",
+                    Color.Lerp(Color.white, DuneData.AccentFor(world), 0.45f));
+                polyTowerMaterialsDune[duneIndex] = duneTinted;
+                return duneTinted;
+            }
             if (world == WorldId.Void)
             {
                 if (polyTowerMaterialVoid != null)
@@ -1860,6 +1895,36 @@ namespace Groundfire
         public static readonly Color PlutoAccent = new Color(0.75f, 0.80f, 0.85f);
         public static readonly Color PlutoDark = new Color(0.32f, 0.36f, 0.40f);
 
+        // 2026-12-15 (build #390 / v382 — Dune system): the 24
+        // Dune planets carry no per-planet colour constants —
+        // every theme colour derives from the planet's accent
+        // in DuneData. DuneAccent is the glow form (neon,
+        // beacons, gate discs, sky-station rim): the accent with
+        // its value lifted to at least 0.75 so a dark or grey
+        // accent (Giedi Prime 0.35 grey, Salusa rust) still
+        // reads as glow, hue/saturation untouched. DuneShade is
+        // the sky/fog/ambient form: accent hue at a pinned
+        // value, saturation scaled — a grey accent stays grey
+        // at every value (its saturation is near zero).
+        public static Color DuneAccent(WorldId world)
+        {
+            Color accent = DuneData.AccentFor(world);
+            Color.RGBToHSV(accent, out float h, out float sat, out float v);
+            Color lifted = Color.HSVToRGB(h, sat, Mathf.Max(v, 0.75f));
+            lifted.a = 1f;
+            return lifted;
+        }
+
+        internal static Color DuneShade(WorldId world, float value, float saturationScale = 1f)
+        {
+            Color accent = DuneData.AccentFor(world);
+            Color.RGBToHSV(accent, out float h, out float sat, out float _);
+            Color shade = Color.HSVToRGB(h,
+                Mathf.Min(1f, sat * saturationScale), value);
+            shade.a = 1f;
+            return shade;
+        }
+
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
         /// hue rotates toward the world's theme hue (Vossk green
@@ -1914,6 +1979,34 @@ namespace Groundfire
                 Color grey = Color.HSVToRGB(h, Mathf.Min(s, 0.10f), v);
                 grey.a = color.a;
                 return grey;
+            }
+            // 2026-12-15 (build #390 — Dune system): hue rotates
+            // toward the planet accent's hue (same 0.75 shift as
+            // every themed world below), saturation capped near
+            // the accent's own so a muted planet never goes
+            // garish. A grey/pale accent (Giedi Prime, Hagal —
+            // saturation under 0.12) has no hue to rotate toward,
+            // so it desaturates like Grey above instead.
+            if (WorldData.IsDuneWorld(world))
+            {
+                Color accent = DuneData.AccentFor(world);
+                Color.RGBToHSV(accent, out float accentHue, out float accentSat, out float _);
+                if (accentSat < 0.12f)
+                {
+                    Color drained = Color.HSVToRGB(h, Mathf.Min(s, 0.10f), v);
+                    drained.a = color.a;
+                    return drained;
+                }
+                float duneDelta = accentHue - h;
+                while (duneDelta > 0.5f) duneDelta -= 1f;
+                while (duneDelta < -0.5f) duneDelta += 1f;
+                float duneHue = h + duneDelta * 0.75f;
+                if (duneHue < 0f) duneHue += 1f;
+                else if (duneHue >= 1f) duneHue -= 1f;
+                Color duneShifted = Color.HSVToRGB(duneHue,
+                    Mathf.Min(s, accentSat + 0.25f), v);
+                duneShifted.a = color.a;
+                return duneShifted;
             }
             float target = world == WorldId.Void ? 320f / 360f
                 : world == WorldId.Mars ? 18f / 360f
@@ -2082,6 +2175,13 @@ namespace Groundfire
             {
                 return new Color(PlutoAccent.r, PlutoAccent.g, PlutoAccent.b, alpha);
             }
+            // 2026-12-15 (build #390 — Dune system): accent disc
+            // (value-lifted, so Giedi Prime's grey still pulses).
+            if (WorldData.IsDuneWorld(world))
+            {
+                Color duneAccent = DuneAccent(world);
+                return new Color(duneAccent.r, duneAccent.g, duneAccent.b, alpha);
+            }
             return world == WorldId.Vossk || world == WorldId.Vossk2
                 ? new Color(VosskGreenAccent.r, VosskGreenAccent.g, VosskGreenAccent.b, alpha)
                 : new Color(0.15f, 0.75f, 1.0f, alpha);
@@ -2192,6 +2292,11 @@ namespace Groundfire
             bool uranusWorld = world == WorldId.Uranus;
             bool neptuneWorld = world == WorldId.Neptune;
             bool plutoWorld = world == WorldId.Pluto;
+            // 2026-12-15 (build #390 — Dune system): accent-derived
+            // sunset state, applied as an override after the
+            // per-world chains below (one generic block instead of
+            // 24 entries in seven ternary chains).
+            bool duneWorld = WorldData.IsDuneWorld(world);
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -2401,6 +2506,27 @@ namespace Groundfire
                     : plutoWorld ? new Color(0.90f, 0.95f, 1.00f)
                     : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
+            }
+            if (duneWorld)
+            {
+                // Sunset (u = 0) values in the accent family,
+                // matching the shifted Dune keyframes the cycle
+                // takes over with (DayNightCycle.DuneKeys), so
+                // the first frame does not pop. Grey accents
+                // stay grey through DuneShade.
+                if (sky != null)
+                {
+                    sky.SetColor("_SkyTint", DuneShade(world, 0.58f));
+                    sky.SetColor("_GroundColor", DuneShade(world, 0.48f, 0.9f));
+                }
+                RenderSettings.fogColor = DuneShade(world, 0.52f, 0.9f);
+                RenderSettings.ambientSkyColor = DuneShade(world, 0.44f, 0.75f);
+                RenderSettings.ambientEquatorColor = DuneShade(world, 0.55f, 0.7f);
+                RenderSettings.ambientGroundColor = DuneShade(world, 0.16f, 0.8f);
+                if (sun != null)
+                {
+                    sun.color = DuneShade(world, 1.0f, 0.8f);
+                }
             }
             // 2026-11-29 DAY/NIGHT CYCLE: starts at sunset (u = 0),
             // which is exactly the state set above, then loops every
@@ -2787,6 +2913,24 @@ namespace Groundfire
             new Color(0.30f, 0.32f, 0.36f), new Color(0.70f, 0.72f, 0.75f),
             400f, 2200f);
 
+        // 2026-12-15 (build #390 — Dune system): one shifted
+        // keyframe set per Dune planet, cached lazily on first
+        // travel (ShiftKeys through ThemeColor's accent branch —
+        // same sun path, timings and fog distances; grey accents
+        // desaturate through the same path). Never 24 static
+        // initialisers at startup.
+        private static readonly Keyframe[][] duneKeysCache =
+            new Keyframe[WorldData.DuneWorldCount][];
+        private static Keyframe[] DuneKeys(WorldId world)
+        {
+            int i = WorldData.DuneIndex(world);
+            if (duneKeysCache[i] == null)
+            {
+                duneKeysCache[i] = ShiftKeys(keys, world);
+            }
+            return duneKeysCache[i];
+        }
+
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
             Keyframe[] shifted = new Keyframe[source.Length];
@@ -2953,6 +3097,8 @@ namespace Groundfire
                 if (world == WorldId.Uranus) return uranusKeys;
                 if (world == WorldId.Neptune) return neptuneKeys;
                 if (world == WorldId.Pluto) return plutoKeys;
+                // 2026-12-15 (build #390 — Dune system)
+                if (WorldData.IsDuneWorld(world)) return DuneKeys(world);
                 if (world == WorldId.Vossk2) return vossk2Keys;
                 return world == WorldId.Vossk ? vosskKeys : keys;
             }
@@ -3292,6 +3438,8 @@ namespace Groundfire
         // hue-shift leaves them unchanged.
         private static Color WindowColorFor(WorldId world)
         {
+            // 2026-12-15 (build #390 — Dune system): accent glow
+            if (WorldData.IsDuneWorld(world)) return WorldTheme.DuneAccent(world);
             // 2026-12-05 (build #147 — Void homeworld): Void
             // windows glow pink, not cyan/green.
             // 2026-12-05 (build #161 — Void homeworld look):
@@ -3378,6 +3526,8 @@ namespace Groundfire
         // v5: lamps glow cyan (was warm amber).
         private static Color LampColorFor(WorldId world)
         {
+            // 2026-12-15 (build #390 — Dune system): accent glow
+            if (WorldData.IsDuneWorld(world)) return WorldTheme.DuneAccent(world);
             // 2026-12-05 (build #147 — Void homeworld): Void lamps
             // glow pink, not cyan/green.
             // 2026-12-05 (build #161 — Void homeworld look):
@@ -3452,6 +3602,12 @@ namespace Groundfire
 
         private static Color SignColorFor(WorldId world)
         {
+            // 2026-12-15 (build #390 — Dune system): pale accent
+            // (the pale-tint form every other world's sign uses)
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Color.Lerp(WorldTheme.DuneAccent(world), Color.white, 0.65f);
+            }
             // 2026-12-05 (build #147 — Void homeworld): Void signs
             // are pink-white, not ice-blue/green.
             // 2026-12-05 (build #161 — Void homeworld look):
@@ -3539,6 +3695,12 @@ namespace Groundfire
         // Stonepeak magenta-rose.
         private static Color NeonColor(TownId town)
         {
+            // 2026-12-15 (build #390 — Dune system): accent neon
+            // for every Dune town (ground + stations alike).
+            if (WorldData.IsDuneWorld(WorldData.WorldOf(town)))
+            {
+                return WorldTheme.DuneAccent(WorldData.WorldOf(town));
+            }
             // 2026-12-02 (galaxy map, build 21 — Vossk green
             // theme): every Vossk town's neon is the accent green
             // — the homeworld reads as one faction, not eight.
@@ -4701,6 +4863,50 @@ namespace Groundfire
             instance.BuildTownsForWorld(WorldId.Earth, go.transform, "Earth");
             instance.BuildEarthSkyStation(go.transform);
             s_earthBuilt = true;
+        }
+
+        // 2026-12-15 (build #390 / v382 — Dune system): one Dune
+        // planet's eight ground towns + sky station (slot 4,
+        // accent rim/beam), generic for all 24. Idempotent per
+        // planet; called by DuneWorlds.EnsureBuilt on first
+        // travel, never at startup. Town names come from
+        // DuneData; the geometry is the standard Terran mirror,
+        // accent-themed through the Dune branches above.
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureDune before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilder" + world);
+            instance.BuildTownsForWorld(world, go.transform, world.ToString());
+            instance.BuildSkyStationForWorld(go.transform, world,
+                WorldData.DuneTown(world, 4), world.ToString(),
+                WorldTheme.DuneAccent(world));
+            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+        }
+
+        // Build #390: true for a Dune town whose geometry exists
+        // once its planet is built (the eight ground towns + the
+        // sky station) — the Dune analogue of IsEarthBuiltTown /
+        // IsPlutoBuiltTown for map/UI gating. Ocean stations are
+        // OceanStations' / OceanBuilder's, not TownBuilder's.
+        public static bool IsDuneBuiltTown(TownId town)
+        {
+            if (!WorldData.IsDuneTown(town))
+            {
+                return false;
+            }
+            int slot = WorldData.DuneTownSlot(town);
+            return slot == 4 || slot == 0 || slot == 1 || slot == 2
+                || (slot >= 14 && slot <= 18);
         }
 
         // 2026-12-08 (build #257): the towns that are actually
@@ -6372,10 +6578,17 @@ namespace Groundfire
                     {
                         continue;
                     }
-                    float y = TerrainGenerator.SampleHeight(x, z);
                     // City-block yaw: 0 or 90 degrees, so the towers
                     // read as planned blocks rather than a radial fan.
                     float yaw = InfillHash(ix, iz, 6) < 0.5f ? 0f : 90f;
+                    // Build #390: base flush on slopes. Terran
+                    // visual footprint is 0.72 x 5x; Void box is
+                    // w x d. Visual and collider share this base.
+                    float y = useTerranBuildings
+                        ? GroundedBaseY(x, z,
+                            w * 0.36f * TerranBuildingScale,
+                            d * 0.36f * TerranBuildingScale, yaw)
+                        : GroundedBaseY(x, z, w * 0.5f, d * 0.5f, yaw);
                     Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
                     Matrix4x4 towerMatrix = Matrix4x4.TRS(
                         new Vector3(x, y + h * 0.5f, z), rot, new Vector3(w, h, d));
@@ -6568,10 +6781,15 @@ namespace Groundfire
                     {
                         continue;
                     }
-                    float y = TerrainGenerator.SampleHeight(x, z);
                     // City-block yaw: 0 or 90 degrees, so the blocks
                     // read as planned blocks rather than a radial fan.
                     float yaw = InfillHash(jx, jz, 106) < 0.5f ? 0f : 90f;
+                    // Build #390: base flush on slopes (see tall pass).
+                    float y = useTerranBuildings
+                        ? GroundedBaseY(x, z,
+                            w * 0.425f * TerranBuildingScale,
+                            d * 0.425f * TerranBuildingScale, yaw)
+                        : GroundedBaseY(x, z, w * 0.5f, d * 0.5f, yaw);
                     Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
                     Matrix4x4 towerMatrix = Matrix4x4.TRS(
                         new Vector3(x, y + h * 0.5f, z), rot, new Vector3(w, h, d));
@@ -6843,7 +7061,10 @@ namespace Groundfire
             if (arriveWorld == WorldId.Mercury || arriveWorld == WorldId.Venus
                 || arriveWorld == WorldId.Jupiter || arriveWorld == WorldId.Saturn
                 || arriveWorld == WorldId.Uranus || arriveWorld == WorldId.Neptune
-                || arriveWorld == WorldId.Pluto)
+                || arriveWorld == WorldId.Pluto
+                // 2026-12-15 (build #390 — Dune system): the same
+                // slot layout, so the same slot logic.
+                || WorldData.IsDuneWorld(arriveWorld))
             {
                 TownId[] solGround = WorldData.GroundTownsFor(arriveWorld);
                 for (int i = 0; i < solGround.Length; i++)
@@ -7323,9 +7544,11 @@ namespace Groundfire
                     h *= TerranBuildingScale;
                     d *= TerranBuildingScale;
                 }
-                float y = TerrainGenerator.SampleHeight(pos.x, pos.z);
                 // Face the town centre so the windows look inward.
                 float yaw = Mathf.Atan2(centre.x - pos.x, centre.z - pos.z) * Mathf.Rad2Deg;
+                // Build #390: base flush on slopes (footprint
+                // minimum), every world sharing the ring.
+                float y = GroundedBaseY(pos.x, pos.z, w * 0.5f, d * 0.5f, yaw);
                 Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
                 Matrix4x4 towerMatrix = Matrix4x4.TRS(
                     new Vector3(pos.x, y + h * 0.5f, pos.z), rot, new Vector3(w, h, d));
@@ -7720,6 +7943,50 @@ namespace Groundfire
                 new Vector3(0.85f, 1.1f / h, 0.06f / d)));
         }
 
+        // Build #390 (Jesse video 2026-12-15: hero base not
+        // flush with the ground): seat a building base at the
+        // LOWEST terrain under its whole footprint, not the
+        // centre sample. Footprints are 60-100 m at 5x and
+        // terrain flattens only within 130 m of a town centre,
+        // so a centre-seated base floats on the downhill side
+        // of any slope. 5x5 grid over the yaw-rotated footprint
+        // (corners, edges, centre), base = min height minus a
+        // sink margin (1.5 m + 3% of the larger half-extent,
+        // capped 4.5 m) covering dips between samples and the
+        // ~0.46 m heightmap quantisation. The uphill side is
+        // buried like a foundation skirt; no edge can float.
+        private static float GroundedBaseY(float x, float z,
+            float halfW, float halfD, float yawDeg)
+        {
+            float yaw = yawDeg * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(yaw);
+            float sin = Mathf.Sin(yaw);
+            float minY = float.PositiveInfinity;
+            // Dense small-footprint grids (Void infill) sample
+            // 3x3; giant 5x footprints sample 5x5.
+            int steps = Mathf.Max(halfW, halfD) > 20f ? 2 : 1;
+            for (int ix = -steps; ix <= steps; ix++)
+            {
+                for (int iz = -steps; iz <= steps; iz++)
+                {
+                    float lx = halfW * ix / steps;
+                    float lz = halfD * iz / steps;
+                    // Unity yaw: world = (lx*cos + lz*sin,
+                    // -lx*sin + lz*cos) for Euler(0, yaw, 0).
+                    float wx = x + lx * cos + lz * sin;
+                    float wz = z - lx * sin + lz * cos;
+                    float h = TerrainGenerator.SampleHeight(wx, wz);
+                    if (h < minY)
+                    {
+                        minY = h;
+                    }
+                }
+            }
+            float sink = Mathf.Min(4.5f,
+                1.5f + 0.03f * Mathf.Max(halfW, halfD));
+            return minY - sink;
+        }
+
         // Build #388 (Jesse): the Terran/Earth hero is the new
         // Skyscraper (mesh + original texture), not the old
         // procedural spire. One instance matrix into TerranTall;
@@ -7787,9 +8054,14 @@ namespace Groundfire
                     break;
                 }
             }
-            float y = TerrainGenerator.SampleHeight(bestPos.x, bestPos.z);
             // Face the town centre, like the ring towers.
             float yaw = Mathf.Atan2(centre.x - bestPos.x, centre.z - bestPos.z) * Mathf.Rad2Deg;
+            // Build #390: hero at r 120-150 m straddles the
+            // 130 m town-pad edge — centre seating floated the
+            // downhill base edge in Jesse's video. Footprint
+            // minimum seats it flush.
+            float y = GroundedBaseY(bestPos.x, bestPos.z,
+                heroW * 0.5f, heroD * 0.5f, yaw);
             modelLists.TerranTall.Add(Matrix4x4.TRS(
                 new Vector3(bestPos.x, y + heroH * 0.5f, bestPos.z),
                 Quaternion.Euler(0f, yaw, 0f),
@@ -7838,6 +8110,10 @@ namespace Groundfire
                     break;
                 }
             }
+            // Build #390: seat at the hero's OWN footprint
+            // minimum (groundY was the town-centre height,
+            // ~100 m away), flush on slopes like the Terran hero.
+            groundY = GroundedBaseY(pos.x, pos.z, 13f, 13f, 0f);
             float[] widths = new float[] { 26f, 24f, 22f, 20f, 18f, 16f };
             const float segH = 20f;
             System.Random rng = new System.Random(5000 + (int)town);

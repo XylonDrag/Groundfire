@@ -702,6 +702,10 @@ namespace Groundfire
         private Material waterMaterialNeptune;
         private Material waterMaterialPluto;
         private Material waterMaterialEarth; // build #383 Earth (Terran colour, own material so it scrolls)
+        // 2026-12-15 (build #390 / v382 — Dune system): one water
+        // material per Dune planet (own blue/green shade, own
+        // instance so Update scrolls every built Dune ocean).
+        private readonly Material[] waterMaterialsDune = new Material[WorldData.DuneWorldCount];
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -1763,6 +1767,44 @@ namespace Groundfire
             earthFishing.World = WorldId.Earth;
         }
 
+        // 2026-12-15 (build #390 / v382 — Dune system): builds
+        // one Dune planet's whole ocean (water + seabed + bridge
+        // + rig slot 3 + water station slot 5 + guide beacons +
+        // fishing), same full Sol/Earth set, generic for all 24.
+        // Idempotent per planet; called by DuneWorlds.EnsureBuilt
+        // on first travel, never at startup. The sky station is
+        // TownBuilder's, the side/deep stations OceanStations'.
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureDune before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildDuneWorld(world);
+            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+        }
+
+        private void BuildDuneWorld(WorldId world)
+        {
+            float offsetX = WorldData.WorldOffsetFor(world);
+            string nameSuffix = world.ToString();
+            BuildWater(offsetX, nameSuffix);
+            BuildSeabedExtension(offsetX, nameSuffix);
+            BuildBridge(offsetX, nameSuffix);
+            BuildRig(offsetX, nameSuffix, WorldData.DuneTown(world, 3));
+            BuildWaterStation(offsetX, nameSuffix, WorldData.DuneTown(world, 5));
+            BuildGuideBeacons(offsetX, nameSuffix);
+            OceanFishing duneFishing = gameObject.AddComponent<OceanFishing>();
+            duneFishing.World = world;
+        }
+
         // 2026-12-08 (build #266 — Water World): the flat seabed
         // for the all-water world — ONE mesh over the whole ocean
         // rect at SeabedDepth (-30,000 m), 100 m grid like
@@ -2494,6 +2536,24 @@ namespace Groundfire
                 // Build 372: pale icy blue, matching the plains.
                 return new Color(0.55f, 0.65f, 0.72f);
             }
+            // 2026-12-15 (build #390 — Dune system): Dune oceans
+            // are blue/green shades like every post-v370 ocean —
+            // deliberately NOT the planet accent (an amber or
+            // grey ocean would break the v370 rule). The shade
+            // walks deep blue -> emerald across each block of
+            // six planets and brightens per block, so all 24
+            // differ while red stays the minor channel.
+            if (WorldData.IsDuneWorld(world))
+            {
+                int duneIndex = WorldData.DuneIndex(world);
+                float t = (duneIndex % 6) / 5f;
+                Color shade = Color.Lerp(new Color(0.04f, 0.22f, 0.50f),
+                    new Color(0.08f, 0.55f, 0.32f), t);
+                float bright = 0.85f + 0.10f * (duneIndex / 6);
+                return new Color(Mathf.Min(shade.r * bright, 1f),
+                    Mathf.Min(shade.g * bright, 1f),
+                    Mathf.Min(shade.b * bright, 1f));
+            }
             return new Color(0.04f, 0.22f, 0.45f);
         }
 
@@ -2653,6 +2713,12 @@ namespace Groundfire
             else if (world == WorldId.Earth)
             {
                 waterMaterialEarth = mat;
+            }
+            // 2026-12-15 (build #390 — Dune system): per-planet
+            // storage so Update scrolls every built Dune ocean.
+            else if (WorldData.IsDuneWorld(world))
+            {
+                waterMaterialsDune[WorldData.DuneIndex(world)] = mat;
             }
 
             // 2026-12-08 (build #266 — Water World, marker
@@ -3594,6 +3660,20 @@ namespace Groundfire
             zone.Radius = radius;
         }
 
+        // Build #390: true once any Dune ocean is built (the
+        // scroll gate in Update).
+        private bool AnyDuneWaterMaterial()
+        {
+            for (int i = 0; i < waterMaterialsDune.Length; i++)
+            {
+                if (waterMaterialsDune[i] != null)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // ------------------------------------------------------------------
         // Per-frame: water scroll + underwater fog override.
         // ------------------------------------------------------------------
@@ -3618,7 +3698,9 @@ namespace Groundfire
                 || waterMaterialVossk2 != null || waterMaterialNivelian2 != null
                 || waterMaterialMidorian2 != null || waterMaterialPirate2 != null
                 // 2026-12-12 (build #377 — Sol planet worlds)
-                || waterMaterialMercury != null || waterMaterialVenus != null || waterMaterialJupiter != null || waterMaterialSaturn != null || waterMaterialUranus != null || waterMaterialNeptune != null || waterMaterialPluto != null || waterMaterialEarth != null)
+                || waterMaterialMercury != null || waterMaterialVenus != null || waterMaterialJupiter != null || waterMaterialSaturn != null || waterMaterialUranus != null || waterMaterialNeptune != null || waterMaterialPluto != null || waterMaterialEarth != null
+                // 2026-12-15 (build #390 — Dune system)
+                || AnyDuneWaterMaterial())
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -3731,6 +3813,15 @@ namespace Groundfire
                 if (waterMaterialEarth != null)
                 {
                     waterMaterialEarth.mainTextureOffset = offset;
+                }
+                // 2026-12-15 (build #390 — Dune system): every
+                // built Dune ocean scrolls on the shared offset.
+                for (int i = 0; i < waterMaterialsDune.Length; i++)
+                {
+                    if (waterMaterialsDune[i] != null)
+                    {
+                        waterMaterialsDune[i].mainTextureOffset = offset;
+                    }
                 }
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise

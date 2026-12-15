@@ -116,6 +116,11 @@ namespace Groundfire
                     ? "Turn back — edge of the Pluto homeworld"
                     : world == WorldId.Earth // build #383
                     ? "Turn back — edge of the Earth homeworld"
+                    // 2026-12-15 (build #390 / v382 — Dune
+                    // system): rects above already route by
+                    // world offset; only the wording is Dune's.
+                    : WorldData.IsDuneWorld(world)
+                    ? "Turn back — edge of the " + DuneData.NameFor(world) + " homeworld"
                     : "Turn back — edge of the Dustlands", 2f);
             }
             warnTimer = 2f;

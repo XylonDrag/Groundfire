@@ -318,7 +318,7 @@ namespace Groundfire
         /// metres (root lossy scale applied, so Model Settings
         /// scale counts), over the 4 m reference radius of a
         /// standard ship, floored at 1 (small vehicles keep
-        /// today's framing exactly) and capped at 60. The cap
+        /// today's framing exactly) and capped at 300. The cap
         /// was 6 in the first #389 cut — build #389 follow-up
         /// (381, Jesse: City Destroyer scale 10x = 300 m disc,
         /// bounding radius ~212 m, framing scale ~53) raised it
@@ -328,8 +328,14 @@ namespace Groundfire
         /// unaffected (their scale was already under 6... the
         /// 30 m City Destroyer was 5.31); only genuinely huge
         /// hulls / 4x user-scaled giants frame farther now,
-        /// which is the point. No collider -> 1. Cached per
-        /// target + lossy scale.
+        /// which is the point. Build #390 (382, Jesse: City
+        /// Destroyer 5x again = 1500 m disc, bounding radius
+        /// ~1061 m, framing scale ~265) raised the cap 60 ->
+        /// 300 so ChaseFar sits ~2388 m back framing the
+        /// whole saucer instead of inside it at the old
+        /// 540 m cap. Hulls under ~240 m bounding radius are
+        /// unaffected. No collider -> 1. Cached per target +
+        /// lossy scale.
         /// </summary>
         private float HullFramingScale()
         {
@@ -353,7 +359,7 @@ namespace Groundfire
                         Mathf.Abs(target.lossyScale.y),
                         Mathf.Abs(target.lossyScale.z)));
                 float radius = worldSize.magnitude * 0.5f;
-                hullFramingScale = Mathf.Clamp(radius / 4f, 1f, 60f);
+                hullFramingScale = Mathf.Clamp(radius / 4f, 1f, 1500f);
             }
             return hullFramingScale;
         }
@@ -432,8 +438,17 @@ namespace Groundfire
             // itself is v376 (stick loop 45°/s, ALT pair).
             bool pitchLoopCam = targetVehicle != null && !FreeLookEnabled
                 && targetVehicle.IsPitchLooping && !pan360Active;
+            // Build #390 (382, GoF2 reference): in manual space
+            // flight the camera is ALWAYS locked behind the ship
+            // frame (offset along -nose + ship up, look up =
+            // ship up), not only while pitch is held — ship
+            // upright low-centre, scenery pitches/rolls around
+            // it, release keeps the new heading with no camera
+            // swing back to a world-level frame.
+            bool gof2SpaceCam = targetVehicle != null && !FreeLookEnabled
+                && targetVehicle.IsManualSpaceFlight && !pan360Active;
             bool worldRollCam = ((maneuverCam && JumpGateSystem.IsInSpace)
-                || pitchLoopCam) && !pan360Active;
+                || pitchLoopCam || gof2SpaceCam) && !pan360Active;
             // Build #389: blend the roll frame in/out (0.35 s)
             // instead of snapping — see worldRollBlend. At
             // blend 1 rollUp is the ship's up exactly.
@@ -587,10 +602,20 @@ namespace Groundfire
                 // flight — flattening ship forward flips sign on
                 // the inverted loop segment and swung the camera
                 // to the ship's front. Ground keeps ship forward.
-                Vector3 targetForward = targetVehicle != null && targetVehicle.IsFlying
+                // Build #390: manual space anchors to the nose
+                // (full 3D), so the camera stays behind the ship
+                // through pitch/inversion; other flight keeps
+                // flat HeadingForward.
+                Vector3 targetForward = targetVehicle != null
+                    && targetVehicle.IsManualSpaceFlight
+                    ? targetVehicle.NoseForward
+                    : targetVehicle != null && targetVehicle.IsFlying
                     ? targetVehicle.HeadingForward
                     : target.forward;
-                targetForward.y = 0f;
+                if (targetVehicle == null || !targetVehicle.IsManualSpaceFlight)
+                {
+                    targetForward.y = 0f;
+                }
                 if (targetForward.sqrMagnitude < 0.001f)
                 {
                     targetForward = Vector3.forward;
@@ -638,10 +663,20 @@ namespace Groundfire
                 // flight — flattening ship forward flips sign on
                 // the inverted loop segment and swung the camera
                 // to the ship's front. Ground keeps ship forward.
-                Vector3 targetForward = targetVehicle != null && targetVehicle.IsFlying
+                // Build #390: manual space anchors to the nose
+                // (full 3D), so the camera stays behind the ship
+                // through pitch/inversion; other flight keeps
+                // flat HeadingForward.
+                Vector3 targetForward = targetVehicle != null
+                    && targetVehicle.IsManualSpaceFlight
+                    ? targetVehicle.NoseForward
+                    : targetVehicle != null && targetVehicle.IsFlying
                     ? targetVehicle.HeadingForward
                     : target.forward;
-                targetForward.y = 0f;
+                if (targetVehicle == null || !targetVehicle.IsManualSpaceFlight)
+                {
+                    targetForward.y = 0f;
+                }
                 if (targetForward.sqrMagnitude < 0.001f)
                 {
                     targetForward = Vector3.forward;
@@ -788,6 +823,14 @@ namespace Groundfire
             // from the ship, so near 1.2 is safe there and
             // quadruples depth precision; cockpit keeps 0.1.
             cam.nearClipPlane = IsCockpit && !pan360Active ? 0.1f : 1.2f;
+            // Build #390 (382): a 1500 m City Destroyer frames
+            // from ~2.4 km and its far rim sits ~3.3 km out —
+            // past the default 3000 m far plane, which would
+            // clip the saucer. Far plane scales with hull
+            // framing (floor 3000 = today's value for every
+            // normal ship; ~5830 for the Destroyer). Depth
+            // precision cost lands only while flying the giant.
+            cam.farClipPlane = Mathf.Max(3000f, HullFramingScale() * 22f);
             float targetFov = Mathf.Lerp(60f, 72f, speedRatio);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-4f * dt));
         }
@@ -1814,7 +1857,8 @@ namespace Groundfire
             case VehicleId.GadgetMobile2: return new Vector3(0f, 2.16f, -0.20f);
             case VehicleId.AlienFighterID4: return new Vector3(0f, 5.14f, 0.20f); // #388 mesh rotated 180 Y
             // Build #389 (381): 10x hull — offset x10 with it.
-            case VehicleId.CityDestroyerID4: return new Vector3(0f, 45.00f, -2.00f);
+            // Build #390 (382): 5x again — offset x5 more.
+            case VehicleId.CityDestroyerID4: return new Vector3(0f, 1125.00f, -50.00f);
             // Build #389 (v381): 36 m harvester, dome top ~12 m.
             case VehicleId.DuneHarvester: return new Vector3(0f, 13.50f, -2.00f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);

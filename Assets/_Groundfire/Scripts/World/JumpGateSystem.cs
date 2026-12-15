@@ -384,6 +384,21 @@ namespace Groundfire
             // (nearest-lower neighbour, same rule; Earth takes
             // slot 27, existing slots unchanged).
             WorldId.Pluto,
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // Arrakis->Earth, each later Dune world -> the
+            // previous Dune world (nearest-lower, same rule).
+            // The 24 Dune worlds append after Earth, so every
+            // existing ordered pair keeps its slot; Dune
+            // destinations fill slots 27-50 in existing worlds.
+            WorldId.Earth, WorldId.Arrakis, WorldId.Caladan,
+            WorldId.GiediPrime, WorldId.Ix, WorldId.Kaitain,
+            WorldId.Poritrin, WorldId.SalusaSecundus,
+            WorldId.Tleilax, WorldId.Richese, WorldId.Chusuk,
+            WorldId.Hagal, WorldId.OldEarth, WorldId.Grumman,
+            WorldId.Gamont, WorldId.BelaTegeuse, WorldId.Ishia,
+            WorldId.Rossak, WorldId.AlDhanab, WorldId.Logi,
+            WorldId.Ecaz, WorldId.Ishkal, WorldId.Corrin,
+            WorldId.Harmonthep,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -425,6 +440,62 @@ namespace Groundfire
             // 2026-12-13 (build #383): slot 26 (the Earth ring
             // in every other world / the 27th ring in Earth).
             "EastCentre",
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // slots 27-50 (the 24 Dune rings in every existing
+            // world; in a Dune world they hold whichever
+            // destinations sort there). APPENDED — slots 0-26
+            // byte-identical, no existing ring moves or renames.
+            "Grid27", "Grid28", "Grid29", "Grid30", "Grid31",
+            "Grid32", "Grid33", "Grid34", "Grid35", "Grid36",
+            "Grid37", "Grid38", "Grid39", "Grid40", "Grid41",
+            "Grid42", "Grid43", "Grid44", "Grid45", "Grid46",
+            "Grid47", "Grid48", "Grid49", "Grid50",
+        };
+
+        // 2026-12-15 (build #390 / v382 — Dune system): ring
+        // positions for slots 27-50, as offsets from the space
+        // centre (SpaceCenterX, SpaceCenterZ) = local
+        // (-1550, 550); every ring stays at SpaceCenterY.
+        // Three intermediate columns sit 300 m from the
+        // existing ring columns (local x -750/-1350/-1950/
+        // -2550): A x+500 (local -1050), B x-100 (local -1650),
+        // C x-700 (local -2250), rows 250 m apart; B's three
+        // central rows are omitted (too close to the station /
+        // space arrival) and replaced by an east column
+        // x+950 (local -600). Local positions (x, z):
+        //   27-34 A: (-1050, -350/-100/150/400/650/900/1050/1400)
+        //   35-39 B: (-1650, -350/-100/150/1150/1400)
+        //   40-47 C: (-2250, -350/-100/150/400/650/900/1150/1400)
+        //   48-50 E: (-600, -100/400/750)
+        // Clearances (ring outer radius ~21 m, trigger r14):
+        // all inside the 2000x2000 space box (local x
+        // -2550..-550, z -450..1550; east column 50 m from the
+        // east edge, its west-facing arrival point at local
+        // x -560 still inside); nearest new-to-existing ring
+        // ~158 m (slot 49 vs slot 26), nearest new-to-new
+        // 150 m (slots 32/33 — A's z1150 row is shifted to
+        // z1050 so the ring clears the moon sphere: centre
+        // distance ~384 m, minus outer 21 m = ~363 m > moon
+        // radius 350); station >= ~412 m (slot 37 — outside
+        // even the 5x Void station crown ~345.5 m + 21 m);
+        // return gate >= ~252 m (slot 30; Void return gate
+        // >= ~201 m, slot 48); space arrival >= ~335 m
+        // (slot 38). Arrival points sit 40 m from their ring,
+        // so >= ~110 m from any neighbouring ring centre.
+        private static readonly float[] PairSlot27XOffsets = new float[]
+        {
+            500f, 500f, 500f, 500f, 500f, 500f, 500f, 500f,
+            -100f, -100f, -100f, -100f, -100f,
+            -700f, -700f, -700f, -700f, -700f, -700f, -700f, -700f,
+            950f, 950f, 950f,
+        };
+
+        private static readonly float[] PairSlot27ZOffsets = new float[]
+        {
+            -900f, -650f, -400f, -150f, 100f, 350f, 500f, 850f,
+            -900f, -650f, -400f, 600f, 850f,
+            -900f, -650f, -400f, -150f, 100f, 350f, 600f, 850f,
+            -650f, -150f, 200f,
         };
 
         /// <summary>
@@ -462,7 +533,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 28; i++) // build #383: 28 worlds (Earth appended last, slots 0-25 unchanged)
+            for (int i = 0; i < 52; i++) // build #390 / v382: 52 worlds (Dune appended after Earth, slots 0-26 unchanged)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -607,6 +678,18 @@ namespace Groundfire
             // all 380 existing ordered pairs keep their exact
             // positions.
             int slot = PairSlot(from, to);
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // slots 27-50 from the offset tables above; the
+            // slot 0-26 formula below is untouched, so every
+            // existing ring keeps its exact position.
+            if (slot >= 27)
+            {
+                return new Vector3(
+                    SpaceCenterX + PairSlot27XOffsets[slot - 27]
+                        + WorldData.WorldOffsetFor(from),
+                    SpaceCenterY,
+                    SpaceCenterZ + PairSlot27ZOffsets[slot - 27]);
+            }
             // 2026-12-13 (build #383): slot 26 at local
             // (-750, 350) — X+800 column, z SpaceCenterZ-200,
             // 200 m from slots 0/20, clear of station/return
@@ -989,6 +1072,13 @@ namespace Groundfire
         private Material neptuneGateDiscMat;
         private Material plutoGateDiscMat;
         private Material earthGateDiscMat; // build #383 Earth
+        // 2026-12-15 (build #390 / v382 — Dune system): the
+        // 24 Dune ground gates' discs (parallel lists, pulsed
+        // in Update like the per-world fields above).
+        private readonly System.Collections.Generic.List<Material> duneGateDiscMats =
+            new System.Collections.Generic.List<Material>();
+        private readonly System.Collections.Generic.List<WorldId> duneGateDiscWorlds =
+            new System.Collections.Generic.List<WorldId>();
 
         // 2026-12-06 (build #195, Jesse — pulsing glow on every
         // jump gate, in the gate's own colour): one additive halo
@@ -1619,6 +1709,37 @@ namespace Groundfire
             s_earthBuilt = true;
         }
 
+        // 2026-12-15 (build #390 / v382 — Dune system): one
+        // generic ground gate + light column for all 24 Dune
+        // worlds, built lazily by DuneWorlds.EnsureBuilt.
+        // Same shape as EnsureEarth; the built set is added to
+        // AFTER the build, so a throw stays retryable.
+        private static readonly System.Collections.Generic.HashSet<WorldId> s_duneBuilt =
+            new System.Collections.Generic.HashSet<WorldId>();
+
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_duneBuilt.Contains(world))
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureDune called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 duneGate = GroundGatePositionFor(world);
+            Material discMat;
+            BuildGate(duneGate, GroundGateYaw, "JumpGateGround" + world, false, out discMat, world);
+            instance.BuildLightColumn(duneGate, duneGate.y, world);
+            if (discMat != null)
+            {
+                instance.duneGateDiscMats.Add(discMat);
+                instance.duneGateDiscWorlds.Add(world);
+            }
+            s_duneBuilt.Add(world);
+        }
+
         private static bool s_vosskBuilt;
 
         public static void EnsureVossk()
@@ -1743,6 +1864,12 @@ namespace Groundfire
             PulseGateDisc(neptuneGateDiscMat, WorldId.Neptune, Time.time, 0f);
             PulseGateDisc(plutoGateDiscMat, WorldId.Pluto, Time.time, 0f);
             PulseGateDisc(earthGateDiscMat, WorldId.Earth, Time.time, 0f); // build #383
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // the Dune ground gates' discs, same pulse.
+            for (int i = 0; i < duneGateDiscMats.Count; i++)
+            {
+                PulseGateDisc(duneGateDiscMats[i], duneGateDiscWorlds[i], Time.time, 0f);
+            }
 
             // 2026-12-06 (build #195): pulse every jump gate's
             // glow — ground gates here, return / inter-world
@@ -2183,7 +2310,8 @@ namespace Groundfire
                     || (destination == WorldId.Uranus && !UranusWorld.IsBuilt)
                     || (destination == WorldId.Neptune && !NeptuneWorld.IsBuilt)
                     || (destination == WorldId.Pluto && !PlutoWorld.IsBuilt)
-                    || (destination == WorldId.Earth && !EarthWorld.IsBuilt))
+                    || (destination == WorldId.Earth && !EarthWorld.IsBuilt)
+                    || (WorldData.IsDuneWorld(destination) && !DuneWorlds.IsBuilt(destination)))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
@@ -2214,10 +2342,11 @@ namespace Groundfire
                     bool toNeptune = destination == WorldId.Neptune;
                     bool toPluto = destination == WorldId.Pluto;
                     bool toEarth = destination == WorldId.Earth; // build #383
-                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : toVossk2 ? "Vossk" : toNivelian2 ? "Nivelian" : toMidorian2 ? "Midorian" : toPirate2 ? "Pirate" : toMercury ? "Mercury" : toVenus ? "Venus" : toJupiter ? "Jupiter" : toSaturn ? "Saturn" : toUranus ? "Uranus" : toNeptune ? "Neptune" : toPluto ? "Pluto" : toEarth ? "Earth" : "Vossk";
+                    bool toDune = WorldData.IsDuneWorld(destination); // build #390 / v382
+                    string worldName = toDune ? DuneData.NameFor(destination) : toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : toVossk2 ? "Vossk" : toNivelian2 ? "Nivelian" : toMidorian2 ? "Midorian" : toPirate2 ? "Pirate" : toMercury ? "Mercury" : toVenus ? "Venus" : toJupiter ? "Jupiter" : toSaturn ? "Saturn" : toUranus ? "Uranus" : toNeptune ? "Neptune" : toPluto ? "Pluto" : toEarth ? "Earth" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : toVossk2 ? Vossk2World.EnsureBuiltAsync() : toNivelian2 ? Nivelian2World.EnsureBuiltAsync() : toMidorian2 ? Midorian2World.EnsureBuiltAsync() : toPirate2 ? Pirate2World.EnsureBuiltAsync() : toMercury ? MercuryWorld.EnsureBuiltAsync() : toVenus ? VenusWorld.EnsureBuiltAsync() : toJupiter ? JupiterWorld.EnsureBuiltAsync() : toSaturn ? SaturnWorld.EnsureBuiltAsync() : toUranus ? UranusWorld.EnsureBuiltAsync() : toNeptune ? NeptuneWorld.EnsureBuiltAsync() : toPluto ? PlutoWorld.EnsureBuiltAsync() : toEarth ? EarthWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toDune ? DuneWorlds.EnsureBuiltAsync(destination) : toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : toVossk2 ? Vossk2World.EnsureBuiltAsync() : toNivelian2 ? Nivelian2World.EnsureBuiltAsync() : toMidorian2 ? Midorian2World.EnsureBuiltAsync() : toPirate2 ? Pirate2World.EnsureBuiltAsync() : toMercury ? MercuryWorld.EnsureBuiltAsync() : toVenus ? VenusWorld.EnsureBuiltAsync() : toJupiter ? JupiterWorld.EnsureBuiltAsync() : toSaturn ? SaturnWorld.EnsureBuiltAsync() : toUranus ? UranusWorld.EnsureBuiltAsync() : toNeptune ? NeptuneWorld.EnsureBuiltAsync() : toPluto ? PlutoWorld.EnsureBuiltAsync() : toEarth ? EarthWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -2228,7 +2357,9 @@ namespace Groundfire
                     // propagating, and the build records builder +
                     // exception in LastBuildError — either way the
                     // jump is refused with the failure named.
-                    string buildError = toMars
+                    string buildError = toDune
+                        ? DuneWorlds.LastBuildError(destination) ?? LoadingScreen.LastError
+                        : toMars
                         ? MarsWorld.LastBuildError ?? LoadingScreen.LastError
                         : toVoid
                             ? VoidWorld.LastBuildError ?? LoadingScreen.LastError
@@ -2294,7 +2425,7 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
-                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater && !toVossk2 && !toNivelian2 && !toMidorian2 && !toPirate2 && !toMercury && !toVenus && !toJupiter && !toSaturn && !toUranus && !toNeptune && !toPluto && !toEarth)
+                        if (!toDune && !toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater && !toVossk2 && !toNivelian2 && !toMidorian2 && !toPirate2 && !toMercury && !toVenus && !toJupiter && !toSaturn && !toUranus && !toNeptune && !toPluto && !toEarth)
                         {
                             VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         }
@@ -2776,6 +2907,30 @@ namespace Groundfire
         /// again sits astride the torus top at its original #153
         /// spot (0, 21, ±3.2); the disc image is untouched.
         /// </summary>
+        // 2026-12-15 (build #390 / v382 — Dune system): gate
+        // colours for Dune worlds come straight from the
+        // planet accent (DuneData.AccentFor) instead of
+        // WorldTheme, so disc / glow / beacons / light column
+        // read in the planet's colour with no WorldTheme
+        // branch needed. Every other world is unchanged.
+        private static Color GateDiscColorFor(WorldId world, float alpha)
+        {
+            if (WorldData.IsDuneWorld(world))
+            {
+                Color accent = DuneData.AccentFor(world);
+                accent.a = alpha;
+                return accent;
+            }
+            return WorldTheme.GateDiscColor(world, alpha);
+        }
+
+        private static Color DuneGateBeaconColor(WorldId world)
+        {
+            Color accent = DuneData.AccentFor(world);
+            return new Color(accent.r * 1.8f, accent.g * 1.8f,
+                accent.b * 1.8f, 1f);
+        }
+
         public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat, WorldId world = WorldId.Terran, bool isInterWorldGate = false, WorldId interWorldDestination = WorldId.Terran)
         {
             GameObject root = new GameObject(name);
@@ -2817,7 +2972,7 @@ namespace Groundfire
             MeshFilter dmf = disc.AddComponent<MeshFilter>();
             dmf.sharedMesh = BuildDiscMesh(GateRingRadius - 1f, 32);
             MeshRenderer dmr = disc.AddComponent<MeshRenderer>();
-            discMat = MakeTransparentUnlit(WorldTheme.GateDiscColor(world, 0.25f));
+            discMat = MakeTransparentUnlit(GateDiscColorFor(world, 0.25f));
             // 2026-12-05 (build #152 — jumpgate images as gate
             // visuals): the world's jumpgate image becomes the disc
             // texture (per-world: Terran / Vossk / Void / Mars /
@@ -2837,7 +2992,9 @@ namespace Groundfire
             // RED, not the ThemeColor-rotated cyan (which read
             // yellow-green on Mars). Void keeps pink, every other
             // world keeps its ThemeColor-rotated cyan.
-            Material beaconMat = WorldMaterials.GetEmissive(world == WorldId.Void
+            Material beaconMat = WorldMaterials.GetEmissive(WorldData.IsDuneWorld(world)
+                ? DuneGateBeaconColor(world)
+                : world == WorldId.Void
                 ? new Color(2.0f, 0.2f, 1.4f)
                 : world == WorldId.Mars
                     ? WorldTheme.MarsGateRed
@@ -2878,7 +3035,7 @@ namespace Groundfire
             // only — no collider, and the trigger and jump code
             // below are untouched. Phase follows the disc
             // convention (ground 0, space 1.3).
-            Material glowMat = MakeAdditiveGlow(WorldTheme.GateDiscColor(world, GateGlowBaseAlpha));
+            Material glowMat = MakeAdditiveGlow(GateDiscColorFor(world, GateGlowBaseAlpha));
             if (glowMat != null)
             {
                 GameObject glow = new GameObject("Glow");
@@ -2934,7 +3091,9 @@ namespace Groundfire
             col.transform.localScale = new Vector3(6f, height * 0.5f, 6f);
             UnityEngine.Object.Destroy(col.GetComponent<Collider>());
             col.GetComponent<MeshRenderer>().sharedMaterial =
-                MakeTransparentUnlit(world == WorldId.Void
+                MakeTransparentUnlit(WorldData.IsDuneWorld(world)
+                    ? GateDiscColorFor(world, 0.06f)
+                    : world == WorldId.Void
                     ? new Color(1.0f, 0.2f, 0.73f, 0.06f)
                     : WorldTheme.ThemeColor(new Color(0.2f, 0.8f, 1.0f, 0.06f), world));
         }
@@ -3347,6 +3506,14 @@ namespace Groundfire
             {
                 return GetGateDiscTexture(WorldId.Occular);
             }
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // each Dune world reuses its station-source world's
+            // disc (Sol pattern; source is never Kaamo).
+            if (WorldData.IsDuneWorld(world))
+            {
+                return GetGateDiscTexture(
+                    StationMaterials.DuneStationSourceWorldFor(world));
+            }
             if (!s_discTexTriedTerran)
             {
                 s_discTexTerran = Resources.Load<Texture2D>("JumpGates/JumpGateDiscTerran");
@@ -3402,7 +3569,7 @@ namespace Groundfire
             else
             {
                 float a = plainBase + plainAmp * Mathf.Sin(time * 1.6f + phase);
-                discMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(world, a));
+                discMat.SetColor("_BaseColor", GateDiscColorFor(world, a));
             }
         }
 
@@ -3532,7 +3699,7 @@ namespace Groundfire
                     continue;
                 }
                 e.material.SetColor("_BaseColor",
-                    WorldTheme.GateDiscColor(e.world, GateGlowAlpha(time, e.phase)));
+                    GateDiscColorFor(e.world, GateGlowAlpha(time, e.phase)));
                 if (cam != null)
                 {
                     Vector3 toCam = cam.transform.position - e.transform.position;
@@ -3849,6 +4016,14 @@ namespace Groundfire
             if (world == WorldId.Pluto)
             {
                 return GetGateEmblemTexture(WorldId.Occular);
+            }
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // each Dune world reuses its station-source world's
+            // emblem (Sol pattern; source is never Kaamo).
+            if (WorldData.IsDuneWorld(world))
+            {
+                return GetGateEmblemTexture(
+                    StationMaterials.DuneStationSourceWorldFor(world));
             }
             if (!s_emblemTexTriedTerran)
             {

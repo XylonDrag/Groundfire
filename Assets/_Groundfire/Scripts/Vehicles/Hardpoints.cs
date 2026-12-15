@@ -602,13 +602,15 @@ namespace Groundfire
                     // Build #389 (381, Jesse: scale 10x): every mount
                     // x10 with the hull (300.2 x 14.2 x 300 m), same
                     // relative stations on the disc.
+                    // Build #390 (382, Jesse: 5x again): every mount
+                    // x5 more (1501 x 71 x 1500 m), same stations.
                     return new HardpointSet
                     {
-                        PrimaryMounts = new Vector3[] { new Vector3(100.00f, 7.10f, 110.00f), new Vector3(-100.00f, 7.10f, 110.00f) },
-                        SecondaryMounts = new Vector3[] { new Vector3(130.00f, 7.10f, -60.00f), new Vector3(-130.00f, 7.10f, -60.00f) },
-                        TurretMounts = new Vector3[] { new Vector3(0f, 14.50f, 0f), new Vector3(0f, 14.50f, -100.00f) },
-                        EngineMounts = new Vector3[] { new Vector3(40.00f, 7.10f, -142.00f), new Vector3(-40.00f, 7.10f, -142.00f) },
-                        ExhaustPorts = new Vector3[] { new Vector3(-120.00f, 3.50f, 80.00f), new Vector3(120.00f, 3.50f, 80.00f), new Vector3(-120.00f, 3.50f, -80.00f), new Vector3(120.00f, 3.50f, -80.00f) },
+                        PrimaryMounts = new Vector3[] { new Vector3(2500.00f, 177.50f, 2750.00f), new Vector3(-2500.00f, 177.50f, 2750.00f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(3250.00f, 177.50f, -1500.00f), new Vector3(-3250.00f, 177.50f, -1500.00f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 362.50f, 0f), new Vector3(0f, 362.50f, -2500.00f) },
+                        EngineMounts = new Vector3[] { new Vector3(1000.00f, 177.50f, -3550.00f), new Vector3(-1000.00f, 177.50f, -3550.00f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-3000.00f, 87.50f, 2000.00f), new Vector3(3000.00f, 87.50f, 2000.00f), new Vector3(-3000.00f, 87.50f, -2000.00f), new Vector3(3000.00f, 87.50f, -2000.00f) },
                     };
                 case VehicleId.DuneHarvester:
                     // 2026-12-14 build #389 (v381): computed defaults

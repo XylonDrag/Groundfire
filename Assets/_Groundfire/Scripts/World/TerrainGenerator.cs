@@ -195,6 +195,13 @@ namespace Groundfire
             {
                 h = SolHeight(x, z, h, world);
             }
+            // 2026-12-15 (build #390 / v382 — Dune system): the
+            // Dune planets' desert height character, before the
+            // town/road flattening exactly like Mars/Sol above.
+            if (WorldData.IsDuneWorld(world))
+            {
+                h = DuneHeight(x, z, h, world);
+            }
             h = FlattenNearTowns(x, z, h);
             h = FlattenNearRoads(x, z, h, world);
             if (world != WorldId.Mars)
@@ -205,7 +212,10 @@ namespace Groundfire
                 // SolHeight above is the whole character). The
                 // shore berm stays: the Sol worlds keep their
                 // oceans, unlike Mars.
-                if (!IsSolPlanet(world))
+                // Build #390: no Terran biomes on the Dune
+                // planets either (no forest/jungle/snow height
+                // character — DuneHeight is the whole character).
+                if (!IsSolPlanet(world) && !WorldData.IsDuneWorld(world))
                 {
                     h = BiomeHeight(x, z, h);
                 }
@@ -471,6 +481,33 @@ namespace Groundfire
                 default:
                     return h;
             }
+        }
+
+        // 2026-12-15 (build #390 / v382 — Dune system): the 24
+        // Dune planets' desert height character — one generic
+        // dune field for all of them, parameterised by the
+        // planet's accent colour (DuneData) and index: saturated
+        // accents (Arrakis amber) get taller dunes, grey/pale
+        // accents (Giedi Prime, Hagal) flatter ground; the phase
+        // walks per planet so no two dune fields align. Damped
+        // Terran hills + warped dune bands + fine ridged rock,
+        // worst case about +/-14 m over the damped hills, so
+        // the ocean carve, shore berm, town pads and road
+        // flattening (all after this in LandHeight) behave
+        // exactly as on Terran/Sol. Local coords, like SolHeight.
+        private static float DuneHeight(float x, float z, float h, WorldId world)
+        {
+            Color accent = DuneData.AccentFor(world);
+            Color.RGBToHSV(accent, out float accentHue, out float accentSat, out float _);
+            float amp = 0.65f + 0.7f * accentSat;
+            float phase = WorldData.DuneIndex(world) * 1.37f + accentHue * 6.28f;
+            float warp = (ValueNoise(x, z, 420f) - 0.5f) * 3.0f;
+            float dune = Mathf.Sin((x * 0.55f + z) * 0.004f + phase + warp);
+            float d = h * 0.55f
+                + 6.5f * amp * dune
+                + 3.0f * amp * RidgedNoise(x + phase * 100f, z, 180f)
+                + (ValueNoise(x, z, 90f) - 0.5f) * 3f;
+            return d;
         }
 
         // 2026-11-30 (Jesse: new ground regions): per-region height
@@ -854,6 +891,17 @@ namespace Groundfire
             else if (IsSolPlanet(world))
             {
                 roadHeight = SolHeight(nearest.x, nearest.y,
+                    RawHeight(nearest.x, nearest.y), world);
+                roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight);
+            }
+            // 2026-12-15 (build #390 — Dune system): same lesson
+            // as Mars/Sol — the road blend pulls toward the Dune
+            // pipeline height at the nearest road point (local
+            // coords; NearestRoadPoint's local query reads the
+            // Terran graph, same shape as every Dune graph).
+            else if (WorldData.IsDuneWorld(world))
+            {
+                roadHeight = DuneHeight(nearest.x, nearest.y,
                     RawHeight(nearest.x, nearest.y), world);
                 roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight);
             }
@@ -1552,6 +1600,31 @@ namespace Groundfire
             s_earthBuilt = true;
         }
 
+        // 2026-12-15 (build #390 / v382 — Dune system): lazily
+        // builds one Dune planet's terrain (idempotent per
+        // planet). Called by DuneWorlds.EnsureBuilt on first
+        // travel, never at startup. Same Terran template,
+        // position-routed (SampleHeight routes Dune X through
+        // WorldForX); heights/splat take the Dune desert
+        // branches above. One flag per planet — building Arrakis
+        // never builds Caladan.
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureDune before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(world, Instance.transform, world.ToString());
+            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+        }
+
         // 2026-12-08 (build #266 — Water World, marker
         // WaterNoLand): NO terrain for Water World — there is
         // deliberately NO EnsureWater here. The entire planet is
@@ -2033,6 +2106,14 @@ namespace Groundfire
             {
                 return new Color(0.65f, 0.55f, 0.25f);
             }
+            // 2026-12-15 (build #390 — Dune system): a missing
+            // texture must never read as snow on a Dune planet —
+            // near-white falls back to accent-tinted sand.
+            if (WorldData.IsDuneWorld(world) && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
+            {
+                return Color.Lerp(DuneData.AccentFor(world),
+                    new Color(0.76f, 0.62f, 0.42f), 0.45f);
+            }
             return c;
         }
 
@@ -2107,6 +2188,20 @@ namespace Groundfire
                     data.terrainLayers[i] = MakeColorLayer(palette[i]);
                 }
             }
+            // 2026-12-15 (build #390 — Dune system): the Dune
+            // planets get flat-colour desert layers derived from
+            // the planet accent (DuneGroundPalette), painted by
+            // the Dune branch of the splat loop below — never
+            // the Terran forest/jungle/snow textures. No new
+            // texture assets, so nothing can go missing on device.
+            if (WorldData.IsDuneWorld(world))
+            {
+                Color[] palette = DuneGroundPalette(world);
+                for (int i = 0; i < 7; i++)
+                {
+                    data.terrainLayers[i] = MakeColorLayer(palette[i]);
+                }
+            }
 
             float[,,] alphamap = new float[SplatResolution, SplatResolution, 7];
             // Build 372: reused per-pixel weight buffer for the
@@ -2157,6 +2252,20 @@ namespace Groundfire
                         // Terran regions. Dirt keeps its road
                         // behaviour exactly as on Terran.
                         SolSplatWeights(localX, worldZ, world, solWeights);
+                        for (int layer = 0; layer < 7; layer++)
+                        {
+                            alphamap[z, x, layer] = solWeights[layer] * ground;
+                        }
+                        alphamap[z, x, 1] = dirtWeight;
+                    }
+                    else if (WorldData.IsDuneWorld(world))
+                    {
+                        // 2026-12-15 (build #390 — Dune system):
+                        // desert dune painting (see
+                        // DuneSplatWeights) instead of the six
+                        // Terran regions. Dirt keeps its road
+                        // behaviour exactly as on Terran.
+                        DuneSplatWeights(localX, worldZ, world, solWeights);
                         for (int layer = 0; layer < 7; layer++)
                         {
                             alphamap[z, x, layer] = solWeights[layer] * ground;
@@ -2439,6 +2548,71 @@ namespace Groundfire
                     break;
                 }
             }
+            float sum = 0f;
+            for (int i = 0; i < 7; i++)
+            {
+                sum += w[i];
+            }
+            if (sum <= 0f)
+            {
+                w[0] = 1f;
+                return;
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                w[i] /= sum;
+            }
+        }
+
+        // 2026-12-15 (build #390 — Dune system): one Dune
+        // planet's seven desert ground colours, derived from
+        // its accent blended toward desert sand so even a grey
+        // accent (Giedi Prime) or pale accent (Hagal) reads as
+        // tinted sand, never snow or Terran biome green. Layer
+        // order matches SolGroundPalette: 0 base sand, 1
+        // dirt/road, 2 alt (trough), 3 pale sand, 4 crest,
+        // 5 shadow/rock, 6 feature (deep accent).
+        private static Color[] DuneGroundPalette(WorldId world)
+        {
+            Color accent = DuneData.AccentFor(world);
+            Color sand = new Color(0.76f, 0.62f, 0.42f);
+            Color baseSand = Color.Lerp(accent, sand, 0.45f);
+            return new Color[]
+            {
+                baseSand,
+                Color.Lerp(accent, new Color(0.30f, 0.22f, 0.14f), 0.55f),
+                Color.Lerp(baseSand, Color.black, 0.22f),
+                Color.Lerp(baseSand, new Color(0.92f, 0.82f, 0.62f), 0.45f),
+                Color.Lerp(baseSand, Color.white, 0.38f),
+                Color.Lerp(accent, new Color(0.22f, 0.18f, 0.16f), 0.45f),
+                Color.Lerp(accent, Color.black, 0.28f),
+            };
+        }
+
+        // Build #390: one Dune pixel's desert weights (layers
+        // 0,2,3,4,5,6; layer 1 is the dirt/road weight, set by
+        // the caller). The crest/trough bands share DuneHeight's
+        // phase and warp so colour bands sit on the dune relief.
+        // Weights are normalised to sum to 1.
+        private static void DuneSplatWeights(float x, float z, WorldId world, float[] w)
+        {
+            for (int i = 0; i < 7; i++)
+            {
+                w[i] = 0f;
+            }
+            Color accent = DuneData.AccentFor(world);
+            Color.RGBToHSV(accent, out float accentHue, out float accentSat, out float _);
+            float phase = WorldData.DuneIndex(world) * 1.37f + accentHue * 6.28f;
+            float warp = (ValueNoise(x, z, 420f) - 0.5f) * 3.0f;
+            float band = 0.5f + 0.5f * Mathf.Sin((x * 0.55f + z) * 0.004f + phase + warp);
+            float n = ValueNoise(x, z, 160f);
+            float nFine = ValueNoise(x, z, 48f);
+            w[0] = 0.50f;
+            w[2] = SmoothStep(0.42f, 0.12f, band) * 0.55f;
+            w[3] = SmoothStep(0.50f, 0.78f, n) * 0.40f;
+            w[4] = SmoothStep(0.72f, 0.95f, band) * 0.65f;
+            w[5] = SmoothStep(0.26f, 0.10f, nFine) * 0.40f;
+            w[6] = SmoothStep(0.80f, 0.94f, 1f - n) * 0.35f;
             float sum = 0f;
             for (int i = 0; i < 7; i++)
             {

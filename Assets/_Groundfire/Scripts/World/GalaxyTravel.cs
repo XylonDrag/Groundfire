@@ -46,7 +46,7 @@ namespace Groundfire
         /// the third, fourth, … homeworlds slot in by appending
         /// here — the map rows, the travel and the trip state all
         /// read this list, never a hardcoded pair.</summary>
-        public static readonly HomeworldInfo[] Homeworlds = new HomeworldInfo[]
+        private static readonly HomeworldInfo[] BaseHomeworlds = new HomeworldInfo[]
         {
             new HomeworldInfo
             {
@@ -365,6 +365,37 @@ namespace Groundfire
             },
         };
 
+        // 2026-12-15 (build #390 / v382 — Jesse: Dune system):
+        // the 24 Dune planet worlds appended after Earth, in
+        // WorldId order, names/subtitles/colours straight from
+        // DuneData so the map can never drift from the worlds.
+        // RowColor is the accent darkened, alpha 0.85, matching
+        // the hand-written rows above.
+        public static readonly HomeworldInfo[] Homeworlds = BuildHomeworlds();
+
+        private static HomeworldInfo[] BuildHomeworlds()
+        {
+            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length];
+            for (int i = 0; i < BaseHomeworlds.Length; i++)
+            {
+                all[i] = BaseHomeworlds[i];
+            }
+            for (int i = 0; i < DuneData.Planets.Length; i++)
+            {
+                DuneData.PlanetInfo planet = DuneData.Planets[i];
+                Color accent = planet.AccentColor;
+                all[BaseHomeworlds.Length + i] = new HomeworldInfo
+                {
+                    Id = planet.World,
+                    Name = planet.Name,
+                    Subtitle = planet.Subtitle,
+                    RowColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.85f),
+                    AccentColor = accent,
+                };
+            }
+            return all;
+        }
+
         public static string DisplayName(WorldId world)
         {
             // 2026-12-08 (build #257): data-driven — the
@@ -425,7 +456,7 @@ namespace Groundfire
             public Color AccentColor;
         }
 
-        public static readonly SystemInfo[] Systems = new SystemInfo[]
+        private static readonly SystemInfo[] BaseSystems = new SystemInfo[]
         {
             // 2026-12-12 (build #378 - v370 Galaxy Map reorder, Jesse):
             // Sol, Astere, Midorian, Shima, Nivelian, Vossk, Jinetali,
@@ -586,6 +617,38 @@ namespace Groundfire
             // lists all nine planets in planet order. Astere
             // still answers "Astere System".
         };
+
+        // 2026-12-15 (build #390 / v382 — Jesse: Dune system):
+        // the Dune System appended after Void System — all 24
+        // Dune planets in WorldId order, member names and the
+        // system accent (Arrakis) from DuneData. Sixteen
+        // systems now; SystemFor/SystemIndexFor loop Systems,
+        // so Dune membership resolves with no other change.
+        public static readonly SystemInfo[] Systems = BuildSystems();
+
+        private static SystemInfo[] BuildSystems()
+        {
+            SystemInfo[] all = new SystemInfo[BaseSystems.Length + 1];
+            for (int i = 0; i < BaseSystems.Length; i++)
+            {
+                all[i] = BaseSystems[i];
+            }
+            WorldId[] members = new WorldId[DuneData.Planets.Length];
+            string[] memberNames = new string[DuneData.Planets.Length];
+            for (int i = 0; i < DuneData.Planets.Length; i++)
+            {
+                members[i] = DuneData.Planets[i].World;
+                memberNames[i] = DuneData.Planets[i].Name;
+            }
+            all[BaseSystems.Length] = new SystemInfo
+            {
+                Name = "Dune System",
+                Members = members,
+                MemberNames = memberNames,
+                AccentColor = DuneData.Planets[0].AccentColor,
+            };
+            return all;
+        }
 
         // --- the Sol System planets (build #375, Jesse
         // 2026-12-12) ---
@@ -993,6 +1056,11 @@ namespace Groundfire
         public const float CorridorMaxXEarth = 537450f;
         public const float TransitClampMinXEarth = 517450f;
         public const float TransitClampMaxXEarth = 539450f;
+        // 2026-12-15 (build #390 / v382 — Dune system): the
+        // widest transit clamp now ends at Sikun (offset
+        // 1,020,000, clamp max = offset - 550, same recipe as
+        // Earth). KahdorJump's portal-centre clamp reads this.
+        public const float TransitClampMaxXDuneLast = 1019450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -1168,7 +1236,27 @@ namespace Groundfire
                     || (pos.x > CorridorMinXUranus && pos.x < CorridorMaxXUranus)
                     || (pos.x > CorridorMinXNeptune && pos.x < CorridorMaxXNeptune)
                     || (pos.x > CorridorMinXPluto && pos.x < CorridorMaxXPluto)
-                    || (pos.x > CorridorMinXEarth && pos.x < CorridorMaxXEarth)); // build #383
+                    || (pos.x > CorridorMinXEarth && pos.x < CorridorMaxXEarth) // build #383
+                    || IsInDuneCorridor(pos.x)); // build #390
+        }
+
+        // 2026-12-15 (build #390 / v382 — Dune system): the 24
+        // Dune gaps, arithmetic like the pair helpers — the gap
+        // before Dune planet i runs offset-22550 .. offset-2550
+        // (Earth<->Arrakis 537450..557450, then one per planet
+        // pair). Each planet's space box sits between its gaps,
+        // same shape as every enumerated gap above.
+        private static bool IsInDuneCorridor(float x)
+        {
+            for (int i = 0; i < WorldData.DuneWorldCount; i++)
+            {
+                float offset = WorldData.DuneFirstOffsetX + i * 20000f;
+                if (x > offset - 22550f && x < offset - 2550f)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Is this position in the corridor for one

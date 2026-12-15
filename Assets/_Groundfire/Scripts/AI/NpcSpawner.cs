@@ -573,6 +573,26 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-15 (build #390 / v382 — Dune system):
+        /// creates one Dune world's instance (same pattern as
+        /// EnsurePluto). Called by the DuneWorlds NPCs step;
+        /// idempotent. Presence-gated in Update; only seeds
+        /// once the player is in that Dune world. Mixture NPCs
+        /// (Pluto/Water model — no police, no raider roll,
+        /// world retaliation on a neutral kill).
+        /// </summary>
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || InstanceFor(world) != null)
+            {
+                return;
+            }
+            s_createWorld = world;
+            GameObject go = new GameObject("NpcSpawner" + world);
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -945,6 +965,13 @@ namespace Groundfire
         // the world's retaliation rule (TriggerSolRetaliation).
         public const int SolSpaceNpcCount = 40;
 
+        // 2026-12-15 (build #390 / v382 — Dune system): 40
+        // neutral mixture ships in each Dune world's space —
+        // the Pluto/Water model (own cap, PickMixtureShipId
+        // via IsMixtureWorld, neutral-until-provoked under
+        // the world's retaliation rule).
+        public const int DuneSpaceNpcCount = 40;
+
         // 2026-12-08 (build #266 — Water World): the sea count
         // — 12 Deep submarines in Water (PROPOSED, design §6.1:
         // 3x the standard 4, because the world is all water).
@@ -999,6 +1026,9 @@ namespace Groundfire
                 // each Sol world carries 40 space NPCs (see
                 // SolSpaceNpcCount above).
                 if (IsSolWorld(World)) return SolSpaceNpcCount;
+                // Build #390 / v382: each Dune world carries
+                // 40 space NPCs (see DuneSpaceNpcCount above).
+                if (WorldData.IsDuneWorld(World)) return DuneSpaceNpcCount;
                 return SpaceNpcCount;
             }
         }
@@ -1917,11 +1947,15 @@ namespace Groundfire
             // 2026-12-12 (build #377 — Sol planet worlds):
             // Mercury..Pluto join — police suppressed and the
             // placeholder faction apply via this list.
+            // Build #390 / v382: the 24 Dune worlds join —
+            // police suppressed and the placeholder faction
+            // apply via this list (Pluto model).
             return world == WorldId.Octopod || world == WorldId.Grey
                 || world == WorldId.Bobolian || world == WorldId.Ceti
                 || world == WorldId.Leonid || world == WorldId.Occular
                 || world == WorldId.OldOnes || world == WorldId.Kaamo
-                || world == WorldId.Water || IsSolWorld(world);
+                || world == WorldId.Water || IsSolWorld(world)
+                || WorldData.IsDuneWorld(world);
         }
 
         private static bool IsMixtureWorld(WorldId world)
@@ -1932,10 +1966,15 @@ namespace Groundfire
             // neutral kill, no police/raiders) — air, ground,
             // drive, sea, space and proximity all take the
             // PickMixtureShipId / neutral-sub branches below.
+            // Build #390 / v382: the 24 Dune worlds are
+            // mixture worlds too (Pluto model: neutral, 3-hit
+            // provoke, world retaliation on a neutral kill, no
+            // police/raiders).
             return world == WorldId.Octopod || world == WorldId.Bobolian
                 || world == WorldId.Ceti || world == WorldId.Occular
                 || world == WorldId.OldOnes || world == WorldId.Kaamo
-                || world == WorldId.Water || IsSolWorld(world);
+                || world == WorldId.Water || IsSolWorld(world)
+                || WorldData.IsDuneWorld(world);
         }
 
         // 2026-12-08 (build #260): the faction placeholder for
@@ -3275,7 +3314,11 @@ namespace Groundfire
             // the retaliation flag (the Vossk provisional
             // reset — see TriggerSolRetaliation). No police,
             // no raider roll (mixture worlds, Water model).
-            if (IsSolWorld(World))
+            // Build #390 / v382: the same presence gate covers
+            // the 24 Dune worlds — each spawner instance owns
+            // its own population / retaliation flag, so Dune
+            // planets never share state.
+            if (IsSolWorld(World) || WorldData.IsDuneWorld(World))
             {
                 if (GameManager.CurrentWorld != World)
                 {
@@ -3891,6 +3934,18 @@ namespace Groundfire
                 if (IsSolWorld(World))
                 {
                     for (int i = 0; i < SolSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                // 2026-12-15 (build #390 / v382 — Dune system):
+                // each Dune world's space manifest — 40 neutral
+                // mixture ships around its station
+                // (DuneSpaceNpcCount), same ground/air/drive/
+                // water counts as every other mixture world.
+                if (WorldData.IsDuneWorld(World))
+                {
+                    for (int i = 0; i < DuneSpaceNpcCount; i++)
                     {
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
@@ -5979,7 +6034,10 @@ namespace Groundfire
             // TriggerSolRetaliation). No police response in
             // any Sol world (police = 0; Vossk/Water
             // precedent) — this return arms none.
-            if (IsSolWorld(World))
+            // Build #390 / v382: Dune worlds take the same
+            // Water/Pluto retaliation path (toast names the
+            // planet via SolPlanetName's Dune branch).
+            if (IsSolWorld(World) || WorldData.IsDuneWorld(World))
             {
                 TriggerSolRetaliation();
                 return;
@@ -6284,7 +6342,10 @@ namespace Groundfire
         {
             // 2026-12-12 (build #377 — Sol planet worlds):
             // all seven Sol worlds read the shared flag.
-            if (IsSolWorld(World))
+            // Build #390 / v382: Dune worlds read the same
+            // per-instance flag field (each spawner owns its
+            // own, so planets never share retaliation state).
+            if (IsSolWorld(World) || WorldData.IsDuneWorld(World))
             {
                 return solRetaliationActive;
             }
@@ -6490,6 +6551,12 @@ namespace Groundfire
         // retaliation toast.
         private string SolPlanetName()
         {
+            // Build #390 / v382: Dune retaliation toast names
+            // the planet (Arrakis, Caladan, ...).
+            if (WorldData.IsDuneWorld(World))
+            {
+                return DuneData.NameFor(World);
+            }
             switch (World)
             {
                 case WorldId.Mercury: return "Mercury";
@@ -7619,7 +7686,10 @@ namespace Groundfire
                 || World == WorldId.Water
                 || World == WorldId.Vossk2 || World == WorldId.Nivelian2
                 || World == WorldId.Midorian2 || World == WorldId.Pirate2
-                || IsSolWorld(World))
+                || IsSolWorld(World)
+                // Build #390 / v382: no raider roll in Dune
+                // worlds either (Pluto/Water model).
+                || WorldData.IsDuneWorld(World))
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;

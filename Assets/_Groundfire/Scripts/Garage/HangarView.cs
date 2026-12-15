@@ -843,9 +843,17 @@ namespace Groundfire
             mainCamera.fieldOfView = compactPreview ? CompactFov : HangarFov;
             float screenX = compactPreview
                 ? CompactVehicleScreenX : StationVehicleScreenX;
+            // Build #390 (382): the 1500 m City Destroyer frames
+            // at 2325 m with its far rim ~3075 m out — past the
+            // default 3000 m far plane. Widen the hangar
+            // projection's far plane to cover the featured
+            // ship (floor = today's far plane, normal ships
+            // byte-identical).
+            float hangarFar = Mathf.Max(mainCamera.farClipPlane,
+                FramingDistance(VehicleLength(FeaturedTransform)) + 1600f);
             Matrix4x4 projection = Matrix4x4.Perspective(
                 mainCamera.fieldOfView, mainCamera.aspect,
-                mainCamera.nearClipPlane, mainCamera.farClipPlane);
+                mainCamera.nearClipPlane, hangarFar);
             projection[0, 2] = 1f - 2f * screenX;
             mainCamera.projectionMatrix = projection;
         }
@@ -2283,7 +2291,7 @@ namespace Groundfire
         }
 
         /// <summary>Camera distance for a vehicle of this length:
-        /// 1.55x the length, clamped to the 8.5–600 m showroom range.
+        /// 1.55x the length, clamped to the 8.5–3000 m showroom range.
         /// Batmobile 5.7 m -> 8.8 m; Mammoth 7.5 m -> 11.6 m. The
         /// top of the range used to be 12.5 m — raised for the
         /// per-model scale (2026-12-01): a 2x Batmobile is 11.4 m
@@ -2291,11 +2299,13 @@ namespace Groundfire
         /// again build #389 (381, Jesse: City Destroyer scale 10x
         /// = 300 m disc): it frames at 465 m, outside the shell
         /// (hidden for oversize ships — see FramingWithPan).
+        /// Raised again build #390 (382, Jesse: City Destroyer
+        /// 5x again = 1500 m disc): it frames at 2325 m.
         /// Unscaled vehicles never reach past 11.6 m, so their
         /// framing is byte-identical.</summary>
         public static float FramingDistance(float vehicleLength)
         {
-            return Mathf.Clamp(vehicleLength * 1.55f, 8.5f, 600f);
+            return Mathf.Clamp(vehicleLength * 1.55f, 8.5f, 15000f);
         }
 
         /// <summary>Build #389 (381): a featured vehicle longer

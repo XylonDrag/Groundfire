@@ -312,6 +312,36 @@ namespace Groundfire
                     Position = pos,
                     ArriveRadius = zone.Radius
                 };
+                // 2026-12-15 (build #390 / v382 — Dune system):
+                // Dune stations classify by slot, generic over
+                // all 24 planets — slot 0 is the ground town /
+                // space-dock placeholder twin (500 m proximity,
+                // the Earth pattern), slot 4 the sky station,
+                // slots 19-21 mine slots (dormant — no Dune
+                // mine interior — but classified Mine if a zone
+                // ever exists), underwater slots Water, the
+                // rest Ground. Names from DuneData.
+                if (WorldData.IsDuneTown(zone.Town))
+                {
+                    int slot = WorldData.DuneTownSlot(zone.Town);
+                    if (slot == 0
+                        && Vector3.Distance(pos, StationMaterials.StationDockPositionFor(world)) <= 500f)
+                    {
+                        dest.Name = DuneData.NameFor(world) + " Station";
+                        dest.Kind = StationKind.Space;
+                    }
+                    else
+                    {
+                        dest.Name = DuneData.TownName(zone.Town);
+                        dest.Kind = slot == 4 ? StationKind.Sky
+                            : slot >= 19 && slot <= 21 ? StationKind.Mine
+                            : WorldData.IsUnderwaterStation(zone.Town)
+                            ? StationKind.Water
+                            : StationKind.Ground;
+                    }
+                    list.Add(dest);
+                    continue;
+                }
                 switch (zone.Town)
                 {
                     case TownId.Dusthaven:
@@ -1820,6 +1850,11 @@ namespace Groundfire
         /// </summary>
         private static string StationDisplayName(TownId town)
         {
+            // build #390 (Dune system): Dune names from DuneData.
+            if (WorldData.IsDuneTown(town))
+            {
+                return DuneData.TownName(town);
+            }
             string raw = town.ToString();
             // 2026-12-06 (build #174): a future town that ever
             // reaches this fallback is spelled Terran-twin style
@@ -2834,6 +2869,16 @@ namespace Groundfire
         /// The per-pair form below names any pair.</summary>
         public static string InterWorldGateDestinationName(WorldId world)
         {
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // pair-A is the nearest-lower neighbour — Arrakis
+            // pairs back to Earth, each later planet to the
+            // previous Dune planet (JumpGateSystem's table).
+            if (WorldData.IsDuneWorld(world))
+            {
+                return world == WorldId.Arrakis
+                    ? "Earth Gate"
+                    : DuneData.NameFor((WorldId)((int)world - 1)) + " Gate";
+            }
             // 2026-12-08 (build #257): the new worlds' pair-A
             // gates (design §3, proposed — nearest-lower
             // neighbour): Nivelian→Mars, Midorian→Nivelian,
@@ -2918,6 +2963,12 @@ namespace Groundfire
         /// duplicates its source world's gate row.</summary>
         public static string InterWorldGateDestinationNameForPair(WorldId from, WorldId to)
         {
+            // build #390 (Dune system): a Dune destination
+            // names its own planet's gate.
+            if (WorldData.IsDuneWorld(to))
+            {
+                return DuneData.NameFor(to) + " Gate";
+            }
             return to == WorldId.Void ? "Void Gate"
                 : to == WorldId.Vossk ? "Vossk Gate"
                 : to == WorldId.Mars ? "Mars Gate"
@@ -3359,7 +3410,8 @@ namespace Groundfire
                     || GameManager.CurrentWorld == WorldId.Uranus
                     || GameManager.CurrentWorld == WorldId.Neptune
                     || GameManager.CurrentWorld == WorldId.Pluto
-                    || GameManager.CurrentWorld == WorldId.Earth)) // build #383
+                    || GameManager.CurrentWorld == WorldId.Earth
+                    || WorldData.IsDuneWorld(GameManager.CurrentWorld))) // build #383/#390
             {
                 // 2026-12-02 (galaxy map, build 20 — inter-world
                 // gate): this world's end of the inter-world link
@@ -3728,6 +3780,15 @@ namespace Groundfire
             // from Eden Prime/Terran) — BeginJump builds it
             // on demand (BuildEarthThenJump).
             AddHomeworldRow(list, WorldId.Earth, underground);
+            // 2026-12-15 (build #390 / v382 — Dune system): the
+            // 24 Dune planets' homeworld rows, always shown
+            // like Earth — BeginJump builds each on demand
+            // (BuildDuneThenJump), so the rows work before the
+            // first trip.
+            for (int i = 0; i < DuneData.Planets.Length; i++)
+            {
+                AddHomeworldRow(list, DuneData.Planets[i].World, underground);
+            }
             return list;
         }
 
@@ -3892,6 +3953,12 @@ namespace Groundfire
             if (world == WorldId.Earth)
             {
                 return EarthWorld.IsBuilt; // build #383
+            }
+            // build #390 (Dune system): Dune planets report
+            // their own built flag, never Void's.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return DuneWorlds.IsBuilt(world);
             }
             return VoidWorld.IsBuilt;
         }
@@ -4676,7 +4743,9 @@ namespace Groundfire
                     landWorld, destination.InterWorldDestination);
                 string landName = InterWorldGateDestinationNameForPair(
                     landWorld, destination.InterWorldDestination);
-                TownId landPlaceholder = landWorld == WorldId.Vossk
+                TownId landPlaceholder = WorldData.IsDuneWorld(landWorld)
+                    ? WorldData.FirstTownFor(landWorld)
+                    : landWorld == WorldId.Vossk
                     ? TownId.VosskDusthaven
                     : landWorld == WorldId.Mars
                     ? TownId.MarsDusthaven
@@ -5811,6 +5880,13 @@ namespace Groundfire
                 StartCoroutine(BuildEarthThenTravel(target));
                 return;
             }
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // same lazy build, generic over the 24 planets.
+            if (WorldData.IsDuneWorld(target) && !DuneWorlds.IsBuilt(target))
+            {
+                StartCoroutine(BuildDuneThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -6411,6 +6487,27 @@ namespace Groundfire
             BeginGalaxyTravel(target);
         }
 
+        // 2026-12-15 (build #390 / v382 — Dune system): the
+        // Earth mirror, generic over the 24 Dune planets.
+        private System.Collections.IEnumerator BuildDuneThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                DuneWorlds.EnsureBuiltAsync(target),
+                "Building the " + DuneData.NameFor(target) + " homeworld…"));
+            string buildError = DuneWorlds.LastBuildError(target) ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the "
+                        + DuneData.NameFor(target) + " homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
         private void StartGalaxyTrip(WorldId target)
         {
             WorldId origin = GameManager.CurrentWorld;
@@ -6615,6 +6712,16 @@ namespace Groundfire
             System.Collections.IEnumerator work = null;
             System.Func<string> lastError = null;
             string shortName = target.ToString();
+            // build #390 (Dune system): generic Dune build —
+            // without it work stayed null and the trip
+            // re-entered unbuilt.
+            if (WorldData.IsDuneWorld(target))
+            {
+                WorldId duneTarget = target;
+                work = DuneWorlds.EnsureBuiltAsync(duneTarget);
+                lastError = () => DuneWorlds.LastBuildError(duneTarget);
+                shortName = DuneData.NameFor(duneTarget);
+            }
             switch (target)
             {
                 case WorldId.Vossk:
@@ -6914,7 +7021,9 @@ namespace Groundfire
             // MarsDusthaven line fixes that latent gap in the same
             // chain; the Mars trip now lands at the Ares pad like
             // the other worlds.
-            TownId dusthaven = galaxyTripTarget == WorldId.Void
+            TownId dusthaven = WorldData.IsDuneWorld(galaxyTripTarget)
+                ? WorldData.FirstTownFor(galaxyTripTarget)
+                : galaxyTripTarget == WorldId.Void
                 ? TownId.VoidDusthaven
                 : galaxyTripTarget == WorldId.Vossk
                 ? TownId.VosskDusthaven

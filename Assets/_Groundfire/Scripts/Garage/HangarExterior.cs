@@ -514,7 +514,11 @@ namespace Groundfire
         // (caller falls back to the Terran set). Built once per planet.
         private static Material[] SolMaterialsFor(WorldId world)
         {
-            if (world != WorldId.Mercury && world != WorldId.Venus
+            // build #390 (Dune system): Dune planets wear their
+            // themed set too (BuildHangarMaterial themes by
+            // world), same cache shape as the Sol planets.
+            if (!WorldData.IsDuneWorld(world)
+                && world != WorldId.Mercury && world != WorldId.Venus
                 && world != WorldId.Jupiter && world != WorldId.Saturn
                 && world != WorldId.Uranus && world != WorldId.Neptune
                 && world != WorldId.Pluto)

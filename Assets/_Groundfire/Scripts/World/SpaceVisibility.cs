@@ -293,6 +293,15 @@ namespace Groundfire
             }
         }
 
+        private static void CollectRoot(string name)
+        {
+            GameObject go = GameObject.Find(name);
+            if (go != null && !s_cached.Contains(go))
+            {
+                s_cached.Add(go);
+            }
+        }
+
         // Re-collects the land-side roots and merges them into the cache. GameObject.Find only
         // finds ACTIVE objects, so this runs on every call: objects built since the last call
         // (a world built while in space) are picked up here, and objects already hidden stay
@@ -306,6 +315,25 @@ namespace Groundfire
                 {
                     s_cached.Add(go);
                 }
+            }
+            // 2026-12-15 (build #390 / v382 — Dune system):
+            // the 24 Dune worlds' land roots, collected
+            // generically instead of 96 literal names. Root
+            // names follow the Earth/Pluto pattern
+            // (Terrain/TownBuilder/RoadBuilder/PropPlacer +
+            // enum name — verified for Terrain/Road/Prop
+            // against their Dune builders). GameObject.Find
+            // returns null until a world builds, so unbuilt
+            // Dune worlds are a no-op. OceanBuilder /
+            // OceanStations are shared roots, already listed.
+            for (int w = WorldData.DuneFirstWorld;
+                w < WorldData.DuneFirstWorld + WorldData.DuneWorldCount; w++)
+            {
+                string suffix = ((WorldId)w).ToString();
+                CollectRoot("Terrain" + suffix);
+                CollectRoot("TownBuilder" + suffix);
+                CollectRoot("RoadBuilder" + suffix);
+                CollectRoot("PropPlacer" + suffix);
             }
             GameObject[] roots = SceneManager.GetActiveScene().GetRootGameObjects();
             for (int r = 0; r < roots.Length; r++)

@@ -507,6 +507,16 @@ namespace Groundfire
                 "Forrixxx", "Fan recreation (not official Fishlabs art)",
                 "https://forrixxx.artstation.com/albums/9487574",
                 "Fan-made logo of the Mido Confederation from Galaxy on Fire 2 by Forrixxx on ArtStation — the in-game Midorian jumpgate emblem plaque is redrawn from it (grey bowtie, white ring, gold disc)"),
+            // 2026-12-15 (build #390 / v382 — Dune system): the
+            // 24-planet Dune list follows the fan-made Known
+            // Universe map; town/planet detail checked against
+            // the Daniels gazetteer. No licence or link was
+            // stated for either, so none is claimed here.
+            new CreditEntry("FAN ART",
+                "Dune Known Universe map — Dune System planet list",
+                "Jumping Puzzle (/u/Garrus1138)",
+                "Fan work — no licence stated", "",
+                "Fan-made map of the Dune Known Universe by Jumping Puzzle (/u/Garrus1138) — the Dune System's 24 planets follow it; planet and town detail from the Daniels gazetteer"),
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire — ships, weapons, equipment, commodities",
                 "Fishlabs", "Galaxy on Fire", "",

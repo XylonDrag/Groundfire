@@ -612,6 +612,19 @@ namespace Groundfire
             // Homeworld — the display name only).
             // 2026-12-08 (build #264): Kaamo gets its own
             // subtitle too.
+            // build #390 (Dune system): Dune planets read their
+            // own name; Earth too (it read EDEN PRIME before).
+            if (WorldData.IsDuneWorld(shownWorld))
+            {
+                subtitleText.text = DuneData.NameFor(shownWorld).ToUpperInvariant()
+                    + " — tap a dot to travel";
+                return;
+            }
+            if (shownWorld == WorldId.Earth)
+            {
+                subtitleText.text = "EARTH — tap a dot to travel";
+                return;
+            }
             subtitleText.text = shownWorld == WorldId.Void
                 ? "VOID HOMEWORLD — tap a dot to travel"
                 : shownWorld == WorldId.Vossk
@@ -827,7 +840,10 @@ namespace Groundfire
                         || shownWorld == WorldId.Mercury || shownWorld == WorldId.Venus
                         || shownWorld == WorldId.Jupiter || shownWorld == WorldId.Saturn
                         || shownWorld == WorldId.Uranus || shownWorld == WorldId.Neptune
-                        || shownWorld == WorldId.Pluto)
+                        || shownWorld == WorldId.Pluto
+                        // build #390 (Dune system): Dune planets
+                        // build the same set; mine slots dormant.
+                        || WorldData.IsDuneWorld(shownWorld))
                     && !IsNewWorldBuiltTown(town, shownWorld))
                 {
                     continue;
@@ -972,6 +988,15 @@ namespace Groundfire
             if (IsBuild306OceanStation(town, world))
             {
                 return true;
+            }
+            // build #390 (Dune system): same built set by slot —
+            // sky 4, oil rig 3, main water 5, ground towns.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return IsBuild260BuiltTown(town, world,
+                    WorldData.DuneTown(world, 4),
+                    WorldData.DuneTown(world, 3),
+                    WorldData.DuneTown(world, 5));
             }
             if (world == WorldId.Nivelian)
             {
@@ -1144,6 +1169,12 @@ namespace Groundfire
         // with its own range check the same way.
         private static bool IsBuild306OceanStation(TownId town, WorldId world)
         {
+            // build #390 (Dune system): far-ocean slots 22-27.
+            if (WorldData.IsDuneTown(town))
+            {
+                return WorldData.DuneTownSlot(town) >= 22
+                    && WorldData.WorldOf(town) == world;
+            }
             return (town >= TownId.NivelianWaterStationFarNorth
                 && town <= TownId.KaamoDeepStationFarSouth
                 || town >= TownId.Vossk2WaterStationFarNorth

@@ -376,6 +376,12 @@ namespace Groundfire
         /// its TownId range). The named senior agent sits here.</summary>
         public static TownId MainHangarTown(WorldId world)
         {
+            // build #390 (Dune system): a Dune planet's main
+            // hangar is its slot-0 ground town.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return WorldData.DuneTown(world, 0);
+            }
             switch (world)
             {
                 case WorldId.Terran: return TownId.Dusthaven;

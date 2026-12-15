@@ -1234,18 +1234,20 @@ namespace Groundfire
             }
             else if (id == VehicleId.CityDestroyerID4)
             {
-                frontZ = 150.000f;
+                frontZ = 3750.000f;
                 // 2026-12-14 build #388 (v380): Independence Day City Destroyer supplied by Jesse, underside texture supplied by Jesse.
                 // Build #389 (381, Jesse: "Make the scale of the City
                 // destroyer 10x"): staged size x10 — 300.2 m wide x
                 // 14.2 m tall x 300 m long (was 30.02 x 1.42 x 30).
-                // Builder scale, ground offset, collider dims and
-                // frontZ all x10; hardpoints x10 in Hardpoints.cs;
-                // base length 300 in VehicleScale.cs. Exhaust flame
-                // diameter 5.0 m (was the shared 0.50) so the discs
-                // stay proportional to the hull.
+                // Build #390 (382, Jesse: "Make city destroyer 5x
+                // scale again"): x5 more — 1501 m wide x 71 m tall
+                // x 1500 m long. Builder scale, ground offset,
+                // collider dims and frontZ all x5; hardpoints x5
+                // in Hardpoints.cs; base length 1500 in
+                // VehicleScale.cs. Exhaust flame diameter 25.0 m
+                // so the discs stay proportional to the hull.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "CityDestroyerID4", "CityDestroyerID4",
-                    0.15041780f, 7.100f, 300.20f, 14.20f, 300.00f, exhaustSettings, 5.0f);
+                    3.76044500f, 177.500f, 7505.00f, 355.00f, 7500.00f, exhaustSettings, 125.0f);
             }
             else if (id == VehicleId.DuneHarvester)
             {

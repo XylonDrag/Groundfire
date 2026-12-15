@@ -293,6 +293,12 @@ namespace Groundfire
     {
         public static string TownName(TownId town)
         {
+            // build #390 (Dune system): Dune town names come
+            // from DuneData, never the raw enum name.
+            if (WorldData.IsDuneTown(town))
+            {
+                return DuneData.TownName(town);
+            }
             switch (town)
             {
                 case TownId.Dusthaven: return "Dusthaven";

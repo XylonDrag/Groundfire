@@ -8795,7 +8795,7 @@ namespace Groundfire
             public string MemberLabel;
         }
 
-        private static readonly GalaxySystemInfo[] GalaxySystems = new GalaxySystemInfo[]
+        private static readonly GalaxySystemInfo[] BaseGalaxySystems = new GalaxySystemInfo[]
         {
             // 2026-12-12 (build #378 - v370 Galaxy Map reorder, Jesse):
             // Sol, Astere, Midorian, Shima, Nivelian, Vossk, Jinetali,
@@ -8806,7 +8806,7 @@ namespace Groundfire
             {
                 Name = "Sol System",
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
-                Position = new Vector2(-360f, 170f),
+                Position = new Vector2(-337f, 192f),
                 Worlds = new WorldId[] { WorldId.Mercury, WorldId.Venus, WorldId.Earth, WorldId.Mars, WorldId.Jupiter, WorldId.Saturn, WorldId.Uranus, WorldId.Neptune, WorldId.Pluto }, // build #383: Sol Earth separate; Terran=Eden Prime in Astere
                 MemberLabel = "9 planets",
             },
@@ -8822,7 +8822,7 @@ namespace Groundfire
             {
                 Name = "Astere System",
                 AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
-                Position = new Vector2(-180f, 170f),
+                Position = new Vector2(-112f, 192f),
                 Worlds = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
                 MemberLabel = "5 home worlds",
             },
@@ -8830,7 +8830,7 @@ namespace Groundfire
             {
                 Name = "Midorian System",
                 AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
-                Position = new Vector2(0f, 170f),
+                Position = new Vector2(112f, 192f),
                 Worlds = new WorldId[] { WorldId.Midorian2 },
                 MemberLabel = "1 home world",
             },
@@ -8838,7 +8838,7 @@ namespace Groundfire
             {
                 Name = "Shima System",
                 AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
-                Position = new Vector2(180f, 170f),
+                Position = new Vector2(337f, 192f),
                 Worlds = new WorldId[] { WorldId.Kaamo, WorldId.Pirate2 },
                 MemberLabel = "2 home worlds",
             },
@@ -8850,7 +8850,7 @@ namespace Groundfire
             {
                 Name = "Nivelian System",
                 AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
-                Position = new Vector2(360f, 170f),
+                Position = new Vector2(-337f, 64f),
                 Worlds = new WorldId[] { WorldId.Nivelian2 },
                 MemberLabel = "1 home world",
             },
@@ -8858,7 +8858,7 @@ namespace Groundfire
             {
                 Name = "Vossk System",
                 AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
-                Position = new Vector2(-360f, 0f),
+                Position = new Vector2(-112f, 64f),
                 Worlds = new WorldId[] { WorldId.Vossk2 },
                 MemberLabel = "1 home world",
             },
@@ -8866,7 +8866,7 @@ namespace Groundfire
             {
                 Name = "Jinetali System",
                 AccentColor = new Color(0.09f, 0.71f, 0.77f, 1f),
-                Position = new Vector2(-180f, 0f),
+                Position = new Vector2(112f, 64f),
                 Worlds = new WorldId[] { WorldId.Octopod },
                 MemberLabel = "1 home world",
             },
@@ -8874,7 +8874,7 @@ namespace Groundfire
             {
                 Name = "Tjeya System",
                 AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
-                Position = new Vector2(0f, 0f),
+                Position = new Vector2(337f, 64f),
                 Worlds = new WorldId[] { WorldId.Grey },
                 MemberLabel = "1 home world",
             },
@@ -8882,7 +8882,7 @@ namespace Groundfire
             {
                 Name = "Bobolian System",
                 AccentColor = new Color(0.44f, 0.28f, 0.91f, 1f),
-                Position = new Vector2(180f, 0f),
+                Position = new Vector2(-337f, -64f),
                 Worlds = new WorldId[] { WorldId.Bobolian },
                 MemberLabel = "1 home world",
             },
@@ -8890,7 +8890,7 @@ namespace Groundfire
             {
                 Name = "Hydra System",
                 AccentColor = new Color(1.00f, 0.55f, 0.10f, 1f),
-                Position = new Vector2(360f, 0f),
+                Position = new Vector2(-112f, -64f),
                 Worlds = new WorldId[] { WorldId.Ceti },
                 MemberLabel = "1 home world",
             },
@@ -8898,7 +8898,7 @@ namespace Groundfire
             {
                 Name = "Lynx System",
                 AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
-                Position = new Vector2(-360f, -170f),
+                Position = new Vector2(112f, -64f),
                 Worlds = new WorldId[] { WorldId.Leonid },
                 MemberLabel = "1 home world",
             },
@@ -8906,7 +8906,7 @@ namespace Groundfire
             {
                 Name = "Occular System",
                 AccentColor = new Color(0.56f, 0.83f, 0.00f, 1f),
-                Position = new Vector2(-180f, -170f),
+                Position = new Vector2(337f, -64f),
                 Worlds = new WorldId[] { WorldId.Occular },
                 MemberLabel = "1 home world",
             },
@@ -8914,7 +8914,7 @@ namespace Groundfire
             {
                 Name = "Old Ones System",
                 AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
-                Position = new Vector2(0f, -170f),
+                Position = new Vector2(-337f, -192f),
                 Worlds = new WorldId[] { WorldId.OldOnes },
                 MemberLabel = "1 home world",
             },
@@ -8922,7 +8922,7 @@ namespace Groundfire
             {
                 Name = "Aqua System",
                 AccentColor = new Color(0.10f, 0.60f, 0.85f, 1f),
-                Position = new Vector2(180f, -170f),
+                Position = new Vector2(-112f, -192f),
                 Worlds = new WorldId[] { WorldId.Water },
                 MemberLabel = "1 home world",
             },
@@ -8935,7 +8935,7 @@ namespace Groundfire
             {
                 Name = "Void System",
                 AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
-                Position = new Vector2(360f, -170f),
+                Position = new Vector2(112f, -192f),
                 Worlds = new WorldId[] { WorldId.Void },
                 MemberLabel = "1 home world",
             },
@@ -8947,6 +8947,39 @@ namespace Groundfire
             // so system lookup by world resolves every planet
             // resolves to Astere.
         };
+
+        // 2026-12-15 (build #390 / v382 — Jesse: Dune system):
+        // SIXTEEN systems now — the 5+5+5 layout becomes 4x4
+        // (columns x -337/-112/+112/+337, rows y +192/+64/-64/
+        // -192; system points compacted in AddGalaxySystemPoint
+        // so tap targets keep gaps). Table order is unchanged
+        // (Jesse's v370 reorder); Dune System appends after
+        // Void System, bottom-right, holding all 24 Dune
+        // planets from DuneData in WorldId order.
+        private static readonly GalaxySystemInfo[] GalaxySystems = BuildGalaxySystems();
+
+        private static GalaxySystemInfo[] BuildGalaxySystems()
+        {
+            GalaxySystemInfo[] all = new GalaxySystemInfo[BaseGalaxySystems.Length + 1];
+            for (int i = 0; i < BaseGalaxySystems.Length; i++)
+            {
+                all[i] = BaseGalaxySystems[i];
+            }
+            WorldId[] worlds = new WorldId[DuneData.Planets.Length];
+            for (int i = 0; i < DuneData.Planets.Length; i++)
+            {
+                worlds[i] = DuneData.Planets[i].World;
+            }
+            all[BaseGalaxySystems.Length] = new GalaxySystemInfo
+            {
+                Name = "Dune System",
+                AccentColor = DuneData.Planets[0].AccentColor,
+                Position = new Vector2(337f, -192f),
+                Worlds = worlds,
+                MemberLabel = "24 planets",
+            };
+            return all;
+        }
 
         private static int GalaxySystemIndexFor(WorldId world)
         {
@@ -9015,6 +9048,8 @@ namespace Groundfire
             if (world == WorldId.Neptune) return "Neptune";
             if (world == WorldId.Pluto) return "Pluto";
             if (world == WorldId.Earth) return "Earth"; // build #383
+            // build #390 (Dune system): Dune planet names.
+            if (WorldData.IsDuneWorld(world)) return DuneData.NameFor(world);
             return "Eden Prime";
         }
 
@@ -9092,6 +9127,18 @@ namespace Groundfire
             {
                 if (worldIndex == 0) return new Vector2(180f, 0f);   // Kaamo — UNCHANGED, do not move
                 return new Vector2(-180f, 0f);                        // Pirate Outpost — across the sun
+            }
+            // 2026-12-15 (build #390 / v382 — Dune system): 24
+            // planets in a 6x4 grid (compact points — see
+            // AddGalaxyWorldPoint), WorldId order left-to-right,
+            // top-to-bottom. Columns 150 apart, rows 130 apart;
+            // outer labels span to +/-448, inside the +/-450
+            // map edge; no sun/orbit ring in this detail view.
+            if (systemIndex == 15) // Dune System
+            {
+                int col = worldIndex % 6;
+                int row = worldIndex / 6;
+                return new Vector2(-375f + col * 150f, 195f - row * 130f);
             }
             return new Vector2(180f, 0f);
         }
@@ -9802,8 +9849,8 @@ namespace Groundfire
             // Midorian System). The chain is sequential indices
             // 0—1—…—14. The fully-connected graph has 105 system
             // pairs (15x14/2).
-            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 }, { 10, 11 }, { 11, 12 }, { 12, 13 }, { 13, 14 } };
-            for (int p = 0; p < 14; p++)
+            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 }, { 10, 11 }, { 11, 12 }, { 12, 13 }, { 13, 14 }, { 14, 15 } }; // build #390: Dune joins the chain
+            for (int p = 0; p < pairs.GetLength(0); p++)
             {
                 int a = pairs[p, 0];
                 int b = pairs[p, 1];
@@ -9866,9 +9913,15 @@ namespace Groundfire
             }
             Vector2 sunPos = systemIndex == 1 ? // Astere (v370 reorder)
                  new Vector2(0f, 10f) : Vector2.zero;
+            // build #390 (Dune system): the 6x4 planet grid
+            // fills the panel — no central sun or orbit ring.
+            bool duneDetail = systemIndex == 15;
             try
             {
-                AddGalaxySun(sunPos);
+                if (!duneDetail)
+                {
+                    AddGalaxySun(sunPos);
+                }
             }
             catch (System.Exception e)
             {
@@ -9877,7 +9930,11 @@ namespace Groundfire
             }
             try
             {
-                if (systemIndex == 1) // Astere (v370 reorder)
+                if (duneDetail)
+                {
+                    // No orbit ring behind the Dune grid.
+                }
+                else if (systemIndex == 1) // Astere (v370 reorder)
                 {
                     AddGalaxyOrbitRing(sunPos, 145f);
                     AddGalaxyOrbitRing(sunPos, 260f);
@@ -9930,7 +9987,7 @@ namespace Groundfire
                 {
                     try
                     {
-                        AddGalaxyWorldPoint(system.Worlds[i], GalaxyWorldDetailPosition(systemIndex, i), current);
+                        AddGalaxyWorldPoint(system.Worlds[i], GalaxyWorldDetailPosition(systemIndex, i), current, systemIndex == 15);
                     }
                     catch (System.Exception e)
                     {
@@ -10182,7 +10239,7 @@ namespace Groundfire
             pointRect.anchorMin = new Vector2(0.5f, 0.5f);
             pointRect.anchorMax = new Vector2(0.5f, 0.5f);
             pointRect.pivot = new Vector2(0.5f, 0.5f);
-            pointRect.sizeDelta = new Vector2(150f, 150f);
+            pointRect.sizeDelta = new Vector2(200f, 120f); // build #390: compact for the 4x4 grid
             pointRect.anchoredPosition = system.Position;
             // Current system: gold halo behind the disc.
             if (isCurrent)
@@ -10249,8 +10306,8 @@ namespace Groundfire
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
             nameRect.anchorMax = new Vector2(0.5f, 0.5f);
             nameRect.pivot = new Vector2(0.5f, 0.5f);
-            nameRect.sizeDelta = new Vector2(170f, 26f);
-            nameRect.anchoredPosition = new Vector2(0f, -28f);
+            nameRect.sizeDelta = new Vector2(190f, 26f);
+            nameRect.anchoredPosition = new Vector2(0f, -16f);
             Text countText = CreateLabel(pointObj.transform, system.MemberLabel, 13);
             countText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
             countText.alignment = TextAnchor.MiddleCenter;
@@ -10258,8 +10315,8 @@ namespace Groundfire
             countRect.anchorMin = new Vector2(0.5f, 0.5f);
             countRect.anchorMax = new Vector2(0.5f, 0.5f);
             countRect.pivot = new Vector2(0.5f, 0.5f);
-            countRect.sizeDelta = new Vector2(170f, 20f);
-            countRect.anchoredPosition = new Vector2(0f, -52f);
+            countRect.sizeDelta = new Vector2(190f, 20f);
+            countRect.anchoredPosition = new Vector2(0f, -38f);
             if (isCurrent)
             {
                 Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 13);
@@ -10269,8 +10326,8 @@ namespace Groundfire
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
                 hereRect.anchorMax = new Vector2(0.5f, 0.5f);
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
-                hereRect.sizeDelta = new Vector2(170f, 20f);
-                hereRect.anchoredPosition = new Vector2(0f, -76f);
+                hereRect.sizeDelta = new Vector2(190f, 20f);
+                hereRect.anchoredPosition = new Vector2(0f, -58f);
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last system).
@@ -10409,7 +10466,7 @@ namespace Groundfire
             ShowGalaxyTravelPrompt(planet.World, index);
         }
 
-        private void AddGalaxyWorldPoint(WorldId world, Vector2 pos, WorldId current)
+        private void AddGalaxyWorldPoint(WorldId world, Vector2 pos, WorldId current, bool compact = false)
         {
             bool isCurrent = world == current; // build #383: plain world match
             Color accent = GalaxyMapWorldAccent(world);
@@ -10422,7 +10479,7 @@ namespace Groundfire
             pointRect.anchorMin = new Vector2(0.5f, 0.5f);
             pointRect.anchorMax = new Vector2(0.5f, 0.5f);
             pointRect.pivot = new Vector2(0.5f, 0.5f);
-            pointRect.sizeDelta = new Vector2(150f, 150f);
+            pointRect.sizeDelta = compact ? new Vector2(144f, 122f) : new Vector2(150f, 150f); // build #390: Dune grid
             pointRect.anchoredPosition = pos;
             if (isCurrent)
             {
@@ -10436,7 +10493,7 @@ namespace Groundfire
                 haloRect.anchorMin = new Vector2(0.5f, 0.5f);
                 haloRect.anchorMax = new Vector2(0.5f, 0.5f);
                 haloRect.pivot = new Vector2(0.5f, 0.5f);
-                haloRect.sizeDelta = new Vector2(58f, 58f);
+                haloRect.sizeDelta = compact ? new Vector2(44f, 44f) : new Vector2(58f, 58f);
                 haloRect.anchoredPosition = new Vector2(0f, 28f);
             }
             // The selected world gets GoF2's orange
@@ -10453,7 +10510,7 @@ namespace Groundfire
                 boxRect.anchorMin = new Vector2(0.5f, 0.5f);
                 boxRect.anchorMax = new Vector2(0.5f, 0.5f);
                 boxRect.pivot = new Vector2(0.5f, 0.5f);
-                boxRect.sizeDelta = new Vector2(64f, 64f);
+                boxRect.sizeDelta = compact ? new Vector2(48f, 48f) : new Vector2(64f, 64f);
                 boxRect.anchoredPosition = new Vector2(0f, 28f);
             }
             GameObject discObj = new GameObject("Disc");
@@ -10466,7 +10523,7 @@ namespace Groundfire
             discRect.anchorMin = new Vector2(0.5f, 0.5f);
             discRect.anchorMax = new Vector2(0.5f, 0.5f);
             discRect.pivot = new Vector2(0.5f, 0.5f);
-            discRect.sizeDelta = new Vector2(44f, 44f);
+            discRect.sizeDelta = compact ? new Vector2(32f, 32f) : new Vector2(44f, 44f);
             discRect.anchoredPosition = new Vector2(0f, 28f);
             int trackedSystem;
             WorldId trackedWorld;
@@ -10478,26 +10535,26 @@ namespace Groundfire
             }
             // Name under the disc; "YOU ARE HERE" under that
             // on the current world.
-            Text nameText = CreateLabel(pointObj.transform, GalaxyMapWorldName(world), 18);
+            Text nameText = CreateLabel(pointObj.transform, GalaxyMapWorldName(world), compact ? 13 : 18);
             nameText.color = accent;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
             nameRect.anchorMax = new Vector2(0.5f, 0.5f);
             nameRect.pivot = new Vector2(0.5f, 0.5f);
-            nameRect.sizeDelta = new Vector2(170f, 26f);
-            nameRect.anchoredPosition = new Vector2(0f, -28f);
+            nameRect.sizeDelta = compact ? new Vector2(146f, 22f) : new Vector2(170f, 26f);
+            nameRect.anchoredPosition = new Vector2(0f, compact ? -14f : -28f);
             if (isCurrent)
             {
-                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 13);
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", compact ? 11 : 13);
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
                 hereRect.anchorMax = new Vector2(0.5f, 0.5f);
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
-                hereRect.sizeDelta = new Vector2(170f, 20f);
-                hereRect.anchoredPosition = new Vector2(0f, -52f);
+                hereRect.sizeDelta = compact ? new Vector2(146f, 18f) : new Vector2(170f, 20f);
+                hereRect.anchoredPosition = new Vector2(0f, compact ? -36f : -52f);
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last homeworld).

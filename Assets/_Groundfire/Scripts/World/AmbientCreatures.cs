@@ -763,6 +763,24 @@ namespace Groundfire
             go.AddComponent<CreatureSpawner>();
         }
 
+        // 2026-12-15 (build #390 / v382 — Dune system): one
+        // generic ambient population for all 24 Dune worlds —
+        // same sea counts, same homes, offset by the world's
+        // WorldOffsetFor (Spawn applies it generically).
+        // Sea-only: SpawnAll's seaOnly test is every world but
+        // Terran/Vossk/Earth, so Dune takes the Pluto model
+        // with no branch needed.
+        public static void EnsureDune(WorldId world)
+        {
+            if (!WorldData.IsDuneWorld(world) || InstanceFor(world) != null)
+            {
+                return;
+            }
+            s_createWorld = world;
+            GameObject go = new GameObject("CreatureSpawner" + world);
+            go.AddComponent<CreatureSpawner>();
+        }
+
 
         // 2026-12-05 (build #151 — Void homeworld): there is
         // deliberately NO EnsureVoid. The Void homeworld has NO

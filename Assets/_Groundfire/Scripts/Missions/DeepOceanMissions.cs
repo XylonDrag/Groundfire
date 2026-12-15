@@ -388,9 +388,46 @@ namespace Groundfire
             TownId.WaterNadir
         };
 
+        // 2026-12-15 (build #390 / v382 — Dune system): the
+        // 28-slot ocean pool by slot arithmetic (5-13 + 22-27,
+        // the Pluto pool's shape) — one helper serves all 24
+        // Dune planets and Earth, which fell through to the
+        // Terran pool before. Neither may route to Terran.
+        private static readonly int[] OceanSlots28 = new int[]
+        {
+            5, 6, 7, 8, 9, 10, 11, 12, 13, 22, 23, 24, 25, 26, 27
+        };
+
+        private static TownId[] OceanPool28(int baseTown)
+        {
+            TownId[] pool = new TownId[OceanSlots28.Length];
+            for (int i = 0; i < OceanSlots28.Length; i++)
+            {
+                pool[i] = (TownId)(baseTown + OceanSlots28[i]);
+            }
+            return pool;
+        }
+
+        private static bool IsOceanSlot28(int slot)
+        {
+            for (int i = 0; i < OceanSlots28.Length; i++)
+            {
+                if (OceanSlots28[i] == slot)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>The ocean towns of one world — the dest pool for ocean boards (a Vossk board never sends the player to a Terran station).</summary>
         private static TownId[] OceanTownsFor(WorldId world)
         {
+            if (WorldData.IsDuneWorld(world))
+            {
+                return OceanPool28((int)WorldData.DuneTown(world, 0));
+            }
+            if (world == WorldId.Earth) return OceanPool28(WorldData.EarthTownOffset);
             if (world == WorldId.Vossk) return VosskOceanTowns;
             if (world == WorldId.Nivelian) return NivelianOceanTowns;
             if (world == WorldId.Midorian) return MidorianOceanTowns;
@@ -421,6 +458,16 @@ namespace Groundfire
 
         public static bool IsOceanTown(TownId town)
         {
+            // build #390: Dune/Earth ocean towns by slot.
+            if (WorldData.IsDuneTown(town))
+            {
+                return IsOceanSlot28(WorldData.DuneTownSlot(town));
+            }
+            int ti = (int)town;
+            if (ti >= WorldData.EarthTownOffset && ti < WorldData.EarthTownOffset + 28)
+            {
+                return IsOceanSlot28(ti - WorldData.EarthTownOffset);
+            }
             for (int i = 0; i < OceanTowns.Length; i++)
             {
                 if (OceanTowns[i] == town)
@@ -645,6 +692,16 @@ namespace Groundfire
         // is completable locally everywhere it is offered.
         public static bool IsNautilusOffered(TownId town)
         {
+            // build #390: Dune/Earth main water stations (slot
+            // 5) offer it too, the Sol/Kaamo precedent.
+            if (WorldData.IsDuneTown(town) && WorldData.DuneTownSlot(town) == 5)
+            {
+                return true;
+            }
+            if ((int)town == WorldData.EarthTownOffset + 5)
+            {
+                return true;
+            }
             return town == TownId.WaterStation
                 || town == TownId.WaterStationNorth
                 || town == TownId.WaterStationEast
