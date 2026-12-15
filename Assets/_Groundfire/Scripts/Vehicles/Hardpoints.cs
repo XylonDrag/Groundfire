@@ -582,15 +582,30 @@ namespace Groundfire
                         ExhaustPorts = new Vector3[] { new Vector3(-0.97f, 0.25f, 2.23f), new Vector3(0.97f, 0.25f, 2.23f), new Vector3(-0.97f, 0.25f, -2.23f), new Vector3(0.97f, 0.25f, -2.23f) },
                     };
                 case VehicleId.AlienFighterID4:
-                    // 2026-12-14 build #387 (v379): computed defaults
-                    // from converted bounds 14.27 W x 4.99 H x 15.00 L m.
+                    // 2026-12-14 build #388 (v380): mesh rotated 180 Y
+                    // (flew backwards in v379). Mounts re-seated on the
+                    // rotated hull: nose station z 6.15 is only +-3.88 m
+                    // wide, rear z -4.12 +-4.96 m, fork-tip tail
+                    // z -7.27 +-1.62 m; dorsal turret on the canopy
+                    // centroid (z 0.60, top 4.98 m).
                     return new HardpointSet
                     {
-                        PrimaryMounts = new Vector3[] { new Vector3(6.06f, 2.74f, 6.15f), new Vector3(-6.06f, 2.74f, 6.15f) },
-                        SecondaryMounts = new Vector3[] { new Vector3(6.42f, 3.74f, -4.12f), new Vector3(-6.42f, 3.74f, -4.12f) },
-                        TurretMounts = new Vector3[] { new Vector3(0f, 5.03f, 1.12f), new Vector3(0f, 4.59f, -4.12f) },
-                        EngineMounts = new Vector3[] { new Vector3(3.92f, 1.75f, -7.27f), new Vector3(-3.92f, 1.75f, -7.27f) },
-                        ExhaustPorts = new Vector3[] { new Vector3(-5.35f, 0.25f, 4.88f), new Vector3(5.35f, 0.25f, 4.88f), new Vector3(-5.35f, 0.25f, -4.88f), new Vector3(5.35f, 0.25f, -4.88f) },
+                        PrimaryMounts = new Vector3[] { new Vector3(3.55f, 0.85f, 6.15f), new Vector3(-3.55f, 0.85f, 6.15f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(4.55f, 2.45f, -4.12f), new Vector3(-4.55f, 2.45f, -4.12f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 5.03f, 0.60f), new Vector3(0f, 2.77f, -4.12f) },
+                        EngineMounts = new Vector3[] { new Vector3(1.35f, 0.65f, -7.27f), new Vector3(-1.35f, 0.65f, -7.27f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-4.20f, 0.25f, 4.88f), new Vector3(4.20f, 0.25f, 4.88f), new Vector3(-4.20f, 0.25f, -4.88f), new Vector3(4.20f, 0.25f, -4.88f) },
+                    };
+                case VehicleId.CityDestroyerID4:
+                    // 2026-12-14 build #388 (v380): computed defaults
+                    // from converted bounds 30.02 W x 1.42 H x 30.00 L m.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(10.00f, 0.71f, 11.00f), new Vector3(-10.00f, 0.71f, 11.00f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(13.00f, 0.71f, -6.00f), new Vector3(-13.00f, 0.71f, -6.00f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 1.45f, 0f), new Vector3(0f, 1.45f, -10.00f) },
+                        EngineMounts = new Vector3[] { new Vector3(4.00f, 0.71f, -14.20f), new Vector3(-4.00f, 0.71f, -14.20f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(-12.00f, 0.35f, 8.00f), new Vector3(12.00f, 0.35f, 8.00f), new Vector3(-12.00f, 0.35f, -8.00f), new Vector3(12.00f, 0.35f, -8.00f) },
                     };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.

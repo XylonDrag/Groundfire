@@ -626,6 +626,10 @@ namespace Groundfire
                 "Independence Day Alien Fighter", "Jesse", "Non-commercial fan work",
                 "",
                 "Fan-made model supplied by Jesse — Independence Day alien attacker"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Independence Day City Destroyer", "Jesse", "Non-commercial fan work",
+                "",
+                "Fan-made model supplied by Jesse — Independence Day city destroyer, underside texture supplied by Jesse"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —

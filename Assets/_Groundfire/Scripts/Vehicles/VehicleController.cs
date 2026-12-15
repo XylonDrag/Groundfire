@@ -6542,20 +6542,36 @@ namespace Groundfire
                 // in space AND sky. Build #387 (Jesse): that is
                 // superseded in both — altitude changes with
                 // the ship going up/down again.
-                // SPACE: up/down works like left/right —
-                // manual flight translates along the pitched
-                // nose at the current Speed: nose up climbs,
-                // nose down descends, a held loop flies the
-                // loop trajectory (vertical speed = Speed x
-                // sin(flyPitch)), and the release-stop settle
-                // keeps travelling along the nose while it
-                // levels. At commanded zero speed the ship
-                // pitches in place (no travel), exactly like
-                // yaw turning in place. The space-band clamp
-                // in FollowAir still owns the Y limits
-                // (60-500 m, moon floor). ALT UP / ALT DOWN
-                // (verticalFly) still adds straight vertical
-                // velocity on top.
+                // SPACE: up/down works like left/right
+                // (build #387 rate), but build #388 (Jesse,
+                // v379 video: up/down "still not keeping
+                // it's position", ALT swinging) decouples
+                // translation from the pitched nose. The XZ
+                // velocity is the flat-heading cruise exactly
+                // (forward x Speed) whatever flyPitch does —
+                // pitch adds no XZ component, so it cannot
+                // slow, reverse or drift the ship around a
+                // loop trajectory; XZ position is exactly
+                // where flat cruise puts it. Altitude is a
+                // pure vertical velocity, Speed x
+                // sin(flyPitch), one-way clamped to the held
+                // input's sign (pitch up: climb or hold,
+                // never descend; pitch down: descend or
+                // hold, never climb), so a held 360 loop
+                // gains (or loses) height in the nose-up
+                // (nose-down) half and holds it through the
+                // inverted half instead of swinging back.
+                // Release-stop settle / centred stick:
+                // vert = 0, ALT holds at the height reached
+                // while the nose levels and cruise stays
+                // flat. At commanded zero speed the ship
+                // pitches in place (no travel, ALT
+                // unchanged), exactly like yaw turning in
+                // place. The space-band clamp in FollowAir
+                // still owns the Y limits (60-500 m, moon
+                // floor). ALT UP / ALT DOWN (verticalFly)
+                // still adds straight vertical velocity on
+                // top.
                 // SKY: back how it was pre-378 (build #384) —
                 // pitch climbs/descends altitude: stick
                 // target ±30° and the PITCH UP / PITCH DOWN
@@ -6576,8 +6592,23 @@ namespace Groundfire
                 // not part of the request).
                 if (JumpGateSystem.IsInSpace)
                 {
-                    moveDir = Quaternion.Euler(-flyPitch, heading, 0f)
-                        * Vector3.forward;
+                    float pitchRad = flyPitch * Mathf.Deg2Rad;
+                    float vert = Mathf.Sin(pitchRad);
+                    if (pitchAutoLeveling || manualPitchDirection == 0f)
+                    {
+                        vert = 0f;
+                    }
+                    else if (manualPitchDirection > 0f)
+                    {
+                        vert = Mathf.Max(vert, 0f);
+                    }
+                    else
+                    {
+                        vert = Mathf.Min(vert, 0f);
+                    }
+                    // XZ = flat-heading cruise, untouched by
+                    // pitch; pitch contributes vertical only.
+                    moveDir = forward + Vector3.up * vert;
                 }
                 else if (MineGateway.IsUnderground)
                 {

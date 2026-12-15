@@ -7419,10 +7419,27 @@ namespace Groundfire
             // 2026-11-29 cities rework: the hero tower (reference image 2)
             // — one twisting tower per town, on the north-west side of the
             // ring, clear of the roads.
-            BuildHeroTower((TownId)townIdx, centre, groundY, glassByTaper[1, 0], glassByTaper[1, 1], warmWindows,
-                warmGold, warmRose, frameWhite, neonBlue, mullions, beaconRed,
-                terraceSlabs, neonRings, terraceGreen, crownFins,
-                useVosskStation, modelLists.VosskStationBase, modelLists.VosskStationEmissive, modelLists.VosskStationLights);
+            // Build #388 (Jesse, v379 screenshot): in Terran/Earth the
+            // old procedural hero spire is replaced by the new
+            // Skyscraper mesh + original texture — one TerranTall
+            // instance, built (and collided) by the same combined-
+            // mesh path as the ring towers. No glass segments, belts,
+            // ribs, terrace slabs or crown fins are emitted for it.
+            // Every other world keeps its hero exactly as before
+            // (Vossk station spire / procedural tower), as does the
+            // Terran fallback if the Terran meshes failed to load
+            // (useTerranRing is then false).
+            if (useTerranRing)
+            {
+                BuildTerranHeroSkyscraper(townIdx, centre, garage2D, modelLists);
+            }
+            else
+            {
+                BuildHeroTower((TownId)townIdx, centre, groundY, glassByTaper[1, 0], glassByTaper[1, 1], warmWindows,
+                    warmGold, warmRose, frameWhite, neonBlue, mullions, beaconRed,
+                    terraceSlabs, neonRings, terraceGreen, crownFins,
+                    useVosskStation, modelLists.VosskStationBase, modelLists.VosskStationEmissive, modelLists.VosskStationLights);
+            }
 
             // Light poles ringing the garage zone (no Light components — §13
             // budget allows one directional light only; lamps are emissive).
@@ -7701,6 +7718,82 @@ namespace Groundfire
             warmGold.Add(towerMatrix * Matrix4x4.TRS(
                 new Vector3(0f, shopLy, shopFace + 0.02f / d), Quaternion.identity,
                 new Vector3(0.85f, 1.1f / h, 0.06f / d)));
+        }
+
+        // Build #388 (Jesse): the Terran/Earth hero is the new
+        // Skyscraper (mesh + original texture), not the old
+        // procedural spire. One instance matrix into TerranTall;
+        // CreateTerranCombined normalises the mesh to this box
+        // (70 x 210 x 70 m — ring-scale footprint, taller than
+        // the old 120 m hero + fins, inside the ring's 90-275 m
+        // height range) and the combined mesh carries the
+        // collider, so collision matches the visual exactly.
+        // Placement keeps the hero's north-west sector but
+        // searches wider than the old spire needed: the 70 m
+        // footprint (half-diagonal ~49.5 m) must clear roads /
+        // driveways by > 58 m, the garage shelter (reach ~31 m)
+        // by > 93 m centre-to-centre, and every already-placed
+        // ring tower by > 100 m centre-to-centre (ring radius
+        // >= 240 m vs hero radius <= 150 m keeps the radial gap
+        // >= 90 m even at equal angle, more than the two radial
+        // half-depths). If no candidate clears everything, the
+        // best-clearance candidate is used — the hero is never
+        // dropped and never falls back to the old spire here.
+        private void BuildTerranHeroSkyscraper(int townIdx, Vector3 centre,
+            Vector2 garage2D, ModelLists modelLists)
+        {
+            const float heroW = 70f;
+            const float heroH = 210f;
+            const float heroD = 70f;
+            float baseAngleDeg = 202.5f + townIdx * 20f;
+            Vector3 bestPos = Vector3.zero;
+            float bestScore = float.NegativeInfinity;
+            for (int attempt = 0; attempt < 36; attempt++)
+            {
+                float a = (baseAngleDeg + ((attempt % 9) - 4) * 10f) * Mathf.Deg2Rad;
+                float r = 120f + (attempt / 9) * 10f;
+                Vector3 pos = new Vector3(centre.x + Mathf.Cos(a) * r, 0f,
+                    centre.z + Mathf.Sin(a) * r);
+                float ringDist = float.PositiveInfinity;
+                for (int i = 0; i < modelLists.TerranTall.Count; i++)
+                {
+                    Matrix4x4 m = modelLists.TerranTall[i];
+                    float dx = pos.x - m.m03;
+                    float dz = pos.z - m.m23;
+                    ringDist = Mathf.Min(ringDist, Mathf.Sqrt(dx * dx + dz * dz));
+                }
+                for (int i = 0; i < modelLists.TerranSmall.Count; i++)
+                {
+                    Matrix4x4 m = modelLists.TerranSmall[i];
+                    float dx = pos.x - m.m03;
+                    float dz = pos.z - m.m23;
+                    ringDist = Mathf.Min(ringDist, Mathf.Sqrt(dx * dx + dz * dz));
+                }
+                // One score, one threshold: > 58 means road and
+                // driveway clear by > 58 m, garage by > 93 m
+                // (58 + 35) and ring towers by > 100 m (58 + 42).
+                float score = Mathf.Min(
+                    Mathf.Min(RoadBuilder.DistanceToRoad(pos),
+                        RoadBuilder.DistanceToDriveway(pos)),
+                    Mathf.Min(Vector2.Distance(new Vector2(pos.x, pos.z), garage2D) - 35f,
+                        ringDist - 42f));
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestPos = pos;
+                }
+                if (score > 58f)
+                {
+                    break;
+                }
+            }
+            float y = TerrainGenerator.SampleHeight(bestPos.x, bestPos.z);
+            // Face the town centre, like the ring towers.
+            float yaw = Mathf.Atan2(centre.x - bestPos.x, centre.z - bestPos.z) * Mathf.Rad2Deg;
+            modelLists.TerranTall.Add(Matrix4x4.TRS(
+                new Vector3(bestPos.x, y + heroH * 0.5f, bestPos.z),
+                Quaternion.Euler(0f, yaw, 0f),
+                new Vector3(heroW, heroH, heroD)));
         }
 
         // 2026-11-29 cities rework: the hero tower (reference image 2) —

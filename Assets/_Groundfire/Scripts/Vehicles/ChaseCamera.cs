@@ -1685,7 +1685,8 @@ namespace Groundfire
             case VehicleId.CybertruckVariant: return new Vector3(0f, 2.35f, -0.20f);
             case VehicleId.GadgetMobile1: return new Vector3(0f, 3.38f, -0.20f);
             case VehicleId.GadgetMobile2: return new Vector3(0f, 2.16f, -0.20f);
-            case VehicleId.AlienFighterID4: return new Vector3(0f, 5.14f, -0.20f);
+            case VehicleId.AlienFighterID4: return new Vector3(0f, 5.14f, 0.20f); // #388 mesh rotated 180 Y
+            case VehicleId.CityDestroyerID4: return new Vector3(0f, 4.50f, -0.20f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

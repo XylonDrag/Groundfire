@@ -1228,9 +1228,16 @@ namespace Groundfire
             else if (id == VehicleId.AlienFighterID4)
             {
                 frontZ = 7.500f;
-                // 2026-12-14 build #387 (v379): Independence Day alien fighter supplied by Jesse.
+                // 2026-12-14 build #387 (v379): Independence Day alien fighter supplied by Jesse; mesh rotated 180 Y build #388 (flew backwards).
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "AlienFighterID4", "AlienFighterID4",
                     0.00752090f, 2.495f, 14.27f, 4.99f, 15.00f, exhaustSettings);
+            }
+            else if (id == VehicleId.CityDestroyerID4)
+            {
+                frontZ = 15.000f;
+                // 2026-12-14 build #388 (v380): Independence Day City Destroyer supplied by Jesse, underside texture supplied by Jesse.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "CityDestroyerID4", "CityDestroyerID4",
+                    0.01504178f, 0.710f, 30.02f, 1.42f, 30.00f, exhaustSettings);
             }
             else if (id == VehicleId.Batpod)
             {
