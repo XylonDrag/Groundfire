@@ -345,6 +345,21 @@ namespace Groundfire
         /// value lands on the new mode — harmless (the slider is
         /// per-mode and player-settable).
         /// </summary>
+        /// <summary>Build #391 (Jesse — load saved game): an undock
+        /// starts stopped. Flying/diving auto-forward comes from the
+        /// remembered slider, so a slider left at 100% before docking
+        /// launched the ship out of the station at full speed on
+        /// LEAVE. Zero the fly + dive fractions on a docked restore
+        /// and on an ordinary flying/diving leave; the ground
+        /// fraction (a throttle cap, stick centred = stopped) is
+        /// untouched. DEST / Khador / Galaxy autopilot floors its
+        /// cruise fraction, so leave-first travel still runs.</summary>
+        public void ZeroAirborneSpeedSliders()
+        {
+            speedSliderFly = 0f;
+            speedSliderDive = 0f;
+        }
+
         public void RestoreSpeedSliderFraction(float saved)
         {
             GameManager gameManager = GameManager.Instance;
@@ -3342,6 +3357,19 @@ namespace Groundfire
             if (fishButton.gameObject.activeSelf != show)
             {
                 fishButton.gameObject.SetActive(show);
+            }
+            // Build #391 / v383 (Jesse): while a fish is hooked
+            // the button reads REEL (pressing it reels the fish
+            // to the ship); otherwise FISH.
+            if (show)
+            {
+                Text label = fishButton.GetComponentInChildren<Text>();
+                string wanted = OceanFishing.ReelButtonAvailable
+                    ? "REEL" : "FISH";
+                if (label != null && label.text != wanted)
+                {
+                    label.text = wanted;
+                }
             }
         }
 
@@ -8181,9 +8209,15 @@ namespace Groundfire
         private void AddDestPickerRow(TargetLockSystem.AutopilotDestination dest,
             Vector3 fromPos, string activeName)
         {
-            float dist = Vector3.Distance(dest.Position, fromPos);
-            string label = dest.Name + " — "
-                + Mathf.RoundToInt(dist).ToString("N0") + " m";
+            // Build #391 (Jesse): a destination in another world is
+            // tens/hundreds of km away only because worlds sit at
+            // x-offsets in one shared space — that number is not a
+            // flyable distance. Cross-world rows name the world;
+            // same-world rows keep the live metres.
+            string label = dest.World != GameManager.CurrentWorld
+                ? dest.Name + " — " + GalaxyTravel.DisplayName(dest.World)
+                : dest.Name + " — "
+                    + Mathf.RoundToInt(Vector3.Distance(dest.Position, fromPos)).ToString("N0") + " m";
             GameObject rowObj = new GameObject("DestRow_" + dest.Name);
             rowObj.transform.SetParent(destPickerContent, false);
             Image rowImage = rowObj.AddComponent<Image>();
@@ -10820,9 +10854,14 @@ namespace Groundfire
                 // arrives 40 m short of the other world's gate,
                 // facing it, so it never teleports into the
                 // trigger (the old skip predates that row).
-                float dist = Vector3.Distance(dest.Position, fromPos);
-                string label = dest.Name + " — "
-                    + Mathf.RoundToInt(dist).ToString("N0") + " m";
+                // Build #391 (Jesse): same cross-world rule as the
+                // DEST rows — Khador teleports, so a row in another
+                // world names that world instead of showing the raw
+                // cross-offset metres (hundreds of km).
+                string label = dest.World != GameManager.CurrentWorld
+                    ? dest.Name + " — " + GalaxyTravel.DisplayName(dest.World)
+                    : dest.Name + " — "
+                        + Mathf.RoundToInt(Vector3.Distance(dest.Position, fromPos)).ToString("N0") + " m";
                 GameObject rowObj = new GameObject("KahdorRow_" + dest.Name);
                 rowObj.transform.SetParent(kahdorPickerContent, false);
                 Image rowImage = rowObj.AddComponent<Image>();

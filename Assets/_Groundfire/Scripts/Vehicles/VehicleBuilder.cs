@@ -1256,6 +1256,11 @@ namespace Groundfire
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "DuneHarvester", "DuneHarvester",
                     0.01805014f, 8.103f, 29.87f, 16.21f, 36.00f, exhaustSettings);
             }
+            else if (id == VehicleId.N8FlyingCar)
+            {
+                frontZ = 3.425f;
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "N8FlyingCar", "N8FlyingCar", 0.00343454f, 0.650f, 2.96f, 1.30f, 6.85f, exhaustSettings);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

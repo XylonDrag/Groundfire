@@ -644,6 +644,10 @@ namespace Groundfire
                 "Dune Harvester", "Jesse", "Non-commercial fan work",
                 "",
                 "Fan-made model supplied by Jesse — Dune spice harvester"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "N8 Flying Car", "NIXO", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/free-sci-fi-flying-car-n8-black-edition-3cd0eb3802b1481ab6dbf1fad3db634b",
+                "Sci-fi flying car N8 black edition by NIXO"),
             // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
             // Batman" by unleasharun, CC Attribution 4.0
             // (commercial use allowed, author must be credited —

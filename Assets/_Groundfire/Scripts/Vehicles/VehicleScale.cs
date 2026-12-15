@@ -231,6 +231,7 @@ namespace Groundfire
                 // Build #390 (382, Jesse: 5x again): 1500 m disc.
                 case VehicleId.CityDestroyerID4: return 7500.00f;
                 case VehicleId.DuneHarvester: return 36.00f;
+                case VehicleId.N8FlyingCar: return 6.85f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

@@ -2223,6 +2223,39 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// Build #391 / v383 (Jesse): fly straight down to the
+        /// planet beneath — SpaceEnvironment's descent approach
+        /// ends by loading this world's sky (TeleportToGround:
+        /// top of sky, level cruise), never through the return
+        /// gate ring. Same guards/cooldown shape as
+        /// RequestPlanetTravel; false when a jump is running or
+        /// there is no flying player in this world's space.
+        /// </summary>
+        public static bool RequestHomeDescent(WorldId world)
+        {
+            Ensure();
+            if (instance == null || instance.jumpInProgress)
+            {
+                return false;
+            }
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
+            {
+                return false;
+            }
+            if (!GameManager.Instance.PlayerVehicle.IsFlying || !IsInSpace)
+            {
+                return false;
+            }
+            if (world != GameManager.CurrentWorld)
+            {
+                return false;
+            }
+            instance.jumpCooldownUntil = Time.time + 5f;
+            instance.StartCoroutine(instance.JumpRoutine(true, world));
+            return true;
+        }
+
+        /// <summary>
         /// 2026-12-04 (build 89): a Kahdor gate-row arrival lands
         /// 40 m short of the destination ring facing it — without
         /// this re-arm the ship flies into the r14 trigger with an

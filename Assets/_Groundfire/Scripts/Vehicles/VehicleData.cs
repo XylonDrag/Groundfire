@@ -2254,6 +2254,10 @@ namespace Groundfire
                     // harvester — 36 m hull, crawl speed, huge hull.
                     return new VehicleData(VehicleId.DuneHarvester, "Dune Harvester",
                         175000, 22f, 8f, 0.45f, 9000f, 100, "Heavy MG", 14f, 6f);
+                case VehicleId.N8FlyingCar:
+                    // 2026-12-15 build #391 (v383): stats PROPOSED.
+                    return new VehicleData(VehicleId.N8FlyingCar, "N8 Flying Car",
+                        48000, 62f, 36f, 1.7f, 750f, 8, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

@@ -109,6 +109,12 @@ namespace Groundfire
         /// world's instance refreshes it every Update below.</summary>
         public static bool FishButtonAvailable { get; private set; }
 
+        /// <summary>Build #391 / v383 (Jesse): true while a fish
+        /// is hooked — the button reads REEL then (pressing it
+        /// reels the fish to the ship), FISH otherwise.
+        /// MobileControls polls this with FishButtonAvailable.</summary>
+        public static bool ReelButtonAvailable { get; private set; }
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
         // world's ocean this fishes. Set by OceanBuilder when the
         // instance is added (Terran in Awake, Vossk in
@@ -156,8 +162,14 @@ namespace Groundfire
         // weakest harpoon, which can never be landed that way and
         // holds at ReelCatchRange until it breaks free, exactly
         // as Deep's harpoon ladder already required.
-        private const float ReelInMinSpeed = 1.5f;
-        private const float ReelInMaxSpeed = 4f;
+        // Build #391 / v383 (Jesse): reel speeds raised and
+        // distance-scaled in TickHunt (a 1.5 m/s draw at 50 m
+        // never visibly closed); a spent fish is drawn in at
+        // LandingSpeed so the catch visibly comes to the ship
+        // instead of vanishing at range.
+        private const float ReelInMinSpeed = 3f;
+        private const float ReelInMaxSpeed = 8f;
+        private const float LandingSpeed = 10f;
         private const float ReelCatchRange = 5f;
 
         private const float PromptRepeatSeconds = 5f;
@@ -179,7 +191,7 @@ namespace Groundfire
         // measures 267 px, so a hint suffix would wrap and clip
         // (HUD.cs HuntStatus) — the 1200 px toast holds it whole.
         private const string HookedReelHint =
-            "Hooked — press FISH again to reel in (USE to stop)";
+            "Hooked — press REEL to reel it in (USE to stop)";
         private const float HookedHintDelaySeconds = 4f;
 
         // 2026-12-13 (build 372, Jesse: after the fish is hooked
@@ -296,6 +308,10 @@ namespace Groundfire
         // Catch and EndHunt, so every escape/catch/stop path
         // stops the approach with the hunt.
         private bool reeling;
+        // Build #391 / v383: stamina spent — the fish is caught
+        // but is drawn visibly to the ship before Catch lands
+        // it (never hidden at range). Cleared with reeling.
+        private bool landing;
 
         // Fish swimming home after an aborted / broken hunt: the
         // flee offset decays to zero instead of snapping back.
@@ -390,6 +406,7 @@ namespace Groundfire
             if (gm == null || gm.PlayerVehicle == null)
             {
                 FishButtonAvailable = false;
+                ReelButtonAvailable = false;
                 SetBeam(false);
                 // 2026-12-08 (build #275): no player, no meaningful
                 // distance — hide the hunt line. TickHunt re-shows
@@ -420,6 +437,7 @@ namespace Groundfire
                     || GameManager.CurrentWorld == WorldId.Mars)
                 {
                     FishButtonAvailable = false;
+                ReelButtonAvailable = false;
                 }
                 SetBeam(false);
                 return;
@@ -442,6 +460,7 @@ namespace Groundfire
                         + huntSpecies.DisplayName + " got away!");
                 }
                 FishButtonAvailable = false;
+                ReelButtonAvailable = false;
                 SetBeam(false);
                 return;
             }
@@ -455,6 +474,7 @@ namespace Groundfire
                         + huntSpecies.DisplayName + " got away!");
                 }
                 FishButtonAvailable = false;
+                ReelButtonAvailable = false;
                 SetBeam(false);
                 return;
             }
@@ -466,6 +486,7 @@ namespace Groundfire
                         + " got away!");
                 }
                 FishButtonAvailable = false;
+                ReelButtonAvailable = false;
                 SetBeam(false);
                 return;
             }
@@ -515,6 +536,7 @@ namespace Groundfire
             FishButtonAvailable = huntTarget != null
                 || seaCreatureDetected
                 || (aimed != null && harpoon.HasValue);
+            ReelButtonAvailable = huntTarget != null;
             bool interact = false;
             bool fishPressed = false;
             if (huntTarget != null || nearest != null)
@@ -1035,6 +1057,7 @@ namespace Groundfire
             // 2026-12-12 (build #378 — v370 fishing reel-in): a
             // fresh hook flees as before until FISH is pressed.
             reeling = false;
+            landing = false;
             huntStamina = species.Stamina;
             huntTime = 0f;
             breakFreeTimer = 0f;
@@ -1055,8 +1078,9 @@ namespace Groundfire
             // warning below, which replaces this toast and would
             // otherwise take the hint with it).
             nextHookedHintTime = Time.time + HookedHintDelaySeconds;
-            ShowToast("Harpoon fired — follow the " + species.DisplayName
-                + " until it gives up! Press FISH again to reel it in, or keep your distance — it tires faster further away.", 4f);
+            ShowToast("Harpoon fired — press REEL to reel the "
+                + species.DisplayName
+                + " to your ship, or follow it until it gives up. It tires faster further away.", 4f);
             if (species.Difficulty == 2 && harpoon.Tier == 0)
             {
                 ShowToast("The " + species.DisplayName
@@ -1130,6 +1154,16 @@ namespace Groundfire
                     huntStamina / huntSpecies.Stamina);
                 float reelSpeed = Mathf.Lerp(ReelInMaxSpeed,
                     ReelInMinSpeed, staminaFraction);
+                // Build #391 / v383: far fish draw in fast
+                // enough to SEE closing (15% of the distance
+                // per second, capped); a spent fish lands at
+                // LandingSpeed.
+                reelSpeed = Mathf.Max(reelSpeed,
+                    Mathf.Clamp(dist * 0.15f, 0f, LandingSpeed));
+                if (landing)
+                {
+                    reelSpeed = Mathf.Max(reelSpeed, LandingSpeed);
+                }
                 float stepLength = Mathf.Min(reelSpeed * dt,
                     Mathf.Max(0f, dist - ReelCatchRange));
                 step = dist > 0.01f
@@ -1219,10 +1253,26 @@ namespace Groundfire
                     return;
                 }
             }
-            if (huntStamina <= 0f)
+            if (huntStamina <= 0f && !landing)
             {
-                Catch();
-                return;
+                // Build #391 / v383 (Jesse): a spent fish is
+                // caught, but it comes VISIBLY to the ship
+                // first — landing draws it in (reeling forced)
+                // and Catch fires at ReelCatchRange below,
+                // instead of the fish vanishing at range. A
+                // hard fish on the weakest harpoon keeps the
+                // old instant outcome (its break-free race
+                // above decides first either way).
+                if (huntSpecies.Difficulty == 2
+                    && huntHarpoon.Tier == 0)
+                {
+                    Catch();
+                    return;
+                }
+                landing = true;
+                reeling = true;
+                ShowToast("The " + huntSpecies.DisplayName
+                    + " is caught — reeling it to the ship…", 3f);
             }
             // 2026-12-12 (build #378 — v370 fishing reel-in): a
             // reeled fish that reaches the player is caught by
@@ -1254,7 +1304,8 @@ namespace Groundfire
             // lag at most), in the HUD's usual "N0" + " m" format.
             // Only reached while the hunt is still live — every exit
             // above (Catch / EndHunt) hides the line.
-            SetHuntDistance("FISH — " + huntSpecies.DisplayName + " "
+            SetHuntDistance((reeling ? "REELING — " : "FISH — ")
+                + huntSpecies.DisplayName + " "
                 + Mathf.RoundToInt(dist).ToString("N0") + " m");
             // The beam is drawn in LateUpdate, once the flee offset
             // has landed on the fresh orbit position.
@@ -1267,6 +1318,8 @@ namespace Groundfire
             huntTarget = null;
             // 2026-12-12 (build #378 — v370 fishing reel-in).
             reeling = false;
+            landing = false;
+            ReelButtonAvailable = false;
             fleeOffset = Vector3.zero;
             SetBeam(false);
             // 2026-12-08 (build #275): hunt over — hide the
@@ -1354,6 +1407,8 @@ namespace Groundfire
             // every escape/stop ends the approach with the hunt;
             // the fish swims home on its remaining offset below.
             reeling = false;
+            landing = false;
+            ReelButtonAvailable = false;
             SetBeam(false);
             // 2026-12-08 (build #275): hunt over — hide the
             // hooked-fish distance line.

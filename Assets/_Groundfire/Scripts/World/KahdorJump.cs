@@ -970,7 +970,41 @@ public class KahdorJump : MonoBehaviour
         {
             if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage("Return through the jump gate first", 3f);
+                HUD.Instance.ShowMessage("Fly down to the planet first", 3f);
+            }
+            return;
+        }
+        // Build #391 / v383 (Jesse): Khador routes from space to
+        // THIS world's planet — the planet-below row, a ground/
+        // sky/water destination, or the Jumpgate row — fly
+        // STRAIGHT DOWN first and load the sky, instead of
+        // portalling straight there. A ground destination then
+        // takes its normal Khador portal from the sky; the
+        // planet/Jumpgate rows end at the sky arrival.
+        // Cross-world rows keep the portal exactly as before.
+        if (inSpace && dest.World == GameManager.CurrentWorld
+            && vc.IsFlying
+            && (dest.IsHomePlanet || dest.IsJumpgate
+                || (!dest.IsInterWorldGate
+                    && dest.Kind != TargetLockSystem.StationKind.Space
+                    && dest.Kind != TargetLockSystem.StationKind.Mine)))
+        {
+            TargetLockSystem descentLock = TargetLockSystem.Instance;
+            if (descentLock != null)
+            {
+                descentLock.ClearLock();
+            }
+            System.Action resume = null;
+            if (!dest.IsHomePlanet && !dest.IsJumpgate)
+            {
+                TargetLockSystem.AutopilotDestination captured = dest;
+                resume = delegate { BeginJumpNow(captured); };
+            }
+            if (!SpaceEnvironment.BeginHomeDescent(resume, dest.Name)
+                && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(
+                    "Descent already in progress", 2f);
             }
             return;
         }

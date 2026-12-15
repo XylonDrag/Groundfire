@@ -899,13 +899,55 @@ namespace Groundfire
         {
             string vehicle = VehicleNameForSave(data);
             string story = data.storyStep >= 6 ? "Story complete" : "Story " + data.storyStep + "/6";
-            string line = vehicle + "  •  " + data.credits + " cr  •  " + data.currentTown + "  •  " + story;
+            string line = vehicle + "  •  " + data.credits + " cr  •  " + LocationNameForSave(data) + "  •  " + story;
             string saved = FormatSavedTime(data.lastSavedUtc);
             if (!string.IsNullOrEmpty(saved))
             {
                 line += "  •  Saved " + saved;
             }
             return line;
+        }
+
+        /// <summary>Build #391 (Jesse — load saved game): where a
+        /// save was made, in words. A space-station dock twins the
+        /// slot-0 ground town (EarthDusthaven), so the raw enum read
+        /// as a ground town and the correct space restore looked
+        /// wrong. Docked + in space = "<World> Station"; otherwise
+        /// the town enum spaced out. Display only — the save format
+        /// is unchanged.</summary>
+        private static string LocationNameForSave(SaveData data)
+        {
+            if (data.dockedInHangar && data.isInSpace)
+            {
+                switch (data.currentWorld)
+                {
+                    case WorldId.Terran: return "Space Station";
+                    case WorldId.Vossk: return "N'arrki";
+                    case WorldId.Void: return "Zhar'vox";
+                    case WorldId.Mars: return "Lowell";
+                    case WorldId.Kaamo: return "Kaamo Club";
+                    case WorldId.Water: return "Aqua";
+                    case WorldId.Pirate:
+                    case WorldId.Pirate2: return "Pirate Outpost";
+                    default:
+                        return GalaxyTravel.DisplayName(data.currentWorld) + " Station";
+                }
+            }
+            if (data.isInSpace)
+            {
+                return GalaxyTravel.DisplayName(data.currentWorld) + " space";
+            }
+            string raw = data.currentTown.ToString();
+            System.Text.StringBuilder spaced = new System.Text.StringBuilder(raw.Length + 4);
+            for (int i = 0; i < raw.Length; i++)
+            {
+                if (i > 0 && char.IsUpper(raw[i]) && char.IsLower(raw[i - 1]))
+                {
+                    spaced.Append(' ');
+                }
+                spaced.Append(raw[i]);
+            }
+            return spaced.ToString();
         }
 
         private static string VehicleNameForSave(SaveData data)

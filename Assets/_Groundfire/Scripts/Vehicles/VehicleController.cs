@@ -673,6 +673,18 @@ namespace Groundfire
         // the player vehicle, or input is blocked — NPC flyers keep
         // the old level-out (roll -> 0).
         private float flyBankTarget;
+        // Build #391 / v383 (Jesse): SPACE visual lean — while
+        // turning in manual space flight the ship model banks
+        // (left/right) and pitch-leans (up/down) in proportion
+        // to stick deflection, easing back to level RELATIVE TO
+        // THE RETAINED GoF2 attitude on release. Purely visual:
+        // composed onto transform.rotation in FollowAir's space
+        // branch only; spaceOrientation, velocity (nose dir),
+        // heading/flyPitch readouts are never touched by it.
+        public const float SpaceVisualMaxBankAngle = 30f;
+        public const float SpaceVisualMaxPitchLeanAngle = 18f;
+        private float spaceVisualBank;
+        private float spaceVisualPitchLean;
         // 2026-11-29 takeoff assist: true right after takeoff until
         // the vehicle reaches the 14 m hover or the player gives
         // pitch input — takeoff still lifts off on its own.
@@ -1464,6 +1476,23 @@ namespace Groundfire
         public void AddFuel(float amount)
         {
             SetFuel(Fuel + amount);
+        }
+
+        /// <summary>Build #391 (Jesse — load saved game): a docked
+        /// restore / undock starts STOPPED. The ship is parked at the
+        /// dock point (inside the station bounds for a space dock);
+        /// any retained speed, vertical rate or autopilot would fly
+        /// it out through the station the moment the hangar closes.
+        /// Mode (flying/diving/grounded) is untouched — only motion.</summary>
+        public void StopForDockedRestore()
+        {
+            Speed = 0f;
+            Velocity = Vector3.zero;
+            airJumpVy = 0f;
+            if (autopilotActive)
+            {
+                DisengageAutopilot();
+            }
         }
 
         /// <summary>v5: FLY toggle (player only). Tap to rise to the hover
@@ -6642,6 +6671,27 @@ namespace Groundfire
             {
                 flyBankTarget = -steer * speedRatio * FlyMaxBankAngle;
             }
+            // Build #391 / v383: space visual lean targets —
+            // proportional to deflection (not speed, so it reads
+            // even rotating in place like GoF2), zero on release
+            // or outside manual space flight. Signs match the
+            // existing bank (right turn = negative Euler Z) and
+            // the space pitch rotation (pitch up = negative
+            // Euler X, nose leans further up).
+            float visualBankTarget = 0f;
+            float visualPitchTarget = 0f;
+            if (manualSpaceFlight && !inputBlocked)
+            {
+                visualBankTarget = -Mathf.Clamp(steer, -1f, 1f)
+                    * SpaceVisualMaxBankAngle;
+                visualPitchTarget = -Mathf.Clamp(spacePitchInput, -1f, 1f)
+                    * SpaceVisualMaxPitchLeanAngle;
+            }
+            float visualK = 1f - Mathf.Exp(-6f * dt);
+            spaceVisualBank = Mathf.Lerp(spaceVisualBank,
+                visualBankTarget, visualK);
+            spaceVisualPitchLean = Mathf.Lerp(spaceVisualPitchLean,
+                visualPitchTarget, visualK);
 
             float yawRad = heading * Mathf.Deg2Rad;
             Vector3 forward = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
@@ -7391,9 +7441,15 @@ namespace Groundfire
                     // Build #390 (GoF2): full attitude from the
                     // orientation quaternion; bank/barrel/maneuver
                     // roll compose in ship-local space.
+                    // Build #391 / v383: the visual lean replaces
+                    // the speed-scaled bank here (input-proportional
+                    // bank + pitch lean, ship-local, on top of the
+                    // retained attitude) — visual only, velocity
+                    // still follows spaceOrientation's nose.
                     transform.rotation = spaceOrientation
-                        * Quaternion.Euler(0f, 0f,
-                            roll + barrelRollAngle + maneuverRollAngle + dodgeRoll);
+                        * Quaternion.Euler(spaceVisualPitchLean, 0f,
+                            spaceVisualBank + barrelRollAngle
+                            + maneuverRollAngle + dodgeRoll);
                 }
                 else
                 {

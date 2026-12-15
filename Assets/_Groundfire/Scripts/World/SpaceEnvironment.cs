@@ -11,7 +11,7 @@ namespace Groundfire
     ///
     /// All code-built (no external assets), in the same scene, 8 km
     /// east of the ground world (see JumpGateSystem for why):
-    ///   - Star shell: ~700 code-built quad stars on a 3500 m shell
+    ///   - Star shell: ~700 code-built quad stars on a 2300 m shell
     ///     around the station (3 brightness tiers) — still covers
     ///     the bigger 2000x2000 box, whose far corner is 1414 m out.
     ///   - Planet: UV-sphere radius 2200 m centred at
@@ -94,21 +94,30 @@ namespace Groundfire
         public static readonly Vector3 PlanetCenter = new Vector3(JumpGateSystem.SpaceCenterX, -2600f, JumpGateSystem.SpaceCenterZ);
         public const float PlanetRadius = 2200f;
         public const float AtmosphereRadius = 2260f;
-        public const float StarShellRadius = 3500f;
+        // Build #391 follow-up (Jesse: black disc in space):
+        // backdrop radii sit inside the smallest far plane the
+        // game writes (3000 m ground floor; 6000 m in space), so
+        // a camera-centred shell can never be far-plane clipped
+        // into a disc — for a normal ship or the 7500 m City
+        // Destroyer (far ~29 km) alike. Was 3500 / 3800 m, which
+        // the old 3000 m ChaseCamera floor clipped mid-cap.
+        public const float StarShellRadius = 2300f;
 
         // 2026-12-06 (build #198 — Jesse): each world's space wears
         // the background of its jumpgate image — a procedural
-        // nebula shell, one per world, just outside the star shell
-        // (3500 m) and well inside the 6000 m space far plane.
-        public const float NebulaShellRadius = 3800f;
-        // The shell follows the camera while the camera is within
-        // this distance of the station, so the backdrop is a pure
-        // direction field — no far-plane clipping of the far cap
-        // however far the player flies from the station inside
-        // the zone. Past it the shell snaps back to its station
-        // (the next world's shell is 20,000 m away, so at most one
-        // shell can follow at a time); the corridor between worlds
-        // keeps its sparse stars on black, exactly as today.
+        // nebula shell, one per world, just outside the star shell.
+        // Build #391 follow-up: radius 3800 -> 2500 m (see
+        // StarShellRadius) and the follow test below is now the
+        // SHIP's distance to its station, not the camera's — a
+        // City Destroyer chase camera sits ~11.9 km behind the
+        // ship, past the old camera test, which snapped the shell
+        // back to the station and left the camera outside it
+        // looking at a clipped disc. Only the current world's
+        // shells are ever active (the Destroyer's ~29 km far plane
+        // would otherwise show neighbouring worlds' shells 20 km
+        // away as discs); mid-corridor every shell is off and the
+        // corridor stars keep their sparse-on-black look.
+        public const float NebulaShellRadius = 2500f;
         public const float NebulaFollowRadius = 6000f;
 
         // --- moon (2026-11-30, Jesse: landable moon in space) ---
@@ -505,10 +514,24 @@ namespace Groundfire
         // 2026-12-06 (build #198 — Jesse): the per-world nebula
         // shells (parallel lists — the shell transform and its
         // station, so Update can follow / snap back per shell).
+        // Build #391 follow-up: star shells tracked the same way,
+        // both with their world, so UpdateBackdropShells can keep
+        // exactly one world's backdrop active, camera-centred.
         private System.Collections.Generic.List<Transform> nebulaShells =
             new System.Collections.Generic.List<Transform>();
         private System.Collections.Generic.List<Vector3> nebulaStations =
             new System.Collections.Generic.List<Vector3>();
+        private System.Collections.Generic.List<WorldId> nebulaWorlds =
+            new System.Collections.Generic.List<WorldId>();
+        private System.Collections.Generic.List<Transform> starShells =
+            new System.Collections.Generic.List<Transform>();
+        private System.Collections.Generic.List<WorldId> starWorlds =
+            new System.Collections.Generic.List<WorldId>();
+        // Backdrop clones of the shared emissive star materials
+        // (Background queue / no depth write) — the shared
+        // originals must not be mutated.
+        private System.Collections.Generic.Dictionary<Material, Material> backdropStarMats =
+            new System.Collections.Generic.Dictionary<Material, Material>();
         private Camera cachedNebulaCam;
 
         // --- neighboring planets (build #379 / v371 piece 1,
@@ -518,8 +541,10 @@ namespace Groundfire
         // BuildNeighborPlanets / UpdateNeighborPlanets below).
         // The bodies sit NeighborDistance from the station —
         // outside the 2000x2000 space box (half extent 1000, far
-        // corner 1414 m out), inside the star shell (3500 m) and
-        // the 6000 m space far plane from every point in the box
+        // corner 1414 m out), inside the 6000 m space far plane
+        // from every point in the box (the backdrop shells are
+        // camera-centred Background-queue now, build #391, so
+        // the discs paint over them wherever they sit)
         // (worst case 3050 + 1414 + radius < 6000). No colliders:
         // a neighbor is a destination you lock and travel to,
         // never a surface, and the space clamp keeps the player
@@ -563,6 +588,15 @@ namespace Groundfire
             public Transform BodyTransform;
             public Transform AtmoTransform;
             public Transform RingTransform;
+            // Build #391 / v383 (Jesse): the planet BENEATH this
+            // world's space zone (Host == World == current world,
+            // Center = PlanetCenterFor, Radius = PlanetRadius).
+            // Its disc is the BuildPlanet sphere, not a neighbor
+            // body, so the transforms/label stay null and disc
+            // scaling is a no-op; locking it and pressing USE
+            // flies straight down and loads the sky instead of
+            // travelling to another world's space.
+            public bool IsHomePlanet;
         }
 
         private readonly System.Collections.Generic.List<NeighborBody> neighborBodies =
@@ -630,6 +664,11 @@ namespace Groundfire
         private enum PlanetApproachPhase { None, Align, Approach, Loading }
         private PlanetApproachPhase planetApproachPhase = PlanetApproachPhase.None;
         private NeighborBody planetApproachBody;
+        // Build #391 / v383: DEST/Khador descent-first routes —
+        // run once the sky has loaded (FinishPlanetApproach),
+        // dropped on any cancel, so a cancelled descent never
+        // resumes a route the player abandoned.
+        private System.Action planetApproachOnArrived;
         private WorldId planetApproachFrom;
         private Vector3 planetApproachWaypoint;
         private float planetApproachPhaseTime;
@@ -2903,6 +2942,8 @@ namespace Groundfire
             GameObject shell = new GameObject("StarShell" + WorldSuffix(world));
             shell.transform.SetParent(transform, false);
             shell.transform.position = JumpGateSystem.StationPositionFor(world);
+            starShells.Add(shell.transform);
+            starWorlds.Add(world);
             System.Random rng = new System.Random(4242);
             // 3 tiers: bright (150, size 16–22 m), medium (250, 10–15 m),
             // dim (300, 6–9 m). Each tier is one combined mesh with one
@@ -2941,7 +2982,11 @@ namespace Groundfire
                 }
                 right.Normalize();
                 Vector3 up = Vector3.Cross(dir, right).normalized;
-                float half = ((float)rng.NextDouble() * (maxSize - minSize) + minSize) * 0.5f;
+                // Build #391 follow-up: quad size scales with the
+                // shell radius (3500 -> 2300 m) so stars keep the
+                // same angular size they had at the old radius.
+                float half = ((float)rng.NextDouble() * (maxSize - minSize) + minSize) * 0.5f
+                    * (StarShellRadius / 3500f);
                 int v = i * 4;
                 verts[v] = centre - right * half - up * half;
                 verts[v + 1] = centre + right * half - up * half;
@@ -2965,7 +3010,36 @@ namespace Groundfire
             MeshFilter mf = go.AddComponent<MeshFilter>();
             mf.sharedMesh = mesh;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
+            mr.sharedMaterial = BackdropStarMaterial(mat);
+        }
+
+        // Build #391 follow-up: stars are backdrop, not geometry.
+        // The shared emissive material is opaque-queue with depth
+        // write, so a star quad could paint over a hull farther
+        // than the shell (the City Destroyer sits ~11.9 km behind
+        // its chase camera, well past the 2300 m shell). Clone it
+        // into the Background queue just after the nebula shell
+        // (1000), ZWrite 0 / ZTest Always: every real object —
+        // ship, station, planet disc, NPC — paints over the stars
+        // wherever it is. Cached per source material; the shared
+        // originals are never mutated.
+        private Material BackdropStarMaterial(Material source)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+            Material clone;
+            if (backdropStarMats.TryGetValue(source, out clone))
+            {
+                return clone;
+            }
+            clone = new Material(source);
+            clone.SetInt("_ZWrite", 0);
+            clone.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
+            clone.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Background + 10;
+            backdropStarMats.Add(source, clone);
+            return clone;
         }
 
         // --- nebula shell (2026-12-06, build #198 — Jesse): each
@@ -3322,10 +3396,16 @@ namespace Groundfire
             mat.SetTexture("_BaseMap", BuildNebulaTexture(world));
             mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
             mat.SetInt("_ZWrite", 0);
+            // Build #391 follow-up: ZTest Always — the shell is
+            // the sky, drawn first in the Background queue; nothing
+            // may depth-reject pieces of it into a disc, and with
+            // ZWrite 0 everything else still paints over it.
+            mat.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Background;
             mr.sharedMaterial = mat;
             nebulaShells.Add(shell.transform);
             nebulaStations.Add(station);
+            nebulaWorlds.Add(world);
         }
 
         /// <summary>
@@ -3707,8 +3787,104 @@ namespace Groundfire
         /// these names, and the ground far plane is not relied
         /// on) and never show in another world's sky.
         /// </summary>
+        // Build #391 / v383 (Jesse): register the planet beneath
+        // as a lockable body in this sky — crosshair aim down at
+        // it, the LOCK cycle, and the USE prompt all read
+        // neighborBodies, so the home planet joins that list
+        // (no label/disc of its own: BuildPlanet's sphere IS the
+        // disc). Called for every world, neighbours or not.
+        private void EnsureHomePlanetBody(WorldId host)
+        {
+            for (int i = 0; i < neighborBodies.Count; i++)
+            {
+                if (neighborBodies[i].IsHomePlanet
+                    && neighborBodies[i].Host == host)
+                {
+                    return;
+                }
+            }
+            neighborBodies.Add(new NeighborBody
+            {
+                Host = host,
+                World = host,
+                Name = GalaxyTravel.DisplayName(host),
+                SystemName = "planet below",
+                Center = PlanetCenterFor(host),
+                Radius = PlanetRadius,
+                Label = null,
+                BodyTransform = null,
+                AtmoTransform = null,
+                RingTransform = null,
+                IsHomePlanet = true,
+            });
+        }
+
+        private NeighborBody HomePlanetBody(WorldId host)
+        {
+            EnsureHomePlanetBody(host);
+            for (int i = 0; i < neighborBodies.Count; i++)
+            {
+                if (neighborBodies[i].IsHomePlanet
+                    && neighborBodies[i].Host == host)
+                {
+                    return neighborBodies[i];
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Build #391 / v383: true while a straight-down
+        /// descent to the planet beneath is flying/loading.</summary>
+        public static bool HomeDescentActive
+        {
+            get
+            {
+                return instance != null
+                    && instance.planetApproachPhase != PlanetApproachPhase.None
+                    && instance.planetApproachBody != null
+                    && instance.planetApproachBody.IsHomePlanet;
+            }
+        }
+
+        /// <summary>
+        /// Build #391 / v383 (Jesse): start the straight-down
+        /// descent to the planet beneath from DEST / Khador (the
+        /// lock + USE path calls TravelToNeighbor directly).
+        /// <paramref name="onArrived"/> runs once the sky has
+        /// loaded so the picker route can continue to its ground
+        /// destination; null = the descent IS the trip. False
+        /// when not flying in space or an approach already runs.
+        /// </summary>
+        public static bool BeginHomeDescent(System.Action onArrived,
+            string destinationName)
+        {
+            if (instance == null || !JumpGateSystem.IsInSpace)
+            {
+                return false;
+            }
+            if (instance.planetApproachPhase != PlanetApproachPhase.None)
+            {
+                return false;
+            }
+            WorldId current = GameManager.CurrentWorld;
+            NeighborBody home = instance.HomePlanetBody(current);
+            if (home == null)
+            {
+                return false;
+            }
+            instance.SetNeighborLock(home, true);
+            bool started = instance.TravelToNeighbor(home, current,
+                onArrived, destinationName);
+            if (!started)
+            {
+                instance.ClearNeighborLock();
+            }
+            return started;
+        }
+
         private void BuildNeighborPlanets(WorldId host)
         {
+            EnsureHomePlanetBody(host);
             if (neighborHostsBuilt.Contains(host))
             {
                 return;
@@ -5013,39 +5189,94 @@ namespace Groundfire
             {
                 JumpGateSystem.PulseGateDisc(interWorldGateDiscMats[i], interWorldGateDiscWorlds[i], Time.time, 1.3f);
             }
-            // 2026-12-06 (build #198 — Jesse): the nebula shells
-            // follow the camera while it is inside their world's
-            // space zone, so the backdrop is a pure direction
-            // field — no far-plane clipping of the far cap however
-            // far the player flies from the station, and no
-            // parallax against the stars. Past the follow radius
-            // the shell snaps back to its station (the next
-            // world's shell is 20,000 m away, so at most one shell
-            // can follow at a time); the corridor between worlds
-            // keeps its sparse stars on black, exactly as today.
-            // On the ground the shells sit beyond the 1000 m far
-            // plane and are never drawn, so this is skipped there.
-            if (JumpGateSystem.IsInSpace && nebulaShells.Count > 0)
+            // Backdrop shells (build #391 follow-up — see
+            // UpdateBackdropShells). Run in Update and LateUpdate
+            // so the shells are camera-centred before render
+            // whichever side of ChaseCamera's LateUpdate this
+            // lands on.
+            UpdateBackdropShells();
+            // Build #379 / v371 piece 1: neighbor-planet sky
+            // visibility, label billboards, crosshair lock and
+            // the USE travel choice.
+            UpdateNeighborPlanets();
+        }
+
+        private void LateUpdate()
+        {
+            UpdateBackdropShells();
+        }
+
+        // Build #391 follow-up (Jesse: black disc in space, and
+        // black sky sectors on planets before it): the backdrop
+        // shells are a pure direction field, never world geometry.
+        // Exactly one world's nebula + star shell is active — the
+        // current world's, only while in space and the SHIP is
+        // inside that world's zone (NebulaFollowRadius of its
+        // station; the ship, not the camera, so the City
+        // Destroyer's ~11.9 km chase camera still counts) — and
+        // it is centred exactly on the camera, radius inside
+        // every far plane, Background queue / ZWrite 0 / ZTest
+        // Always. No far-plane cap clipping, no neighbouring
+        // world's shell disc inside the Destroyer's ~29 km far
+        // plane, no shell over the planet skybox on the ground
+        // (forced inactive here too, not only GroundVisibility).
+        // Mid-corridor the ship is past every station's follow
+        // radius: all shells off, corridor stars on black.
+        private void UpdateBackdropShells()
+        {
+            if (nebulaShells.Count == 0 && starShells.Count == 0)
+            {
+                return;
+            }
+            bool show = JumpGateSystem.IsInSpace;
+            Vector3 camPos = Vector3.zero;
+            WorldId current = GameManager.CurrentWorld;
+            if (show)
             {
                 if (cachedNebulaCam == null)
                 {
                     cachedNebulaCam = Camera.main;
                 }
-                if (cachedNebulaCam != null)
+                if (cachedNebulaCam == null)
                 {
-                    Vector3 camPos = cachedNebulaCam.transform.position;
+                    show = false;
+                }
+                else
+                {
+                    camPos = cachedNebulaCam.transform.position;
+                    GameManager gameManager = GameManager.Instance;
+                    Vector3 shipPos = gameManager != null && gameManager.PlayerVehicle != null
+                        ? gameManager.PlayerVehicle.transform.position
+                        : camPos;
+                    Vector3 station = JumpGateSystem.StationPositionFor(current);
                     float followSq = NebulaFollowRadius * NebulaFollowRadius;
-                    for (int i = 0; i < nebulaShells.Count; i++)
-                    {
-                        nebulaShells[i].position = (camPos - nebulaStations[i]).sqrMagnitude < followSq
-                            ? camPos : nebulaStations[i];
-                    }
+                    show = (shipPos - station).sqrMagnitude < followSq;
                 }
             }
-            // Build #379 / v371 piece 1: neighbor-planet sky
-            // visibility, label billboards, crosshair lock and
-            // the USE travel choice.
-            UpdateNeighborPlanets();
+            for (int i = 0; i < nebulaShells.Count; i++)
+            {
+                bool active = show && nebulaWorlds[i] == current;
+                if (nebulaShells[i].gameObject.activeSelf != active)
+                {
+                    nebulaShells[i].gameObject.SetActive(active);
+                }
+                if (active)
+                {
+                    nebulaShells[i].position = camPos;
+                }
+            }
+            for (int i = 0; i < starShells.Count; i++)
+            {
+                bool active = show && starWorlds[i] == current;
+                if (starShells[i].gameObject.activeSelf != active)
+                {
+                    starShells[i].gameObject.SetActive(active);
+                }
+                if (active)
+                {
+                    starShells[i].position = camPos;
+                }
+            }
         }
 
         /// <summary>
@@ -5081,10 +5312,9 @@ namespace Groundfire
         /// </summary>
         private void UpdateNeighborPlanets()
         {
-            if (neighborRoots.Count == 0)
-            {
-                return;
-            }
+            // Build #391 / v383: no early-out on an empty neighbor
+            // sky — the planet beneath locks/descends in every
+            // world's space, neighbours or not.
             bool inSpace = JumpGateSystem.IsInSpace;
             WorldId current = GameManager.CurrentWorld;
             foreach (System.Collections.Generic.KeyValuePair<WorldId, GameObject> entry
@@ -5098,6 +5328,17 @@ namespace Groundfire
             }
             if (!inSpace)
             {
+                // Build #391 / v383: a home descent that reached
+                // Loading has ARRIVED when the sky loads (space
+                // flag off) — finish it (and resume any DEST/
+                // Khador route) instead of cancelling it.
+                if (planetApproachPhase == PlanetApproachPhase.Loading
+                    && planetApproachBody != null
+                    && planetApproachBody.IsHomePlanet)
+                {
+                    FinishPlanetApproach();
+                    return;
+                }
                 // Build #381 / v373 piece B: leaving space by any
                 // other path ends a running approach (disc
                 // restored, lock cleared, no toast — whatever
@@ -5191,14 +5432,26 @@ namespace Groundfire
                 // past it, so the lock is steady in a turn.
                 float acquireAngle = Mathf.Atan(body.Radius / distance)
                     * Mathf.Rad2Deg + 4f;
+                if (body.IsHomePlanet)
+                {
+                    // Build #391 / v383: the planet beneath fills
+                    // the whole lower view (angular radius ~50
+                    // deg) — acquiring on the full disc would
+                    // lock it on any downward glance and fight
+                    // neighbour locks. Aim within 35 deg of its
+                    // centre (roughly straight down) to lock;
+                    // the break angle below still holds it wide.
+                    acquireAngle = 35f;
+                }
                 if (body == lockedNeighbor)
                 {
                     lockedAngle = angle;
                     // Build 372: much wider break — the v371 lock
                     // dropped and re-armed while Jesse turned
                     // toward the huge disc (centre off-screen).
-                    lockedBreakAngle = Mathf.Max(
-                        acquireAngle * 2.2f + 8f, 28f);
+                    lockedBreakAngle = body.IsHomePlanet
+                        ? 55f
+                        : Mathf.Max(acquireAngle * 2.2f + 8f, 28f);
                 }
                 if (angle <= acquireAngle && angle < candidateAngle)
                 {
@@ -5259,9 +5512,12 @@ namespace Groundfire
                 neighborPrompt = null;
                 return;
             }
-            ShowNeighborPrompt("TARGET — " + lockedNeighbor.Name
-                + " (" + lockedNeighbor.SystemName
-                + ") — Press USE to fly there");
+            ShowNeighborPrompt(lockedNeighbor.IsHomePlanet
+                ? "TARGET — " + lockedNeighbor.Name
+                    + " (planet below) — Press USE to fly down"
+                : "TARGET — " + lockedNeighbor.Name
+                    + " (" + lockedNeighbor.SystemName
+                    + ") — Press USE to fly there");
             if (InputProvider.InteractPressed)
             {
                 TravelToNeighbor(lockedNeighbor, current);
@@ -5416,11 +5672,12 @@ namespace Groundfire
         /// auto-dock) — the load at the end of the approach is
         /// the arrival.
         /// </summary>
-        private void TravelToNeighbor(NeighborBody body, WorldId from)
+        private bool TravelToNeighbor(NeighborBody body, WorldId from,
+            System.Action onArrived = null, string destinationName = null)
         {
             if (planetApproachPhase != PlanetApproachPhase.None)
             {
-                return;
+                return false;
             }
             GameManager gameManager = GameManager.Instance;
             VehicleController vehicle = gameManager != null
@@ -5431,11 +5688,19 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
                 }
-                return;
+                return false;
             }
             planetApproachBody = body;
             planetApproachFrom = from;
-            planetApproachWaypoint = body.Center;
+            planetApproachOnArrived = onArrived;
+            // Build #391 / v383: home descent flies STRAIGHT DOWN
+            // from where the ship is — waypoint directly beneath
+            // it at the planet centre's height, never diagonally
+            // at the centre and never via the return gate.
+            planetApproachWaypoint = body.IsHomePlanet
+                ? new Vector3(vehicle.transform.position.x,
+                    body.Center.y, vehicle.transform.position.z)
+                : body.Center;
             planetApproachPhase = PlanetApproachPhase.Align;
             planetApproachPhaseTime = 0f;
             neighborPrompt = null;
@@ -5452,17 +5717,24 @@ namespace Groundfire
             {
                 planetApproachPhase = PlanetApproachPhase.None;
                 planetApproachBody = null;
+                planetApproachOnArrived = null;
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
                 }
-                return;
+                return false;
             }
             if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage("Flying to " + body.Name
-                    + " — stick, STOP or DEST cancels", 3.5f);
+                HUD.Instance.ShowMessage(body.IsHomePlanet
+                    ? "Flying down to " + body.Name
+                        + (string.IsNullOrEmpty(destinationName)
+                            ? "" : " — then " + destinationName)
+                        + " — stick, STOP or DEST cancels"
+                    : "Flying to " + body.Name
+                        + " — stick, STOP or DEST cancels", 3.5f);
             }
+            return true;
         }
 
         /// <summary>Build #381 / v373 piece B: one frame of the
@@ -5487,6 +5759,20 @@ namespace Groundfire
             }
             if (planetApproachPhase == PlanetApproachPhase.Loading)
             {
+                if (body.IsHomePlanet)
+                {
+                    // Build #391 / v383: same world throughout —
+                    // arrival is the sky loading (space flag
+                    // off, handled in UpdateNeighborPlanets);
+                    // here only a failed load ends the descent.
+                    planetApproachPhaseTime += Time.deltaTime;
+                    if (!JumpGateSystem.IsJumpInProgress
+                        && planetApproachPhaseTime > 0.5f)
+                    {
+                        CancelPlanetApproach(true, false);
+                    }
+                    return;
+                }
                 if (current == body.World)
                 {
                     FinishPlanetApproach();
@@ -5561,7 +5847,11 @@ namespace Groundfire
             planetApproachPhaseTime += Time.deltaTime;
             if (planetApproachPhase == PlanetApproachPhase.Align)
             {
-                Vector3 toBody = body.Center - vehicle.transform.position;
+                // Home descent aligns on the straight-down
+                // waypoint; neighbours on their disc centre.
+                Vector3 toBody = (body.IsHomePlanet
+                    ? planetApproachWaypoint : body.Center)
+                    - vehicle.transform.position;
                 float angle = toBody.sqrMagnitude > 0.001f
                     ? Vector3.Angle(vehicle.transform.forward, toBody)
                     : 0f;
@@ -5582,7 +5872,12 @@ namespace Groundfire
             {
                 planetApproachPhase = PlanetApproachPhase.Loading;
                 planetApproachPhaseTime = 0f;
-                if (!JumpGateSystem.RequestPlanetTravel(body.World))
+                // Build #391 / v383: home descent loads the sky
+                // beneath; neighbours load that world's space.
+                bool started = body.IsHomePlanet
+                    ? JumpGateSystem.RequestHomeDescent(body.World)
+                    : JumpGateSystem.RequestPlanetTravel(body.World);
+                if (!started)
                 {
                     CancelPlanetApproach(true, true);
                 }
@@ -5601,7 +5896,9 @@ namespace Groundfire
         /// slider — a slider at zero must not strand the flight.</summary>
         private void BeginPlanetApproachAccel(VehicleController vehicle, NeighborBody body)
         {
-            Vector3 toBody = body.Center - vehicle.transform.position;
+            Vector3 toBody = (body.IsHomePlanet
+                ? planetApproachWaypoint : body.Center)
+                - vehicle.transform.position;
             Vector3 dir = toBody.sqrMagnitude > 0.001f
                 ? toBody.normalized : vehicle.transform.forward;
             float travel = Mathf.Clamp(
@@ -5710,6 +6007,7 @@ namespace Groundfire
             planetApproachPhase = PlanetApproachPhase.None;
             planetApproachBody = null;
             planetApproachPhaseTime = 0f;
+            planetApproachOnArrived = null;
             if (disengage)
             {
                 GameManager gameManager = GameManager.Instance;
@@ -5743,6 +6041,8 @@ namespace Groundfire
             planetApproachPhase = PlanetApproachPhase.None;
             planetApproachBody = null;
             planetApproachPhaseTime = 0f;
+            System.Action onArrived = planetApproachOnArrived;
+            planetApproachOnArrived = null;
             ClearNeighborLock();
             neighborPrompt = null;
             neighborPromptSuppressUntil = Time.time + 2f;
@@ -5750,6 +6050,13 @@ namespace Groundfire
             if (controls != null && controls.IsPickerOpen())
             {
                 controls.ClosePickers();
+            }
+            // Build #391 / v383: DEST/Khador route continues now
+            // that the sky has loaded (no-op for a plain descent
+            // or a neighbour arrival).
+            if (onArrived != null)
+            {
+                onArrived();
             }
         }
 

@@ -830,7 +830,19 @@ namespace Groundfire
             // framing (floor 3000 = today's value for every
             // normal ship; ~5830 for the Destroyer). Depth
             // precision cost lands only while flying the giant.
-            cam.farClipPlane = Mathf.Max(3000f, HullFramingScale() * 22f);
+            // Build #391 (Jesse: black sky sectors on planets):
+            // the 3000 m floor also undercut ApplySpaceRendering's
+            // 6000 m space far plane every frame, clipping the
+            // nebula shell's far cap in space (black disc, Jesse
+            // 2026-12-15). Floor stays 6000 in space / 3000 on the
+            // ground; the shells themselves are now camera-centred
+            // at 2500/2300 m, current-world only, and hidden on
+            // the ground (SpaceEnvironment.UpdateBackdropShells +
+            // GroundVisibility), so no far plane can clip them
+            // into a disc for any hull, City Destroyer included.
+            cam.farClipPlane = Mathf.Max(
+                JumpGateSystem.IsInSpace ? 6000f : 3000f,
+                HullFramingScale() * 22f);
             float targetFov = Mathf.Lerp(60f, 72f, speedRatio);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-4f * dt));
         }
@@ -1861,6 +1873,7 @@ namespace Groundfire
             case VehicleId.CityDestroyerID4: return new Vector3(0f, 1125.00f, -50.00f);
             // Build #389 (v381): 36 m harvester, dome top ~12 m.
             case VehicleId.DuneHarvester: return new Vector3(0f, 13.50f, -2.00f);
+            case VehicleId.N8FlyingCar: return new Vector3(0f, 2.40f, -0.20f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

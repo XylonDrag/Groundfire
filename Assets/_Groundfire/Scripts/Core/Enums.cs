@@ -439,7 +439,9 @@ namespace Groundfire
         // 2026-12-14 build #388 (v380): Independence Day City Destroyer — supplied by Jesse (no author in GLB metadata), underside texture supplied by Jesse.
         CityDestroyerID4 = 368,
         // 2026-12-14 build #389 (v381): Dune harvester — supplied by Jesse (no author in GLB metadata).
-        DuneHarvester = 369 }
+        DuneHarvester = 369,
+        // 2026-12-15 build #391 (v383): N8 flying car — Sketchfab by NIXO (CC-BY-4.0).
+        N8FlyingCar = 370 }
 
     public static class WorldData
     {

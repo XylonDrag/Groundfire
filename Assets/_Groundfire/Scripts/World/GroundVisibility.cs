@@ -43,19 +43,25 @@ namespace Groundfire
     ///   - The return gates ("JumpGateSpace*") and all 240 inter-world rings ("InterWorldGate*").
     ///   - The space traffic ships ("SpaceTraffic*") and the space creatures ("SpaceCreatures*").
     ///
-    /// Deliberately NOT hidden (they are the sky, or must stay usable from the ground):
+    /// Deliberately NOT hidden (must stay usable from the ground):
     ///   - The ground gates ("JumpGateGround*") — the player flies through them to enter space.
-    ///   - The planet spheres ("Planet*") — top at y -400, below the terrain, never seen from the
-    ///     ground. They are the planet as seen FROM space, not a ground-side object.
-    ///   - The star shells ("StarShell*") and nebula shells ("NebulaShell*") — the sky. The
-    ///     screenshots show a normal blue daytime sky, so the nebula is not visibly affecting the
-    ///     ground view; the ground skybox covers them. The corridor stars ("CorridorStars") are
-    ///     9,000+ m out, past the far clip.
     ///   - The station dock zones ("StationDockZone*") — invisible trigger volumes, unreachable
     ///     from the ground.
     ///   - The "SpaceEnvironment" host itself — the manager. Its Update pulses the gate discs and
-    ///     follows the nebula shells; hiding it would stop those. Only its belt/traffic/creature
-    ///     children are hidden, never the host.
+    ///     follows the nebula shells; hiding it would stop those. Only its space-side children
+    ///     are hidden, never the host.
+    ///
+    /// 2026-12-15 (build #391, Jesse: black sky sectors while flying on planets): the planet
+    /// spheres ("Planet*"), star shells ("StarShell*"), nebula shells ("NebulaShell*") and
+    /// corridor stars ("CorridorStars") USED to be in the not-hidden list above, on the
+    /// assumption the 1000 m ground far plane hid them. ChaseCamera now writes farClipPlane
+    /// every frame with a 3000 m floor (City Destroyer framing), which exposed them: the
+    /// nebula shell (radius 3800 m, centred on the station above the land rect, Background
+    /// queue, Cull Off, ZWrite 0) renders its near side over the blue skybox while its far
+    /// side is clipped by the far plane — a huge black curved wedge with stars, rotating as
+    /// the player turns. They are space backdrop, so they are hidden on the ground and
+    /// restored in space by this same funnel. Neighbor-planet roots stay uncollected (see
+    /// s_spaceRootPrefixes) — UpdateNeighborPlanets already shows them only in space.
     ///
     /// Behaviour mirrors SpaceVisibility exactly: idempotent (hiding an already-hidden object is a
     /// no-op), driven by the funnel (not a per-frame poll), roots re-collected and cached on every
@@ -108,6 +114,11 @@ namespace Groundfire
             "SpaceStation",     // space stations (SpaceStation, SpaceStationVossk, ...).
             "JumpGateSpace",    // return gates (JumpGateSpace, JumpGateSpaceVossk, ...).
             "InterWorldGate",   // all inter-world rings (InterWorldGate, InterWorldGateTerranEast, ...).
+            "Planet",           // build #391: planet spheres + atmospheres + Saturn ring
+                                // (Planet<World>, PlanetAtmosphere<World>, PlanetSaturnRing) —
+                                // scene roots, space backdrop only. No ground-side root starts
+                                // with "Planet" (neighbor roots are host children named
+                                // "NeighborPlanets_<Host>", not collected here).
             // 2026-12-15 (build #390 / v382 — Dune system):
             // no new prefix needed — every Dune space root
             // already matches above by construction
@@ -123,15 +134,21 @@ namespace Groundfire
 
         // Children of the SpaceEnvironment host hidden while on the ground. The Terran belt,
         // traffic and creatures are components added to the host (SpaceEnvironment.Awake), so
-        // their rocks / ships / drifters are host children, not scene roots. These prefixes
-        // deliberately do NOT match the host's other children: StarShell, NebulaShell and
-        // CorridorStars stay visible (they are the sky).
+        // their rocks / ships / drifters are host children, not scene roots. Build #391 adds
+        // the backdrop shells (StarShell<World>, NebulaShell<World>, CorridorStars) — they
+        // were only ever hidden by the old 1000 m ground far plane, and ChaseCamera's 3000 m
+        // far floor exposed their near side as black sky sectors over the planet skybox.
+        // NeighborPlanets_<Host> children deliberately still do NOT match: UpdateNeighbor-
+        // Planets owns their visibility (space + current host only).
         private static readonly string[] s_hostChildPrefixes = new string[]
         {
             "SpaceAsteroid",    // Terran belt rocks SpaceAsteroid0..23.
             "SpaceTrafficShip", // Terran traffic ships SpaceTrafficShip0..39.
             "SpaceCreature_",   // Terran drifters SpaceCreature_SpaceWhale_0..,
                                 // SpaceCreature_VoidJellyfish_0...
+            "StarShell",        // build #391: per-world star shells (radius 2300 m).
+            "NebulaShell",      // build #391: per-world nebula shells (radius 2500 m).
+            "CorridorStars",    // build #391: corridor star parent (host child).
         };
 
         // Persistent cache — never cleared (a hidden object cannot be found again, same as

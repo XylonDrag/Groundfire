@@ -688,6 +688,26 @@ namespace Groundfire
             // at the sky station), and to wasOpen so a second
             // CloseGarage call can never toggle fly back off.
             // Other garages untouched.
+            // Build #391 (Jesse — load saved game): leaving a hangar
+            // flying or diving starts STOPPED, loaded save or not.
+            // The remembered fly/dive slider (100% in Jesse's video)
+            // otherwise auto-forwards the ship out of the station
+            // bounds at full speed the frame the hangar closes.
+            // Ground leaves are untouched (stick centred = stopped),
+            // and leave-first DEST/Khador/Galaxy travel is untouched
+            // (the autopilot floors its cruise fraction).
+            if (wasOpen && !forLoad
+                && GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null
+                && (GameManager.Instance.PlayerVehicle.IsFlying
+                    || GameManager.Instance.PlayerVehicle.IsDiving))
+            {
+                GameManager.Instance.PlayerVehicle.StopForDockedRestore();
+                if (MobileControls.IsCreated)
+                {
+                    MobileControls.Instance.ZeroAirborneSpeedSliders();
+                }
+            }
             if (wasOpen && !forLoad && currentTown == TownId.SkyStation
                 && GameManager.Instance != null
                 && GameManager.Instance.PlayerVehicle != null)
@@ -4331,6 +4351,7 @@ namespace Groundfire
                 // 175,000 cr proposed — sits with the Jesse-supplied
                 // hero vehicles. One uniform roster in every garage.
                 VehicleId.DuneHarvester,
+                VehicleId.N8FlyingCar,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
@@ -10233,6 +10254,39 @@ namespace Groundfire
                     }
                 }
                 return TownName(town);
+            }
+            // Build #391 (Jesse — load saved game): every world's
+            // space-dock zone twins its slot-0 ground town, but only
+            // the worlds named above had the proximity rename — an
+            // Earth station dock read "Dusthaven" in the hangar
+            // header, so a correct space-station restore looked like
+            // a ground load that dumped him in space. Generic rule
+            // for the rest (Earth, the Sol planets, the copies,
+            // Kaamo, Water, Octopod/Grey/...): parked within 500 m
+            // of that world's station dock = the station, named as
+            // the DEST list names it; otherwise the real town. The
+            // settled special names above win first.
+            if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
+            {
+                WorldId townWorld = WorldData.WorldOf(town);
+                Vector3 playerPos = GameManager.Instance.PlayerVehicle.transform.position;
+                if (Vector3.Distance(playerPos,
+                        StationMaterials.StationDockPositionFor(townWorld)) <= 500f)
+                {
+                    switch (townWorld)
+                    {
+                        case WorldId.Terran: return "Space Station";
+                        case WorldId.Vossk: return "N'arrki";
+                        case WorldId.Void: return "Zhar'vox";
+                        case WorldId.Mars: return "Lowell";
+                        case WorldId.Kaamo: return "Kaamo Club";
+                        case WorldId.Water: return "Aqua";
+                        case WorldId.Pirate:
+                        case WorldId.Pirate2: return "Pirate Outpost";
+                        default:
+                            return GalaxyTravel.DisplayName(townWorld) + " Station";
+                    }
+                }
             }
             if (town != TownId.Dusthaven)
             {

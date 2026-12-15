@@ -132,13 +132,16 @@ namespace Groundfire
             // Mods: scan once at startup so the Mods folder exists and
             // any installed mod vehicles are known before first use.
             ModManager.Scan();
-            // 2026-11-29: the 1989 Batmobile is the starter (owned from
-            // the start); the DeLorean is a garage-shop vehicle now.
-            CurrentVehicle = VehicleId.Batmobile;
+            // 2026-12-15 (build #391 / v383, Jesse): the starter is
+            // the GoF2 Specter (ship 44, "Spectre"), owned from the
+            // start; the 1989 Batmobile is a garage-shop vehicle
+            // now. New-game default only — loaded saves keep
+            // whatever vehicle they own (ApplySaveData untouched).
+            CurrentVehicle = VehicleId.Gof2Specter;
             CurrentTown = TownId.Dusthaven;
             CurrentWorld = WorldId.Terran;
             OwnedVehicles = new List<VehicleSaveData>();
-            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0 });
+            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Gof2Specter, engineLv = 0, armorLv = 0, cargoLv = 0 });
         }
 
         // UI under the New Input System needs an EventSystem with an
@@ -518,18 +521,21 @@ namespace Groundfire
             Reputation = StartingReputation;
             PlaytimeSeconds = 0f;
             savedFuel = StartingFuel;
-            CurrentVehicle = VehicleId.Batmobile;
+            // Build #391 / v383 (Jesse): new game starts in the
+            // GoF2 Specter, not the Batmobile. Existing saves are
+            // never rewritten by this — only StartNewGame/Awake.
+            CurrentVehicle = VehicleId.Gof2Specter;
             CurrentTown = TownId.Dusthaven;
             CurrentWorld = WorldId.Terran;
             OwnedVehicles = new List<VehicleSaveData>();
-            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0 });
+            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Gof2Specter, engineLv = 0, armorLv = 0, cargoLv = 0 });
             // New Game also resets mod ownership/selection (same rule
-            // as built-in vehicles above: only the Batmobile is kept).
+            // as built-in vehicles above: only the Specter is kept).
             ModManager.ClearSelection();
             ModManager.OwnedModIds.Clear();
-            // Garage weapons: only the Batmobile's default survives
-            // (its free Hammerhead D1 turret, re-created on first
-            // access — see WeaponLoadoutStore).
+            // Garage weapons: only the starter's default survives
+            // (the Specter's free Hammerhead D1 turret, re-created
+            // on first access — see WeaponLoadoutStore).
             WeaponLoadoutStore.ResetForNewGame();
             // Garage equipment: nothing owned, nothing fitted on a
             // new game (see EquipmentLoadoutStore).
@@ -1136,6 +1142,26 @@ namespace Groundfire
             if (!data.isFlying && vc.IsFlying)
             {
                 vc.ToggleFly();
+            }
+            // Build #391 (Jesse — load saved game, Earth station
+            // dock): the restored ship is PARKED. Retained speed /
+            // a remembered 100% fly slider launched it out of the
+            // station into black space on LEAVE, and the pre-load
+            // target lock died with a LOCK LOST toast over the
+            // hangar. Stop the ship, zero the airborne sliders
+            // (undock = stopped, raise the slider to move), and
+            // drop any stale lock silently — a loaded save has no
+            // lock. Mode/world/position above are exactly as saved:
+            // a space-station dock stays in space, a ground dock
+            // stays on the ground.
+            vc.StopForDockedRestore();
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.ZeroAirborneSpeedSliders();
+            }
+            if (TargetLockSystem.Instance != null)
+            {
+                TargetLockSystem.Instance.ClearLock();
             }
             if (GarageUI.Instance != null)
             {

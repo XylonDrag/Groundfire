@@ -2689,6 +2689,36 @@ namespace Groundfire
         /// can skip past the refused station instead of getting
         /// stuck on it, and the DEST picker just doesn't engage.
         /// </summary>
+        /// <summary>
+        /// Build #391 / v383 (Jesse): DEST routes from space to a
+        /// ground/sky/water destination fly STRAIGHT DOWN to the
+        /// planet beneath first (sky loads), then resume the
+        /// normal route — the return-gate leg is no longer how
+        /// DEST gets down. Returns true when the descent owns
+        /// the ship (started, or already running — the caller
+        /// must not engage anything else); false only when not
+        /// in space, so the caller runs its normal route.
+        /// </summary>
+        private bool TryDescentFirst(System.Action resume,
+            string destinationName, Vector3 lockPosition)
+        {
+            if (!JumpGateSystem.IsInSpace || controller == null
+                || !controller.IsFlying)
+            {
+                return false;
+            }
+            if (SpaceEnvironment.BeginHomeDescent(resume, destinationName))
+            {
+                SetStationLock(destinationName, lockPosition);
+            }
+            else if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(
+                    "Descent already in progress", 2f);
+            }
+            return true;
+        }
+
         private bool EngageStation(StationDestination station)
         {
             if (controller == null)
@@ -2727,9 +2757,20 @@ namespace Groundfire
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("Return through the jump gate first", 2.5f);
+                    HUD.Instance.ShowMessage("Fly down to the planet first", 2.5f);
                 }
                 return false;
+            }
+            // Build #391 / v383: space -> planet destination
+            // descends straight down first, then this same
+            // engage resumes in the sky (AUTO/DOCK/DEST/mission
+            // town routes all funnel through here).
+            if (startInSpace && station.Kind != StationKind.Space
+                && TryDescentFirst(
+                    delegate { EngageStation(station); },
+                    station.Name, station.Position))
+            {
+                return true;
             }
             Vector3[] waypoints;
             int gateIndex = -1;
@@ -3082,6 +3123,11 @@ namespace Groundfire
             // flag first.
             public bool IsMission;
             public string MissionId;
+            // Build #391 / v383 (Jesse): the planet-beneath row,
+            // listed in space in DEST (and, through the shared
+            // list, Khador). Engaging it flies straight down and
+            // loads the sky — no return gate, no portal.
+            public bool IsHomePlanet;
         }
 
         /// <summary>
@@ -3359,6 +3405,28 @@ namespace Groundfire
             // (y 300 >= WaterY); only the picker gains the row.
             // Underground (Terran mine) still gets no row: no
             // route, EngageJumpgate refuses there.
+            // Build #391 / v383 (Jesse): the planet beneath as
+            // its own DEST row in space — fly straight down,
+            // sky loads. Khador shares the non-gate rows, so
+            // it lists there too (KahdorJump descends instead
+            // of portalling for this row). Position is the
+            // disc's top point, so the row distance reads as
+            // the drop to the planet.
+            if (inSpace && !underground)
+            {
+                InsertDestinationByDistance(list, new AutopilotDestination
+                {
+                    Name = GalaxyTravel.DisplayName(GameManager.CurrentWorld)
+                        + " — planet below (fly down)",
+                    Position = SpaceEnvironment.PlanetCenterFor(
+                            GameManager.CurrentWorld)
+                        + Vector3.up * SpaceEnvironment.PlanetRadius,
+                    IsJumpgate = false,
+                    IsHomePlanet = true,
+                    Kind = StationKind.Ground,
+                    World = GameManager.CurrentWorld
+                }, myPos);
+            }
             if (!underground)
             {
                 InsertDestinationByDistance(list, new AutopilotDestination
@@ -4067,6 +4135,18 @@ namespace Groundfire
                 }
                 return;
             }
+            // Build #391 / v383: planet-beneath row — straight
+            // down, sky loads, no gate/portal.
+            if (destination.IsHomePlanet)
+            {
+                if (!SpaceEnvironment.BeginHomeDescent(null, null)
+                    && HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "Descent unavailable — fly in space first", 2f);
+                }
+                return;
+            }
             if (destination.IsJumpgate)
             {
                 EngageJumpgate();
@@ -4345,6 +4425,16 @@ namespace Groundfire
                 }
                 return false;
             }
+            // Build #391 / v383: a ground/water mission point
+            // from space descends straight down first (same
+            // rule as EngageStation), then resumes here.
+            if (startInSpace
+                && TryDescentFirst(
+                    delegate { EngagePoint(targetPos, label); },
+                    label, targetPos))
+            {
+                return true;
+            }
             // Underwater point (below the surface, off the land
             // rect — the fish grounds, the whale grounds, a deep
             // station pad) routes like a water station; anything
@@ -4605,6 +4695,19 @@ namespace Groundfire
                 return;
             }
             bool startInSpace = JumpGateSystem.IsInSpace;
+            // Build #391 / v383 (Jesse): the Jumpgate row in
+            // space now flies straight down to the planet
+            // beneath and loads the sky — the return ring is
+            // no longer the way down (it still works flown
+            // through manually).
+            if (startInSpace
+                && TryDescentFirst(null,
+                    GalaxyTravel.DisplayName(GameManager.CurrentWorld),
+                    JumpGateSystem.GroundReturnPositionFor(
+                        GameManager.CurrentWorld)))
+            {
+                return;
+            }
             // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
             // gate of THIS world's space — Terran return (-1300,
             // 250, 370) / ground (0, 300, 0), Vossk return (19250,
@@ -4901,6 +5004,16 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("Stunt Area is in the Terran homeworld", 2f);
                 }
+                return;
+            }
+            // Build #391 / v383: from space, descend straight
+            // down first, then fly the stunt route in the sky.
+            if (JumpGateSystem.IsInSpace
+                && TryDescentFirst(
+                    delegate { EngageStuntGate(); },
+                    StuntGateDestinationName,
+                    StuntGate.TerranGateGroundPosition))
+            {
                 return;
             }
             Vector3 gatePos = StuntGate.TerranGateGroundPosition;
