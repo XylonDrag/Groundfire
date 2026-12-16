@@ -95,6 +95,9 @@ namespace Groundfire
     /// on unscaled time while a photo session is active, so the orbit
     /// keeps working with the world frozen.
     /// </summary>
+    // Build #394: run after OceanBuilder/DayNight fog writes so the
+    // hull-aware fog offset below is the last word each frame.
+    [DefaultExecutionOrder(1000)]
     [RequireComponent(typeof(Camera))]
     public class ChaseCamera : MonoBehaviour
     {
@@ -262,6 +265,8 @@ namespace Groundfire
         private Transform hullScaleTarget;
         private Vector3 hullScaleLossy;
         private float hullFramingScale = 1f;
+        private float hullRadius;
+        private float hullHeight;
         // Build #389: scenery-roll blend. worldRollCam used to
         // snap the camera rigidly to the ship frame the frame
         // pitch input started — from a chase position trailing
@@ -309,7 +314,24 @@ namespace Groundfire
 
         private float CurrentHeight
         {
-            get { return (distanceIndex == 0 ? FarHeight : NearHeight) * HullFramingScale(); }
+            get
+            {
+                float h = (distanceIndex == 0 ? FarHeight : NearHeight) * HullFramingScale();
+                // Build #394: wide flat hulls (City Destroyer disc)
+                // framed 186 m up looking 80 m over the hull — terrain
+                // read as a fogged strip. Cap height by hull radius.
+                if (hullRadius > 20f)
+                    h = Mathf.Min(h, Mathf.Max(10f, hullRadius * 0.45f));
+                return h;
+            }
+        }
+
+        private float LookHeight()
+        {
+            float h = 1.5f * HullFramingScale();
+            if (hullRadius > 20f)
+                h = Mathf.Min(h, hullHeight * 0.75f + 2f);
+            return h;
         }
 
         /// <summary>
@@ -351,6 +373,8 @@ namespace Groundfire
             hullScaleTarget = target;
             hullScaleLossy = target.lossyScale;
             hullFramingScale = 1f;
+            hullRadius = 0f;
+            hullHeight = 0f;
             BoxCollider box = target.GetComponent<BoxCollider>();
             if (box != null)
             {
@@ -359,6 +383,8 @@ namespace Groundfire
                         Mathf.Abs(target.lossyScale.y),
                         Mathf.Abs(target.lossyScale.z)));
                 float radius = worldSize.magnitude * 0.5f;
+                hullRadius = radius;
+                hullHeight = worldSize.y;
                 hullFramingScale = Mathf.Clamp(radius / 4f, 1f, 1500f);
             }
             return hullFramingScale;
@@ -533,7 +559,7 @@ namespace Groundfire
                 {
                     desiredPos.y = Mathf.Min(desiredPos.y, UndergroundMine.CeilingY - 1f);
                 }
-                desiredLook = target.position + Vector3.up * (1.5f * hullScale);
+                desiredLook = target.position + Vector3.up * LookHeight();
                 // 2026-12-06 (build #179 — Jesse: in space the
                 // vehicle must stay centred through a 360 pan):
                 // the pan look has no forward lead (unlike the
@@ -587,7 +613,7 @@ namespace Groundfire
                     freeLookPitch = Mathf.Max(freeLookPitch, FreeLookMinPitch);
                 }
                 desiredPos = ComputeFreeLookDesiredPosition();
-                desiredLook = target.position + Vector3.up * (1.5f * hullScale);
+                desiredLook = target.position + Vector3.up * LookHeight();
             }
             else if (IsHighRear || IsVeryFar)
             {
@@ -641,7 +667,7 @@ namespace Groundfire
                     float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
                     desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
                 }
-                desiredLook = target.position + rollUp * (1.5f * hullScale);
+                desiredLook = target.position + rollUp * LookHeight();
             }
             else
             {
@@ -710,7 +736,7 @@ namespace Groundfire
                 // the roll frame locks in, so the ship sits
                 // centred while the scenery rolls around it
                 // instead of riding off-centre through the loop.
-                desiredLook = target.position + rollUp * (1.5f * hullScale)
+                desiredLook = target.position + rollUp * LookHeight()
                     + targetForward * (4f * hullScale * (1f - worldRollBlend));
             }
 
@@ -826,7 +852,30 @@ namespace Groundfire
             // distant city geometry). Chase views sit metres
             // from the ship, so near 1.2 is safe there and
             // quadruples depth precision; cockpit keeps 0.1.
-            cam.nearClipPlane = IsCockpit && !pan360Active ? 0.1f : 1.2f;
+            // Build #394 (Jesse: City Destroyer trouble rendering
+            // anything): hull-aware clip + fog. The 7500 m disc's
+            // chase camera sits ~12 km out — far past fog end
+            // (1300 m), so ship/terrain/buildings rendered as
+            // solid fog colour; only HUD labels showed.
+            // Offset fog by camera distance so the world around the
+            // SHIP fogs exactly as it does for a normal hull; scale
+            // near with distance for depth precision (far already
+            // scales with hull framing below). Garage skip.
+            if (!IsGarageOpen())
+            {
+                float camDist = Vector3.Distance(transform.position, target.position);
+                cam.nearClipPlane = IsCockpit && !pan360Active ? 0.1f
+                    : Mathf.Clamp(camDist * 0.02f, 1.2f, 100f);
+                if (RenderSettings.fog && !JumpGateSystem.IsInSpace
+                    && !MineGateway.IsUnderground && camDist > 40f)
+                {
+                    float fogOffset = camDist - 10f;
+                    RenderSettings.fogStartDistance =
+                        DayNightCycle.CurrentFogStart + fogOffset;
+                    RenderSettings.fogEndDistance =
+                        DayNightCycle.CurrentFogEnd + fogOffset;
+                }
+            }
             // Build #390 (382): a 1500 m City Destroyer frames
             // from ~2.4 km and its far rim sits ~3.3 km out —
             // past the default 3000 m far plane, which would
@@ -1886,6 +1935,7 @@ namespace Groundfire
             case VehicleId.DuneHarvester: return new Vector3(0f, 13.50f, -2.00f);
             case VehicleId.N8FlyingCar: return new Vector3(0f, 2.40f, -0.20f);
             case VehicleId.MenInBlackFlyingCar: return new Vector3(0f, 2.80f, -0.20f);
+            case VehicleId.ArmageddonShuttle: return new Vector3(0f, 8.50f, -1.00f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

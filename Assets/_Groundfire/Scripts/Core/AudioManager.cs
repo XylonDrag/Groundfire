@@ -96,6 +96,20 @@
 // Vossk space track — the Void space track is the game's first
 // space-specific music.
 //
+// Dune System music (2026-12-15, Jesse, build #394): his four
+// Dune (1984) tracks (Resources/Audio/DuneMusic/) play as a
+// playlist in his screenshot order — 1 Intro / Opening Credits /
+// Princess Irulan, 2 Main Theme, 3 Big Battle, 4 Prophecy
+// Theme — then loop back to track 1. The playlist is the Dune
+// System's world music: every Dune planet (WorldId.Arrakis..
+// Sikun) and Dune space (CurrentWorld stays the Dune planet in
+// its space zone, so planet<->space never restarts it). Same
+// precedence as the Vossk / Void / Mars world tracks after the
+// 2026-12-05 flip: vehicle music wins over it, and the Options
+// "game default" choice plays it even in a vehicle with its own
+// track. Never on the main menu. The clips load lazily, only in
+// the Dune System, so the 25 MB playlist costs nothing elsewhere.
+//
 // Docking voice line (2026-11-30, Jesse): the Space Commander
 // "Ground crew is ready. Welcome home!" line
 // (Resources/Audio/SpaceCommanderWelcomeHome.mp3, from Space
@@ -423,6 +437,35 @@ namespace Groundfire
         // Blue Discovery clip reuses terranUnderwaterRetryTimer.
         private float terranUnderwaterRetryTimer;
         private float marsRetryTimer;
+        // 2026-12-15 (Jesse, build #394): the Dune System music
+        // playlist — his four Dune (1984) tracks in screenshot
+        // order, staged in Resources/Audio/DuneMusic/. The
+        // playlist is the Dune worlds' default music (see
+        // WorldDefaultMusicClip): duneTrackIndex is the track
+        // that plays next / is playing, advanced by UpdateMusic
+        // when a track ends naturally, wrapping 4 -> 1. The
+        // index is kept while a vehicle track, the menu, or
+        // another world interrupts, so returning to Dune world
+        // music resumes the same track (from its start — the
+        // shared music source restarts on every clip swap).
+        // duneTrackStartedAt (realtime) guards the advance: a
+        // track only counts as ended once it has had its full
+        // length to play, so pause / audio interruption can
+        // never skip a track. Loaded lazily in the Dune System
+        // only (EnsureDuneClips); duneRetryTimer throttles the
+        // missing-clip retry in UpdateMusic like the other
+        // world tracks.
+        private static readonly string[] DuneTrackPaths =
+        {
+            "Audio/DuneMusic/Dune01IntroPrincessIrulan",
+            "Audio/DuneMusic/Dune02MainTheme",
+            "Audio/DuneMusic/Dune03BigBattle",
+            "Audio/DuneMusic/Dune04ProphecyTheme",
+        };
+        private readonly AudioClip[] duneClips = new AudioClip[4];
+        private int duneTrackIndex;
+        private float duneTrackStartedAt;
+        private float duneRetryTimer;
         private AudioClip engineClip;
         // 2026-11-30 (Jesse): the Space Commander docking voice line
         // ("Ground crew is ready. Welcome home!") — played once when
@@ -472,7 +515,9 @@ namespace Groundfire
             "UserUndockSystemsChecked", // "Okay, all systems checked..."
         };
         private AudioSource dockingVoiceSource;
-        private Coroutine dockingVoiceRoutine;
+        private AudioSource dockingVoiceSourceB;
+        private bool dockingVoiceUseB;
+        private double dockingVoiceFreeAt;
         // Build #393 (Jesse): docking/undocking vocals were
         // cutting each other off — a dock sequence still playing
         // was stopped by the undock line (and vice versa), and
@@ -485,8 +530,6 @@ namespace Groundfire
         // within 2 s (double INTERACT tap in the zone) is a
         // duplicate, not a new dock/undock, and is ignored so
         // the queue cannot fill with copies of one event.
-        private readonly Queue<AudioClip> dockingVoiceQueue =
-            new Queue<AudioClip>();
         private const float DockingVoiceGapSeconds = 0.35f;
         private int lastDockingVoiceEvent;
         private float lastDockingVoiceEventTime = -10f;
@@ -699,9 +742,8 @@ namespace Groundfire
             // Build #392: dedicated docking/undocking voice source
             // (see the pool fields above) — sequenced lines, cut
             // cleanly by the next dock/undock.
-            dockingVoiceSource = gameObject.AddComponent<AudioSource>();
-            dockingVoiceSource.loop = false;
-            dockingVoiceSource.playOnAwake = false;
+            dockingVoiceSource = MakeDockingVoiceSource();
+            dockingVoiceSourceB = MakeDockingVoiceSource();
             // 2026-12-08 (build #304, Jesse): one dedicated source
             // for the periodic Void vocal — separate from sfxSource
             // so a periodic play can be stopped cleanly when the
@@ -750,7 +792,11 @@ namespace Groundfire
             // deterministic in every direction.
             manager.musicSource.Stop();
             manager.musicSource.clip = clip;
-            manager.musicSource.loop = true;
+            // Build #394: a Dune playlist track plays once and
+            // UpdateMusic advances to the next track; every
+            // other music clip loops as before.
+            manager.musicSource.loop = !manager.IsDuneClip(clip);
+            manager.duneTrackStartedAt = Time.realtimeSinceStartup;
             manager.musicSource.Play();
             manager.musicPlaying = true;
             manager.musicPaused = false;
@@ -1649,14 +1695,40 @@ namespace Groundfire
             return clip;
         }
 
-        // Build #393 (Jesse): queue docking/undocking lines so
-        // each vocal plays in full. eventKind 1 = dock (male
-        // user line then female station line, in that order),
-        // 2 = undock (male user line). A new dock/undock NEVER
-        // stops the line playing or the lines queued ahead of
-        // it — it waits its turn. Only a same-event repeat
-        // within 2 s is dropped (duplicate trigger for one
-        // dock/undock, e.g. a double INTERACT tap).
+        // Build #394 (Jesse): docking/undocking vocals were
+        // STILL cutting off in v385. The build #393 coroutine
+        // queue waited clip.length in realtime and polled
+        // isPlaying on one default-priority source, so a frame
+        // hitch, a pause, voice-stealing among the game's many
+        // sources, or a clip whose audible tail runs past its
+        // reported length could truncate a line. Lines are now
+        // SCHEDULED on the audio DSP clock: each clip gets a
+        // start time of max(now + 0.05, previous line's end +
+        // gap) via PlayScheduled on two alternating dedicated
+        // sources (priority 0 = never voice-stolen,
+        // ignoreListenerPause, explicit 2D). The timeline is
+        // arithmetic on AudioSettings.dspTime, so timescale,
+        // loading hitches and coroutine lifetime cannot
+        // shorten, overlap or drop a line; a new dock/undock
+        // simply schedules after everything already queued.
+        // Only a same-event repeat within 2 s is dropped
+        // (duplicate trigger for one dock/undock).
+        private AudioSource MakeDockingVoiceSource()
+        {
+            AudioSource src = gameObject.AddComponent<AudioSource>();
+            src.loop = false;
+            src.playOnAwake = false;
+            src.priority = 0;
+            src.ignoreListenerPause = true;
+            src.spatialBlend = 0f;
+            src.dopplerLevel = 0f;
+            src.bypassEffects = true;
+            src.bypassListenerEffects = true;
+            src.bypassReverbZones = true;
+            src.volume = SfxFactor() * 0.9f;
+            return src;
+        }
+
         private void EnqueueDockingVoices(int eventKind, params AudioClip[] clips)
         {
             float now = Time.realtimeSinceStartup;
@@ -1666,55 +1738,48 @@ namespace Groundfire
                 return;
             }
             bool any = false;
+            double startAt = Math.Max(AudioSettings.dspTime + 0.05,
+                dockingVoiceFreeAt);
             foreach (AudioClip clip in clips)
             {
-                if (clip != null)
+                if (clip == null)
                 {
-                    dockingVoiceQueue.Enqueue(clip);
-                    any = true;
+                    continue;
                 }
+                AudioSource src = dockingVoiceUseB
+                    ? dockingVoiceSourceB : dockingVoiceSource;
+                dockingVoiceUseB = !dockingVoiceUseB;
+                src.clip = clip;
+                src.volume = SfxFactor() * 0.9f;
+                src.PlayScheduled(startAt);
+                startAt += clip.length + DockingVoiceGapSeconds;
+                any = true;
             }
             if (!any)
             {
                 return;
             }
+            dockingVoiceFreeAt = startAt;
             lastDockingVoiceEvent = eventKind;
             lastDockingVoiceEventTime = now;
-            if (dockingVoiceRoutine == null)
-            {
-                dockingVoiceRoutine = StartCoroutine(PlayDockingVoiceQueue());
-            }
         }
 
-        // Build #393: play the queue in order, one line at a
-        // time. Each clip gets its FULL length plus the radio
-        // gap, waited in realtime (pause/photo timeScale 0 can
-        // neither stretch nor shorten the wait), and the next
-        // line starts only once the source has actually stopped
-        // — so a clip whose reported length is short still
-        // finishes before the next vocal. If the main menu
-        // opens, queued lines are dropped (no gameplay SFX on
-        // the menu); the line already playing finishes.
-        private IEnumerator PlayDockingVoiceQueue()
+        // Build #394: the main menu is the ONLY thing that may
+        // silence queued vocals (no gameplay SFX on the menu,
+        // standing rule). Called from Update; stops both
+        // scheduled sources and resets the timeline so the
+        // next dock/undock starts immediately.
+        private void StopDockingVoicesForMenu()
         {
-            while (dockingVoiceQueue.Count > 0)
+            if (dockingVoiceSource != null)
             {
-                if (MenuShowing())
-                {
-                    dockingVoiceQueue.Clear();
-                    break;
-                }
-                AudioClip clip = dockingVoiceQueue.Dequeue();
-                dockingVoiceSource.clip = clip;
-                dockingVoiceSource.Play();
-                yield return new WaitForSecondsRealtime(
-                    clip.length + DockingVoiceGapSeconds);
-                while (dockingVoiceSource.isPlaying)
-                {
-                    yield return new WaitForSecondsRealtime(0.05f);
-                }
+                dockingVoiceSource.Stop();
             }
-            dockingVoiceRoutine = null;
+            if (dockingVoiceSourceB != null)
+            {
+                dockingVoiceSourceB.Stop();
+            }
+            dockingVoiceFreeAt = 0.0;
         }
 
         /// <summary>2026-12-08 (build #304, Jesse): the periodic Void
@@ -1898,6 +1963,14 @@ namespace Groundfire
             if (dockingVoiceSource != null)
             {
                 dockingVoiceSource.volume = SfxFactor() * 0.9f;
+            }
+            if (dockingVoiceSourceB != null)
+            {
+                dockingVoiceSourceB.volume = SfxFactor() * 0.9f;
+            }
+            if (menuShowing && dockingVoiceFreeAt > AudioSettings.dspTime)
+            {
+                StopDockingVoicesForMenu();
             }
 
             // Battle hold decays in real gameplay time only.
@@ -2108,6 +2181,31 @@ namespace Groundfire
                     }
                 }
             }
+            // 2026-12-15 (Jesse, build #394): same retry as the
+            // world-track blocks above, for the Dune playlist —
+            // once a second while in the Dune System with any
+            // playlist clip null (the clips load lazily, only
+            // here), so entering Dune starts the playlist within
+            // a second and a silent load failure names the
+            // missing track in logcat instead of playing the
+            // default track quietly.
+            if (IsDuneWorld() && DunePlaylistClip() == null)
+            {
+                duneRetryTimer -= dt;
+                if (duneRetryTimer <= 0f)
+                {
+                    duneRetryTimer = 1f;
+                    EnsureDuneClips();
+                    if (DunePlaylistClip() == null)
+                    {
+                        Debug.LogError("[AudioManager] Dune playlist clips STILL missing in the Dune System — the clips are not in this build (clean rebuild needed); playing the default track.");
+                    }
+                    else
+                    {
+                        Debug.Log("[AudioManager] Dune playlist loaded on retry — the Dune music should start now.");
+                    }
+                }
+            }
             // Per-vehicle track (2026-11-29): when the desired track
             // changes — SWITCH, load, New Game, mod select — fade out
             // fast, swap the clip, and let the normal volume lerp
@@ -2116,6 +2214,36 @@ namespace Groundfire
             // already ducked to 0.18. The track restarts from the
             // beginning on a switch; it never double-plays or stutters.
             AudioClip desired = DesiredMusicClip();
+            // 2026-12-15 (Jesse, build #394): Dune playlist
+            // advance — the current playlist track ended
+            // naturally (not looping, no longer playing, and it
+            // has had its full length since it started, so a
+            // pause or audio interruption mid-track can never
+            // skip it): move to the next track in screenshot
+            // order, wrapping track 4 back to track 1, and let
+            // the switch fade below swap it in. Only while the
+            // playlist is the desired music — a vehicle track,
+            // the menu (returned above), or another world leaves
+            // the index untouched. If only one playlist clip
+            // loaded, it loops in place.
+            if (!switchingMusic && desired != null
+                && musicSource.clip == desired && IsDuneClip(desired)
+                && !musicSource.isPlaying
+                && Time.realtimeSinceStartup - duneTrackStartedAt
+                    >= desired.length - 1f)
+            {
+                int next = NextDuneTrackIndex(DuneClipIndex(desired));
+                if (next >= 0 && duneClips[next] == desired)
+                {
+                    musicSource.Play();
+                    duneTrackStartedAt = Time.realtimeSinceStartup;
+                }
+                else if (next >= 0)
+                {
+                    duneTrackIndex = next;
+                    desired = duneClips[next];
+                }
+            }
             if (desired != null && musicSource.clip != desired)
             {
                 switchingMusic = true;
@@ -2128,7 +2256,10 @@ namespace Groundfire
                 {
                     musicSource.Stop();
                     musicSource.clip = desired;
-                    musicSource.loop = true;
+                    // Build #394: Dune playlist tracks play once
+                    // (UpdateMusic advances); all else loops.
+                    musicSource.loop = !IsDuneClip(desired);
+                    duneTrackStartedAt = Time.realtimeSinceStartup;
                     musicSource.Play();
                     switchingMusic = false;
                 }
@@ -2805,6 +2936,27 @@ namespace Groundfire
         /// world track): the default gameplay track.</summary>
         private AudioClip WorldDefaultMusicClip()
         {
+            // 2026-12-15 (Jesse, build #394): the Dune System's
+            // music is his four-track Dune (1984) playlist in
+            // screenshot order (see the header comment). It
+            // plays on every Dune planet and in Dune space —
+            // CurrentWorld is the Dune planet in both, so there
+            // is no IsInSpace gate and planet<->space never
+            // restarts the track. Same precedence as the other
+            // world tracks: in the normal tail it plays only
+            // when no vehicle track applies; under the
+            // game-default choice (#177) it plays even when the
+            // vehicle has its own track. If no playlist clip
+            // loaded, fall through to the default track (the
+            // UpdateMusic retry logs the missing clips).
+            if (IsDuneWorld())
+            {
+                AudioClip duneClip = DunePlaylistClip();
+                if (duneClip != null)
+                {
+                    return duneClip;
+                }
+            }
             // 2026-12-05 (Jesse, build #119; precedence flipped
             // 2026-12-05 per Jesse — "Yes vehicle music wins"):
             // the Vossk homeworld has its own music — "Methodic
@@ -2917,6 +3069,88 @@ namespace Groundfire
         private AudioClip DefaultMusicClip()
         {
             return defaultClip != null ? defaultClip : cyberpunkClip;
+        }
+
+        /// <summary>2026-12-15 (Jesse, build #394): true while
+        /// the player is in the Dune System — any of its 24
+        /// planets (WorldIds 28-51, Arrakis..Sikun), on the
+        /// planet or in its space zone (CurrentWorld is the
+        /// planet in both).</summary>
+        private static bool IsDuneWorld()
+        {
+            return GameManager.CurrentWorld >= WorldId.Arrakis
+                && GameManager.CurrentWorld <= WorldId.Sikun;
+        }
+
+        private bool IsDuneClip(AudioClip clip)
+        {
+            return DuneClipIndex(clip) >= 0;
+        }
+
+        private int DuneClipIndex(AudioClip clip)
+        {
+            if (clip == null)
+            {
+                return -1;
+            }
+            for (int i = 0; i < duneClips.Length; i++)
+            {
+                if (duneClips[i] == clip)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>The playlist track that should be playing:
+        /// the first loaded clip at or after duneTrackIndex in
+        /// screenshot order, wrapping — a missing clip is
+        /// skipped without breaking the order of the rest.
+        /// Null when no playlist clip loaded.</summary>
+        private AudioClip DunePlaylistClip()
+        {
+            for (int step = 0; step < duneClips.Length; step++)
+            {
+                AudioClip clip = duneClips[(duneTrackIndex + step) % duneClips.Length];
+                if (clip != null)
+                {
+                    return clip;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The next loaded playlist index after
+        /// <paramref name="from"/> in screenshot order,
+        /// wrapping track 4 back to track 1; -1 when no
+        /// playlist clip loaded.</summary>
+        private int NextDuneTrackIndex(int from)
+        {
+            for (int step = 1; step <= duneClips.Length; step++)
+            {
+                int index = (from + step) % duneClips.Length;
+                if (duneClips[index] != null)
+                {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>Load any missing Dune playlist clips.
+        /// Called only in the Dune System (EnsureMusicClips /
+        /// the UpdateMusic retry), so the playlist's memory
+        /// cost is paid only there.</summary>
+        private void EnsureDuneClips()
+        {
+            for (int i = 0; i < duneClips.Length; i++)
+            {
+                if (duneClips[i] == null)
+                {
+                    duneClips[i] = Resources.Load<AudioClip>(DuneTrackPaths[i]);
+                }
+            }
         }
 
         private void EnsureMusicClips()
@@ -3129,6 +3363,15 @@ namespace Groundfire
                 {
                     Debug.LogWarning("[AudioManager] RedPlanetWhispers not found — Mars falls back to the normal track rules.");
                 }
+            }
+            // 2026-12-15 (Jesse, build #394): the Dune playlist
+            // loads lazily, only in the Dune System — leaving
+            // the menu straight into a Dune save starts track 1
+            // (or the kept index) at once; entering Dune later
+            // loads it through the UpdateMusic retry.
+            if (IsDuneWorld())
+            {
+                EnsureDuneClips();
             }
             // 2026-11-29 per-vehicle music: the default futuristic
             // cyberpunk track, synthesized in code like the battle loop

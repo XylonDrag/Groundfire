@@ -1222,7 +1222,7 @@ namespace Groundfire
                 terrain.materialTemplate = new Material(terrainShader);
             }
             terrain.heightmapPixelError = 5f;
-            terrain.basemapDistance = 500f;
+            terrain.basemapDistance = 8000f; // build #394: past giant-hull chase cameras
             terrainObject.AddComponent<TerrainCollider>().terrainData = data;
             return terrain;
         }
@@ -1885,7 +1885,7 @@ namespace Groundfire
                 terrain.materialTemplate = new Material(terrainShader);
             }
             terrain.heightmapPixelError = 5f;
-            terrain.basemapDistance = 500f;
+            terrain.basemapDistance = 8000f; // build #394: past giant-hull chase cameras
             terrainObject.AddComponent<TerrainCollider>().terrainData = data;
             s_stuntTerrainObject = terrainObject;
             // 2026-12-07 (build #213): the rect shows exactly one
@@ -1968,7 +1968,7 @@ namespace Groundfire
                 terrain.materialTemplate = new Material(terrainShader);
             }
             terrain.heightmapPixelError = 5f;
-            terrain.basemapDistance = 500f;
+            terrain.basemapDistance = 8000f; // build #394: past giant-hull chase cameras
             terrainObject.AddComponent<TerrainCollider>().terrainData = data;
             s_marsRectPatchObject = terrainObject;
         }

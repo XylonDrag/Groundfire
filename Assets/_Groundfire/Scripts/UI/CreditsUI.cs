@@ -250,6 +250,16 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Red Planet Whispers — Mars homeworld music", "Jesse", "Made by AI with Suno", "",
                 "\"Red Planet Whispers\" by Jesse, played on Mars"),
+            // 2026-12-15 (Jesse, build #394): his four Dune
+            // (1984) tracks, supplied by Jesse, played as the
+            // Dune System's music playlist in his screenshot
+            // order, looping. The files' own tags name no
+            // artist; the 1984 film score is by Toto, with the
+            // "Prophecy Theme" by Brian Eno, Daniel Lanois and
+            // Roger Eno.
+            new CreditEntry("MUSIC",
+                "Dune (1984) — Dune System music playlist", "Toto; Brian Eno, Daniel Lanois and Roger Eno (Prophecy Theme)", "Non-commercial fan work", "",
+                "Supplied by Jesse, played in order throughout the Dune System (planet and space), looping: 1. Intro - Opening Credits - Princess Irulan, 2. Main Theme, 3. Big Battle, 4. Prophecy Theme. Score from Dune (1984) by Toto; Prophecy Theme by Brian Eno, Daniel Lanois and Roger Eno"),
             // 2026-12-01 (Jesse): the seaQuest DSV opening theme
             // (the pilot "To Be or Not to Be" opening credits),
             // played for the SeaQuest submarine. The file's own ID3
@@ -656,6 +666,10 @@ namespace Groundfire
                 "Men in Black Flying Car", "Jesse", "Non-commercial fan work",
                 "",
                 "Model made by Jesse — Men in Black flying car"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Armageddon Shuttle", "Jesse", "Non-commercial fan work",
+                "",
+                "Model made by Jesse — Armageddon Shuttle"),
             // 2026-12-15 build #392 (v384): Arrakis dressing —
             // author/license/source verified from each GLB's
             // asset.extras; supplied by Jesse.
@@ -667,10 +681,15 @@ namespace Groundfire
                 "Sand Dune", "Helindu", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/sand-dune-6bd9a0d96ef4463a8efd45af2be595ac",
                 "Fan-made model by Helindu — sand dune patches across Arrakis"),
+            // 2026-12-15 build #394: Jesse replaced the Wavebe
+            // breaching sandworm with his repainted 1984 Dune
+            // sandworm (sandy body, painted mouth interior).
+            // GLB supplied by Jesse, no author in its metadata —
+            // credited to Jesse per his standing rule.
             new CreditEntry("DOWNLOADED MODELS",
-                "Dune Sandworm (emerging)", "Wavebe", "CC-BY-4.0",
-                "https://sketchfab.com/3d-models/dune-sandworm-8d4fe90ed22f4e4293b8cdfeb4968c0f",
-                "Fan-made model by Wavebe — sandworm breaching the Arrakis desert"),
+                "1984 Dune Sandworm", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — 1984 Dune sandworm roaming Arrakis"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Dune Sandworm", "solodovnykov", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/dune-sandworm-9f214d9ec26044e6aae75ff105c83989",

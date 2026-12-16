@@ -4376,6 +4376,8 @@ namespace Groundfire
                 VehicleId.DuneHarvester,
                 VehicleId.N8FlyingCar,
                 VehicleId.MenInBlackFlyingCar,
+                // 2026-12-15 build #394 (v386): Armageddon Shuttle, 120,000 cr proposed — one uniform roster in every garage.
+                VehicleId.ArmageddonShuttle,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken

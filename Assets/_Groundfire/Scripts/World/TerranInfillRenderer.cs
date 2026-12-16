@@ -86,7 +86,11 @@ namespace Groundfire
             for (int i = 0; i < chunkMatrices.Count; i++)
             {
                 Bounds bounds = chunkBounds[i];
-                if (bounds.SqrDistance(camPos) > MaxDrawDistance * MaxDrawDistance)
+                // Build #394: giant-hull chase camera sits ~12 km
+                // out; fixed 3000 m cull hid every building near
+                // the ship. Follow the camera far plane instead.
+                float drawDist = Mathf.Max(MaxDrawDistance, cam.farClipPlane * 0.9f);
+                if (bounds.SqrDistance(camPos) > drawDist * drawDist)
                 {
                     continue;
                 }

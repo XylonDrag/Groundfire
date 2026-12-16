@@ -2262,6 +2262,10 @@ namespace Groundfire
                     // 2026-12-15 build #393 (v385): stats PROPOSED.
                     return new VehicleData(VehicleId.MenInBlackFlyingCar, "Men in Black Flying Car",
                         38000, 58f, 34f, 1.6f, 700f, 10, "Heavy MG", 14f, 6f);
+                case VehicleId.ArmageddonShuttle:
+                    // 2026-12-15 build #394 (v386): stats PROPOSED — 30 m shuttle, fast for its size, heavy hull.
+                    return new VehicleData(VehicleId.ArmageddonShuttle, "Armageddon Shuttle",
+                        120000, 60f, 26f, 1.0f, 1800f, 20, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

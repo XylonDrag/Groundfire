@@ -646,6 +646,16 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.60f, 1.35f, -3.40f), new Vector3(-0.60f, 1.35f, -3.40f) },
                         ExhaustPorts = new Vector3[] { new Vector3(-0.60f, 1.35f, -3.42f), new Vector3(0.60f, 1.35f, -3.42f) },
                     };
+                case VehicleId.ArmageddonShuttle:
+                    // 2026-12-15 build #394 (v386): computed defaults (source GLB has no hardpoints) from converted bounds 19.32 W x 12.13 H x 30.00 L m, y from ground: primaries at the canards, secondaries on the delta wing, turrets on the fuselage spine (fin top y 12.13 aft), engines/exhaust at the five bells (centre + lower pair + OMS pair).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(3.60f, 3.20f, 7.00f), new Vector3(-3.60f, 3.20f, 7.00f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(7.00f, 2.00f, -6.50f), new Vector3(-7.00f, 2.00f, -6.50f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 5.95f, 2.00f), new Vector3(0f, 5.95f, -6.00f) },
+                        EngineMounts = new Vector3[] { new Vector3(0f, 3.38f, -12.90f), new Vector3(1.36f, 1.27f, -12.90f), new Vector3(-1.36f, 1.27f, -12.90f), new Vector3(1.96f, 4.89f, -12.70f), new Vector3(-1.96f, 4.89f, -12.70f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0f, 3.38f, -13.00f), new Vector3(1.36f, 1.27f, -13.00f), new Vector3(-1.36f, 1.27f, -13.00f), new Vector3(1.96f, 4.89f, -12.80f), new Vector3(-1.96f, 4.89f, -12.80f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

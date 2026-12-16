@@ -1267,6 +1267,12 @@ namespace Groundfire
                 // 2026-12-15 build #393 (v385): MIB flying car supplied by Jesse (no author in GLB metadata). Headlights nose +Z, twin blue jets aft.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "MenInBlackFlyingCar", "MenInBlackFlyingCar", 0.00343454f, 1.083f, 2.45f, 2.17f, 6.85f, exhaustSettings);
             }
+            else if (id == VehicleId.ArmageddonShuttle)
+            {
+                frontZ = 15.000f;
+                // 2026-12-15 build #394 (v386): Armageddon Shuttle supplied by Jesse (fixed file, no author in GLB metadata). Nose +Z, tail fin up, five engine bells aft (3 main + 2 OMS) — flame diameter 1.6 m for the 30 m hull.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "ArmageddonShuttle", "ArmageddonShuttle", 0.01504178f, 6.063f, 19.32f, 12.13f, 30.00f, exhaustSettings, 1.6f);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

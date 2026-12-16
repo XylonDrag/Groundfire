@@ -443,7 +443,9 @@ namespace Groundfire
         // 2026-12-15 build #391 (v383): N8 flying car — Sketchfab by NIXO (CC-BY-4.0).
         N8FlyingCar = 370,
         // 2026-12-15 build #393 (v385): Men in Black flying car — supplied by Jesse (no author in GLB metadata).
-        MenInBlackFlyingCar = 371 }
+        MenInBlackFlyingCar = 371,
+        // 2026-12-15 build #394 (v386): Armageddon Shuttle — supplied by Jesse (fixed file, no author in GLB metadata).
+        ArmageddonShuttle = 372 }
 
     public static class WorldData
     {

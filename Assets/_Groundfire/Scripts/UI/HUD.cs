@@ -593,6 +593,14 @@ namespace Groundfire
             {
                 TargetLockSystem.AutopilotDestination dest = markerStations[i];
                 float dist = Vector3.Distance(playerPos, dest.Position);
+                // Build #394: cross-world stations (60 km+) piled
+                // labels over the City Destroyer's high camera view.
+                if (dist > 25000f)
+                {
+                    markerObjs[i].SetActive(false);
+                    markerVisible[i] = false;
+                    continue;
+                }
                 if (dist < StationMarkerHideDistance)
                 {
                     markerObjs[i].SetActive(false);
@@ -714,6 +722,34 @@ namespace Groundfire
                 {
                     order[n++] = i;
                 }
+            }
+            // Build #394: second pass — labels on-screen in a
+            // giant hull's high view pile in 2D, not just in an
+            // x-band. Nudge apart until no pair overlaps.
+            for (int pass = 0; pass < 4; pass++)
+            {
+                bool moved = false;
+                for (int a = 0; a < n; a++)
+                {
+                    for (int b = a + 1; b < n; b++)
+                    {
+                        float dx = markerPosX[order[b]] - markerPosX[order[a]];
+                        float dy = markerPosY[order[b]] - markerPosY[order[a]];
+                        if (Mathf.Abs(dx) < 150f && Mathf.Abs(dy) < minGap)
+                        {
+                            markerPosY[order[b]] = Mathf.Clamp(
+                                markerPosY[order[a]] + minGap, minY, maxY);
+                            moved = true;
+                        }
+                    }
+                }
+                if (!moved) break;
+            }
+            for (int a = 0; a < n; a++)
+            {
+                markerTexts[order[a]].rectTransform.anchoredPosition =
+                    new Vector2(markerPosX[order[a]] / scale,
+                        markerPosY[order[a]] / scale);
             }
             for (int a = 1; a < n; a++)
             {

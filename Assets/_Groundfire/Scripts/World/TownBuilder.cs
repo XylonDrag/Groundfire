@@ -1048,7 +1048,16 @@ namespace Groundfire
             mat.SetFloat("_Blend", 0f);
             mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetInt("_ZWrite", 0);
+            // Build #394 (Jesse v385: still flickering on Dune):
+            // cloud layers (queueOffset > 0) write depth. The
+            // ellipsoids overlap inside one combined mesh with no
+            // per-triangle sorting, so with ZWrite 0 the stacked
+            // alpha of intersecting shells popped frame to frame
+            // as the camera moved. Depth-writing clouds resolve
+            // nearest-surface-wins in any draw order; colours,
+            // alpha and geometry are unchanged. Stars/beams
+            // (offset 0) keep ZWrite 0.
+            mat.SetInt("_ZWrite", queueOffset > 0 ? 1 : 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             // Build #386 flicker root: double-sided transparent
             // ellipsoids stack front+back faces (ZWrite 0, one
@@ -3353,6 +3362,7 @@ namespace Groundfire
         private readonly List<MeshRenderer> cloudRenderers = new List<MeshRenderer>();
         private int cloudRendererScanFrame = -1000;
         private bool cloudRenderersOn = true; // build #393 hysteresis state
+        private float cloudFadeSmoothed = 1f; // build #394 temporal smoothing
 
         private float CloudAltitudeFade()
         {
@@ -3384,6 +3394,27 @@ namespace Groundfire
             float agl = Mathf.Max(0f, altitude - groundY);
             float fade = Mathf.Clamp01((100f - agl) / 40f);
             fade = fade * fade * (3f - 2f * fade);
+            // Build #394 (Jesse v385 video, ALT 159-281 m over
+            // Arrakis): AGL alone is not enough once terrain is
+            // taller than the clouds. Crests reach ~625 m, the
+            // cloud band sits at absolute y150-420, so low flight
+            // over a crest (small AGL, absolute y inside the band)
+            // kept the ellipsoids fully on and the camera sliced
+            // them into flickering blue polygons. The absolute
+            // term reaches 0 at y130 — below the lowest cloud
+            // base (~143.5) — so no cloud surface is ever visible
+            // from inside its own altitude band, on any terrain.
+            // Ground/basin look (y <= 90) is unchanged.
+            float absFade = Mathf.Clamp01((130f - altitude) / 40f);
+            absFade = absFade * absFade * (3f - 2f * absFade);
+            fade = Mathf.Min(fade, absFade);
+            // Temporal smoothing, asymmetric: fade OUT fast (never
+            // lag into the cloud band), fade IN slow (terrain
+            // highs/lows under the ship cannot pulse the alpha).
+            float rate = fade < cloudFadeSmoothed ? 8f : 0.35f;
+            cloudFadeSmoothed = Mathf.MoveTowards(cloudFadeSmoothed,
+                fade, rate * Time.deltaTime);
+            fade = cloudFadeSmoothed;
             // Hysteresis: hard-off only at fade 0, back on only
             // once clearly descending into the band — the toggle
             // can never chatter frame to frame at the threshold.

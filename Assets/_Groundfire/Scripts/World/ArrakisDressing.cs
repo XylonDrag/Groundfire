@@ -10,8 +10,11 @@
 //
 // Models (converted GLB -> OBJ + diffuse atlas in Resources/,
 // credits in CreditsUI): WindTrap by Danylo Tyupa, SandDunePatch
-// by Helindu, SandwormWavebe by Wavebe, SandwormSolodovnykov by
-// solodovnykov — all CC-BY-4.0 Sketchfab, supplied by Jesse. The
+// by Helindu, SandwormSolodovnykov by solodovnykov — CC-BY-4.0
+// Sketchfab, supplied by Jesse; Sandworm1984 supplied by Jesse
+// (build #394: his repainted 1984 Dune sandworm — sandy body,
+// painted mouth interior — replacing the Wavebe breaching
+// mesh). The
 // ornithopter / harvester NPCs reuse the garage vehicles
 // (VehicleBuilder.BuildDisplayVehicle: visual only, no
 // controller/collider — ambient NPCs, not combat targets).
@@ -305,9 +308,12 @@ namespace Groundfire
         // Two sandworm kinds, two of each roaming the land
         // desert. Solodovnykov's is the long body (632 raw,
         // head +Z) scaled to ~200 m, gliding half-buried;
-        // Wavebe's is the breaching head in its sand sheet
-        // (33.8 raw) scaled to ~88 m across, sheet level with
-        // the ground, bobbing as it moves.
+        // Jesse's 1984 worm (build #394, replacing Wavebe's
+        // breaching head/sheet) is the straight ribbed body
+        // (2.01 raw, mouth/head +Z, near-flat underside)
+        // scaled x100 to ~201 m long, ~25 m across, ~26 m
+        // tall, seated 7 m sunk so it glides half-buried
+        // with the base flush on the dune face.
         private void BuildSandworms(Transform parent)
         {
             for (int i = 0; i < 2; i++)
@@ -341,9 +347,9 @@ namespace Groundfire
             {
                 float x = 1500f - i * 3000f;
                 float z = -200f + i * 1900f;
-                GameObject go = SpawnModel(parent, "SandwormWavebe",
+                GameObject go = SpawnModel(parent, "Sandworm1984",
                     "SandwormBreaching" + i, new Vector3(x, GroundY(x, z), z),
-                    60f + i * 170f, 2.6f);
+                    60f + i * 170f, 100f);
                 if (go != null)
                 {
                     movers.Add(new Mover
@@ -351,16 +357,16 @@ namespace Groundfire
                         Root = go.transform,
                         Pos = new Vector3(x, 0f, z),
                         HeadingDeg = 60f + i * 170f,
-                        Speed = 4f,
+                        Speed = 5f,
                         Phase = i * 3.7f,
-                        GroundSink = -1.5f,
+                        GroundSink = -7f,
                         BobAmp = 2f,
                         BobRate = 0.22f,
                         PitchAmp = 2f,
                         SeatToGround = true,
-                        SampleHalfX = 44f,
-                        SampleHalfZ = 44f,
-                        SeatSink = 1.5f,
+                        SampleHalfX = 12f,
+                        SampleHalfZ = 95f,
+                        SeatSink = 7f,
                     });
                 }
             }
