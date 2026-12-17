@@ -234,6 +234,7 @@ namespace Groundfire
                 case VehicleId.N8FlyingCar: return 6.85f;
                 case VehicleId.MenInBlackFlyingCar: return 6.85f;
                 case VehicleId.ArmageddonShuttle: return 30.00f;
+                case VehicleId.EnterpriseNCC1701: return 150.00f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

@@ -399,6 +399,14 @@ namespace Groundfire
             {
                 return true;
             }
+            // 2026-12-16 build #395 (v387, Jesse): the City
+            // Destroyer is user-vehicle only, never an NPC —
+            // the wingman "All" list must not offer it. It
+            // stays buyable/flyable by the user in every garage.
+            if (id == VehicleId.CityDestroyerID4)
+            {
+                return true;
+            }
             return false;
         }
 

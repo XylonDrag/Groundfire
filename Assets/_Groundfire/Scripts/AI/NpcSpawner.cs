@@ -1702,6 +1702,17 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // 2026-12-16 build #395 (v387, Jesse): the City
+                // Destroyer is user-vehicle only, never an NPC.
+                // This dynamic garage-roster picker is the only
+                // traffic/proximity/space path that could select
+                // it; the faction, mixture, ground, water, B5 and
+                // Void rosters are fixed lists/ranges that do not
+                // contain enum 368. It stays in every garage.
+                if (id == VehicleId.CityDestroyerID4)
+                {
+                    continue;
+                }
                 VehicleData data = VehicleData.Get(id);
                 if (data != null && data.DisplayName != id.ToString())
                 {
@@ -2490,6 +2501,18 @@ namespace Groundfire
                 return null;
             }
             VehicleId id = runtime.data.shipId;
+            // 2026-12-16 build #395 (v387, Jesse): never spawn a
+            // City Destroyer wingman — it is user-vehicle only.
+            // WingmanStore.AllShips no longer offers it; this
+            // guard covers a pre-v387 save that already hired
+            // one, substituting a Duster for the spawn only
+            // (the saved roster entry is not rewritten).
+            if (id == VehicleId.CityDestroyerID4)
+            {
+                Debug.LogWarning("[NpcSpawner] City Destroyer wingman "
+                    + "substituted with Duster (user-vehicle only).");
+                id = VehicleId.Duster;
+            }
             bool isSub = (int)id >= 204 && (int)id <= 214;
             GameObject npcObject = null;
             try

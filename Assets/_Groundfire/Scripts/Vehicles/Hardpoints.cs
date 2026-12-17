@@ -656,6 +656,16 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0f, 3.38f, -12.90f), new Vector3(1.36f, 1.27f, -12.90f), new Vector3(-1.36f, 1.27f, -12.90f), new Vector3(1.96f, 4.89f, -12.70f), new Vector3(-1.96f, 4.89f, -12.70f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0f, 3.38f, -13.00f), new Vector3(1.36f, 1.27f, -13.00f), new Vector3(-1.36f, 1.27f, -13.00f), new Vector3(1.96f, 4.89f, -12.80f), new Vector3(-1.96f, 4.89f, -12.80f) },
                     };
+                case VehicleId.EnterpriseNCC1701:
+                    // 2026-12-17 build #395 (v387): computed defaults (source GLB has no hardpoints) from converted bounds 69.12 W x 33.50 H x 150.00 L m, y from ground: primaries on the saucer underside front, secondaries on the saucer top, turrets aft of the bridge and on the secondary hull, engines/exhaust at the two nacelle aft caps (bussards are intakes, not exhausts).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(11.30f, 19.90f, 52.80f), new Vector3(-11.30f, 19.90f, 52.80f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(18.90f, 27.30f, 45.30f), new Vector3(-18.90f, 27.30f, 45.30f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 30.00f, 30.00f), new Vector3(0f, 11.20f, -45.00f) },
+                        EngineMounts = new Vector3[] { new Vector3(21.90f, 28.00f, -74.00f), new Vector3(-21.90f, 28.00f, -74.00f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(21.90f, 28.00f, -75.50f), new Vector3(-21.90f, 28.00f, -75.50f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

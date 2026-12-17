@@ -80,6 +80,26 @@ namespace Groundfire
         private readonly List<Mover> movers = new List<Mover>();
         private System.Random rng;
 
+        // Yellow-gold lightning (Jesse, 2026-12-17, build
+        // #395): bolts come from the sky and touch down where
+        // the sandworms are. One pooled strike at a time
+        // (glow + core + two branches, one flash light),
+        // round-robin over the live sandworm movers every
+        // 4.5-8.5 s. Visual only: no damage, no sound.
+        private LineRenderer lightningGlow;
+        private LineRenderer lightningCore;
+        private LineRenderer lightningBranchA;
+        private LineRenderer lightningBranchB;
+        private Light lightningFlash;
+        private float nextLightningTime;
+        private float lightningStartTime;
+        private bool lightningActive;
+        private int lightningWormIndex;
+        private static readonly Color LightningGold =
+            new Color(1.00f, 0.72f, 0.08f, 0.55f);
+        private static readonly Color LightningCoreColour =
+            new Color(1.00f, 0.90f, 0.35f, 0.95f);
+
         public static void EnsureBuilt(WorldId world)
         {
             if (world != WorldId.Arrakis || s_built)
@@ -180,6 +200,7 @@ namespace Groundfire
             BuildSandworms(parent);
             BuildOrnithopters(parent);
             BuildHarvesters(parent);
+            BuildLightning(parent);
         }
 
         // Wind traps: one outside every town (facing it) plus
@@ -312,8 +333,10 @@ namespace Groundfire
         // breaching head/sheet) is the straight ribbed body
         // (2.01 raw, mouth/head +Z, near-flat underside)
         // scaled x100 to ~201 m long, ~25 m across, ~26 m
-        // tall, seated 7 m sunk so it glides half-buried
-        // with the base flush on the dune face.
+        // tall, seated 6 m sunk so it glides half-buried
+        // with the base flush on the dune face — the same
+        // altitude/seating as the Solodovnykov worm above
+        // (Jesse, 2026-12-16; build #395).
         private void BuildSandworms(Transform parent)
         {
             for (int i = 0; i < 2; i++)
@@ -359,14 +382,14 @@ namespace Groundfire
                         HeadingDeg = 60f + i * 170f,
                         Speed = 5f,
                         Phase = i * 3.7f,
-                        GroundSink = -7f,
+                        GroundSink = -6f,
                         BobAmp = 2f,
                         BobRate = 0.22f,
                         PitchAmp = 2f,
                         SeatToGround = true,
                         SampleHalfX = 12f,
                         SampleHalfZ = 95f,
-                        SeatSink = 7f,
+                        SeatSink = 6f,
                     });
                 }
             }
@@ -475,6 +498,7 @@ namespace Groundfire
         {
             if (GameManager.CurrentWorld != WorldId.Arrakis)
             {
+                HideLightning();
                 return;
             }
             float dt = Time.deltaTime;
@@ -495,6 +519,222 @@ namespace Groundfire
                     UpdateRoam(m, dt, t);
                 }
             }
+            UpdateLightning(t);
+        }
+
+        private static Material LightningMaterial(Color colour)
+        {
+            Shader shader = Shader.Find(
+                "Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", colour);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f);
+            mat.SetInt("_SrcBlend",
+                (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_DstBlend",
+                (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue =
+                (int)UnityEngine.Rendering.RenderQueue.Transparent + 10;
+            return mat;
+        }
+
+        private LineRenderer MakeLightningLine(Transform parent,
+            string name, float width, Color colour)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            LineRenderer line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = true;
+            line.startWidth = width;
+            line.endWidth = width * 0.55f;
+            line.numCornerVertices = 2;
+            line.numCapVertices = 2;
+            line.shadowCastingMode =
+                UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            Material mat = LightningMaterial(colour);
+            if (mat != null)
+            {
+                line.material = mat;
+            }
+            line.enabled = false;
+            return line;
+        }
+
+        private void BuildLightning(Transform parent)
+        {
+            lightningGlow = MakeLightningLine(parent,
+                "DuneLightningGlow", 2.6f, LightningGold);
+            lightningCore = MakeLightningLine(parent,
+                "DuneLightningCore", 0.85f, LightningCoreColour);
+            lightningBranchA = MakeLightningLine(parent,
+                "DuneLightningBranchA", 0.55f, LightningGold);
+            lightningBranchB = MakeLightningLine(parent,
+                "DuneLightningBranchB", 0.45f, LightningGold);
+            GameObject flashObject =
+                new GameObject("DuneLightningFlash");
+            flashObject.transform.SetParent(parent, false);
+            lightningFlash = flashObject.AddComponent<Light>();
+            lightningFlash.type = LightType.Point;
+            lightningFlash.color =
+                new Color(1.00f, 0.78f, 0.20f);
+            lightningFlash.range = 280f;
+            lightningFlash.intensity = 0f;
+            lightningFlash.shadows = LightShadows.None;
+            nextLightningTime = Time.time
+                + Random.Range(2.5f, 5.0f);
+        }
+
+        private void HideLightning()
+        {
+            lightningActive = false;
+            if (lightningGlow != null) lightningGlow.enabled = false;
+            if (lightningCore != null) lightningCore.enabled = false;
+            if (lightningBranchA != null)
+                lightningBranchA.enabled = false;
+            if (lightningBranchB != null)
+                lightningBranchB.enabled = false;
+            if (lightningFlash != null)
+                lightningFlash.intensity = 0f;
+        }
+
+        private void UpdateLightning(float t)
+        {
+            if (!lightningActive)
+            {
+                if (t >= nextLightningTime)
+                {
+                    StrikeLightning(t);
+                }
+                return;
+            }
+            float age = t - lightningStartTime;
+            bool visible = age < 0.09f
+                || (age >= 0.16f && age < 0.34f)
+                || (age >= 0.40f && age < 0.50f);
+            if (lightningGlow != null)
+                lightningGlow.enabled = visible;
+            if (lightningCore != null)
+                lightningCore.enabled = visible;
+            if (lightningBranchA != null)
+                lightningBranchA.enabled = visible;
+            if (lightningBranchB != null)
+                lightningBranchB.enabled = visible;
+            if (lightningFlash != null)
+                lightningFlash.intensity = visible ? 130f : 0f;
+            if (age >= 0.50f)
+            {
+                HideLightning();
+                nextLightningTime = t + Random.Range(4.5f, 8.5f);
+            }
+        }
+
+        private void StrikeLightning(float t)
+        {
+            // Live sandworms are the SeatToGround movers (both
+            // kinds). Round-robin so every worm gets strikes.
+            List<Mover> worms = new List<Mover>();
+            for (int i = 0; i < movers.Count; i++)
+            {
+                if (movers[i].SeatToGround && movers[i].Root != null)
+                {
+                    worms.Add(movers[i]);
+                }
+            }
+            if (worms.Count == 0)
+            {
+                nextLightningTime = t + 2f;
+                return;
+            }
+            Mover worm = worms[lightningWormIndex % worms.Count];
+            lightningWormIndex++;
+            float rad = worm.HeadingDeg * Mathf.Deg2Rad;
+            // Touch down on the worm itself, a little toward
+            // its head from the body centre.
+            float localX = worm.Pos.x + Mathf.Sin(rad) * 30f;
+            float localZ = worm.Pos.z + Mathf.Cos(rad) * 30f;
+            float groundY = GroundY(localX, localZ);
+            Vector3 bottom = new Vector3(
+                localX + s_offsetX, groundY + 2f, localZ);
+            Vector3 top = new Vector3(
+                bottom.x + Random.Range(-45f, 45f),
+                Mathf.Max(bottom.y + 320f, 680f),
+                bottom.z + Random.Range(-45f, 45f));
+            const int points = 13;
+            Vector3[] bolt = new Vector3[points];
+            for (int i = 0; i < points; i++)
+            {
+                float f = (float)i / (points - 1);
+                Vector3 p = Vector3.Lerp(top, bottom, f);
+                if (i > 0 && i < points - 1)
+                {
+                    float jitter = 16f * Mathf.Sin(f * Mathf.PI);
+                    p.x += Random.Range(-jitter, jitter);
+                    p.z += Random.Range(-jitter, jitter);
+                }
+                bolt[i] = p;
+            }
+            bolt[points - 1] = bottom;
+            SetLightningBranch(lightningBranchA, bolt[5], 1f);
+            SetLightningBranch(lightningBranchB, bolt[8], -1f);
+            if (lightningGlow != null)
+            {
+                lightningGlow.positionCount = points;
+                lightningGlow.SetPositions(bolt);
+            }
+            if (lightningCore != null)
+            {
+                lightningCore.positionCount = points;
+                lightningCore.SetPositions(bolt);
+            }
+            if (lightningFlash != null)
+            {
+                lightningFlash.transform.position =
+                    bottom + Vector3.up * 10f;
+                lightningFlash.intensity = 130f;
+            }
+            lightningStartTime = t;
+            lightningActive = true;
+            if (lightningGlow != null) lightningGlow.enabled = true;
+            if (lightningCore != null) lightningCore.enabled = true;
+            if (lightningBranchA != null)
+                lightningBranchA.enabled = true;
+            if (lightningBranchB != null)
+                lightningBranchB.enabled = true;
+        }
+
+        private void SetLightningBranch(LineRenderer branch,
+            Vector3 start, float side)
+        {
+            if (branch == null)
+            {
+                return;
+            }
+            float endX = start.x - s_offsetX
+                + side * Random.Range(28f, 58f);
+            float endZ = start.z + Random.Range(-42f, 42f);
+            Vector3 end = new Vector3(endX + s_offsetX,
+                GroundY(endX, endZ) + 2f, endZ);
+            Vector3 midA = Vector3.Lerp(start, end, 0.38f);
+            midA.x += Random.Range(-9f, 9f);
+            midA.z += Random.Range(-9f, 9f);
+            Vector3 midB = Vector3.Lerp(start, end, 0.72f);
+            midB.x += Random.Range(-7f, 7f);
+            midB.z += Random.Range(-7f, 7f);
+            branch.positionCount = 4;
+            branch.SetPositions(
+                new Vector3[] { start, midA, midB, end });
         }
 
         private void UpdateOrbit(Mover m, float dt, float t)

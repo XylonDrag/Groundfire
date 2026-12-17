@@ -1273,6 +1273,12 @@ namespace Groundfire
                 // 2026-12-15 build #394 (v386): Armageddon Shuttle supplied by Jesse (fixed file, no author in GLB metadata). Nose +Z, tail fin up, five engine bells aft (3 main + 2 OMS) — flame diameter 1.6 m for the 30 m hull.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "ArmageddonShuttle", "ArmageddonShuttle", 0.01504178f, 6.063f, 19.32f, 12.13f, 30.00f, exhaustSettings, 1.6f);
             }
+            else if (id == VehicleId.EnterpriseNCC1701)
+            {
+                frontZ = 75.000f;
+                // 2026-12-17 build #395 (v387): Enterprise retextured file supplied by Jesse (no author in GLB metadata). Saucer/bridge nose +Z, twin nacelles aft with orange bussards forward — exhaust at the dark aft caps, flame diameter 6 m for the 150 m hull.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "EnterpriseNCC1701", "EnterpriseNCC1701", 0.07520890f, 16.751f, 69.12f, 33.50f, 150.00f, exhaustSettings, 6.0f);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

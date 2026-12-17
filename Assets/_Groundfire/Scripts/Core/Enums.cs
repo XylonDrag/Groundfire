@@ -445,7 +445,9 @@ namespace Groundfire
         // 2026-12-15 build #393 (v385): Men in Black flying car — supplied by Jesse (no author in GLB metadata).
         MenInBlackFlyingCar = 371,
         // 2026-12-15 build #394 (v386): Armageddon Shuttle — supplied by Jesse (fixed file, no author in GLB metadata).
-        ArmageddonShuttle = 372 }
+        ArmageddonShuttle = 372,
+        // 2026-12-17 build #395 (v387): Starship Enterprise NCC-1701 — retextured file supplied by Jesse (no author in GLB metadata).
+        EnterpriseNCC1701 = 373 }
 
     public static class WorldData
     {

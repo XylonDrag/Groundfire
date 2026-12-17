@@ -1936,6 +1936,7 @@ namespace Groundfire
             case VehicleId.N8FlyingCar: return new Vector3(0f, 2.40f, -0.20f);
             case VehicleId.MenInBlackFlyingCar: return new Vector3(0f, 2.80f, -0.20f);
             case VehicleId.ArmageddonShuttle: return new Vector3(0f, 8.50f, -1.00f);
+            case VehicleId.EnterpriseNCC1701: return new Vector3(0f, 40.00f, -5.00f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }

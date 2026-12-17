@@ -1057,7 +1057,14 @@ namespace Groundfire
             // nearest-surface-wins in any draw order; colours,
             // alpha and geometry are unchanged. Stars/beams
             // (offset 0) keep ZWrite 0.
-            mat.SetInt("_ZWrite", queueOffset > 0 ? 1 : 0);
+            // Build #395: cloud ZWrite back Off. Depth-writing
+            // caps hard-occluded each other (single flat colour,
+            // hard scalloped edges popping frame to frame in
+            // Jesse's v386 video); alpha stacking with the
+            // fixed queue order + front-face cull is smoother,
+            // and the 15-35 m AGL fade now removes the caps
+            // from flight altitude entirely.
+            mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             // Build #386 flicker root: double-sided transparent
             // ellipsoids stack front+back faces (ZWrite 0, one
@@ -3392,7 +3399,16 @@ namespace Groundfire
             float groundY = Mathf.Max(0f,
                 TerrainGenerator.SampleHeight(probe.x, probe.z));
             float agl = Mathf.Max(0f, altitude - groundY);
-            float fade = Mathf.Clamp01((100f - agl) / 40f);
+            // Build #395 (Jesse v386 video, flicker round 3):
+            // exact-blue mask shows the flicker is the cloud
+            // caps themselves at full alpha in normal low
+            // flight (ALT 37-56 m over Arrakis basins, caps
+            // 20-80 m overhead, edges jumping in/out of frame
+            // at low fps). The 60-100 m AGL band never engaged
+            // there. Fade 15-35 m AGL instead: ground/driving
+            // keeps the full restored clouds, flight above
+            // ALT 35 m has no cloud surface to flicker.
+            float fade = Mathf.Clamp01((35f - agl) / 20f);
             fade = fade * fade * (3f - 2f * fade);
             // Build #394 (Jesse v385 video, ALT 159-281 m over
             // Arrakis): AGL alone is not enough once terrain is

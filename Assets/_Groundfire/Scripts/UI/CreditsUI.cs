@@ -670,6 +670,10 @@ namespace Groundfire
                 "Armageddon Shuttle", "Jesse", "Non-commercial fan work",
                 "",
                 "Model made by Jesse — Armageddon Shuttle"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Starship Enterprise NCC-1701", "Jesse", "Non-commercial fan work",
+                "",
+                "Model made by Jesse — Starship Enterprise NCC-1701"),
             // 2026-12-15 build #392 (v384): Arrakis dressing —
             // author/license/source verified from each GLB's
             // asset.extras; supplied by Jesse.

@@ -2266,6 +2266,10 @@ namespace Groundfire
                     // 2026-12-15 build #394 (v386): stats PROPOSED — 30 m shuttle, fast for its size, heavy hull.
                     return new VehicleData(VehicleId.ArmageddonShuttle, "Armageddon Shuttle",
                         120000, 60f, 26f, 1.0f, 1800f, 20, "Heavy MG", 14f, 6f);
+                case VehicleId.EnterpriseNCC1701:
+                    // 2026-12-17 build #395 (v387): stats PROPOSED — 150 m capital ship, heavy hull, ponderous turn.
+                    return new VehicleData(VehicleId.EnterpriseNCC1701, "Starship Enterprise NCC-1701",
+                        450000, 55f, 18f, 0.7f, 4500f, 60, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).
