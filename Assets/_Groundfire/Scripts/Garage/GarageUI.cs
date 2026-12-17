@@ -1619,9 +1619,13 @@ namespace Groundfire
                             + (paintSelectedSaveSlot + 1), null));
                     // Build #396 (Jesse, v388): Christmas hangar
                     // modifier — fourth Paint page, ten stackable
-                    // toggles for the featured vehicle.
+                    // toggles for the featured vehicle. Build #397:
+                    // Halloween modifier fifth page, twelve toggles.
+                    // Both are TEXTURE-only (Jesse, 2026-12-17).
                     categoryPageEntries.Add(MakeCategoryEntry("Christmas",
-                        "10 decorations · stackable · saved per vehicle", null));
+                        "10 texture decorations \u00b7 stackable \u00b7 saved per vehicle", null));
+                    categoryPageEntries.Add(MakeCategoryEntry("Halloween",
+                        "12 texture decorations \u00b7 stackable \u00b7 saved per vehicle", null));
                     break;
                 }
                 case GarageTab.Wingmen:
@@ -5832,8 +5836,9 @@ namespace Groundfire
             // Build #396: the Christmas page (index 3) is the one
             // exception — it decorates the FEATURED vehicle, preview
             // included, so any vehicle in the hangar can be dressed
-            // and previewed before buying/switching.
-            if (categoryPageIndex != 3)
+            // and previewed before buying/switching. Build #397:
+            // the Halloween page (index 4) works the same way.
+            if (categoryPageIndex != 3 && categoryPageIndex != 4)
             {
                 ClearHangarPreview();
             }
@@ -6033,54 +6038,104 @@ namespace Groundfire
             {
                 ShowChristmasPage();
             }
+            if (categoryPageIndex == 4)
+            {
+                ShowHalloweenPage();
+            }
         }
 
-        // Build #396 (Jesse, v388): Christmas hangar modifier page
-        // (Paint tab, page 4). Ten stackable toggles for the
-        // FEATURED vehicle — the previewed vehicle while previewing
-        // (owned or not, built-in or mod), else the equipped one.
-        // Each tap saves per vehicle (ChristmasStore, PlayerPrefs)
-        // and rebuilds the decorations on the hangar vehicle at
-        // once, so the preview updates immediately and SPIN shows
-        // every side. Free, like paint. Rows are ordinary content-
-        // scroll rows (label + ON/OFF button, 64 px), so no button
-        // covers another and the tab row is untouched.
+        // Build #396/#397 (Jesse): Christmas + Halloween hangar
+        // modifier pages (Paint tab, pages 4 and 5). Stackable
+        // toggles for the FEATURED vehicle — the previewed vehicle
+        // while previewing (owned or not, built-in or mod), else
+        // the equipped one. Each tap saves per vehicle
+        // (ChristmasStore/HalloweenStore, PlayerPrefs) and
+        // re-composites the TEXTURE on the hangar vehicle at once
+        // (texture-only since build #397 — no decoration meshes),
+        // so the preview updates immediately and SPIN shows every
+        // side. Free, like paint. Rows are ordinary content-scroll
+        // rows (label + ON/OFF button, 64 px), so no button covers
+        // another and the tab row is untouched.
         private void ShowChristmasPage()
         {
             VehicleId featuredId;
             ModVehicleDef featuredMod;
             SelectedVehicle(out featuredId, out featuredMod);
-            bool isMod = featuredMod != null;
-            string featuredName = isMod
-                ? featuredMod.Name : VehicleData.Get(featuredId).DisplayName;
-            string key = isMod
+            string key = featuredMod != null
                 ? ChristmasStore.KeyForMod(featuredMod.Id)
                 : ChristmasStore.KeyFor(featuredId);
             ChristmasDecoration current = ChristmasStore.Get(key);
-            int onCount = 0;
+            string[] names = new string[ChristmasStore.All.Length];
+            string[] descriptions = new string[ChristmasStore.All.Length];
+            bool[] ons = new bool[ChristmasStore.All.Length];
             for (int i = 0; i < ChristmasStore.All.Length; i++)
             {
-                if ((current & ChristmasStore.All[i]) != 0)
+                names[i] = ChristmasStore.Name(ChristmasStore.All[i]);
+                descriptions[i] =
+                    ChristmasStore.Description(ChristmasStore.All[i]);
+                ons[i] = (current & ChristmasStore.All[i]) != 0;
+            }
+            ShowSeasonalPage("Christmas", featuredId, featuredMod,
+                names, descriptions, ons,
+                delegate(int index) { OnChristmasToggle(ChristmasStore.All[index]); },
+                delegate(bool allOn) { OnChristmasSetAll(allOn); });
+        }
+
+        private void ShowHalloweenPage()
+        {
+            VehicleId featuredId;
+            ModVehicleDef featuredMod;
+            SelectedVehicle(out featuredId, out featuredMod);
+            string key = featuredMod != null
+                ? HalloweenStore.KeyForMod(featuredMod.Id)
+                : HalloweenStore.KeyFor(featuredId);
+            HalloweenDecoration current = HalloweenStore.Get(key);
+            string[] names = new string[HalloweenStore.All.Length];
+            string[] descriptions = new string[HalloweenStore.All.Length];
+            bool[] ons = new bool[HalloweenStore.All.Length];
+            for (int i = 0; i < HalloweenStore.All.Length; i++)
+            {
+                names[i] = HalloweenStore.Name(HalloweenStore.All[i]);
+                descriptions[i] =
+                    HalloweenStore.Description(HalloweenStore.All[i]);
+                ons[i] = (current & HalloweenStore.All[i]) != 0;
+            }
+            ShowSeasonalPage("Halloween", featuredId, featuredMod,
+                names, descriptions, ons,
+                delegate(int index) { OnHalloweenToggle(HalloweenStore.All[index]); },
+                delegate(bool allOn) { OnHalloweenSetAll(allOn); });
+        }
+
+        private void ShowSeasonalPage(string title, VehicleId featuredId,
+            ModVehicleDef featuredMod, string[] names,
+            string[] descriptions, bool[] ons,
+            System.Action<int> onToggle, System.Action<bool> onSetAll)
+        {
+            string featuredName = featuredMod != null
+                ? featuredMod.Name : VehicleData.Get(featuredId).DisplayName;
+            int onCount = 0;
+            for (int i = 0; i < ons.Length; i++)
+            {
+                if (ons[i])
                 {
                     onCount++;
                 }
             }
             bool previewing = hangarView != null && hangarView.IsPreviewing;
-            AddInfoRow("Christmas — " + featuredName + " (" + onCount
-                + " of 10 on). Tap to toggle; decorations stack, are "
-                + "free, and are saved for this vehicle only."
+            AddInfoRow(title + " \u2014 " + featuredName + " (" + onCount
+                + " of " + ons.Length + " on). Tap to toggle; texture "
+                + "decorations stack, are free, and are saved for this "
+                + "vehicle only."
                 + (previewing
-                    ? " You are previewing this vehicle — buy/switch to "
+                    ? " You are previewing this vehicle \u2014 buy/switch to "
                         + "drive it decorated."
                     : " They stay on while you fly and drive."));
-            for (int i = 0; i < ChristmasStore.All.Length; i++)
+            for (int i = 0; i < names.Length; i++)
             {
-                ChristmasDecoration decoration = ChristmasStore.All[i];
-                bool on = (current & decoration) != 0;
+                int index = i;
                 GameObject rowGO = AddRow(64f);
                 Text label = CreateText(rowGO.transform,
-                    ChristmasStore.Name(decoration) + "\n"
-                        + ChristmasStore.Description(decoration),
+                    names[i] + "\n" + descriptions[i],
                     18, textColor, TextAnchor.MiddleLeft);
                 LayoutElement labelSize = label.GetComponent<LayoutElement>();
                 if (labelSize == null)
@@ -6089,14 +6144,14 @@ namespace Groundfire
                 }
                 labelSize.flexibleWidth = 1f;
                 Button toggle = CreateButton(rowGO.transform,
-                    on ? "ON" : "OFF", 20,
-                    on ? tabActiveColor : buttonNormal,
-                    delegate { OnChristmasToggle(decoration); });
+                    ons[i] ? "ON" : "OFF", 20,
+                    ons[i] ? tabActiveColor : buttonNormal,
+                    delegate { onToggle(index); });
                 AddFixedSize(toggle.gameObject, 110f, 56f);
             }
             GameObject allRow = AddRow(64f);
             Button allButton = CreateButton(allRow.transform, "ALL ON", 20,
-                buyColor, delegate { OnChristmasSetAll(true); });
+                buyColor, delegate { onSetAll(true); });
             AddFixedSize(allButton.gameObject, 0f, 56f);
             LayoutElement allSize = allButton.GetComponent<LayoutElement>();
             if (allSize != null)
@@ -6104,7 +6159,7 @@ namespace Groundfire
                 allSize.flexibleWidth = 1f;
             }
             Button noneButton = CreateButton(allRow.transform, "ALL OFF", 20,
-                sellColor, delegate { OnChristmasSetAll(false); });
+                sellColor, delegate { onSetAll(false); });
             AddFixedSize(noneButton.gameObject, 0f, 56f);
             LayoutElement noneSize = noneButton.GetComponent<LayoutElement>();
             if (noneSize != null)
@@ -6122,7 +6177,7 @@ namespace Groundfire
                 ? ChristmasStore.KeyForMod(featuredMod.Id)
                 : ChristmasStore.KeyFor(featuredId);
             ChristmasDecoration next = ChristmasStore.Toggle(key, decoration);
-            ApplyChristmasToFeatured(next);
+            ApplySeasonalToFeatured();
             ShowMessage(ChristmasStore.Name(decoration)
                 + ((next & decoration) != 0 ? " on." : " off."));
             RefreshTabPreservingScroll();
@@ -6136,22 +6191,61 @@ namespace Groundfire
             string key = featuredMod != null
                 ? ChristmasStore.KeyForMod(featuredMod.Id)
                 : ChristmasStore.KeyFor(featuredId);
-            ChristmasDecoration next = allOn
-                ? ChristmasDecoration.All : ChristmasDecoration.None;
-            ChristmasStore.Set(key, next);
-            ApplyChristmasToFeatured(next);
+            ChristmasStore.Set(key, allOn
+                ? ChristmasDecoration.All : ChristmasDecoration.None);
+            ApplySeasonalToFeatured();
             ShowMessage(allOn
                 ? "All Christmas decorations on."
                 : "All Christmas decorations off.");
             RefreshTabPreservingScroll();
         }
 
-        // Rebuilds the decorations on whatever the hangar is
-        // featuring right now: the preview build while previewing,
-        // else the live equipped vehicle (which keeps them into
-        // the world; SpawnPlayerVehicle re-applies on every spawn).
-        private void ApplyChristmasToFeatured(ChristmasDecoration decorations)
+        private void OnHalloweenToggle(HalloweenDecoration decoration)
         {
+            VehicleId featuredId;
+            ModVehicleDef featuredMod;
+            SelectedVehicle(out featuredId, out featuredMod);
+            string key = featuredMod != null
+                ? HalloweenStore.KeyForMod(featuredMod.Id)
+                : HalloweenStore.KeyFor(featuredId);
+            HalloweenDecoration next = HalloweenStore.Toggle(key, decoration);
+            ApplySeasonalToFeatured();
+            ShowMessage(HalloweenStore.Name(decoration)
+                + ((next & decoration) != 0 ? " on." : " off."));
+            RefreshTabPreservingScroll();
+        }
+
+        private void OnHalloweenSetAll(bool allOn)
+        {
+            VehicleId featuredId;
+            ModVehicleDef featuredMod;
+            SelectedVehicle(out featuredId, out featuredMod);
+            string key = featuredMod != null
+                ? HalloweenStore.KeyForMod(featuredMod.Id)
+                : HalloweenStore.KeyFor(featuredId);
+            HalloweenStore.Set(key, allOn
+                ? HalloweenDecoration.All : HalloweenDecoration.None);
+            ApplySeasonalToFeatured();
+            ShowMessage(allOn
+                ? "All Halloween decorations on."
+                : "All Halloween decorations off.");
+            RefreshTabPreservingScroll();
+        }
+
+        // Re-composites both seasons' saved sets as texture on
+        // whatever the hangar is featuring right now: the preview
+        // build while previewing, else the live equipped vehicle
+        // (which keeps them into the world; SpawnPlayerVehicle
+        // re-applies on every spawn). Texture-only: the silhouette
+        // never changes, so no re-framing is needed.
+        private void ApplySeasonalToFeatured()
+        {
+            VehicleId featuredId;
+            ModVehicleDef featuredMod;
+            SelectedVehicle(out featuredId, out featuredMod);
+            string suffix = featuredMod != null
+                ? SeasonalKeys.SuffixForMod(featuredMod.Id)
+                : SeasonalKeys.SuffixFor(featuredId);
             GameObject target = null;
             if (hangarView != null && hangarView.IsPreviewing)
             {
@@ -6165,11 +6259,7 @@ namespace Groundfire
             }
             if (target != null)
             {
-                ChristmasDecorations.Apply(target, decorations);
-            }
-            if (hangarView != null)
-            {
-                hangarView.RefreshFeaturedFraming();
+                SeasonalDecorations.ApplySaved(target, suffix);
             }
         }
 
@@ -6649,7 +6739,16 @@ namespace Groundfire
                     Color hull;
                     Color accent;
                     Color panels;
-                    if (!VehiclePaint.TryGetCurrentScColors(gameManager.PlayerVehicle.gameObject, out hull, out accent, out panels))
+                    // Build #397: sample the undecorated texture —
+                    // seasonal motifs must not become the paint.
+                    SeasonalDecorations.BeforeExternalRepaint(
+                        gameManager.PlayerVehicle.gameObject);
+                    bool sampled = VehiclePaint.TryGetCurrentScColors(
+                        gameManager.PlayerVehicle.gameObject,
+                        out hull, out accent, out panels);
+                    SeasonalDecorations.AfterExternalRepaint(
+                        gameManager.PlayerVehicle.gameObject);
+                    if (!sampled)
                     {
                         hull = VehiclePaint.DefaultHull;
                         accent = VehiclePaint.DefaultAccent;

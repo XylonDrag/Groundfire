@@ -117,11 +117,12 @@ namespace Groundfire
             new CreditEntry("THE GAME",
                 "Made using Muse", "Jewel", "Non-commercial fan project", "",
                 "Made using Muse, used by Jesse's AI known as Jewel"),
-            // Build #396 (Jesse, v388): Christmas hangar modifier —
-            // every decoration is procedural, no downloaded models.
+            // Build #396/#397 (Jesse): Christmas + Halloween hangar
+            // modifiers — every decoration is a procedural texture
+            // motif drawn in code, no downloaded models.
             new CreditEntry("THE GAME",
-                "Christmas decorations", "Jesse", "Non-commercial fan project", "",
-                "Procedural decorations built in code for the Christmas hangar modifier — no downloaded models"),
+                "Christmas + Halloween decorations", "Jesse", "Non-commercial fan project", "",
+                "Procedural texture decorations drawn in code for the Christmas and Halloween hangar modifiers — no downloaded models"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),

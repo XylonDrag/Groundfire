@@ -1365,12 +1365,13 @@ namespace Groundfire
                 // so a switch / load / respawn keeps the player's
                 // colours. NPCs never come through here.
                 VehiclePaint.ApplySavedPaintToPlayerVehicle();
-                // Build #396 (Jesse, v388): Christmas decorations —
-                // re-apply this vehicle's saved set on every spawn
-                // (load, switch, buy, respawn), after paint so the
-                // decorations are never recoloured. NPCs never come
-                // through here.
-                ChristmasDecorations.ApplyToPlayerVehicle();
+                // Build #396/#397 (Jesse): Christmas + Halloween
+                // texture decorations — re-apply this vehicle's
+                // saved sets on every spawn (load, switch, buy,
+                // respawn), after paint so the motifs composite
+                // over the saved paint. Texture-only, no added
+                // meshes. NPCs never come through here.
+                SeasonalDecorations.ApplyToPlayerVehicle();
             }
         }
 

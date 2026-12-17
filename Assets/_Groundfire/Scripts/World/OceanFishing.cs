@@ -320,6 +320,20 @@ namespace Groundfire
         // but is drawn visibly to the ship before Catch lands
         // it (never hidden at range). Cleared with reeling.
         private bool landing;
+        // Build #397 (Jesse 2026-12-17: "Fishing autocatch not
+        // working"): the reel used to steer only the flee OFFSET
+        // while AmbientCreatures kept moving the fish's orbit
+        // underneath it, and a step into the land rect was
+        // cancelled outright — orbit drift plus shore-cancel
+        // could hold a reeled fish beyond ReelAutoCatchRange
+        // forever, so the 10 m auto-catch never fired. While
+        // reeling, the fish now has an absolute reel position
+        // that advances straight at the ship every frame
+        // (LateUpdate pins the fish to it, orbit ignored), so
+        // distance closes monotonically and the auto-catch is
+        // guaranteed. Cleared with reeling/landing.
+        private bool reelPosValid;
+        private Vector3 reelPos;
 
         // Fish swimming home after an aborted / broken hunt: the
         // flee offset decays to zero instead of snapping back.
@@ -594,6 +608,8 @@ namespace Groundfire
                 if (fishPressed && !reeling)
                 {
                     reeling = true;
+                    reelPos = huntTarget.position;
+                    reelPosValid = true;
                     ShowToast("Reeling in the "
                         + huntSpecies.DisplayName + "…", 2f);
                 }
@@ -644,7 +660,17 @@ namespace Groundfire
         {
             if (huntTarget != null)
             {
-                huntTarget.position += fleeOffset;
+                if (reeling && reelPosValid)
+                {
+                    // Build #397: pin the reeled fish to its
+                    // absolute reel position — the ambient orbit
+                    // no longer drags it away from the ship.
+                    huntTarget.position = reelPos;
+                }
+                else
+                {
+                    huntTarget.position += fleeOffset;
+                }
                 // 2026-12-10 (build #331 — Jesse: sharks flying in
                 // the air over land in v324): the flee offset is a
                 // stale displacement from an older orbit position —
@@ -1066,6 +1092,7 @@ namespace Groundfire
             // fresh hook flees as before until FISH is pressed.
             reeling = false;
             landing = false;
+            reelPosValid = false;
             huntStamina = species.Stamina;
             huntTime = 0f;
             breakFreeTimer = 0f;
@@ -1111,6 +1138,10 @@ namespace Groundfire
             // do NOT add fleeOffset again here; LateUpdate applies
             // the full cumulative offset to the fresh orbit position.
             Vector3 targetPos = target.position;
+            if (reeling && reelPosValid)
+            {
+                targetPos = reelPos;
+            }
             float dist = Vector3.Distance(playerPos, targetPos);
             if (dist > HuntBreakRange)
             {
@@ -1192,8 +1223,31 @@ namespace Groundfire
                 if (!OceanBuilder.IsInOcean(next)
                     && next.y < OceanBuilder.WaterY)
                 {
-                    step = Vector3.zero;
-                    next = targetPos;
+                    // Build #397: never cancel the whole step —
+                    // that stranded reeled fish at the shore
+                    // beyond auto-catch range. Slide along the
+                    // shore toward the ship instead; the ship is
+                    // in the ocean, so the slide still closes.
+                    Vector3 slideX = new Vector3(targetPos.x, next.y, next.z);
+                    Vector3 slideZ = new Vector3(next.x, next.y, targetPos.z);
+                    if (OceanBuilder.IsInOcean(slideX)
+                        || slideX.y >= OceanBuilder.WaterY)
+                    {
+                        next = slideX;
+                    }
+                    else if (OceanBuilder.IsInOcean(slideZ)
+                        || slideZ.y >= OceanBuilder.WaterY)
+                    {
+                        next = slideZ;
+                    }
+                    else
+                    {
+                        // Cornered at the rect corner: keep the
+                        // vertical part of the step so the fish
+                        // still rises/closes on the ship.
+                        next = new Vector3(targetPos.x, next.y, targetPos.z);
+                    }
+                    step = next - targetPos;
                 }
             }
             else
@@ -1219,6 +1273,14 @@ namespace Groundfire
             next.y = Mathf.Clamp(next.y, -9500f, OceanBuilder.WaterY - 2f);
             step = next - targetPos;
             fleeOffset += step;
+            if (reeling)
+            {
+                // Build #397: absolute reel position (see field
+                // note). Also seed it when landing forces reeling
+                // without a REEL press.
+                reelPos = next;
+                reelPosValid = true;
+            }
             if (reeling)
             {
                 fleeDirection = away;
@@ -1322,6 +1384,7 @@ namespace Groundfire
             // 2026-12-12 (build #378 — v370 fishing reel-in).
             reeling = false;
             landing = false;
+            reelPosValid = false;
             ReelButtonAvailable = false;
             fleeOffset = Vector3.zero;
             SetBeam(false);
@@ -1411,6 +1474,7 @@ namespace Groundfire
             // the fish swims home on its remaining offset below.
             reeling = false;
             landing = false;
+            reelPosValid = false;
             ReelButtonAvailable = false;
             SetBeam(false);
             // 2026-12-08 (build #275): hunt over — hide the

@@ -675,7 +675,8 @@ namespace Groundfire
         public bool IsPreviewing { get { return previewRoot != null; } }
 
         /// <summary>Build #396: the preview build itself, so the
-        /// Christmas page can rebuild decorations on it live.</summary>
+        /// Christmas/Halloween pages can re-composite the texture
+        /// decorations on it live (build #397, texture-only).</summary>
         public GameObject PreviewRoot { get { return previewRoot; } }
 
         /// <summary>Build #396: decorations changed the featured
@@ -2376,11 +2377,12 @@ namespace Groundfire
             // ships don't run engines — and the live vehicle stays
             // flameless while parked, its engine off).
             VehicleBuilder.ShowDisplayExhaust(go);
-            // Build #396: the preview wears its saved Christmas set,
-            // so a decorated vehicle reads decorated before buying.
-            ChristmasDecorations.ApplySaved(go, builtInId.HasValue
-                ? ChristmasStore.KeyFor(builtInId.Value)
-                : ChristmasStore.KeyForMod(modId));
+            // Build #396/#397: the preview wears its saved
+            // Christmas + Halloween texture sets, so a decorated
+            // vehicle reads decorated before buying.
+            SeasonalDecorations.ApplySaved(go, builtInId.HasValue
+                ? SeasonalKeys.SuffixFor(builtInId.Value)
+                : SeasonalKeys.SuffixForMod(modId));
             previewRoot = go;
             PreviewVehicleId = builtInId;
             PreviewModId = modId;

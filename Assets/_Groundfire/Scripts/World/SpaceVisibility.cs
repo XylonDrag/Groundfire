@@ -408,7 +408,7 @@ namespace Groundfire
         /// <summary>Hides the land-side world when inSpace, restores it otherwise. Idempotent.</summary>
         public static void SetSpaceMode(bool inSpace)
         {
-            Collect();
+            Collect(inSpace);
             if (inSpace)
             {
                 SetLandRenderersEnabled(false);
@@ -466,7 +466,102 @@ namespace Groundfire
         // finds ACTIVE objects, so this runs on every call: objects built since the last call
         // (a world built while in space) are picked up here, and objects already hidden stay
         // tracked through the cache.
-        private static void Collect()
+        // Build #397 (Jesse 2026-12-17, v387 screenshot: tan land
+        // plane still visible from space, ALT 231, photo freeze):
+        // name/component collection has now missed the plane on
+        // device three rounds running, so collection no longer
+        // trusts names alone. While in space, any ACTIVE renderer
+        // whose world bounds are a huge flat slab at ground level
+        // (>=1500 m x >=1000 m, height <=35% of the long side,
+        // centre y < 800) is land by geometry whatever it is
+        // called and is cached/killed/restored like every other
+        // land root. Excluded by ancestor name: planet discs and
+        // rings, moon, stations, gates, hangar, vehicles/traffic/
+        // creatures (a flat 7.5 km City Destroyer must never be
+        // hidden), sky/nebula/star shells; also anything whose
+        // bounds contain the player (own ship) or centre within
+        // 100 m of the player. Planet spheres are excluded by the
+        // flatness ratio alone (height == width).
+        private static readonly string[] s_sweepExclusions = new string[]
+        {
+            "Planet", "Moon", "Station", "Gate", "Hangar", "Vehicle",
+            "Traffic", "Creature", "Wingman", "Asteroid", "Sky",
+            "Nebula", "Star", "Player", "Npc", "NPC", "Ring",
+            "Saturn", "Jupiter", "Backdrop", "Corridor",
+        };
+
+        private static bool SweepExcluded(GameObject go, Bounds bounds)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                Vector3 playerPos = gm.PlayerVehicle.transform.position;
+                if (bounds.Contains(playerPos)
+                    || Vector3.Distance(bounds.center, playerPos) < 100f)
+                {
+                    return true;
+                }
+            }
+            for (Transform t = go.transform; t != null; t = t.parent)
+            {
+                string n = t.name;
+                for (int i = 0; i < s_sweepExclusions.Length; i++)
+                {
+                    if (n.IndexOf(s_sweepExclusions[i],
+                            System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static void CollectGeometricLandSlabs()
+        {
+            Renderer[] renderers = Resources.FindObjectsOfTypeAll<Renderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer rend = renderers[i];
+                if (rend == null || !rend.enabled
+                    || rend.gameObject == null
+                    || !rend.gameObject.scene.IsValid()
+                    || !rend.gameObject.scene.isLoaded
+                    || !rend.gameObject.activeInHierarchy
+                    || s_cachedSet.Contains(rend.gameObject))
+                {
+                    continue;
+                }
+                Bounds b = rend.bounds;
+                Vector3 size = b.size;
+                float longest = Mathf.Max(size.x, size.z);
+                if (size.x < 1500f || size.z < 1000f
+                    || size.y > 0.35f * longest
+                    || b.center.y >= 800f)
+                {
+                    continue;
+                }
+                if (SweepExcluded(rend.gameObject, b))
+                {
+                    continue;
+                }
+                Cache(rend.gameObject);
+            }
+            // Unity Terrain draws outside the Renderer list; every
+            // Terrain component is already cached by type above,
+            // but a terrain-sized slab check costs nothing here.
+            Terrain[] terrains = Resources.FindObjectsOfTypeAll<Terrain>();
+            for (int i = 0; i < terrains.Length; i++)
+            {
+                if (terrains[i] != null && terrains[i].gameObject != null
+                    && terrains[i].gameObject.activeInHierarchy)
+                {
+                    Cache(terrains[i].gameObject);
+                }
+            }
+        }
+
+        private static void Collect(bool inSpace)
         {
             for (int i = 0; i < s_landRoots.Length; i++)
             {
@@ -530,6 +625,10 @@ namespace Groundfire
             CacheComponents<OceanBuilder>();
             CacheComponents<OceanStations>();
             CacheComponents<ArrakisDressing>();
+            if (inSpace)
+            {
+                CollectGeometricLandSlabs();
+            }
             GameObject[] roots = SceneManager.GetActiveScene().GetRootGameObjects();
             for (int r = 0; r < roots.Length; r++)
             {

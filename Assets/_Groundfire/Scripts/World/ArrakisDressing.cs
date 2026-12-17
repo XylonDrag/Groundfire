@@ -57,6 +57,12 @@ namespace Groundfire
             // Sandworm base seating (Jesse 2026-12-15: base
             // level with the ground, no floating slab).
             public bool SeatToGround;
+            public float Length;       // sandworm length, m
+            public int SeatTick;       // staggered seat sampling
+            public bool SeatCached;
+            public float CachedY;
+            public float CachedPitch;
+            public float CachedRoll;
             public float SampleHalfX;  // footprint sample extent
             public float SampleHalfZ;
             public float SeatSink;     // below lowest terrain
@@ -84,9 +90,11 @@ namespace Groundfire
         // #395): bolts come from the sky and touch down where
         // the sandworms are. One pooled strike at a time
         // (glow + core + two branches, one flash light),
-        // round-robin over the live sandworm movers every
-        // 30 s (Jesse, 2026-12-17; was every 4.5-8.5 s).
-        // Visual only: no damage, no sound.
+        // nearest live sandworm to the player every 15 s
+        // (Jesse, 2026-12-17; was round-robin every 30 s —
+        // strikes landed kilometres away, thin and 0.5 s,
+        // so he never saw one). Visual only: no damage,
+        // no sound.
         private LineRenderer lightningGlow;
         private LineRenderer lightningCore;
         private LineRenderer lightningBranchA;
@@ -95,11 +103,11 @@ namespace Groundfire
         private float nextLightningTime;
         private float lightningStartTime;
         private bool lightningActive;
-        private int lightningWormIndex;
+        private Mover lightningLastWorm;
         private static readonly Color LightningGold =
-            new Color(1.00f, 0.72f, 0.08f, 0.55f);
+            new Color(1.00f, 0.72f, 0.08f, 0.85f);
         private static readonly Color LightningCoreColour =
-            new Color(1.00f, 0.90f, 0.35f, 0.95f);
+            new Color(1.00f, 0.92f, 0.40f, 1.00f);
 
         public static void EnsureBuilt(WorldId world)
         {
@@ -327,44 +335,47 @@ namespace Groundfire
             }
         }
 
-        // Two sandworm kinds, four of each roaming the land
-        // desert (Jesse, 2026-12-17: twice as many sandworms,
-        // twice of each mesh — was two of each). The first
-        // two of each keep their v387 starts; the new pair
-        // of each starts in the empty quadrants (south-west
-        // + east for Solodovnykov, north + north-west for
-        // the 1984), each new start 500 m+ from towns and
-        // 400 m+ from roads, inside the roam bounds.
-        // Solodovnykov's is the long body (632 raw,
-        // head +Z) scaled to ~200 m, gliding half-buried;
-        // Jesse's 1984 worm (build #394, replacing Wavebe's
-        // breaching head/sheet) is the straight ribbed body
-        // (2.01 raw, mouth/head +Z, near-flat underside)
-        // scaled x100 to ~201 m long, ~25 m across, ~26 m
-        // tall, seated 6 m sunk so it glides half-buried
-        // with the base flush on the dune face — the same
-        // altitude/seating as the Solodovnykov worm above
-        // (Jesse, 2026-12-16; build #395). Lightning needs
-        // no change: StrikeLightning round-robins over every
-        // SeatToGround mover, so all eight worms get strikes.
+        // Two sandworm kinds, twelve of EACH mesh (Jesse,
+        // 2026-12-17: 3x the 388 count of 4+4, 24 total),
+        // lengths ranging 150 m up to 450 m, varied per
+        // worm for both meshes. Seating scales with length:
+        // footprint sample half-extents, SeatSink and
+        // GroundSink proportional (6 m at the old ~200 m),
+        // base flush at every size, same altitude rule for
+        // both meshes. Starts spread over the desert
+        // (max-min spread; one 388 start moved off Timberfall),
+        // 500 m+ from towns; roam steering keeps each worm
+        // its half-length clear of towns/bounds. Seat
+        // sampling is staggered 1-in-3 frames per worm so
+        // 24 worms cost ~8 worms of terrain sampling.
+        // Lightning targets the SeatToGround mover nearest
+        // the player among all 24.
         private void BuildSandworms(Transform parent)
         {
             Vector2[] soloStarts = new Vector2[]
             {
-                new Vector2(-1800f, 200f),
-                new Vector2(1400f, 1700f),
-                new Vector2(-2400f, -350f),
-                new Vector2(2400f, 900f),
+                new Vector2(-400f, 1150f), new Vector2(800f, 750f),
+                new Vector2(-1200f, 750f), new Vector2(-1000f, -50f),
+                new Vector2(200f, 2750f), new Vector2(-1400f, 300f),
+                new Vector2(-600f, 2750f), new Vector2(-1600f, 2750f),
+                new Vector2(2400f, 900f), new Vector2(2600f, 1750f),
+                new Vector2(-2400f, -350f), new Vector2(2600f, 2750f),
             };
             float[] soloHeadings = new float[]
-                { 0f, 140f, 285f, 35f };
+                { 0f, 140f, 285f, 35f, 210f, 95f, 320f, 160f,
+                  45f, 250f, 120f, 300f };
+            float[] soloLengths = new float[]
+                { 150f, 177f, 205f, 232f, 259f, 286f,
+                  314f, 341f, 368f, 395f, 423f, 450f };
             for (int i = 0; i < soloStarts.Length; i++)
             {
                 float x = soloStarts[i].x;
                 float z = soloStarts[i].y;
+                float len = soloLengths[i];
+                // Raw mesh 632 long, head +Z.
                 GameObject go = SpawnModel(parent, "SandwormSolodovnykov",
                     "SandwormGreat" + i, new Vector3(x, GroundY(x, z), z),
-                    soloHeadings[i], 0.32f);
+                    soloHeadings[i], len / 632f);
                 if (go != null)
                 {
                     movers.Add(new Mover
@@ -374,33 +385,43 @@ namespace Groundfire
                         HeadingDeg = soloHeadings[i],
                         Speed = 7f,
                         Phase = i * 2.1f,
-                        GroundSink = -6f,
-                        BobAmp = 2f,
+                        GroundSink = -0.03f * len,
+                        BobAmp = 0.01f * len,
                         BobRate = 0.35f,
                         PitchAmp = 3f,
                         SeatToGround = true,
+                        Length = len,
                         SampleHalfX = 0f,
-                        SampleHalfZ = 95f,
-                        SeatSink = 6f,
+                        SampleHalfZ = 0.475f * len,
+                        SeatSink = 0.03f * len,
+                        SeatTick = i % 3,
                     });
                 }
             }
             Vector2[] worm1984Starts = new Vector2[]
             {
-                new Vector2(1500f, -200f),
-                new Vector2(-1500f, 1700f),
-                new Vector2(900f, 2500f),
-                new Vector2(-2600f, 2400f),
+                new Vector2(600f, 1550f), new Vector2(-1000f, 1350f),
+                new Vector2(1400f, 1700f), new Vector2(-1500f, 1700f),
+                new Vector2(900f, 2500f), new Vector2(1600f, 750f),
+                new Vector2(1500f, -200f), new Vector2(1600f, 2750f),
+                new Vector2(-2600f, 1150f), new Vector2(-2600f, 350f),
+                new Vector2(-2600f, 2400f), new Vector2(2600f, -450f),
             };
             float[] worm1984Headings = new float[]
-                { 60f, 230f, 115f, 320f };
+                { 60f, 230f, 115f, 320f, 15f, 190f, 275f, 80f,
+                  340f, 145f, 225f, 30f };
+            float[] worm1984Lengths = new float[]
+                { 150f, 177f, 205f, 232f, 259f, 286f,
+                  314f, 341f, 368f, 395f, 423f, 450f };
             for (int i = 0; i < worm1984Starts.Length; i++)
             {
                 float x = worm1984Starts[i].x;
                 float z = worm1984Starts[i].y;
+                float len = worm1984Lengths[i];
+                // Raw mesh 2.01 long, mouth/head +Z.
                 GameObject go = SpawnModel(parent, "Sandworm1984",
                     "SandwormBreaching" + i, new Vector3(x, GroundY(x, z), z),
-                    worm1984Headings[i], 100f);
+                    worm1984Headings[i], len / 2.01f);
                 if (go != null)
                 {
                     movers.Add(new Mover
@@ -410,14 +431,16 @@ namespace Groundfire
                         HeadingDeg = worm1984Headings[i],
                         Speed = 5f,
                         Phase = i * 3.7f,
-                        GroundSink = -6f,
-                        BobAmp = 2f,
+                        GroundSink = -0.03f * len,
+                        BobAmp = 0.01f * len,
                         BobRate = 0.22f,
                         PitchAmp = 2f,
                         SeatToGround = true,
-                        SampleHalfX = 12f,
-                        SampleHalfZ = 95f,
-                        SeatSink = 6f,
+                        Length = len,
+                        SampleHalfX = 0.06f * len,
+                        SampleHalfZ = 0.475f * len,
+                        SeatSink = 0.03f * len,
+                        SeatTick = (i + 1) % 3,
                     });
                 }
             }
@@ -603,13 +626,13 @@ namespace Groundfire
         private void BuildLightning(Transform parent)
         {
             lightningGlow = MakeLightningLine(parent,
-                "DuneLightningGlow", 2.6f, LightningGold);
+                "DuneLightningGlow", 7.0f, LightningGold);
             lightningCore = MakeLightningLine(parent,
-                "DuneLightningCore", 0.85f, LightningCoreColour);
+                "DuneLightningCore", 2.2f, LightningCoreColour);
             lightningBranchA = MakeLightningLine(parent,
-                "DuneLightningBranchA", 0.55f, LightningGold);
+                "DuneLightningBranchA", 1.4f, LightningGold);
             lightningBranchB = MakeLightningLine(parent,
-                "DuneLightningBranchB", 0.45f, LightningGold);
+                "DuneLightningBranchB", 1.1f, LightningGold);
             GameObject flashObject =
                 new GameObject("DuneLightningFlash");
             flashObject.transform.SetParent(parent, false);
@@ -617,7 +640,7 @@ namespace Groundfire
             lightningFlash.type = LightType.Point;
             lightningFlash.color =
                 new Color(1.00f, 0.78f, 0.20f);
-            lightningFlash.range = 280f;
+            lightningFlash.range = 650f;
             lightningFlash.intensity = 0f;
             lightningFlash.shadows = LightShadows.None;
             nextLightningTime = Time.time
@@ -648,9 +671,9 @@ namespace Groundfire
                 return;
             }
             float age = t - lightningStartTime;
-            bool visible = age < 0.09f
-                || (age >= 0.16f && age < 0.34f)
-                || (age >= 0.40f && age < 0.50f);
+            bool visible = age < 0.22f
+                || (age >= 0.30f && age < 0.72f)
+                || (age >= 0.82f && age < 1.10f);
             if (lightningGlow != null)
                 lightningGlow.enabled = visible;
             if (lightningCore != null)
@@ -660,20 +683,23 @@ namespace Groundfire
             if (lightningBranchB != null)
                 lightningBranchB.enabled = visible;
             if (lightningFlash != null)
-                lightningFlash.intensity = visible ? 130f : 0f;
-            if (age >= 0.50f)
+                lightningFlash.intensity = visible ? 450f : 0f;
+            if (age >= 1.10f)
             {
                 HideLightning();
-                // Strike-to-strike every 30 s (Jesse,
-                // 2026-12-17).
-                nextLightningTime = lightningStartTime + 30f;
+                // Strike-to-strike every 15 s (Jesse,
+                // 2026-12-17; supersedes 30 s).
+                nextLightningTime = lightningStartTime + 15f;
             }
         }
 
         private void StrikeLightning(float t)
         {
             // Live sandworms are the SeatToGround movers (both
-            // kinds). Round-robin so every worm gets strikes.
+            // kinds, any count/size). Strike the one nearest
+            // the player so the bolt is actually seen; if the
+            // last-struck worm is nearest but another is
+            // comparably near, alternate for variety.
             List<Mover> worms = new List<Mover>();
             for (int i = 0; i < movers.Count; i++)
             {
@@ -687,19 +713,56 @@ namespace Groundfire
                 nextLightningTime = t + 2f;
                 return;
             }
-            Mover worm = worms[lightningWormIndex % worms.Count];
-            lightningWormIndex++;
+            Mover worm = worms[0];
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                Vector3 pp = gm.PlayerVehicle.transform.position;
+                float px = pp.x - s_offsetX;
+                float pz = pp.z;
+                Mover nearest = null;
+                Mover second = null;
+                float nearestD = float.MaxValue;
+                float secondD = float.MaxValue;
+                for (int i = 0; i < worms.Count; i++)
+                {
+                    float dx = worms[i].Pos.x - px;
+                    float dz = worms[i].Pos.z - pz;
+                    float d = dx * dx + dz * dz;
+                    if (d < nearestD)
+                    {
+                        second = nearest;
+                        secondD = nearestD;
+                        nearest = worms[i];
+                        nearestD = d;
+                    }
+                    else if (d < secondD)
+                    {
+                        second = worms[i];
+                        secondD = d;
+                    }
+                }
+                worm = nearest;
+                if (worm == lightningLastWorm && second != null
+                    && secondD < 1800f * 1800f
+                    && secondD < nearestD * 2.25f)
+                {
+                    worm = second;
+                }
+            }
+            lightningLastWorm = worm;
             float rad = worm.HeadingDeg * Mathf.Deg2Rad;
             // Touch down on the worm itself, a little toward
             // its head from the body centre.
-            float localX = worm.Pos.x + Mathf.Sin(rad) * 30f;
-            float localZ = worm.Pos.z + Mathf.Cos(rad) * 30f;
+            float headOffset = 0.15f * worm.Length;
+            float localX = worm.Pos.x + Mathf.Sin(rad) * headOffset;
+            float localZ = worm.Pos.z + Mathf.Cos(rad) * headOffset;
             float groundY = GroundY(localX, localZ);
             Vector3 bottom = new Vector3(
                 localX + s_offsetX, groundY + 2f, localZ);
             Vector3 top = new Vector3(
                 bottom.x + Random.Range(-45f, 45f),
-                Mathf.Max(bottom.y + 320f, 680f),
+                Mathf.Max(bottom.y + 520f, 920f),
                 bottom.z + Random.Range(-45f, 45f));
             const int points = 13;
             Vector3[] bolt = new Vector3[points];
@@ -732,7 +795,7 @@ namespace Groundfire
             {
                 lightningFlash.transform.position =
                     bottom + Vector3.up * 10f;
-                lightningFlash.intensity = 130f;
+                lightningFlash.intensity = 450f;
             }
             lightningStartTime = t;
             lightningActive = true;
@@ -935,8 +998,9 @@ namespace Groundfire
                     desired = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
                 }
             }
-            if (m.Pos.x < -2700f || m.Pos.x > 2700f
-                || m.Pos.z < -550f || m.Pos.z > 2850f)
+            float margin = m.SeatToGround ? 0.5f * m.Length : 0f;
+            if (m.Pos.x < -2700f + margin || m.Pos.x > 2700f - margin
+                || m.Pos.z < -550f + margin || m.Pos.z > 2850f - margin)
             {
                 desired = Mathf.Atan2(-m.Pos.x, 1150f - m.Pos.z)
                     * Mathf.Rad2Deg;
@@ -945,7 +1009,8 @@ namespace Groundfire
             {
                 float dx = m.Pos.x - TownLocal[i].x;
                 float dz = m.Pos.z - TownLocal[i].z;
-                if (dx * dx + dz * dz < 340f * 340f)
+                float avoid = 340f + margin;
+                if (dx * dx + dz * dz < avoid * avoid)
                 {
                     desired = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
                     break;
@@ -969,7 +1034,22 @@ namespace Groundfire
             float roll = Mathf.Sin(t * m.BobRate * 0.7f + m.Phase) * 2f;
             if (m.SeatToGround)
             {
-                SeatWorm(m, dt, pitch, bob, out y, out pitch, out roll);
+                m.SeatTick++;
+                if (!m.SeatCached || m.SeatTick % 3 == 0)
+                {
+                    SeatWorm(m, dt * 3f, pitch, bob,
+                        out y, out pitch, out roll);
+                    m.CachedY = y;
+                    m.CachedPitch = pitch;
+                    m.CachedRoll = roll;
+                    m.SeatCached = true;
+                }
+                else
+                {
+                    y = m.CachedY;
+                    pitch = m.CachedPitch;
+                    roll = m.CachedRoll;
+                }
             }
             m.Root.position = new Vector3(m.Pos.x + s_offsetX, y, m.Pos.z);
             if (m.SlopeAlign)

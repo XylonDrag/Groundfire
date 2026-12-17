@@ -176,6 +176,14 @@ namespace Groundfire
                 return;
             }
 
+            // Build #397 (Jesse 2026-12-17): freezing for a photo
+            // in space showed the land plane — reapply the
+            // space/ground visibility split at freeze time so a
+            // world built since the last safety-net pass (or any
+            // slab the name collection missed) is hidden before
+            // the shot, not up to a second after it.
+            SpaceVisibility.Reapply();
+            GroundVisibility.Reapply();
             IsActive = true;
             // Free-look on for the session (touch-anywhere orbit);
             // restored to whatever it was on exit.

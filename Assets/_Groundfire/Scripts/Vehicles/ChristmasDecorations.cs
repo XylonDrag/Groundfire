@@ -1,50 +1,56 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Groundfire
 {
     /// <summary>
-    /// Christmas hangar modifier (2026-12-17, Jesse, build #396 /
-    /// v388): ten stackable, toggleable decorations for ANY vehicle
-    /// or ship — gingerbread trim, Christmas lights, wreath, Santa
-    /// hat, reindeer antlers + red nose, snow, candy-cane paint /
-    /// stripes, presents, a Christmas tree and sleigh bells.
+    /// Seasonal hangar modifiers — Christmas (build #396 / v388)
+    /// and Halloween (build #397 / v389), REDONE texture-only
+    /// (2026-12-17, Jesse: "Redo the Christmas and Halloween
+    /// modifiers so they change just the texture, not adding
+    /// meshes").
     ///
-    /// Everything is procedural (primitives + two generated meshes,
-    /// cone and torus, + a low-poly icosphere): no downloaded
-    /// models, no art assets, nothing to credit beyond the
-    /// procedural note in CreditsUI. Decorations are built as one
-    /// child ("ChristmasDecorations") of the vehicle root, sized
-    /// from the hull's local bounds, so they spin in the hangar,
-    /// fly/drive/dive with the vehicle in the world, and read at
-    /// any scale: the design length is the hull's longest side
-    /// clamped to 5–120 m, so a 6.85 m car gets car-sized trim, the
-    /// 150 m Enterprise gets ship-sized trim, and the 7,500 m City
-    /// Destroyer gets a capped 120 m set anchored to its real
-    /// front/top instead of a 900 m Santa hat.
+    /// No decoration meshes, no decoration child objects, nothing
+    /// added to the silhouette in the hangar or the world. Each
+    /// toggle is a procedural motif composited in code onto a copy
+    /// of the vehicle's own diffuse texture (the VehiclePaint
+    /// re-bake pattern): hull materials are cloned, the clone's
+    /// _BaseMap is the painted/default texture with the enabled
+    /// motifs drawn over it in a defined stacking order (base
+    /// washes/stripes first, then light/web patterns, then icon
+    /// motifs), and the original materials are recorded so turning
+    /// everything off restores the exact saved paint / default
+    /// texture. Solid-colour materials (no _BaseMap) get a
+    /// generated sheet in their own base colour with the motifs
+    /// over it. Glow, glass, tires, flames, exhaust, beams and
+    /// other non-hull parts are skipped, exactly like repaint.
     ///
-    /// Saved per vehicle in PlayerPrefs, the exhaust-store pattern
-    /// (VehicleExhaustStore): one additive key per model,
-    /// "Groundfire.Christmas.&lt;VehicleId&gt;" for built-ins and
-    /// "Groundfire.Christmas.mod:&lt;folder id&gt;" for mods (the
-    /// folder name is the stable mod identity). The value is a
-    /// bitmask of ChristmasDecoration; a missing key means all off,
-    /// so old saves load unchanged, and turning everything off
-    /// deletes the key. Distinct (hull, colours) variants are
-    /// distinct VehicleIds / mod folders, so each keeps its own
-    /// set. NPCs and wingmen are never decorated — only the
+    /// Motifs are drawn as repeating tile patterns (stripes, dot
+    /// strings, webs, faces, silhouettes) so they read at vehicle
+    /// scale whatever the hull's UV layout; on atlas UVs a motif
+    /// can land rotated or split across an island seam — that is
+    /// inherent to texture-only decoration and is the trade Jesse
+    /// asked for. NPCs and wingmen are never decorated: only the
     /// player's equipped vehicle, the hangar featured/preview
-    /// vehicle and the Model Settings preview build call Apply.
+    /// vehicle and the Model Settings preview call Apply.
     ///
-    /// Cost: shared cached materials and meshes, no colliders, no
-    /// shadow casting, no real lights (emissive bulbs only, four
-    /// twinkle materials animated by one component), snow is 36
-    /// pooled flakes moved by the same component — no per-frame
-    /// allocations. Sleigh bells jingle from a synthesized clip
-    /// only while the equipped vehicle is actually moving, never
-    /// in the garage and never on the main menu.
+    /// Saved per vehicle in PlayerPrefs, additive keys, missing =
+    /// all off, so old saves load unchanged and the v388 Christmas
+    /// mask carries over bit-for-bit:
+    /// "Groundfire.Christmas.&lt;VehicleId&gt;" /
+    /// "Groundfire.Christmas.mod:&lt;folder id&gt;" and the same
+    /// shape under "Groundfire.Halloween.". Distinct (hull,
+    /// colours) variants are distinct ids/folders, so each keeps
+    /// its own set.
+    ///
+    /// Sleigh bells and spooky sounds are audio only: one
+    /// component on the vehicle root (no child object, no mesh)
+    /// plays synthesized clips only while the equipped vehicle is
+    /// actually moving, never in the garage and never on the main
+    /// menu. Composited textures are cached per source texture +
+    /// masks with reference counting and destroyed when the last
+    /// vehicle using them undecorates or changes set.
     /// </summary>
     [Flags]
     public enum ChristmasDecoration
@@ -61,6 +67,49 @@ namespace Groundfire
         Tree = 1 << 8,
         SleighBells = 1 << 9,
         All = (1 << 10) - 1,
+    }
+
+    [Flags]
+    public enum HalloweenDecoration
+    {
+        None = 0,
+        JackOLantern = 1 << 0,
+        Ghost = 1 << 1,
+        Skeleton = 1 << 2,
+        SpiderWebs = 1 << 3,
+        Bats = 1 << 4,
+        Fog = 1 << 5,
+        WitchHat = 1 << 6,
+        Vampire = 1 << 7,
+        Zombie = 1 << 8,
+        HauntedLights = 1 << 9,
+        Tombstone = 1 << 10,
+        SpookySounds = 1 << 11,
+        All = (1 << 12) - 1,
+    }
+
+    /// <summary>Shared per-vehicle key shape for both seasons.</summary>
+    public static class SeasonalKeys
+    {
+        public static string SuffixFor(VehicleId id)
+        {
+            return id.ToString();
+        }
+
+        public static string SuffixForMod(string modId)
+        {
+            return "mod:" + modId;
+        }
+
+        public static string SuffixForCurrentVehicle()
+        {
+            if (!string.IsNullOrEmpty(ModManager.SelectedModId))
+            {
+                return SuffixForMod(ModManager.SelectedModId);
+            }
+            GameManager gm = GameManager.Instance;
+            return SuffixFor(gm != null ? gm.CurrentVehicle : VehicleId.Batmobile);
+        }
     }
 
     public static class ChristmasStore
@@ -105,51 +154,45 @@ namespace Groundfire
             switch (decoration)
             {
                 case ChristmasDecoration.Gingerbread:
-                    return "Brown gingerbread panels, white icing and gumdrops along the hull";
+                    return "Texture: gingerbread-brown wash, white icing scallops, gumdrops";
                 case ChristmasDecoration.Lights:
-                    return "Strings of coloured twinkling bulbs along both sides and the front";
+                    return "Texture: strings of coloured bulbs painted across the hull";
                 case ChristmasDecoration.Wreath:
-                    return "Green wreath with red berries and a bow on the front";
+                    return "Texture: green wreaths with red berries and bows";
                 case ChristmasDecoration.SantaHat:
-                    return "Red Santa hat with white brim and pompom on top";
+                    return "Texture: red Santa hats with white brim and pompom";
                 case ChristmasDecoration.Reindeer:
-                    return "Brown antlers up front and a glowing red nose";
+                    return "Texture: brown antlers and glowing red noses";
                 case ChristmasDecoration.Snow:
-                    return "Snow caps on top and snow falling around the vehicle";
+                    return "Texture: snow-white caps fading down, snowflakes";
                 case ChristmasDecoration.CandyCane:
-                    return "Red-and-white candy stripes across the top, candy canes up front";
+                    return "Texture: red-and-white candy stripes and candy canes";
                 case ChristmasDecoration.Presents:
-                    return "Wrapped present boxes with ribbons on the rear deck";
+                    return "Texture: wrapped present boxes with ribbons";
                 case ChristmasDecoration.Tree:
-                    return "Decorated Christmas tree with a gold star on the rear deck";
+                    return "Texture: decorated Christmas trees with gold stars";
                 case ChristmasDecoration.SleighBells:
-                    return "Gold bells that jingle while you fly or drive";
+                    return "Gold bell pattern; bells jingle while you fly or drive";
                 default: return string.Empty;
             }
         }
 
         public static string KeyFor(VehicleId id)
         {
-            return KeyPrefix + id.ToString();
+            return KeyPrefix + SeasonalKeys.SuffixFor(id);
         }
 
         public static string KeyForMod(string modId)
         {
-            return KeyPrefix + "mod:" + modId;
+            return KeyPrefix + SeasonalKeys.SuffixForMod(modId);
         }
 
         public static string KeyForCurrentVehicle()
         {
-            if (!string.IsNullOrEmpty(ModManager.SelectedModId))
-            {
-                return KeyForMod(ModManager.SelectedModId);
-            }
-            GameManager gm = GameManager.Instance;
-            return KeyFor(gm != null ? gm.CurrentVehicle : VehicleId.Batmobile);
+            return KeyPrefix + SeasonalKeys.SuffixForCurrentVehicle();
         }
 
-        /// <summary>Saved set for a key; missing/garbage = all off
-        /// (old saves and never-decorated vehicles).</summary>
+        /// <summary>Saved set for a key; missing/garbage = all off.</summary>
         public static ChristmasDecoration Get(string key)
         {
             if (string.IsNullOrEmpty(key))
@@ -188,110 +231,319 @@ namespace Groundfire
         }
     }
 
-    public static class ChristmasDecorations
+    public static class HalloweenStore
     {
-        public const string RootName = "ChristmasDecorations";
+        private const string KeyPrefix = "Groundfire.Halloween.";
 
-        // Design-length clamp (metres, world): below 5 m a vehicle
-        // still gets readable trim; above 120 m the set stops
-        // growing (Enterprise 150 m and City Destroyer 7,500 m both
-        // wear the 120 m set, anchored to their real front/top).
-        private const float MinDesignLength = 5f;
-        private const float MaxDesignLength = 120f;
+        /// <summary>The twelve toggles in UI order.</summary>
+        public static readonly HalloweenDecoration[] All =
+        {
+            HalloweenDecoration.JackOLantern,
+            HalloweenDecoration.Ghost,
+            HalloweenDecoration.Skeleton,
+            HalloweenDecoration.SpiderWebs,
+            HalloweenDecoration.Bats,
+            HalloweenDecoration.Fog,
+            HalloweenDecoration.WitchHat,
+            HalloweenDecoration.Vampire,
+            HalloweenDecoration.Zombie,
+            HalloweenDecoration.HauntedLights,
+            HalloweenDecoration.Tombstone,
+            HalloweenDecoration.SpookySounds,
+        };
 
-        private static readonly Dictionary<string, Material> materialCache =
-            new Dictionary<string, Material>();
-        private static Mesh coneMesh;
-        private static Mesh torusMesh;
-        private static Mesh ballMesh;
+        public static string Name(HalloweenDecoration decoration)
+        {
+            switch (decoration)
+            {
+                case HalloweenDecoration.JackOLantern: return "Jack-o'-lantern";
+                case HalloweenDecoration.Ghost: return "Ghost";
+                case HalloweenDecoration.Skeleton: return "Skeleton";
+                case HalloweenDecoration.SpiderWebs: return "Spider webs";
+                case HalloweenDecoration.Bats: return "Bats";
+                case HalloweenDecoration.Fog: return "Fog";
+                case HalloweenDecoration.WitchHat: return "Witch hat";
+                case HalloweenDecoration.Vampire: return "Vampire";
+                case HalloweenDecoration.Zombie: return "Zombie";
+                case HalloweenDecoration.HauntedLights: return "Haunted lights";
+                case HalloweenDecoration.Tombstone: return "Tombstone";
+                case HalloweenDecoration.SpookySounds: return "Spooky sounds";
+                default: return decoration.ToString();
+            }
+        }
 
-        /// <summary>Rebuilds the decoration child on a vehicle root
-        /// for the given set (None removes it). Safe to call on the
-        /// live player vehicle, a hangar preview build or a Model
-        /// Settings display build; call AFTER paint so the paint
-        /// system never recolours the decorations (VehiclePaint
-        /// also skips "christmas" parts by name).</summary>
+        public static string Description(HalloweenDecoration decoration)
+        {
+            switch (decoration)
+            {
+                case HalloweenDecoration.JackOLantern:
+                    return "Texture: grinning orange pumpkin faces";
+                case HalloweenDecoration.Ghost:
+                    return "Texture: white ghost silhouettes";
+                case HalloweenDecoration.Skeleton:
+                    return "Texture: bone-white skulls, ribs and crossed bones";
+                case HalloweenDecoration.SpiderWebs:
+                    return "Texture: spider webs in the corners, spiders included";
+                case HalloweenDecoration.Bats:
+                    return "Texture: black bats across pale moons";
+                case HalloweenDecoration.Fog:
+                    return "Texture: pale fog wash with drifting wisps";
+                case HalloweenDecoration.WitchHat:
+                    return "Texture: purple witch hats with gold buckles";
+                case HalloweenDecoration.Vampire:
+                    return "Texture: black-and-red cape chevrons, fangs, blood drops";
+                case HalloweenDecoration.Zombie:
+                    return "Texture: sickly green wash, stitches and patches";
+                case HalloweenDecoration.HauntedLights:
+                    return "Texture: purple, orange and green haunted light strings";
+                case HalloweenDecoration.Tombstone:
+                    return "Texture: grey tombstones with crosses";
+                case HalloweenDecoration.SpookySounds:
+                    return "Moon-and-stars pattern; spooky sounds while you fly or drive";
+                default: return string.Empty;
+            }
+        }
+
+        public static string KeyFor(VehicleId id)
+        {
+            return KeyPrefix + SeasonalKeys.SuffixFor(id);
+        }
+
+        public static string KeyForMod(string modId)
+        {
+            return KeyPrefix + SeasonalKeys.SuffixForMod(modId);
+        }
+
+        public static string KeyForCurrentVehicle()
+        {
+            return KeyPrefix + SeasonalKeys.SuffixForCurrentVehicle();
+        }
+
+        /// <summary>Saved set for a key; missing/garbage = all off.</summary>
+        public static HalloweenDecoration Get(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                return HalloweenDecoration.None;
+            }
+            int mask = PlayerPrefs.GetInt(key, 0);
+            return (HalloweenDecoration)(mask & (int)HalloweenDecoration.All);
+        }
+
+        public static void Set(string key, HalloweenDecoration value)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                return;
+            }
+            int mask = (int)value & (int)HalloweenDecoration.All;
+            if (mask == 0)
+            {
+                PlayerPrefs.DeleteKey(key);
+            }
+            else
+            {
+                PlayerPrefs.SetInt(key, mask);
+            }
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>Flips one toggle, saves, returns the new set.</summary>
+        public static HalloweenDecoration Toggle(string key,
+            HalloweenDecoration decoration)
+        {
+            HalloweenDecoration next = Get(key) ^ decoration;
+            Set(key, next);
+            return next;
+        }
+    }
+
+    /// <summary>
+    /// Per-root record of what the texture applier changed, so the
+    /// original (painted or default) materials restore exactly.
+    /// A component on the vehicle root itself — no child object,
+    /// no mesh, nothing in the silhouette.
+    /// </summary>
+    public class SeasonalTextureState : MonoBehaviour
+    {
+        public ChristmasDecoration Christmas;
+        public HalloweenDecoration Halloween;
+        public bool Suspended;
+        public readonly List<Renderer> Renderers = new List<Renderer>();
+        public readonly List<Material[]> Originals = new List<Material[]>();
+        public readonly List<Material> Clones = new List<Material>();
+        public readonly List<string> CacheKeys = new List<string>();
+    }
+
+    public static class SeasonalDecorations
+    {
+        // Legacy v388 mesh-set child names: removed on sight so a
+        // vehicle built before the texture redo never keeps both.
+        private const string LegacyChristmasRoot = "ChristmasDecorations";
+        private const string LegacyHalloweenRoot = "HalloweenDecorations";
+
+        private const int MaxTextureSize = 1024;
+        private const int SolidSheetSize = 512;
+        private const int MaxCacheEntries = 32;
+
+        // Non-hull parts never decorated (the VehiclePaint list).
+        private static readonly string[] SkipNameKeywords = new string[]
+        {
+            "glow", "underglow", "thruster", "flame", "exhaust",
+            "tire", "wheel", "canopy", "windshield", "glass",
+            "light", "gunbarrel", "gunbase", "rollbar",
+            "beam", "dive", "christmas", "halloween",
+        };
+
+        private class CacheEntry
+        {
+            public Texture2D Texture;
+            public int Refs;
+            public int LastUse;
+        }
+
+        private static readonly Dictionary<string, CacheEntry> textureCache =
+            new Dictionary<string, CacheEntry>();
+        private static int cacheClock;
+
+        /// <summary>Applies both seasons' sets to a vehicle root
+        /// as texture only. Restores the recorded originals first,
+        /// so toggles never compound and all-off is an exact
+        /// restore of the saved paint / default texture.</summary>
         public static void Apply(GameObject vehicleRoot,
-            ChristmasDecoration decorations)
+            ChristmasDecoration christmas, HalloweenDecoration halloween)
         {
             if (vehicleRoot == null)
             {
                 return;
             }
-            Remove(vehicleRoot);
-            decorations &= ChristmasDecoration.All;
-            if (decorations == ChristmasDecoration.None)
+            RemoveLegacyChildren(vehicleRoot);
+            christmas &= ChristmasDecoration.All;
+            halloween &= HalloweenDecoration.All;
+
+            SeasonalTextureState state =
+                vehicleRoot.GetComponent<SeasonalTextureState>();
+            if (state != null)
             {
+                RestoreOriginals(state);
+            }
+            if (christmas == ChristmasDecoration.None
+                && halloween == HalloweenDecoration.None)
+            {
+                if (state != null)
+                {
+                    UnityEngine.Object.Destroy(state);
+                }
+                SeasonalAudio audio =
+                    vehicleRoot.GetComponent<SeasonalAudio>();
+                if (audio != null)
+                {
+                    UnityEngine.Object.Destroy(audio);
+                }
                 return;
             }
+            if (state == null)
+            {
+                state = vehicleRoot.AddComponent<SeasonalTextureState>();
+            }
+            state.Christmas = christmas;
+            state.Halloween = halloween;
+            state.Suspended = false;
 
-            Bounds bounds = LocalBounds(vehicleRoot.transform);
-            Vector3 lossy = vehicleRoot.transform.lossyScale;
-            float rootScale = Mathf.Max(0.001f,
-                (Mathf.Abs(lossy.x) + Mathf.Abs(lossy.y) + Mathf.Abs(lossy.z)) / 3f);
-            float worldLength = Mathf.Max(
-                bounds.size.x * Mathf.Abs(lossy.x),
-                Mathf.Max(bounds.size.y * Mathf.Abs(lossy.y),
-                    bounds.size.z * Mathf.Abs(lossy.z)));
-            // u: one design unit in root-local metres.
-            float u = Mathf.Clamp(worldLength, MinDesignLength, MaxDesignLength)
-                / rootScale;
+            Renderer[] renderers =
+                vehicleRoot.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null || renderer is ParticleSystemRenderer
+                    || renderer is TrailRenderer || renderer is LineRenderer
+                    || IsSkippedPart(renderer.gameObject.name))
+                {
+                    continue;
+                }
+                Material[] shared = renderer.sharedMaterials;
+                if (shared == null || shared.Length == 0)
+                {
+                    continue;
+                }
+                Material[] replacement = new Material[shared.Length];
+                bool changed = false;
+                for (int i = 0; i < shared.Length; i++)
+                {
+                    Material orig = shared[i];
+                    replacement[i] = orig;
+                    if (orig == null || !orig.HasProperty("_BaseMap"))
+                    {
+                        continue;
+                    }
+                    Color baseColor = orig.HasProperty("_BaseColor")
+                        ? orig.GetColor("_BaseColor") : Color.white;
+                    if (baseColor.a < 0.99f)
+                    {
+                        // Translucent part (beam/glow shells):
+                        // never bake motifs into it.
+                        continue;
+                    }
+                    Texture2D baseMap = orig.GetTexture("_BaseMap") as Texture2D;
+                    string cacheKey;
+                    Texture2D composited = Composite(baseMap, baseColor,
+                        christmas, halloween, out cacheKey);
+                    if (composited == null)
+                    {
+                        continue;
+                    }
+                    Material clone = new Material(orig);
+                    clone.name = orig.name + " (seasonal texture)";
+                    clone.SetTexture("_BaseMap", composited);
+                    if (baseMap == null)
+                    {
+                        // Generated sheet already carries the base
+                        // colour; keeping the multiplier would
+                        // square it darker.
+                        clone.SetColor("_BaseColor", Color.white);
+                    }
+                    state.Clones.Add(clone);
+                    state.CacheKeys.Add(cacheKey);
+                    replacement[i] = clone;
+                    changed = true;
+                }
+                if (changed)
+                {
+                    state.Renderers.Add(renderer);
+                    state.Originals.Add(shared);
+                    renderer.materials = replacement;
+                }
+            }
 
-            GameObject root = new GameObject(RootName);
-            root.transform.SetParent(vehicleRoot.transform, false);
-            ChristmasAnimator animator = root.AddComponent<ChristmasAnimator>();
-
-            Frame f = new Frame(bounds, u);
-            if ((decorations & ChristmasDecoration.Gingerbread) != 0)
+            bool bells = (christmas & ChristmasDecoration.SleighBells) != 0;
+            bool spooky = (halloween & HalloweenDecoration.SpookySounds) != 0;
+            SeasonalAudio seasonalAudio =
+                vehicleRoot.GetComponent<SeasonalAudio>();
+            if (bells || spooky)
             {
-                BuildGingerbread(root.transform, f);
+                if (seasonalAudio == null)
+                {
+                    seasonalAudio = vehicleRoot.AddComponent<SeasonalAudio>();
+                }
+                seasonalAudio.Configure(bells, spooky);
             }
-            if ((decorations & ChristmasDecoration.CandyCane) != 0)
+            else if (seasonalAudio != null)
             {
-                BuildCandyCane(root.transform, f);
-            }
-            if ((decorations & ChristmasDecoration.Snow) != 0)
-            {
-                BuildSnow(root.transform, f, animator);
-            }
-            if ((decorations & ChristmasDecoration.Lights) != 0)
-            {
-                BuildLights(root.transform, f, animator);
-            }
-            if ((decorations & ChristmasDecoration.Wreath) != 0)
-            {
-                BuildWreath(root.transform, f);
-            }
-            if ((decorations & ChristmasDecoration.Reindeer) != 0)
-            {
-                BuildReindeer(root.transform, f);
-            }
-            if ((decorations & ChristmasDecoration.SantaHat) != 0)
-            {
-                BuildSantaHat(root.transform, f);
-            }
-            if ((decorations & ChristmasDecoration.Presents) != 0)
-            {
-                BuildPresents(root.transform, f);
-            }
-            if ((decorations & ChristmasDecoration.Tree) != 0)
-            {
-                BuildTree(root.transform, f);
-            }
-            if ((decorations & ChristmasDecoration.SleighBells) != 0)
-            {
-                BuildBells(root.transform, f, animator);
+                UnityEngine.Object.Destroy(seasonalAudio);
             }
         }
 
-        /// <summary>Applies the saved set for a store key.</summary>
-        public static void ApplySaved(GameObject vehicleRoot, string key)
+        /// <summary>Applies the saved Christmas + Halloween sets
+        /// for a vehicle key suffix (VehicleId name or mod:...).</summary>
+        public static void ApplySaved(GameObject vehicleRoot, string suffix)
         {
-            Apply(vehicleRoot, ChristmasStore.Get(key));
+            Apply(vehicleRoot,
+                ChristmasStore.Get("Groundfire.Christmas." + suffix),
+                HalloweenStore.Get("Groundfire.Halloween." + suffix));
         }
 
-        /// <summary>Applies the equipped vehicle's saved set to the
-        /// live player vehicle (spawn path, after paint).</summary>
+        /// <summary>Applies the equipped vehicle's saved sets to
+        /// the live player vehicle (spawn path, after paint).</summary>
         public static void ApplyToPlayerVehicle()
         {
             GameManager gm = GameManager.Instance;
@@ -300,896 +552,1260 @@ namespace Groundfire
                 return;
             }
             ApplySaved(gm.PlayerVehicle.gameObject,
-                ChristmasStore.KeyForCurrentVehicle());
+                SeasonalKeys.SuffixForCurrentVehicle());
         }
 
         public static void Remove(GameObject vehicleRoot)
+        {
+            Apply(vehicleRoot, ChristmasDecoration.None,
+                HalloweenDecoration.None);
+        }
+
+        /// <summary>VehiclePaint hook: before an external repaint
+        /// re-bakes from the live materials, restore the recorded
+        /// originals so paint never bakes the motifs in. Masks are
+        /// remembered on the state for AfterExternalRepaint.</summary>
+        public static void BeforeExternalRepaint(GameObject vehicleRoot)
         {
             if (vehicleRoot == null)
             {
                 return;
             }
-            Transform existing = vehicleRoot.transform.Find(RootName);
-            if (existing != null)
-            {
-                // DestroyImmediate so a toggle-off-then-on in the
-                // same frame never stacks two sets.
-                UnityEngine.Object.DestroyImmediate(existing.gameObject);
-            }
-        }
-
-        // ----------------------------------------------------------
-        // Frame: hull bounds + design unit, shared by the builders.
-        // Nose is +Z, up is +Y (the builder convention everywhere).
-        // ----------------------------------------------------------
-        private struct Frame
-        {
-            public Bounds B;
-            public float U;
-            public float Cx { get { return B.center.x; } }
-            public float Top { get { return B.max.y; } }
-            public float Front { get { return B.max.z; } }
-            public float Rear { get { return B.min.z; } }
-            public float MidY { get { return B.center.y; } }
-            // Half extents capped by the design unit, so side trim
-            // on a 7,500 m disc sits near the centre set instead of
-            // kilometres away at the rim.
-            public float HalfW { get { return Mathf.Min(B.extents.x, 0.55f * U); } }
-            public float HalfL { get { return Mathf.Min(B.extents.z, 0.55f * U); } }
-
-            public Frame(Bounds bounds, float u)
-            {
-                B = bounds;
-                U = u;
-            }
-        }
-
-        /// <summary>Local AABB of the hull mesh renderers (exact
-        /// mesh corners through each renderer's transform, the
-        /// HangarView.MeasureBoundsRadius pattern), excluding
-        /// flames/exhaust, particles, lines and any previous
-        /// Christmas set.</summary>
-        private static Bounds LocalBounds(Transform vehicle)
-        {
-            Bounds local = new Bounds(new Vector3(0f, 1f, 0f),
-                new Vector3(2f, 2f, 5f));
-            bool any = false;
-            Renderer[] renderers = vehicle.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                Renderer r = renderers[i];
-                if (r == null || r is ParticleSystemRenderer
-                    || r is TrailRenderer || r is LineRenderer)
-                {
-                    continue;
-                }
-                string n = r.gameObject.name;
-                if (n.StartsWith("Christmas", StringComparison.Ordinal)
-                    || n.IndexOf("Flame", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("Exhaust", StringComparison.OrdinalIgnoreCase) >= 0
-                    || r.GetComponent<TextMesh>() != null)
-                {
-                    continue;
-                }
-                MeshFilter mf = r.GetComponent<MeshFilter>();
-                Bounds wb = mf != null && mf.sharedMesh != null
-                    ? mf.sharedMesh.bounds : r.bounds;
-                bool meshLocal = mf != null && mf.sharedMesh != null;
-                for (int c = 0; c < 8; c++)
-                {
-                    Vector3 corner = new Vector3(
-                        (c & 1) == 0 ? wb.min.x : wb.max.x,
-                        (c & 2) == 0 ? wb.min.y : wb.max.y,
-                        (c & 4) == 0 ? wb.min.z : wb.max.z);
-                    Vector3 wp = meshLocal
-                        ? r.transform.TransformPoint(corner) : corner;
-                    Vector3 lp = vehicle.InverseTransformPoint(wp);
-                    if (!any)
-                    {
-                        local = new Bounds(lp, Vector3.zero);
-                        any = true;
-                    }
-                    else
-                    {
-                        local.Encapsulate(lp);
-                    }
-                }
-            }
-            return local;
-        }
-
-        // ----------------------------------------------------------
-        // Part helpers. Every part is named Christmas_* (paint and
-        // bounds skip them), has no collider and casts no shadow.
-        // ----------------------------------------------------------
-        private static GameObject Part(Transform parent, string name,
-            PrimitiveType type, Vector3 pos, Vector3 scale, Material mat,
-            Vector3 euler)
-        {
-            GameObject go = GameObject.CreatePrimitive(type);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
-            go.transform.localScale = scale;
-            go.transform.localEulerAngles = euler;
-            Collider collider = go.GetComponent<Collider>();
-            if (collider != null)
-            {
-                UnityEngine.Object.DestroyImmediate(collider);
-            }
-            Renderer renderer = go.GetComponent<Renderer>();
-            renderer.sharedMaterial = mat;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            return go;
-        }
-
-        private static GameObject Part(Transform parent, string name,
-            PrimitiveType type, Vector3 pos, Vector3 scale, Material mat)
-        {
-            return Part(parent, name, type, pos, scale, mat, Vector3.zero);
-        }
-
-        private static GameObject MeshPart(Transform parent, string name,
-            Mesh mesh, Vector3 pos, Vector3 scale, Material mat, Vector3 euler)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
-            go.transform.localScale = scale;
-            go.transform.localEulerAngles = euler;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = mat;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            return go;
-        }
-
-        private static GameObject Ball(Transform parent, string name,
-            Vector3 pos, float diameter, Material mat)
-        {
-            return MeshPart(parent, name, BallMesh(), pos,
-                new Vector3(diameter, diameter, diameter), mat, Vector3.zero);
-        }
-
-        /// <summary>Cylinder between two local points (antler beams,
-        /// tree trunk is a plain Part; this is for angled pieces).</summary>
-        private static void Beam(Transform parent, string name,
-            Vector3 from, Vector3 to, float diameter, Material mat)
-        {
-            Vector3 delta = to - from;
-            float length = delta.magnitude;
-            if (length < 0.0001f)
+            SeasonalTextureState state =
+                vehicleRoot.GetComponent<SeasonalTextureState>();
+            if (state == null || state.Suspended)
             {
                 return;
             }
-            GameObject go = Part(parent, name, PrimitiveType.Cylinder,
-                (from + to) * 0.5f,
-                new Vector3(diameter, length * 0.5f, diameter), mat);
-            go.transform.localRotation =
-                Quaternion.FromToRotation(Vector3.up, delta / length);
+            RestoreOriginals(state);
+            state.Suspended = true;
         }
 
-        private static Material Mat(Color color)
+        /// <summary>VehiclePaint hook: re-composite the remembered
+        /// seasonal sets over the fresh paint.</summary>
+        public static void AfterExternalRepaint(GameObject vehicleRoot)
         {
-            return Mat(color, 0f);
+            if (vehicleRoot == null)
+            {
+                return;
+            }
+            SeasonalTextureState state =
+                vehicleRoot.GetComponent<SeasonalTextureState>();
+            if (state == null || !state.Suspended)
+            {
+                return;
+            }
+            Apply(vehicleRoot, state.Christmas, state.Halloween);
         }
 
-        private static Material Mat(Color color, float emission)
+        private static void RestoreOriginals(SeasonalTextureState state)
         {
-            string key = color.r.ToString("F2") + "," + color.g.ToString("F2")
-                + "," + color.b.ToString("F2") + "," + emission.ToString("F2");
-            Material mat;
-            if (materialCache.TryGetValue(key, out mat) && mat != null)
+            for (int i = 0; i < state.Renderers.Count; i++)
             {
-                return mat;
-            }
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null)
-            {
-                shader = Shader.Find("Universal Render Pipeline/Unlit");
-            }
-            if (shader == null)
-            {
-                shader = Shader.Find("Hidden/InternalErrorShader");
-            }
-            if (shader == null)
-            {
-                return null;
-            }
-            mat = new Material(shader);
-            mat.SetColor("_BaseColor", color);
-            mat.SetFloat("_Metallic", 0.05f);
-            mat.SetFloat("_Smoothness", 0.45f);
-            if (emission > 0f)
-            {
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", color * emission);
-            }
-            materialCache[key] = mat;
-            return mat;
-        }
-
-        // Palette (shared, cached).
-        private static Material GingerbreadMat { get { return Mat(new Color(0.55f, 0.32f, 0.14f)); } }
-        private static Material IcingMat { get { return Mat(new Color(0.98f, 0.96f, 0.92f)); } }
-        private static Material RedMat { get { return Mat(new Color(0.82f, 0.08f, 0.10f)); } }
-        private static Material WhiteMat { get { return Mat(new Color(0.96f, 0.96f, 0.97f)); } }
-        private static Material GreenMat { get { return Mat(new Color(0.08f, 0.42f, 0.16f)); } }
-        private static Material DarkGreenMat { get { return Mat(new Color(0.05f, 0.30f, 0.12f)); } }
-        private static Material BrownMat { get { return Mat(new Color(0.36f, 0.22f, 0.11f)); } }
-        private static Material GoldMat { get { return Mat(new Color(0.95f, 0.72f, 0.18f), 0.55f); } }
-        private static Material SnowMat { get { return Mat(new Color(0.97f, 0.98f, 1f)); } }
-
-        // ----------------------------------------------------------
-        // The ten builders.
-        // ----------------------------------------------------------
-        private static void BuildGingerbread(Transform root, Frame f)
-        {
-            float u = f.U;
-            float panelLen = Mathf.Min(f.B.size.z * 0.72f, 0.95f * u);
-            float panelH = Mathf.Clamp(f.B.size.y * 0.34f, 0.10f * u, 0.30f * u);
-            float y = f.B.min.y + panelH * 0.62f;
-            Material[] gumdrops =
-            {
-                Mat(new Color(0.90f, 0.15f, 0.25f), 0.35f),
-                Mat(new Color(0.15f, 0.75f, 0.30f), 0.35f),
-                Mat(new Color(0.20f, 0.45f, 0.95f), 0.35f),
-                Mat(new Color(0.98f, 0.80f, 0.15f), 0.35f),
-            };
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float x = f.Cx + side * (f.HalfW + 0.012f * u);
-                Part(root, "Christmas_GingerbreadPanel", PrimitiveType.Cube,
-                    new Vector3(x, y, f.B.center.z),
-                    new Vector3(0.025f * u, panelH, panelLen), GingerbreadMat);
-                // Icing rails top and bottom of the panel.
-                Part(root, "Christmas_GingerbreadIcing", PrimitiveType.Cube,
-                    new Vector3(x + side * 0.008f * u, y + panelH * 0.5f, f.B.center.z),
-                    new Vector3(0.03f * u, 0.035f * u, panelLen), IcingMat);
-                Part(root, "Christmas_GingerbreadIcing", PrimitiveType.Cube,
-                    new Vector3(x + side * 0.008f * u, y - panelH * 0.5f, f.B.center.z),
-                    new Vector3(0.03f * u, 0.035f * u, panelLen), IcingMat);
-                // Icing dots + gumdrops along the panel.
-                int dots = 9;
-                for (int i = 0; i < dots; i++)
+                if (state.Renderers[i] != null)
                 {
-                    float t = dots == 1 ? 0.5f : i / (float)(dots - 1);
-                    float z = f.B.center.z + (t - 0.5f) * panelLen * 0.92f;
-                    Ball(root, "Christmas_GingerbreadDot",
-                        new Vector3(x + side * 0.022f * u, y, z),
-                        0.045f * u, IcingMat);
-                    Ball(root, "Christmas_GingerbreadGumdrop",
-                        new Vector3(x + side * 0.022f * u,
-                            y + panelH * 0.28f * (i % 2 == 0 ? 1f : -1f), z),
-                        0.05f * u, gumdrops[i % gumdrops.Length]);
+                    state.Renderers[i].materials = state.Originals[i];
                 }
             }
-            // Front gingerbread panel under the nose.
-            Part(root, "Christmas_GingerbreadFront", PrimitiveType.Cube,
-                new Vector3(f.Cx, y, f.Front + 0.012f * u),
-                new Vector3(Mathf.Min(f.B.size.x * 0.7f, 0.8f * u), panelH, 0.025f * u),
-                GingerbreadMat);
-        }
-
-        private static void BuildLights(Transform root, Frame f,
-            ChristmasAnimator animator)
-        {
-            float u = f.U;
-            Color[] bulbColors =
+            for (int i = 0; i < state.Clones.Count; i++)
             {
-                new Color(1f, 0.16f, 0.16f),
-                new Color(1f, 0.72f, 0.12f),
-                new Color(0.18f, 0.90f, 0.32f),
-                new Color(0.22f, 0.50f, 1f),
-            };
-            Material[] bulbMats = new Material[bulbColors.Length];
-            for (int i = 0; i < bulbColors.Length; i++)
-            {
-                bulbMats[i] = Mat(bulbColors[i], 1.6f);
-                // Per-vehicle clones so the twinkle never pulses
-                // another vehicle's bulbs (or the gumdrops).
-                bulbMats[i] = new Material(bulbMats[i]);
-                animator.TrackMaterial(bulbMats[i], bulbColors[i]);
-            }
-            Material wireMat = Mat(new Color(0.05f, 0.16f, 0.08f));
-            int bulbIndex = 0;
-
-            // Two side strings with a gentle sag, front to rear.
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float x = f.Cx + side * (f.HalfW + 0.03f * u);
-                int count = 11;
-                Vector3[] points = new Vector3[count];
-                for (int i = 0; i < count; i++)
+                if (state.Clones[i] != null)
                 {
-                    float t = i / (float)(count - 1);
-                    float z = f.B.center.z + (0.5f - t) * 2f * f.HalfL * 0.92f;
-                    float sag = Mathf.Sin(t * Mathf.PI * 3f) * 0.02f * u;
-                    float y = f.Top - 0.05f * u - Mathf.Abs(sag);
-                    points[i] = new Vector3(x, y, z);
-                    Ball(root, "Christmas_LightBulb",
-                        points[i] + new Vector3(0f, -0.035f * u, 0f),
-                        0.055f * u, bulbMats[bulbIndex++ % bulbMats.Length]);
-                }
-                Wire(root, points, 0.012f * u, wireMat);
-            }
-            // Front arc across the nose.
-            {
-                int count = 9;
-                Vector3[] points = new Vector3[count];
-                for (int i = 0; i < count; i++)
-                {
-                    float t = i / (float)(count - 1);
-                    float x = f.Cx + (t - 0.5f) * 2f * f.HalfW * 0.92f;
-                    float y = f.Top - 0.04f * u
-                        - Mathf.Sin(t * Mathf.PI) * 0.05f * u;
-                    points[i] = new Vector3(x, y, f.Front + 0.03f * u);
-                    Ball(root, "Christmas_LightBulb",
-                        points[i] + new Vector3(0f, -0.035f * u, 0f),
-                        0.055f * u, bulbMats[bulbIndex++ % bulbMats.Length]);
-                }
-                Wire(root, points, 0.012f * u, wireMat);
-            }
-        }
-
-        private static void Wire(Transform root, Vector3[] points,
-            float width, Material mat)
-        {
-            GameObject go = new GameObject("Christmas_LightWire");
-            go.transform.SetParent(root, false);
-            LineRenderer line = go.AddComponent<LineRenderer>();
-            line.useWorldSpace = false;
-            line.positionCount = points.Length;
-            line.SetPositions(points);
-            line.startWidth = width;
-            line.endWidth = width;
-            line.sharedMaterial = mat;
-            line.shadowCastingMode = ShadowCastingMode.Off;
-            line.receiveShadows = false;
-        }
-
-        private static void BuildWreath(Transform root, Frame f)
-        {
-            float u = f.U;
-            float radius = Mathf.Min(0.16f * u, Mathf.Max(0.10f * u, f.HalfW * 0.55f));
-            Vector3 centre = new Vector3(f.Cx,
-                f.MidY + f.B.size.y * 0.08f, f.Front + 0.045f * u);
-            MeshPart(root, "Christmas_Wreath", TorusMesh(), centre,
-                new Vector3(radius, radius, radius), DarkGreenMat, Vector3.zero);
-            // Berries around the ring.
-            for (int i = 0; i < 10; i++)
-            {
-                float a = i / 10f * Mathf.PI * 2f;
-                Ball(root, "Christmas_WreathBerry",
-                    centre + new Vector3(Mathf.Cos(a) * radius,
-                        Mathf.Sin(a) * radius, 0.035f * u),
-                    0.045f * u, Mat(new Color(0.85f, 0.10f, 0.14f), 0.3f));
-            }
-            // Bow at the bottom: two flattened cones + a knot.
-            Vector3 bow = centre + new Vector3(0f, -radius - 0.02f * u, 0.03f * u);
-            MeshPart(root, "Christmas_WreathBow", ConeMesh(),
-                bow + new Vector3(-0.055f * u, 0f, 0f),
-                new Vector3(0.11f * u, 0.13f * u, 0.04f * u), RedMat,
-                new Vector3(0f, 0f, 115f));
-            MeshPart(root, "Christmas_WreathBow", ConeMesh(),
-                bow + new Vector3(0.055f * u, 0f, 0f),
-                new Vector3(0.11f * u, 0.13f * u, 0.04f * u), RedMat,
-                new Vector3(0f, 0f, -115f));
-            Ball(root, "Christmas_WreathBowKnot", bow, 0.055f * u, RedMat);
-        }
-
-        private static void BuildSantaHat(Transform root, Frame f)
-        {
-            float u = f.U;
-            float radius = Mathf.Clamp(f.HalfW * 0.42f, 0.10f * u, 0.20f * u);
-            float height = radius * 2.1f;
-            Vector3 basePos = new Vector3(f.Cx, f.Top + 0.01f * u,
-                f.B.center.z + f.HalfL * 0.25f);
-            // White brim disc, red cone leaning back, pompom.
-            Part(root, "Christmas_SantaHatBrim", PrimitiveType.Cylinder,
-                basePos + new Vector3(0f, 0.025f * u, 0f),
-                new Vector3(radius * 2.15f, 0.028f * u, radius * 2.15f), WhiteMat);
-            GameObject cone = MeshPart(root, "Christmas_SantaHat", ConeMesh(),
-                basePos + new Vector3(0f, height * 0.5f, -height * 0.10f),
-                new Vector3(radius * 2f, height, radius * 2f), RedMat,
-                new Vector3(-16f, 0f, 0f));
-            Vector3 tip = cone.transform.localPosition
-                + new Vector3(0f, height * 0.48f, -height * 0.14f);
-            Ball(root, "Christmas_SantaHatPompom", tip, radius * 0.55f, WhiteMat);
-        }
-
-        private static void BuildReindeer(Transform root, Frame f)
-        {
-            float u = f.U;
-            float spread = Mathf.Clamp(f.HalfW * 0.55f, 0.12f * u, 0.26f * u);
-            float baseY = f.Top - 0.02f * u;
-            float baseZ = f.Front - f.HalfL * 0.18f;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Vector3 rootPos = new Vector3(f.Cx + side * spread, baseY, baseZ);
-                Vector3 mid = rootPos + new Vector3(side * 0.10f * u, 0.16f * u, -0.03f * u);
-                Vector3 tip = mid + new Vector3(side * 0.07f * u, 0.15f * u, -0.05f * u);
-                Beam(root, "Christmas_Antler", rootPos, mid, 0.035f * u, BrownMat);
-                Beam(root, "Christmas_Antler", mid, tip, 0.028f * u, BrownMat);
-                // Three tines per antler.
-                Beam(root, "Christmas_AntlerTine",
-                    Vector3.Lerp(rootPos, mid, 0.45f),
-                    Vector3.Lerp(rootPos, mid, 0.45f)
-                        + new Vector3(side * 0.02f * u, 0.11f * u, 0.06f * u),
-                    0.022f * u, BrownMat);
-                Beam(root, "Christmas_AntlerTine", mid,
-                    mid + new Vector3(side * 0.08f * u, 0.09f * u, 0.05f * u),
-                    0.022f * u, BrownMat);
-                Beam(root, "Christmas_AntlerTine",
-                    Vector3.Lerp(mid, tip, 0.55f),
-                    Vector3.Lerp(mid, tip, 0.55f)
-                        + new Vector3(-side * 0.01f * u, 0.10f * u, 0.04f * u),
-                    0.020f * u, BrownMat);
-            }
-            // Glowing red nose on the very front.
-            Ball(root, "Christmas_RedNose",
-                new Vector3(f.Cx, f.MidY + f.B.size.y * 0.10f, f.Front + 0.05f * u),
-                Mathf.Clamp(0.11f * u, 0.07f * u, 0.16f * u),
-                Mat(new Color(1f, 0.08f, 0.10f), 1.8f));
-        }
-
-        private static void BuildSnow(Transform root, Frame f,
-            ChristmasAnimator animator)
-        {
-            float u = f.U;
-            // Snow caps: flattened white domes along the top.
-            float capW = Mathf.Min(f.B.size.x * 0.62f, 0.85f * u);
-            for (int i = 0; i < 3; i++)
-            {
-                float t = i / 2f;
-                float z = f.B.center.z + (t - 0.5f) * 2f * f.HalfL * 0.66f;
-                MeshPart(root, "Christmas_SnowCap", BallMesh(),
-                    new Vector3(f.Cx, f.Top + 0.008f * u, z),
-                    new Vector3(capW, 0.07f * u, 0.34f * u), SnowMat,
-                    Vector3.zero);
-            }
-            // Falling snow: pooled flakes in a box around the hull,
-            // moved and wrapped by the animator (no particles, no
-            // per-frame allocation, readable at every scale).
-            int flakes = 36;
-            Transform[] flakeTransforms = new Transform[flakes];
-            float[] speeds = new float[flakes];
-            System.Random rng = new System.Random(1225);
-            float boxX = Mathf.Max(f.HalfW, 0.30f * u);
-            float boxZ = Mathf.Max(f.HalfL, 0.35f * u);
-            float topY = f.Top + 0.55f * u;
-            float bottomY = f.B.min.y;
-            for (int i = 0; i < flakes; i++)
-            {
-                Vector3 pos = new Vector3(
-                    f.Cx + (float)(rng.NextDouble() * 2.0 - 1.0) * boxX,
-                    bottomY + (float)rng.NextDouble() * (topY - bottomY),
-                    f.B.center.z + (float)(rng.NextDouble() * 2.0 - 1.0) * boxZ);
-                GameObject flake = Ball(root, "Christmas_Snowflake", pos,
-                    0.028f * u, SnowMat);
-                flakeTransforms[i] = flake.transform;
-                speeds[i] = (0.10f + (float)rng.NextDouble() * 0.10f) * u;
-            }
-            animator.SetSnow(flakeTransforms, speeds, topY, bottomY, 0.03f * u);
-        }
-
-        private static void BuildCandyCane(Transform root, Frame f)
-        {
-            float u = f.U;
-            // Diagonal red/white stripes across the top deck — the
-            // candy-cane paint, as overlay bands so the saved paint
-            // underneath is never touched and toggling off restores
-            // the vehicle exactly.
-            float stripeLen = Mathf.Min(f.B.size.x * 0.96f, 1.0f * u);
-            int stripes = 7;
-            for (int i = 0; i < stripes; i++)
-            {
-                float t = stripes == 1 ? 0.5f : i / (float)(stripes - 1);
-                float z = f.B.center.z + (t - 0.5f) * 2f * f.HalfL * 0.80f;
-                Part(root, "Christmas_CandyStripe", PrimitiveType.Cube,
-                    new Vector3(f.Cx, f.Top + 0.012f * u, z),
-                    new Vector3(stripeLen, 0.022f * u, 0.085f * u),
-                    i % 2 == 0 ? RedMat : WhiteMat,
-                    new Vector3(0f, 24f, 0f));
-            }
-            // Two candy canes standing at the front corners.
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float x = f.Cx + side * Mathf.Clamp(f.HalfW * 0.8f, 0.14f * u, 0.42f * u);
-                float z = f.Front - 0.04f * u;
-                float baseY = f.MidY;
-                float caneH = 0.42f * u;
-                Part(root, "Christmas_CandyCane", PrimitiveType.Cylinder,
-                    new Vector3(x, baseY + caneH * 0.5f, z),
-                    new Vector3(0.045f * u, caneH * 0.5f, 0.045f * u), WhiteMat);
-                for (int ring = 0; ring < 4; ring++)
-                {
-                    Part(root, "Christmas_CandyCaneRing", PrimitiveType.Cylinder,
-                        new Vector3(x, baseY + caneH * (0.14f + ring * 0.22f), z),
-                        new Vector3(0.052f * u, 0.030f * u, 0.052f * u), RedMat,
-                        new Vector3(0f, 0f, 18f));
-                }
-                // Hook: half-torus look from a full small torus
-                // sunk into the pole top, curving inward.
-                MeshPart(root, "Christmas_CandyCaneHook", TorusMesh(),
-                    new Vector3(x - side * 0.055f * u, baseY + caneH, z),
-                    new Vector3(0.055f * u, 0.055f * u, 0.055f * u), RedMat,
-                    Vector3.zero);
-            }
-        }
-
-        private static void BuildPresents(Transform root, Frame f)
-        {
-            float u = f.U;
-            Color[] wraps =
-            {
-                new Color(0.80f, 0.10f, 0.16f),
-                new Color(0.10f, 0.55f, 0.28f),
-                new Color(0.16f, 0.32f, 0.85f),
-                new Color(0.62f, 0.20f, 0.75f),
-            };
-            // Rear deck cluster, offset to one side so the tree
-            // (other side) and presents stack without colliding.
-            float deckY = f.Top;
-            float rearZ = f.B.center.z - f.HalfL * 0.62f;
-            Vector3[] offsets =
-            {
-                new Vector3(-0.20f * u, 0f, 0f),
-                new Vector3(-0.05f * u, 0f, -0.10f * u),
-                new Vector3(-0.13f * u, 0f, 0.11f * u),
-                new Vector3(-0.20f * u, 0.13f * u, 0f),
-            };
-            float[] sizes = { 0.16f * u, 0.12f * u, 0.10f * u, 0.09f * u };
-            for (int i = 0; i < offsets.Length; i++)
-            {
-                float s = sizes[i];
-                Vector3 pos = new Vector3(f.Cx + offsets[i].x,
-                    deckY + offsets[i].y + s * 0.5f, rearZ + offsets[i].z);
-                float yaw = i * 17f - 12f;
-                Part(root, "Christmas_Present", PrimitiveType.Cube, pos,
-                    new Vector3(s, s, s), Mat(wraps[i % wraps.Length]),
-                    new Vector3(0f, yaw, 0f));
-                // Ribbon cross + bow.
-                Part(root, "Christmas_PresentRibbon", PrimitiveType.Cube, pos,
-                    new Vector3(s * 1.02f, s * 1.02f, s * 0.24f), GoldMat,
-                    new Vector3(0f, yaw, 0f));
-                Part(root, "Christmas_PresentRibbon", PrimitiveType.Cube, pos,
-                    new Vector3(s * 0.24f, s * 1.02f, s * 1.02f), GoldMat,
-                    new Vector3(0f, yaw, 0f));
-                Ball(root, "Christmas_PresentBow",
-                    pos + new Vector3(0f, s * 0.58f, 0f), s * 0.34f, GoldMat);
-            }
-        }
-
-        private static void BuildTree(Transform root, Frame f)
-        {
-            float u = f.U;
-            float treeH = 0.52f * u;
-            float baseY = f.Top;
-            Vector3 basePos = new Vector3(f.Cx + 0.20f * u, baseY,
-                f.B.center.z - f.HalfL * 0.60f);
-            Part(root, "Christmas_TreeTrunk", PrimitiveType.Cylinder,
-                basePos + new Vector3(0f, 0.05f * u, 0f),
-                new Vector3(0.06f * u, 0.05f * u, 0.06f * u), BrownMat);
-            float[] coneR = { 0.20f * u, 0.155f * u, 0.105f * u };
-            float[] coneY = { 0.20f * u, 0.34f * u, 0.46f * u };
-            for (int i = 0; i < 3; i++)
-            {
-                MeshPart(root, "Christmas_Tree", ConeMesh(),
-                    basePos + new Vector3(0f, coneY[i], 0f),
-                    new Vector3(coneR[i] * 2f, 0.30f * u, coneR[i] * 2f),
-                    i % 2 == 0 ? GreenMat : DarkGreenMat, Vector3.zero);
-                // Garland ring on each tier.
-                MeshPart(root, "Christmas_TreeGarland", TorusMesh(),
-                    basePos + new Vector3(0f, coneY[i] - 0.10f * u, 0f),
-                    new Vector3(coneR[i] * 0.92f, coneR[i] * 0.92f, coneR[i] * 0.92f),
-                    GoldMat, new Vector3(90f, 0f, 0f));
-            }
-            // Ornaments.
-            Color[] ornamentColors =
-            {
-                new Color(0.90f, 0.12f, 0.18f),
-                new Color(0.98f, 0.78f, 0.15f),
-                new Color(0.25f, 0.50f, 1f),
-                new Color(0.95f, 0.45f, 0.85f),
-            };
-            System.Random rng = new System.Random(2512);
-            for (int i = 0; i < 14; i++)
-            {
-                float t = (float)rng.NextDouble();
-                float y = 0.12f * u + t * (treeH - 0.16f * u);
-                float radiusAtY = Mathf.Lerp(0.19f * u, 0.04f * u, t);
-                float a = (float)(rng.NextDouble() * Math.PI * 2.0);
-                Ball(root, "Christmas_TreeOrnament",
-                    basePos + new Vector3(Mathf.Cos(a) * radiusAtY, y,
-                        Mathf.Sin(a) * radiusAtY),
-                    0.038f * u,
-                    Mat(ornamentColors[i % ornamentColors.Length], 0.7f));
-            }
-            // Gold star: two crossed flattened boxes + glow ball.
-            Vector3 star = basePos + new Vector3(0f, treeH + 0.07f * u, 0f);
-            Part(root, "Christmas_TreeStar", PrimitiveType.Cube, star,
-                new Vector3(0.035f * u, 0.16f * u, 0.035f * u), GoldMat);
-            Part(root, "Christmas_TreeStar", PrimitiveType.Cube, star,
-                new Vector3(0.16f * u, 0.035f * u, 0.035f * u), GoldMat);
-            Part(root, "Christmas_TreeStar", PrimitiveType.Cube, star,
-                new Vector3(0.035f * u, 0.035f * u, 0.16f * u), GoldMat);
-            Ball(root, "Christmas_TreeStarCore", star, 0.06f * u, GoldMat);
-        }
-
-        private static void BuildBells(Transform root, Frame f,
-            ChristmasAnimator animator)
-        {
-            float u = f.U;
-            // Gold bells strung along both lower sides + front.
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float x = f.Cx + side * (f.HalfW + 0.025f * u);
-                for (int i = 0; i < 3; i++)
-                {
-                    float z = f.B.center.z + (i - 1) * f.HalfL * 0.55f;
-                    Bell(root, new Vector3(x, f.B.min.y + f.B.size.y * 0.30f, z), u);
+                    UnityEngine.Object.Destroy(state.Clones[i]);
                 }
             }
-            Bell(root, new Vector3(f.Cx - 0.10f * u,
-                f.B.min.y + f.B.size.y * 0.30f, f.Front + 0.03f * u), u);
-            Bell(root, new Vector3(f.Cx + 0.10f * u,
-                f.B.min.y + f.B.size.y * 0.30f, f.Front + 0.03f * u), u);
-            animator.EnableBells();
+            for (int i = 0; i < state.CacheKeys.Count; i++)
+            {
+                ReleaseCached(state.CacheKeys[i]);
+            }
+            state.Renderers.Clear();
+            state.Originals.Clear();
+            state.Clones.Clear();
+            state.CacheKeys.Clear();
         }
 
-        private static void Bell(Transform root, Vector3 pos, float u)
+        private static void RemoveLegacyChildren(GameObject vehicleRoot)
         {
-            Ball(root, "Christmas_SleighBell", pos, 0.075f * u, GoldMat);
-            Part(root, "Christmas_SleighBellBand", PrimitiveType.Cube,
-                pos + new Vector3(0f, -0.018f * u, 0f),
-                new Vector3(0.078f * u, 0.016f * u, 0.078f * u), BrownMat);
-            Ball(root, "Christmas_SleighBellTop",
-                pos + new Vector3(0f, 0.045f * u, 0f), 0.032f * u, RedMat);
+            Transform legacy = vehicleRoot.transform.Find(LegacyChristmasRoot);
+            if (legacy != null)
+            {
+                UnityEngine.Object.DestroyImmediate(legacy.gameObject);
+            }
+            legacy = vehicleRoot.transform.Find(LegacyHalloweenRoot);
+            if (legacy != null)
+            {
+                UnityEngine.Object.DestroyImmediate(legacy.gameObject);
+            }
+        }
+
+        private static bool IsSkippedPart(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+            string lower = name.ToLowerInvariant();
+            for (int i = 0; i < SkipNameKeywords.Length; i++)
+            {
+                if (lower.Contains(SkipNameKeywords[i]))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // ----------------------------------------------------------
-        // Generated meshes (shared, built once).
+        // Compositing + cache. One composited texture per source
+        // texture + masks (+ base colour for solid sheets), shared
+        // by every renderer/vehicle using it, reference counted.
         // ----------------------------------------------------------
-        private static Mesh ConeMesh()
+        private static Texture2D Composite(Texture2D baseMap, Color baseColor,
+            ChristmasDecoration christmas, HalloweenDecoration halloween,
+            out string cacheKey)
         {
-            if (coneMesh != null)
+            cacheKey = (baseMap != null
+                    ? "tex" + baseMap.GetInstanceID()
+                    : "solid" + ColorUtility.ToHtmlStringRGBA(baseColor))
+                + "|c" + (int)christmas + "|h" + (int)halloween;
+            CacheEntry entry;
+            if (textureCache.TryGetValue(cacheKey, out entry)
+                && entry.Texture != null)
             {
-                return coneMesh;
+                entry.Refs++;
+                entry.LastUse = ++cacheClock;
+                return entry.Texture;
             }
-            // Unit cone: radius 0.5, height 1, centred, apex +Y.
-            int segments = 18;
-            List<Vector3> verts = new List<Vector3>();
-            List<int> tris = new List<int>();
-            verts.Add(new Vector3(0f, 0.5f, 0f));   // 0 apex
-            verts.Add(new Vector3(0f, -0.5f, 0f));  // 1 base centre
-            for (int i = 0; i < segments; i++)
-            {
-                float a = i / (float)segments * Mathf.PI * 2f;
-                verts.Add(new Vector3(Mathf.Cos(a) * 0.5f, -0.5f,
-                    Mathf.Sin(a) * 0.5f));
-            }
-            for (int i = 0; i < segments; i++)
-            {
-                int a = 2 + i;
-                int b = 2 + (i + 1) % segments;
-                tris.Add(0); tris.Add(b); tris.Add(a);
-                tris.Add(1); tris.Add(a); tris.Add(b);
-            }
-            coneMesh = new Mesh();
-            coneMesh.name = "ChristmasCone";
-            coneMesh.SetVertices(verts);
-            coneMesh.SetTriangles(tris, 0);
-            coneMesh.RecalculateNormals();
-            coneMesh.RecalculateBounds();
-            return coneMesh;
-        }
 
-        private static Mesh TorusMesh()
-        {
-            if (torusMesh != null)
+            Color32[] pixels;
+            int width;
+            int height;
+            if (baseMap != null)
             {
-                return torusMesh;
-            }
-            // Unit torus in the XY plane (facing +Z): major radius
-            // 1, tube 0.30 — scale by the wanted ring radius.
-            int major = 24;
-            int minor = 10;
-            List<Vector3> verts = new List<Vector3>();
-            List<int> tris = new List<int>();
-            for (int i = 0; i <= major; i++)
-            {
-                float a = i / (float)major * Mathf.PI * 2f;
-                Vector3 centre = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-                for (int j = 0; j <= minor; j++)
+                Color32[] src = VehiclePaint.ReadablePixels(baseMap);
+                if (src == null || src.Length != baseMap.width * baseMap.height)
                 {
-                    float b = j / (float)minor * Mathf.PI * 2f;
-                    Vector3 offset = new Vector3(
-                        Mathf.Cos(a) * Mathf.Cos(b),
-                        Mathf.Sin(a) * Mathf.Cos(b),
-                        Mathf.Sin(b)) * 0.30f;
-                    verts.Add(centre + offset);
+                    cacheKey = null;
+                    return null;
+                }
+                width = Mathf.Min(baseMap.width, MaxTextureSize);
+                height = Mathf.Min(baseMap.height, MaxTextureSize);
+                pixels = new Color32[width * height];
+                for (int y = 0; y < height; y++)
+                {
+                    int sy = y * baseMap.height / height;
+                    for (int x = 0; x < width; x++)
+                    {
+                        int sx = x * baseMap.width / width;
+                        pixels[y * width + x] = src[sy * baseMap.width + sx];
+                    }
                 }
             }
-            for (int i = 0; i < major; i++)
+            else
             {
-                for (int j = 0; j < minor; j++)
+                width = SolidSheetSize;
+                height = SolidSheetSize;
+                pixels = new Color32[width * height];
+                Color32 fill = baseColor;
+                fill.a = 255;
+                for (int i = 0; i < pixels.Length; i++)
                 {
-                    int a = i * (minor + 1) + j;
-                    int b = a + minor + 1;
-                    tris.Add(a); tris.Add(b); tris.Add(a + 1);
-                    tris.Add(b); tris.Add(b + 1); tris.Add(a + 1);
+                    pixels[i] = fill;
                 }
             }
-            torusMesh = new Mesh();
-            torusMesh.name = "ChristmasTorus";
-            torusMesh.SetVertices(verts);
-            torusMesh.SetTriangles(tris, 0);
-            torusMesh.RecalculateNormals();
-            torusMesh.RecalculateBounds();
-            return torusMesh;
+
+            SeasonalMotifs.Draw(pixels, width, height, christmas, halloween);
+
+            Texture2D result = new Texture2D(width, height,
+                TextureFormat.RGBA32, true);
+            result.name = "SeasonalTexture_c" + (int)christmas
+                + "_h" + (int)halloween;
+            result.wrapMode = baseMap != null
+                ? baseMap.wrapMode : TextureWrapMode.Repeat;
+            result.filterMode = FilterMode.Bilinear;
+            result.anisoLevel = 4;
+            result.SetPixels32(pixels);
+            result.Apply(true, true);
+
+            entry = new CacheEntry();
+            entry.Texture = result;
+            entry.Refs = 1;
+            entry.LastUse = ++cacheClock;
+            textureCache[cacheKey] = entry;
+            TrimCache();
+            return result;
         }
 
-        private static Mesh BallMesh()
+        private static void ReleaseCached(string cacheKey)
         {
-            if (ballMesh != null)
+            if (string.IsNullOrEmpty(cacheKey))
             {
-                return ballMesh;
+                return;
             }
-            // Icosphere (subdivided once, flat normals): unit
-            // diameter, ~80 faces — bulbs, berries, flakes.
-            float t = (1f + Mathf.Sqrt(5f)) / 2f;
-            Vector3[] baseVerts =
+            CacheEntry entry;
+            if (!textureCache.TryGetValue(cacheKey, out entry))
             {
-                new Vector3(-1f, t, 0f), new Vector3(1f, t, 0f),
-                new Vector3(-1f, -t, 0f), new Vector3(1f, -t, 0f),
-                new Vector3(0f, -1f, t), new Vector3(0f, 1f, t),
-                new Vector3(0f, -1f, -t), new Vector3(0f, 1f, -t),
-                new Vector3(t, 0f, -1f), new Vector3(t, 0f, 1f),
-                new Vector3(-t, 0f, -1f), new Vector3(-t, 0f, 1f),
-            };
-            int[] faces =
-            {
-                0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11,
-                1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
-                3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9,
-                4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1,
-            };
-            List<Vector3> verts = new List<Vector3>();
-            List<int> tris = new List<int>();
-            for (int i = 0; i < faces.Length; i += 3)
-            {
-                Vector3 a = baseVerts[faces[i]].normalized * 0.5f;
-                Vector3 b = baseVerts[faces[i + 1]].normalized * 0.5f;
-                Vector3 c = baseVerts[faces[i + 2]].normalized * 0.5f;
-                Vector3 ab = ((a + b) * 0.5f).normalized * 0.5f;
-                Vector3 bc = ((b + c) * 0.5f).normalized * 0.5f;
-                Vector3 ca = ((c + a) * 0.5f).normalized * 0.5f;
-                int start = verts.Count;
-                verts.Add(a); verts.Add(b); verts.Add(c);
-                verts.Add(ab); verts.Add(bc); verts.Add(ca);
-                tris.Add(start); tris.Add(start + 3); tris.Add(start + 5);
-                tris.Add(start + 3); tris.Add(start + 1); tris.Add(start + 4);
-                tris.Add(start + 5); tris.Add(start + 4); tris.Add(start + 2);
-                tris.Add(start + 3); tris.Add(start + 4); tris.Add(start + 5);
+                return;
             }
-            ballMesh = new Mesh();
-            ballMesh.name = "ChristmasBall";
-            ballMesh.SetVertices(verts);
-            ballMesh.SetTriangles(tris, 0);
-            ballMesh.RecalculateNormals();
-            ballMesh.RecalculateBounds();
-            return ballMesh;
+            entry.Refs--;
+            if (entry.Refs <= 0)
+            {
+                textureCache.Remove(cacheKey);
+                if (entry.Texture != null)
+                {
+                    UnityEngine.Object.Destroy(entry.Texture);
+                }
+            }
+        }
+
+        private static void TrimCache()
+        {
+            while (textureCache.Count > MaxCacheEntries)
+            {
+                string oldestKey = null;
+                int oldestUse = int.MaxValue;
+                foreach (KeyValuePair<string, CacheEntry> pair in textureCache)
+                {
+                    if (pair.Value.Refs <= 0 && pair.Value.LastUse < oldestUse)
+                    {
+                        oldestUse = pair.Value.LastUse;
+                        oldestKey = pair.Key;
+                    }
+                }
+                if (oldestKey == null)
+                {
+                    return;
+                }
+                CacheEntry entry = textureCache[oldestKey];
+                textureCache.Remove(oldestKey);
+                if (entry.Texture != null)
+                {
+                    UnityEngine.Object.Destroy(entry.Texture);
+                }
+            }
+        }
+    }
+
+    /// <summary>Back-compat wrapper: the v388 call sites now
+    /// apply BOTH seasons (Christmas mask + saved Halloween).</summary>
+    public static class ChristmasDecorations
+    {
+        public static void Apply(GameObject vehicleRoot,
+            ChristmasDecoration decorations)
+        {
+            SeasonalTextureState state = vehicleRoot != null
+                ? vehicleRoot.GetComponent<SeasonalTextureState>() : null;
+            SeasonalDecorations.Apply(vehicleRoot, decorations,
+                state != null ? state.Halloween : HalloweenDecoration.None);
+        }
+
+        public static void ApplySaved(GameObject vehicleRoot, string key)
+        {
+            // key is a full Christmas store key; recover the suffix.
+            string suffix = key != null
+                && key.StartsWith("Groundfire.Christmas.", StringComparison.Ordinal)
+                ? key.Substring("Groundfire.Christmas.".Length) : key;
+            SeasonalDecorations.ApplySaved(vehicleRoot, suffix);
+        }
+
+        public static void ApplyToPlayerVehicle()
+        {
+            SeasonalDecorations.ApplyToPlayerVehicle();
+        }
+
+        public static void Remove(GameObject vehicleRoot)
+        {
+            SeasonalDecorations.Remove(vehicleRoot);
         }
     }
 
     /// <summary>
-    /// One component per decorated vehicle: twinkles the light
-    /// bulbs (four materials), drifts the pooled snowflakes, and
-    /// jingles the sleigh bells while the equipped vehicle moves.
-    /// No per-frame allocations; idle cost is a few float ops when
-    /// only static decorations are on.
+    /// Procedural motif painter. Everything is drawn in normalised
+    /// texture space (u,v in 0..1, v up) as repeating patterns, so
+    /// the same code decorates a car texture, a ship atlas and a
+    /// generated solid sheet. Stacking order is defined: base
+    /// washes/stripes, then patterns, then icon motifs — Christmas
+    /// before Halloween within each stage.
     /// </summary>
-    public class ChristmasAnimator : MonoBehaviour
+    public static class SeasonalMotifs
     {
-        private readonly List<Material> twinkleMaterials = new List<Material>();
-        private readonly List<Color> twinkleColors = new List<Color>();
-        private Transform[] snowflakes;
-        private float[] snowSpeeds;
-        private float snowTopY;
-        private float snowBottomY;
-        private float snowDrift;
+        private class Canvas
+        {
+            public Color32[] P;
+            public int W;
+            public int H;
+
+            public void Blend(float u, float v, Color color, float alpha)
+            {
+                int x = Mathf.FloorToInt(u * W);
+                int y = Mathf.FloorToInt(v * H);
+                if (x < 0 || x >= W || y < 0 || y >= H || alpha <= 0f)
+                {
+                    return;
+                }
+                int i = y * W + x;
+                Color32 c = P[i];
+                float a = Mathf.Clamp01(alpha);
+                c.r = (byte)Mathf.Clamp(Mathf.RoundToInt(
+                    c.r + (color.r * 255f - c.r) * a), 0, 255);
+                c.g = (byte)Mathf.Clamp(Mathf.RoundToInt(
+                    c.g + (color.g * 255f - c.g) * a), 0, 255);
+                c.b = (byte)Mathf.Clamp(Mathf.RoundToInt(
+                    c.b + (color.b * 255f - c.b) * a), 0, 255);
+                P[i] = c;
+            }
+
+            // Filled rect in u,v (v0 bottom).
+            public void Rect(float u0, float v0, float u1, float v1,
+                Color color, float alpha)
+            {
+                int x0 = Mathf.Max(0, Mathf.FloorToInt(u0 * W));
+                int x1 = Mathf.Min(W - 1, Mathf.CeilToInt(u1 * W));
+                int y0 = Mathf.Max(0, Mathf.FloorToInt(v0 * H));
+                int y1 = Mathf.Min(H - 1, Mathf.CeilToInt(v1 * H));
+                for (int y = y0; y <= y1; y++)
+                {
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        Blend(x / (float)W, y / (float)H, color, alpha);
+                    }
+                }
+            }
+
+            // Ellipse, radii in u/v units.
+            public void Ellipse(float cu, float cv, float ru, float rv,
+                Color color, float alpha)
+            {
+                int x0 = Mathf.Max(0, Mathf.FloorToInt((cu - ru) * W));
+                int x1 = Mathf.Min(W - 1, Mathf.CeilToInt((cu + ru) * W));
+                int y0 = Mathf.Max(0, Mathf.FloorToInt((cv - rv) * H));
+                int y1 = Mathf.Min(H - 1, Mathf.CeilToInt((cv + rv) * H));
+                for (int y = y0; y <= y1; y++)
+                {
+                    float dv = (y / (float)H - cv) / rv;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float du = (x / (float)W - cu) / ru;
+                        if (du * du + dv * dv <= 1f)
+                        {
+                            Blend(x / (float)W, y / (float)H, color, alpha);
+                        }
+                    }
+                }
+            }
+
+            // Ring (ellipse outline with thickness in u units).
+            public void Ring(float cu, float cv, float ru, float rv,
+                float thick, Color color, float alpha)
+            {
+                int x0 = Mathf.Max(0, Mathf.FloorToInt((cu - ru) * W));
+                int x1 = Mathf.Min(W - 1, Mathf.CeilToInt((cu + ru) * W));
+                int y0 = Mathf.Max(0, Mathf.FloorToInt((cv - rv) * H));
+                int y1 = Mathf.Min(H - 1, Mathf.CeilToInt((cv + rv) * H));
+                float inner = 1f - thick / Mathf.Max(ru, rv);
+                for (int y = y0; y <= y1; y++)
+                {
+                    float dv = (y / (float)H - cv) / rv;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float du = (x / (float)W - cu) / ru;
+                        float d = du * du + dv * dv;
+                        if (d <= 1f && d >= inner * inner)
+                        {
+                            Blend(x / (float)W, y / (float)H, color, alpha);
+                        }
+                    }
+                }
+            }
+
+            // Thick line segment, width in u units.
+            public void Line(float u0, float v0, float u1, float v1,
+                float width, Color color, float alpha)
+            {
+                int steps = Mathf.Max(2, Mathf.CeilToInt(
+                    Mathf.Sqrt((u1 - u0) * (u1 - u0) + (v1 - v0) * (v1 - v0))
+                    * Mathf.Max(W, H)));
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = i / (float)steps;
+                    Ellipse(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t,
+                        width * 0.5f, width * 0.5f * W / Mathf.Max(1, H),
+                        color, alpha);
+                }
+            }
+
+            // Filled triangle.
+            public void Triangle(float au, float av, float bu, float bv,
+                float cu, float cv, Color color, float alpha)
+            {
+                float u0 = Mathf.Min(au, Mathf.Min(bu, cu));
+                float u1 = Mathf.Max(au, Mathf.Max(bu, cu));
+                float v0 = Mathf.Min(av, Mathf.Min(bv, cv));
+                float v1 = Mathf.Max(av, Mathf.Max(bv, cv));
+                int x0 = Mathf.Max(0, Mathf.FloorToInt(u0 * W));
+                int x1 = Mathf.Min(W - 1, Mathf.CeilToInt(u1 * W));
+                int y0 = Mathf.Max(0, Mathf.FloorToInt(v0 * H));
+                int y1 = Mathf.Min(H - 1, Mathf.CeilToInt(v1 * H));
+                float denom = (bv - cv) * (au - cu) + (cu - bu) * (av - cv);
+                if (Mathf.Abs(denom) < 1e-9f)
+                {
+                    return;
+                }
+                for (int y = y0; y <= y1; y++)
+                {
+                    float v = y / (float)H;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float u = x / (float)W;
+                        float w0 = ((bv - cv) * (u - cu)
+                            + (cu - bu) * (v - cv)) / denom;
+                        float w1 = ((cv - av) * (u - cu)
+                            + (au - cu) * (v - cv)) / denom;
+                        float w2 = 1f - w0 - w1;
+                        if (w0 >= 0f && w1 >= 0f && w2 >= 0f)
+                        {
+                            Blend(u, v, color, alpha);
+                        }
+                    }
+                }
+            }
+
+            // Four-point star / sparkle.
+            public void Star(float cu, float cv, float r,
+                Color color, float alpha)
+            {
+                Triangle(cu, cv + r, cu - r * 0.28f, cv, cu + r * 0.28f, cv,
+                    color, alpha);
+                Triangle(cu, cv - r, cu - r * 0.28f, cv, cu + r * 0.28f, cv,
+                    color, alpha);
+                Triangle(cu - r, cv, cu, cv - r * 0.28f, cu, cv + r * 0.28f,
+                    color, alpha);
+                Triangle(cu + r, cv, cu, cv - r * 0.28f, cu, cv + r * 0.28f,
+                    color, alpha);
+            }
+        }
+
+        private static Color C(float r, float g, float b)
+        {
+            return new Color(r, g, b);
+        }
+
+        // Deterministic 0..1 hash for scatter placement.
+        private static float Hash(int seed)
+        {
+            float s = Mathf.Sin(seed * 127.1f + 311.7f) * 43758.5453f;
+            return s - Mathf.Floor(s);
+        }
+
+        public static void Draw(Color32[] pixels, int width, int height,
+            ChristmasDecoration christmas, HalloweenDecoration halloween)
+        {
+            Canvas c = new Canvas { P = pixels, W = width, H = height };
+
+            // Stage 1 — base washes / stripes.
+            if ((christmas & ChristmasDecoration.Gingerbread) != 0) Gingerbread(c);
+            if ((christmas & ChristmasDecoration.CandyCane) != 0) CandyStripes(c);
+            if ((christmas & ChristmasDecoration.Snow) != 0) SnowWash(c);
+            if ((halloween & HalloweenDecoration.Fog) != 0) FogWash(c);
+            if ((halloween & HalloweenDecoration.Vampire) != 0) VampireWash(c);
+            if ((halloween & HalloweenDecoration.Zombie) != 0) ZombieWash(c);
+
+            // Stage 2 — patterns.
+            if ((christmas & ChristmasDecoration.Lights) != 0) LightStrings(c, false);
+            if ((christmas & ChristmasDecoration.SleighBells) != 0) BellPattern(c);
+            if ((halloween & HalloweenDecoration.HauntedLights) != 0) LightStrings(c, true);
+            if ((halloween & HalloweenDecoration.SpiderWebs) != 0) SpiderWebs(c);
+            if ((halloween & HalloweenDecoration.SpookySounds) != 0) MoonStars(c);
+
+            // Stage 3 — icon motifs, tiled.
+            if ((christmas & ChristmasDecoration.Wreath) != 0) Tile(c, 3, 3, Wreath);
+            if ((christmas & ChristmasDecoration.SantaHat) != 0) Tile(c, 3, 3, SantaHat);
+            if ((christmas & ChristmasDecoration.Reindeer) != 0) Tile(c, 3, 3, Reindeer);
+            if ((christmas & ChristmasDecoration.CandyCane) != 0) Tile(c, 4, 4, CandyCaneIcon);
+            if ((christmas & ChristmasDecoration.Presents) != 0) Tile(c, 3, 3, Present);
+            if ((christmas & ChristmasDecoration.Tree) != 0) Tile(c, 3, 3, Tree);
+            if ((halloween & HalloweenDecoration.JackOLantern) != 0) Tile(c, 3, 3, Pumpkin);
+            if ((halloween & HalloweenDecoration.Ghost) != 0) Tile(c, 3, 3, Ghost);
+            if ((halloween & HalloweenDecoration.Skeleton) != 0) Tile(c, 3, 3, Skeleton);
+            if ((halloween & HalloweenDecoration.Bats) != 0) Tile(c, 3, 3, BatMoon);
+            if ((halloween & HalloweenDecoration.WitchHat) != 0) Tile(c, 3, 3, WitchHat);
+            if ((halloween & HalloweenDecoration.Tombstone) != 0) Tile(c, 3, 3, Tombstone);
+        }
+
+        private delegate void Icon(Canvas c, float cu, float cv, float s, int seed);
+
+        // Repeats an icon on a cols x rows grid, alternate rows
+        // offset half a tile so seams still carry motifs.
+        private static void Tile(Canvas c, int cols, int rows, Icon icon)
+        {
+            float tw = 1f / cols;
+            float th = 1f / rows;
+            float s = Mathf.Min(tw, th) * 0.42f;
+            for (int row = 0; row < rows; row++)
+            {
+                for (int col = 0; col < cols; col++)
+                {
+                    float cu = (col + 0.5f) * tw
+                        + (row % 2 == 1 ? tw * 0.25f : -tw * 0.25f);
+                    float cv = (row + 0.5f) * th;
+                    icon(c, cu, cv, s, row * 31 + col * 7 + cols);
+                }
+            }
+        }
+
+        // ---------------- Stage 1: washes ----------------
+
+        private static void Gingerbread(Canvas c)
+        {
+            Color brown = C(0.45f, 0.26f, 0.12f);
+            Color icing = C(0.98f, 0.96f, 0.90f);
+            c.Rect(0f, 0f, 1f, 1f, brown, 0.45f);
+            // Icing scallop bands.
+            for (int band = 0; band < 4; band++)
+            {
+                float v = 0.125f + band * 0.25f;
+                for (int i = 0; i < 16; i++)
+                {
+                    c.Ellipse((i + 0.5f) / 16f, v, 1f / 32f, 0.018f,
+                        icing, 0.9f);
+                }
+            }
+            // Gumdrops.
+            Color[] drops =
+            {
+                C(0.85f, 0.15f, 0.20f), C(0.20f, 0.70f, 0.30f),
+                C(0.95f, 0.75f, 0.20f), C(0.30f, 0.50f, 0.95f),
+                C(0.90f, 0.40f, 0.75f),
+            };
+            for (int i = 0; i < 40; i++)
+            {
+                c.Ellipse(Hash(i * 3 + 1), Hash(i * 3 + 2), 0.016f, 0.016f,
+                    drops[i % drops.Length], 0.95f);
+            }
+        }
+
+        private static void CandyStripes(Canvas c)
+        {
+            Color red = C(0.82f, 0.10f, 0.14f);
+            Color white = C(0.97f, 0.97f, 0.95f);
+            // Diagonal red/white stripes over the whole texture.
+            int step = Mathf.Max(2, c.W / 256);
+            for (int y = 0; y < c.H; y += step)
+            {
+                for (int x = 0; x < c.W; x += step)
+                {
+                    float u = x / (float)c.W;
+                    float v = y / (float)c.H;
+                    float phase = (u + v) * 6f;
+                    bool redBand = Mathf.Floor(phase) % 2f == 0f;
+                    c.Rect(u, v, u + step / (float)c.W,
+                        v + step / (float)c.H,
+                        redBand ? red : white, redBand ? 0.55f : 0.45f);
+                }
+            }
+        }
+
+        private static void SnowWash(Canvas c)
+        {
+            Color snow = C(0.96f, 0.98f, 1f);
+            // White cap fading down from the top of the texture.
+            int bands = 24;
+            for (int i = 0; i < bands; i++)
+            {
+                float v0 = 1f - (i + 1) / (float)bands * 0.45f;
+                float v1 = 1f - i / (float)bands * 0.45f;
+                float alpha = 0.85f * (1f - i / (float)bands);
+                c.Rect(0f, v0, 1f, v1, snow, alpha);
+            }
+            // Snowflakes.
+            for (int i = 0; i < 60; i++)
+            {
+                float u = Hash(i * 5 + 11);
+                float v = Hash(i * 5 + 12);
+                float r = 0.008f + Hash(i * 5 + 13) * 0.010f;
+                c.Star(u, v, r, snow, 0.9f);
+                c.Ellipse(u, v, r * 0.3f, r * 0.3f, snow, 0.9f);
+            }
+        }
+
+        private static void FogWash(Canvas c)
+        {
+            Color fog = C(0.78f, 0.84f, 0.80f);
+            c.Rect(0f, 0f, 1f, 1f, fog, 0.30f);
+            // Drifting wisps: soft horizontal bands, denser low.
+            for (int i = 0; i < 10; i++)
+            {
+                float v = Hash(i * 7 + 21) * 0.9f;
+                float thick = 0.03f + Hash(i * 7 + 22) * 0.05f;
+                float alpha = 0.18f + (1f - v) * 0.30f;
+                for (int seg = 0; seg < 8; seg++)
+                {
+                    float u = seg / 8f + Hash(i * 13 + seg) * 0.04f;
+                    c.Ellipse(u, v + Mathf.Sin(seg * 1.3f + i) * 0.015f,
+                        0.09f, thick, fog, alpha);
+                }
+            }
+        }
+
+        private static void VampireWash(Canvas c)
+        {
+            Color black = C(0.08f, 0.05f, 0.10f);
+            Color blood = C(0.55f, 0.05f, 0.10f);
+            c.Rect(0f, 0f, 1f, 1f, black, 0.35f);
+            // Cape-collar chevrons.
+            for (int row = 0; row < 3; row++)
+            {
+                float v = 0.18f + row * 0.32f;
+                for (int i = 0; i < 4; i++)
+                {
+                    float u = (i + 0.5f) / 4f;
+                    c.Triangle(u - 0.11f, v + 0.10f, u + 0.11f, v + 0.10f,
+                        u, v - 0.08f, blood, 0.75f);
+                    // Fangs under each chevron point.
+                    c.Triangle(u - 0.045f, v - 0.02f, u - 0.015f, v - 0.02f,
+                        u - 0.03f, v - 0.10f, C(0.97f, 0.97f, 0.94f), 0.95f);
+                    c.Triangle(u + 0.015f, v - 0.02f, u + 0.045f, v - 0.02f,
+                        u + 0.03f, v - 0.10f, C(0.97f, 0.97f, 0.94f), 0.95f);
+                }
+            }
+            // Blood drops.
+            for (int i = 0; i < 24; i++)
+            {
+                float u = Hash(i * 3 + 31);
+                float v = Hash(i * 3 + 32);
+                c.Ellipse(u, v, 0.010f, 0.016f, blood, 0.9f);
+                c.Triangle(u - 0.010f, v + 0.008f, u + 0.010f, v + 0.008f,
+                    u, v + 0.035f, blood, 0.9f);
+            }
+        }
+
+        private static void ZombieWash(Canvas c)
+        {
+            Color sick = C(0.42f, 0.58f, 0.30f);
+            Color dark = C(0.16f, 0.24f, 0.12f);
+            c.Rect(0f, 0f, 1f, 1f, sick, 0.40f);
+            // Mottled patches.
+            for (int i = 0; i < 36; i++)
+            {
+                c.Ellipse(Hash(i * 3 + 41), Hash(i * 3 + 42),
+                    0.04f + Hash(i * 3 + 43) * 0.05f,
+                    0.03f + Hash(i * 3 + 44) * 0.04f,
+                    i % 2 == 0 ? dark : sick, 0.35f);
+            }
+            // Stitch lines with cross stitches.
+            for (int s = 0; s < 5; s++)
+            {
+                float v = 0.12f + s * 0.19f;
+                float u0 = Hash(s * 9 + 51) * 0.3f;
+                float u1 = u0 + 0.45f + Hash(s * 9 + 52) * 0.3f;
+                c.Line(u0, v, u1, v + 0.03f, 0.006f, dark, 0.9f);
+                for (int i = 0; i < 7; i++)
+                {
+                    float u = u0 + (u1 - u0) * (i + 0.5f) / 7f;
+                    float vv = v + 0.03f * (i + 0.5f) / 7f;
+                    c.Line(u - 0.012f, vv - 0.020f, u + 0.012f, vv + 0.020f,
+                        0.005f, C(0.10f, 0.10f, 0.10f), 0.9f);
+                }
+            }
+        }
+
+        // ---------------- Stage 2: patterns ----------------
+
+        private static void LightStrings(Canvas c, bool haunted)
+        {
+            Color[] bulbs = haunted
+                ? new[]
+                {
+                    C(0.62f, 0.25f, 0.95f), C(0.98f, 0.52f, 0.10f),
+                    C(0.35f, 0.95f, 0.40f), C(0.95f, 0.85f, 0.25f),
+                }
+                : new[]
+                {
+                    C(0.90f, 0.15f, 0.18f), C(0.20f, 0.75f, 0.30f),
+                    C(0.98f, 0.80f, 0.20f), C(0.25f, 0.50f, 0.98f),
+                    C(0.95f, 0.45f, 0.80f),
+                };
+            Color wire = C(0.10f, 0.14f, 0.10f);
+            // Sagging strings across the texture.
+            for (int row = 0; row < 4; row++)
+            {
+                float baseV = 0.14f + row * 0.24f;
+                int count = 14;
+                float prevU = 0f;
+                float prevV = baseV;
+                for (int i = 0; i <= count; i++)
+                {
+                    float u = i / (float)count;
+                    float sag = Mathf.Sin(u * Mathf.PI * 3f) * 0.028f;
+                    float v = baseV + sag;
+                    if (i > 0)
+                    {
+                        c.Line(prevU, prevV, u, v, 0.004f, wire, 0.85f);
+                    }
+                    prevU = u;
+                    prevV = v;
+                    if (i < count)
+                    {
+                        float bu = (i + 0.5f) / count;
+                        float bv = baseV
+                            + Mathf.Sin(bu * Mathf.PI * 3f) * 0.028f - 0.022f;
+                        Color bulb = bulbs[(i + row * 2) % bulbs.Length];
+                        c.Ellipse(bu, bv, 0.020f, 0.020f, bulb, 0.35f);
+                        c.Ellipse(bu, bv, 0.011f, 0.014f, bulb, 0.98f);
+                        c.Ellipse(bu - 0.003f, bv + 0.005f, 0.0035f, 0.004f,
+                            C(1f, 1f, 1f), 0.9f);
+                    }
+                }
+            }
+        }
+
+        private static void BellPattern(Canvas c)
+        {
+            Color gold = C(0.95f, 0.75f, 0.22f);
+            Color darkGold = C(0.62f, 0.42f, 0.10f);
+            Color red = C(0.80f, 0.12f, 0.16f);
+            for (int row = 0; row < 4; row++)
+            {
+                for (int col = 0; col < 6; col++)
+                {
+                    float u = (col + 0.5f) / 6f
+                        + (row % 2 == 1 ? 1f / 24f : -1f / 24f);
+                    float v = 0.13f + row * 0.25f;
+                    c.Ellipse(u, v, 0.026f, 0.026f, gold, 0.98f);
+                    c.Rect(u - 0.026f, v - 0.008f, u + 0.026f, v - 0.002f,
+                        darkGold, 0.95f);
+                    c.Ellipse(u, v - 0.016f, 0.006f, 0.006f, darkGold, 0.98f);
+                    c.Ellipse(u, v + 0.030f, 0.010f, 0.008f, red, 0.98f);
+                    c.Ellipse(u - 0.009f, v + 0.010f, 0.007f, 0.007f,
+                        C(1f, 0.95f, 0.75f), 0.9f);
+                }
+            }
+        }
+
+        private static void SpiderWebs(Canvas c)
+        {
+            Color web = C(0.92f, 0.94f, 0.96f);
+            // Webs fanning from corners and edge midpoints.
+            float[,] anchors =
+            {
+                { 0f, 1f }, { 1f, 1f }, { 0f, 0f }, { 1f, 0f },
+                { 0.5f, 1f }, { 0.5f, 0f },
+            };
+            for (int a = 0; a < anchors.GetLength(0); a++)
+            {
+                float au = anchors[a, 0];
+                float av = anchors[a, 1];
+                float dirU = au < 0.5f ? 1f : au > 0.5f ? -1f : 0f;
+                float dirV = av > 0.5f ? -1f : 1f;
+                int spokes = 7;
+                float radius = 0.30f;
+                for (int s = 0; s < spokes; s++)
+                {
+                    float t = s / (float)(spokes - 1);
+                    float ang = t * Mathf.PI * 0.5f;
+                    float eu = au + dirU * Mathf.Cos(ang) * radius
+                        + (dirU == 0f ? (t - 0.5f) * radius * 1.4f : 0f);
+                    float ev = av + dirV * Mathf.Sin(ang) * radius;
+                    c.Line(au, av, eu, ev, 0.0035f, web, 0.85f);
+                }
+                for (int ring = 1; ring <= 4; ring++)
+                {
+                    float rr = radius * ring / 4f;
+                    float prevU = au + dirU * rr
+                        + (dirU == 0f ? -rr * 0.7f : 0f);
+                    float prevV = av;
+                    for (int s = 1; s < spokes; s++)
+                    {
+                        float t = s / (float)(spokes - 1);
+                        float ang = t * Mathf.PI * 0.5f;
+                        float eu = au + dirU * Mathf.Cos(ang) * rr
+                            + (dirU == 0f ? (t - 0.5f) * rr * 1.4f : 0f);
+                        float ev = av + dirV * Mathf.Sin(ang) * rr;
+                        // Sagging arc segment via midpoint pulled in.
+                        float mu = (prevU + eu) * 0.5f
+                            + (au - (prevU + eu) * 0.5f) * 0.12f;
+                        float mv = (prevV + ev) * 0.5f
+                            + (av - (prevV + ev) * 0.5f) * 0.12f;
+                        c.Line(prevU, prevV, mu, mv, 0.003f, web, 0.8f);
+                        c.Line(mu, mv, eu, ev, 0.003f, web, 0.8f);
+                        prevU = eu;
+                        prevV = ev;
+                    }
+                }
+                // Spider hanging from the web.
+                float su = au + dirU * radius * 0.55f;
+                float sv = av + dirV * radius * 0.55f;
+                c.Line(su, sv - dirV * 0.05f, su, sv, 0.0025f, web, 0.8f);
+                c.Ellipse(su, sv, 0.012f, 0.014f, C(0.08f, 0.08f, 0.10f), 0.98f);
+                for (int leg = 0; leg < 4; leg++)
+                {
+                    float ly = sv + (leg - 1.5f) * 0.008f;
+                    c.Line(su, ly, su - 0.028f, ly + 0.016f, 0.003f,
+                        C(0.08f, 0.08f, 0.10f), 0.95f);
+                    c.Line(su, ly, su + 0.028f, ly + 0.016f, 0.003f,
+                        C(0.08f, 0.08f, 0.10f), 0.95f);
+                }
+            }
+        }
+
+        private static void MoonStars(Canvas c)
+        {
+            Color moon = C(0.96f, 0.92f, 0.72f);
+            Color night = C(0.10f, 0.10f, 0.28f);
+            c.Rect(0f, 0f, 1f, 1f, night, 0.22f);
+            for (int i = 0; i < 7; i++)
+            {
+                float u = 0.10f + Hash(i * 3 + 61) * 0.8f;
+                float v = 0.12f + Hash(i * 3 + 62) * 0.76f;
+                float r = 0.035f + Hash(i * 3 + 63) * 0.02f;
+                c.Ellipse(u, v, r, r, moon, 0.95f);
+                c.Ellipse(u + r * 0.45f, v + r * 0.25f, r * 0.85f, r * 0.85f,
+                    night, 0.55f);
+            }
+            for (int i = 0; i < 70; i++)
+            {
+                c.Star(Hash(i * 3 + 71), Hash(i * 3 + 72),
+                    0.006f + Hash(i * 3 + 73) * 0.008f,
+                    C(0.98f, 0.96f, 0.85f), 0.9f);
+            }
+        }
+
+        // ---------------- Stage 3: icons ----------------
+
+        private static void Wreath(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color green = C(0.14f, 0.42f, 0.20f);
+            Color darkGreen = C(0.08f, 0.30f, 0.14f);
+            Color red = C(0.82f, 0.12f, 0.16f);
+            c.Ring(cu, cv, s, s, s * 0.42f, green, 0.98f);
+            c.Ring(cu, cv, s * 0.82f, s * 0.82f, s * 0.18f, darkGreen, 0.7f);
+            for (int i = 0; i < 10; i++)
+            {
+                float ang = i / 10f * Mathf.PI * 2f + seed;
+                float u = cu + Mathf.Cos(ang) * s * 0.80f;
+                float v = cv + Mathf.Sin(ang) * s * 0.80f;
+                c.Ellipse(u, v, s * 0.11f, s * 0.11f, red, 0.98f);
+            }
+            // Bow at the bottom.
+            float by = cv - s * 0.92f;
+            c.Triangle(cu, by, cu - s * 0.42f, by + s * 0.22f,
+                cu - s * 0.42f, by - s * 0.22f, red, 0.98f);
+            c.Triangle(cu, by, cu + s * 0.42f, by + s * 0.22f,
+                cu + s * 0.42f, by - s * 0.22f, red, 0.98f);
+            c.Ellipse(cu, by, s * 0.13f, s * 0.13f, C(0.65f, 0.08f, 0.12f), 0.98f);
+        }
+
+        private static void SantaHat(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color red = C(0.82f, 0.12f, 0.16f);
+            Color white = C(0.98f, 0.98f, 0.96f);
+            // Floppy cone leaning right, brim, pompom.
+            c.Triangle(cu - s * 0.85f, cv - s * 0.45f,
+                cu + s * 0.85f, cv - s * 0.45f,
+                cu + s * 0.55f, cv + s * 0.85f, red, 0.98f);
+            c.Ellipse(cu + s * 0.62f, cv + s * 0.88f, s * 0.24f, s * 0.24f,
+                white, 0.98f);
+            c.Rect(cu - s * 0.95f, cv - s * 0.72f, cu + s * 0.95f,
+                cv - s * 0.38f, white, 0.98f);
+            c.Ellipse(cu - s * 0.95f, cv - s * 0.55f, s * 0.17f, s * 0.17f,
+                white, 0.98f);
+            c.Ellipse(cu + s * 0.95f, cv - s * 0.55f, s * 0.17f, s * 0.17f,
+                white, 0.98f);
+        }
+
+        private static void Reindeer(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color brown = C(0.42f, 0.27f, 0.14f);
+            Color face = C(0.62f, 0.44f, 0.28f);
+            // Antlers: main beams + tines.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float bx = cu + side * s * 0.38f;
+                float by = cv + s * 0.35f;
+                float tx = cu + side * s * 0.85f;
+                float ty = cv + s * 1.05f;
+                c.Line(bx, by, tx, ty, s * 0.10f, brown, 0.98f);
+                for (int tine = 0; tine < 3; tine++)
+                {
+                    float t = 0.35f + tine * 0.28f;
+                    float px = bx + (tx - bx) * t;
+                    float py = by + (ty - by) * t;
+                    c.Line(px, py, px + side * s * 0.30f, py + s * 0.34f,
+                        s * 0.07f, brown, 0.98f);
+                }
+            }
+            // Face + ears + red nose.
+            c.Ellipse(cu - s * 0.62f, cv + s * 0.28f, s * 0.26f, s * 0.14f,
+                face, 0.98f);
+            c.Ellipse(cu + s * 0.62f, cv + s * 0.28f, s * 0.26f, s * 0.14f,
+                face, 0.98f);
+            c.Ellipse(cu, cv - s * 0.15f, s * 0.52f, s * 0.62f, face, 0.98f);
+            c.Ellipse(cu - s * 0.20f, cv + s * 0.08f, s * 0.07f, s * 0.09f,
+                C(0.08f, 0.06f, 0.05f), 0.98f);
+            c.Ellipse(cu + s * 0.20f, cv + s * 0.08f, s * 0.07f, s * 0.09f,
+                C(0.08f, 0.06f, 0.05f), 0.98f);
+            c.Ellipse(cu, cv - s * 0.48f, s * 0.30f, s * 0.30f,
+                C(0.90f, 0.10f, 0.14f), 0.45f);
+            c.Ellipse(cu, cv - s * 0.48f, s * 0.20f, s * 0.20f,
+                C(0.92f, 0.12f, 0.16f), 0.98f);
+            c.Ellipse(cu - s * 0.06f, cv - s * 0.42f, s * 0.06f, s * 0.06f,
+                C(1f, 0.85f, 0.85f), 0.95f);
+        }
+
+        private static void CandyCaneIcon(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color red = C(0.82f, 0.10f, 0.14f);
+            Color white = C(0.98f, 0.98f, 0.96f);
+            // Hooked cane: vertical shaft + arc, red bands over white.
+            float shaftU = cu - s * 0.25f;
+            c.Rect(shaftU - s * 0.16f, cv - s * 0.95f, shaftU + s * 0.16f,
+                cv + s * 0.45f, white, 0.98f);
+            for (int i = 0; i < 12; i++)
+            {
+                float ang = Mathf.PI - i / 11f * Mathf.PI;
+                float u = cu + s * 0.05f + Mathf.Cos(ang) * s * 0.30f;
+                float v = cv + s * 0.45f + Mathf.Sin(ang) * s * 0.42f;
+                c.Ellipse(u, v, s * 0.16f, s * 0.16f, white, 0.98f);
+            }
+            for (int band = 0; band < 4; band++)
+            {
+                float v = cv - s * 0.85f + band * s * 0.36f;
+                c.Triangle(shaftU - s * 0.16f, v, shaftU + s * 0.16f, v + s * 0.14f,
+                    shaftU + s * 0.16f, v + s * 0.28f, red, 0.98f);
+                c.Triangle(shaftU - s * 0.16f, v, shaftU - s * 0.16f, v + s * 0.14f,
+                    shaftU + s * 0.16f, v + s * 0.28f, red, 0.98f);
+            }
+            for (int i = 0; i < 12; i += 3)
+            {
+                float ang = Mathf.PI - i / 11f * Mathf.PI;
+                float u = cu + s * 0.05f + Mathf.Cos(ang) * s * 0.30f;
+                float v = cv + s * 0.45f + Mathf.Sin(ang) * s * 0.42f;
+                c.Ellipse(u, v, s * 0.10f, s * 0.10f, red, 0.9f);
+            }
+        }
+
+        private static void Present(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color[] wraps =
+            {
+                C(0.75f, 0.12f, 0.18f), C(0.14f, 0.45f, 0.28f),
+                C(0.18f, 0.32f, 0.75f), C(0.55f, 0.25f, 0.70f),
+            };
+            Color wrap = wraps[Mathf.Abs(seed) % wraps.Length];
+            Color ribbon = C(0.95f, 0.78f, 0.25f);
+            c.Rect(cu - s * 0.75f, cv - s * 0.80f, cu + s * 0.75f,
+                cv + s * 0.45f, wrap, 0.98f);
+            c.Rect(cu - s * 0.85f, cv + s * 0.45f, cu + s * 0.85f,
+                cv + s * 0.68f, wrap, 0.98f);
+            c.Rect(cu - s * 0.85f, cv + s * 0.45f, cu + s * 0.85f,
+                cv + s * 0.52f, C(0f, 0f, 0f), 0.25f);
+            c.Rect(cu - s * 0.11f, cv - s * 0.80f, cu + s * 0.11f,
+                cv + s * 0.68f, ribbon, 0.98f);
+            c.Rect(cu - s * 0.75f, cv - s * 0.28f, cu + s * 0.75f,
+                cv - s * 0.08f, ribbon, 0.98f);
+            // Bow loops.
+            c.Ellipse(cu - s * 0.28f, cv + s * 0.82f, s * 0.26f, s * 0.15f,
+                ribbon, 0.98f);
+            c.Ellipse(cu + s * 0.28f, cv + s * 0.82f, s * 0.26f, s * 0.15f,
+                ribbon, 0.98f);
+            c.Ellipse(cu, cv + s * 0.76f, s * 0.12f, s * 0.12f,
+                C(0.80f, 0.60f, 0.15f), 0.98f);
+        }
+
+        private static void Tree(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color green = C(0.12f, 0.42f, 0.20f);
+            Color darkGreen = C(0.08f, 0.30f, 0.14f);
+            // Trunk + three tiers.
+            c.Rect(cu - s * 0.13f, cv - s * 1.0f, cu + s * 0.13f,
+                cv - s * 0.62f, C(0.40f, 0.25f, 0.12f), 0.98f);
+            c.Triangle(cu - s * 0.90f, cv - s * 0.68f, cu + s * 0.90f,
+                cv - s * 0.68f, cu, cv + s * 0.05f, darkGreen, 0.98f);
+            c.Triangle(cu - s * 0.68f, cv - s * 0.18f, cu + s * 0.68f,
+                cv - s * 0.18f, cu, cv + s * 0.48f, green, 0.98f);
+            c.Triangle(cu - s * 0.45f, cv + s * 0.28f, cu + s * 0.45f,
+                cv + s * 0.28f, cu, cv + s * 0.88f, green, 0.98f);
+            // Ornaments + garland dots.
+            Color[] orn =
+            {
+                C(0.88f, 0.15f, 0.18f), C(0.98f, 0.80f, 0.20f),
+                C(0.30f, 0.55f, 0.98f), C(0.95f, 0.50f, 0.80f),
+            };
+            for (int i = 0; i < 12; i++)
+            {
+                float t = Hash(seed * 17 + i * 3);
+                float v = cv - s * 0.55f + t * s * 1.25f;
+                float half = s * (0.85f - (v - (cv - s * 0.68f)) / (s * 1.56f) * 0.75f);
+                float u = cu + (Hash(seed * 19 + i * 5) - 0.5f) * 2f * half * 0.8f;
+                c.Ellipse(u, v, s * 0.09f, s * 0.09f, orn[i % orn.Length], 0.98f);
+            }
+            c.Star(cu, cv + s * 1.02f, s * 0.26f, C(0.98f, 0.82f, 0.22f), 0.98f);
+        }
+
+        private static void Pumpkin(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color orange = C(0.93f, 0.48f, 0.08f);
+            Color darkOrange = C(0.78f, 0.34f, 0.05f);
+            Color glow = C(0.10f, 0.06f, 0.04f);
+            // Ribbed pumpkin body.
+            c.Ellipse(cu, cv - s * 0.08f, s * 0.92f, s * 0.78f, orange, 0.98f);
+            c.Ellipse(cu - s * 0.45f, cv - s * 0.08f, s * 0.42f, s * 0.74f,
+                darkOrange, 0.55f);
+            c.Ellipse(cu + s * 0.45f, cv - s * 0.08f, s * 0.42f, s * 0.74f,
+                darkOrange, 0.55f);
+            c.Ellipse(cu, cv - s * 0.08f, s * 0.38f, s * 0.76f, orange, 0.9f);
+            // Stem.
+            c.Rect(cu - s * 0.09f, cv + s * 0.62f, cu + s * 0.13f,
+                cv + s * 0.95f, C(0.25f, 0.45f, 0.18f), 0.98f);
+            // Triangle eyes + nose, jagged grin.
+            c.Triangle(cu - s * 0.48f, cv + s * 0.05f, cu - s * 0.18f,
+                cv + s * 0.05f, cu - s * 0.33f, cv + s * 0.36f, glow, 0.98f);
+            c.Triangle(cu + s * 0.18f, cv + s * 0.05f, cu + s * 0.48f,
+                cv + s * 0.05f, cu + s * 0.33f, cv + s * 0.36f, glow, 0.98f);
+            c.Triangle(cu - s * 0.10f, cv - s * 0.18f, cu + s * 0.10f,
+                cv - s * 0.18f, cu, cv + s * 0.06f, glow, 0.98f);
+            float mouthV = cv - s * 0.38f;
+            c.Rect(cu - s * 0.55f, mouthV - s * 0.10f, cu + s * 0.55f,
+                mouthV + s * 0.10f, glow, 0.98f);
+            for (int tooth = 0; tooth < 5; tooth++)
+            {
+                float u = cu - s * 0.44f + tooth * s * 0.22f;
+                bool down = tooth % 2 == 0;
+                c.Triangle(u, mouthV + (down ? s * 0.10f : -s * 0.10f),
+                    u + s * 0.16f, mouthV + (down ? s * 0.10f : -s * 0.10f),
+                    u + s * 0.08f, mouthV + (down ? -s * 0.06f : s * 0.06f),
+                    orange, 0.98f);
+            }
+        }
+
+        private static void Ghost(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color white = C(0.96f, 0.97f, 0.99f);
+            Color shade = C(0.78f, 0.82f, 0.92f);
+            // Dome head + body with wavy hem.
+            c.Ellipse(cu, cv + s * 0.35f, s * 0.62f, s * 0.58f, white, 0.96f);
+            c.Rect(cu - s * 0.62f, cv - s * 0.55f, cu + s * 0.62f,
+                cv + s * 0.38f, white, 0.96f);
+            for (int i = 0; i < 4; i++)
+            {
+                float u = cu - s * 0.47f + i * s * 0.31f;
+                c.Triangle(u - s * 0.16f, cv - s * 0.55f,
+                    u + s * 0.16f, cv - s * 0.55f, u, cv - s * 0.92f,
+                    i % 2 == 0 ? white : shade, 0.96f);
+            }
+            // Arms.
+            c.Ellipse(cu - s * 0.78f, cv + s * 0.05f, s * 0.24f, s * 0.13f,
+                white, 0.96f);
+            c.Ellipse(cu + s * 0.78f, cv + s * 0.05f, s * 0.24f, s * 0.13f,
+                white, 0.96f);
+            // Eyes + O mouth.
+            Color dark = C(0.10f, 0.10f, 0.16f);
+            c.Ellipse(cu - s * 0.22f, cv + s * 0.42f, s * 0.09f, s * 0.14f,
+                dark, 0.98f);
+            c.Ellipse(cu + s * 0.22f, cv + s * 0.42f, s * 0.09f, s * 0.14f,
+                dark, 0.98f);
+            c.Ellipse(cu, cv + s * 0.08f, s * 0.11f, s * 0.16f, dark, 0.98f);
+        }
+
+        private static void Skeleton(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color bone = C(0.93f, 0.90f, 0.80f);
+            Color dark = C(0.10f, 0.09f, 0.08f);
+            // Skull.
+            c.Ellipse(cu, cv + s * 0.48f, s * 0.52f, s * 0.50f, bone, 0.98f);
+            c.Rect(cu - s * 0.34f, cv - s * 0.02f, cu + s * 0.34f,
+                cv + s * 0.30f, bone, 0.98f);
+            c.Ellipse(cu - s * 0.20f, cv + s * 0.52f, s * 0.14f, s * 0.17f,
+                dark, 0.98f);
+            c.Ellipse(cu + s * 0.20f, cv + s * 0.52f, s * 0.14f, s * 0.17f,
+                dark, 0.98f);
+            c.Triangle(cu - s * 0.08f, cv + s * 0.24f, cu + s * 0.08f,
+                cv + s * 0.24f, cu, cv + s * 0.40f, dark, 0.98f);
+            for (int tooth = 0; tooth < 4; tooth++)
+            {
+                float u = cu - s * 0.24f + tooth * s * 0.16f;
+                c.Line(u, cv - s * 0.02f, u, cv + s * 0.16f, s * 0.035f,
+                    dark, 0.9f);
+            }
+            // Ribs under the skull.
+            for (int rib = 0; rib < 3; rib++)
+            {
+                float v = cv - s * (0.22f + rib * 0.22f);
+                float half = s * (0.62f - rib * 0.10f);
+                c.Line(cu - half, v + s * 0.10f, cu, v - s * 0.06f,
+                    s * 0.09f, bone, 0.98f);
+                c.Line(cu + half, v + s * 0.10f, cu, v - s * 0.06f,
+                    s * 0.09f, bone, 0.98f);
+            }
+            c.Line(cu, cv - s * 0.05f, cu, cv - s * 0.85f, s * 0.10f,
+                bone, 0.98f);
+            // Crossed bones at the sides.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float bx = cu + side * s * 0.82f;
+                c.Line(bx - s * 0.18f, cv - s * 0.85f, bx + s * 0.18f,
+                    cv - s * 0.45f, s * 0.09f, bone, 0.98f);
+                c.Ellipse(bx - s * 0.20f, cv - s * 0.88f, s * 0.10f, s * 0.10f,
+                    bone, 0.98f);
+                c.Ellipse(bx + s * 0.20f, cv - s * 0.42f, s * 0.10f, s * 0.10f,
+                    bone, 0.98f);
+            }
+        }
+
+        private static void BatMoon(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color moon = C(0.95f, 0.90f, 0.68f);
+            Color bat = C(0.07f, 0.06f, 0.10f);
+            c.Ellipse(cu, cv, s * 0.95f, s * 0.95f, moon, 0.92f);
+            c.Ellipse(cu - s * 0.30f, cv + s * 0.35f, s * 0.16f, s * 0.16f,
+                C(0.85f, 0.80f, 0.58f), 0.8f);
+            c.Ellipse(cu + s * 0.38f, cv - s * 0.30f, s * 0.12f, s * 0.12f,
+                C(0.85f, 0.80f, 0.58f), 0.8f);
+            // Bat silhouette: body, ears, scalloped wings.
+            float by = cv + s * 0.08f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                c.Triangle(cu, by + s * 0.18f,
+                    cu + side * s * 0.95f, by + s * 0.42f,
+                    cu + side * s * 0.55f, by - s * 0.18f, bat, 0.98f);
+                c.Triangle(cu, by + s * 0.05f,
+                    cu + side * s * 0.55f, by - s * 0.18f,
+                    cu + side * s * 0.28f, by - s * 0.38f, bat, 0.98f);
+            }
+            c.Ellipse(cu, by, s * 0.16f, s * 0.26f, bat, 0.98f);
+            c.Triangle(cu - s * 0.14f, by + s * 0.22f, cu - s * 0.04f,
+                by + s * 0.22f, cu - s * 0.12f, by + s * 0.44f, bat, 0.98f);
+            c.Triangle(cu + s * 0.04f, by + s * 0.22f, cu + s * 0.14f,
+                by + s * 0.22f, cu + s * 0.12f, by + s * 0.44f, bat, 0.98f);
+            c.Ellipse(cu - s * 0.06f, by + s * 0.10f, s * 0.028f, s * 0.028f,
+                C(0.95f, 0.25f, 0.20f), 0.98f);
+            c.Ellipse(cu + s * 0.06f, by + s * 0.10f, s * 0.028f, s * 0.028f,
+                C(0.95f, 0.25f, 0.20f), 0.98f);
+            // Two small bats.
+            SmallBat(c, cu - s * 0.72f, cv + s * 0.78f, s * 0.30f, bat);
+            SmallBat(c, cu + s * 0.78f, cv + s * 0.68f, s * 0.24f, bat);
+        }
+
+        private static void SmallBat(Canvas c, float cu, float cv, float s,
+            Color bat)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                c.Triangle(cu, cv, cu + side * s, cv + s * 0.35f,
+                    cu + side * s * 0.45f, cv - s * 0.30f, bat, 0.95f);
+            }
+            c.Ellipse(cu, cv, s * 0.16f, s * 0.22f, bat, 0.95f);
+        }
+
+        private static void WitchHat(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color purple = C(0.30f, 0.16f, 0.48f);
+            Color darkPurple = C(0.20f, 0.10f, 0.34f);
+            Color band = C(0.92f, 0.48f, 0.10f);
+            // Bent cone: two triangles, tip flopping right.
+            c.Triangle(cu - s * 0.62f, cv - s * 0.35f,
+                cu + s * 0.62f, cv - s * 0.35f,
+                cu + s * 0.05f, cv + s * 0.55f, purple, 0.98f);
+            c.Triangle(cu - s * 0.05f, cv + s * 0.45f,
+                cu + s * 0.22f, cv + s * 0.42f,
+                cu + s * 0.72f, cv + s * 0.95f, darkPurple, 0.98f);
+            // Band + gold buckle.
+            c.Rect(cu - s * 0.58f, cv - s * 0.38f, cu + s * 0.58f,
+                cv - s * 0.14f, band, 0.98f);
+            c.Rect(cu - s * 0.16f, cv - s * 0.36f, cu + s * 0.16f,
+                cv - s * 0.16f, C(0.95f, 0.78f, 0.22f), 0.98f);
+            c.Rect(cu - s * 0.08f, cv - s * 0.32f, cu + s * 0.08f,
+                cv - s * 0.20f, band, 0.98f);
+            // Wide brim.
+            c.Ellipse(cu, cv - s * 0.48f, s * 1.0f, s * 0.24f,
+                darkPurple, 0.98f);
+            c.Star(cu - s * 0.30f, cv + s * 0.18f, s * 0.13f,
+                C(0.95f, 0.85f, 0.40f), 0.95f);
+            c.Star(cu + s * 0.28f, cv + s * 0.30f, s * 0.10f,
+                C(0.95f, 0.85f, 0.40f), 0.95f);
+        }
+
+        private static void Tombstone(Canvas c, float cu, float cv, float s, int seed)
+        {
+            Color stone = C(0.55f, 0.57f, 0.60f);
+            Color darkStone = C(0.38f, 0.40f, 0.44f);
+            Color ground = C(0.16f, 0.28f, 0.14f);
+            // Rounded-top stone.
+            c.Ellipse(cu, cv + s * 0.38f, s * 0.58f, s * 0.52f, stone, 0.98f);
+            c.Rect(cu - s * 0.58f, cv - s * 0.72f, cu + s * 0.58f,
+                cv + s * 0.42f, stone, 0.98f);
+            c.Rect(cu + s * 0.38f, cv - s * 0.72f, cu + s * 0.58f,
+                cv + s * 0.42f, darkStone, 0.8f);
+            // Cross + epitaph lines.
+            c.Rect(cu - s * 0.07f, cv + s * 0.28f, cu + s * 0.07f,
+                cv + s * 0.78f, darkStone, 0.95f);
+            c.Rect(cu - s * 0.24f, cv + s * 0.52f, cu + s * 0.24f,
+                cv + s * 0.64f, darkStone, 0.95f);
+            for (int line = 0; line < 3; line++)
+            {
+                float v = cv + s * (0.08f - line * 0.20f);
+                c.Rect(cu - s * 0.36f, v, cu + s * 0.36f, v + s * 0.07f,
+                    darkStone, 0.85f);
+            }
+            // Crack.
+            c.Line(cu + s * 0.30f, cv + s * 0.55f, cu + s * 0.18f,
+                cv + s * 0.15f, s * 0.035f, darkStone, 0.9f);
+            c.Line(cu + s * 0.18f, cv + s * 0.15f, cu + s * 0.34f,
+                cv - s * 0.25f, s * 0.035f, darkStone, 0.9f);
+            // Grass mound + base.
+            c.Ellipse(cu, cv - s * 0.80f, s * 0.85f, s * 0.22f, ground, 0.98f);
+            c.Rect(cu - s * 0.68f, cv - s * 0.82f, cu + s * 0.68f,
+                cv - s * 0.64f, darkStone, 0.98f);
+        }
+    }
+
+    /// <summary>
+    /// Audio for the two sound toggles, on the vehicle root (no
+    /// child object, no mesh): sleigh bells jingle and spooky
+    /// sounds moan only while the equipped vehicle is actually
+    /// moving, never in the garage, never on the main menu, and
+    /// silent on preview/display builds (no controller).
+    /// </summary>
+    public class SeasonalAudio : MonoBehaviour
+    {
         private bool bellsEnabled;
-        private AudioSource bellSource;
+        private bool spookyEnabled;
+        private AudioSource source;
         private float nextJingleTime;
+        private float nextSpookyTime;
         private int jingleStep;
         private VehicleController controller;
         private bool controllerSearched;
 
         private static AudioClip jingleClip;
+        private static AudioClip spookyClip;
 
-        public void TrackMaterial(Material material, Color baseColor)
+        public void Configure(bool bells, bool spooky)
         {
-            twinkleMaterials.Add(material);
-            twinkleColors.Add(baseColor);
-        }
-
-        public void SetSnow(Transform[] flakes, float[] speeds,
-            float topY, float bottomY, float drift)
-        {
-            snowflakes = flakes;
-            snowSpeeds = speeds;
-            snowTopY = topY;
-            snowBottomY = bottomY;
-            snowDrift = drift;
-        }
-
-        public void EnableBells()
-        {
-            bellsEnabled = true;
-            bellSource = gameObject.AddComponent<AudioSource>();
-            bellSource.loop = false;
-            bellSource.playOnAwake = false;
-            bellSource.spatialBlend = 0f;
-            bellSource.volume = 1f;
+            bellsEnabled = bells;
+            spookyEnabled = spooky;
+            if (source == null)
+            {
+                source = gameObject.AddComponent<AudioSource>();
+                source.loop = false;
+                source.playOnAwake = false;
+                source.spatialBlend = 0f;
+                source.volume = 1f;
+            }
         }
 
         private void Update()
         {
-            float dt = Time.deltaTime;
-            if (dt <= 0f)
+            if (!bellsEnabled && !spookyEnabled)
             {
                 return;
             }
-            // Bulb twinkle: each colour pulses out of phase.
-            for (int i = 0; i < twinkleMaterials.Count; i++)
-            {
-                float pulse = 1.35f + 0.65f * Mathf.Sin(
-                    Time.time * 3.1f + i * 1.7f);
-                twinkleMaterials[i].SetColor("_EmissionColor",
-                    twinkleColors[i] * pulse);
-            }
-            // Snowfall: fall + gentle sideways drift, wrap to top.
-            if (snowflakes != null)
-            {
-                float drift = Mathf.Sin(Time.time * 0.9f) * snowDrift * dt;
-                for (int i = 0; i < snowflakes.Length; i++)
-                {
-                    Transform flake = snowflakes[i];
-                    if (flake == null)
-                    {
-                        continue;
-                    }
-                    Vector3 pos = flake.localPosition;
-                    pos.y -= snowSpeeds[i] * dt;
-                    pos.x += drift * (0.5f + (i % 5) * 0.18f);
-                    if (pos.y < snowBottomY)
-                    {
-                        pos.y = snowTopY;
-                    }
-                    flake.localPosition = pos;
-                }
-            }
-            if (bellsEnabled)
-            {
-                UpdateBells();
-            }
-        }
-
-        /// <summary>Jingle while actually moving (flying, driving
-        /// or diving): faster = more frequent, capped volume,
-        /// silent in the garage, on the main menu, when paused,
-        /// and on preview/display builds (no controller).</summary>
-        private void UpdateBells()
-        {
             if (!controllerSearched)
             {
                 controllerSearched = true;
                 controller = GetComponentInParent<VehicleController>();
             }
-            if (controller == null || bellSource == null
+            if (controller == null || source == null
                 || GarageUI.GarageOpen
                 || (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing)
                 || AudioManager.SfxMuted)
@@ -1197,22 +1813,33 @@ namespace Groundfire
                 return;
             }
             float speed = Mathf.Abs(controller.Speed);
-            if (speed < 2.5f || Time.time < nextJingleTime)
+            if (speed < 2.5f)
             {
                 return;
             }
-            // ~2.2 jingles/sec at a crawl to ~5/sec at speed.
-            float interval = Mathf.Clamp(9f / (speed + 6f), 0.20f, 0.45f);
-            nextJingleTime = Time.time + interval;
-            float volume = Mathf.Clamp(0.10f + speed * 0.004f, 0.10f, 0.30f)
-                * AudioManager.SfxVolume;
-            bellSource.pitch = 0.94f + (jingleStep++ % 4) * 0.045f;
-            bellSource.PlayOneShot(JingleClip(), volume);
+            if (bellsEnabled && Time.time >= nextJingleTime)
+            {
+                // ~2.2 jingles/sec at a crawl to ~5/sec at speed.
+                float interval = Mathf.Clamp(9f / (speed + 6f), 0.20f, 0.45f);
+                nextJingleTime = Time.time + interval;
+                float volume = Mathf.Clamp(0.10f + speed * 0.004f, 0.10f, 0.30f)
+                    * AudioManager.SfxVolume;
+                source.pitch = 0.94f + (jingleStep++ % 4) * 0.045f;
+                source.PlayOneShot(JingleClip(), volume);
+            }
+            if (spookyEnabled && Time.time >= nextSpookyTime)
+            {
+                nextSpookyTime = Time.time + 7f
+                    + Mathf.Repeat(Time.time * 0.37f, 6f);
+                source.pitch = 0.92f
+                    + Mathf.Repeat(Time.time * 0.11f, 0.16f);
+                source.PlayOneShot(SpookyClip(),
+                    0.22f * AudioManager.SfxVolume);
+            }
         }
 
-        /// <summary>Synthesized sleigh-bell jingle (the AudioManager
-        /// EnsureSfx pattern): three short high partials with a fast
-        /// decay, 0.28 s, built once and shared.</summary>
+        /// <summary>Synthesized sleigh-bell jingle: three short
+        /// high partials with a fast decay, 0.28 s, built once.</summary>
         private static AudioClip JingleClip()
         {
             if (jingleClip != null)
@@ -1243,19 +1870,56 @@ namespace Groundfire
             return jingleClip;
         }
 
-        private void OnDestroy()
+        /// <summary>Synthesized spooky sound, 2.6 s: a low moan
+        /// gliding down under smoothed wind noise, with two soft
+        /// owl-hoot pulses. Built once and shared.</summary>
+        private static AudioClip SpookyClip()
         {
-            // Per-vehicle twinkle clones die with the set; shared
-            // cached materials and the shared jingle clip stay.
-            for (int i = 0; i < twinkleMaterials.Count; i++)
+            if (spookyClip != null)
             {
-                if (twinkleMaterials[i] != null)
-                {
-                    Destroy(twinkleMaterials[i]);
-                }
+                return spookyClip;
             }
-            twinkleMaterials.Clear();
-            twinkleColors.Clear();
+            int sampleRate = 22050;
+            int samples = (int)(sampleRate * 2.6f);
+            float[] data = new float[samples];
+            float wind = 0f;
+            uint rng = 22222u;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float envelope = Mathf.Sin(Mathf.PI
+                    * Mathf.Clamp01(t / 2.6f));
+                envelope *= envelope;
+                // Moan: 196 -> 131 Hz glide with a quiet harmonic.
+                float freq = Mathf.Lerp(196f, 131f, t / 2.6f)
+                    * (1f + 0.01f * Mathf.Sin(t * 9f));
+                float phase = 2f * Mathf.PI * freq * t;
+                float moan = Mathf.Sin(phase) * 0.42f
+                    + Mathf.Sin(phase * 2f) * 0.14f;
+                // Wind: smoothed deterministic noise, slow swell.
+                rng = rng * 1664525u + 1013904223u;
+                float noise = ((rng >> 9) & 0xFFFF) / 32768f - 1f;
+                wind += (noise - wind) * 0.02f;
+                float windGain = 0.30f
+                    * (0.6f + 0.4f * Mathf.Sin(t * 1.7f));
+                // Owl hoots at 0.7 s and 1.25 s.
+                float hoot = 0f;
+                float[] hootStarts = { 0.7f, 1.25f };
+                for (int h = 0; h < hootStarts.Length; h++)
+                {
+                    float ht = t - hootStarts[h];
+                    if (ht >= 0f && ht < 0.32f)
+                    {
+                        hoot += Mathf.Sin(2f * Mathf.PI * 392f * ht)
+                            * Mathf.Sin(Mathf.PI * ht / 0.32f) * 0.20f;
+                    }
+                }
+                data[i] = (moan + wind * windGain + hoot) * envelope * 0.6f;
+            }
+            spookyClip = AudioClip.Create("GroundfireSpookySounds",
+                samples, 1, sampleRate, false);
+            spookyClip.SetData(data, 0);
+            return spookyClip;
         }
     }
 }

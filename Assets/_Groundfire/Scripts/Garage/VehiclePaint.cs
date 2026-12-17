@@ -106,7 +106,7 @@ namespace Groundfire
             "glow", "underglow", "thruster", "flame", "exhaust",
             "tire", "wheel", "canopy", "windshield", "glass",
             "light", "gunbarrel", "gunbase", "rollbar",
-            "beam", "dive", "christmas",
+            "beam", "dive", "christmas", "halloween",
         };
 
         private static Color32[] maskPixels;
@@ -192,6 +192,11 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #397: seasonal texture decorations composite
+            // OVER paint. Restore the undecorated materials first
+            // so the repaint never bakes motifs into the paint,
+            // then re-composite over the fresh paint at the end.
+            SeasonalDecorations.BeforeExternalRepaint(vehicleRoot);
             List<Texture2D> newTextures = new List<Texture2D>();
             List<Material> newMaterials = new List<Material>();
             List<Texture2D> oldTextures = new List<Texture2D>(runtimeTextures);
@@ -295,6 +300,7 @@ namespace Groundfire
             runtimeTextures.AddRange(newTextures);
             runtimeMaterials.AddRange(newMaterials);
             DestroyAssets(oldTextures, oldMaterials);
+            SeasonalDecorations.AfterExternalRepaint(vehicleRoot);
         }
 
         /// <summary>Reads the current SC region colours of a vehicle
