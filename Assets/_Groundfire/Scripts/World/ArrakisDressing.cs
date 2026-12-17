@@ -67,6 +67,14 @@ namespace Groundfire
             public float SampleHalfZ;
             public float SeatSink;     // below lowest terrain
             public float SeatY;
+            // Territory anchor (build #398): each sandworm
+            // roams around its dispersed start instead of
+            // wandering the whole map / funnelling through
+            // the town centre.
+            public float HomeX;
+            public float HomeZ;
+            public float RoamRadius;
+            public float HomeSign; // return-path tangent side
             public float SeatPitch;
             public float SeatRoll;
             public bool SeatInit;
@@ -344,8 +352,23 @@ namespace Groundfire
         // base flush at every size, same altitude rule for
         // both meshes. Starts spread over the desert
         // (max-min spread; one 388 start moved off Timberfall),
-        // 500 m+ from towns; roam steering keeps each worm
-        // its half-length clear of towns/bounds. Seat
+        // 500 m+ from towns. Build #398: each start is a
+        // territory anchor — the worm roams within 450 m
+        // of it (soft home pull from 0.65x radius, full
+        // pull beyond it) and keeps 620 m clear of town
+        // centres, so the 24 stay evenly dispersed over
+        // the whole map indefinitely and the longest
+        // stay on the outskirts. Before, free wander +
+        // bounds steering toward map centre (11 of 24
+        // starts, incl. every worm >= 395 m, sat OUTSIDE
+        // the old bounds rect) funnelled them through
+        // the towns and off the outskirts within minutes.
+        // Four homes moved clear of the 620 m town
+        // radius so avoidance cannot fight the anchor:
+        // solo 232 (-1000,-50)->(-1150,-150), solo 423
+        // (-2400,-350)->(-2550,-500), 1984 314
+        // (1500,-200)->(1400,-500), 1984 232
+        // (-1500,1700)->(-1450,1600). Seat
         // sampling is staggered 1-in-3 frames per worm so
         // 24 worms cost ~8 worms of terrain sampling.
         // Lightning targets the SeatToGround mover nearest
@@ -355,11 +378,11 @@ namespace Groundfire
             Vector2[] soloStarts = new Vector2[]
             {
                 new Vector2(-400f, 1150f), new Vector2(800f, 750f),
-                new Vector2(-1200f, 750f), new Vector2(-1000f, -50f),
+                new Vector2(-1200f, 750f), new Vector2(-1150f, -150f),
                 new Vector2(200f, 2750f), new Vector2(-1400f, 300f),
                 new Vector2(-600f, 2750f), new Vector2(-1600f, 2750f),
                 new Vector2(2400f, 900f), new Vector2(2600f, 1750f),
-                new Vector2(-2400f, -350f), new Vector2(2600f, 2750f),
+                new Vector2(-2550f, -500f), new Vector2(2600f, 2750f),
             };
             float[] soloHeadings = new float[]
                 { 0f, 140f, 285f, 35f, 210f, 95f, 320f, 160f,
@@ -394,6 +417,10 @@ namespace Groundfire
                         SampleHalfX = 0f,
                         SampleHalfZ = 0.475f * len,
                         SeatSink = 0.03f * len,
+                        HomeX = x,
+                        HomeZ = z,
+                        RoamRadius = 450f,
+                        HomeSign = i % 2 == 0 ? 1f : -1f,
                         SeatTick = i % 3,
                     });
                 }
@@ -401,9 +428,9 @@ namespace Groundfire
             Vector2[] worm1984Starts = new Vector2[]
             {
                 new Vector2(600f, 1550f), new Vector2(-1000f, 1350f),
-                new Vector2(1400f, 1700f), new Vector2(-1500f, 1700f),
+                new Vector2(1400f, 1700f), new Vector2(-1450f, 1600f),
                 new Vector2(900f, 2500f), new Vector2(1600f, 750f),
-                new Vector2(1500f, -200f), new Vector2(1600f, 2750f),
+                new Vector2(1400f, -500f), new Vector2(1600f, 2750f),
                 new Vector2(-2600f, 1150f), new Vector2(-2600f, 350f),
                 new Vector2(-2600f, 2400f), new Vector2(2600f, -450f),
             };
@@ -440,6 +467,10 @@ namespace Groundfire
                         SampleHalfX = 0.06f * len,
                         SampleHalfZ = 0.475f * len,
                         SeatSink = 0.03f * len,
+                        HomeX = x,
+                        HomeZ = z,
+                        RoamRadius = 450f,
+                        HomeSign = i % 2 == 0 ? -1f : 1f,
                         SeatTick = (i + 1) % 3,
                     });
                 }
@@ -923,12 +954,24 @@ namespace Groundfire
             roll = m.SeatRoll;
             float sinP = Mathf.Sin(pitch * Mathf.Deg2Rad);
             float sinR = Mathf.Sin(roll * Mathf.Deg2Rad);
-            // Lowest terrain point under the tilted base plane:
-            // base height at local (ox, oz) is
-            // y - oz*sin(pitch) + ox*sin(roll), so seating y at
-            // min(h + oz*sinP - ox*sinR) - SeatSink keeps every
-            // sampled base point at or below the terrain.
-            float lowest = float.MaxValue;
+            // Seat height under the tilted base plane: base
+            // height at local (ox, oz) is
+            // y - oz*sin(pitch) + ox*sin(roll). Build #398:
+            // the old rule seated at the LOWEST sampled point
+            // so no edge could float — over a 450 m footprint
+            // on 500 m dunes that buried the worm 40-86 m
+            // below the terrain at its centre (measured on
+            // the height function at the v389 starts), i.e.
+            // the big worms were under the sand, unseen.
+            // Seat at the 25th-percentile sampled point
+            // instead, and never more than 0.09x length
+            // below the centre terrain (13.5 m at 150 m,
+            // 40.5 m at 450 m): most of the footprint stays
+            // buried/flush, the body always shows. The cap
+            // above centre keeps it from bridging a hollow
+            // into a floating slab.
+            float[] seatSamples = new float[45];
+            int seatCount = 0;
             for (int ix = -2; ix <= 2; ix++)
             {
                 for (int iz = -4; iz <= 4; iz++)
@@ -936,14 +979,17 @@ namespace Groundfire
                     float ox = ix * 0.5f * m.SampleHalfX;
                     float oz = iz * 0.25f * m.SampleHalfZ;
                     float h = SampleLocal(m, sinH, cosH, ox, oz);
-                    float seat = h + oz * sinP - ox * sinR;
-                    if (seat < lowest)
-                    {
-                        lowest = seat;
-                    }
+                    seatSamples[seatCount++] =
+                        h + oz * sinP - ox * sinR;
                 }
             }
-            float targetY = lowest - m.SeatSink + bob;
+            System.Array.Sort(seatSamples, 0, seatCount);
+            float percentile = seatSamples[(seatCount - 1) / 4];
+            float centreH = SampleLocal(m, sinH, cosH, 0f, 0f);
+            float targetY = Mathf.Max(percentile - m.SeatSink,
+                centreH - 0.09f * m.Length);
+            targetY = Mathf.Min(targetY,
+                centreH + 0.03f * m.Length) + bob;
             if (!m.SeatInit)
             {
                 m.SeatY = targetY;
@@ -999,21 +1045,88 @@ namespace Groundfire
                 }
             }
             float margin = m.SeatToGround ? 0.5f * m.Length : 0f;
-            if (m.Pos.x < -2700f + margin || m.Pos.x > 2700f - margin
-                || m.Pos.z < -550f + margin || m.Pos.z > 2850f - margin)
+            if (m.SeatToGround)
             {
-                desired = Mathf.Atan2(-m.Pos.x, 1150f - m.Pos.z)
-                    * Mathf.Rad2Deg;
-            }
-            for (int i = 0; i < TownLocal.Length; i++)
-            {
-                float dx = m.Pos.x - TownLocal[i].x;
-                float dz = m.Pos.z - TownLocal[i].z;
-                float avoid = 340f + margin;
-                if (dx * dx + dz * dz < avoid * avoid)
+                // Build #398 territory steering: soft pull
+                // home from 0.65x RoamRadius, full pull
+                // beyond it, blended with a tangent so the
+                // return path curves around the territory
+                // instead of oscillating through its centre.
+                // Hard map edge steers home, never to map
+                // centre (the old centre steering is what
+                // emptied the outskirts). Town avoidance
+                // 620 m from town centres overrides inside
+                // the territory, so worms no longer skim/
+                // cluster at towns; beyond RoamRadius the
+                // anchor wins except within 500 m of a
+                // town, so avoidance can never push a worm
+                // out of its territory for good (sim: two
+                // worms escaped to 1.2-1.4 km without this).
+                float hx = m.HomeX - m.Pos.x;
+                float hz = m.HomeZ - m.Pos.z;
+                float distHome = Mathf.Sqrt(hx * hx + hz * hz);
+                if (distHome > 0.65f * m.RoamRadius
+                    && distHome > 1f)
                 {
-                    desired = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
-                    break;
+                    float tx = -hz / distHome * m.HomeSign;
+                    float tz = hx / distHome * m.HomeSign;
+                    float vx = hx / distHome + 0.6f * tx;
+                    float vz = hz / distHome + 0.6f * tz;
+                    float homeDesired = Mathf.Atan2(vx, vz)
+                        * Mathf.Rad2Deg;
+                    float weight = distHome > m.RoamRadius
+                        ? 1f
+                        : (distHome / m.RoamRadius - 0.65f)
+                            / 0.35f;
+                    float a = desired * Mathf.Deg2Rad;
+                    float b = homeDesired * Mathf.Deg2Rad;
+                    float bx = (1f - weight) * Mathf.Sin(a)
+                        + weight * Mathf.Sin(b);
+                    float bz = (1f - weight) * Mathf.Cos(a)
+                        + weight * Mathf.Cos(b);
+                    desired = Mathf.Atan2(bx, bz)
+                        * Mathf.Rad2Deg;
+                }
+                if (m.Pos.x < -2900f || m.Pos.x > 2900f
+                    || m.Pos.z < -650f || m.Pos.z > 2950f)
+                {
+                    desired = Mathf.Atan2(hx, hz)
+                        * Mathf.Rad2Deg;
+                }
+                for (int i = 0; i < TownLocal.Length; i++)
+                {
+                    float dx = m.Pos.x - TownLocal[i].x;
+                    float dz = m.Pos.z - TownLocal[i].z;
+                    float avoid = distHome > m.RoamRadius
+                        ? 500f
+                        : Mathf.Max(620f, 340f + margin);
+                    if (dx * dx + dz * dz < avoid * avoid)
+                    {
+                        desired = Mathf.Atan2(dx, dz)
+                            * Mathf.Rad2Deg;
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                if (m.Pos.x < -2700f || m.Pos.x > 2700f
+                    || m.Pos.z < -550f || m.Pos.z > 2850f)
+                {
+                    desired = Mathf.Atan2(-m.Pos.x,
+                        1150f - m.Pos.z) * Mathf.Rad2Deg;
+                }
+                for (int i = 0; i < TownLocal.Length; i++)
+                {
+                    float dx = m.Pos.x - TownLocal[i].x;
+                    float dz = m.Pos.z - TownLocal[i].z;
+                    float avoid = 340f;
+                    if (dx * dx + dz * dz < avoid * avoid)
+                    {
+                        desired = Mathf.Atan2(dx, dz)
+                            * Mathf.Rad2Deg;
+                        break;
+                    }
                 }
             }
             float turnRate = m.SlopeAlign ? 4f : 7f;

@@ -63,6 +63,61 @@ namespace Groundfire
         private bool playerInside;
         private float promptTimer;
 
+        // Build #398 (Jesse: Enterprise docking regardless of
+        // size): every dock gate used to measure the vehicle
+        // CENTRE against this zone's fixed radius (25 m towns,
+        // 15-20 m stations). The Enterprise is 150 m long --
+        // half-hull 75 m -- so docking meant threading its
+        // centre to within 26 m of the pad, through the hangar
+        // shell / station mesh, against the building-steer
+        // guard, while the hull collider overlapping the zone
+        // trigger from ~100 m out only flashed the prompt
+        // before the Update centre-distance re-check cleared
+        // the entry. Dock reach is now scale-aware: zone radius
+        // + hull allowance. Hulls at or under the threshold
+        // (every car / normal ship) get allowance 0 and behave
+        // exactly as before; the cap keeps the 7,500 m City
+        // Destroyer from docking kilometres out -- its centre
+        // must still come within Radius + cap of the pad.
+        public const float DockHullThresholdMetres = 10f;
+        public const float DockHullAllowanceCapMetres = 110f;
+
+        /// <summary>Build #398: extra dock reach for a hull --
+        /// hull radius past the small-vehicle threshold, capped.
+        /// Enterprise (75 m): +65 m. 300 m hull: +110 m (cap).
+        /// Car (3.4 m): 0.</summary>
+        public static float DockAllowanceFor(VehicleController controller)
+        {
+            if (controller == null)
+            {
+                return 0f;
+            }
+            return Mathf.Clamp(
+                controller.HullRadius - DockHullThresholdMetres,
+                0f, DockHullAllowanceCapMetres);
+        }
+
+        /// <summary>Build #398: allowance for whoever is
+        /// flying now -- the hangar-environment proximity
+        /// pollers (sky/water/mine/moon pads) read this so a
+        /// large hull docked at its effective radius still gets
+        /// the right hangar outside view.</summary>
+        public static float DockAllowanceForCurrentPlayer()
+        {
+            return DockAllowanceFor(GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null);
+        }
+
+        /// <summary>Build #398: this zone's dock reach for a
+        /// vehicle -- prompt, INTERACT, auto-dock, DOCK
+        /// in-place, autopilot capture and the collision
+        /// safe-zone all share it, so a large hull docks at the
+        /// same hull-edge distance a small one does.</summary>
+        public float EffectiveRadiusFor(VehicleController controller)
+        {
+            return Radius + DockAllowanceFor(controller);
+        }
+
         // 2026-12-03 (build #81, Jesse): "When the user docks at
         // the hangar, there should be no collision and no collision
         // sound." The garage-open gate in VehicleController.
@@ -151,28 +206,52 @@ namespace Groundfire
 
         private void OnTriggerEnter(Collider other)
         {
-            if (IsPlayerVehicle(other))
+            if (!IsPlayerVehicle(other) || playerInside)
             {
-                // Build #81: count the entry once — a duplicate
-                // enter without an exit must not double-count, or
-                // the exit would leave the counter stuck above 0.
-                if (!playerInside)
-                {
-                    playerInsideZoneCount++;
-                }
-                playerInside = true;
-                autoDockedThisEntry = false;
-                // 2026-12-02 (build #31 — Jesse): fly-in auto-dock
-                // — remember whether the player flew in (see the
-                // enteredFlying field). Driving / diving entries
-                // leave it false, so their rules are unchanged.
-                VehicleController controller = GameManager.Instance != null
-                    ? GameManager.Instance.PlayerVehicle : null;
-                enteredFlying = controller != null && controller.IsFlying;
-                dockLockRefusedThisEntry = false;
-                promptTimer = 0f;
-                ShowPrompt();
+                return;
             }
+            VehicleController controller = GameManager.Instance.PlayerVehicle;
+            // Build #398: a large hull's collider overlaps this
+            // trigger long before its centre is in dock reach
+            // (Enterprise from ~100 m out, City Destroyer from
+            // anywhere) -- entering on overlap alone flashed the
+            // prompt and armed the safe zone kilometres early.
+            // Entry is centre-in-effective-radius, here and in
+            // the Update distance entry below; the trigger is
+            // now just one of two ways to notice it.
+            if (Vector3.Distance(controller.transform.position,
+                    transform.position)
+                > EffectiveRadiusFor(controller) + 1f)
+            {
+                return;
+            }
+            EnterZone(controller);
+        }
+
+        /// <summary>Build #398: the one zone-entry action --
+        /// counter, per-entry flags, fly-in memory, prompt.
+        /// Called by OnTriggerEnter and by the Update distance
+        /// entry (teleport / spawn / hull-overlap-first
+        /// approaches the trigger alone would miss).</summary>
+        private void EnterZone(VehicleController controller)
+        {
+            // Build #81: count the entry once — a duplicate
+            // enter without an exit must not double-count, or
+            // the exit would leave the counter stuck above 0.
+            if (!playerInside)
+            {
+                playerInsideZoneCount++;
+            }
+            playerInside = true;
+            autoDockedThisEntry = false;
+            // 2026-12-02 (build #31 — Jesse): fly-in auto-dock
+            // — remember whether the player flew in (see the
+            // enteredFlying field). Driving / diving entries
+            // leave it false, so their rules are unchanged.
+            enteredFlying = controller != null && controller.IsFlying;
+            dockLockRefusedThisEntry = false;
+            promptTimer = 0f;
+            ShowPrompt();
         }
 
         private void OnTriggerExit(Collider other)
@@ -207,7 +286,31 @@ namespace Groundfire
         {
             if (!playerInside)
             {
-                return;
+                // Build #398: distance entry. The trigger alone
+                // cannot be trusted for large hulls (overlap
+                // fires far outside dock reach and never
+                // re-fires), nor for teleports / spawns inside
+                // the zone. Centre within effective radius IS
+                // the entry, checked every frame; squared
+                // distance keeps the hundreds of zones cheap,
+                // and the allowance is 0 for small hulls, so
+                // their entry radius is the plain zone radius
+                // exactly as before.
+                VehicleController entering = GameManager.Instance != null
+                    ? GameManager.Instance.PlayerVehicle : null;
+                if (entering != null)
+                {
+                    float reach = EffectiveRadiusFor(entering);
+                    if ((entering.transform.position - transform.position)
+                            .sqrMagnitude <= reach * reach)
+                    {
+                        EnterZone(entering);
+                    }
+                }
+                if (!playerInside)
+                {
+                    return;
+                }
             }
             // Build #81: distance re-check — OnTriggerExit never
             // fires on a teleport (see the 2026-12-03 build #60
@@ -221,7 +324,8 @@ namespace Groundfire
             VehicleController playerVehicle = GameManager.Instance != null
                 ? GameManager.Instance.PlayerVehicle : null;
             if (playerVehicle != null
-                && Vector3.Distance(playerVehicle.transform.position, transform.position) > Radius + 1f)
+                && Vector3.Distance(playerVehicle.transform.position, transform.position)
+                    > EffectiveRadiusFor(playerVehicle) + 1f)
             {
                 ClearPlayerInside();
                 return;

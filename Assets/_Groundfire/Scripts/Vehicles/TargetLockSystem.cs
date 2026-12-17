@@ -310,7 +310,14 @@ namespace Groundfire
                     Town = zone.Town,
                     World = world,
                     Position = pos,
-                    ArriveRadius = zone.Radius
+                    // Build #398 (Jesse: Enterprise docking):
+                    // autopilot capture / DOCK in-place reach
+                    // follows hull size -- a 150 m hull captures
+                    // 90 m from the pad centre instead of having
+                    // to fly its centre into the station mesh.
+                    ArriveRadius = zone.EffectiveRadiusFor(
+                        GameManager.Instance != null
+                            ? GameManager.Instance.PlayerVehicle : null)
                 };
                 // 2026-12-15 (build #390 / v382 — Dune system):
                 // Dune stations classify by slot, generic over

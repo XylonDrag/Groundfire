@@ -3919,11 +3919,11 @@ namespace Groundfire
             float padOffsetX = WorldData.WorldOffsetFor(WorldData.WorldForX(p.x));
             Vector3 skyPad = SkyStationCentre + new Vector3(padOffsetX, 0f, 0f);
             Vector3 waterPad = new Vector3(WaterPadCentre.x + padOffsetX, WaterPadY, WaterPadCentre.y);
-            if (Vector3.Distance(p, skyPad) <= WorldData.GarageRadius)
+            if (Vector3.Distance(p, skyPad) <= WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer())
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Sky);
             }
-            else if (Vector3.Distance(p, waterPad) <= WorldData.GarageRadius)
+            else if (Vector3.Distance(p, waterPad) <= WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer())
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
             }

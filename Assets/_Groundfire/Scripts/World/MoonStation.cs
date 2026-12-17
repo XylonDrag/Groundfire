@@ -356,7 +356,7 @@ namespace Groundfire
                 return;
             }
             Vector3 p = GameManager.Instance.PlayerVehicle.transform.position;
-            if (Vector3.Distance(p, MoonStation.PadPositionFor(world)) <= WorldData.GarageRadius)
+            if (Vector3.Distance(p, MoonStation.PadPositionFor(world)) <= WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer())
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Space);
                 setSpace = true;

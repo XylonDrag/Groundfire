@@ -5716,7 +5716,11 @@ namespace Groundfire
         /// pad. Inside one, the planet prompt never reads USE.</summary>
         private static bool IsClearOfDockZones(Vector3 playerPos, WorldId current)
         {
-            float stationClear = StationMaterials.DockZoneRadiusFor(current) + 15f;
+            // Build #398: clearance follows the hull's dock
+            // reach, so the planet USE prompt never competes
+            // inside a large hull's docking window.
+            float stationClear = StationMaterials.DockZoneRadiusFor(current)
+                + GarageZone.DockAllowanceForCurrentPlayer() + 15f;
             if (Vector3.Distance(playerPos,
                     StationMaterials.StationDockPositionFor(current))
                 <= stationClear)
@@ -5728,7 +5732,8 @@ namespace Groundfire
                 Vector3 moonPad = MoonCentreFor(current)
                     + new Vector3(0f, MoonTopY, 0f);
                 if (Vector3.Distance(playerPos, moonPad)
-                    <= WorldData.GarageRadius + 15f)
+                    <= WorldData.GarageRadius
+                        + GarageZone.DockAllowanceForCurrentPlayer() + 15f)
                 {
                     return false;
                 }

@@ -1596,7 +1596,7 @@ namespace Groundfire
                 }
                 else if (HangarView.CurrentEnvironment == HangarView.HangarEnvironment.Underwater
                     && Vector3.Distance(p, WorldData.WaterStationPos
-                        + new Vector3(WorldData.WorldOffsetFor(playerWorld), 0f, 0f)) > WorldData.GarageRadius)
+                        + new Vector3(WorldData.WorldOffsetFor(playerWorld), 0f, 0f)) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer())
                 {
                     HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
                 }
@@ -1628,33 +1628,33 @@ namespace Groundfire
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
             }
             else if (HangarView.CurrentEnvironment == HangarView.HangarEnvironment.Underwater
-                && Vector3.Distance(p, WorldData.WaterStationPos) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WorldOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OctopodOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.GreyOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.BobolianOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.CetiOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.LeonidOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OccularOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OldOnesOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.KaamoOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.NivelianOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.MidorianOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.PirateOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Vossk2Offset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Nivelian2Offset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Midorian2Offset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Pirate2Offset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WaterOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WorldOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OctopodOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.GreyOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.BobolianOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.CetiOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.LeonidOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OccularOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OldOnesOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.KaamoOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.NivelianOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.MidorianOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.PirateOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Vossk2Offset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Nivelian2Offset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Midorian2Offset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.Pirate2Offset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WaterOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
                 // 2026-12-12 (build #377 — Sol planet worlds): clear of every Sol south pad too.
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.MercuryOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.VenusOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.JupiterOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.SaturnOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.UranusOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.NeptuneOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.PlutoOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.EarthOffset) > WorldData.GarageRadius)
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.MercuryOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.VenusOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.JupiterOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.SaturnOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.UranusOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.NeptuneOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.PlutoOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer()
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.EarthOffset) > WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer())
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
             }
@@ -1664,7 +1664,7 @@ namespace Groundfire
         {
             for (int i = 0; i < defs.Length; i++)
             {
-                if (Vector3.Distance(p, defs[i].Pos) <= WorldData.GarageRadius)
+                if (Vector3.Distance(p, defs[i].Pos) <= WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer())
                 {
                     return true;
                 }

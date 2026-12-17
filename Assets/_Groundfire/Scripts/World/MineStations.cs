@@ -188,7 +188,7 @@ namespace Groundfire
             StationDef[] defs = Stations;
             for (int i = 0; i < defs.Length; i++)
             {
-                if (Vector3.Distance(p, defs[i].Pos) <= WorldData.GarageRadius)
+                if (Vector3.Distance(p, defs[i].Pos) <= WorldData.GarageRadius + GarageZone.DockAllowanceForCurrentPlayer())
                 {
                     return true;
                 }

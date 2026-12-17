@@ -358,6 +358,47 @@ namespace Groundfire
 
         public VehicleData Data { get; private set; }
 
+        // Build #398 (Jesse: Enterprise docking): cached root
+        // hull collider for HullRadius below. Lazily resolved --
+        // the builder adds the collider around the same time as
+        // this controller, and a vehicle swap builds a fresh
+        // root, so the cache can never point at another hull.
+        private BoxCollider hullCollider;
+
+        /// <summary>Build #398 (Jesse: "The enterprise is having
+        /// trouble docking it should be able to dock just like
+        /// the other vehicles regardless of its size"): world
+        /// hull radius -- half the longer horizontal extent of
+        /// the root BoxCollider (the spec footprint every
+        /// builder sets, mods included), times the root lossy
+        /// scale so Model Settings sizing counts. Enterprise:
+        /// 75 m (150 m hull). A car: ~3.4 m. City Destroyer:
+        /// 3,750 m. GarageZone turns this into the scale-aware
+        /// dock reach; nothing else reads it, so flight,
+        /// collision (the fixed 2.4 m centre sphere) and stats
+        /// are untouched. No collider = 0 (plain zone radius,
+        /// the pre-#398 behaviour).</summary>
+        public float HullRadius
+        {
+            get
+            {
+                if (hullCollider == null)
+                {
+                    hullCollider = GetComponent<BoxCollider>();
+                }
+                if (hullCollider == null)
+                {
+                    return 0f;
+                }
+                Vector3 scale = transform.lossyScale;
+                float halfX = hullCollider.size.x * 0.5f
+                    * Mathf.Abs(scale.x);
+                float halfZ = hullCollider.size.z * 0.5f
+                    * Mathf.Abs(scale.z);
+                return Mathf.Max(halfX, halfZ);
+            }
+        }
+
         /// <summary>Signed speed in m/s (positive forward).</summary>
         public float Speed { get; private set; }
 

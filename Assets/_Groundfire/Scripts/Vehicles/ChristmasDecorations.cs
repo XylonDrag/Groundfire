@@ -1770,7 +1770,12 @@ namespace Groundfire
     {
         private bool bellsEnabled;
         private bool spookyEnabled;
-        private AudioSource source;
+        // Separate sources (build #398): AudioSource.pitch
+        // applies to every playing one-shot, so the bells
+        // resetting pitch several times a second was bending
+        // the spooky moan underneath them.
+        private AudioSource bellSource;
+        private AudioSource spookySource;
         private float nextJingleTime;
         private float nextSpookyTime;
         private int jingleStep;
@@ -1784,14 +1789,24 @@ namespace Groundfire
         {
             bellsEnabled = bells;
             spookyEnabled = spooky;
-            if (source == null)
+            if (bellSource == null)
             {
-                source = gameObject.AddComponent<AudioSource>();
-                source.loop = false;
-                source.playOnAwake = false;
-                source.spatialBlend = 0f;
-                source.volume = 1f;
+                bellSource = MakeSource();
             }
+            if (spookySource == null)
+            {
+                spookySource = MakeSource();
+            }
+        }
+
+        private AudioSource MakeSource()
+        {
+            AudioSource made = gameObject.AddComponent<AudioSource>();
+            made.loop = false;
+            made.playOnAwake = false;
+            made.spatialBlend = 0f;
+            made.volume = 1f;
+            return made;
         }
 
         private void Update()
@@ -1805,7 +1820,8 @@ namespace Groundfire
                 controllerSearched = true;
                 controller = GetComponentInParent<VehicleController>();
             }
-            if (controller == null || source == null
+            if (controller == null || bellSource == null
+                || spookySource == null
                 || GarageUI.GarageOpen
                 || (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing)
                 || AudioManager.SfxMuted)
@@ -1824,17 +1840,21 @@ namespace Groundfire
                 nextJingleTime = Time.time + interval;
                 float volume = Mathf.Clamp(0.10f + speed * 0.004f, 0.10f, 0.30f)
                     * AudioManager.SfxVolume;
-                source.pitch = 0.94f + (jingleStep++ % 4) * 0.045f;
-                source.PlayOneShot(JingleClip(), volume);
+                bellSource.pitch = 0.94f + (jingleStep++ % 4) * 0.045f;
+                bellSource.PlayOneShot(JingleClip(), volume);
             }
             if (spookyEnabled && Time.time >= nextSpookyTime)
             {
-                nextSpookyTime = Time.time + 7f
-                    + Mathf.Repeat(Time.time * 0.37f, 6f);
-                source.pitch = 0.92f
-                    + Mathf.Repeat(Time.time * 0.11f, 0.16f);
-                source.PlayOneShot(SpookyClip(),
-                    0.22f * AudioManager.SfxVolume);
+                // Build #398: was every 7-13 s at volume 0.22
+                // and Jesse never heard it. Now first play as
+                // soon as moving, then every ~5.5-7.5 s at
+                // 0.50, on its own source.
+                nextSpookyTime = Time.time + 5.5f
+                    + Mathf.Repeat(Time.time * 0.37f, 2f);
+                spookySource.pitch = 0.96f
+                    + Mathf.Repeat(Time.time * 0.11f, 0.08f);
+                spookySource.PlayOneShot(SpookyClip(),
+                    0.50f * AudioManager.SfxVolume);
             }
         }
 
@@ -1870,9 +1890,14 @@ namespace Groundfire
             return jingleClip;
         }
 
-        /// <summary>Synthesized spooky sound, 2.6 s: a low moan
-        /// gliding down under smoothed wind noise, with two soft
-        /// owl-hoot pulses. Built once and shared.</summary>
+        /// <summary>Synthesized spooky sound, 3.0 s (build
+        /// #398 redo): a moan gliding 340 -> 215 Hz with 2nd/3rd
+        /// harmonics and tremolo — the old 196 -> 131 Hz
+        /// fundamental (instantaneous pitch to ~66 Hz from the
+        /// phase math) sat under phone-speaker response and
+        /// engine/music. Band-passed wind swell and two owl
+        /// hoots at 523 Hz on top; fast attack, peak-normalized
+        /// to 0.88. Built once and shared.</summary>
         private static AudioClip SpookyClip()
         {
             if (spookyClip != null)
@@ -1880,41 +1905,61 @@ namespace Groundfire
                 return spookyClip;
             }
             int sampleRate = 22050;
-            int samples = (int)(sampleRate * 2.6f);
+            float duration = 3.0f;
+            int samples = (int)(sampleRate * duration);
             float[] data = new float[samples];
-            float wind = 0f;
+            float phase = 0f;
+            float windFast = 0f;
+            float windSlow = 0f;
             uint rng = 22222u;
+            float peak = 0f;
             for (int i = 0; i < samples; i++)
             {
                 float t = i / (float)sampleRate;
-                float envelope = Mathf.Sin(Mathf.PI
-                    * Mathf.Clamp01(t / 2.6f));
-                envelope *= envelope;
-                // Moan: 196 -> 131 Hz glide with a quiet harmonic.
-                float freq = Mathf.Lerp(196f, 131f, t / 2.6f)
-                    * (1f + 0.01f * Mathf.Sin(t * 9f));
-                float phase = 2f * Mathf.PI * freq * t;
-                float moan = Mathf.Sin(phase) * 0.42f
-                    + Mathf.Sin(phase * 2f) * 0.14f;
-                // Wind: smoothed deterministic noise, slow swell.
+                float envelope = Mathf.Min(1f, t / 0.25f)
+                    * Mathf.Min(1f, (duration - t) / 0.6f);
+                envelope = Mathf.Pow(envelope, 0.7f);
+                // Moan: 340 -> 215 Hz glide, phase integrated
+                // (not 2*pi*f*t), harmonics carry it on small
+                // speakers.
+                float freq = Mathf.Lerp(340f, 215f, t / duration)
+                    * (1f + 0.02f * Mathf.Sin(t * 7f));
+                phase += 2f * Mathf.PI * freq / sampleRate;
+                float tremolo = 0.75f + 0.25f * Mathf.Sin(t * 11f);
+                float moan = (Mathf.Sin(phase) * 0.55f
+                    + Mathf.Sin(phase * 2f) * 0.28f
+                    + Mathf.Sin(phase * 3f) * 0.14f) * tremolo;
+                // Wind: band-passed deterministic noise (fast
+                // minus slow smoothing), slow swell.
                 rng = rng * 1664525u + 1013904223u;
                 float noise = ((rng >> 9) & 0xFFFF) / 32768f - 1f;
-                wind += (noise - wind) * 0.02f;
-                float windGain = 0.30f
-                    * (0.6f + 0.4f * Mathf.Sin(t * 1.7f));
-                // Owl hoots at 0.7 s and 1.25 s.
+                windFast += (noise - windFast) * 0.08f;
+                windSlow += (noise - windSlow) * 0.008f;
+                float windGain = 0.35f
+                    * (0.6f + 0.4f * Mathf.Sin(t * 1.9f));
+                float wind = (windFast - windSlow) * 1.6f * windGain;
+                // Owl hoots at 0.8 s and 1.45 s, 523 Hz + octave.
                 float hoot = 0f;
-                float[] hootStarts = { 0.7f, 1.25f };
+                float[] hootStarts = { 0.8f, 1.45f };
                 for (int h = 0; h < hootStarts.Length; h++)
                 {
                     float ht = t - hootStarts[h];
-                    if (ht >= 0f && ht < 0.32f)
+                    if (ht >= 0f && ht < 0.38f)
                     {
-                        hoot += Mathf.Sin(2f * Mathf.PI * 392f * ht)
-                            * Mathf.Sin(Mathf.PI * ht / 0.32f) * 0.20f;
+                        hoot += (Mathf.Sin(2f * Mathf.PI * 523f * ht)
+                                * 0.34f
+                            + Mathf.Sin(2f * Mathf.PI * 1046f * ht)
+                                * 0.10f)
+                            * Mathf.Sin(Mathf.PI * ht / 0.38f);
                     }
                 }
-                data[i] = (moan + wind * windGain + hoot) * envelope * 0.6f;
+                data[i] = (moan + wind + hoot) * envelope;
+                peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            }
+            float scale = peak > 0f ? 0.88f / peak : 1f;
+            for (int i = 0; i < samples; i++)
+            {
+                data[i] *= scale;
             }
             spookyClip = AudioClip.Create("GroundfireSpookySounds",
                 samples, 1, sampleRate, false);
