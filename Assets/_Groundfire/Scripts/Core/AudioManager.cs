@@ -110,6 +110,50 @@
 // track. Never on the main menu. The clips load lazily, only in
 // the Dune System, so the 25 MB playlist costs nothing elsewhere.
 //
+// U.S.S. Enterprise NCC-1701 music (2026-12-17, Jesse,
+// build #396): his two Star Trek: The Original Series
+// tracks (Resources/Audio/EnterpriseMusic/) play as a
+// two-track vehicle playlist while the built-in
+// U.S.S. Enterprise NCC-1701 is equipped — flying or
+// driving, in his order: 1 Original Series Main Title
+// (his 2nd file), 2 Main Title and Closing Theme (his
+// 1st file) — then loop both in that order. Same vehicle-
+// track precedence as the other built-in themes: it wins
+// over world music (including the Dune playlist), the
+// Options "game default" choice overrides it, per-mod
+// music still wins for a mod, and it never plays on the
+// main menu. Entering the Enterprise restarts at track
+// 1; planet<->space never restarts it.
+//
+// Men in Black Flying Car music (2026-12-17, Jesse,
+// build #396): his two Men in Black tracks
+// (Resources/Audio/MenInBlackMusic/) play as a
+// two-track vehicle playlist while the built-in Men in
+// Black Flying Car is equipped — flying or driving, in
+// his order: 1 Main Theme, 2 Closing Theme — then loop
+// both in that order. Same vehicle-track precedence as
+// the Enterprise playlist above: it wins over world
+// music (including the Dune playlist), the Options
+// "game default" choice overrides it, per-mod music
+// still wins for a mod, and it never plays on the main
+// menu. Entering the car restarts at track 1;
+// planet<->space never restarts it.
+//
+// Armageddon Shuttle music (2026-12-17, Jesse,
+// build #396): his two Armageddon tracks
+// (Resources/Audio/ArmageddonMusic/) play as a
+// two-track vehicle playlist while the built-in
+// Armageddon Shuttle is equipped — flying or driving,
+// in his order: 1 Theme from Armageddon, 2
+// End-of-Movie Music — then loop both in that order.
+// Same vehicle-track precedence as the Enterprise /
+// Men in Black playlists above: it wins over world
+// music (including the Dune playlist), the Options
+// "game default" choice overrides it, per-mod music
+// still wins for a mod, and it never plays on the main
+// menu. Entering the shuttle restarts at track 1;
+// planet<->space never restarts it.
+//
 // Docking voice line (2026-11-30, Jesse): the Space Commander
 // "Ground crew is ready. Welcome home!" line
 // (Resources/Audio/SpaceCommanderWelcomeHome.mp3, from Space
@@ -466,6 +510,71 @@ namespace Groundfire
         private int duneTrackIndex;
         private float duneTrackStartedAt;
         private float duneRetryTimer;
+        // 2026-12-17 (Jesse, build #396): the U.S.S.
+        // Enterprise NCC-1701 two-track vehicle playlist —
+        // his Star Trek: The Original Series tracks in his
+        // order (2nd file first, then 1st), staged in
+        // Resources/Audio/EnterpriseMusic/. Same advance
+        // machinery shape as the Dune playlist:
+        // enterpriseTrackIndex is the track playing / next,
+        // advanced by UpdateMusic when a track ends
+        // naturally, wrapping 2 -> 1;
+        // enterpriseTrackStartedAt guards the advance
+        // against pause / interruption skips;
+        // enterpriseWasEquipped resets the index to track 1
+        // each time the player enters the Enterprise.
+        private static readonly string[] EnterpriseTrackPaths =
+        {
+            "Audio/EnterpriseMusic/Enterprise01OriginalSeriesMainTitle",
+            "Audio/EnterpriseMusic/Enterprise02MainTitleAndClosingTheme",
+        };
+        private readonly AudioClip[] enterpriseClips = new AudioClip[2];
+        private int enterpriseTrackIndex;
+        private float enterpriseTrackStartedAt;
+        private bool enterpriseWasEquipped;
+        // 2026-12-17 (Jesse, build #396): the Men in Black
+        // Flying Car two-track vehicle playlist — his Men
+        // in Black tracks in his order (Main Theme, then
+        // Closing Theme), staged in
+        // Resources/Audio/MenInBlackMusic/. Same advance
+        // machinery shape as the Enterprise playlist:
+        // mibTrackIndex is the track playing / next,
+        // advanced by UpdateMusic when a track ends
+        // naturally, wrapping 2 -> 1; mibTrackStartedAt
+        // guards the advance against pause / interruption
+        // skips; mibWasEquipped resets the index to track 1
+        // each time the player enters the car.
+        private static readonly string[] MenInBlackTrackPaths =
+        {
+            "Audio/MenInBlackMusic/MenInBlack01MainTheme",
+            "Audio/MenInBlackMusic/MenInBlack02ClosingTheme",
+        };
+        private readonly AudioClip[] mibClips = new AudioClip[2];
+        private int mibTrackIndex;
+        private float mibTrackStartedAt;
+        private bool mibWasEquipped;
+        // 2026-12-17 (Jesse, build #396): the Armageddon
+        // Shuttle two-track vehicle playlist — his
+        // Armageddon tracks in his order (Theme from
+        // Armageddon, then End-of-Movie Music), staged in
+        // Resources/Audio/ArmageddonMusic/. Same advance
+        // machinery shape as the Enterprise / Men in Black
+        // playlists: armageddonTrackIndex is the track
+        // playing / next, advanced by UpdateMusic when a
+        // track ends naturally, wrapping 2 -> 1;
+        // armageddonTrackStartedAt guards the advance
+        // against pause / interruption skips;
+        // armageddonWasEquipped resets the index to track 1
+        // each time the player enters the shuttle.
+        private static readonly string[] ArmageddonTrackPaths =
+        {
+            "Audio/ArmageddonMusic/Armageddon01ThemeFromArmageddon",
+            "Audio/ArmageddonMusic/Armageddon02EndOfMovieMusic",
+        };
+        private readonly AudioClip[] armageddonClips = new AudioClip[2];
+        private int armageddonTrackIndex;
+        private float armageddonTrackStartedAt;
+        private bool armageddonWasEquipped;
         private AudioClip engineClip;
         // 2026-11-30 (Jesse): the Space Commander docking voice line
         // ("Ground crew is ready. Welcome home!") — played once when
@@ -795,8 +904,11 @@ namespace Groundfire
             // Build #394: a Dune playlist track plays once and
             // UpdateMusic advances to the next track; every
             // other music clip loops as before.
-            manager.musicSource.loop = !manager.IsDuneClip(clip);
+            manager.musicSource.loop = !manager.IsPlaylistClip(clip);
             manager.duneTrackStartedAt = Time.realtimeSinceStartup;
+            manager.enterpriseTrackStartedAt = Time.realtimeSinceStartup;
+            manager.mibTrackStartedAt = Time.realtimeSinceStartup;
+            manager.armageddonTrackStartedAt = Time.realtimeSinceStartup;
             manager.musicSource.Play();
             manager.musicPlaying = true;
             manager.musicPaused = false;
@@ -2213,6 +2325,45 @@ namespace Groundfire
             // switch usually happens in the garage, where the music is
             // already ducked to 0.18. The track restarts from the
             // beginning on a switch; it never double-plays or stutters.
+            // 2026-12-17 (Jesse, build #396): entering the
+            // U.S.S. Enterprise NCC-1701 restarts its
+            // playlist at track 1 (his order, every time);
+            // staying in it across planet<->space, garage
+            // and menu interruptions never resets it.
+            bool enterpriseEquipped = GameManager.Instance != null
+                && GameManager.Instance.CurrentVehicle == VehicleId.EnterpriseNCC1701
+                && ModManager.SelectedDef == null;
+            if (enterpriseEquipped && !enterpriseWasEquipped)
+            {
+                enterpriseTrackIndex = 0;
+            }
+            enterpriseWasEquipped = enterpriseEquipped;
+            // 2026-12-17 (Jesse, build #396): entering the
+            // Men in Black Flying Car restarts its playlist
+            // at track 1 (Main Theme, every time); staying
+            // in it across planet<->space, garage and menu
+            // interruptions never resets it.
+            bool mibEquipped = GameManager.Instance != null
+                && GameManager.Instance.CurrentVehicle == VehicleId.MenInBlackFlyingCar
+                && ModManager.SelectedDef == null;
+            if (mibEquipped && !mibWasEquipped)
+            {
+                mibTrackIndex = 0;
+            }
+            mibWasEquipped = mibEquipped;
+            // 2026-12-17 (Jesse, build #396): entering the
+            // Armageddon Shuttle restarts its playlist at
+            // track 1 (Theme from Armageddon, every time);
+            // staying in it across planet<->space, garage
+            // and menu interruptions never resets it.
+            bool armageddonEquipped = GameManager.Instance != null
+                && GameManager.Instance.CurrentVehicle == VehicleId.ArmageddonShuttle
+                && ModManager.SelectedDef == null;
+            if (armageddonEquipped && !armageddonWasEquipped)
+            {
+                armageddonTrackIndex = 0;
+            }
+            armageddonWasEquipped = armageddonEquipped;
             AudioClip desired = DesiredMusicClip();
             // 2026-12-15 (Jesse, build #394): Dune playlist
             // advance — the current playlist track ended
@@ -2244,6 +2395,83 @@ namespace Groundfire
                     desired = duneClips[next];
                 }
             }
+            // 2026-12-17 (Jesse, build #396): Enterprise
+            // playlist advance — same shape as the Dune
+            // advance above: track 1 -> track 2 -> loop back
+            // to track 1, only while the playlist is the
+            // desired music, guarded by full track length so
+            // pause / interruption can never skip a track. If
+            // only one clip loaded, it loops in place.
+            if (!switchingMusic && desired != null
+                && musicSource.clip == desired && IsEnterpriseClip(desired)
+                && !musicSource.isPlaying
+                && Time.realtimeSinceStartup - enterpriseTrackStartedAt
+                    >= desired.length - 1f)
+            {
+                int next = NextEnterpriseTrackIndex(EnterpriseClipIndex(desired));
+                if (next >= 0 && enterpriseClips[next] == desired)
+                {
+                    musicSource.Play();
+                    enterpriseTrackStartedAt = Time.realtimeSinceStartup;
+                }
+                else if (next >= 0)
+                {
+                    enterpriseTrackIndex = next;
+                    desired = enterpriseClips[next];
+                }
+            }
+            // 2026-12-17 (Jesse, build #396): Men in Black
+            // playlist advance — same shape as the Enterprise
+            // advance above: Main Theme -> Closing Theme ->
+            // loop back to Main Theme, only while the playlist
+            // is the desired music, guarded by full track
+            // length so pause / interruption can never skip a
+            // track. If only one clip loaded, it loops in
+            // place.
+            if (!switchingMusic && desired != null
+                && musicSource.clip == desired && IsMibClip(desired)
+                && !musicSource.isPlaying
+                && Time.realtimeSinceStartup - mibTrackStartedAt
+                    >= desired.length - 1f)
+            {
+                int next = NextMibTrackIndex(MibClipIndex(desired));
+                if (next >= 0 && mibClips[next] == desired)
+                {
+                    musicSource.Play();
+                    mibTrackStartedAt = Time.realtimeSinceStartup;
+                }
+                else if (next >= 0)
+                {
+                    mibTrackIndex = next;
+                    desired = mibClips[next];
+                }
+            }
+            // 2026-12-17 (Jesse, build #396): Armageddon
+            // playlist advance — same shape as the Men in
+            // Black advance above: Theme from Armageddon ->
+            // End-of-Movie Music -> loop back to Theme from
+            // Armageddon, only while the playlist is the
+            // desired music, guarded by full track length so
+            // pause / interruption can never skip a track. If
+            // only one clip loaded, it loops in place.
+            if (!switchingMusic && desired != null
+                && musicSource.clip == desired && IsArmageddonClip(desired)
+                && !musicSource.isPlaying
+                && Time.realtimeSinceStartup - armageddonTrackStartedAt
+                    >= desired.length - 1f)
+            {
+                int next = NextArmageddonTrackIndex(ArmageddonClipIndex(desired));
+                if (next >= 0 && armageddonClips[next] == desired)
+                {
+                    musicSource.Play();
+                    armageddonTrackStartedAt = Time.realtimeSinceStartup;
+                }
+                else if (next >= 0)
+                {
+                    armageddonTrackIndex = next;
+                    desired = armageddonClips[next];
+                }
+            }
             if (desired != null && musicSource.clip != desired)
             {
                 switchingMusic = true;
@@ -2258,8 +2486,11 @@ namespace Groundfire
                     musicSource.clip = desired;
                     // Build #394: Dune playlist tracks play once
                     // (UpdateMusic advances); all else loops.
-                    musicSource.loop = !IsDuneClip(desired);
+                    musicSource.loop = !IsPlaylistClip(desired);
                     duneTrackStartedAt = Time.realtimeSinceStartup;
+                    enterpriseTrackStartedAt = Time.realtimeSinceStartup;
+                    mibTrackStartedAt = Time.realtimeSinceStartup;
+                    armageddonTrackStartedAt = Time.realtimeSinceStartup;
                     musicSource.Play();
                     switchingMusic = false;
                 }
@@ -2907,6 +3138,59 @@ namespace Groundfire
             {
                 return ghostbustersClip != null ? ghostbustersClip : battleClip;
             }
+            // 2026-12-17 (Jesse, build #396): the Star Trek:
+            // The Original Series two-track playlist whenever
+            // the built-in U.S.S. Enterprise NCC-1701 is
+            // equipped — flying or driving. Tracks play in
+            // Jesse's order (Original Series Main Title, then
+            // Main Title and Closing Theme) and loop both in
+            // that order (advance in UpdateMusic). Exact
+            // VehicleId match, and per-mod music (checked
+            // above) still wins over it. Fallback is the
+            // synthesized battle loop, same as the Ecto-1 rule.
+            bool isEnterprise = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.EnterpriseNCC1701
+                && ModManager.SelectedDef == null;
+            if (isEnterprise)
+            {
+                AudioClip enterpriseClip = EnterprisePlaylistClip();
+                return enterpriseClip != null ? enterpriseClip : battleClip;
+            }
+            // 2026-12-17 (Jesse, build #396): the Men in Black
+            // two-track playlist whenever the built-in Men in
+            // Black Flying Car is equipped — flying or
+            // driving. Tracks play in Jesse's order (Main
+            // Theme, then Closing Theme) and loop both in
+            // that order (advance in UpdateMusic). Exact
+            // VehicleId match, and per-mod music (checked
+            // above) still wins over it. Fallback is the
+            // synthesized battle loop, same as the Ecto-1 rule.
+            bool isMib = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.MenInBlackFlyingCar
+                && ModManager.SelectedDef == null;
+            if (isMib)
+            {
+                AudioClip mibClip = MibPlaylistClip();
+                return mibClip != null ? mibClip : battleClip;
+            }
+            // 2026-12-17 (Jesse, build #396): the Armageddon
+            // two-track playlist whenever the built-in
+            // Armageddon Shuttle is equipped — flying or
+            // driving. Tracks play in Jesse's order (Theme
+            // from Armageddon, then End-of-Movie Music) and
+            // loop both in that order (advance in
+            // UpdateMusic). Exact VehicleId match, and
+            // per-mod music (checked above) still wins over
+            // it. Fallback is the synthesized battle loop,
+            // same as the Ecto-1 rule.
+            bool isArmageddon = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.ArmageddonShuttle
+                && ModManager.SelectedDef == null;
+            if (isArmageddon)
+            {
+                AudioClip armageddonClip = ArmageddonPlaylistClip();
+                return armageddonClip != null ? armageddonClip : battleClip;
+            }
             // 2026-12-05 (Jesse, build #119; precedence flipped
             // 2026-12-05 per Jesse — "Yes vehicle music wins"):
             // the Vossk homeworld has its own music — "Methodic
@@ -3153,6 +3437,239 @@ namespace Groundfire
             }
         }
 
+        /// <summary>2026-12-17 (Jesse, build #396): true for
+        /// any non-looping playlist track (Dune world playlist
+        /// or Enterprise / Men in Black / Armageddon vehicle
+        /// playlists) — UpdateMusic advances these instead
+        /// of the source looping.</summary>
+        private bool IsPlaylistClip(AudioClip clip)
+        {
+            return IsDuneClip(clip) || IsEnterpriseClip(clip)
+                || IsMibClip(clip) || IsArmageddonClip(clip);
+        }
+
+        private bool IsEnterpriseClip(AudioClip clip)
+        {
+            return EnterpriseClipIndex(clip) >= 0;
+        }
+
+        private int EnterpriseClipIndex(AudioClip clip)
+        {
+            if (clip == null)
+            {
+                return -1;
+            }
+            for (int i = 0; i < enterpriseClips.Length; i++)
+            {
+                if (enterpriseClips[i] == clip)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>The Enterprise playlist track that should
+        /// be playing: the first loaded clip at or after
+        /// enterpriseTrackIndex in Jesse's order, wrapping —
+        /// a missing clip is skipped without breaking the
+        /// order of the rest. Null when no clip loaded.</summary>
+        private AudioClip EnterprisePlaylistClip()
+        {
+            for (int step = 0; step < enterpriseClips.Length; step++)
+            {
+                AudioClip clip = enterpriseClips[(enterpriseTrackIndex + step) % enterpriseClips.Length];
+                if (clip != null)
+                {
+                    return clip;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The next loaded Enterprise playlist index
+        /// after <paramref name="from"/> in Jesse's order,
+        /// wrapping track 2 back to track 1; -1 when no clip
+        /// loaded.</summary>
+        private int NextEnterpriseTrackIndex(int from)
+        {
+            for (int step = 1; step <= enterpriseClips.Length; step++)
+            {
+                int index = (from + step) % enterpriseClips.Length;
+                if (enterpriseClips[index] != null)
+                {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>Load any missing Enterprise playlist
+        /// clips (EnsureMusicClips, with the other vehicle
+        /// tracks).</summary>
+        private void EnsureEnterpriseClips()
+        {
+            for (int i = 0; i < enterpriseClips.Length; i++)
+            {
+                if (enterpriseClips[i] == null)
+                {
+                    enterpriseClips[i] = Resources.Load<AudioClip>(EnterpriseTrackPaths[i]);
+                    if (enterpriseClips[i] == null)
+                    {
+                        Debug.LogWarning("[AudioManager] " + EnterpriseTrackPaths[i] + " not found — the U.S.S. Enterprise NCC-1701 playlist skips it.");
+                    }
+                }
+            }
+        }
+
+        private bool IsMibClip(AudioClip clip)
+        {
+            return MibClipIndex(clip) >= 0;
+        }
+
+        private int MibClipIndex(AudioClip clip)
+        {
+            if (clip == null)
+            {
+                return -1;
+            }
+            for (int i = 0; i < mibClips.Length; i++)
+            {
+                if (mibClips[i] == clip)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>The Men in Black playlist track that should
+        /// be playing: the first loaded clip at or after
+        /// mibTrackIndex in Jesse's order, wrapping — a missing
+        /// clip is skipped without breaking the order of the
+        /// rest. Null when no clip loaded.</summary>
+        private AudioClip MibPlaylistClip()
+        {
+            for (int step = 0; step < mibClips.Length; step++)
+            {
+                AudioClip clip = mibClips[(mibTrackIndex + step) % mibClips.Length];
+                if (clip != null)
+                {
+                    return clip;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The next loaded Men in Black playlist index
+        /// after <paramref name="from"/> in Jesse's order,
+        /// wrapping Closing Theme back to Main Theme; -1 when
+        /// no clip loaded.</summary>
+        private int NextMibTrackIndex(int from)
+        {
+            for (int step = 1; step <= mibClips.Length; step++)
+            {
+                int index = (from + step) % mibClips.Length;
+                if (mibClips[index] != null)
+                {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>Load any missing Men in Black playlist
+        /// clips (EnsureMusicClips, with the other vehicle
+        /// tracks).</summary>
+        private void EnsureMibClips()
+        {
+            for (int i = 0; i < mibClips.Length; i++)
+            {
+                if (mibClips[i] == null)
+                {
+                    mibClips[i] = Resources.Load<AudioClip>(MenInBlackTrackPaths[i]);
+                    if (mibClips[i] == null)
+                    {
+                        Debug.LogWarning("[AudioManager] " + MenInBlackTrackPaths[i] + " not found — the Men in Black Flying Car playlist skips it.");
+                    }
+                }
+            }
+        }
+
+        private bool IsArmageddonClip(AudioClip clip)
+        {
+            return ArmageddonClipIndex(clip) >= 0;
+        }
+
+        private int ArmageddonClipIndex(AudioClip clip)
+        {
+            if (clip == null)
+            {
+                return -1;
+            }
+            for (int i = 0; i < armageddonClips.Length; i++)
+            {
+                if (armageddonClips[i] == clip)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>The Armageddon playlist track that should
+        /// be playing: the first loaded clip at or after
+        /// armageddonTrackIndex in Jesse's order, wrapping —
+        /// a missing clip is skipped without breaking the
+        /// order of the rest. Null when no clip loaded.</summary>
+        private AudioClip ArmageddonPlaylistClip()
+        {
+            for (int step = 0; step < armageddonClips.Length; step++)
+            {
+                AudioClip clip = armageddonClips[(armageddonTrackIndex + step) % armageddonClips.Length];
+                if (clip != null)
+                {
+                    return clip;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The next loaded Armageddon playlist index
+        /// after <paramref name="from"/> in Jesse's order,
+        /// wrapping End-of-Movie Music back to Theme from
+        /// Armageddon; -1 when no clip loaded.</summary>
+        private int NextArmageddonTrackIndex(int from)
+        {
+            for (int step = 1; step <= armageddonClips.Length; step++)
+            {
+                int index = (from + step) % armageddonClips.Length;
+                if (armageddonClips[index] != null)
+                {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>Load any missing Armageddon playlist
+        /// clips (EnsureMusicClips, with the other vehicle
+        /// tracks).</summary>
+        private void EnsureArmageddonClips()
+        {
+            for (int i = 0; i < armageddonClips.Length; i++)
+            {
+                if (armageddonClips[i] == null)
+                {
+                    armageddonClips[i] = Resources.Load<AudioClip>(ArmageddonTrackPaths[i]);
+                    if (armageddonClips[i] == null)
+                    {
+                        Debug.LogWarning("[AudioManager] " + ArmageddonTrackPaths[i] + " not found — the Armageddon Shuttle playlist skips it.");
+                    }
+                }
+            }
+        }
+
         private void EnsureMusicClips()
         {
             if (medleyClip == null)
@@ -3270,6 +3787,23 @@ namespace Groundfire
                     Debug.LogWarning("[AudioManager] Ghostbusters not found — the Ecto-1 falls back to the synthesized battle loop.");
                 }
             }
+            // 2026-12-17 (Jesse, build #396): his two Star
+            // Trek: The Original Series tracks
+            // (Resources/Audio/EnterpriseMusic/) are the
+            // U.S.S. Enterprise NCC-1701's vehicle playlist,
+            // in his order, looping both.
+            EnsureEnterpriseClips();
+            // 2026-12-17 (Jesse, build #396): his two Men in
+            // Black tracks (Resources/Audio/MenInBlackMusic/)
+            // are the Men in Black Flying Car's vehicle
+            // playlist, in his order, looping both.
+            EnsureMibClips();
+            // 2026-12-17 (Jesse, build #396): his two
+            // Armageddon tracks
+            // (Resources/Audio/ArmageddonMusic/) are the
+            // Armageddon Shuttle's vehicle playlist, in
+            // his order, looping both.
+            EnsureArmageddonClips();
             if (menuClip == null)
             {
                 // 2026-12-01 (Jesse): his track — "Ground Fire"

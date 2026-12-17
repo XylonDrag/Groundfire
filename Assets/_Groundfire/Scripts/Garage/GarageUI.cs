@@ -1617,6 +1617,11 @@ namespace Groundfire
                     categoryPageEntries.Add(MakeCategoryEntry("Paint Slots",
                         VehiclePaintStore.SlotCount + " save slots · selected "
                             + (paintSelectedSaveSlot + 1), null));
+                    // Build #396 (Jesse, v388): Christmas hangar
+                    // modifier — fourth Paint page, ten stackable
+                    // toggles for the featured vehicle.
+                    categoryPageEntries.Add(MakeCategoryEntry("Christmas",
+                        "10 decorations · stackable · saved per vehicle", null));
                     break;
                 }
                 case GarageTab.Wingmen:
@@ -5824,7 +5829,14 @@ namespace Groundfire
             // vehicle, so a repaint shows on it live. Clear any
             // unowned-vehicle preview first — a preview is a separate
             // build and must not be the thing the player sees repaint.
-            ClearHangarPreview();
+            // Build #396: the Christmas page (index 3) is the one
+            // exception — it decorates the FEATURED vehicle, preview
+            // included, so any vehicle in the hangar can be dressed
+            // and previewed before buying/switching.
+            if (categoryPageIndex != 3)
+            {
+                ClearHangarPreview();
+            }
             string vehicleName = gameManager.EffectiveVehicleData().DisplayName;
             bool isSc = VehiclePaint.IsSpaceCommanderCurrent();
             string key = VehiclePaintStore.KeyForCurrentVehicle();
@@ -6016,6 +6028,148 @@ namespace Groundfire
             {
                 resetSize.flexibleWidth = 1f;
             }
+            }
+            if (categoryPageIndex == 3)
+            {
+                ShowChristmasPage();
+            }
+        }
+
+        // Build #396 (Jesse, v388): Christmas hangar modifier page
+        // (Paint tab, page 4). Ten stackable toggles for the
+        // FEATURED vehicle — the previewed vehicle while previewing
+        // (owned or not, built-in or mod), else the equipped one.
+        // Each tap saves per vehicle (ChristmasStore, PlayerPrefs)
+        // and rebuilds the decorations on the hangar vehicle at
+        // once, so the preview updates immediately and SPIN shows
+        // every side. Free, like paint. Rows are ordinary content-
+        // scroll rows (label + ON/OFF button, 64 px), so no button
+        // covers another and the tab row is untouched.
+        private void ShowChristmasPage()
+        {
+            VehicleId featuredId;
+            ModVehicleDef featuredMod;
+            SelectedVehicle(out featuredId, out featuredMod);
+            bool isMod = featuredMod != null;
+            string featuredName = isMod
+                ? featuredMod.Name : VehicleData.Get(featuredId).DisplayName;
+            string key = isMod
+                ? ChristmasStore.KeyForMod(featuredMod.Id)
+                : ChristmasStore.KeyFor(featuredId);
+            ChristmasDecoration current = ChristmasStore.Get(key);
+            int onCount = 0;
+            for (int i = 0; i < ChristmasStore.All.Length; i++)
+            {
+                if ((current & ChristmasStore.All[i]) != 0)
+                {
+                    onCount++;
+                }
+            }
+            bool previewing = hangarView != null && hangarView.IsPreviewing;
+            AddInfoRow("Christmas — " + featuredName + " (" + onCount
+                + " of 10 on). Tap to toggle; decorations stack, are "
+                + "free, and are saved for this vehicle only."
+                + (previewing
+                    ? " You are previewing this vehicle — buy/switch to "
+                        + "drive it decorated."
+                    : " They stay on while you fly and drive."));
+            for (int i = 0; i < ChristmasStore.All.Length; i++)
+            {
+                ChristmasDecoration decoration = ChristmasStore.All[i];
+                bool on = (current & decoration) != 0;
+                GameObject rowGO = AddRow(64f);
+                Text label = CreateText(rowGO.transform,
+                    ChristmasStore.Name(decoration) + "\n"
+                        + ChristmasStore.Description(decoration),
+                    18, textColor, TextAnchor.MiddleLeft);
+                LayoutElement labelSize = label.GetComponent<LayoutElement>();
+                if (labelSize == null)
+                {
+                    labelSize = label.gameObject.AddComponent<LayoutElement>();
+                }
+                labelSize.flexibleWidth = 1f;
+                Button toggle = CreateButton(rowGO.transform,
+                    on ? "ON" : "OFF", 20,
+                    on ? tabActiveColor : buttonNormal,
+                    delegate { OnChristmasToggle(decoration); });
+                AddFixedSize(toggle.gameObject, 110f, 56f);
+            }
+            GameObject allRow = AddRow(64f);
+            Button allButton = CreateButton(allRow.transform, "ALL ON", 20,
+                buyColor, delegate { OnChristmasSetAll(true); });
+            AddFixedSize(allButton.gameObject, 0f, 56f);
+            LayoutElement allSize = allButton.GetComponent<LayoutElement>();
+            if (allSize != null)
+            {
+                allSize.flexibleWidth = 1f;
+            }
+            Button noneButton = CreateButton(allRow.transform, "ALL OFF", 20,
+                sellColor, delegate { OnChristmasSetAll(false); });
+            AddFixedSize(noneButton.gameObject, 0f, 56f);
+            LayoutElement noneSize = noneButton.GetComponent<LayoutElement>();
+            if (noneSize != null)
+            {
+                noneSize.flexibleWidth = 1f;
+            }
+        }
+
+        private void OnChristmasToggle(ChristmasDecoration decoration)
+        {
+            VehicleId featuredId;
+            ModVehicleDef featuredMod;
+            SelectedVehicle(out featuredId, out featuredMod);
+            string key = featuredMod != null
+                ? ChristmasStore.KeyForMod(featuredMod.Id)
+                : ChristmasStore.KeyFor(featuredId);
+            ChristmasDecoration next = ChristmasStore.Toggle(key, decoration);
+            ApplyChristmasToFeatured(next);
+            ShowMessage(ChristmasStore.Name(decoration)
+                + ((next & decoration) != 0 ? " on." : " off."));
+            RefreshTabPreservingScroll();
+        }
+
+        private void OnChristmasSetAll(bool allOn)
+        {
+            VehicleId featuredId;
+            ModVehicleDef featuredMod;
+            SelectedVehicle(out featuredId, out featuredMod);
+            string key = featuredMod != null
+                ? ChristmasStore.KeyForMod(featuredMod.Id)
+                : ChristmasStore.KeyFor(featuredId);
+            ChristmasDecoration next = allOn
+                ? ChristmasDecoration.All : ChristmasDecoration.None;
+            ChristmasStore.Set(key, next);
+            ApplyChristmasToFeatured(next);
+            ShowMessage(allOn
+                ? "All Christmas decorations on."
+                : "All Christmas decorations off.");
+            RefreshTabPreservingScroll();
+        }
+
+        // Rebuilds the decorations on whatever the hangar is
+        // featuring right now: the preview build while previewing,
+        // else the live equipped vehicle (which keeps them into
+        // the world; SpawnPlayerVehicle re-applies on every spawn).
+        private void ApplyChristmasToFeatured(ChristmasDecoration decorations)
+        {
+            GameObject target = null;
+            if (hangarView != null && hangarView.IsPreviewing)
+            {
+                target = hangarView.PreviewRoot;
+            }
+            GameManager gameManager = GameManager.Instance;
+            if (target == null && gameManager != null
+                && gameManager.PlayerVehicle != null)
+            {
+                target = gameManager.PlayerVehicle.gameObject;
+            }
+            if (target != null)
+            {
+                ChristmasDecorations.Apply(target, decorations);
+            }
+            if (hangarView != null)
+            {
+                hangarView.RefreshFeaturedFraming();
             }
         }
 

@@ -106,7 +106,7 @@ namespace Groundfire
             "glow", "underglow", "thruster", "flame", "exhaust",
             "tire", "wheel", "canopy", "windshield", "glass",
             "light", "gunbarrel", "gunbase", "rollbar",
-            "beam", "dive",
+            "beam", "dive", "christmas",
         };
 
         private static Color32[] maskPixels;

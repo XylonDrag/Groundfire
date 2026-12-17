@@ -117,6 +117,11 @@ namespace Groundfire
             new CreditEntry("THE GAME",
                 "Made using Muse", "Jewel", "Non-commercial fan project", "",
                 "Made using Muse, used by Jesse's AI known as Jewel"),
+            // Build #396 (Jesse, v388): Christmas hangar modifier —
+            // every decoration is procedural, no downloaded models.
+            new CreditEntry("THE GAME",
+                "Christmas decorations", "Jesse", "Non-commercial fan project", "",
+                "Procedural decorations built in code for the Christmas hangar modifier — no downloaded models"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),
@@ -163,6 +168,33 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Ecto-1 Siren", "Unknown — supplied by Jesse", "Non-commercial fan work", "",
                 "Ecto-1 siren sound (file title \"Ecto-1_Ecto-1A Siren Sound\"), supplied by Jesse, looped while the Ecto-1 is moving"),
+            // 2026-12-17 build #396 (v388): the Star Trek: The
+            // Original Series main title and main title/closing
+            // theme, supplied by Jesse for the U.S.S. Enterprise
+            // NCC-1701 (1:03 + 1:37; the files' own tags name no
+            // composer — the original series theme is by
+            // Alexander Courage).
+            new CreditEntry("MUSIC",
+                "Star Trek: The Original Series — Main Title and Closing Theme", "Alexander Courage", "Non-commercial fan work", "",
+                "Star Trek: The Original Series themes, supplied by Jesse, played in order for the U.S.S. Enterprise NCC-1701, looping: 1. Original Series Main Title, 2. Main Title and Closing Theme. Theme by Alexander Courage"),
+            // 2026-12-17 build #396 (v388): the Men in Black
+            // main theme and closing theme, supplied by Jesse
+            // for the Men in Black Flying Car (2:58 + 2:37;
+            // the files' own tags name the titles but no
+            // composer — the 1997 film score is by Danny
+            // Elfman).
+            new CreditEntry("MUSIC",
+                "Men in Black — Main Theme and Closing Theme", "Danny Elfman", "Non-commercial fan work", "",
+                "Men in Black themes, supplied by Jesse, played in order for the Men in Black Flying Car, looping: 1. Main Theme, 2. Closing Theme. The files' own tags name no composer; the 1997 film score is by Danny Elfman"),
+            // 2026-12-17 build #396 (v388): the Armageddon
+            // theme and end-of-movie music, supplied by Jesse
+            // for the Armageddon Shuttle (3:08 + 2:44; the
+            // first file's tag titles it Theme from
+            // "Armageddon", neither file names a composer —
+            // the 1998 film score is by Trevor Rabin).
+            new CreditEntry("MUSIC",
+                "Armageddon — Theme from Armageddon and End-of-Movie Music", "Trevor Rabin", "Non-commercial fan work", "",
+                "Armageddon music, supplied by Jesse, played in order for the Armageddon Shuttle, looping: 1. Theme from Armageddon, 2. End-of-Movie Music. The files' own tags name no composer; the 1998 film score is by Trevor Rabin"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade. Build #392
@@ -671,9 +703,9 @@ namespace Groundfire
                 "",
                 "Model made by Jesse — Armageddon Shuttle"),
             new CreditEntry("DOWNLOADED MODELS",
-                "Starship Enterprise NCC-1701", "Jesse", "Non-commercial fan work",
+                "U.S.S. Enterprise NCC-1701", "Jesse", "Non-commercial fan work",
                 "",
-                "Model made by Jesse — Starship Enterprise NCC-1701"),
+                "Model made by Jesse — U.S.S. Enterprise NCC-1701"),
             // 2026-12-15 build #392 (v384): Arrakis dressing —
             // author/license/source verified from each GLB's
             // asset.extras; supplied by Jesse.

@@ -674,6 +674,22 @@ namespace Groundfire
         /// <summary>True while a preview model is the featured vehicle.</summary>
         public bool IsPreviewing { get { return previewRoot != null; } }
 
+        /// <summary>Build #396: the preview build itself, so the
+        /// Christmas page can rebuild decorations on it live.</summary>
+        public GameObject PreviewRoot { get { return previewRoot; } }
+
+        /// <summary>Build #396: decorations changed the featured
+        /// vehicle's silhouette (hat/tree) — drop the bounds cache
+        /// and re-frame so nothing is cropped.</summary>
+        public void RefreshFeaturedFraming()
+        {
+            boundsCacheFor = null;
+            if (IsShown)
+            {
+                SnapCameraToVehicle();
+            }
+        }
+
         /// <summary>
         /// What the camera sizes its framing from: the preview model
         /// while one is shown (its own collider sizes the shot, so a
@@ -2360,6 +2376,11 @@ namespace Groundfire
             // ships don't run engines — and the live vehicle stays
             // flameless while parked, its engine off).
             VehicleBuilder.ShowDisplayExhaust(go);
+            // Build #396: the preview wears its saved Christmas set,
+            // so a decorated vehicle reads decorated before buying.
+            ChristmasDecorations.ApplySaved(go, builtInId.HasValue
+                ? ChristmasStore.KeyFor(builtInId.Value)
+                : ChristmasStore.KeyForMod(modId));
             previewRoot = go;
             PreviewVehicleId = builtInId;
             PreviewModId = modId;

@@ -733,8 +733,15 @@ namespace Groundfire
             previewRoot = root;
             previewRoot.transform.position = PreviewOrigin;
             previewRoot.transform.rotation = Quaternion.identity;
-            SetLayerRecursive(previewRoot, PreviewLayer);
             ApplyPreviewPaint();
+            // Build #396: the preview wears the model's saved
+            // Christmas set (after paint, before the layer pass so
+            // the decorations join the preview layer; bells stay
+            // silent — no controller, and the menu gate holds).
+            ChristmasDecorations.ApplySaved(previewRoot, SelectedIsMod
+                ? ChristmasStore.KeyForMod(selectedMod.Id)
+                : ChristmasStore.KeyFor(selectedId));
+            SetLayerRecursive(previewRoot, PreviewLayer);
             // 2026-12-01 GoF2 exhaust: the preview runs the engine,
             // so the plumes are visible while the user inspects the
             // model (the featured live vehicle stays flameless while

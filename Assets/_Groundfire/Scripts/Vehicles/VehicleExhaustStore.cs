@@ -18,7 +18,8 @@ namespace Groundfire
     /// (InvariantCulture, 2 decimals). Only written when the user
     /// changes something; a model with no key gets its own default
     /// colour (yellow, elongated tapered plume — Batwings red,
-    /// Batmobile blue, see DefaultColorFor) — or, for a mod, the exhaust the mod
+    /// Batmobile blue, Enterprise electric blue, see
+    /// DefaultColorFor) — or, for a mod, the exhaust the mod
     /// itself carries in mod.json, which the store overrides when
     /// present (see GetEffective).
     ///
@@ -83,6 +84,15 @@ namespace Groundfire
         /// built-in Batmobile only; Batwings stay red, everything
         /// else keeps the yellow DefaultColor.</summary>
         public static readonly Color BatmobileDefaultColor = new Color(0.12f, 0.35f, 0.88f);
+
+        /// <summary>Enterprise NCC-1701 default exhaust colour:
+        /// electric blue #0080FF, a bright saturated cyan-blue.
+        /// Set 2026-12-17 (Jesse, v387 phone test: "change the
+        /// engine exhaust to electric blue"). Applies to the
+        /// built-in Enterprise only; exhaust positions stay at
+        /// the nacelle aft caps (Hardpoints). A Model Settings
+        /// exhaust override still wins over this default.</summary>
+        public static readonly Color EnterpriseDefaultColor = new Color(0f, 0.50f, 1f);
         public const float DefaultLength = 1.20f;
         public const float MinLength = 0.10f;
         public const float MaxLength = 3.00f;
@@ -127,11 +137,16 @@ namespace Groundfire
             }
         }
 
-        /// <summary>Default exhaust colour for a model: blue for
-        /// the Batmobile, red for Batwings, the yellow
-        /// DefaultColor for everything else.</summary>
+        /// <summary>Default exhaust colour for a model: electric
+        /// blue for the Enterprise, blue for the Batmobile, red
+        /// for Batwings, the yellow DefaultColor for everything
+        /// else.</summary>
         public static Color DefaultColorFor(VehicleId id)
         {
+            if (id == VehicleId.EnterpriseNCC1701)
+            {
+                return EnterpriseDefaultColor;
+            }
             if (id == VehicleId.Batmobile)
             {
                 return BatmobileDefaultColor;

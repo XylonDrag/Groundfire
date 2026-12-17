@@ -211,7 +211,7 @@ namespace Groundfire
         // For(Vossk) returns the same recipe in the Vossk greens.
         // The cache keys are colour-based, so both themes coexist
         // and each world's combined meshes keep their own material.
-        // Cloud / star materials are shared and cycle-tinted, so
+        // The star material is shared and cycle-tinted, so
         // they have no For variant.
         // 2026-12-05 (build #147 — Void homeworld): the Void
         // city wears dark metal + pink glow — the Terran / Vossk
@@ -435,27 +435,12 @@ namespace Groundfire
             get { return BeaconWhiteFor(WorldId.Terran); }
         }
 
-        // 2026-11-29 DAY/NIGHT CYCLE: the three cloud layers and the
-        // stars, as named materials so the cycle can tint/fade them.
-        // Cloud colours are the sunset values from the detail pass —
-        // the cycle re-tints them per phase (white by day, dark
-        // blue-grey at night) and scales their alpha. Stars start
+        // 2026-11-29 DAY/NIGHT CYCLE: the stars, as a named
+        // material so the cycle can fade them. Stars start
         // fully transparent (alpha 0) and fade in at night.
-        public static Material CloudLowMaterial
-        {
-            get { return GetTransparentUnlit(new Color(0.98f, 0.62f, 0.50f, 0.28f), 3); }
-        }
-
-        public static Material CloudMidMaterial
-        {
-            get { return GetTransparentUnlit(new Color(0.98f, 0.78f, 0.66f, 0.22f), 2); }
-        }
-
-        public static Material CloudHighMaterial
-        {
-            get { return GetTransparentUnlit(new Color(0.85f, 0.72f, 0.85f, 0.15f), 1); }
-        }
-
+        // (Build #396, Jesse 2026-12-17: all clouds removed
+        // from all planets to avoid flickering — the three
+        // sunset cloud materials are gone with the meshes.)
         public static Material StarMaterial
         {
             get { return GetTransparentUnlit(new Color(1.0f, 1.0f, 1.0f, 0.0f)); }
@@ -1011,22 +996,16 @@ namespace Groundfire
         }
 
         // Transparent URP Unlit, normal alpha blend (same recipe as
-        // VehicleWeapon.CreateUnlitMaterial non-additive): used for the
-        // sunset clouds. _SURFACE_TYPE_TRANSPARENT + FOG_LINEAR variants
-        // are in the SVC (Unlit forward pass).
-        // Build #393 (patch_arrakis_cloud_flicker): optional
-        // render-queue offset so the three cloud layers draw in a
-        // FIXED painter order (high, mid, low). All three are
-        // combined meshes centred on the world centre, so at one
-        // shared Transparent queue Unity's distance sort between
-        // layers flipped with camera position and the alpha
-        // stacking popped — the Arrakis sky flicker. Beams/stars
-        // keep offset 0 (draw before the clouds).
-        public static Material GetTransparentUnlit(Color color, int queueOffset = 0)
+        // VehicleWeapon.CreateUnlitMaterial non-additive): used for
+        // the stars and sky-station beams.
+        // _SURFACE_TYPE_TRANSPARENT + FOG_LINEAR variants are in
+        // the SVC (Unlit forward pass). (Build #396: the cloud
+        // render-queue offset went with the clouds.)
+        public static Material GetTransparentUnlit(Color color)
         {
-            string key = "transparent," + color.r.ToString("F2") + "," + color.g.ToString("F2")
-                + "," + color.b.ToString("F2") + "," + color.a.ToString("F2")
-                + "," + queueOffset;
+            string key = "transparent," + color.r.ToString("F2") + ","
+                + color.g.ToString("F2")
+                + "," + color.b.ToString("F2") + "," + color.a.ToString("F2");
             Material mat;
             if (cache.TryGetValue(key, out mat))
             {
@@ -1048,34 +1027,10 @@ namespace Groundfire
             mat.SetFloat("_Blend", 0f);
             mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            // Build #394 (Jesse v385: still flickering on Dune):
-            // cloud layers (queueOffset > 0) write depth. The
-            // ellipsoids overlap inside one combined mesh with no
-            // per-triangle sorting, so with ZWrite 0 the stacked
-            // alpha of intersecting shells popped frame to frame
-            // as the camera moved. Depth-writing clouds resolve
-            // nearest-surface-wins in any draw order; colours,
-            // alpha and geometry are unchanged. Stars/beams
-            // (offset 0) keep ZWrite 0.
-            // Build #395: cloud ZWrite back Off. Depth-writing
-            // caps hard-occluded each other (single flat colour,
-            // hard scalloped edges popping frame to frame in
-            // Jesse's v386 video); alpha stacking with the
-            // fixed queue order + front-face cull is smoother,
-            // and the 15-35 m AGL fade now removes the caps
-            // from flight altitude entirely.
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            // Build #386 flicker root: double-sided transparent
-            // ellipsoids stack front+back faces (ZWrite 0, one
-            // combined mesh = no per-triangle sorting), so the
-            // grey sky polygons pulse as the camera moves.
-            // Front-face only: outside reads as a cloud, inside
-            // the far shell is backface-culled (invisible, no
-            // near-plane slice shards). Geometry/positions/
-            // colours/fade unchanged from Jesse's restored clouds.
             mat.SetFloat("_Cull", 2f); // CullMode.Back
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + queueOffset;
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             cache.Add(key, mat);
             return mat;
         }
@@ -1085,7 +1040,6 @@ namespace Groundfire
     {
         private static Mesh cubeMesh;
         private static Mesh sphereMesh;
-        private static Mesh cloudSphereMesh;
         private static Mesh cylinderMesh;
         private static Mesh coneMesh;
 
@@ -1110,55 +1064,6 @@ namespace Groundfire
                     sphereMesh = PrimitiveMesh(PrimitiveType.Sphere);
                 }
                 return sphereMesh;
-            }
-        }
-
-        // Build #386: high-tessellation sphere for clouds.
-        // Unity's primitive sphere (~20x10) showed as large
-        // flat grey facet polygons in Jesse's sky videos.
-        public static Mesh CloudSphere
-        {
-            get
-            {
-                if (cloudSphereMesh == null)
-                {
-                    const int lon = 64, lat = 32;
-                    Vector3[] verts = new Vector3[(lon + 1) * (lat + 1)];
-                    Vector2[] uvs = new Vector2[verts.Length];
-                    for (int j = 0; j <= lat; j++)
-                    {
-                        float phi = Mathf.PI * j / lat;
-                        for (int i = 0; i <= lon; i++)
-                        {
-                            float theta = 2f * Mathf.PI * i / lon;
-                            int k = j * (lon + 1) + i;
-                            verts[k] = new Vector3(
-                                0.5f * Mathf.Sin(phi) * Mathf.Cos(theta),
-                                0.5f * Mathf.Cos(phi),
-                                0.5f * Mathf.Sin(phi) * Mathf.Sin(theta));
-                            uvs[k] = new Vector2((float)i / lon, (float)j / lat);
-                        }
-                    }
-                    int[] tris = new int[lon * lat * 6];
-                    int t = 0;
-                    for (int j = 0; j < lat; j++)
-                    {
-                        for (int i = 0; i < lon; i++)
-                        {
-                            int a = j * (lon + 1) + i, b = a + 1, c = a + lon + 1, d = c + 1;
-                            tris[t++] = a; tris[t++] = c; tris[t++] = b;
-                            tris[t++] = b; tris[t++] = c; tris[t++] = d;
-                        }
-                    }
-                    cloudSphereMesh = new Mesh();
-                    cloudSphereMesh.name = "CloudSphere64x32"; // build #393: finer bottom cap, fewer shard edges
-                    cloudSphereMesh.vertices = verts;
-                    cloudSphereMesh.uv = uvs;
-                    cloudSphereMesh.triangles = tris;
-                    cloudSphereMesh.RecalculateNormals();
-                    cloudSphereMesh.RecalculateBounds();
-                }
-                return cloudSphereMesh;
             }
         }
 
@@ -1768,7 +1673,7 @@ namespace Groundfire
     /// (_SunSizeConvergence down), slightly higher exposure, and warmer
     /// fog so the horizon haze glows. The Procedural skybox shader has
     /// no multi-stop gradient control, so the extra stops live in the
-    /// preview canvas (viewer.html) and in the layered clouds/stars
+    /// preview canvas (viewer.html) and in the layered stars
     /// below; these values are tuned to match that look.
     /// </summary>
     internal static class WorldTheme
@@ -2615,7 +2520,7 @@ namespace Groundfire
     /// 2026-11-29 DAY/NIGHT CYCLE (Jesse: "Add night to day cycle
     /// that runs on a 5 minute schedule"): one time-of-day value u
     /// in [0,1) loops every 300 s and drives the sun light, the
-    /// Procedural skybox, fog, ambient light, cloud tint, stars and
+    /// Procedural skybox, fog, ambient light, stars and
     /// the city's emissive glow. Always on, no toggle.
     ///
     /// The loop starts at sunset (u = 0) — the exact look the game
@@ -2754,8 +2659,6 @@ namespace Groundfire
             public Color sunColor;
             public float sunIntensity;
             public float glowLevel;
-            public Color cloudTint;
-            public float cloudAlpha;
             public float starAlpha;
             // 2026-11-29 graphics pass: fog distances per phase —
             // GoF2-style clear vistas by day (far towns visible),
@@ -2770,7 +2673,7 @@ namespace Groundfire
                 Color skyTint, Color groundColor, Color fogColor,
                 Color ambSky, Color ambEquator, Color ambGround,
                 Color sunColor, float sunIntensity, float glowLevel,
-                Color cloudTint, float cloudAlpha, float starAlpha,
+                float starAlpha,
                 float fogStart, float fogEnd)
             {
                 this.u = u;
@@ -2788,8 +2691,6 @@ namespace Groundfire
                 this.sunColor = sunColor;
                 this.sunIntensity = sunIntensity;
                 this.glowLevel = glowLevel;
-                this.cloudTint = cloudTint;
-                this.cloudAlpha = cloudAlpha;
                 this.starAlpha = starAlpha;
                 this.fogStart = fogStart;
                 this.fogEnd = fogEnd;
@@ -2803,42 +2704,42 @@ namespace Groundfire
             // u, elev, azim, sunSize, exposure, atmo,
             // skyTint, groundColor, fogColor,
             // ambSky, ambEquator, ambGround,
-            // sunColor, sunInt, glow, cloudTint, cloudAlpha, starAlpha
+            // sunColor, sunInt, glow, starAlpha
             new Keyframe(0.00f, 11f, 265f, 0.06f, 1.30f, 1.8f,
                 new Color(0.16f, 0.28f, 0.55f), new Color(0.48f, 0.30f, 0.20f), new Color(0.55f, 0.36f, 0.26f),
                 new Color(0.28f, 0.30f, 0.44f), new Color(0.55f, 0.38f, 0.30f), new Color(0.14f, 0.11f, 0.11f),
                 new Color(1.00f, 0.52f, 0.26f), 1.10f, 1.00f,
-                new Color(0.98f, 0.70f, 0.58f), 1.00f, 0.05f, 250f, 1300f),
+                0.05f, 250f, 1300f),
             new Keyframe(0.10f, 2f, 272f, 0.06f, 1.05f, 2.0f,
                 new Color(0.10f, 0.14f, 0.38f), new Color(0.30f, 0.16f, 0.22f), new Color(0.32f, 0.18f, 0.24f),
                 new Color(0.12f, 0.13f, 0.25f), new Color(0.25f, 0.16f, 0.22f), new Color(0.07f, 0.06f, 0.08f),
                 new Color(0.90f, 0.35f, 0.18f), 0.50f, 1.35f,
-                new Color(0.70f, 0.40f, 0.42f), 0.80f, 0.35f, 200f, 1100f),
+                0.35f, 200f, 1100f),
             new Keyframe(0.25f, 50f, 120f, 0.035f, 0.70f, 2.2f,
                 new Color(0.02f, 0.03f, 0.10f), new Color(0.02f, 0.02f, 0.06f), new Color(0.03f, 0.04f, 0.09f),
                 new Color(0.03f, 0.04f, 0.09f), new Color(0.02f, 0.03f, 0.07f), new Color(0.01f, 0.01f, 0.02f),
                 new Color(0.55f, 0.65f, 0.95f), 0.18f, 1.90f,
-                new Color(0.12f, 0.15f, 0.28f), 0.55f, 1.00f, 150f, 800f),
+                1.00f, 150f, 800f),
             new Keyframe(0.40f, 35f, 200f, 0.04f, 0.85f, 2.0f,
                 new Color(0.05f, 0.06f, 0.18f), new Color(0.10f, 0.08f, 0.14f), new Color(0.10f, 0.09f, 0.16f),
                 new Color(0.06f, 0.07f, 0.14f), new Color(0.10f, 0.08f, 0.12f), new Color(0.03f, 0.03f, 0.04f),
                 new Color(0.70f, 0.50f, 0.70f), 0.25f, 1.60f,
-                new Color(0.30f, 0.28f, 0.45f), 0.70f, 0.50f, 180f, 900f),
+                0.50f, 180f, 900f),
             new Keyframe(0.50f, 11f, 85f, 0.06f, 1.30f, 1.8f,
                 new Color(0.20f, 0.32f, 0.55f), new Color(0.50f, 0.32f, 0.20f), new Color(0.55f, 0.38f, 0.28f),
                 new Color(0.28f, 0.30f, 0.42f), new Color(0.55f, 0.40f, 0.30f), new Color(0.14f, 0.11f, 0.11f),
                 new Color(1.00f, 0.60f, 0.30f), 1.10f, 1.00f,
-                new Color(0.98f, 0.72f, 0.60f), 1.00f, 0.10f, 250f, 1300f),
+                0.10f, 250f, 1300f),
             new Keyframe(0.75f, 65f, 180f, 0.06f, 1.40f, 1.0f,
                 new Color(0.25f, 0.45f, 0.75f), new Color(0.45f, 0.42f, 0.38f), new Color(0.62f, 0.70f, 0.78f),
                 new Color(0.45f, 0.52f, 0.65f), new Color(0.55f, 0.55f, 0.50f), new Color(0.25f, 0.24f, 0.22f),
                 new Color(1.00f, 0.95f, 0.85f), 1.35f, 0.45f,
-                new Color(1.00f, 1.00f, 1.00f), 1.00f, 0.00f, 300f, 1800f),
+                0.00f, 300f, 1800f),
             new Keyframe(0.90f, 30f, 225f, 0.06f, 1.30f, 1.5f,
                 new Color(0.18f, 0.34f, 0.60f), new Color(0.48f, 0.34f, 0.22f), new Color(0.55f, 0.45f, 0.32f),
                 new Color(0.32f, 0.33f, 0.44f), new Color(0.55f, 0.42f, 0.30f), new Color(0.16f, 0.13f, 0.11f),
                 new Color(1.00f, 0.70f, 0.40f), 1.10f, 0.70f,
-                new Color(0.98f, 0.82f, 0.68f), 1.00f, 0.00f, 280f, 1500f),
+                0.00f, 280f, 1500f),
         };
 
         // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
@@ -2863,7 +2764,7 @@ namespace Groundfire
         // only the sky dome, clouds and fog change — the terrain
         // and city read exactly as dark as they did under #154,
         // because no light that reaches the ground moves. The
-        // storm cloud fields stay fully present (cloudAlpha 1.0);
+        // (build #396: clouds removed from all planets);
         // stars are dimmed further (0.10) because a bright sky
         // washes them out.
         private static readonly Keyframe[] vosskKeys = ShiftKeys(keys, WorldId.Vossk);
@@ -2928,31 +2829,31 @@ namespace Groundfire
         // no forward reference to any other static field.
         private static readonly Keyframe[] mercuryKeys = SolSkyKeys(keys,
             new Color(0.02f, 0.02f, 0.03f), new Color(0.10f, 0.09f, 0.08f),
-            new Color(0.16f, 0.15f, 0.14f), new Color(0.35f, 0.34f, 0.32f),
+            new Color(0.16f, 0.15f, 0.14f),
             400f, 2200f);
         private static readonly Keyframe[] venusKeys = SolSkyKeys(keys,
             new Color(0.85f, 0.62f, 0.28f), new Color(0.62f, 0.44f, 0.20f),
-            new Color(0.72f, 0.52f, 0.26f), new Color(0.95f, 0.78f, 0.45f),
+            new Color(0.72f, 0.52f, 0.26f),
             120f, 900f);
         private static readonly Keyframe[] jupiterKeys = SolSkyKeys(keys,
             new Color(0.80f, 0.60f, 0.38f), new Color(0.62f, 0.44f, 0.26f),
-            new Color(0.70f, 0.52f, 0.34f), new Color(0.95f, 0.86f, 0.68f),
+            new Color(0.70f, 0.52f, 0.34f),
             -1f, -1f);
         private static readonly Keyframe[] saturnKeys = SolSkyKeys(keys,
             new Color(0.84f, 0.74f, 0.52f), new Color(0.66f, 0.56f, 0.38f),
-            new Color(0.76f, 0.66f, 0.46f), new Color(0.96f, 0.90f, 0.74f),
+            new Color(0.76f, 0.66f, 0.46f),
             -1f, -1f);
         private static readonly Keyframe[] uranusKeys = SolSkyKeys(keys,
             new Color(0.45f, 0.78f, 0.82f), new Color(0.34f, 0.62f, 0.66f),
-            new Color(0.42f, 0.72f, 0.76f), new Color(0.85f, 0.96f, 0.97f),
+            new Color(0.42f, 0.72f, 0.76f),
             -1f, -1f);
         private static readonly Keyframe[] neptuneKeys = SolSkyKeys(keys,
             new Color(0.10f, 0.22f, 0.62f), new Color(0.07f, 0.16f, 0.46f),
-            new Color(0.09f, 0.20f, 0.54f), new Color(0.80f, 0.88f, 1.00f),
+            new Color(0.09f, 0.20f, 0.54f),
             -1f, -1f);
         private static readonly Keyframe[] plutoKeys = SolSkyKeys(keys,
             new Color(0.02f, 0.02f, 0.04f), new Color(0.14f, 0.14f, 0.15f),
-            new Color(0.30f, 0.32f, 0.36f), new Color(0.70f, 0.72f, 0.75f),
+            new Color(0.30f, 0.32f, 0.36f),
             400f, 2200f);
 
         // 2026-12-15 (build #390 — Dune system): one shifted
@@ -2989,8 +2890,7 @@ namespace Groundfire
                     WorldTheme.ThemeColor(k.ambGround, world),
                     WorldTheme.ThemeColor(k.sunColor, world),
                     k.sunIntensity, k.glowLevel,
-                    WorldTheme.ThemeColor(k.cloudTint, world),
-                    k.cloudAlpha, k.starAlpha, k.fogStart, k.fogEnd);
+                    k.starAlpha, k.fogStart, k.fogEnd);
             }
             return shifted;
         }
@@ -3025,7 +2925,7 @@ namespace Groundfire
                     new Color(0.02f, 0.03f, 0.07f),
                     new Color(0.01f, 0.01f, 0.02f),
                     new Color(0.92f, 0.55f, 0.95f), 0.18f, 1.90f,
-                    new Color(0.90f, 0.45f, 0.75f), 1.0f, 0.10f,
+                    0.10f,
                     250f, 1300f);
             }
             return bright;
@@ -3034,12 +2934,12 @@ namespace Groundfire
         // 2026-12-07 (build #214 — Jesse: "Make mars sky red"):
         // the Mars keyframe set — every keyframe carries the same
         // red SKY fields (skyTint, groundColor, fogColor,
-        // cloudTint), re-stamped at each of the source set's u
+        // fogColor), re-stamped at each of the source set's u
         // positions, so the sky is red at ALL times, day and night
         // alike, in Auto and in either day/night lock. The LIGHT
         // fields are copied verbatim from the source keyframe at
         // each u — sun/moon colour and intensity, ambient,
-        // exposure, fog distances, cloudAlpha and starAlpha do not
+        // exposure, fog distances and starAlpha do not
         // move — so the ground reads exactly as it does today and
         // the day/night rhythm of light is unchanged; only the sky
         // dome, clouds and fog change colour. Sky colours are
@@ -3063,8 +2963,7 @@ namespace Groundfire
                     new Color(0.30f, 0.11f, 0.05f),
                     k.ambSky, k.ambEquator, k.ambGround,
                     k.sunColor, k.sunIntensity, k.glowLevel,
-                    new Color(0.95f, 0.62f, 0.45f),
-                    k.cloudAlpha, k.starAlpha, k.fogStart, k.fogEnd);
+                    k.starAlpha, k.fogStart, k.fogEnd);
             }
             return red;
         }
@@ -3073,7 +2972,7 @@ namespace Groundfire
         // life): the Sol keyframe set — MarsRedSkyKeys
         // generalised. Every keyframe carries the same pinned
         // SKY fields (skyTint, groundColor, fogColor,
-        // cloudTint), re-stamped at each source u, so the
+        // fogColor), re-stamped at each source u, so the
         // planet's sky holds at all hours while its brightness
         // follows the exposure. LIGHT fields (ambient, sun,
         // exposure, glow, cloud/star alpha) are copied
@@ -3082,7 +2981,7 @@ namespace Groundfire
         // otherwise the source distances stand.
         private static Keyframe[] SolSkyKeys(Keyframe[] source,
             Color skyTint, Color groundColor, Color fogColor,
-            Color cloudTint, float fogStart, float fogEnd)
+            float fogStart, float fogEnd)
         {
             Keyframe[] sol = new Keyframe[source.Length];
             for (int i = 0; i < source.Length; i++)
@@ -3093,8 +2992,7 @@ namespace Groundfire
                     skyTint, groundColor, fogColor,
                     k.ambSky, k.ambEquator, k.ambGround,
                     k.sunColor, k.sunIntensity, k.glowLevel,
-                    cloudTint,
-                    k.cloudAlpha, k.starAlpha,
+                    k.starAlpha,
                     fogStart >= 0f ? fogStart : k.fogStart,
                     fogEnd >= 0f ? fogEnd : k.fogEnd);
             }
@@ -3178,13 +3076,7 @@ namespace Groundfire
         private Material sky;
         private Light sun;
         private Camera cam;
-        private Material cloudLow;
-        private Material cloudMid;
-        private Material cloudHigh;
         private Material stars;
-        private float cloudLowBaseAlpha;
-        private float cloudMidBaseAlpha;
-        private float cloudHighBaseAlpha;
         private float time;
 
         public static void Start(Material skybox, Light sunLight, Camera camera)
@@ -3198,13 +3090,7 @@ namespace Groundfire
             instance.sky = skybox;
             instance.sun = sunLight;
             instance.cam = camera;
-            instance.cloudLow = WorldMaterials.CloudLowMaterial;
-            instance.cloudMid = WorldMaterials.CloudMidMaterial;
-            instance.cloudHigh = WorldMaterials.CloudHighMaterial;
             instance.stars = WorldMaterials.StarMaterial;
-            instance.cloudLowBaseAlpha = instance.cloudLow != null ? instance.cloudLow.GetColor(BaseColorId).a : 0.28f;
-            instance.cloudMidBaseAlpha = instance.cloudMid != null ? instance.cloudMid.GetColor(BaseColorId).a : 0.22f;
-            instance.cloudHighBaseAlpha = instance.cloudHigh != null ? instance.cloudHigh.GetColor(BaseColorId).a : 0.15f;
             // A lock saved from a previous session applies from the
             // first frame; otherwise the cycle starts at sunset as before.
             // 2026-12-02 (galaxy map, build 21): the keyframe set
@@ -3278,8 +3164,6 @@ namespace Groundfire
             Color sunColor = Color.Lerp(a.sunColor, b.sunColor, t);
             float sunIntensity = Mathf.Lerp(a.sunIntensity, b.sunIntensity, t);
             float glowLevel = Mathf.Lerp(a.glowLevel, b.glowLevel, t);
-            Color cloudTint = Color.Lerp(a.cloudTint, b.cloudTint, t);
-            float cloudAlpha = Mathf.Lerp(a.cloudAlpha, b.cloudAlpha, t);
             float starAlpha = Mathf.Lerp(a.starAlpha, b.starAlpha, t);
             float fogStart = Mathf.Lerp(a.fogStart, b.fogStart, t);
             float fogEnd = Mathf.Lerp(a.fogEnd, b.fogEnd, t);
@@ -3311,30 +3195,11 @@ namespace Groundfire
                 sun.transform.rotation = WorldTheme.SunRotation(elev, azim);
             }
             WorldMaterials.SetGlowLevel(glowLevel);
-            // 2026-12-13 (build 373, Jesse: cloud flicker STILL
-            // happening in 372): the 372 per-layer proximity fade
-            // was too weak — it only fully hid a layer within
-            // 35 m of its centre altitude (clouds span y 150-420
-            // across layers, so a neighbouring layer was always
-            // partly visible at flight altitude), and its
-            // horizontal term RAISED the fade back toward 1 as
-            // the camera moved away from the origin (Max of fade and
-            // horizontal fade)), leaving 20-60% alpha on huge
-            // transparent ellipsoids the camera was flying
-            // through/against near the ring edge. The near plane
-            // slicing those surfaces is the flicker. Stronger,
-            // simpler: ALL cloud layers fade out together as the
-            // camera climbs through y 60-100 — well below the
-            // lowest cloud base (y ~144) — and stay fully hidden
-            // (alpha 0) at every flight altitude, any horizontal
-            // position, any world. No cloud surface exists in
-            // the flight band to slice. From the ground and low
-            // flight (camera below y 60) the sunset clouds look
-            // exactly as before.
-            float cloudFade = CloudAltitudeFade();
-            SetCloudColor(cloudLow, cloudTint, cloudLowBaseAlpha * cloudAlpha * cloudFade);
-            SetCloudColor(cloudMid, cloudTint, cloudMidBaseAlpha * cloudAlpha * cloudFade);
-            SetCloudColor(cloudHigh, cloudTint, cloudHighBaseAlpha * cloudAlpha * cloudFade);
+            // Build #396 (Jesse 2026-12-17: remove all clouds
+            // from all planets to avoid flickering): no cloud
+            // meshes exist any more; only the stars keep their
+            // altitude hard-toggle (below).
+            UpdateStarAltitudeToggle();
             if (stars != null)
             {
                 Color c = stars.GetColor(BaseColorId);
@@ -3343,35 +3208,18 @@ namespace Groundfire
             }
         }
 
-        // 1 = clouds fully present (camera at/below y 60, ground
-        // and low flight), 0 = fully hidden (camera at/above
-        // y 100, below the lowest cloud base ~y 144). Smoothstep
-        // between. Altitude only — no horizontal term, so the
-        // fade can never weaken near the cloud ring edge, and
-        // no per-layer bands, so no layer is ever partly visible
-        // at flight altitude.
-        // 2026-12-13 (build #382, Jesse: flicker STILL happening on
-        // Kaamo at ALT 367 down to ~150 — dark/red flat shards):
-        // round 2's alpha fade alone did not kill it on device.
-        // Two holes: (1) cam is captured ONCE in Start — if
-        // Camera.main was null/not yet the flight camera then, the
-        // old code returned fade 1 forever; (2) alpha 0 on a
-        // double-sided transparent combined mesh is the only thing
-        // hiding huge ellipsoids the camera slices through, and
-        // stacked front/back faces read near-opaque dark red under
-        // Kaamo's tint. Round 3: re-resolve the camera, take the
-        // HIGHER of camera and player altitude (a rig-parent camera
-        // near y 0 can no longer keep clouds alive at flight
-        // altitude), and HARD-TOGGLE the cloud renderers off when
-        // the fade reaches 0 — no cloud surface exists to slice,
-        // whatever the material does. Ground look below y 60 is
-        // unchanged; renderers return as the player descends.
-        private readonly List<MeshRenderer> cloudRenderers = new List<MeshRenderer>();
-        private int cloudRendererScanFrame = -1000;
-        private bool cloudRenderersOn = true; // build #393 hysteresis state
-        private float cloudFadeSmoothed = 1f; // build #394 temporal smoothing
+        // Stars share the old cloud altitude hard-toggle
+        // (build #383): visible from the ground/low flight,
+        // renderers off above ALT 35 m / absolute y130, with
+        // the same smoothed fade + hysteresis so the toggle
+        // can never chatter. Build #396 removed the clouds
+        // themselves; star behaviour is unchanged.
+        private readonly List<MeshRenderer> starRenderers = new List<MeshRenderer>();
+        private int starRendererScanFrame = -1000;
+        private bool starRenderersOn = true;
+        private float starFadeSmoothed = 1f;
 
-        private float CloudAltitudeFade()
+        private void UpdateStarAltitudeToggle()
         {
             if (cam == null || !cam.isActiveAndEnabled)
             {
@@ -3385,90 +3233,52 @@ namespace Groundfire
                 altitude = Mathf.Max(altitude, playerPos.y);
                 probe = playerPos;
             }
-            // Build #393 (Jesse: flickering on Arrakis): the fade
-            // band was ABSOLUTE Y (60-100), but Arrakis dune crests
-            // reach ~55 m — low flight/driving over crests sat
-            // inside the band and cloud alpha pulsed with every
-            // dune high/low (the translucent sky polygons). Fade
-            // on height above the terrain instead (same 60-100
-            // band, matching the ALT readout): ground/low flight
-            // keeps the full restored clouds on any terrain height,
-            // and the layers are still gone well before the camera
-            // can slice a cloud shell in normal flight. Ocean
-            // floor samples below the waterline clamp to 0.
             float groundY = Mathf.Max(0f,
                 TerrainGenerator.SampleHeight(probe.x, probe.z));
             float agl = Mathf.Max(0f, altitude - groundY);
-            // Build #395 (Jesse v386 video, flicker round 3):
-            // exact-blue mask shows the flicker is the cloud
-            // caps themselves at full alpha in normal low
-            // flight (ALT 37-56 m over Arrakis basins, caps
-            // 20-80 m overhead, edges jumping in/out of frame
-            // at low fps). The 60-100 m AGL band never engaged
-            // there. Fade 15-35 m AGL instead: ground/driving
-            // keeps the full restored clouds, flight above
-            // ALT 35 m has no cloud surface to flicker.
             float fade = Mathf.Clamp01((35f - agl) / 20f);
             fade = fade * fade * (3f - 2f * fade);
-            // Build #394 (Jesse v385 video, ALT 159-281 m over
-            // Arrakis): AGL alone is not enough once terrain is
-            // taller than the clouds. Crests reach ~625 m, the
-            // cloud band sits at absolute y150-420, so low flight
-            // over a crest (small AGL, absolute y inside the band)
-            // kept the ellipsoids fully on and the camera sliced
-            // them into flickering blue polygons. The absolute
-            // term reaches 0 at y130 — below the lowest cloud
-            // base (~143.5) — so no cloud surface is ever visible
-            // from inside its own altitude band, on any terrain.
-            // Ground/basin look (y <= 90) is unchanged.
             float absFade = Mathf.Clamp01((130f - altitude) / 40f);
             absFade = absFade * absFade * (3f - 2f * absFade);
             fade = Mathf.Min(fade, absFade);
-            // Temporal smoothing, asymmetric: fade OUT fast (never
-            // lag into the cloud band), fade IN slow (terrain
-            // highs/lows under the ship cannot pulse the alpha).
-            float rate = fade < cloudFadeSmoothed ? 8f : 0.35f;
-            cloudFadeSmoothed = Mathf.MoveTowards(cloudFadeSmoothed,
+            float rate = fade < starFadeSmoothed ? 8f : 0.35f;
+            starFadeSmoothed = Mathf.MoveTowards(starFadeSmoothed,
                 fade, rate * Time.deltaTime);
-            fade = cloudFadeSmoothed;
-            // Hysteresis: hard-off only at fade 0, back on only
-            // once clearly descending into the band — the toggle
-            // can never chatter frame to frame at the threshold.
-            if (cloudRenderersOn && fade <= 0.001f)
+            fade = starFadeSmoothed;
+            if (starRenderersOn && fade <= 0.001f)
             {
-                cloudRenderersOn = false;
+                starRenderersOn = false;
             }
-            else if (!cloudRenderersOn && fade > 0.02f)
+            else if (!starRenderersOn && fade > 0.02f)
             {
-                cloudRenderersOn = true;
+                starRenderersOn = true;
             }
-            SetCloudRenderersEnabled(cloudRenderersOn);
-            return fade;
+            SetStarRenderersEnabled(starRenderersOn);
         }
 
-        private void SetCloudRenderersEnabled(bool enabled)
+        private void SetStarRenderersEnabled(bool enabled)
         {
-            // Cloud meshes are built per world (SunsetCloudLow*,
-            // SunsetClouds*, SunsetCloudHigh*) and worlds build
-            // lazily, so re-scan roots at most once a second and
-            // cache; destroyed entries pruned. Toggling only on
-            // disagreement keeps steady state free.
-            if (Time.frameCount - cloudRendererScanFrame >= 60)
+            // Star meshes are built per world (CityStars*) and
+            // worlds build lazily, so re-scan roots at most
+            // once a second and cache; destroyed entries
+            // pruned. Toggling only on disagreement keeps
+            // steady state free.
+            if (Time.frameCount - starRendererScanFrame >= 60)
             {
-                cloudRendererScanFrame = Time.frameCount;
+                starRendererScanFrame = Time.frameCount;
                 GameObject[] roots = UnityEngine.SceneManagement.SceneManager
                     .GetActiveScene().GetRootGameObjects();
                 for (int r = 0; r < roots.Length; r++)
                 {
-                    CollectCloudRenderers(roots[r].transform, 0);
+                    CollectStarRenderers(roots[r].transform, 0);
                 }
             }
-            for (int i = cloudRenderers.Count - 1; i >= 0; i--)
+            for (int i = starRenderers.Count - 1; i >= 0; i--)
             {
-                MeshRenderer mr = cloudRenderers[i];
+                MeshRenderer mr = starRenderers[i];
                 if (mr == null)
                 {
-                    cloudRenderers.RemoveAt(i);
+                    starRenderers.RemoveAt(i);
                     continue;
                 }
                 if (mr.enabled != enabled)
@@ -3478,37 +3288,29 @@ namespace Groundfire
             }
         }
 
-        private void CollectCloudRenderers(Transform t, int depth)
+        private void CollectStarRenderers(Transform t, int depth)
         {
-            if (t.name.StartsWith("SunsetCloud") || t.name.StartsWith("CityStars")) // build #383 flicker r4: stars share altitude hard-toggle
+            if (t.name.StartsWith("CityStars"))
             {
                 MeshRenderer mr = t.GetComponent<MeshRenderer>();
-                if (mr != null && !cloudRenderers.Contains(mr))
+                if (mr != null && !starRenderers.Contains(mr))
                 {
-                    cloudRenderers.Add(mr);
+                    starRenderers.Add(mr);
                 }
                 return;
             }
-            // Cloud meshes sit at most a couple of levels under a
-            // world/town root; cap the walk so the once-a-second
-            // scan never traverses whole NPC/vehicle hierarchies.
+            // Star meshes sit at most a couple of levels under
+            // a world/town root; cap the walk so the
+            // once-a-second scan never traverses whole
+            // NPC/vehicle hierarchies.
             if (depth >= 4)
             {
                 return;
             }
             for (int c = 0; c < t.childCount; c++)
             {
-                CollectCloudRenderers(t.GetChild(c), depth + 1);
+                CollectStarRenderers(t.GetChild(c), depth + 1);
             }
-        }
-
-        private void SetCloudColor(Material mat, Color tint, float alpha)
-        {
-            if (mat == null)
-            {
-                return;
-            }
-            mat.SetColor(BaseColorId, new Color(tint.r, tint.g, tint.b, alpha));
         }
     }
 
@@ -4324,7 +4126,7 @@ namespace Groundfire
         // astronauts ~1.8 m), centred on the town centre, rotated
         // townIdx x 45 deg. The garage shelter + zone use the
         // exact BuildTown placement math (GarageCentre2D /
-        // ArriveDir / 12 m setback / 25 m zone). Clouds + stars
+        // ArriveDir / 12 m setback / 25 m zone). Stars
         // are the shared builders at the Mars offset.
         private static bool s_marsBuilt;
         public static void EnsureMars()
@@ -4659,7 +4461,7 @@ namespace Groundfire
         // are underwater stations). BuildTownsForWorld loops
         // GroundTownsFor(Water), which is EMPTY by design
         // (WorldData marker WaterNoLand), so this builds only the
-        // shared sky pieces — clouds + stars over the ocean — and
+        // shared sky pieces — stars over the ocean — and
         // no town geometry, no sky station (the SkyStation slot
         // 359 is the Shoal underwater station instead). The 19
         // underwater stations are built by OceanStations.
@@ -5979,18 +5781,8 @@ namespace Groundfire
                 zone.Town = town;
             }
 
-            // Clouds + stars at the Mars offset — the shared
-            // builders, same shapes as Terran/Vossk/Void.
-            List<Matrix4x4> cloudLow = new List<Matrix4x4>();
-            List<Matrix4x4> cloudMid = new List<Matrix4x4>();
-            List<Matrix4x4> cloudHigh = new List<Matrix4x4>();
-            BuildClouds(cloudLow, cloudMid, cloudHigh, offsetX);
-            PropMeshUtil.CreateCombined("SunsetCloudLowMars", parent, PropMeshUtil.CloudSphere,
-                cloudLow, WorldMaterials.CloudLowMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetCloudsMars", parent, PropMeshUtil.CloudSphere,
-                cloudMid, WorldMaterials.CloudMidMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetCloudHighMars", parent, PropMeshUtil.CloudSphere,
-                cloudHigh, WorldMaterials.CloudHighMaterial, false);
+            // Stars at the Mars offset (build #396: clouds
+            // removed from all planets, Jesse 2026-12-17).
             List<Matrix4x4> stars = new List<Matrix4x4>();
             BuildStars(stars, offsetX);
             PropMeshUtil.CreateCombined("CityStarsMars", parent, PropMeshUtil.Cube,
@@ -6086,7 +5878,7 @@ namespace Groundfire
         private void BuildTownsForWorld(WorldId world, Transform parent, string nameSuffix)
         {
             // 2026-12-02 (build 17): the world's X offset (0 for
-            // Terran, +20,000 for Vossk) — the clouds / stars are
+            // Terran, +20,000 for Vossk) — the stars are
             // placed around the world centre, so they need it; the
             // towns themselves are placed by TownPos, which is
             // already world-aware.
@@ -6121,9 +5913,6 @@ namespace Groundfire
             List<Matrix4x4> neonRings = new List<Matrix4x4>();
             List<Matrix4x4> terraceGreen = new List<Matrix4x4>();
             List<Matrix4x4> crownFins = new List<Matrix4x4>();
-            List<Matrix4x4> cloudLow = new List<Matrix4x4>();
-            List<Matrix4x4> cloudMid = new List<Matrix4x4>();
-            List<Matrix4x4> cloudHigh = new List<Matrix4x4>();
             List<Matrix4x4> windows = new List<Matrix4x4>();
             List<Matrix4x4> roofs = new List<Matrix4x4>();
             List<Matrix4x4> poles = new List<Matrix4x4>();
@@ -6393,13 +6182,9 @@ namespace Groundfire
                 PropMeshUtil.CreateCombined("TownNeon_" + towns[i] + nameSuffix, parent, PropMeshUtil.Cube,
                     neonByTown[(int)towns[i]], WorldMaterials.GetEmissive(NeonColor(towns[i])), false);
             }
-            BuildClouds(cloudLow, cloudMid, cloudHigh, offsetX);
-            PropMeshUtil.CreateCombined("SunsetCloudLow" + nameSuffix, parent, PropMeshUtil.CloudSphere,
-                cloudLow, WorldMaterials.CloudLowMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetClouds" + nameSuffix, parent, PropMeshUtil.CloudSphere,
-                cloudMid, WorldMaterials.CloudMidMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetCloudHigh" + nameSuffix, parent, PropMeshUtil.CloudSphere,
-                cloudHigh, WorldMaterials.CloudHighMaterial, false);
+            // Build #396 (Jesse 2026-12-17): clouds removed
+            // from all planets — no cloud meshes are built
+            // for any world through this shared builder.
             // Faint stars fading in high up (2026-11-29 detail pass):
             // tiny white boxes, kept inside the 1000 m camera far
             // plane and dimmed by fog at range, so they read as a
@@ -6421,9 +6206,9 @@ namespace Groundfire
             // boxes on a plane tilted 18 degrees, centred over
             // the land at y 430, radii 620/700/780 — inside the
             // 1,000 m ground far plane from the centre towns,
-            // like the clouds/stars above. No colliders: flying
-            // through a band is a visual pass-through, same as
-            // the cloud ellipsoids. One combined mesh.
+            // like the stars above. No colliders: flying
+            // through a band is a visual pass-through.
+            // One combined mesh.
             if (world == WorldId.Saturn)
             {
                 List<Matrix4x4> ringBands = new List<Matrix4x4>();
@@ -7066,59 +6851,6 @@ namespace Groundfire
             h = (h ^ (h >> 13)) * 1274126177u;
             h = h ^ (h >> 16);
             return (h & 0x7fffffff) / 2147483647f;
-        }
-
-        // Build #385 (Jesse): clouds restored exactly as
-        // they were before round 5 — the flicker was not
-        // the clouds (see NOTES: MSAA disabled in the URP
-        // asset + near/far depth precision).
-        // Sunset clouds in three layers (2026-11-29 detail pass — was one
-        // flat layer of 9): low layer big and warm near the horizon glow,
-        // mid layer the original pink, high layer smaller and paler
-        // lavender. One combined mesh per layer, one transparent
-        // material each; fog softens them at range.
-        private void BuildClouds(List<Matrix4x4> low, List<Matrix4x4> mid, List<Matrix4x4> high, float offsetX)
-        {
-            System.Random rng = new System.Random(77);
-            for (int i = 0; i < 8; i++)
-            {
-                float angle = i * (Mathf.PI * 2f / 8f) + 0.11f;
-                float radius = 380f + (float)rng.NextDouble() * 240f;
-                float y = 150f + (float)rng.NextDouble() * 50f;
-                float sx = 120f + (float)rng.NextDouble() * 100f;
-                float sy = 8f + (float)rng.NextDouble() * 5f;
-                float sz = 70f + (float)rng.NextDouble() * 60f;
-                low.Add(Matrix4x4.TRS(
-                    new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
-                    Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
-                    new Vector3(sx, sy, sz)));
-            }
-            for (int i = 0; i < 9; i++)
-            {
-                float angle = i * (Mathf.PI * 2f / 9f) + 0.23f;
-                float radius = 420f + (float)rng.NextDouble() * 260f;
-                float y = 190f + (float)rng.NextDouble() * 90f;
-                float sx = 90f + (float)rng.NextDouble() * 90f;
-                float sy = 7f + (float)rng.NextDouble() * 5f;
-                float sz = 55f + (float)rng.NextDouble() * 55f;
-                mid.Add(Matrix4x4.TRS(
-                    new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
-                    Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
-                    new Vector3(sx, sy, sz)));
-            }
-            for (int i = 0; i < 7; i++)
-            {
-                float angle = i * (Mathf.PI * 2f / 7f) + 0.41f;
-                float radius = 480f + (float)rng.NextDouble() * 280f;
-                float y = 320f + (float)rng.NextDouble() * 100f;
-                float sx = 60f + (float)rng.NextDouble() * 70f;
-                float sy = 5f + (float)rng.NextDouble() * 4f;
-                float sz = 40f + (float)rng.NextDouble() * 40f;
-                high.Add(Matrix4x4.TRS(
-                    new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
-                    Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
-                    new Vector3(sx, sy, sz)));
-            }
         }
 
         // Faint high stars (2026-11-29 detail pass): 80 tiny boxes in a

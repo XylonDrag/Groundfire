@@ -85,7 +85,8 @@ namespace Groundfire
         // the sandworms are. One pooled strike at a time
         // (glow + core + two branches, one flash light),
         // round-robin over the live sandworm movers every
-        // 4.5-8.5 s. Visual only: no damage, no sound.
+        // 30 s (Jesse, 2026-12-17; was every 4.5-8.5 s).
+        // Visual only: no damage, no sound.
         private LineRenderer lightningGlow;
         private LineRenderer lightningCore;
         private LineRenderer lightningBranchA;
@@ -326,8 +327,15 @@ namespace Groundfire
             }
         }
 
-        // Two sandworm kinds, two of each roaming the land
-        // desert. Solodovnykov's is the long body (632 raw,
+        // Two sandworm kinds, four of each roaming the land
+        // desert (Jesse, 2026-12-17: twice as many sandworms,
+        // twice of each mesh — was two of each). The first
+        // two of each keep their v387 starts; the new pair
+        // of each starts in the empty quadrants (south-west
+        // + east for Solodovnykov, north + north-west for
+        // the 1984), each new start 500 m+ from towns and
+        // 400 m+ from roads, inside the roam bounds.
+        // Solodovnykov's is the long body (632 raw,
         // head +Z) scaled to ~200 m, gliding half-buried;
         // Jesse's 1984 worm (build #394, replacing Wavebe's
         // breaching head/sheet) is the straight ribbed body
@@ -336,23 +344,34 @@ namespace Groundfire
         // tall, seated 6 m sunk so it glides half-buried
         // with the base flush on the dune face — the same
         // altitude/seating as the Solodovnykov worm above
-        // (Jesse, 2026-12-16; build #395).
+        // (Jesse, 2026-12-16; build #395). Lightning needs
+        // no change: StrikeLightning round-robins over every
+        // SeatToGround mover, so all eight worms get strikes.
         private void BuildSandworms(Transform parent)
         {
-            for (int i = 0; i < 2; i++)
+            Vector2[] soloStarts = new Vector2[]
             {
-                float x = -1800f + i * 3200f;
-                float z = 200f + i * 1500f;
+                new Vector2(-1800f, 200f),
+                new Vector2(1400f, 1700f),
+                new Vector2(-2400f, -350f),
+                new Vector2(2400f, 900f),
+            };
+            float[] soloHeadings = new float[]
+                { 0f, 140f, 285f, 35f };
+            for (int i = 0; i < soloStarts.Length; i++)
+            {
+                float x = soloStarts[i].x;
+                float z = soloStarts[i].y;
                 GameObject go = SpawnModel(parent, "SandwormSolodovnykov",
                     "SandwormGreat" + i, new Vector3(x, GroundY(x, z), z),
-                    i * 140f, 0.32f);
+                    soloHeadings[i], 0.32f);
                 if (go != null)
                 {
                     movers.Add(new Mover
                     {
                         Root = go.transform,
                         Pos = new Vector3(x, 0f, z),
-                        HeadingDeg = i * 140f,
+                        HeadingDeg = soloHeadings[i],
                         Speed = 7f,
                         Phase = i * 2.1f,
                         GroundSink = -6f,
@@ -366,20 +385,29 @@ namespace Groundfire
                     });
                 }
             }
-            for (int i = 0; i < 2; i++)
+            Vector2[] worm1984Starts = new Vector2[]
             {
-                float x = 1500f - i * 3000f;
-                float z = -200f + i * 1900f;
+                new Vector2(1500f, -200f),
+                new Vector2(-1500f, 1700f),
+                new Vector2(900f, 2500f),
+                new Vector2(-2600f, 2400f),
+            };
+            float[] worm1984Headings = new float[]
+                { 60f, 230f, 115f, 320f };
+            for (int i = 0; i < worm1984Starts.Length; i++)
+            {
+                float x = worm1984Starts[i].x;
+                float z = worm1984Starts[i].y;
                 GameObject go = SpawnModel(parent, "Sandworm1984",
                     "SandwormBreaching" + i, new Vector3(x, GroundY(x, z), z),
-                    60f + i * 170f, 100f);
+                    worm1984Headings[i], 100f);
                 if (go != null)
                 {
                     movers.Add(new Mover
                     {
                         Root = go.transform,
                         Pos = new Vector3(x, 0f, z),
-                        HeadingDeg = 60f + i * 170f,
+                        HeadingDeg = worm1984Headings[i],
                         Speed = 5f,
                         Phase = i * 3.7f,
                         GroundSink = -6f,
@@ -636,7 +664,9 @@ namespace Groundfire
             if (age >= 0.50f)
             {
                 HideLightning();
-                nextLightningTime = t + Random.Range(4.5f, 8.5f);
+                // Strike-to-strike every 30 s (Jesse,
+                // 2026-12-17).
+                nextLightningTime = lightningStartTime + 30f;
             }
         }
 
