@@ -58,6 +58,8 @@ namespace Groundfire
             // level with the ground, no floating slab).
             public bool SeatToGround;
             public float Length;       // sandworm length, m
+            public float BodyWidth;    // scaled width, m
+            public float BodyHeight;   // scaled height, m
             public int SeatTick;       // staggered seat sampling
             public bool SeatCached;
             public float CachedY;
@@ -98,22 +100,28 @@ namespace Groundfire
         // #395): bolts come from the sky and touch down where
         // the sandworms are. One pooled strike at a time
         // (glow + core + two branches, one flash light),
-        // nearest live sandworm to the player every 15 s
-        // (Jesse, 2026-12-17; was round-robin every 30 s —
-        // strikes landed kilometres away, thin and 0.5 s,
-        // so he never saw one). Visual only: no damage,
-        // no sound.
+        // nearest live sandworm to the player every 10 s
+        // (Jesse, 2026-12-17; was 15 s, before that 30 s
+        // round-robin — strikes landed kilometres away,
+        // thin and 0.5 s, so he never saw one). Bolt width,
+        // halo and flash scale with distance to the player
+        // so strikes read from far away without looking
+        // absurd up close. Visual only: no damage, no sound.
+        private const float LightningIntervalSeconds = 10f;
+        private LineRenderer lightningHalo;
         private LineRenderer lightningGlow;
         private LineRenderer lightningCore;
         private LineRenderer lightningBranchA;
         private LineRenderer lightningBranchB;
         private Light lightningFlash;
+        private Light lightningSkyFlash;
+        private float lightningFlashIntensity;
         private float nextLightningTime;
         private float lightningStartTime;
         private bool lightningActive;
         private Mover lightningLastWorm;
         private static readonly Color LightningGold =
-            new Color(1.00f, 0.72f, 0.08f, 0.85f);
+            new Color(1.00f, 0.72f, 0.08f, 0.95f);
         private static readonly Color LightningCoreColour =
             new Color(1.00f, 0.92f, 0.40f, 1.00f);
 
@@ -190,6 +198,14 @@ namespace Groundfire
         private GameObject SpawnModel(Transform parent, string resource,
             string name, Vector3 localPos, float yawDeg, float scale)
         {
+            return SpawnModel(parent, resource, name, localPos,
+                yawDeg, Vector3.one * scale, false);
+        }
+
+        private GameObject SpawnModel(Transform parent, string resource,
+            string name, Vector3 localPos, float yawDeg,
+            Vector3 scale, bool neverOcclusionCull)
+        {
             Mesh mesh = Resources.Load<Mesh>(resource + "/" + resource);
             if (mesh == null)
             {
@@ -202,10 +218,19 @@ namespace Groundfire
             go.transform.position = new Vector3(
                 localPos.x + s_offsetX, localPos.y, localPos.z);
             go.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
-            go.transform.localScale = Vector3.one * scale;
+            go.transform.localScale = scale;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial =
-                ModelMaterial(resource);
+            MeshRenderer renderer =
+                go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = ModelMaterial(resource);
+            if (neverOcclusionCull)
+            {
+                // Build #399: a 450 m worm's centre is often
+                // off-screen while its body is in view; never
+                // let occlusion culling hide it. Frustum
+                // bounds come from the scaled mesh bounds.
+                renderer.allowOcclusionWhenDynamic = false;
+            }
             return go;
         }
 
@@ -395,10 +420,23 @@ namespace Groundfire
                 float x = soloStarts[i].x;
                 float z = soloStarts[i].y;
                 float len = soloLengths[i];
-                // Raw mesh 632 long, head +Z.
+                // Raw mesh 632.8 long x 72.3 wide x 74.5 high,
+                // head +Z. Build #399 (Jesse): overall scale
+                // proportional at EVERY length 150-450 m,
+                // not just length. The raw mesh is thin
+                // (diameter ~0.12x length) and seating buried
+                // most of that girth, so width/height scale
+                // with length at a constant 1.6x girth factor:
+                // diameter ~0.19x length at every size
+                // (150 m -> ~28 m wide/high, 450 m -> ~82x85 m).
+                float s = len / 632.8f;
+                float girth = s * 1.6f;
+                float bodyW = 72.3f * girth;
+                float bodyH = 74.5f * girth;
                 GameObject go = SpawnModel(parent, "SandwormSolodovnykov",
                     "SandwormGreat" + i, new Vector3(x, GroundY(x, z), z),
-                    soloHeadings[i], len / 632f);
+                    soloHeadings[i],
+                    new Vector3(girth, girth, s), true);
                 if (go != null)
                 {
                     movers.Add(new Mover
@@ -408,15 +446,17 @@ namespace Groundfire
                         HeadingDeg = soloHeadings[i],
                         Speed = 7f,
                         Phase = i * 2.1f,
-                        GroundSink = -0.03f * len,
-                        BobAmp = 0.01f * len,
+                        GroundSink = -0.18f * bodyH,
+                        BobAmp = 0.04f * bodyH,
                         BobRate = 0.35f,
                         PitchAmp = 3f,
                         SeatToGround = true,
                         Length = len,
-                        SampleHalfX = 0f,
+                        BodyWidth = bodyW,
+                        BodyHeight = bodyH,
+                        SampleHalfX = 0.45f * bodyW,
                         SampleHalfZ = 0.475f * len,
-                        SeatSink = 0.03f * len,
+                        SeatSink = 0.18f * bodyH,
                         HomeX = x,
                         HomeZ = z,
                         RoamRadius = 450f,
@@ -445,10 +485,20 @@ namespace Groundfire
                 float x = worm1984Starts[i].x;
                 float z = worm1984Starts[i].y;
                 float len = worm1984Lengths[i];
-                // Raw mesh 2.01 long, mouth/head +Z.
+                // Raw mesh 2.006 long x 0.247 wide x 0.262
+                // high, mouth/head +Z. Same build #399 rule:
+                // overall proportional scale at every length,
+                // constant 1.6x girth factor (diameter
+                // ~0.20x length: 150 m -> ~30x31 m,
+                // 450 m -> ~89x94 m).
+                float s = len / 2.006f;
+                float girth = s * 1.6f;
+                float bodyW = 0.247f * girth;
+                float bodyH = 0.262f * girth;
                 GameObject go = SpawnModel(parent, "Sandworm1984",
                     "SandwormBreaching" + i, new Vector3(x, GroundY(x, z), z),
-                    worm1984Headings[i], len / 2.01f);
+                    worm1984Headings[i],
+                    new Vector3(girth, girth, s), true);
                 if (go != null)
                 {
                     movers.Add(new Mover
@@ -458,15 +508,17 @@ namespace Groundfire
                         HeadingDeg = worm1984Headings[i],
                         Speed = 5f,
                         Phase = i * 3.7f,
-                        GroundSink = -0.03f * len,
-                        BobAmp = 0.01f * len,
+                        GroundSink = -0.18f * bodyH,
+                        BobAmp = 0.04f * bodyH,
                         BobRate = 0.22f,
                         PitchAmp = 2f,
                         SeatToGround = true,
                         Length = len,
-                        SampleHalfX = 0.06f * len,
+                        BodyWidth = bodyW,
+                        BodyHeight = bodyH,
+                        SampleHalfX = 0.45f * bodyW,
                         SampleHalfZ = 0.475f * len,
-                        SeatSink = 0.03f * len,
+                        SeatSink = 0.18f * bodyH,
                         HomeX = x,
                         HomeZ = z,
                         RoamRadius = 450f,
@@ -656,6 +708,9 @@ namespace Groundfire
 
         private void BuildLightning(Transform parent)
         {
+            lightningHalo = MakeLightningLine(parent,
+                "DuneLightningHalo", 16.0f,
+                new Color(1.00f, 0.62f, 0.05f, 0.32f));
             lightningGlow = MakeLightningLine(parent,
                 "DuneLightningGlow", 7.0f, LightningGold);
             lightningCore = MakeLightningLine(parent,
@@ -674,6 +729,17 @@ namespace Groundfire
             lightningFlash.range = 650f;
             lightningFlash.intensity = 0f;
             lightningFlash.shadows = LightShadows.None;
+            GameObject skyFlashObject =
+                new GameObject("DuneLightningSkyFlash");
+            skyFlashObject.transform.SetParent(parent, false);
+            lightningSkyFlash =
+                skyFlashObject.AddComponent<Light>();
+            lightningSkyFlash.type = LightType.Point;
+            lightningSkyFlash.color =
+                new Color(1.00f, 0.80f, 0.25f);
+            lightningSkyFlash.range = 3000f;
+            lightningSkyFlash.intensity = 0f;
+            lightningSkyFlash.shadows = LightShadows.None;
             nextLightningTime = Time.time
                 + Random.Range(2.5f, 5.0f);
         }
@@ -681,6 +747,7 @@ namespace Groundfire
         private void HideLightning()
         {
             lightningActive = false;
+            if (lightningHalo != null) lightningHalo.enabled = false;
             if (lightningGlow != null) lightningGlow.enabled = false;
             if (lightningCore != null) lightningCore.enabled = false;
             if (lightningBranchA != null)
@@ -689,6 +756,8 @@ namespace Groundfire
                 lightningBranchB.enabled = false;
             if (lightningFlash != null)
                 lightningFlash.intensity = 0f;
+            if (lightningSkyFlash != null)
+                lightningSkyFlash.intensity = 0f;
         }
 
         private void UpdateLightning(float t)
@@ -702,9 +771,11 @@ namespace Groundfire
                 return;
             }
             float age = t - lightningStartTime;
-            bool visible = age < 0.22f
-                || (age >= 0.30f && age < 0.72f)
-                || (age >= 0.82f && age < 1.10f);
+            bool visible = age < 0.30f
+                || (age >= 0.40f && age < 1.00f)
+                || (age >= 1.12f && age < 1.60f);
+            if (lightningHalo != null)
+                lightningHalo.enabled = visible;
             if (lightningGlow != null)
                 lightningGlow.enabled = visible;
             if (lightningCore != null)
@@ -714,13 +785,18 @@ namespace Groundfire
             if (lightningBranchB != null)
                 lightningBranchB.enabled = visible;
             if (lightningFlash != null)
-                lightningFlash.intensity = visible ? 450f : 0f;
-            if (age >= 1.10f)
+                lightningFlash.intensity =
+                    visible ? lightningFlashIntensity : 0f;
+            if (lightningSkyFlash != null)
+                lightningSkyFlash.intensity =
+                    visible ? lightningFlashIntensity * 0.6f : 0f;
+            if (age >= 1.60f)
             {
                 HideLightning();
-                // Strike-to-strike every 15 s (Jesse,
-                // 2026-12-17; supersedes 30 s).
-                nextLightningTime = lightningStartTime + 15f;
+                // Strike-to-strike every 10 s (Jesse,
+                // 2026-12-17; supersedes 15 s).
+                nextLightningTime = lightningStartTime
+                    + LightningIntervalSeconds;
             }
         }
 
@@ -792,9 +868,22 @@ namespace Groundfire
             Vector3 bottom = new Vector3(
                 localX + s_offsetX, groundY + 2f, localZ);
             Vector3 top = new Vector3(
-                bottom.x + Random.Range(-45f, 45f),
-                Mathf.Max(bottom.y + 520f, 920f),
-                bottom.z + Random.Range(-45f, 45f));
+                bottom.x + Random.Range(-60f, 60f),
+                Mathf.Max(bottom.y + 900f, 1600f),
+                bottom.z + Random.Range(-60f, 60f));
+            // Far visibility: width grows with distance to
+            // the player (constant angular size beyond
+            // 600 m, capped 6x) so a strike kilometres away
+            // reads like one nearby; up close unchanged.
+            float playerDist = 800f;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                playerDist = Vector3.Distance(
+                    gm.PlayerVehicle.transform.position, bottom);
+            }
+            float widthScale = Mathf.Clamp(
+                playerDist / 600f, 1f, 6f);
+            SetLightningWidths(widthScale);
             const int points = 13;
             Vector3[] bolt = new Vector3[points];
             for (int i = 0; i < points; i++)
@@ -810,8 +899,15 @@ namespace Groundfire
                 bolt[i] = p;
             }
             bolt[points - 1] = bottom;
-            SetLightningBranch(lightningBranchA, bolt[5], 1f);
-            SetLightningBranch(lightningBranchB, bolt[8], -1f);
+            SetLightningBranch(lightningBranchA, bolt[5], 1f,
+                widthScale);
+            SetLightningBranch(lightningBranchB, bolt[8], -1f,
+                widthScale);
+            if (lightningHalo != null)
+            {
+                lightningHalo.positionCount = points;
+                lightningHalo.SetPositions(bolt);
+            }
             if (lightningGlow != null)
             {
                 lightningGlow.positionCount = points;
@@ -822,14 +918,32 @@ namespace Groundfire
                 lightningCore.positionCount = points;
                 lightningCore.SetPositions(bolt);
             }
+            lightningFlashIntensity = 450f + 450f * widthScale;
             if (lightningFlash != null)
             {
+                // Touchdown flash at the worm, range scaled
+                // so it registers from far away.
                 lightningFlash.transform.position =
                     bottom + Vector3.up * 10f;
-                lightningFlash.intensity = 450f;
+                lightningFlash.range = Mathf.Clamp(
+                    650f + playerDist * 0.6f, 650f, 2600f);
+                lightningFlash.intensity =
+                    lightningFlashIntensity;
+            }
+            if (lightningSkyFlash != null)
+            {
+                // Sky flash halfway up the bolt, visible at
+                // range even if touchdown is behind a dune.
+                lightningSkyFlash.transform.position =
+                    Vector3.Lerp(bottom, top, 0.55f);
+                lightningSkyFlash.range = Mathf.Clamp(
+                    1500f + playerDist, 1500f, 5000f);
+                lightningSkyFlash.intensity =
+                    lightningFlashIntensity * 0.6f;
             }
             lightningStartTime = t;
             lightningActive = true;
+            if (lightningHalo != null) lightningHalo.enabled = true;
             if (lightningGlow != null) lightningGlow.enabled = true;
             if (lightningCore != null) lightningCore.enabled = true;
             if (lightningBranchA != null)
@@ -838,16 +952,47 @@ namespace Groundfire
                 lightningBranchB.enabled = true;
         }
 
+        private void SetLightningWidths(float widthScale)
+        {
+            if (lightningHalo != null)
+            {
+                lightningHalo.startWidth = 16.0f * widthScale;
+                lightningHalo.endWidth = 9.0f * widthScale;
+            }
+            if (lightningGlow != null)
+            {
+                lightningGlow.startWidth = 7.0f * widthScale;
+                lightningGlow.endWidth = 3.9f * widthScale;
+            }
+            if (lightningCore != null)
+            {
+                lightningCore.startWidth = 2.2f * widthScale;
+                lightningCore.endWidth = 1.2f * widthScale;
+            }
+            if (lightningBranchA != null)
+            {
+                lightningBranchA.startWidth = 1.4f * widthScale;
+                lightningBranchA.endWidth = 0.8f * widthScale;
+            }
+            if (lightningBranchB != null)
+            {
+                lightningBranchB.startWidth = 1.1f * widthScale;
+                lightningBranchB.endWidth = 0.6f * widthScale;
+            }
+        }
+
         private void SetLightningBranch(LineRenderer branch,
-            Vector3 start, float side)
+            Vector3 start, float side, float widthScale)
         {
             if (branch == null)
             {
                 return;
             }
+            float reach = Mathf.Clamp(widthScale, 1f, 3f);
             float endX = start.x - s_offsetX
-                + side * Random.Range(28f, 58f);
-            float endZ = start.z + Random.Range(-42f, 42f);
+                + side * Random.Range(28f, 58f) * reach;
+            float endZ = start.z
+                + Random.Range(-42f, 42f) * reach;
             Vector3 end = new Vector3(endX + s_offsetX,
                 GroundY(endX, endZ) + 2f, endZ);
             Vector3 midA = Vector3.Lerp(start, end, 0.38f);
@@ -984,12 +1129,21 @@ namespace Groundfire
                 }
             }
             System.Array.Sort(seatSamples, 0, seatCount);
-            float percentile = seatSamples[(seatCount - 1) / 4];
+            // Build #399: median sample, and the base never
+            // sits more than 0.35x body height below the
+            // centre terrain — at least ~65% of the body
+            // (55 m+ on a 450 m worm) stands above the sand
+            // at its centre. The #398 rule (25th percentile,
+            // floor centre-0.09x length = centre-40.5 m at
+            // 450 m against a then-53 m body) left only a
+            // sliver above centre terrain, lost in the dune
+            // troughs: Jesse still never saw the giants.
+            float percentile = seatSamples[seatCount / 2];
             float centreH = SampleLocal(m, sinH, cosH, 0f, 0f);
             float targetY = Mathf.Max(percentile - m.SeatSink,
-                centreH - 0.09f * m.Length);
+                centreH - 0.35f * m.BodyHeight);
             targetY = Mathf.Min(targetY,
-                centreH + 0.03f * m.Length) + bob;
+                centreH + 0.10f * m.BodyHeight) + bob;
             if (!m.SeatInit)
             {
                 m.SeatY = targetY;
@@ -1009,7 +1163,8 @@ namespace Groundfire
                 // 2.5 m/s and the worm buried itself to the
                 // sheet; 7 m/s tracks the face, still capped
                 // by the lowest-point target.
-                m.SeatY = Mathf.Min(targetY, m.SeatY + 7f * dt);
+                m.SeatY = Mathf.Min(targetY, m.SeatY
+                    + Mathf.Max(7f, 0.04f * m.Length) * dt);
             }
             y = m.SeatY;
         }
