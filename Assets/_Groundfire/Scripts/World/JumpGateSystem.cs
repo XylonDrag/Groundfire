@@ -407,6 +407,7 @@ namespace Groundfire
             // each later Neox world -> the previous Neox
             // world (nearest-lower, same rule; 25 entries).
             WorldId.Bervegor, WorldId.Anchorage, WorldId.Lazuline, WorldId.NajadenParadise, WorldId.Icicles, WorldId.Paragon, WorldId.NeoVegas, WorldId.Geminus, WorldId.PorrosPort, WorldId.PhoenixStation, WorldId.Thorn, WorldId.Rhea, WorldId.SurveyMain, WorldId.SSpill, WorldId.Nova, WorldId.Transit12, WorldId.QhufusThirst, WorldId.Colossus, WorldId.Cornucopia, WorldId.Sapphire, WorldId.MkktBkktClub, WorldId.IncidentAsh, WorldId.OrnothOrigin, WorldId.Orpheus, WorldId.Shharrt,
+            WorldId.Rupture, WorldId.Gof1Vega15, WorldId.Gof1Phoebos, WorldId.Gof1Isinor12, WorldId.Gof1Walhalla, WorldId.Gof1IhIv, WorldId.Gof1OdoruX, WorldId.Gof1QSigruo, WorldId.Gof1JeRe9, WorldId.Gof1Arcturius, WorldId.Gof1HweNroh2, WorldId.Gof1Egayo, WorldId.Gof1Nousys, WorldId.Gof1Veneno, WorldId.Gof1EkugudiDecimus, WorldId.Gof1Stellar, WorldId.Gof1StMartin, WorldId.Gof1AbewaSecundus, WorldId.Gof1Osome, WorldId.Gof1SyacNyopua, WorldId.Gof1Rift, WorldId.Gof1Oyakia, WorldId.Gof1Aikag9, WorldId.Gof1NoassV, WorldId.Gof1AfoarVii, WorldId.Gof1ZionIi, WorldId.Gof1Dotajou, WorldId.Gof1Eop7, WorldId.Gof1Gyro, WorldId.Gof1Buk, WorldId.Gof1AfosaoQuintus, WorldId.Gof1Lequidi2, WorldId.Gof1Efuku, WorldId.Gof1Upoha, WorldId.Gof1BoTeyV, WorldId.Gof1Ruhisa, WorldId.Gof1Danube, WorldId.Gof1Platon, WorldId.Gof1ErumSeaLambda, WorldId.Gof1Trup, WorldId.Gof1Agum9, WorldId.Gof1Leria, WorldId.Gof1Messina, WorldId.Gof1BawQuio, WorldId.Gof1Rahui, WorldId.Gof1Alexandria, WorldId.Gof1Valkyrie, WorldId.Gof1EypXi, WorldId.Gof1KoXoEpsilon, WorldId.Gof1Tetuo7, WorldId.Gof1LuoyIv, WorldId.Gof1Mekka, WorldId.Gof1Saggitarius, WorldId.Gof1Koiss, WorldId.Gof1Figawa4, WorldId.Gof1OppayX, WorldId.Gof1Nautilus, WorldId.Gof1NewChicago, WorldId.Gof1Idufae6, WorldId.Gof1OtaruaOctavus, WorldId.Gof1LordNelson, WorldId.Gof1ZuxeGo, WorldId.Gof1Pertess, WorldId.Gof1Ness, WorldId.Gof1Hazeka, WorldId.Gof1Tomabori6, WorldId.Gof1KatarIv, WorldId.Gof1UzerIx, WorldId.Gof1VascoDaGama, WorldId.Gof1Iary, WorldId.Gof1OmariMu, WorldId.Gof1Kagoshima, WorldId.Gof1Irotexo, WorldId.Gof1PugeJoTertius, WorldId.Gof1AudoaruVii, WorldId.Gof1PortRoyal, WorldId.Gof1PolpuRik, WorldId.Gof1Itnou, WorldId.Gof1Byac, WorldId.Gof1UsohaNonus, WorldId.Gof1Majesty, WorldId.Gof1JokXor, WorldId.Gof1KaxoIi, WorldId.Gof1Uanuaquo, WorldId.Gof1CehLibSextus, WorldId.Gof1MurnmulPlanet1, WorldId.Gof1MurnmulPlanet2, WorldId.Gof1MurnmulPlanet3, WorldId.Gof1MurnmulPlanet4, WorldId.Gof1KutoquialPlanet1, WorldId.Gof1KutoquialPlanet2, WorldId.Gof1HeliosPlanet1, WorldId.Gof1HeliosPlanet2, WorldId.Gof1HeliosPlanet3, WorldId.Gof1NoleralaPlanet1, WorldId.Gof1NoleralaPlanet2, WorldId.Gof1NoleralaPlanet3, WorldId.Gof1CookPlanet1, WorldId.Gof1CookPlanet2, WorldId.Gof1CookPlanet3, WorldId.Gof1CookPlanet4, WorldId.Gof1UnkoPlanet1, WorldId.Gof1UnkoPlanet2, WorldId.Gof1UnkoPlanet3, WorldId.Gof1Murrawain, WorldId.Gof1KumbegoPlanet1, WorldId.Gof1KumbegoPlanet2, WorldId.Gof1KumbegoPlanet3, WorldId.Gof1KumbegoPlanet4, WorldId.Gof1CasiopeiaPlanet1, WorldId.Gof1CasiopeiaPlanet2, WorldId.Gof1CasiopeiaPlanet3, WorldId.Gof1VespucciPlanet1, WorldId.Gof1VespucciPlanet2, WorldId.Gof1AlumeriamPlanet1, WorldId.Gof1AlumeriamPlanet2, WorldId.Gof1NumongenPlanet1, WorldId.Gof1NumongenPlanet2, WorldId.Gof1NumongenPlanet3, WorldId.Gof1Nulu, WorldId.Gof1UngeikalaPlanet1, WorldId.Gof1UngeikalaPlanet2, WorldId.Gof1UngeikalaPlanet3, WorldId.Gof1Kumerapa, WorldId.Gof1Monminda, WorldId.Gof1NulakaiPlanet1, WorldId.Gof1NulakaiPlanet2, WorldId.Gof1NulakaiPlanet3, WorldId.Gof1NulakaiPlanet4, WorldId.Gof1NulakaiPlanet5, WorldId.Gof1TjeykPlanet1, WorldId.Gof1TjeykPlanet2, WorldId.Gof1OogutoquiPlanet1, WorldId.Gof1OogutoquiPlanet2, WorldId.Gof1Lupus, WorldId.Gof1MurnePlanet1, WorldId.Gof1MurnePlanet2, WorldId.Gof1MurnePlanet3, WorldId.Gof1MurnePlanet4, WorldId.Gof1NamakorowPlanet1, WorldId.Gof1NamakorowPlanet2, WorldId.Gof1KutoraminPlanet1, WorldId.Gof1KutoraminPlanet2, WorldId.Gof1KutoraminPlanet3, WorldId.Gof1MitiungarPlanet1, WorldId.Gof1MitiungarPlanet2, WorldId.Gof1MitiungarPlanet3, WorldId.Gof1Onuji, WorldId.Gof1NoleromiPlanet1, WorldId.Gof1NoleromiPlanet2, WorldId.Gof1ArumaPlanet1, WorldId.Gof1ArumaPlanet2, WorldId.Gof1ArumaPlanet3, WorldId.Gof1MudadindaPlanet1, WorldId.Gof1MudadindaPlanet2, WorldId.Gof1MudadindaPlanet3, WorldId.Gof1MarePlanet1, WorldId.Gof1MarePlanet2, WorldId.Gof1MitjaliPlanet1, WorldId.Gof1MitjaliPlanet2, WorldId.Gof1Buriamako, WorldId.Gof1MurnmoromPlanet1, WorldId.Gof1MurnmoromPlanet2, WorldId.Gof1OogutjeriPlanet1, WorldId.Gof1OogutjeriPlanet2, WorldId.Gof1PeesovPlanet1, WorldId.Gof1PeesovPlanet2, WorldId.Gof1PeesovPlanet3, WorldId.Gof1MuriPlanet1, WorldId.Gof1MuriPlanet2, WorldId.Gof1TorosPlanet1, WorldId.Gof1TorosPlanet2, WorldId.Gof1Kudijeya, WorldId.Gof1MurraparaPlanet1, WorldId.Gof1MurraparaPlanet2, WorldId.Gof1MurraparaPlanet3, WorldId.Gof1NumbegoPlanet1, WorldId.Gof1NumbegoPlanet2, WorldId.Gof1NumbegoPlanet3, WorldId.Gof1ZaiphabPlanet1, WorldId.Gof1ZaiphabPlanet2, WorldId.Gof1MitiuPlanet1, WorldId.Gof1MitiuPlanet2, WorldId.Gof1MitiuPlanet3, WorldId.Gof1MitiuPlanet4, WorldId.Gof1UnkoriallPlanet1, WorldId.Gof1UnkoriallPlanet2, WorldId.Gof1UnkoriallPlanet3, WorldId.Gof1UnkoriallPlanet4, WorldId.Gof1Murraonge, WorldId.Gof1OuduaraonPlanet1, WorldId.Gof1OuduaraonPlanet2, WorldId.Gof1UngbuPlanet1, WorldId.Gof1UngbuPlanet2, WorldId.Gof1Inniu, WorldId.Gof1NumPlanet1, WorldId.Gof1NumPlanet2, WorldId.Gof1NumPlanet3, WorldId.Gof1KopereyaPlanet1, WorldId.Gof1KopereyaPlanet2, WorldId.Gof1KopereyaPlanet3, WorldId.Gof1KopereyaPlanet4, WorldId.Gof1KopereyaPlanet5, WorldId.Gof1AloiPlanet1, WorldId.Gof1AloiPlanet2, WorldId.Gof1AloiPlanet3, WorldId.Gof1AloiPlanet4, WorldId.Gof1Murnminje, WorldId.Gof1NgaraiyauPlanet1, WorldId.Gof1NgaraiyauPlanet2, WorldId.Gof1NgaraiyauPlanet3, WorldId.Gof1Montorpun, WorldId.Gof1FuryPlanet1, WorldId.Gof1FuryPlanet2, WorldId.Gof1FuryPlanet3, WorldId.Gof1NordaparePlanet1, WorldId.Gof1NordaparePlanet2, WorldId.Gof1NordaparePlanet3, WorldId.Gof1NordaparePlanet4, WorldId.Gof1NordaparePlanet5, WorldId.Gof1NumbaiPlanet1, WorldId.Gof1NumbaiPlanet2, WorldId.Gof1MinguPlanet1, WorldId.Gof1MinguPlanet2, WorldId.Gof1MinguPlanet3, WorldId.Gof1Aries, WorldId.Gof1NulPlanet1, WorldId.Gof1NulPlanet2, WorldId.Gof1MonakoraPlanet1, WorldId.Gof1MonakoraPlanet2, WorldId.Gof1Virgo, WorldId.Gof1MukallontPlanet1, WorldId.Gof1MukallontPlanet2, WorldId.Gof1MukallontPlanet3, WorldId.Gof1Turnminn, WorldId.Gof1UngarbukaPlanet1, WorldId.Gof1UngarbukaPlanet2, WorldId.Gof1MirowaPlanet1, WorldId.Gof1MirowaPlanet2, WorldId.Gof1MirowaPlanet3, WorldId.Gof1NungayaPlanet1, WorldId.Gof1NungayaPlanet2, WorldId.Gof1NungayaPlanet3, WorldId.Gof1NungayaPlanet4, WorldId.AlliancesTerranHomeSystem, WorldId.AlliancesNivelianHomeSystem, WorldId.AlliancesVosskHomeSystem, WorldId.AlliancesShroudNebula, WorldId.AlliancesInnerRealm, WorldId.AlliancesVoidCluster, WorldId.AlliancesBajeefawio1, WorldId.AlliancesCitadel, WorldId.DeepKappaColonialNavy, WorldId.DeepKappaRebel, WorldId.DeepKappaPirate,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -541,7 +542,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 211; i++) // build #403: 211 worlds (Neox appended after Bervegor, slots 0-184 unchanged)
+            for (int i = 0; i < 466; i++) // build #404: 466 worlds
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -710,7 +711,7 @@ namespace Groundfire
                 return new Vector3(
                     SpaceCenterX - 900f + col * 180f
                         + WorldData.WorldOffsetFor(from),
-                    layer == 0 ? 430f : layer == 1 ? 470f : 390f, // build #403: Neox slots 185-209 on a third raised layer
+                    (layer % 4 == 0 ? 430f : layer % 4 == 1 ? 470f : layer % 4 == 2 ? 390f : 350f), // build #404 layers cycle
                     SpaceCenterZ - 900f + row * 180f);
             }
             if (slot >= 27)
@@ -974,7 +975,7 @@ namespace Groundfire
         // planet. Parallel name/world tables.
         private static readonly string[] NonGof2GateSystems =
         {
-            "Sol System", "Astere System", "Midorian System",
+            "Sol System", "Outpost System", "Midorian System",
             "Nivelian System", "Vossk System", "Jinetali System",
             "Tjeya System", "Bobolian System", "Hydra System",
             "Lynx System", "Occular System", "Old Ones System",
@@ -1003,7 +1004,8 @@ namespace Groundfire
         public static bool IsSystemGateWorld(WorldId world)
         {
             if (Gof2Data.HasJumpGate(world)
-                || NeoxData.HasJumpGate(world))
+                || NeoxData.HasJumpGate(world)
+                || ExtraData.HasJumpGate(world))
             {
                 return true;
             }
@@ -1043,6 +1045,11 @@ namespace Groundfire
                 {
                     return NeoxData.GateWorldForSystem(i);
                 }
+            }
+            for (int i = 0; i < ExtraData.Systems.Length; i++)
+            {
+                if (ExtraData.Systems[i].Name == system.Name)
+                    return ExtraData.GateWorldForSystem(i);
             }
             for (int i = 0; i < NonGof2GateSystems.Length; i++)
             {
@@ -3247,7 +3254,10 @@ namespace Groundfire
             if (cam != null)
             {
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = Color.black;
+                // Build #404: deep-space blue, never pure black —
+                // even mid-corridor / shell-off reads as space,
+                // not a glitch (Jesse v395 video).
+                cam.backgroundColor = new Color(0.01f, 0.03f, 0.07f);
                 // Ground terrain is ~7 km away; the planet's far
                 // edge is ~4.8 km — 6000 keeps the planet, hides
                 // the ground world.
@@ -3446,6 +3456,28 @@ namespace Groundfire
             // no plaque — never a broken gate.
             BuildEmblemPlaque(root, world);
 
+            // Build #404 (Jesse: "we still need a jump gate back
+            // to the planet for each space area and one extra
+            // jump gate to go to the previous and next system"):
+            // the two space rings are labelled in-world so they
+            // cannot be confused — cyan RETURN GATE + planet
+            // name on every planet's return ring, gold SYSTEM
+            // GATE + system + PREV/NEXT on the one system ring
+            // (gate planet only). Ground gates keep no label.
+            if (isReturnGate)
+            {
+                BuildGateLabel(root,
+                    "RETURN GATE\n" + GalaxyTravel.DisplayName(world),
+                    new Color(0.45f, 0.9f, 1f));
+            }
+            else if (isInterWorldGate && interWorldDestination == world)
+            {
+                BuildGateLabel(root,
+                    "SYSTEM GATE\n" + GalaxyTravel.SystemFor(world)
+                        + "\nPREV / NEXT",
+                    new Color(1f, 0.82f, 0.25f));
+            }
+
             // 2026-12-06 (build #195, Jesse — pulsing glow on
             // every jump gate, in the gate's own colour): a soft
             // halo quad around the ring, additive, billboarded to
@@ -3492,6 +3524,32 @@ namespace Groundfire
             // world can no longer decide (Vossk has two rings).
             // Ignored for non-inter-world gates.
             jt.InterWorldDestination = interWorldDestination;
+        }
+
+        // Build #404: two back-to-back TextMesh signs above a
+        // space ring (readable, unmirrored from both approach
+        // sides — TextMesh reads from its -Z side, so the +Z
+        // face is rotated 180 deg). Visual only, no collider.
+        private static void BuildGateLabel(GameObject root, string text, Color color)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                GameObject labelObj = new GameObject(
+                    side == 0 ? "GateLabelFront" : "GateLabelBack");
+                labelObj.transform.SetParent(root.transform, false);
+                labelObj.transform.localPosition =
+                    new Vector3(0f, 34f, side == 0 ? 0.6f : -0.6f);
+                labelObj.transform.localRotation = Quaternion.Euler(
+                    0f, side == 0 ? 180f : 0f, 0f);
+                TextMesh label = labelObj.AddComponent<TextMesh>();
+                label.text = text;
+                label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                label.fontSize = 48;
+                label.characterSize = 0.6f;
+                label.anchor = TextAnchor.MiddleCenter;
+                label.alignment = TextAlignment.Center;
+                label.color = color;
+            }
         }
 
         /// <summary>

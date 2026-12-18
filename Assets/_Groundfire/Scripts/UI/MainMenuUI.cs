@@ -77,6 +77,7 @@ namespace Groundfire
         public const string MainMenuArtPath = "Splash/groundfire_splash_mainmenu";
 
         private GameObject canvasObj;
+        private GameObject quitConfirmObj;
         private Button continueButton;
         private Button resumeButton;
         private Text titleText;
@@ -104,6 +105,9 @@ namespace Groundfire
         public void Show()
         {
             IsShowing = true;
+            // 2026-12-18 (build #404): never reopen with the
+            // quit confirmation still up.
+            OnQuitCancelled();
             // 2026-12-01 (Jesse): entering the menu starts his
             // "Ground Fire" menu track (was: stop the music, menu
             // silent). Leaving the menu (Hide) starts the gameplay
@@ -135,6 +139,7 @@ namespace Groundfire
         public void Hide()
         {
             IsShowing = false;
+            OnQuitCancelled();
             SetVisible(false);
             // v6: leaving the menu starts the battle music loop.
             AudioManager.StartMusic();
@@ -250,8 +255,92 @@ namespace Groundfire
 
         private void OnQuitClicked()
         {
+            // 2026-12-18 (Jesse, build #404): confirmation box
+            // first — YES quits, NO cancels (BuildQuitConfirm).
+            if (quitConfirmObj != null)
+            {
+                quitConfirmObj.SetActive(true);
+                quitConfirmObj.transform.SetAsLastSibling();
+            }
+        }
+        // 2026-12-18 (Jesse, build #404): Quit Game confirmation
+        // box — modal over this menu: full-screen dim (raycast
+        // target, so the buttons underneath cannot be tapped
+        // while it is up) + centred panel, "Quit game?" with
+        // YES / NO side by side (190x56, 30 px gap, disjoint).
+        // Built last in BuildUI so it draws on top; starts
+        // hidden, QUIT shows it, YES quits, NO cancels.
+        private void BuildQuitConfirm()
+        {
+            quitConfirmObj = new GameObject("QuitConfirm");
+            quitConfirmObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform confirmRect = quitConfirmObj.AddComponent<RectTransform>();
+            confirmRect.anchorMin = Vector2.zero;
+            confirmRect.anchorMax = Vector2.one;
+            confirmRect.offsetMin = Vector2.zero;
+            confirmRect.offsetMax = Vector2.zero;
+
+            GameObject dim = new GameObject("QuitConfirmDim");
+            dim.transform.SetParent(quitConfirmObj.transform, false);
+            Image dimImage = dim.AddComponent<Image>();
+            dimImage.color = new Color(0f, 0f, 0f, 0.65f);
+            RectTransform dimRect = dim.GetComponent<RectTransform>();
+            dimRect.anchorMin = Vector2.zero;
+            dimRect.anchorMax = Vector2.one;
+            dimRect.offsetMin = Vector2.zero;
+            dimRect.offsetMax = Vector2.zero;
+
+            GameObject panel = new GameObject("QuitConfirmPanel");
+            panel.transform.SetParent(quitConfirmObj.transform, false);
+            Image panelImage = panel.AddComponent<Image>();
+            panelImage.color = new Color(0.07f, 0.08f, 0.10f, 0.98f);
+            RectTransform panelRect = panel.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.anchoredPosition = Vector2.zero;
+            panelRect.sizeDelta = new Vector2(520f, 240f);
+
+            Text question = CreateText(panel.transform, "QuitQuestion",
+                "Quit game?", 34,
+                new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
+            RectTransform questionRect = question.rectTransform;
+            questionRect.anchorMin = new Vector2(0.5f, 0.5f);
+            questionRect.anchorMax = new Vector2(0.5f, 0.5f);
+            questionRect.anchoredPosition = new Vector2(0f, 60f);
+            questionRect.sizeDelta = new Vector2(440f, 56f);
+
+            Button yesButton = CreateButton(panel.transform, "QuitYesButton", "YES", 24);
+            RectTransform yesRect = yesButton.GetComponent<RectTransform>();
+            yesRect.anchorMin = new Vector2(0.5f, 0.5f);
+            yesRect.anchorMax = new Vector2(0.5f, 0.5f);
+            yesRect.anchoredPosition = new Vector2(-110f, -55f);
+            yesRect.sizeDelta = new Vector2(190f, 56f);
+            yesButton.onClick.AddListener(OnQuitConfirmed);
+
+            Button noButton = CreateButton(panel.transform, "QuitNoButton", "NO", 24);
+            RectTransform noRect = noButton.GetComponent<RectTransform>();
+            noRect.anchorMin = new Vector2(0.5f, 0.5f);
+            noRect.anchorMax = new Vector2(0.5f, 0.5f);
+            noRect.anchoredPosition = new Vector2(110f, -55f);
+            noRect.sizeDelta = new Vector2(190f, 56f);
+            noButton.onClick.AddListener(OnQuitCancelled);
+
+            quitConfirmObj.SetActive(false);
+        }
+
+        private void OnQuitConfirmed()
+        {
             Application.Quit();
         }
+
+        private void OnQuitCancelled()
+        {
+            if (quitConfirmObj != null)
+            {
+                quitConfirmObj.SetActive(false);
+            }
+        }
+
 
         private void OnModsClicked()
         {
@@ -470,6 +559,8 @@ namespace Groundfire
             footerRect.anchorMax = new Vector2(0.5f, 0f);
             footerRect.anchoredPosition = new Vector2(0f, 24f);
             footerRect.sizeDelta = new Vector2(900f, 24f);
+
+            BuildQuitConfirm();
         }
 
         private static Font UiFont()

@@ -873,7 +873,7 @@ namespace Groundfire
                 // framing is safe and roughly doubles precision;
                 // cockpit unchanged.
                 cam.nearClipPlane = IsCockpit && !pan360Active ? 0.1f
-                    : Mathf.Clamp(camDist * 0.05f, 2.5f, 100f);
+                    : Mathf.Clamp(camDist * 0.05f, 3.5f, 100f);
                 if (RenderSettings.fog && !JumpGateSystem.IsInSpace
                     && !MineGateway.IsUnderground && camDist > 40f)
                 {
@@ -901,8 +901,13 @@ namespace Groundfire
             // the ground (SpaceEnvironment.UpdateBackdropShells +
             // GroundVisibility), so no far plane can clip them
             // into a disc for any hull, City Destroyer included.
+            // Build #404 flicker: ground far 3000 -> 2200
+            // (fog ends ~1300, so nothing readable is clipped;
+            // depth precision at million-metre world offsets
+            // improves, ocean/terrain z-fight shards reduce).
+            // Space far unchanged — backdrop/mining intact.
             cam.farClipPlane = Mathf.Max(
-                JumpGateSystem.IsInSpace ? 6000f : 3000f,
+                JumpGateSystem.IsInSpace ? 6000f : 2200f,
                 HullFramingScale() * 22f);
             float targetFov = Mathf.Lerp(60f, 72f, speedRatio);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-4f * dt));

@@ -328,10 +328,12 @@ namespace Groundfire
             }
             else if (vehicle != null && vehicle.IsFlying)
             {
-                if (speedSliderFly < 0.6f)
-                {
-                    speedSliderFly = 0.6f;
-                }
+                // Build #404 (Jesse): dead stop before the gate,
+                // then a gentle creep in — entry fraction is a
+                // slow 0.12, not the 0.6 cruise that carried the
+                // ship through/past the ring at speed. Saved
+                // value restored at jump end as before.
+                speedSliderFly = 0.12f;
             }
             else
             {
@@ -584,6 +586,23 @@ namespace Groundfire
         private GameObject kahdorPickerObj;
         private Transform kahdorPickerContent;
         private ScrollRect kahdorPickerScroll;
+        // Build #404: virtualized Khador rows. At 466 worlds
+        // the list is ~1,400 destinations; creating a
+        // GameObject+Image+Button+Text per row on every open
+        // froze the picker (worst in space, where Jesse hit
+        // it). A fixed pool of rows is rebound to the visible
+        // slice on scroll; content height carries the rest.
+        private const int KahdorRowPoolSize = 18;
+        private const float KahdorRowHeight = 56f;
+        private const float KahdorRowStride = 64f;
+        private List<TargetLockSystem.AutopilotDestination> kahdorDestinations;
+        private Vector3 kahdorFromPos;
+        private int kahdorFirstRow = -1;
+        private readonly List<GameObject> kahdorRowPool =
+            new List<GameObject>();
+        private readonly List<Text> kahdorRowPoolText = new List<Text>();
+        private readonly List<DestRowTapHandler> kahdorRowPoolTap =
+            new List<DestRowTapHandler>();
         private bool kahdorPickerFromGarage;
         private bool kahdorPickerParentedToGarage;
         // 2026-12-02 (Jesse): galaxy map (build 19) — a plain
@@ -649,6 +668,11 @@ namespace Groundfire
         private Text galaxyPageIndicatorText;
         private Text galaxyPageTitleText;
         private int galaxyMapPage;
+        // Build #404 (Jesse, 2026-12-18): main Galaxy Map
+        // page linking every category subpage. The map
+        // opens on the main page; tapping a category link
+        // opens that subpage, BACK returns here.
+        private bool galaxyOnMainPage = true;
         private GameObject galaxyInfoPanel;
         private Text galaxyInfoNameText;
         private Text galaxyInfoCountText;
@@ -8591,6 +8615,9 @@ namespace Groundfire
             scroll.verticalScrollbarSpacing = 0f;
             kahdorPickerScroll = scroll;
             kahdorPickerContent = contentObj.transform;
+            // Build #404: rebind pooled rows as the list scrolls.
+            scroll.onValueChanged.AddListener(
+                delegate { RefreshKahdorRows(false); });
             kahdorPickerObj.SetActive(false);
         }
 
@@ -8950,7 +8977,7 @@ namespace Groundfire
             // is sequential: 0—1—2—…—10.
             new GalaxySystemInfo
             {
-                Name = "Astere System",
+                Name = "Outpost System",
                 AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
                 Position = new Vector2(-112f, 192f),
                 Worlds = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
@@ -9146,7 +9173,7 @@ namespace Groundfire
         // Midorian, Nivelian, Vossk), Galaxy on Fire 2 by
         // faction (Terran 11, Vossk 8, Nivelian 5, Mido 5 —
         // Loma's pirate-run Mido counts as Mido — Other 5,
-        // incl. Shima/Kaamo), Alien Homeworlds (Jinetali..
+        // incl. Shima/Kaamo), GoF2 Alien Homeworlds (Jinetali..
         // Void), Dune System. Built by name/faction so a
         // future system lands on an "Other Systems" page
         // instead of vanishing or duplicating.
@@ -9198,7 +9225,7 @@ namespace Groundfire
             };
             addPage("Home Systems", byNames(new string[]
             {
-                "Sol System", "Astere System", "Midorian System",
+                "Sol System", "Outpost System", "Midorian System",
                 "Nivelian System", "Vossk System",
             }));
             string[] factions = new string[]
@@ -9256,7 +9283,30 @@ namespace Groundfire
                 addPage("Galaxy on Fire 3 — Neox " + (p + 1)
                     + "/" + neoxPages, idx);
             }
-            addPage("Alien Homeworlds", byNames(new string[]
+            // Build #404: GoF1 quadrants / Alliances / Deep own
+            // categories, chunked 10/page, in ExtraData order.
+            {
+                string curCat = null;
+                System.Collections.Generic.List<int> idx =
+                    new System.Collections.Generic.List<int>();
+                int part = 1;
+                System.Action flush = delegate
+                {
+                    if (curCat == null || idx.Count == 0) return;
+                    addPage(curCat + " " + part, idx);
+                    idx = new System.Collections.Generic.List<int>();
+                };
+                for (int i = 0; i < ExtraData.Systems.Length; i++)
+                {
+                    string cat = ExtraData.Systems[i].Category;
+                    if (cat != curCat) { flush(); curCat = cat; part = 1; }
+                    if (idx.Count >= 10) { flush(); part++; }
+                    int gi = GalaxySystemIndexByName(ExtraData.Systems[i].Name);
+                    if (gi >= 0 && !assigned[gi]) idx.Add(gi);
+                }
+                flush();
+            }
+            addPage("GoF2 Alien Homeworlds", byNames(new string[]
             {
                 "Jinetali System", "Tjeya System",
                 "Bobolian System", "Hydra System", "Lynx System",
@@ -9312,7 +9362,7 @@ namespace Groundfire
         // "Martian Home" for the Sol destination (2026-12-08
         // 00:46 EST), "Void Home Planet" for the Void destination
         // (00:44 EST), "Nivelian Home World" / "Midorian Planet"
-        // / "Pirate Home World" (00:32 / 00:35 EST), "Eden Prime"
+        // / "Pirate Home World" (00:32 / 00:35 EST), "Terran Outpost"
         // for Terran (build #259).
         private static string GalaxyMapWorldName(WorldId world)
         {
@@ -9359,7 +9409,7 @@ namespace Groundfire
             if (world == WorldId.Earth) return "Earth"; // build #383
             // build #390 (Dune system): Dune planet names.
             if (WorldData.IsGenericPlanetWorld(world)) return DuneData.NameFor(world); // build #402: Dune + GoF2 names
-            return "Eden Prime";
+            return "Terran Outpost";
         }
 
         // The map's disc / label colour for a home world — the
@@ -9731,11 +9781,12 @@ namespace Groundfire
                 string[] legendLines = new string[]
                 {
                     "Tap a system, then tap a home world to choose how to travel",
-                    "Yellow line — route to the selected system",
+                    "Gold diamond — selected / mission system",
                     "Gold halo — YOU ARE HERE",
                     "Gold marker — next story mission",
                     "Silver marker — next freelance mission",
                     "< PREV / NEXT > — switch category pages",
+                    "Main page — tap a category to open its subpage",
                 };
                 for (int i = 0; i < legendLines.Length; i++)
                 {
@@ -10001,8 +10052,10 @@ namespace Groundfire
             // close + reopen.
             galaxySelectedSystem = -1;
             galaxyLastTappedSystem = -1;
-            // Build #403: open on the category page holding
-            // the current system (YOU ARE HERE visible).
+            // Build #404 (Jesse): open on the MAIN page
+            // linking every category subpage; the current
+            // system's category is marked YOU ARE HERE.
+            galaxyOnMainPage = true;
             galaxyMapPage = GalaxyMapPageForSystem(
                 GalaxySystemIndexFor(GameManager.CurrentWorld));
             galaxySelectedWorld = -1;
@@ -10118,7 +10171,11 @@ namespace Groundfire
                 Destroy(galaxyMapContent.GetChild(i).gameObject);
             }
             WorldId current = GameManager.CurrentWorld;
-            if (galaxySelectedSystem < 0)
+            if (galaxySelectedSystem < 0 && galaxyOnMainPage)
+            {
+                RebuildGalaxyMainView(current);
+            }
+            else if (galaxySelectedSystem < 0)
             {
                 RebuildGalaxySystemView(current);
             }
@@ -10127,6 +10184,116 @@ namespace Groundfire
                 OpenSystemDetail(galaxySelectedSystem, current);
             }
             UpdateGalaxyMapChrome();
+        }
+
+        // Build #404 (Jesse, 2026-12-18): MAIN Galaxy Map
+        // page — one big tappable link per category subpage
+        // (Home, GoF2 factions, GoF3 Neox pages, GoF2 Alien
+        // Homeworlds, Dune, and any future category the
+        // page builder adds — the links come straight from
+        // GalaxyMapPages, so new categories appear here
+        // automatically). Each link reads the category
+        // title + system count; the category holding the
+        // current system is marked YOU ARE HERE and tinted
+        // gold. Tap a link to open that subpage; BACK on a
+        // subpage returns here.
+        private void RebuildGalaxyMainView(WorldId current)
+        {
+            int currentPage = GalaxyMapPageForSystem(
+                GalaxySystemIndexFor(current));
+            int count = GalaxyMapPages.Length;
+            for (int p = 0; p < count; p++)
+            {
+                try
+                {
+                    int page = p;
+                    GalaxyMapPage category = GalaxyMapPages[p];
+                    string label = category.Title + "\n"
+                        + category.Systems.Length
+                        + (category.Systems.Length == 1
+                            ? " system" : " systems")
+                        + (p == currentPage
+                            ? "  •  YOU ARE HERE" : "");
+                    Button link = CreateGalaxyMapTextButton(
+                        galaxyMapContent,
+                        "GalaxyMainLink" + p, label, 17,
+                        GalaxyMainLinkSize(count));
+                    RectTransform linkRect =
+                        link.GetComponent<RectTransform>();
+                    linkRect.anchorMin = new Vector2(0.5f, 0.5f);
+                    linkRect.anchorMax = new Vector2(0.5f, 0.5f);
+                    linkRect.pivot = new Vector2(0.5f, 0.5f);
+                    linkRect.anchoredPosition =
+                        GalaxyMainLinkPosition(p, count);
+                    if (p == currentPage)
+                    {
+                        Image linkImage =
+                            link.GetComponent<Image>();
+                        linkImage.color =
+                            new Color(0.35f, 0.26f, 0.08f, 0.95f);
+                        ColorBlock colors = link.colors;
+                        colors.normalColor = linkImage.color;
+                        link.colors = colors;
+                    }
+                    link.onClick.AddListener(delegate
+                    {
+                        OnGalaxyCategoryLinkTapped(page);
+                    });
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] GALAXY MAP main link skipped: "
+                        + e.GetType().Name + ": " + e.Message);
+                }
+            }
+        }
+
+        // Main-page link layout: two columns up to 12
+        // categories (11 today: 400x60 links at 430x72
+        // pitch, rows centred, bottom row clear of the
+        // reserved page-control strip), three narrower
+        // columns beyond that so future categories still
+        // fit without covering each other or the chrome.
+        private static int GalaxyMainLinkColumns(int count)
+        {
+            return count <= 12 ? 2 : 3;
+        }
+
+        private static Vector2 GalaxyMainLinkSize(int count)
+        {
+            int cols = GalaxyMainLinkColumns(count);
+            int rows = (count + cols - 1) / cols;
+            float width = cols == 2 ? 400f : 270f;
+            float height = Mathf.Min(60f, 432f / rows - 12f);
+            return new Vector2(width, height);
+        }
+
+        private static Vector2 GalaxyMainLinkPosition(
+            int slot, int count)
+        {
+            int cols = GalaxyMainLinkColumns(count);
+            int rows = (count + cols - 1) / cols;
+            int row = slot / cols;
+            int col = slot % cols;
+            int colsInRow = System.Math.Min(cols,
+                count - row * cols);
+            float pitchX = cols == 2 ? 430f : 290f;
+            float pitchY = GalaxyMainLinkSize(count).y + 12f;
+            float x = (col - (colsInRow - 1) * 0.5f) * pitchX;
+            float y = ((rows - 1) * 0.5f - row) * pitchY;
+            return new Vector2(x, y);
+        }
+
+        // Main-page category link: open that subpage.
+        private void OnGalaxyCategoryLinkTapped(int page)
+        {
+            AudioManager.PlayClick();
+            galaxyMapPage = Mathf.Clamp(page, 0,
+                GalaxyMapPages.Length - 1);
+            galaxyOnMainPage = false;
+            galaxySelectedSystem = -1;
+            HideGalaxyTravelPrompt();
+            RebuildGalaxyMapPoints();
         }
 
         // Top level (build #257): the three system points +
@@ -10227,13 +10394,12 @@ namespace Groundfire
                 int b = pageSystems[slot + 1];
                 try
                 {
-                    bool yellow = currentSystem >= 0
-                        && ((a == currentSystem && routeTarget[b])
-                            || (b == currentSystem && routeTarget[a]));
+                    // Build #404 (Jesse): no yellow route line;
+                    // faint connection lines + gold diamond stay.
                     AddGalaxySystemLine(
                         GalaxyPagePosition(slot, pageSystems.Length),
                         GalaxyPagePosition(slot + 1, pageSystems.Length),
-                        yellow);
+                        false);
                 }
                 catch (System.Exception e)
                 {
@@ -10385,17 +10551,22 @@ namespace Groundfire
         private void UpdateGalaxyMapChrome()
         {
             bool detail = galaxySelectedSystem >= 0;
+            // Build #404: three levels — main page (X
+            // top-left), category subpage (BACK top-left to
+            // the main page, X top-right), system detail
+            // (BACK top + bottom, X top-right).
+            bool main = !detail && galaxyOnMainPage;
             if (galaxyCloseButton != null)
             {
-                galaxyCloseButton.gameObject.SetActive(!detail);
+                galaxyCloseButton.gameObject.SetActive(main);
             }
             if (galaxyBackTopButton != null)
             {
-                galaxyBackTopButton.gameObject.SetActive(detail);
+                galaxyBackTopButton.gameObject.SetActive(!main);
             }
             if (galaxyDetailCloseButton != null)
             {
-                galaxyDetailCloseButton.gameObject.SetActive(detail);
+                galaxyDetailCloseButton.gameObject.SetActive(!main);
             }
             if (galaxyInfoPanel != null)
             {
@@ -10407,32 +10578,40 @@ namespace Groundfire
             }
             // Build #403: page controls only on the system
             // view; indicator reads category + Page x / y.
+            // Build #404: hidden on the main page (the
+            // links replace them); PREV / NEXT still page
+            // categories on a subpage.
             galaxyMapPage = Mathf.Clamp(galaxyMapPage, 0,
                 GalaxyMapPages.Length - 1);
             if (galaxyPrevPageButton != null)
             {
-                galaxyPrevPageButton.gameObject.SetActive(!detail);
+                galaxyPrevPageButton.gameObject.SetActive(
+                    !detail && !main);
                 galaxyPrevPageButton.interactable = galaxyMapPage > 0;
             }
             if (galaxyNextPageButton != null)
             {
-                galaxyNextPageButton.gameObject.SetActive(!detail);
+                galaxyNextPageButton.gameObject.SetActive(
+                    !detail && !main);
                 galaxyNextPageButton.interactable =
                     galaxyMapPage < GalaxyMapPages.Length - 1;
             }
             if (galaxyPageIndicatorText != null)
             {
                 galaxyPageIndicatorText.gameObject.SetActive(!detail);
-                galaxyPageIndicatorText.text =
-                    GalaxyMapPages[galaxyMapPage].Title
-                    + "  •  Page " + (galaxyMapPage + 1)
-                    + " / " + GalaxyMapPages.Length;
+                galaxyPageIndicatorText.text = main
+                    ? "Main Galaxy Map  •  "
+                        + GalaxyMapPages.Length + " categories"
+                    : GalaxyMapPages[galaxyMapPage].Title
+                        + "  •  Page " + (galaxyMapPage + 1)
+                        + " / " + GalaxyMapPages.Length;
             }
             if (galaxyPageTitleText != null)
             {
                 galaxyPageTitleText.gameObject.SetActive(!detail);
-                galaxyPageTitleText.text =
-                    GalaxyMapPages[galaxyMapPage].Title;
+                galaxyPageTitleText.text = main
+                    ? "Choose a category"
+                    : GalaxyMapPages[galaxyMapPage].Title;
             }
             HideGalaxyLegend();
         }
@@ -10456,7 +10635,16 @@ namespace Groundfire
             // dismisses the travel prompt too — the prompt is
             // about a world in this detail view.
             HideGalaxyTravelPrompt();
-            galaxySelectedSystem = -1;
+            if (galaxySelectedSystem >= 0)
+            {
+                // Detail -> its category subpage.
+                galaxySelectedSystem = -1;
+            }
+            else
+            {
+                // Build #404: category subpage -> main page.
+                galaxyOnMainPage = true;
+            }
             RebuildGalaxyMapPoints();
         }
 
@@ -11206,87 +11394,153 @@ namespace Groundfire
 
         private void RebuildKahdorPickerRows(Vector3 fromPos)
         {
-            for (int i = kahdorPickerContent.childCount - 1; i >= 0; i--)
-            {
-                Destroy(kahdorPickerContent.GetChild(i).gameObject);
-            }
-            // 2026-12-04 (build 84): the list and each row are
-            // guarded on their own (see RebuildDestPickerRows) —
-            // one bad destination skips that row instead of
-            // emptying the whole picker.
+            // Build #404: virtualized — store the destinations,
+            // size the content to the full list, bind only the
+            // pooled visible rows. Every destination stays
+            // reachable by scrolling; open cost no longer scales
+            // with the 466-world row count.
+            kahdorFromPos = fromPos;
+            kahdorDestinations = null;
+            kahdorFirstRow = -1;
             try
             {
-                List<TargetLockSystem.AutopilotDestination> destinations =
+                kahdorDestinations =
                     TargetLockSystem.GetKahdorDestinations();
-                for (int i = 0; i < destinations.Count; i++)
-                {
-                    try
-                    {
-                        AddKahdorPickerRow(destinations[i], fromPos);
-                    }
-                    catch (System.Exception e)
-                    {
-                        Debug.LogError("[MobileControls] KAHDOR row skipped: "
-                            + e.GetType().Name + ": " + e.Message);
-                    }
-                }
             }
             catch (System.Exception e)
             {
                 Debug.LogError("[MobileControls] KAHDOR list failed: "
                     + e.GetType().Name + ": " + e.Message);
                 Debug.LogException(e);
+                kahdorDestinations =
+                    new List<TargetLockSystem.AutopilotDestination>();
             }
+            EnsureKahdorRowPool();
+            RectTransform contentRect =
+                kahdorPickerContent as RectTransform;
+            if (contentRect != null)
+            {
+                VerticalLayoutGroup layout =
+                    kahdorPickerContent.GetComponent<VerticalLayoutGroup>();
+                if (layout != null)
+                {
+                    layout.enabled = false;
+                }
+                ContentSizeFitter fitter =
+                    kahdorPickerContent.GetComponent<ContentSizeFitter>();
+                if (fitter != null)
+                {
+                    fitter.enabled = false;
+                }
+                contentRect.sizeDelta = new Vector2(0f,
+                    8f + kahdorDestinations.Count * KahdorRowStride);
+                contentRect.anchoredPosition = Vector2.zero;
+            }
+            if (kahdorPickerScroll != null)
+            {
+                kahdorPickerScroll.velocity = Vector2.zero;
+            }
+            RefreshKahdorRows(true);
         }
 
-        private void AddKahdorPickerRow(TargetLockSystem.AutopilotDestination dest, Vector3 fromPos)
+        private void EnsureKahdorRowPool()
         {
-                // 2026-12-02 (galaxy map, build 22 — Kahdor
-                // cross-world): the list is both worlds now, and
-                // the inter-world gate row IS a Kahdor row — it
-                // arrives 40 m short of the other world's gate,
-                // facing it, so it never teleports into the
-                // trigger (the old skip predates that row).
-                // Build #391 (Jesse): same cross-world rule as the
-                // DEST rows — Khador teleports, so a row in another
-                // world names that world instead of showing the raw
-                // cross-offset metres (hundreds of km).
-                string label = dest.World != GameManager.CurrentWorld
-                    ? dest.Name + " — " + GalaxyTravel.DisplayName(dest.World)
-                    : dest.Name + " — "
-                        + Mathf.RoundToInt(Vector3.Distance(dest.Position, fromPos)).ToString("N0") + " m";
-                GameObject rowObj = new GameObject("KahdorRow_" + dest.Name);
+            // Drop any legacy per-destination rows once.
+            for (int i = kahdorPickerContent.childCount - 1; i >= 0; i--)
+            {
+                GameObject child =
+                    kahdorPickerContent.GetChild(i).gameObject;
+                if (!kahdorRowPool.Contains(child))
+                {
+                    Destroy(child);
+                }
+            }
+            while (kahdorRowPool.Count < KahdorRowPoolSize)
+            {
+                GameObject rowObj = new GameObject(
+                    "KahdorRowPool_" + kahdorRowPool.Count);
                 rowObj.transform.SetParent(kahdorPickerContent, false);
+                RectTransform rowRect =
+                    rowObj.AddComponent<RectTransform>();
+                rowRect.anchorMin = new Vector2(0f, 1f);
+                rowRect.anchorMax = new Vector2(1f, 1f);
+                rowRect.pivot = new Vector2(0.5f, 1f);
                 Image rowImage = rowObj.AddComponent<Image>();
                 rowImage.color = new Color(0.12f, 0.14f, 0.18f, 0.85f);
                 rowImage.raycastTarget = true;
                 Button rowButton = rowObj.AddComponent<Button>();
                 ColorBlock colors = rowButton.colors;
                 colors.normalColor = rowImage.color;
-                colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
-                colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+                colors.highlightedColor =
+                    new Color(0.25f, 0.28f, 0.34f, 0.85f);
+                colors.pressedColor =
+                    new Color(0.85f, 0.55f, 0.10f, 0.90f);
                 rowButton.colors = colors;
-                LayoutElement layout = rowObj.AddComponent<LayoutElement>();
-                layout.preferredHeight = 56f;
-                Text rowText = CreateLabel(rowObj.transform, label, 20);
+                Text rowText = CreateLabel(rowObj.transform, "", 20);
                 RectTransform rowTextRect = rowText.rectTransform;
                 rowTextRect.anchorMin = Vector2.zero;
                 rowTextRect.anchorMax = Vector2.one;
                 rowTextRect.offsetMin = new Vector2(12f, 0f);
                 rowTextRect.offsetMax = new Vector2(-12f, 0f);
                 rowText.alignment = TextAnchor.MiddleLeft;
-                // Capture per-row (a loop-variable closure would
-                // send every row to the last destination). The tap
-                // handler is the DEST picker's own (see
-                // RebuildDestPickerRows): it fires on the row that
-                // took pointer-down when the finger barely moved —
-                // a tap, not a scroll. The Button stays for its
-                // pressed-state visuals only (no onClick listener,
-                // so nothing double-fires). No active-lock
-                // highlight here: no autopilot lock is involved.
+                DestRowTapHandler tapHandler =
+                    rowObj.AddComponent<DestRowTapHandler>();
+                kahdorRowPool.Add(rowObj);
+                kahdorRowPoolText.Add(rowText);
+                kahdorRowPoolTap.Add(tapHandler);
+            }
+        }
+
+        private void RefreshKahdorRows(bool force)
+        {
+            if (kahdorDestinations == null
+                || kahdorPickerContent == null
+                || kahdorRowPool.Count == 0)
+            {
+                return;
+            }
+            RectTransform contentRect =
+                kahdorPickerContent as RectTransform;
+            float scrollTop = contentRect != null
+                ? contentRect.anchoredPosition.y : 0f;
+            int count = kahdorDestinations.Count;
+            int first = Mathf.Clamp(
+                Mathf.FloorToInt((scrollTop - 4f) / KahdorRowStride) - 2,
+                0, Mathf.Max(0, count - KahdorRowPoolSize));
+            if (!force && first == kahdorFirstRow)
+            {
+                return;
+            }
+            kahdorFirstRow = first;
+            for (int slot = 0; slot < kahdorRowPool.Count; slot++)
+            {
+                int index = first + slot;
+                GameObject rowObj = kahdorRowPool[slot];
+                if (index >= count)
+                {
+                    rowObj.SetActive(false);
+                    continue;
+                }
+                rowObj.SetActive(true);
+                RectTransform rowRect =
+                    rowObj.GetComponent<RectTransform>();
+                float y = 4f + index * KahdorRowStride;
+                rowRect.offsetMin = new Vector2(4f, -(y + KahdorRowHeight));
+                rowRect.offsetMax = new Vector2(-4f, -y);
+                TargetLockSystem.AutopilotDestination dest =
+                    kahdorDestinations[index];
+                kahdorRowPoolText[slot].text =
+                    dest.World != GameManager.CurrentWorld
+                        ? dest.Name + " — "
+                            + GalaxyTravel.DisplayName(dest.World)
+                        : dest.Name + " — "
+                            + Mathf.RoundToInt(Vector3.Distance(
+                                dest.Position, kahdorFromPos))
+                                .ToString("N0") + " m";
                 TargetLockSystem.AutopilotDestination captured = dest;
-                DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
-                tapHandler.onTap = delegate { OnKahdorRowTapped(captured); };
+                kahdorRowPoolTap[slot].onTap =
+                    delegate { OnKahdorRowTapped(captured); };
+            }
         }
 
         // A Kahdor row was tapped: close the popup, clear stale

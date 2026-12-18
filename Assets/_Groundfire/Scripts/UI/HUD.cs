@@ -503,8 +503,12 @@ namespace Groundfire
             {
                 crosshairLocked = locked;
             }
-            Color wantedColor = manualAim ? CrosshairManualAimColor
-                : locked ? CrosshairLockedColor : CrosshairColor;
+            // Build #404 (Jesse): crosshair red while locked,
+            // normal when unlocked — lock red wins over
+            // manual-aim cyan.
+            Color wantedColor = locked ? CrosshairLockedColor
+                : manualAim ? CrosshairManualAimColor
+                : CrosshairColor;
             if (crosshairText.color != wantedColor)
             {
                 crosshairText.color = wantedColor;

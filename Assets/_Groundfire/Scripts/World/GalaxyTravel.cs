@@ -52,9 +52,9 @@ namespace Groundfire
             {
                 Id = WorldId.Terran,
                 // 2026-12-08 (build #259 — Jesse): the Terran Home
-                // World is renamed "Eden Prime" — the display name
+                // World is renamed "Terran Outpost" — the display name
                 // only; WorldId, faction and offsets are unchanged.
-                Name = "Eden Prime",
+                Name = "Terran Outpost",
                 Subtitle = "22 stations — land, sea, space, mine",
                 RowColor = new Color(0.12f, 0.14f, 0.18f, 0.85f),
                 AccentColor = new Color(0.85f, 0.82f, 0.75f, 1f),
@@ -375,7 +375,7 @@ namespace Groundfire
 
         private static HomeworldInfo[] BuildHomeworlds()
         {
-            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length]; // build #403: Neox planets appended
+            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length]; // build #404: extra planets appended
             for (int i = 0; i < BaseHomeworlds.Length; i++)
             {
                 all[i] = BaseHomeworlds[i];
@@ -426,6 +426,17 @@ namespace Groundfire
                         AccentColor = accent,
                     };
             }
+            for (int i = 0; i < ExtraData.Planets.Length; i++)
+            {
+                DuneData.PlanetInfo planet = ExtraData.Planets[i];
+                Color accent = planet.AccentColor;
+                all[BaseHomeworlds.Length + DuneData.Planets.Length
+                    + Gof2Data.Planets.Length + NeoxData.Planets.Length + i] =
+                    new HomeworldInfo { Id = planet.World, Name = planet.Name,
+                        Subtitle = planet.Subtitle,
+                        RowColor = new Color(accent.r*0.35f, accent.g*0.35f, accent.b*0.35f, 0.85f),
+                        AccentColor = accent };
+            }
             return all;
         }
 
@@ -433,7 +444,7 @@ namespace Groundfire
         {
             // 2026-12-08 (build #257): data-driven — the
             // Homeworlds name. Same answers as the old if-chain
-            // for the first four worlds (Terran "Eden Prime",
+            // for the first four worlds (Terran "Terran Outpost",
             // Vossk / Void / Mars homeworld names).
             for (int i = 0; i < Homeworlds.Length; i++)
             {
@@ -514,9 +525,9 @@ namespace Groundfire
             // canonical colour (design §7).
             new SystemInfo
             {
-                Name = "Astere System",
+                Name = "Outpost System",
                 Members = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
-                MemberNames = new string[] { "Eden Prime", "Vossk Outpost", "Nivelian Outpost", "Midorian Outpost", "Pirate Outpost" },
+                MemberNames = new string[] { "Terran Outpost", "Vossk Outpost", "Nivelian Outpost", "Midorian Outpost", "Pirate Outpost" },
                 // Gold — the existing corridor-line gold
                 // (0.85, 0.65, 0.15); the system holds five
                 // worlds of different colours, so it needs one
@@ -643,12 +654,12 @@ namespace Groundfire
             // 2026-12-12 (build #375 — Jesse): Sol System gains
             // Earth [Terran Home World] (WorldId.Terran — the
             // same world Astere lists as Eden Prime; Astere is
-            // answers "Astere System" and station headers are
+            // answers "Outpost System" and station headers are
             // unchanged) beside Mars.
             // 2026-12-12 (build #377 — Sol planet worlds): the
             // other seven planets are real worlds now, so Sol
             // lists all nine planets in planet order. Astere
-            // still answers "Astere System".
+            // still answers "Outpost System".
         };
 
         // 2026-12-15 (build #390 / v382 — Jesse: Dune system):
@@ -669,7 +680,7 @@ namespace Groundfire
             // Vossk, Jinetali, Tjeya, Bobolian, Hydra, Lynx,
             // Occular, Old Ones, Aqua, Void, Dune. 49 systems.
             SystemInfo[] all = new SystemInfo[
-                2 + Gof2Data.Systems.Length + NeoxData.Systems.Length
+                2 + Gof2Data.Systems.Length + NeoxData.Systems.Length + ExtraData.Systems.Length
                 + (BaseSystems.Length - 3) + 1];
             all[0] = BaseSystems[0]; // Sol
             all[1] = BaseSystems[1]; // Astere
@@ -699,6 +710,13 @@ namespace Groundfire
                     MemberNames = sys.MemberNames,
                     AccentColor = sys.AccentColor,
                 };
+            }
+            // Build #404: GoF1 + Alliances + Deep after Neox, before Midorian.
+            for (int i = 0; i < ExtraData.Systems.Length; i++)
+            {
+                ExtraData.SystemInfo sys = ExtraData.Systems[i];
+                all[at++] = new SystemInfo { Name = sys.Name, Members = sys.Members,
+                    MemberNames = sys.MemberNames, AccentColor = sys.AccentColor };
             }
             for (int i = 2; i < BaseSystems.Length; i++)
             {
@@ -814,7 +832,7 @@ namespace Groundfire
                     }
                 }
             }
-            return "Astere System";
+            return "Outpost System";
         }
 
         /// <summary>The system a world belongs to, as its
@@ -1142,6 +1160,7 @@ namespace Groundfire
         // Build #403: widest clamp ends at Rupture
         // (offset 4,200,000, clamp max = offset - 550).
         public const float TransitClampMaxXNeoxLast = 4199450f;
+        public const float TransitClampMaxXExtraLast = 9299450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,

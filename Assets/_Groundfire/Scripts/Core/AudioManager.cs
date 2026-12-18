@@ -238,6 +238,14 @@ namespace Groundfire
         private const float MusicVolumeCruise = 0.42f;
         private const float MusicVolumeBattle = 0.72f;
         private const float MusicVolumeDucked = 0.18f;
+        // 2026-12-18 (Jesse, build #404): music plays louder
+        // while on Dune worlds (Arrakis..Sikun, incl. Dune
+        // space). Playback gain only — no Dune sound profile
+        // and no default/slider changes; the MUSIC slider and
+        // mute still scale it through MusicFactor, and the
+        // target is clamped to 1 in UpdateMusic (battle
+        // 0.72 x 1.8 would exceed full volume at slider 100%).
+        private const float DuneMusicGain = 1.8f;
 
         // 2026-12-01 (Jesse): Options menu — user volume + mute
         // per channel, persisted in PlayerPrefs (the game's settings
@@ -355,6 +363,11 @@ namespace Groundfire
         }
 
         private float MusicFactor() { return musicMuted ? 0f : musicVolumeUser; }
+        private float GameplayMusicFactor()
+        {
+            return MusicFactor()
+                * (IsDuneWorld() ? DuneMusicGain : 1f);
+        }
         private float SfxFactor() { return sfxMuted ? 0f : sfxVolumeUser; }
 
         // 2026-12-18 (Jesse, build #402): Options Page 2 SOUND —
@@ -2923,9 +2936,10 @@ namespace Groundfire
             {
                 battle = RaiderSpawner.Instance.AnyRaiderWithin(vehicle.transform.position, BattleRaiderRange);
             }
-            float target = (garageOpen || dialogueOpen
+            float target = Mathf.Clamp01((garageOpen || dialogueOpen
                 ? MusicVolumeDucked
-                : battle ? MusicVolumeBattle : MusicVolumeCruise) * MusicFactor();
+                : battle ? MusicVolumeBattle : MusicVolumeCruise)
+                * GameplayMusicFactor());
             float k = dt > 0f ? 1f - Mathf.Exp(-2f * dt) : 1f;
             musicSource.volume = Mathf.Lerp(musicSource.volume, target, k);
         }

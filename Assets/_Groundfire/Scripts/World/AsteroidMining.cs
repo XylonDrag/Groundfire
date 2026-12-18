@@ -314,7 +314,11 @@ namespace Groundfire
             transform.localScale = baseScale;
             if (meshRenderer != null)
             {
-                meshRenderer.enabled = true;
+                // Build #404 (Jesse v395 F'err: asteroids still in
+                // the sky): a respawn must never re-show a rock
+                // over land. Renderer on only in space; the
+                // funnel/GroundVisibility restore it on entry.
+                meshRenderer.enabled = JumpGateSystem.IsInSpace;
             }
             if (sphereCollider != null)
             {
@@ -489,6 +493,15 @@ namespace Groundfire
 
         private void Update()
         {
+            // Build #404: direct enforcement, every planet —
+            // while the player is not in space this rock draws
+            // nothing, whatever re-activated it (respawn, late
+            // world build, missed collection, stale funnel).
+            if (!JumpGateSystem.IsInSpace && meshRenderer != null
+                && meshRenderer.enabled)
+            {
+                meshRenderer.enabled = false;
+            }
             if (IsCollapsing)
             {
                 collapseTimer -= Time.deltaTime;

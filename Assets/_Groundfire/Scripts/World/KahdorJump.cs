@@ -82,6 +82,11 @@ public class KahdorJump : MonoBehaviour
     private float savedSpeedSlider;
     private bool savedSpeedSliderValid;
     private bool holdFinished;
+    // Build #404 (Jesse): dead stop before the gate + abort
+    // during the stop phase (no portal exists yet to destroy).
+    private bool abortRequested;
+    private const float DeadStopSpeed = 0.05f;
+    private const float DeadStopTimeout = 15f;
 
     private static Texture2D spiralTexture;
     // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
@@ -1065,17 +1070,95 @@ public class KahdorJump : MonoBehaviour
             vc.CancelManeuver();
         }
         target = dest;
-        // Portal: 10 m ahead, horizontal forward, at the
-        // vehicle's y. The ring axis is the travel direction.
+        abortRequested = false;
+        // Build #404 (Jesse): "While flying the ship should
+        // come to a dead stop when the Khador drive is used
+        // before entering the gate." Flying (sky or space) the
+        // portal does not open at speed: brake to a dead stop
+        // first (StopThenOpenPortal), then the portal opens
+        // ahead of the stopped ship and entry is a gentle
+        // creep. The old shape spawned the portal 10 m ahead
+        // of a ship at cruise; the 5 s hold brake then carried
+        // it past/away from the ring (in space along its true
+        // nose, often pitched/rolled), and the sky heading
+        // steering could circle until the 8 s timeout — the
+        // Khador trouble in space. Ground/dive unchanged.
+        if (vc.IsFlying)
+        {
+            JumpInProgress = true;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(
+                    "Khador Drive — coming to a dead stop", 3f);
+            }
+            StartCoroutine(StopThenOpenPortal());
+            return;
+        }
+        OpenPortal(vc);
+    }
+
+    // Build #404 (Jesse): brake to a dead stop, then open the
+    // portal. External brake every frame (target speed 0 at
+    // BrakeDecel in flight, space included); a stunt tapped
+    // mid-stop is cancelled like the hold/flight. Abort (KAHDOR
+    // tap) ends Cancelled; losing the vehicle LostVehicle; a
+    // ship that cannot stop inside the timeout aborts rather
+    // than entering at speed.
+    private System.Collections.IEnumerator StopThenOpenPortal()
+    {
+        float elapsed = 0f;
+        while (elapsed < DeadStopTimeout)
+        {
+            VehicleController vc = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                EndJump(JumpEnd.LostVehicle);
+                yield break;
+            }
+            if (abortRequested)
+            {
+                EndJump(JumpEnd.Cancelled);
+                yield break;
+            }
+            if (vc.IsSpecialManeuverRunning)
+            {
+                vc.CancelManeuver();
+            }
+            vc.SetExternalInput(0f, 0f, true);
+            if (Mathf.Abs(vc.Speed) <= DeadStopSpeed)
+            {
+                OpenPortal(vc);
+                yield break;
+            }
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+        EndJump(JumpEnd.Timeout);
+    }
+
+    // Portal: 10 m ahead of the (stopped, when flying) ship.
+    // In space along the TRUE nose — the ship may be pitched/
+    // rolled, and a horizontal-forward ring at ship height is
+    // not in front of it. Sky/ground/dive keep horizontal
+    // forward at vehicle y. The ring axis is travel direction.
+    private void OpenPortal(VehicleController vc)
+    {
         Vector3 forward = vc.transform.forward;
-        forward.y = 0f;
+        if (!JumpGateSystem.IsInSpace)
+        {
+            forward.y = 0f;
+        }
         if (forward.sqrMagnitude < 0.001f)
         {
             forward = Vector3.forward;
         }
         forward.Normalize();
         Vector3 centre = vc.transform.position + forward * PortalDistance;
-        centre.y = vc.transform.position.y;
+        if (!JumpGateSystem.IsInSpace)
+        {
+            centre.y = vc.transform.position.y;
+        }
         // 2026-12-07 (build #204, Jesse — the Khador Drive does
         // not work for space gates): the 10 m-ahead point can sit
         // beyond a wall — a player at the space-box wall facing
@@ -1166,7 +1249,7 @@ public class KahdorJump : MonoBehaviour
                 // the Earth clamp (Earth easternmost now).
                 // 2026-12-15 (build #390 / v382 — Dune system):
                 // widest span ends at the Sikun clamp now.
-                spaceMaxX = GalaxyTravel.TransitClampMaxXNeoxLast; // build #403: Rupture easternmost
+                spaceMaxX = GalaxyTravel.TransitClampMaxXExtraLast; // build #403: Rupture easternmost
             }
             else
             {
@@ -1337,6 +1420,9 @@ public class KahdorJump : MonoBehaviour
         {
             return;
         }
+        // Build #404: the dead-stop phase has no portal yet —
+        // the flag is what its loop reads.
+        abortRequested = true;
         if (portalRoot != null)
         {
             UnityEngine.Object.Destroy(portalRoot);
@@ -2054,21 +2140,42 @@ public class KahdorJump : MonoBehaviour
             AnimatePortal(Time.deltaTime);
             Vector3 toPortal = portalCentre - vc.transform.position;
             float dist = toPortal.magnitude;
-            Vector3 flat = new Vector3(toPortal.x, 0f, toPortal.z);
-            float headingToPortal = flat.sqrMagnitude > 0.001f
-                ? Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg
-                : vc.transform.eulerAngles.y;
-            float headingDiff = Mathf.DeltaAngle(vc.transform.eulerAngles.y, headingToPortal);
-            float steer = Mathf.Clamp(headingDiff / 25f, -1f, 1f);
+            float steer;
             float throttle;
-            if (vc.IsFlying || vc.IsDiving)
+            if (JumpGateSystem.IsInSpace && vc.IsFlying)
             {
-                float elevation = Mathf.Atan2(toPortal.y, flat.magnitude) * Mathf.Rad2Deg;
-                throttle = Mathf.Clamp(elevation / VehicleController.FlyMaxPitchAngle, -1f, 1f);
+                // Build #404: space steering in ship-local axes.
+                // Manual space flight is own-axis (steer = yaw
+                // about ship up, throttle = pitch about ship
+                // right, velocity along the nose), so the sky
+                // heading/elevation formula below steers a
+                // pitched/rolled ship in circles. Local x/y of
+                // the portal direction is exactly the yaw/pitch
+                // error: portal right => steer right, portal
+                // above the nose => pitch up.
+                Vector3 local = dist > 0.001f
+                    ? vc.transform.InverseTransformDirection(toPortal / dist)
+                    : Vector3.forward;
+                steer = Mathf.Clamp(local.x * 2f, -1f, 1f);
+                throttle = Mathf.Clamp(local.y * 2f, -1f, 1f);
             }
             else
             {
-                throttle = 1f;
+                Vector3 flat = new Vector3(toPortal.x, 0f, toPortal.z);
+                float headingToPortal = flat.sqrMagnitude > 0.001f
+                    ? Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg
+                    : vc.transform.eulerAngles.y;
+                float headingDiff = Mathf.DeltaAngle(vc.transform.eulerAngles.y, headingToPortal);
+                steer = Mathf.Clamp(headingDiff / 25f, -1f, 1f);
+                if (vc.IsFlying || vc.IsDiving)
+                {
+                    float elevation = Mathf.Atan2(toPortal.y, flat.magnitude) * Mathf.Rad2Deg;
+                    throttle = Mathf.Clamp(elevation / VehicleController.FlyMaxPitchAngle, -1f, 1f);
+                }
+                else
+                {
+                    throttle = 1f;
+                }
             }
             vc.SetExternalInput(steer, throttle, false);
             float plane = Vector3.Dot(toPortal, portalForward);
@@ -2198,8 +2305,21 @@ public class KahdorJump : MonoBehaviour
             // from Terran at the east ring (48840, 250, 400)
             // yaw 270°. `origin` was captured before CurrentWorld
             // flipped to the destination above.
-            Vector3 gatePos = JumpGateSystem.InterWorldGateArrivalPositionForPair(origin, target.World);
-            JumpGateSystem.TeleportPlayer(gatePos, JumpGateSystem.InterWorldGateArrivalYawForPair(origin, target.World), true);
+            // Build #404: the Khador gate row is the ONE system
+            // gate (build #403) — arrive at THAT ring, not the
+            // legacy pair slot for (origin, target), which has
+            // no ring standing unless origin is the pair-A
+            // neighbour. 90 m short on its axis, heading AWAY
+            // (GateArrivalOffset, like the gate's own arrival),
+            // so arrival is clear and never chain-jumps.
+            Vector3 sysGatePos = JumpGateSystem.SystemGatePositionFor(target.World);
+            float sysGateYaw = JumpGateSystem.SystemGateYawFor(target.World);
+            Vector3 sysGateForward = new Vector3(
+                Mathf.Sin(sysGateYaw * Mathf.Deg2Rad), 0f,
+                Mathf.Cos(sysGateYaw * Mathf.Deg2Rad));
+            Vector3 gatePos = sysGatePos
+                - sysGateForward * JumpGateSystem.GateArrivalOffset;
+            JumpGateSystem.TeleportPlayer(gatePos, sysGateYaw + 180f, true);
             // 2026-12-04 (build 89): arriving 40 m short is not
             // enough on its own — flying forward through the ring
             // still fires its trigger, and this arrival never
@@ -2283,9 +2403,13 @@ public class KahdorJump : MonoBehaviour
             // this is the Vossk gate for a Vossk jump. The Terran
             // static would drop a Vossk-space jump 20 km west, at
             // the Terran gate.
+            // Build #404: 90 m clear heading AWAY, like every
+            // gate arrival since #403 — 40 m facing the ring
+            // cruised into the trigger inside the 60 m arrival
+            // grace and sat blocked in the ring.
             Vector3 pos = JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
-                + gateForward * 40f;
-            JumpGateSystem.TeleportPlayer(pos, JumpGateSystem.ReturnGateYaw + 180f, true);
+                + gateForward * JumpGateSystem.GateArrivalOffset;
+            JumpGateSystem.TeleportPlayer(pos, JumpGateSystem.ReturnGateYaw, true);
             JumpGateSystem.RearmInterWorldCooldown();
             return true;
         }
@@ -2515,6 +2639,7 @@ public class KahdorJump : MonoBehaviour
             savedSpeedSliderValid = false;
         }
         JumpInProgress = false;
+        abortRequested = false;
         if (HUD.IsCreated)
         {
             switch (reason)

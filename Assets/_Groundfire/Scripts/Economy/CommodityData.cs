@@ -105,7 +105,7 @@ namespace Groundfire
         // town past Void warned on every price lookup — see below.
         // 2026-12-12 (build #377 — Sol planet worlds): 563 -> 759
         // (the seven Sol planet worlds, TownIds 563..758).
-        private const int TownCount = 5911; // build #403: +700 Neox towns (5211..5910) // build #402: +3752 GoF2 towns (1459..5210) // build #390: +672 Dune towns (787..1458)
+        private const int TownCount = 13051; // build #404 extra towns
 
         private static readonly int[] basePrices = new int[]
         {

@@ -173,14 +173,14 @@ namespace Groundfire
         // Build #132: 500 -> 1500 cd each — URP inverse-square
         // (lux = I/d^2): at 30 m 1.67 lux instead of 0.56, so
         // surfaces ahead read clearly lit.
-        private const float SpotIntensity = 1500f;
+        private const float SpotIntensity = 700f; // #404 softer
         private const float SpotRange = 60f;
         private const float SpotAngle = 50f;
         private const float SpotInnerAngle = 30f;
 
         // Fill (near-field) tuning.
-        private const float FillIntensity = 40f;
-        private const float FillRange = 14f;
+        private const float FillIntensity = 160f; // #404 hull fill
+        private const float FillRange = 22f; // #404
 
         // How far ahead of the nose face the spot housings sit.
         // Build #329: 0.25 -> 0.10 m — the nose now comes from the
@@ -217,15 +217,15 @@ namespace Groundfire
         // Visible beam (Unlit geometry — renders even though the
         // URP asset has additional lights disabled; see the header).
         // 45 m long so the tip fades inside the 55 m fog, not past it.
-        private const float BeamLength = 45f;
+        private const float BeamLength = 60f; // #404 fog end 95
         private const int BeamSegments = 20;
         private const float BeamBaseRadius = 0.3f;
-        private const float BeamOuterAlpha = 0.10f;
-        private const float BeamInnerAlpha = 0.16f;
+        private const float BeamOuterAlpha = 0.05f; // #404 softer cone
+        private const float BeamInnerAlpha = 0.08f; // #404 softer cone
         private const float GlowRadius = 0.22f;
         // Build #132: 0.7 -> 0.4 — a soft translucent lamp glow,
         // not a solid white ball.
-        private const float GlowAlpha = 0.4f;
+        private const float GlowAlpha = 0.22f; // #404
 
         // Fallback collider (same numbers VehicleBuilder uses when a
         // vehicle def has no collider of its own).

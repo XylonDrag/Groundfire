@@ -719,10 +719,10 @@ namespace Groundfire
         // Vossk2 is the Vossk copy and shares the Vossk colour,
         // Void/Mars never get the underwater look at all — see
         // LateUpdate — and keep the default if ever asked).
-        private static readonly Color UnderwaterFog = new Color(0.02f, 0.08f, 0.16f);
+        private static readonly Color UnderwaterFog = new Color(0.05f, 0.20f, 0.34f); // #404 lifted
         // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
         // the Vossk ocean is green underwater too.
-        private static readonly Color UnderwaterFogVossk = new Color(0.02f, 0.10f, 0.05f);
+        private static readonly Color UnderwaterFogVossk = new Color(0.05f, 0.24f, 0.12f); // #404 lifted
 
         // 2026-12-12 (build #379 — v371 underwater colour, Jesse:
         // underwater fog/ambient is a dark shade of the surface
@@ -759,10 +759,10 @@ namespace Groundfire
         // calling WaterColorFor, a pure literal-returning
         // function with no static state — nothing here depends
         // on textual declaration order.
-        private const float UnderwaterFogFactor = 0.35f;
-        private const float UnderwaterAmbientSkyFactor = 0.26f;
-        private const float UnderwaterAmbientEquatorFactor = 0.21f;
-        private const float UnderwaterAmbientGroundFactor = 0.09f;
+        private const float UnderwaterFogFactor = 0.60f; // #404
+        private const float UnderwaterAmbientSkyFactor = 0.95f; // #404
+        private const float UnderwaterAmbientEquatorFactor = 0.75f; // #404
+        private const float UnderwaterAmbientGroundFactor = 0.40f; // #404
 
         private static bool KeepsLegacyUnderwaterColor(WorldId world)
         {
@@ -793,26 +793,26 @@ namespace Groundfire
 
         private static Color UnderwaterAmbientSkyFor(WorldId world)
         {
-            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.02f, 0.08f, 0.04f);
-            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.02f, 0.06f, 0.12f);
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.06f, 0.30f, 0.15f); // #404
+            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.08f, 0.24f, 0.42f); // #404
             return UnderwaterShadeFor(world, UnderwaterAmbientSkyFactor);
         }
 
         private static Color UnderwaterAmbientEquatorFor(WorldId world)
         {
-            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.02f, 0.07f, 0.03f);
-            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.02f, 0.05f, 0.10f);
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.05f, 0.24f, 0.12f); // #404
+            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.06f, 0.19f, 0.34f); // #404
             return UnderwaterShadeFor(world, UnderwaterAmbientEquatorFactor);
         }
 
         private static Color UnderwaterAmbientGroundFor(WorldId world)
         {
-            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.01f, 0.03f, 0.02f);
-            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.01f, 0.02f, 0.04f);
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return new Color(0.03f, 0.13f, 0.07f); // #404
+            if (KeepsLegacyUnderwaterColor(world)) return new Color(0.03f, 0.10f, 0.18f); // #404
             return UnderwaterShadeFor(world, UnderwaterAmbientGroundFactor);
         }
-        private const float UnderwaterFogStart = 0f;
-        private const float UnderwaterFogEnd = 55f;
+        private const float UnderwaterFogStart = 14f; // #404
+        private const float UnderwaterFogEnd = 95f; // #404
 
         // Underwater camera background (2026-12-01, Jesse: diving
         // must always read as dark blue water): the Procedural
@@ -3734,8 +3734,16 @@ namespace Groundfire
         // ------------------------------------------------------------------
         // Per-frame: water scroll + underwater fog override.
         // ------------------------------------------------------------------
+        private float waterScrollTimer;
+        private int envPollFrame;
         private void Update()
         {
+            // #404 choppy underwater: scroll writes at 20 Hz, env poll 4 Hz
+            waterScrollTimer += Time.deltaTime;
+            bool scrollTick = waterScrollTimer >= 0.05f;
+            if (scrollTick) waterScrollTimer = 0f;
+            if ((++envPollFrame & 15) == 0) UpdateEnvironment();
+            if (!scrollTick) return;
             // 2026-12-02 (build 17): both oceans scroll together
             // (one shared offset — the two materials are identical).
             // 2026-12-08 (build #257): all five oceans scroll
@@ -3759,8 +3767,8 @@ namespace Groundfire
                 // 2026-12-15 (build #390 — Dune system)
                 || AnyDuneWaterMaterial())
             {
-                waterScrollU += Time.deltaTime * 0.006f;
-                waterScrollV += Time.deltaTime * 0.003f;
+                waterScrollU += 0.05f * 0.006f; // #404 tick step
+                waterScrollV += 0.05f * 0.003f; // #404 tick step
                 Vector2 offset = new Vector2(waterScrollU, waterScrollV);
                 if (waterMaterial != null)
                 {
@@ -3893,7 +3901,6 @@ namespace Groundfire
                     lavaMaterialVoid.SetTextureOffset("_EmissionMap", offset);
                 }
             }
-            UpdateEnvironment();
         }
 
         // Hangar environment (same polling pattern as the space

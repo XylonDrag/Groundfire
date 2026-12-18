@@ -367,10 +367,13 @@ namespace Groundfire
         // the 620 m town-avoidance radius, so steering
         // never fights the anchor or clusters worms at
         // towns) and >=400 m from the next home.
-        // Territory anchors: roam 220 m centre / 300 m
-        // mid+perimeter (soft home pull from 0.65x,
-        // hard map edge steers home), so the grading
-        // persists indefinitely. Seating scales with
+        // Territory anchors: roam 130/170/200 m
+        // centre/mid/perimeter (build #404, cut from
+        // 220/300 — overlapping territories bunched
+        // neighbours together), soft home pull from
+        // 0.65x, HARD leash clamp + worm-to-worm
+        // separation steering/floor, so the grading
+        // persists indefinitely and worms stay apart. Seating scales with
         // length (build #399 proportional rule below);
         // labels show each worm's Length. Lightning
         // targets the SeatToGround mover nearest the
@@ -448,12 +451,18 @@ namespace Groundfire
                         SeatSink = 0.18f * bodyH,
                         HomeX = x,
                         HomeZ = z,
-                        // Build #403: roam stays in band —
-                        // centre worms 220 m, mid and
-                        // perimeter worms 300 m, so the
-                        // size grading persists and edge
-                        // worms stay at the edge.
-                        RoamRadius = len <= 205f ? 220f : 300f,
+                        // Build #404 (Jesse v395: worms
+                        // still bunched): roam cut to
+                        // 130/170/200 m centre/mid/
+                        // perimeter — homes are 400-700 m
+                        // apart, so the old 220/300 m
+                        // territories all overlapped and
+                        // neighbours met on the shared
+                        // boundary. Hard leash + separation
+                        // in UpdateRoam/Update keep them
+                        // apart; grading persists.
+                        RoamRadius = len <= 205f ? 130f
+                            : len <= 286f ? 170f : 200f,
                         HomeSign = i % 2 == 0 ? 1f : -1f,
                         SeatTick = i % 3,
                     });
@@ -527,12 +536,18 @@ namespace Groundfire
                         SeatSink = 0.18f * bodyH,
                         HomeX = x,
                         HomeZ = z,
-                        // Build #403: roam stays in band —
-                        // centre worms 220 m, mid and
-                        // perimeter worms 300 m, so the
-                        // size grading persists and edge
-                        // worms stay at the edge.
-                        RoamRadius = len <= 205f ? 220f : 300f,
+                        // Build #404 (Jesse v395: worms
+                        // still bunched): roam cut to
+                        // 130/170/200 m centre/mid/
+                        // perimeter — homes are 400-700 m
+                        // apart, so the old 220/300 m
+                        // territories all overlapped and
+                        // neighbours met on the shared
+                        // boundary. Hard leash + separation
+                        // in UpdateRoam/Update keep them
+                        // apart; grading persists.
+                        RoamRadius = len <= 205f ? 130f
+                            : len <= 286f ? 170f : 200f,
                         HomeSign = i % 2 == 0 ? -1f : 1f,
                         SeatTick = (i + 1) % 3,
                     });
@@ -665,6 +680,7 @@ namespace Groundfire
                     UpdateRoam(m, dt, t);
                 }
             }
+            SeparateWorms();
             UpdateLightning(t);
             UpdateWormLengthLabels();
         }
@@ -1438,6 +1454,53 @@ namespace Groundfire
                         break;
                     }
                 }
+                // Build #404 separation steering (Jesse:
+                // worms still bunched): repel from every
+                // other worm inside a body-scaled radius.
+                // There was no worm-to-worm term at all,
+                // and the tangent home-return orbits each
+                // worm around its territory boundary, so
+                // neighbours converged and travelled
+                // together. Applied after town avoidance;
+                // the hard leash below still bounds the
+                // result, so separation can never push a
+                // worm out of its territory or grading.
+                {
+                    float a = desired * Mathf.Deg2Rad;
+                    float vx = Mathf.Sin(a);
+                    float vz = Mathf.Cos(a);
+                    for (int i = 0; i < movers.Count; i++)
+                    {
+                        Mover o = movers[i];
+                        if (o == m || !o.SeatToGround
+                            || o.Root == null)
+                        {
+                            continue;
+                        }
+                        float dx = m.Pos.x - o.Pos.x;
+                        float dz = m.Pos.z - o.Pos.z;
+                        float sep = Mathf.Clamp(
+                            0.7f * (m.Length + o.Length),
+                            340f, 620f);
+                        float d2 = dx * dx + dz * dz;
+                        if (d2 >= sep * sep)
+                        {
+                            continue;
+                        }
+                        float d = Mathf.Sqrt(d2);
+                        if (d < 1f)
+                        {
+                            dx = m.HomeSign;
+                            dz = 0f;
+                            d = 1f;
+                        }
+                        float w = 4f * (1f - d / sep);
+                        vx += dx / d * w;
+                        vz += dz / d * w;
+                    }
+                    desired = Mathf.Atan2(vx, vz)
+                        * Mathf.Rad2Deg;
+                }
             }
             else
             {
@@ -1466,6 +1529,33 @@ namespace Groundfire
             float rad = m.HeadingDeg * Mathf.Deg2Rad;
             m.Pos += new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad))
                 * m.Speed * dt;
+            if (m.SeatToGround)
+            {
+                // Build #404 HARD territory leash: the old
+                // leash was soft steering only, and town
+                // avoidance (applied last) could override
+                // it and push a worm out of its territory
+                // for good. Project back onto the roam
+                // circle and head tangent, so the worm
+                // slides around its boundary instead of
+                // escaping or stalling against it. Centre
+                // worms stay centre, giants stay edge.
+                float lx = m.Pos.x - m.HomeX;
+                float lz = m.Pos.z - m.HomeZ;
+                float ld = Mathf.Sqrt(lx * lx + lz * lz);
+                if (ld > m.RoamRadius && ld > 0.01f)
+                {
+                    m.Pos.x = m.HomeX
+                        + lx / ld * m.RoamRadius;
+                    m.Pos.z = m.HomeZ
+                        + lz / ld * m.RoamRadius;
+                    m.HeadingDeg = Mathf.Atan2(
+                        -lz / ld * m.HomeSign,
+                        lx / ld * m.HomeSign)
+                        * Mathf.Rad2Deg;
+                    rad = m.HeadingDeg * Mathf.Deg2Rad;
+                }
+            }
 
             float ground = GroundY(m.Pos.x, m.Pos.z);
             // Bob only sinks from flush, never lifts the base
@@ -1517,5 +1607,77 @@ namespace Groundfire
             m.Root.rotation = Quaternion.Euler(0f, m.HeadingDeg, 0f)
                 * Quaternion.Euler(pitch, 0f, roll);
         }
+        // Build #404 positional separation floor: steering
+        // alone cannot guarantee spacing when two big worms
+        // meet head-on at a territory boundary (turn rate
+        // 7 deg/s). Pairs closer than a body-scaled floor
+        // are pushed apart equally, then re-clamped to
+        // their hard leashes, and root x/z is updated the
+        // same frame (y/seating untouched). 36 worms =
+        // 630 pairs, trivial per frame, Arrakis only.
+        private void SeparateWorms()
+        {
+            for (int i = 0; i < movers.Count; i++)
+            {
+                Mover a = movers[i];
+                if (!a.SeatToGround || a.Root == null)
+                {
+                    continue;
+                }
+                for (int j = i + 1; j < movers.Count; j++)
+                {
+                    Mover b = movers[j];
+                    if (!b.SeatToGround || b.Root == null)
+                    {
+                        continue;
+                    }
+                    float dx = a.Pos.x - b.Pos.x;
+                    float dz = a.Pos.z - b.Pos.z;
+                    float floor = Mathf.Clamp(
+                        0.58f * (a.Length + b.Length),
+                        300f, 460f);
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 >= floor * floor)
+                    {
+                        continue;
+                    }
+                    float d = Mathf.Sqrt(d2);
+                    if (d < 1f)
+                    {
+                        dx = a.HomeSign;
+                        dz = 0f;
+                        d = 1f;
+                    }
+                    float push = (floor - d) * 0.5f;
+                    a.Pos.x += dx / d * push;
+                    a.Pos.z += dz / d * push;
+                    b.Pos.x -= dx / d * push;
+                    b.Pos.z -= dz / d * push;
+                }
+            }
+            for (int i = 0; i < movers.Count; i++)
+            {
+                Mover m = movers[i];
+                if (!m.SeatToGround || m.Root == null)
+                {
+                    continue;
+                }
+                float lx = m.Pos.x - m.HomeX;
+                float lz = m.Pos.z - m.HomeZ;
+                float ld = Mathf.Sqrt(lx * lx + lz * lz);
+                if (ld > m.RoamRadius && ld > 0.01f)
+                {
+                    m.Pos.x = m.HomeX
+                        + lx / ld * m.RoamRadius;
+                    m.Pos.z = m.HomeZ
+                        + lz / ld * m.RoamRadius;
+                }
+                Vector3 p = m.Root.position;
+                p.x = m.Pos.x + s_offsetX;
+                p.z = m.Pos.z;
+                m.Root.position = p;
+            }
+        }
+
     }
 }

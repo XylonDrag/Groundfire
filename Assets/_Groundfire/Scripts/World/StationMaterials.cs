@@ -168,6 +168,17 @@ namespace Groundfire
             {
                 return world;
             }
+            if (WorldData.IsExtraWorld(world))
+            {
+                switch (ExtraData.StationKindFor(world))
+                {
+                    case Gof2Data.StationKind.Vossk: return WorldId.Vossk;
+                    case Gof2Data.StationKind.Nivelian: return WorldId.Nivelian;
+                    case Gof2Data.StationKind.Midorian: return WorldId.Midorian;
+                    default: return TerranStationSourceWorlds[
+                        WorldData.ExtraIndex(world) % TerranStationSourceWorlds.Length];
+                }
+            }
             if (WorldData.IsGof2World(world))
             {
                 // Exact original station mesh staged for this

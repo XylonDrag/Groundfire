@@ -636,6 +636,7 @@ namespace Groundfire
             public float DiscScale = 1f;
         }
 
+        private static int s_groundReapplyFrame = -100000;
         private readonly System.Collections.Generic.List<NeighborBody> neighborBodies =
             new System.Collections.Generic.List<NeighborBody>();
         private readonly System.Collections.Generic.Dictionary<WorldId, GameObject> neighborRoots =
@@ -2980,6 +2981,13 @@ namespace Groundfire
             shell.transform.position = JumpGateSystem.StationPositionFor(world);
             starShells.Add(shell.transform);
             starWorlds.Add(world);
+            // Build #404 flicker: never active-by-default on
+            // the ground — UpdateBackdropShells shows it in
+            // space; a late-built shell must not paint facets
+            // over the planet sky for a frame (or until the
+            // next funnel, if the owner was dead).
+            shell.SetActive(JumpGateSystem.IsInSpace
+                && GameManager.CurrentWorld == world);
             System.Random rng = new System.Random(4242);
             // 3 tiers: bright (150, size 16–22 m), medium (250, 10–15 m),
             // dim (300, 6–9 m). Each tier is one combined mesh with one
@@ -3408,6 +3416,18 @@ namespace Groundfire
                     c = Color.Lerp(c, p.mid, Mathf.SmoothStep(0.483f, 0.562f, n));
                     c = Color.Lerp(c, p.bright, Mathf.SmoothStep(0.562f, 0.675f, n));
                     c = Color.Lerp(c, p.hot, Mathf.SmoothStep(0.675f, 0.772f, n));
+                    // Build #404 (Jesse v395 space video: space
+                    // turning black as he moved/turned): the
+                    // ramp floor was near-black (Earth floor
+                    // (0,0.03,0.07)), so pitching/turning into a
+                    // floor region read as the backdrop switching
+                    // off. Lift every pixel to at least 85% of
+                    // the palette base — dark side stays dark
+                    // blue/coloured, never black; bright knots
+                    // unchanged.
+                    c.r = Mathf.Max(c.r, p.baseCol.r * 0.85f);
+                    c.g = Mathf.Max(c.g, p.baseCol.g * 0.85f);
+                    c.b = Mathf.Max(c.b, p.baseCol.b * 0.85f);
                     pixels[y * w + x] = c;
                 }
             }
@@ -3464,6 +3484,12 @@ namespace Groundfire
             nebulaShells.Add(shell.transform);
             nebulaStations.Add(station);
             nebulaWorlds.Add(world);
+            // Build #404 flicker: see BuildStarShell — the
+            // Background-queue/ZTest-Always nebula facets are
+            // the blue shards over Var Destro's sky when this
+            // shell stands active on the ground.
+            shell.SetActive(JumpGateSystem.IsInSpace
+                && GameManager.CurrentWorld == world);
         }
 
         /// <summary>
@@ -3775,6 +3801,9 @@ namespace Groundfire
                 planetMat.SetFloat("_Smoothness", 0.4f);
             }
             mr.sharedMaterial = planetMat;
+            // Build #404 flicker: planet sphere space-only,
+            // built inactive on the ground (funnel restores).
+            planet.SetActive(JumpGateSystem.IsInSpace);
 
             // Atmosphere: slightly larger sphere, faint pink haze
             // in the Void world (build #173 — was cyan, rotated
@@ -3783,6 +3812,7 @@ namespace Groundfire
             // depth write (the planet shows through; the shell
             // just tints the limb).
             GameObject atmo = new GameObject("PlanetAtmosphere" + WorldSuffix(world));
+            atmo.SetActive(JumpGateSystem.IsInSpace);
             atmo.transform.position = centre;
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
@@ -5345,6 +5375,18 @@ namespace Groundfire
             // whichever side of ChaseCamera's LateUpdate this
             // lands on.
             UpdateBackdropShells();
+            // Build #404 flicker: host is never hidden, so it
+            // is the reliable ground-side enforcer — throttled
+            // Reapply collects late-built space roots (shells,
+            // discs, planet spheres of worlds built after the
+            // funnel) and hides them, every planet. Root scan
+            // only; component scan stays throttled inside.
+            if (!JumpGateSystem.IsInSpace
+                && Time.frameCount - s_groundReapplyFrame >= 120)
+            {
+                s_groundReapplyFrame = Time.frameCount;
+                GroundVisibility.Reapply();
+            }
             // Build #379 / v371 piece 1: neighbor-planet sky
             // visibility, label billboards, crosshair lock and
             // the USE travel choice.
@@ -5401,6 +5443,23 @@ namespace Groundfire
                     Vector3 station = JumpGateSystem.StationPositionFor(current);
                     float followSq = NebulaFollowRadius * NebulaFollowRadius;
                     show = (shipPos - station).sqrMagnitude < followSq;
+                    if (!show)
+                    {
+                        // Build #404: stale CurrentWorld must not
+                        // black out space — if the ship is inside
+                        // another built world's zone, that world's
+                        // backdrop is the one to show.
+                        for (int w = 0; w < nebulaWorlds.Count; w++)
+                        {
+                            Vector3 ws = JumpGateSystem.StationPositionFor(nebulaWorlds[w]);
+                            if ((shipPos - ws).sqrMagnitude < followSq)
+                            {
+                                current = nebulaWorlds[w];
+                                show = true;
+                                break;
+                            }
+                        }
+                    }
                 }
             }
             for (int i = 0; i < nebulaShells.Count; i++)
@@ -5467,6 +5526,31 @@ namespace Groundfire
             // world's space, neighbours or not.
             bool inSpace = JumpGateSystem.IsInSpace;
             WorldId current = GameManager.CurrentWorld;
+            if (inSpace)
+            {
+                // Build #404: same stale-CurrentWorld guard as
+                // the backdrop shells — neighbor planets of the
+                // world the ship is actually in stay visible.
+                GameManager gm404 = GameManager.Instance;
+                if (gm404 != null && gm404.PlayerVehicle != null)
+                {
+                    Vector3 ship404 = gm404.PlayerVehicle.transform.position;
+                    float followSq404 = NebulaFollowRadius * NebulaFollowRadius;
+                    Vector3 curStation404 = JumpGateSystem.StationPositionFor(current);
+                    if ((ship404 - curStation404).sqrMagnitude >= followSq404)
+                    {
+                        foreach (System.Collections.Generic.KeyValuePair<WorldId, GameObject> e404 in neighborRoots)
+                        {
+                            Vector3 ws404 = JumpGateSystem.StationPositionFor(e404.Key);
+                            if ((ship404 - ws404).sqrMagnitude < followSq404)
+                            {
+                                current = e404.Key;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
             foreach (System.Collections.Generic.KeyValuePair<WorldId, GameObject> entry
                 in neighborRoots)
             {
@@ -7648,6 +7732,42 @@ namespace Groundfire
             // (Asteroid only toggles renderer/collider, so a respawn
             // under a hidden root/child stays hidden).
             GroundVisibility.Reapply();
+            // Build #404: belt built while on the ground hides
+            // itself directly — collection/funnel are backstops,
+            // not the only line. Terran belt lives on the host:
+            // hide rock GOs, never the host.
+            if (!JumpGateSystem.IsInSpace)
+            {
+                HideBeltFromGround();
+            }
+        }
+
+        // Build #404: direct belt hide (see Start). Non-Terran
+        // belts deactivate their root (funnel reactivates in
+        // space; Start then runs and shows the rocks there).
+        private void HideBeltFromGround()
+        {
+            for (int i = 0; i < asteroids.Length; i++)
+            {
+                if (asteroids[i] == null)
+                {
+                    continue;
+                }
+                MeshRenderer mr =
+                    asteroids[i].GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    mr.enabled = false;
+                }
+                if (World == WorldId.Terran)
+                {
+                    asteroids[i].SetActive(false);
+                }
+            }
+            if (World != WorldId.Terran)
+            {
+                gameObject.SetActive(false);
+            }
         }
 
         private void Update()
@@ -7660,11 +7780,36 @@ namespace Groundfire
             // host rocks. Throttled by the shared frame stamp so
             // all belts cost one re-collect a second total. In
             // space this never fires; mining untouched.
-            if (!JumpGateSystem.IsInSpace
-                && Time.frameCount - s_skyHideCheckFrame >= 60)
+            if (!JumpGateSystem.IsInSpace)
             {
-                s_skyHideCheckFrame = Time.frameCount;
-                GroundVisibility.Reapply();
+                // Build #404: active belt on the ground = hide
+                // now, every frame check, no 1 s window and no
+                // dependence on collection finding this root.
+                HideBeltFromGround();
+                if (Time.frameCount - s_skyHideCheckFrame >= 60)
+                {
+                    s_skyHideCheckFrame = Time.frameCount;
+                    GroundVisibility.Reapply();
+                }
+                return;
+            }
+            // Build #404: in space, intact rocks draw — undo any
+            // ground self-hide the renderer-restore missed
+            // (was-state recorded after the self-hide).
+            for (int i = 0; i < asteroids.Length; i++)
+            {
+                if (asteroids[i] == null || !asteroids[i].activeSelf)
+                {
+                    continue;
+                }
+                Asteroid rock = asteroids[i].GetComponent<Asteroid>();
+                MeshRenderer mr =
+                    asteroids[i].GetComponent<MeshRenderer>();
+                if (mr != null && rock != null && rock.IsIntact
+                    && !mr.enabled)
+                {
+                    mr.enabled = true;
+                }
             }
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
             // the far world's belt doesn't tumble — 24 asteroids a

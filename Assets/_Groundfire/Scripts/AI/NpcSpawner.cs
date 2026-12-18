@@ -2302,6 +2302,17 @@ namespace Groundfire
             return PickMixtureShipId();
         }
 
+        public static VehicleId PickExtraShipId(WorldId world)
+        {
+            string kind = ExtraData.NpcKindFor(world);
+            if (kind == "Pirate") return PickPirateShipId();
+            if (kind == "Vossk") return PickVosskShipId();
+            if (kind == "Terran") return PickTerranShipId();
+            if (kind == "Nivelian") return PickNivelianShipId();
+            if (kind == "Grey") return PickGreyShipId();
+            return PickMixtureShipId();
+        }
+
         public static VehicleId PickMixtureShipId()
         {
             List<VehicleId> roster = new List<VehicleId>();
@@ -4289,7 +4300,9 @@ namespace Groundfire
                                                 ? PickGreyShipId()
                                                 : World == WorldId.Leonid
                                                     ? PickLeonidShipId()
-                                                    : WorldData.IsNeoxWorld(World)
+                                                    : WorldData.IsExtraWorld(World)
+                                                        ? PickExtraShipId(World)
+                                                        : WorldData.IsNeoxWorld(World)
                                                         ? PickNeoxShipId(World)
                                                         : WorldData.IsGof2World(World)
                                                         ? PickGof2ShipId(World)
@@ -4752,7 +4765,9 @@ namespace Groundfire
                                 ? PickGreyShipId()
                                 : World == WorldId.Leonid
                                     ? PickLeonidShipId()
-                                    : WorldData.IsNeoxWorld(World)
+                                    : WorldData.IsExtraWorld(World)
+                                        ? PickExtraShipId(World)
+                                        : WorldData.IsNeoxWorld(World)
                                         ? PickNeoxShipId(World)
                                         : WorldData.IsGof2World(World)
                                         ? PickGof2ShipId(World)
@@ -5228,6 +5243,10 @@ namespace Groundfire
             else if (World == WorldId.Leonid)
             {
                 id = PickLeonidShipId();
+            }
+            else if (WorldData.IsExtraWorld(World))
+            {
+                id = PickExtraShipId(World);
             }
             else if (WorldData.IsNeoxWorld(World))
             {
@@ -6452,8 +6471,9 @@ namespace Groundfire
             {
                 return true;
             }
-            return WorldData.IsNeoxWorld(world)
-                && NeoxData.NpcKindFor(world) == "Pirate";
+            return (WorldData.IsNeoxWorld(world)
+                && NeoxData.NpcKindFor(world) == "Pirate")
+                || ExtraData.IsPirateWorld(world);
         }
 
         private void TriggerVosskRetaliation()

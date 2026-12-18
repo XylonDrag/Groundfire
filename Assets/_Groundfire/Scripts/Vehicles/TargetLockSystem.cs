@@ -314,8 +314,20 @@ namespace Groundfire
         /// </summary>
         private static List<StationDestination> BuildStationListForWorld(WorldId world)
         {
+            return BuildStationListForWorld(world, null);
+        }
+
+        // Build #404: zones pre-scanned once by the caller.
+        // GetKahdorDestinations used to call this per built
+        // world, and each call ran a full FindObjectsByType
+        // over every GarageZone in the scene — with hundreds
+        // of worlds built that froze the picker open.
+        private static List<StationDestination> BuildStationListForWorld(
+            WorldId world, GarageZone[] preScannedZones)
+        {
             List<StationDestination> list = new List<StationDestination>();
-            GarageZone[] zones = FindObjectsByType<GarageZone>(FindObjectsSortMode.None);
+            GarageZone[] zones = preScannedZones
+                ?? FindObjectsByType<GarageZone>(FindObjectsSortMode.None);
             for (int i = 0; i < zones.Length; i++)
             {
                 GarageZone zone = zones[i];
@@ -2168,8 +2180,10 @@ namespace Groundfire
                 // planet is locked (planet precedence, build
                 // 372 — an NPC in the crosshair must not flip
                 // TARGET away from the planet).
-                if (!lockPressed
-                    && !SpaceEnvironment.LockedNeighborPlanet.HasValue)
+                // Build #404: planet lock no longer blocks NPC
+                // sight dwell (it made NPC lock look dead in
+                // space); completion replaces the planet lock.
+                if (!lockPressed)
                 {
                     UpdateSightLock(Time.deltaTime);
                 }
@@ -2218,9 +2232,11 @@ namespace Groundfire
             }
             Vector3 viewport = cam.WorldToViewportPoint(
                 npc.transform.position + Vector3.up * 1.2f);
+            // Build #404: margin so a ship whose body is on
+            // screen at the edge still counts as in sight.
             return viewport.z > 0f
-                && viewport.x >= 0f && viewport.x <= 1f
-                && viewport.y >= 0f && viewport.y <= 1f;
+                && viewport.x >= -0.15f && viewport.x <= 1.15f
+                && viewport.y >= -0.15f && viewport.y <= 1.15f;
         }
 
         private void CycleNpcLock()
@@ -2230,6 +2246,32 @@ namespace Groundfire
             // (past the last planet it clears). Planets join
             // the cycle after NPCs/gate below, and directly
             // when no NPC/gate is in range.
+            // Build #404: an NPC in the crosshair wins the LOCK
+            // press over a planet-button lock and gate priority
+            // (both made NPC lock look dead). Planet cycling
+            // still happens when no NPC is in the arc.
+            Ray lockRay;
+            if (TryCrosshairRay(out lockRay))
+            {
+                NpcAI crosshairNpc = AutoTargetSettings.NearestNpcInArc(
+                    NpcSpawner.GetAllLiveNpcs(), lockRay.origin,
+                    lockRay.direction, lockRay.direction,
+                    CurrentLockRange, VehicleWeapon.AimAssistMaxAngle,
+                    float.MaxValue);
+                if (crosshairNpc != null && crosshairNpc != LockedNpc)
+                {
+                    SpaceEnvironment.ClearNeighborButtonLock();
+                    ClearGateLock(false);
+                    LockedNpc = crosshairNpc;
+                    ResetSightLock();
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage(
+                            "TARGET — " + NpcLabel(LockedNpc), 1.5f);
+                    }
+                    return;
+                }
+            }
             if (SpaceEnvironment.NeighborButtonLockActive)
             {
                 SpaceEnvironment.CycleNeighborLockFromButton();
@@ -2556,35 +2598,50 @@ namespace Groundfire
         /// </summary>
         private void UpdateSightLock(float dt)
         {
-            if (HasGateLock)
-            {
-                DecaySightLock(dt);
-                return;
-            }
-            // Build 372: aiming at the gate with no NPC locked
-            // still locks the gate ahead of NPC sight dwell.
-            if (LockedNpc == null
-                && !SpaceEnvironment.LockedNeighborPlanet.HasValue
-                && TryCrosshairGate(GateAutoAcquireAngle,
-                    out Vector3 autoGatePos,
-                    out bool autoGateIsReturn))
-            {
-                ResetSightLock();
-                LockGate(autoGatePos, autoGateIsReturn);
-                return;
-            }
             Ray ray;
             if (!TryCrosshairRay(out ray))
             {
                 DecaySightLock(dt);
                 return;
             }
-            NpcAI pick = AutoTargetSettings.NearestNpcInArc(
-                NpcSpawner.GetAllLiveNpcs(), ray.origin, ray.direction,
-                transform.forward, CurrentLockRange,
-                VehicleWeapon.AimAssistMaxAngle, float.MaxValue);
+            // Build #404 sticky candidate: keep dwelling on the
+            // current candidate while it stays in the arc
+            // (hysteresis), instead of re-picking the nearest
+            // NPC every frame — nearest-churn in dense skies
+            // reset progress forever and the dwell never
+            // completed (Jesse: "NPC lock is not working").
+            NpcAI pick = null;
+            if (SightLockCandidate != null
+                && SightLockCandidate != LockedNpc
+                && IsNpcInCrosshairArc(SightLockCandidate, ray,
+                    VehicleWeapon.AimAssistMaxAngle + 3f))
+            {
+                pick = SightLockCandidate;
+            }
+            else
+            {
+                // Ray direction as the hemisphere gate too: an
+                // NPC in the crosshair locks even when looking
+                // around / hull forward points elsewhere.
+                pick = AutoTargetSettings.NearestNpcInArc(
+                    NpcSpawner.GetAllLiveNpcs(), ray.origin,
+                    ray.direction, ray.direction, CurrentLockRange,
+                    VehicleWeapon.AimAssistMaxAngle, float.MaxValue);
+            }
             if (pick == null || pick == LockedNpc)
             {
+                // No NPC in arc: gate auto-acquire as before
+                // (build 372), only with nothing locked.
+                if (LockedNpc == null && !HasGateLock
+                    && !SpaceEnvironment.LockedNeighborPlanet.HasValue
+                    && TryCrosshairGate(GateAutoAcquireAngle,
+                        out Vector3 autoGatePos,
+                        out bool autoGateIsReturn))
+                {
+                    ResetSightLock();
+                    LockGate(autoGatePos, autoGateIsReturn);
+                    return;
+                }
                 DecaySightLock(dt);
                 return;
             }
@@ -2597,6 +2654,10 @@ namespace Groundfire
             SightLockProgress01 += dt / SightLockDwellTime;
             if (SightLockProgress01 >= 1f)
             {
+                // Completion replaces gate / planet-button locks
+                // (build #404: they no longer block NPC lock).
+                SpaceEnvironment.ClearNeighborButtonLock();
+                ClearGateLock(false);
                 LockedNpc = SightLockCandidate;
                 ResetSightLock();
                 if (HUD.IsCreated)
@@ -2605,6 +2666,28 @@ namespace Groundfire
                         "TARGET — " + NpcLabel(LockedNpc), 1.5f);
                 }
             }
+        }
+
+        /// <summary>Build #404: candidate still alive, in lock
+        /// range and within maxAngleDeg of the crosshair ray.</summary>
+        private bool IsNpcInCrosshairArc(NpcAI npc, Ray ray,
+            float maxAngleDeg)
+        {
+            if (npc == null || npc.CurrentState == NpcState.Dead)
+            {
+                return false;
+            }
+            VehicleHealth health = npc.GetComponent<VehicleHealth>();
+            if (health != null && health.Destroyed)
+            {
+                return false;
+            }
+            Vector3 toTarget = npc.transform.position
+                + Vector3.up * 1.2f - ray.origin;
+            float dist = toTarget.magnitude;
+            return dist >= 0.001f && dist <= CurrentLockRange
+                && Vector3.Angle(ray.direction, toTarget / dist)
+                    <= maxAngleDeg;
         }
 
         private void DecaySightLock(float dt)
@@ -2989,21 +3072,21 @@ namespace Groundfire
         /// <summary>2026-12-02 (galaxy map, build 20 — inter-world
         /// gate): the DEST row for this world's end of the
         /// inter-world link, named for where it goes — "Vossk
-        /// Gate" in Terran space, "Eden Prime Gate" in Vossk space
+        /// Gate" in Terran space, "Terran Outpost Gate" in Vossk space
         /// (one row, like the existing "Jumpgate" row, which is
         /// named for the gate that leaves the current zone).
         /// 2026-12-05 (build #145 — Void homeworld): the
         /// single-world form is the pair-A name (Terran ->
-        /// "Vossk Gate", Vossk -> "Eden Prime Gate", Void -> "Vossk
-        /// Gate", Mars -> "Eden Prime Gate") — the world-map edge
+        /// "Vossk Gate", Vossk -> "Terran Outpost Gate", Void -> "Vossk
+        /// Gate", Mars -> "Terran Outpost Gate") — the world-map edge
         /// marker and the radar use it, and Vossk's pair-A ring
         /// is the one the map marks.
         /// 2026-12-07 (build #230 — Jesse): Mars's pair-A ring
-        /// goes to Eden Prime, so Mars -> "Eden Prime Gate" (was
+        /// goes to Eden Prime, so Mars -> "Terran Outpost Gate" (was
         /// "Vossk Gate" — the else branch's Terran answer
         /// leaked into Mars).
         /// 2026-12-08 (build #259 — Jesse): the Terran world is
-        /// renamed Eden Prime, so the gate to it is "Eden Prime Gate".
+        /// renamed Eden Prime, so the gate to it is "Terran Outpost Gate".
         /// The per-pair form below names any pair.</summary>
         public static string InterWorldGateDestinationName(WorldId world)
         {
@@ -3044,8 +3127,8 @@ namespace Groundfire
             // "Vossk Gate" / "Nivelian Gate" / "Midorian Gate"
             // labels were ambiguous next to the originals'.
             return world == WorldId.Void ? "Vossk Gate"
-                : world == WorldId.Vossk ? "Eden Prime Gate"
-                : world == WorldId.Mars ? "Eden Prime Gate"
+                : world == WorldId.Vossk ? "Terran Outpost Gate"
+                : world == WorldId.Mars ? "Terran Outpost Gate"
                 : world == WorldId.Nivelian ? "Mars Gate"
                 : world == WorldId.Midorian ? "Nivelian Gate"
                 : world == WorldId.Pirate ? "Midorian Gate"
@@ -3074,7 +3157,7 @@ namespace Groundfire
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
         /// the inter-world gate row's name for one pair, named
-        /// for the DESTINATION world — "Eden Prime Gate",
+        /// for the DESTINATION world — "Terran Outpost Gate",
         /// "Vossk Gate" or "Void Gate".
         /// 2026-12-08 (build #257): "Nivelian Gate",
         /// "Midorian Gate" and "Pirate Gate" for the new worlds.
@@ -3083,7 +3166,7 @@ namespace Groundfire
         /// destinations — Octopod, Grey, Bobolian, Ceti, Leonid,
         /// Occular, Old Ones, Kaamo, Water — each names its own
         /// world now. Before this they all fell through to the
-        /// "Eden Prime Gate" default, which is why Terran space
+        /// "Terran Outpost Gate" default, which is why Terran space
         /// showed so many of them. Terran keeps the default:
         /// its display name IS Eden Prime. Water is "Water Gate"
         /// — the world is "Water World"; "Aqua" is only the
@@ -3133,7 +3216,7 @@ namespace Groundfire
                 : to == WorldId.Uranus ? "Uranus Gate"
                 : to == WorldId.Neptune ? "Neptune Gate"
                 : to == WorldId.Pluto ? "Pluto Gate"
-                : to == WorldId.Earth ? "Earth Gate" : "Eden Prime Gate"; // build #383
+                : to == WorldId.Earth ? "Earth Gate" : "Terran Outpost Gate"; // build #383
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -3528,7 +3611,9 @@ namespace Groundfire
             {
                 InsertDestinationByDistance(list, new AutopilotDestination
                 {
-                    Name = JumpgateDestinationName + " — "
+                    Name = (JumpGateSystem.IsInSpace
+                            ? "Return Jumpgate — "
+                            : JumpgateDestinationName + " — ")
                         + GalaxyTravel.DisplayName(GameManager.CurrentWorld),
                     // 2026-12-02 (galaxy map, build 18): the return
                     // gate of THIS world's space — Terran (-1300,
@@ -3580,7 +3665,7 @@ namespace Groundfire
             {
                 // 2026-12-02 (galaxy map, build 20 — inter-world
                 // gate): this world's end of the inter-world link
-                // ("Vossk Gate" in Terran space, "Eden Prime Gate" in
+                // ("Vossk Gate" in Terran space, "Terran Outpost Gate" in
                 // Vossk space). Space only, like the Jumpgate row
                 // above — the ring is only reachable in space, and
                 // the HUD marker follows from this same list.
@@ -3592,7 +3677,7 @@ namespace Groundfire
                 // row PER PAIR the current world participates in
                 // — Terran gets two ("Vossk Gate" then "Void
                 // Gate"), Void gets two ("Vossk Gate" then
-                // "Eden Prime Gate"), Vossk gets two ("Eden Prime Gate"
+                // "Terran Outpost Gate"), Vossk gets two ("Terran Outpost Gate"
                 // then "Void Gate"). The pair-A row is FIRST in
                 // every world (see the reorder below) — the
                 // world-map tap matches the FIRST IsInterWorldGate
@@ -3605,34 +3690,16 @@ namespace Groundfire
                 // first in Void (Terran sorts before Vossk there),
                 // so the pair-A destination is pulled to the
                 // front — Terran and Vossk are unchanged by it.
-                // Build #403: GoF2 gate planet gets ONE system
-                // jumpgate DEST row; other GoF2 planets none.
+                // Build #403/#404: gate planet gets ONE system
+                // jumpgate DEST row (prev/next); other planets
+                // none — return gate row above is every planet.
                 if (JumpGateSystem.IsSystemGateWorld(
                         GameManager.CurrentWorld))
                 {
                     list.Add(new AutopilotDestination
                     {
-                        Name = GalaxyTravel.SystemFor(
-                            GameManager.CurrentWorld) + " Jumpgate",
-                        Position = JumpGateSystem.SystemGatePositionFor(
-                            GameManager.CurrentWorld),
-                        IsJumpgate = false,
-                        IsInterWorldGate = true,
-                        InterWorldDestination =
-                            GameManager.CurrentWorld,
-                        Kind = StationKind.Space,
-                        World = GameManager.CurrentWorld
-                    });
-                }
-                // Build #403: GoF2 gate planet gets ONE system
-                // jumpgate DEST row; other GoF2 planets none.
-                if (JumpGateSystem.IsSystemGateWorld(
-                        GameManager.CurrentWorld))
-                {
-                    list.Add(new AutopilotDestination
-                    {
-                        Name = GalaxyTravel.SystemFor(
-                            GameManager.CurrentWorld) + " Jumpgate",
+                        Name = "System Jumpgate — " + GalaxyTravel.SystemFor(
+                            GameManager.CurrentWorld) + " (prev/next)",
                         Position = JumpGateSystem.SystemGatePositionFor(
                             GameManager.CurrentWorld),
                         IsJumpgate = false,
@@ -3801,13 +3868,18 @@ namespace Groundfire
             // (Homeworlds order Terran, Vossk, Void, Mars), so
             // its stations, return-gate row and inter-world gate
             // row are listed the same way, once built.
+            // Build #404: ONE GarageZone scan shared by every
+            // built world's station list (see above).
+            GarageZone[] kahdorZones =
+                FindObjectsByType<GarageZone>(FindObjectsSortMode.None);
             foreach (WorldId otherWorld in OtherWorlds())
             {
                 bool otherBuilt = IsWorldBuilt(otherWorld);
                 List<StationDestination> otherStations = new List<StationDestination>();
                 if (otherBuilt)
                 {
-                    otherStations.AddRange(BuildStationListForWorld(otherWorld));
+                    otherStations.AddRange(
+                        BuildStationListForWorld(otherWorld, kahdorZones));
                 }
                 Vector3 myPos = Vector3.zero;
                 GameManager gameManager = GameManager.Instance;
@@ -3817,8 +3889,8 @@ namespace Groundfire
                 }
                 otherStations.Sort(delegate (StationDestination a, StationDestination b)
                 {
-                    float da = Vector3.Distance(a.Position, myPos);
-                    float db = Vector3.Distance(b.Position, myPos);
+                    float da = (a.Position - myPos).sqrMagnitude;
+                    float db = (b.Position - myPos).sqrMagnitude;
                     return da.CompareTo(db);
                 });
                 for (int i = 0; i < otherStations.Count; i++)
@@ -4009,6 +4081,10 @@ namespace Groundfire
             for (int i = 0; i < NeoxData.Planets.Length; i++)
             {
                 AddHomeworldRow(list, NeoxData.Planets[i].World, underground);
+            }
+            for (int i = 0; i < ExtraData.Planets.Length; i++)
+            {
+                AddHomeworldRow(list, ExtraData.Planets[i].World, underground);
             }
             return list;
         }

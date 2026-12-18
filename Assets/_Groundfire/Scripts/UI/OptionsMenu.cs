@@ -54,8 +54,10 @@ namespace Groundfire
     /// stop-and-slide backstop stays (see that class).
     ///
     /// Sound page (2026-12-18, Jesse, build #402): PAGE 2 of
-    /// this panel (SOUND button top-right of Page 1, PAGE 1
-    /// button top-right of Page 2) — one 0-100% slider per
+    /// this panel (SOUND button beside CLOSE in Page 1's
+    /// bottom row, PAGE 1 button in Page 2's bottom row —
+    /// moved in line with the other buttons, build #404) —
+    /// one 0-100% slider per
     /// major sound-effect category (AudioManager.SoundCategory:
     /// primary / secondary / turret / auto fire / enemy fire, driving,
     /// flying, boost, explosions, impacts, voices, UI clicks,
@@ -622,14 +624,7 @@ namespace Groundfire
             // audio label 20, audio rows 34 — all gaps still 6 px;
             // CLOSE ends at 684, 6 px from the panel bottom.
             Text title = CreateText(panelGO.transform, "OPTIONS", 34, titleColor, TextAnchor.MiddleCenter);
-            PlaceTop(title.rectTransform, 16f, 344f, 10f, 44f);
-
-            // 2026-12-18 (Jesse, build #402): paging to Page 2
-            // SOUND, top-right beside the title — its own rect,
-            // covering nothing (the title ends at 344).
-            Button soundPageButton = CreateButton(panelGO.transform, "SOUND >", 20);
-            PlaceTop(soundPageButton.GetComponent<RectTransform>(), 352f, 464f, 10f, 44f);
-            soundPageButton.onClick.AddListener(OnSoundPageClicked);
+            PlaceTop(title.rectTransform, 16f, 464f, 10f, 44f);
 
             Text controlsLabel = CreateText(panelGO.transform, "CONTROLS", 20, mutedColor, TextAnchor.MiddleLeft);
             PlaceTop(controlsLabel.rectTransform, 16f, 464f, 48f, 66f);
@@ -742,17 +737,26 @@ namespace Groundfire
             buildingManeuverLabel = buildingManeuverButton.GetComponentInChildren<Text>();
             buildingManeuverButton.onClick.AddListener(OnBuildingManeuverClicked);
 
+            // 2026-12-18 (Jesse, build #404): SOUND > in line
+            // with the other buttons — bottom row beside CLOSE,
+            // the BUTTONS / GYROSCOPE half-width pattern (edges
+            // 16 / 464 like every full-width row above), instead
+            // of the old top-right corner slot.
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22);
-            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 464f, 624f, 662f);
+            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 228f, 624f, 662f);
             closeButton.onClick.AddListener(OnCloseClicked);
+
+            Button soundPageButton = CreateButton(panelGO.transform, "SOUND >", 22);
+            PlaceTop(soundPageButton.GetComponent<RectTransform>(), 232f, 464f, 624f, 662f);
+            soundPageButton.onClick.AddListener(OnSoundPageClicked);
 
             BuildSoundPage(panelGO.transform);
         }
 
         // 2026-12-18 (Jesse, build #402): Page 2 SOUND — an
         // opaque sheet filling the panel (built last, so it
-        // draws and raycasts over Page 1), title + PAGE 1 paging
-        // button on the top row, seventeen category sliders in two
+        // draws and raycasts over Page 1), title on the top row,
+        // seventeen category sliders in two
         // columns (nine + eight; each cell 216 wide, 56 tall:
         // label + % line over the slider), RESET + CLOSE below
         // row. Every rect is disjoint; the sheet hides Page 1's
@@ -770,11 +774,7 @@ namespace Groundfire
             sheet.color = panelColor;
 
             Text title = CreateText(soundPageObj.transform, "SOUND", 34, titleColor, TextAnchor.MiddleCenter);
-            PlaceTop(title.rectTransform, 16f, 344f, 10f, 44f);
-
-            Button optionsPageButton = CreateButton(soundPageObj.transform, "< PAGE 1", 20);
-            PlaceTop(optionsPageButton.GetComponent<RectTransform>(), 352f, 464f, 10f, 44f);
-            optionsPageButton.onClick.AddListener(OnOptionsPageClicked);
+            PlaceTop(title.rectTransform, 16f, 464f, 10f, 44f);
 
             Text hint = CreateText(soundPageObj.transform,
                 "Each slider sits under the Page 1 SOUND master volume.",
@@ -803,12 +803,20 @@ namespace Groundfire
                     });
             }
 
-            Button resetButton = CreateButton(soundPageObj.transform, "RESET ALL 100%", 20);
-            PlaceTop(resetButton.GetComponent<RectTransform>(), 16f, 228f, 628f, 666f);
+            // 2026-12-18 (Jesse, build #404): < PAGE 1 in line
+            // with the other buttons — bottom row thirds (the
+            // CONTROL SCHEME grid edges 16 / 464), RESET left,
+            // return centre, CLOSE right.
+            Button resetButton = CreateButton(soundPageObj.transform, "RESET ALL 100%", 16);
+            PlaceTop(resetButton.GetComponent<RectTransform>(), 16f, 160f, 628f, 666f);
             resetButton.onClick.AddListener(OnResetSoundClicked);
 
+            Button optionsPageButton = CreateButton(soundPageObj.transform, "< PAGE 1", 20);
+            PlaceTop(optionsPageButton.GetComponent<RectTransform>(), 168f, 312f, 628f, 666f);
+            optionsPageButton.onClick.AddListener(OnOptionsPageClicked);
+
             Button closeButton = CreateButton(soundPageObj.transform, "CLOSE", 22);
-            PlaceTop(closeButton.GetComponent<RectTransform>(), 248f, 464f, 628f, 666f);
+            PlaceTop(closeButton.GetComponent<RectTransform>(), 320f, 464f, 628f, 666f);
             closeButton.onClick.AddListener(OnCloseClicked);
 
             soundPageObj.SetActive(false);
