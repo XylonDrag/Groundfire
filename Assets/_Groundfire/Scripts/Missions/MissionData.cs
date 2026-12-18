@@ -313,7 +313,7 @@ namespace Groundfire
                 case TownId.DeepStationNorth: return "North Deep Station";
                 case TownId.DeepStationEast: return "East Deep Station";
                 case TownId.DeepStationWest: return "West Deep Station";
-                case TownId.DeepStationSouth: return "South Deep Station";
+                case TownId.DeepStationSouth: return "Faithful Rebels";
                 case TownId.DeepStationAbyss: return "Abyss Deep Station";
                 // 2026-12-07 (build #253): the six new Terran
                 // underwater stations (TownIds 88-93).
@@ -1237,21 +1237,21 @@ namespace Groundfire
                 case TownId.EarthRustport: return "Rustport";
                 case TownId.EarthOilRig: return "Earth Oil Rig";
                 case TownId.EarthSkyStation: return "Earth Sky Station";
-                case TownId.EarthWaterStation: return "Earth Water Station";
-                case TownId.EarthWaterStationNorth: return "Earth North Water Station";
-                case TownId.EarthWaterStationEast: return "Earth East Water Station";
-                case TownId.EarthWaterStationWest: return "Earth West Water Station";
-                case TownId.EarthDeepStationNorth: return "Earth North Deep Station";
-                case TownId.EarthDeepStationEast: return "Earth East Deep Station";
-                case TownId.EarthDeepStationWest: return "Earth West Deep Station";
-                case TownId.EarthDeepStationSouth: return "Earth South Deep Station";
-                case TownId.EarthDeepStationAbyss: return "Earth Abyss Deep Station";
-                case TownId.EarthWaterStationFarNorth: return "Earth Far North Water Station";
-                case TownId.EarthDeepStationNorthEast: return "Earth North-East Deep Station";
-                case TownId.EarthDeepStationNorthWest: return "Earth North-West Deep Station";
-                case TownId.EarthDeepStationSouthEast: return "Earth South-East Deep Station";
-                case TownId.EarthDeepStationSouthWest: return "Earth South-West Deep Station";
-                case TownId.EarthDeepStationFarSouth: return "Earth Far South Deep Station";
+                case TownId.EarthWaterStation: return "Water Station";
+                case TownId.EarthWaterStationNorth: return "North Water Station";
+                case TownId.EarthWaterStationEast: return "East Water Station";
+                case TownId.EarthWaterStationWest: return "West Water Station";
+                case TownId.EarthDeepStationNorth: return "North Deep Station";
+                case TownId.EarthDeepStationEast: return "East Deep Station";
+                case TownId.EarthDeepStationWest: return "West Deep Station";
+                case TownId.EarthDeepStationSouth: return "Faithful Rebels";
+                case TownId.EarthDeepStationAbyss: return "Abyss Deep Station";
+                case TownId.EarthWaterStationFarNorth: return "Far North Water Station";
+                case TownId.EarthDeepStationNorthEast: return "North-East Deep Station";
+                case TownId.EarthDeepStationNorthWest: return "North-West Deep Station";
+                case TownId.EarthDeepStationSouthEast: return "South-East Deep Station";
+                case TownId.EarthDeepStationSouthWest: return "South-West Deep Station";
+                case TownId.EarthDeepStationFarSouth: return "Far South Deep Station";
                 case TownId.EarthTimberfall: return "Timberfall";
                 case TownId.EarthGoldfield: return "Goldfield";
                 case TownId.EarthCanopy: return "Canopy";

@@ -282,6 +282,35 @@ namespace Groundfire
             WorldId world = WorldData.GenericWorldOfTown(town);
             PlanetInfo info = ForAny(world);
             int slot = WorldData.GenericTownSlot(town);
+            // Build #405 (Jesse): Kappa ocean carries copies of
+            // the Terran Outpost underwater stations, with the
+            // Deep station names identical across Kappa, Terran
+            // Outpost and Earth (Faithful Rebels = South Deep).
+            if (world == WorldId.DeepKappaColonialNavy
+                || world == WorldId.DeepKappaRebel
+                || world == WorldId.DeepKappaPirate
+                || world == WorldId.DeepKappaAquarianMysteriousMarineSpecies
+                || world == WorldId.Gof1OogutjeriPlanet2)
+            {
+                switch (slot)
+                {
+                    case 5: return "Water Station";
+                    case 6: return "North Water Station";
+                    case 7: return "East Water Station";
+                    case 8: return "West Water Station";
+                    case 9: return "North Deep Station";
+                    case 10: return "East Deep Station";
+                    case 11: return "West Deep Station";
+                    case 12: return "Faithful Rebels";
+                    case 13: return "Abyss Deep Station";
+                    case 22: return "Far North Water Station";
+                    case 23: return "North-East Deep Station";
+                    case 24: return "North-West Deep Station";
+                    case 25: return "South-East Deep Station";
+                    case 26: return "South-West Deep Station";
+                    case 27: return "Far South Deep Station";
+                }
+            }
             switch (slot)
             {
                 case 0: return info.GroundTowns[0];

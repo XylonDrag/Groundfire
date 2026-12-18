@@ -8757,7 +8757,7 @@ namespace Groundfire
                 case TownId.DeepStationWest:
                     return "West Deep Station";
                 case TownId.DeepStationSouth:
-                    return "South Deep Station";
+                    return "Faithful Rebels";
                 case TownId.DeepStationAbyss:
                     return "Abyss Deep Station";
                 // 2026-12-07 (build #253 — Jesse: more stations
@@ -10410,35 +10410,35 @@ namespace Groundfire
                 case TownId.EarthSkyStation:
                     return "Earth Sky Station";
                 case TownId.EarthWaterStation:
-                    return "Earth Water Station";
+                    return "Water Station";
                 case TownId.EarthWaterStationNorth:
-                    return "Earth North Water Station";
+                    return "North Water Station";
                 case TownId.EarthWaterStationEast:
-                    return "Earth East Water Station";
+                    return "East Water Station";
                 case TownId.EarthWaterStationWest:
-                    return "Earth West Water Station";
+                    return "West Water Station";
                 case TownId.EarthDeepStationNorth:
-                    return "Earth North Deep Station";
+                    return "North Deep Station";
                 case TownId.EarthDeepStationEast:
-                    return "Earth East Deep Station";
+                    return "East Deep Station";
                 case TownId.EarthDeepStationWest:
-                    return "Earth West Deep Station";
+                    return "West Deep Station";
                 case TownId.EarthDeepStationSouth:
-                    return "Earth South Deep Station";
+                    return "Faithful Rebels";
                 case TownId.EarthDeepStationAbyss:
-                    return "Earth Abyss Deep Station";
+                    return "Abyss Deep Station";
                 case TownId.EarthWaterStationFarNorth:
-                    return "Earth Far North Water Station";
+                    return "Far North Water Station";
                 case TownId.EarthDeepStationNorthEast:
-                    return "Earth North-East Deep Station";
+                    return "North-East Deep Station";
                 case TownId.EarthDeepStationNorthWest:
-                    return "Earth North-West Deep Station";
+                    return "North-West Deep Station";
                 case TownId.EarthDeepStationSouthEast:
-                    return "Earth South-East Deep Station";
+                    return "South-East Deep Station";
                 case TownId.EarthDeepStationSouthWest:
-                    return "Earth South-West Deep Station";
+                    return "South-West Deep Station";
                 case TownId.EarthDeepStationFarSouth:
-                    return "Earth Far South Deep Station";
+                    return "Far South Deep Station";
                 case TownId.EarthTimberfall:
                     return "Timberfall";
                 case TownId.EarthGoldfield:
