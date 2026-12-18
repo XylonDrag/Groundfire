@@ -3624,6 +3624,7 @@ namespace Groundfire
                 if (!MineGateway.IsUnderground
                     && GameManager.CurrentWorld != WorldId.Void
                     && GameManager.CurrentWorld != WorldId.Mars
+                    && GameManager.CurrentWorld != WorldId.Arrakis
                     && OceanBuilder.IsOutsideLandRect(vehicle.transform.position))
                 {
                     return StuntModeDive;
@@ -9308,6 +9309,24 @@ namespace Groundfire
                 }
                 addPage(factionTitles[f], idx);
             }
+            // Build #408 (Jesse, 2026-12-18): "Include the
+            // Shima system as its own category on the main
+            // Galaxy map page but also keep it where it
+            // currently is now." Shima System category page
+            // here, with the GoF2 block; the same system
+            // index also stays listed on Galaxy on Fire 2
+            // — Other above (assigned[] already true, so
+            // the Other Systems sweep never duplicates it).
+            int shimaIndex = GalaxySystemIndexByName(
+                "Shima System");
+            if (shimaIndex >= 0)
+            {
+                pages.Add(new GalaxyMapPage
+                {
+                    Title = "Shima System",
+                    Systems = new int[] { shimaIndex },
+                });
+            }
             // Build #406 (Jesse, 2026-12-18): "All GoF2
             // categories should be together, same for other
             // categories." GoF2 Alien Homeworlds sits with the
@@ -10241,8 +10260,9 @@ namespace Groundfire
         // subpage returns here.
         private void RebuildGalaxyMainView(WorldId current)
         {
+            int currentSystem = GalaxySystemIndexFor(current);
             int currentPage = GalaxyMapPageForSystem(
-                GalaxySystemIndexFor(current));
+                currentSystem);
             int count = GalaxyMapPages.Length;
             int dunePage = GalaxyMainDunePage();
             for (int p = 0; p < count; p++)
@@ -10251,11 +10271,16 @@ namespace Groundfire
                 {
                     int page = p;
                     GalaxyMapPage category = GalaxyMapPages[p];
+                    // Build #408: a system listed on two
+                    // pages (Shima) marks both YOU ARE HERE.
+                    bool here = p == currentPage
+                        || System.Array.IndexOf(
+                            category.Systems, currentSystem) >= 0;
                     string label = category.Title + "\n"
                         + category.Systems.Length
                         + (category.Systems.Length == 1
                             ? " system" : " systems")
-                        + (p == currentPage
+                        + (here
                             ? "  •  YOU ARE HERE" : "");
                     Button link = CreateGalaxyMapTextButton(
                         galaxyMapContent,
@@ -10268,7 +10293,7 @@ namespace Groundfire
                     linkRect.pivot = new Vector2(0.5f, 0.5f);
                     linkRect.anchoredPosition =
                         GalaxyMainLinkPosition(p, count, dunePage);
-                    if (p == currentPage)
+                    if (here)
                     {
                         Image linkImage =
                             link.GetComponent<Image>();

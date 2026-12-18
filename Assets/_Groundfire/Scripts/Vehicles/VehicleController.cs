@@ -2110,7 +2110,8 @@ namespace Groundfire
                 && OceanBuilder.IsOutsideLandRect(pos)
                 && surfaceY < OceanBuilder.WaterY
                 && pos.y >= OceanBuilder.WaterY
-                && WorldData.WorldForX(pos.x) != WorldId.Mars)
+                && WorldData.WorldForX(pos.x) != WorldId.Mars
+                && WorldData.WorldForX(pos.x) != WorldId.Arrakis)
             {
                 surfaceY = OceanBuilder.WaterY;
             }

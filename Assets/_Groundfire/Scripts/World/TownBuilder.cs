@@ -3791,11 +3791,17 @@ namespace Groundfire
         private static Mesh vosskStationEmissiveMesh;
         private static Mesh vosskStationLightsMesh;
 
-        private static bool LoadStationModels()
+        private static string s_stationMeshLoaded;
+        private static bool LoadStationModels(string station = "VosskStation")
         {
-            vosskStationBaseMesh = LoadBuildingMesh("Stations/VosskStation");
-            vosskStationEmissiveMesh = LoadBuildingMesh("Stations/VosskStation_Emissive");
-            vosskStationLightsMesh = LoadBuildingMesh("Stations/VosskStation_LightsAdd");
+            if (s_stationMeshLoaded == station && vosskStationBaseMesh != null)
+            {
+                return true;
+            }
+            s_stationMeshLoaded = station;
+            vosskStationBaseMesh = LoadBuildingMesh("Stations/" + station);
+            vosskStationEmissiveMesh = LoadBuildingMesh("Stations/" + station + "_Emissive");
+            vosskStationLightsMesh = LoadBuildingMesh("Stations/" + station + "_LightsAdd");
             return vosskStationBaseMesh != null && vosskStationEmissiveMesh != null
                 && vosskStationLightsMesh != null;
         }
@@ -5968,7 +5974,20 @@ namespace Groundfire
             // False if ANY part is missing — the Vossk towns then
             // keep the Terran building models (graceful fallback);
             // the Terran cities never depend on these meshes.
-            bool useStationModels = LoadStationModels();
+            // Build #408 (Jesse: Terran buildings on Dune and the
+            // pirate outpost): town ring buildings wear the
+            // world's own faction station mesh (Pirate ->
+            // PirateStation, Midorian/pirate GoF2 -> Midorian,
+            // Vossk/Nivelian/etc likewise via
+            // StationMeshResourceFor). Terran/Earth keep Jesse's
+            // Terran meshes; Dune-system worlds get sandstone
+            // procedural towers (no Terran/Apartment/Office
+            // models, no park trees); Kaamo keeps procedural
+            // (club mesh never reused as housing).
+            string factionStation = StationMaterials.StationMeshResourceFor(world);
+            bool useStationModels = LoadStationModels(factionStation)
+                && world != WorldId.Terran && world != WorldId.Earth
+                && world != WorldId.Kaamo && !WorldData.IsDuneWorld(world);
             // 2026-12-13 (v373 piece A): Jesse's Terran buildings
             // replace the Terran ring models + Eden Prime infill
             // boxes. Terran only: Earth and Eden Prime are the same
@@ -6097,14 +6116,14 @@ namespace Groundfire
             // In Terran, or when the station meshes failed to load,
             // the Vossk station lists are empty and these no-op —
             // the Terran combined meshes above are untouched.
-            if ((world == WorldId.Vossk || world == WorldId.Vossk2) && useStationModels)
+            if (useStationModels)
             {
-                PropMeshUtil.CreateCombined("VosskStationBase" + nameSuffix, parent,
-                    vosskStationBaseMesh, modelLists.VosskStationBase, StationMaterials.VosskStationBase, true);
-                PropMeshUtil.CreateCombined("VosskStationEmissive" + nameSuffix, parent,
-                    vosskStationEmissiveMesh, modelLists.VosskStationEmissive, StationMaterials.VosskStationEmissive, false);
-                PropMeshUtil.CreateCombined("VosskStationLights" + nameSuffix, parent,
-                    vosskStationLightsMesh, modelLists.VosskStationLights, StationMaterials.VosskStationLights, false);
+                PropMeshUtil.CreateCombined("FactionStationBase" + nameSuffix, parent,
+                    vosskStationBaseMesh, modelLists.VosskStationBase, StationMaterials.StationBaseFor(factionStation), true);
+                PropMeshUtil.CreateCombined("FactionStationEmissive" + nameSuffix, parent,
+                    vosskStationEmissiveMesh, modelLists.VosskStationEmissive, StationMaterials.StationEmissiveFor(factionStation), false);
+                PropMeshUtil.CreateCombined("FactionStationLights" + nameSuffix, parent,
+                    vosskStationLightsMesh, modelLists.VosskStationLights, StationMaterials.StationLightsFor(factionStation), false);
             }
             PropMeshUtil.CreateCombined("CityWarmWindows" + nameSuffix, parent, PropMeshUtil.Cube,
                 warmWindows, WorldMaterials.WarmWindowFor(world), false);
@@ -6140,8 +6159,8 @@ namespace Groundfire
             {
                 if (useModels)
                 {
-                    modelLists.TreeGreen.AddRange(terraceGreen);
-                    modelLists.TreeTrunk.AddRange(terraceGreen);
+                    if (!WorldData.IsDuneWorld(world)) modelLists.TreeGreen.AddRange(terraceGreen); // #408 no park trees on Dune
+                    if (!WorldData.IsDuneWorld(world)) modelLists.TreeTrunk.AddRange(terraceGreen);
                     PropMeshUtil.CreateCombined("CityTerraceTree" + nameSuffix, parent,
                         parkTreeGreenMesh, modelLists.TreeGreen, WorldMaterials.TerraceGreenFor(world), false);
                     PropMeshUtil.CreateCombined("CityTerraceTrunk" + nameSuffix, parent,
@@ -7241,7 +7260,8 @@ namespace Groundfire
             // the station body — the station's own emissive is the
             // window glow). If the station meshes failed to load,
             // Vossk falls back to the Terran models.
-            bool useVosskStation = (WorldData.WorldOf(town) == WorldId.Vossk || WorldData.WorldOf(town) == WorldId.Vossk2) && useStationModels;
+            bool useVosskStation = useStationModels; // #408 faction ring
+            bool duneSandstone = WorldData.IsDuneWorld(WorldData.WorldOf(town));
             // 2026-12-13 (v373 piece A): Terran ring towers are
             // Jesse's buildings (small = the Apartment slot,
             // tall = the Office + Poly slots) at the same
@@ -7429,7 +7449,7 @@ namespace Groundfire
                         modelLists.TerranTall.Add(towerMatrix);
                     }
                 }
-                else if (useModels)
+                else if (useModels && !duneSandstone)
                 {
                     // 2026-11-30 model replacement: taperIdx picks the
                     // real building model (see ModelLists). The glass

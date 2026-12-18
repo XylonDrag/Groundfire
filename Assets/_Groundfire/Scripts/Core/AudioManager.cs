@@ -2637,7 +2637,12 @@ namespace Groundfire
             // playing the wrong track quietly. If the clip is
             // absent from the build entirely, no retry can conjure
             // it: that needs a clean rebuild on the build machine.
-            if (GameManager.CurrentWorld == WorldId.Terran
+            if ((GameManager.CurrentWorld == WorldId.Terran
+                    || GameManager.CurrentWorld == WorldId.Earth
+                    || GameManager.CurrentWorld == WorldId.DeepKappaColonialNavy
+                    || GameManager.CurrentWorld == WorldId.DeepKappaRebel
+                    || GameManager.CurrentWorld == WorldId.DeepKappaPirate
+                    || GameManager.CurrentWorld == WorldId.DeepKappaAquarianMysteriousMarineSpecies)
                 && GameManager.Instance != null
                 && GameManager.Instance.PlayerVehicle != null
                 && GameManager.Instance.PlayerVehicle.IsDiving
@@ -3840,7 +3845,15 @@ namespace Groundfire
             // every-frame DesiredMusicClip poll — the crossfade in
             // UpdateMusic swaps the track. If the file is missing,
             // fall through to the default track.
-            if (GameManager.CurrentWorld == WorldId.Terran
+            // Build #408 (Jesse): same underwater music on Earth
+            // and every DEEP-category Kappa planet as Terran
+            // Outpost underwater.
+            if ((GameManager.CurrentWorld == WorldId.Terran
+                    || GameManager.CurrentWorld == WorldId.Earth
+                    || GameManager.CurrentWorld == WorldId.DeepKappaColonialNavy
+                    || GameManager.CurrentWorld == WorldId.DeepKappaRebel
+                    || GameManager.CurrentWorld == WorldId.DeepKappaPirate
+                    || GameManager.CurrentWorld == WorldId.DeepKappaAquarianMysteriousMarineSpecies)
                 && GameManager.Instance != null
                 && GameManager.Instance.PlayerVehicle != null
                 && GameManager.Instance.PlayerVehicle.IsDiving

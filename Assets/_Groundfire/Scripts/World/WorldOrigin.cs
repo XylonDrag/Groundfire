@@ -72,6 +72,7 @@ namespace Groundfire
             // Colliders / rigidbodies follow the teleported roots
             // before the next physics step reads them.
             Physics.SyncTransforms();
+            // Build #408: see AnchorBakedGeometry.
             // Cached render positions (autopilot waypoints, NPC
             // homes, mission targets, neighbour discs...) adjust
             // by the same delta.
@@ -79,6 +80,26 @@ namespace Groundfire
             Debug.Log("[WorldOrigin] origin -> " + world
                 + " (logical " + WorldData.OriginX + "), shifted "
                 + moved + " roots by " + deltaX + " m");
+        }
+
+        /// <summary>Build #408 (Jesse Dune video): baked-geometry
+        /// children of a pre-existing builder root (OceanBuilder
+        /// land bands / water / seabed, rig/sky/water station
+        /// roots) carry render-space vertices and a zero local
+        /// position. The builder root itself rides every origin
+        /// shift (its position is -OriginX), so a child built
+        /// AFTER a shift to its own world (load-direct save:
+        /// ApplySaveData assigns CurrentWorld, shifting, BEFORE
+        /// EnsureBuilt builds the world) landed double-offset —
+        /// Arrakis land bands sat 560 km west, leaving the grey
+        /// void beyond the terrain rect Jesse filmed. Anchoring
+        /// the child's WORLD position to zero right after
+        /// parenting makes its baked vertices land exactly in
+        /// render space whenever it was built; future shifts
+        /// move the root and carry it correctly.</summary>
+        public static void AnchorBakedGeometry(GameObject go)
+        {
+            if (go != null) go.transform.position = Vector3.zero;
         }
     }
 }

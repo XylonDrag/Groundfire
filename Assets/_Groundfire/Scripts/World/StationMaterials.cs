@@ -278,8 +278,17 @@ namespace Groundfire
         /// destination classification and the space-floor helper
         /// read it repeatedly.
         /// </summary>
+        // Build #408: dock positions are render-space; the
+        // cache must not survive an origin shift (stale dock
+        // points after travel — Saturn/Earth, Valkyrie gate).
+        private static bool dockCacheHooked;
         public static Vector3 StationDockPositionFor(WorldId world)
         {
+            if (!dockCacheHooked)
+            {
+                dockCacheHooked = true;
+                WorldData.OnOriginShifted += delegate { dockPositionCache.Clear(); };
+            }
             Vector3 cached;
             if (dockPositionCache.TryGetValue(world, out cached))
             {
@@ -322,6 +331,10 @@ namespace Groundfire
             return dock;
         }
 
+        // Build #408: faction building ring materials by mesh name.
+        public static Material StationBaseFor(string station) { return Base(station, Color.white); }
+        public static Material StationEmissiveFor(string station) { return Emissive(station, Color.white); }
+        public static Material StationLightsFor(string station) { return Lights(station, Color.white); }
         public static Material VosskStationBase { get { return Base("VosskStation", Color.white); } }
         public static Material VosskStationEmissive { get { return Emissive("VosskStation", Color.white); } }
         public static Material VosskStationLights { get { return Lights("VosskStation", Color.white); } }

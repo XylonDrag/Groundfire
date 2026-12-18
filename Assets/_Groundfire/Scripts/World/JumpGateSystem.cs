@@ -3036,6 +3036,19 @@ namespace Groundfire
             // ring (28840, 250, -400) yaw 270°. Capture the origin
             // BEFORE the world flips below.
             WorldId origin = GameManager.CurrentWorld;
+            // backdrop408 (Jesse: Valkyrie gate / Saturn->Earth =
+            // Mars space black): this funnel assumed IsInSpace
+            // was already true and never applied space rendering,
+            // so a ground system gate arriving in space kept the
+            // ground skybox/fog with the backdrop forced off.
+            // Assert space mode here; capture ground state only
+            // when actually leaving the ground.
+            bool wasInSpace408 = IsInSpace;
+            if (!wasInSpace408)
+            {
+                CaptureGroundRendering();
+                IsInSpace = true;
+            }
             GameManager.CurrentWorld = destination;
             // The ring was the autopilot's final waypoint — the
             // jump IS the arrival. Drop the autopilot (and so the
@@ -3078,6 +3091,9 @@ namespace Groundfire
             // 10 s cooldown re-arm below.
             ArmGateArrivalGrace();
             vc.SyncHeading();
+            // backdrop408: re-assert space rendering on every
+            // inter-world arrival (idempotent; heals desync).
+            ApplySpaceRendering();
             // 2026-12-04 (build 83 — Jesse: the gate bounces back
             // to Terran): the 5 s cooldown was armed in
             // RequestInterWorldJump BEFORE the async Vossk build,
@@ -3151,6 +3167,12 @@ namespace Groundfire
                 vc.transform.position = position;
                 vc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 vc.SyncHeading();
+                // backdrop408: same-side space teleport still
+                // re-asserts space rendering (desync heal).
+                if (toSpace)
+                {
+                    instance.ApplySpaceRendering();
+                }
             }
             // Build #403 / v395: any teleport INTO space arms
             // the arrival grace (Kahdor gate rows land 40 m from

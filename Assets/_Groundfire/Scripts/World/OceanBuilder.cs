@@ -1896,6 +1896,7 @@ namespace Groundfire
 
             GameObject go = new GameObject("OceanSeabed" + nameSuffix);
             go.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(go); // #408
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial =
                 WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.08f, 0.10f, 0.13f), world), 0.05f, 0.4f);
@@ -2119,6 +2120,7 @@ namespace Groundfire
 
             GameObject go = new GameObject(name);
             go.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(go); // #408
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = landMat;
         }
@@ -2830,6 +2832,7 @@ namespace Groundfire
 
             GameObject go = new GameObject(name);
             go.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(go); // #408
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = material;
         }
@@ -2935,6 +2938,7 @@ namespace Groundfire
 
             GameObject go = new GameObject(name);
             go.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(go); // #408
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial =
                 WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.08f, 0.10f, 0.13f), world), 0.05f, 0.4f);
@@ -3118,6 +3122,7 @@ namespace Groundfire
             mesh.RecalculateBounds();
             GameObject go = new GameObject(name);
             go.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(go); // #408
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = material;
         }
@@ -3176,6 +3181,7 @@ namespace Groundfire
             mesh.RecalculateBounds();
             GameObject go = new GameObject("BridgeDeckGlow" + nameSuffix);
             go.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(go); // #408
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlueFor(world);
         }
@@ -3227,6 +3233,7 @@ namespace Groundfire
             railMesh.RecalculateBounds();
             GameObject railObject = new GameObject("BridgeRails" + nameSuffix);
             railObject.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(railObject); // #408
             railObject.AddComponent<MeshFilter>().sharedMesh = railMesh;
             railObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.ArchSilverFor(world);
             Mesh neonMesh = new Mesh();
@@ -3238,6 +3245,7 @@ namespace Groundfire
             neonMesh.RecalculateBounds();
             GameObject neonObject = new GameObject("BridgeRailNeon" + nameSuffix);
             neonObject.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(neonObject); // #408
             neonObject.AddComponent<MeshFilter>().sharedMesh = neonMesh;
             neonObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlueFor(world);
         }
@@ -3347,6 +3355,7 @@ namespace Groundfire
             float cx = rigPos.x;
             float cz = rigPos.z;
             rigRoot.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(rigRoot); // #408
 
             // Deck slab 40 x 40 m, top at +6 m.
             List<Matrix4x4> deck = new List<Matrix4x4>();
@@ -3517,6 +3526,7 @@ namespace Groundfire
             WorldId world = WorldData.WorldOf(skyTown);
             GameObject skyRoot = new GameObject("SkyStation" + nameSuffix);
             skyRoot.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(skyRoot); // #408
             Vector3 c = SkyStationCentre + new Vector3(offsetX, 0f, 0f);
 
             // Platform disc, 36 m across, 2 m thick, top at 200 m.
@@ -3591,6 +3601,7 @@ namespace Groundfire
             WorldId world = WorldData.WorldOf(waterTown);
             GameObject waterRoot = new GameObject("WaterStation" + nameSuffix);
             waterRoot.transform.SetParent(transform, false);
+            WorldOrigin.AnchorBakedGeometry(waterRoot); // #408
             Vector2 pc = WaterPadCentre + new Vector2(offsetX, 0f);
 
             // Pad slab 40 x 40 m, top at -1000 m.

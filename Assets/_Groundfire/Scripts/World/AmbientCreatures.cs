@@ -2841,7 +2841,14 @@ namespace Groundfire
             {
                 playerWorld = WorldData.WorldForX(playerVc.transform.position.x);
             }
-            if (World != playerWorld)
+            // Build #408 (Jesse: no sea life seen in DEEP):
+            // WorldForX edge mapping can read a neighbouring
+            // generic world at the far side of a Deep ocean,
+            // freezing its whole population. CurrentWorld is
+            // authoritative after travel/load — animate when
+            // either agrees. Same sea roster/density as
+            // Terran Outpost and Earth (SpawnAll sea kinds).
+            if (World != playerWorld && World != GameManager.CurrentWorld)
             {
                 UpdateMineCreatures();
                 return;

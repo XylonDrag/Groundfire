@@ -4795,6 +4795,11 @@ namespace Groundfire
         /// flashes its toast on the way to a reachable one). The
         /// synthetic mine exit is not a garage and is never a DOCK
         /// target. No live player vehicle = a toast, no action.
+        /// Build #408 (Jesse, 2026-12-18): in space DOCK takes
+        /// the nearest SPACE station in this space area, never
+        /// down to the planet — only StationKind.Space rows of
+        /// the current world qualify there. Ground / sky dock
+        /// is unchanged.
         /// </summary>
         public void DockNearestGarage()
         {
@@ -4815,16 +4820,28 @@ namespace Groundfire
                 return;
             }
             Vector3 myPos = controller.transform.position;
+            bool dockInSpace = JumpGateSystem.IsInSpace;
             // Garages only, nearest-first — the mine exit is a
-            // portal, not a hangar.
+            // portal, not a hangar. Build #408 (Jesse): in
+            // space only this area's space stations qualify —
+            // a nearer ground town below must never win and
+            // send DOCK down to the planet. BuildStationList
+            // is current-world-only, so these are the stations
+            // in this space area.
             List<StationDestination> stations = BuildStationList();
             List<StationDestination> garages = new List<StationDestination>();
             for (int i = 0; i < stations.Count; i++)
             {
-                if (!stations[i].IsMineExit)
+                if (stations[i].IsMineExit)
                 {
-                    garages.Add(stations[i]);
+                    continue;
                 }
+                if (dockInSpace
+                    && stations[i].Kind != StationKind.Space)
+                {
+                    continue;
+                }
+                garages.Add(stations[i]);
             }
             garages.Sort(delegate (StationDestination a, StationDestination b)
             {
@@ -4836,7 +4853,9 @@ namespace Groundfire
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("NO HANGAR IN REACH", 2f);
+                    HUD.Instance.ShowMessage(dockInSpace
+                        ? "NO SPACE STATION IN THIS AREA"
+                        : "NO HANGAR IN REACH", 2f);
                 }
                 return;
             }
@@ -4874,7 +4893,7 @@ namespace Groundfire
             // EngageStation's own refusal rules, checked here first
             // (see the doc comment above).
             bool startUnderground = MineGateway.IsUnderground;
-            bool startInSpace = JumpGateSystem.IsInSpace;
+            bool startInSpace = dockInSpace;
             for (int i = 0; i < garages.Count; i++)
             {
                 StationDestination station = garages[i];

@@ -5572,10 +5572,9 @@ namespace Groundfire
         // radius: all shells off, corridor stars on black.
         private void UpdateBackdropShells()
         {
-            if (nebulaShells.Count == 0 && starShells.Count == 0)
-            {
-                return;
-            }
+            // backdrop408: NO early return when no shells exist
+            // yet — that state must reach the build-on-demand
+            // below, or space stays black forever.
             bool show = JumpGateSystem.IsInSpace;
             Vector3 camPos = Vector3.zero;
             WorldId current = GameManager.CurrentWorld;
@@ -5607,7 +5606,10 @@ namespace Groundfire
                     // one, else the current world's. Corridor
                     // transit keeps its sparse-stars look.
                     float followSq = NebulaFollowRadius * NebulaFollowRadius;
-                    show = !GalaxyTravel.InTransit;
+                    // backdrop408: backdrop even in transit — a
+                    // stuck InTransit after a wrong-world arrival
+                    // must not black space out (Jesse: Mars).
+                    show = true;
                     for (int w = 0; w < nebulaWorlds.Count; w++)
                     {
                         Vector3 ws = JumpGateSystem.StationPositionFor(nebulaWorlds[w]);
@@ -5619,12 +5621,51 @@ namespace Groundfire
                     }
                 }
             }
+            // Build #408 (Jesse: Saturn->Earth / Valkyrie gate =
+            // Mars space black): if the destination world's
+            // shells were never built (or built under a stale
+            // origin), space rendered pure black. Build them on
+            // demand for the current world, and if that still
+            // yields nothing, show any built shell — a backdrop
+            // in the wrong palette beats black space.
+            if (show && !nebulaWorlds.Contains(current))
+            {
+                BuildStarShell(current);
+                BuildNebulaShell(current);
+            }
+            if (show && !nebulaWorlds.Contains(current) && nebulaWorlds.Count > 0)
+            {
+                current = nebulaWorlds[0];
+            }
+            // backdrop408: enforce space clear every frame while
+            // in space — transition-only ApplySpaceRendering can
+            // be undone by a repaint/restore race on a wrong-
+            // world arrival, leaving black behind the shells.
+            if (show && cachedNebulaCam != null)
+            {
+                cachedNebulaCam.clearFlags = CameraClearFlags.SolidColor;
+                cachedNebulaCam.backgroundColor = current == WorldId.Mars
+                    ? new Color(0.10f, 0.04f, 0.02f)
+                    : new Color(0.01f, 0.03f, 0.07f);
+                if (RenderSettings.skybox != null)
+                {
+                    RenderSettings.skybox = null;
+                }
+                if (RenderSettings.fog)
+                {
+                    RenderSettings.fog = false;
+                }
+            }
             for (int i = 0; i < nebulaShells.Count; i++)
             {
                 bool active = show && nebulaWorlds[i] == current;
                 if (nebulaShells[i].gameObject.activeSelf != active)
                 {
                     nebulaShells[i].gameObject.SetActive(active);
+                    if (active)
+                    {
+                        EnableShellRenderers408(nebulaShells[i]);
+                    }
                 }
                 if (active)
                 {
@@ -5637,10 +5678,30 @@ namespace Groundfire
                 if (starShells[i].gameObject.activeSelf != active)
                 {
                     starShells[i].gameObject.SetActive(active);
+                    if (active)
+                    {
+                        EnableShellRenderers408(starShells[i]);
+                    }
                 }
                 if (active)
                 {
                     starShells[i].position = camPos;
+                }
+            }
+        }
+
+        // backdrop408: GroundVisibility disables shell renderers
+        // on the ground; re-activating the GameObject alone can
+        // leave an active-but-invisible shell (black space) when
+        // the space funnel was skipped on a wrong arrival.
+        private static void EnableShellRenderers408(Transform shell)
+        {
+            Renderer[] rends = shell.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+            {
+                if (rends[i] != null && !rends[i].enabled)
+                {
+                    rends[i].enabled = true;
                 }
             }
         }
