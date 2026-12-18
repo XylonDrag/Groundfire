@@ -447,7 +447,17 @@ namespace Groundfire
         // 2026-12-15 build #394 (v386): Armageddon Shuttle — supplied by Jesse (fixed file, no author in GLB metadata).
         ArmageddonShuttle = 372,
         // 2026-12-17 build #395 (v387): Starship Enterprise NCC-1701 — retextured file supplied by Jesse (no author in GLB metadata).
-        EnterpriseNCC1701 = 373 }
+        EnterpriseNCC1701 = 373,
+        // 2026-12-17 build #400 (v392): TMNT Turtle Van — Sketchfab by Tigerar1 (@allanromanreyes), Free Standard.
+        TmntTurtleVan = 374,
+        // 2026-12-17 build #400 (v392): Optimus Prime G1 Truck and Trailer — model made by Jesse himself (no author in GLB metadata).
+        OptimusPrimeG1 = 375,
+        // 2026-12-17 build #400 (v392): Optimus Prime Movie Truck and Trailer — supplied by Jesse (no author in GLB metadata), credited Jesse.
+        OptimusPrimeMovie = 376,
+        // 2026-12-17 build #400 (v392): Classic Bumblebee Camaro (second-generation) — supplied by Jesse (no author in GLB metadata), credited Jesse.
+        BumblebeeClassicCamaro = 377,
+        // 2026-12-17 build #400 (v392): Modern Bumblebee Camaro (fifth-generation) — supplied by Jesse (no author in GLB metadata), credited Jesse.
+        BumblebeeModernCamaro = 378 }
 
     public static class WorldData
     {

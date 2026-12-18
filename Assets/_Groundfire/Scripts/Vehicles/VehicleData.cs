@@ -2270,6 +2270,26 @@ namespace Groundfire
                     // 2026-12-17 build #395 (v387): stats PROPOSED — 150 m capital ship, heavy hull, ponderous turn.
                     return new VehicleData(VehicleId.EnterpriseNCC1701, "U.S.S. Enterprise NCC-1701",
                         450000, 55f, 18f, 0.7f, 4500f, 60, "Heavy MG", 14f, 6f);
+                case VehicleId.TmntTurtleVan:
+                    // 2026-12-17 build #400 (v392): stats PROPOSED (Jewel's calls) — armoured party van, 6.85 m min-scale rule, heavy hull, big cargo.
+                    return new VehicleData(VehicleId.TmntTurtleVan, "TMNT Turtle Van",
+                        32000, 46f, 28f, 1.3f, 850f, 14, "Heavy MG", 14f, 6f);
+                case VehicleId.OptimusPrimeG1:
+                    // 2026-12-17 build #400 (v392): stats PROPOSED (Jewel's calls) — 16 m cab+trailer rig made by Jesse, heavy hull, ponderous turn, big cargo.
+                    return new VehicleData(VehicleId.OptimusPrimeG1, "Optimus Prime G1 Truck and Trailer",
+                        48000, 44f, 20f, 0.9f, 1400f, 60, "Heavy MG", 14f, 6f);
+                case VehicleId.OptimusPrimeMovie:
+                    // 2026-12-17 build #400 (v392): stats PROPOSED (Jewel's calls) — 17.5 m movie cab+trailer rig supplied by Jesse, heavier/faster than G1, ponderous turn, big cargo.
+                    return new VehicleData(VehicleId.OptimusPrimeMovie, "Optimus Prime Movie Truck and Trailer",
+                        55000, 48f, 22f, 0.9f, 1600f, 65, "Heavy MG", 14f, 6f);
+                case VehicleId.BumblebeeClassicCamaro:
+                    // 2026-12-17 build #400 (v392): stats PROPOSED (Jewel's calls) — classic second-gen Camaro, 6.85 m min-scale rule, muscle-car pace.
+                    return new VehicleData(VehicleId.BumblebeeClassicCamaro, "Classic Bumblebee Camaro",
+                        36000, 52f, 34f, 1.5f, 700f, 8, "Heavy MG", 14f, 6f);
+                case VehicleId.BumblebeeModernCamaro:
+                    // 2026-12-17 build #400 (v392): stats PROPOSED (Jewel's calls) — modern fifth-gen Camaro, 6.85 m min-scale rule, faster than the classic.
+                    return new VehicleData(VehicleId.BumblebeeModernCamaro, "Modern Bumblebee Camaro",
+                        42000, 58f, 38f, 1.6f, 750f, 8, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

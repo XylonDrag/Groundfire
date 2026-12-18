@@ -196,6 +196,29 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Armageddon — Theme from Armageddon and End-of-Movie Music", "Trevor Rabin", "Non-commercial fan work", "",
                 "Armageddon music, supplied by Jesse, played in order for the Armageddon Shuttle, looping: 1. Theme from Armageddon, 2. End-of-Movie Music. The files' own tags name no composer; the 1998 film score is by Trevor Rabin"),
+            // 2026-12-17 build #400 (v392): the TMNT theme,
+            // supplied by Jesse for the Turtle Van (1:28).
+            new CreditEntry("MUSIC",
+                "Teenage Mutant Ninja Turtles Theme", "Supplied by Jesse", "Non-commercial fan work", "",
+                "Teenage Mutant Ninja Turtles theme, supplied by Jesse, played looped for the TMNT Turtle Van"),
+            // 2026-12-17 build #400 (v392): Transformers G1
+            // Season 1 intro and outro, supplied by Jesse for
+            // Optimus Prime (1:17).
+            new CreditEntry("MUSIC",
+                "Transformers G1 Season 1 Intro and Outro", "Supplied by Jesse", "Non-commercial fan work", "",
+                "Transformers G1 Season 1 intro and outro, supplied by Jesse, played looped for Optimus Prime G1 Truck and Trailer"),
+            // 2026-12-17 build #400 (v392): Arrival to Earth by
+            // Steve Jablonsky, supplied by Jesse for the movie
+            // Optimus rig (5:28).
+            new CreditEntry("MUSIC",
+                "Arrival to Earth", "Steve Jablonsky, supplied by Jesse", "Non-commercial fan work", "",
+                "Arrival to Earth by Steve Jablonsky, supplied by Jesse, played looped for Optimus Prime Movie Truck and Trailer"),
+            // 2026-12-17 build #400 (v392): Bumblebee by Steve
+            // Jablonsky, supplied by Jesse for both Bumblebee
+            // Camaros (3:59).
+            new CreditEntry("MUSIC",
+                "Bumblebee", "Steve Jablonsky, supplied by Jesse", "Non-commercial fan work", "",
+                "Bumblebee by Steve Jablonsky, supplied by Jesse, played looped for both Bumblebee Camaros"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade. Build #392
@@ -707,6 +730,26 @@ namespace Groundfire
                 "U.S.S. Enterprise NCC-1701", "Jesse", "Non-commercial fan work",
                 "",
                 "Model made by Jesse — U.S.S. Enterprise NCC-1701"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "TMNT Turtle Van", "Tigerar1 (@allanromanreyes)", "Free Standard",
+                "https://sketchfab.com/3d-models/tmnt-turtle-van-521094754fae46daa95c5fad687ee2d5",
+                "TMNT Turtle Van by Tigerar1 on Sketchfab (Free Standard licence)"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Optimus Prime G1 Truck and Trailer", "Jesse", "Non-commercial fan work",
+                "",
+                "Model made by Jesse — Optimus Prime G1 truck and trailer"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Optimus Prime Movie Truck and Trailer", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Optimus Prime movie truck and trailer"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Classic Bumblebee Camaro", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Bumblebee classic Camaro"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Modern Bumblebee Camaro", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Bumblebee modern Camaro"),
             // 2026-12-15 build #392 (v384): Arrakis dressing —
             // author/license/source verified from each GLB's
             // asset.extras; supplied by Jesse.

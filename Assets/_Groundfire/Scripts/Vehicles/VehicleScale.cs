@@ -235,6 +235,11 @@ namespace Groundfire
                 case VehicleId.MenInBlackFlyingCar: return 6.85f;
                 case VehicleId.ArmageddonShuttle: return 30.00f;
                 case VehicleId.EnterpriseNCC1701: return 150.00f;
+                case VehicleId.TmntTurtleVan: return 6.85f;
+                case VehicleId.OptimusPrimeG1: return 16.00f;
+                case VehicleId.OptimusPrimeMovie: return 17.50f;
+                case VehicleId.BumblebeeClassicCamaro: return 6.85f;
+                case VehicleId.BumblebeeModernCamaro: return 6.85f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;

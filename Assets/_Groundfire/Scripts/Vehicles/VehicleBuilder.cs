@@ -1279,6 +1279,36 @@ namespace Groundfire
                 // 2026-12-17 build #395 (v387): Enterprise retextured file supplied by Jesse (no author in GLB metadata). Saucer/bridge nose +Z, twin nacelles aft with orange bussards forward — exhaust at the dark aft caps, flame diameter 6 m for the 150 m hull.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "EnterpriseNCC1701", "EnterpriseNCC1701", 0.07520890f, 16.751f, 69.12f, 33.50f, 150.00f, exhaustSettings, 6.0f);
             }
+            else if (id == VehicleId.TmntTurtleVan)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #400 (v392): TMNT Turtle Van by Tigerar1 (Sketchfab Free Standard). Turtle-shell nose +Z, roof cannons forward, twin exhaust pipes aft — flame diameter 0.35 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "TmntTurtleVan", "TmntTurtleVan", 0.00343454f, 2.530f, 4.43f, 5.06f, 6.85f, exhaustSettings, 0.35f);
+            }
+            else if (id == VehicleId.OptimusPrimeG1)
+            {
+                frontZ = 8.000f;
+                // 2026-12-17 build #400 (v392): Optimus Prime G1 Truck and Trailer made by Jesse (no author in GLB metadata). Cab nose +Z, trailer aft as one vehicle, twin exhaust stacks behind cab — flame diameter 0.45 m at the stack tops.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "OptimusPrimeG1", "OptimusPrimeG1", 0.00802228f, 2.306f, 3.05f, 4.61f, 16.00f, exhaustSettings, 0.45f);
+            }
+            else if (id == VehicleId.OptimusPrimeMovie)
+            {
+                frontZ = 8.750f;
+                // 2026-12-17 build #400 (v392): Optimus Prime Movie Truck and Trailer supplied by Jesse (no author in GLB metadata), credited Jesse. Cab nose +Z, trailer aft as one vehicle, twin exhaust stacks behind cab — flame diameter 0.45 m at the stack tops.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "OptimusPrimeMovie", "OptimusPrimeMovie", 0.00877437f, 1.732f, 2.57f, 3.46f, 17.50f, exhaustSettings, 0.45f);
+            }
+            else if (id == VehicleId.BumblebeeClassicCamaro)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #400 (v392): Classic Bumblebee Camaro supplied by Jesse (no author in GLB metadata), credited Jesse. Nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "BumblebeeClassicCamaro", "BumblebeeClassicCamaro", 0.00343454f, 0.964f, 2.80f, 1.93f, 6.85f, exhaustSettings, 0.25f);
+            }
+            else if (id == VehicleId.BumblebeeModernCamaro)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #400 (v392): Modern Bumblebee Camaro supplied by Jesse (no author in GLB metadata), credited Jesse. Nose +Z, dual exhaust tips at the rear — flame diameter 0.25 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "BumblebeeModernCamaro", "BumblebeeModernCamaro", 0.00343454f, 1.004f, 3.06f, 2.01f, 6.85f, exhaustSettings, 0.25f);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

@@ -409,6 +409,25 @@ namespace Groundfire
         // track while equipped, looped. The file's own tags
         // name no artist; the filename does (see credits).
         private AudioClip ghostbustersClip;
+        // 2026-12-17 (Jesse, build #400): the TMNT theme
+        // (Resources/Audio/TmntTheme.mp3, 1:28, supplied by
+        // Jesse) — the Turtle Van's track while equipped, looped.
+        private AudioClip tmntClip;
+        // 2026-12-17 (Jesse, build #400): Optimus Prime music
+        // (Resources/Audio/OptimusTheme.mp3, 1:17, supplied by
+        // Jesse) — Transformers G1 intro/outro looped while
+        // Optimus is equipped.
+        private AudioClip optimusClip;
+        // 2026-12-17 (Jesse, build #400): Arrival to Earth
+        // (Resources/Audio/OptimusMovieTheme.mp3, 5:28, Steve
+        // Jablonsky, supplied by Jesse) — movie Optimus track
+        // while equipped, looped.
+        private AudioClip optimusMovieClip;
+        // 2026-12-17 (Jesse, build #400): Bumblebee
+        // (Resources/Audio/BumblebeeTheme.mp3, 3:59, Steve
+        // Jablonsky, supplied by Jesse) — shared track for both
+        // Bumblebee Camaros while equipped, looped.
+        private AudioClip bumblebeeClip;
         // 2026-12-13 (Jesse, build #383): the Ecto-1 siren
         // (Resources/Audio/Ecto1Siren.mp3, 0:18, supplied by
         // Jesse; file title "Ecto-1_Ecto-1A Siren Sound") —
@@ -3191,6 +3210,52 @@ namespace Groundfire
                 AudioClip armageddonClip = ArmageddonPlaylistClip();
                 return armageddonClip != null ? armageddonClip : battleClip;
             }
+            // 2026-12-17 (Jesse, build #400): the TMNT theme
+            // whenever the built-in Turtle Van is equipped —
+            // driving or flying, looped, never on the main menu
+            // (menu track wins above). Exact VehicleId match,
+            // per-mod music still wins. Fallback battle loop.
+            bool isTmnt = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.TmntTurtleVan
+                && ModManager.SelectedDef == null;
+            if (isTmnt)
+            {
+                return tmntClip != null ? tmntClip : battleClip;
+            }
+            // 2026-12-17 (Jesse, build #400): Optimus slot —
+            // Transformers G1 intro/outro looped while equipped,
+            // never on the main menu (menu track wins above).
+            // Exact VehicleId match, per-mod music still wins.
+            bool isOptimus = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.OptimusPrimeG1
+                && ModManager.SelectedDef == null;
+            if (isOptimus)
+            {
+                return optimusClip != null ? optimusClip : battleClip;
+            }
+            // 2026-12-17 (Jesse, build #400): Arrival to Earth
+            // looped while the movie Optimus rig is equipped,
+            // never on the main menu (menu track wins above).
+            // Exact VehicleId match, per-mod music still wins.
+            bool isOptimusMovie = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.OptimusPrimeMovie
+                && ModManager.SelectedDef == null;
+            if (isOptimusMovie)
+            {
+                return optimusMovieClip != null ? optimusMovieClip : battleClip;
+            }
+            // 2026-12-17 (Jesse, build #400): Bumblebee looped
+            // while either Bumblebee Camaro is equipped, never on
+            // the main menu (menu track wins above). Exact
+            // VehicleId match, per-mod music still wins.
+            bool isBumblebee = gameManager != null
+                && (gameManager.CurrentVehicle == VehicleId.BumblebeeClassicCamaro
+                    || gameManager.CurrentVehicle == VehicleId.BumblebeeModernCamaro)
+                && ModManager.SelectedDef == null;
+            if (isBumblebee)
+            {
+                return bumblebeeClip != null ? bumblebeeClip : battleClip;
+            }
             // 2026-12-05 (Jesse, build #119; precedence flipped
             // 2026-12-05 per Jesse — "Yes vehicle music wins"):
             // the Vossk homeworld has its own music — "Methodic
@@ -3785,6 +3850,32 @@ namespace Groundfire
                 if (ghostbustersClip == null)
                 {
                     Debug.LogWarning("[AudioManager] Ghostbusters not found — the Ecto-1 falls back to the synthesized battle loop.");
+                }
+            }
+            if (tmntClip == null)
+            {
+                // 2026-12-17 (Jesse, build #400): his TMNT theme
+                // (Resources/Audio/TmntTheme.mp3, 1:28) is the
+                // Turtle Van's music, looped while equipped.
+                tmntClip = Resources.Load<AudioClip>("Audio/TmntTheme");
+                optimusClip = Resources.Load<AudioClip>("Audio/OptimusTheme");
+                optimusMovieClip = Resources.Load<AudioClip>("Audio/OptimusMovieTheme");
+                bumblebeeClip = Resources.Load<AudioClip>("Audio/BumblebeeTheme");
+                if (bumblebeeClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] BumblebeeTheme not found — the Bumblebee Camaros fall back to the synthesized battle loop.");
+                }
+                if (optimusMovieClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] OptimusMovieTheme not found — Optimus Prime Movie falls back to the synthesized battle loop.");
+                }
+                if (optimusClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] OptimusTheme not found — Optimus Prime falls back to the synthesized battle loop.");
+                }
+                if (tmntClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] TmntTheme not found — the TMNT Turtle Van falls back to the synthesized battle loop.");
                 }
             }
             // 2026-12-17 (Jesse, build #396): his two Star

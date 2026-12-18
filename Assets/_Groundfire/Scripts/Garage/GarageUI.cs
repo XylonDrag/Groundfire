@@ -4389,6 +4389,16 @@ namespace Groundfire
                 VehicleId.ArmageddonShuttle,
                 // 2026-12-17 build #395 (v387): Starship Enterprise NCC-1701, 450,000 cr proposed — one uniform roster in every garage.
                 VehicleId.EnterpriseNCC1701,
+                // 2026-12-17 build #400 (v392): TMNT Turtle Van, 32,000 cr proposed — one uniform roster in every garage.
+                VehicleId.TmntTurtleVan,
+                // 2026-12-17 build #400 (v392): Optimus Prime G1 Truck and Trailer, 48,000 cr proposed — one uniform roster in every garage.
+                VehicleId.OptimusPrimeG1,
+                // 2026-12-17 build #400 (v392): Optimus Prime Movie Truck and Trailer, 55,000 cr proposed — one uniform roster in every garage.
+                VehicleId.OptimusPrimeMovie,
+                // 2026-12-17 build #400 (v392): Classic Bumblebee Camaro, 36,000 cr proposed — one uniform roster in every garage.
+                VehicleId.BumblebeeClassicCamaro,
+                // 2026-12-17 build #400 (v392): Modern Bumblebee Camaro, 42,000 cr proposed — one uniform roster in every garage.
+                VehicleId.BumblebeeModernCamaro,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
