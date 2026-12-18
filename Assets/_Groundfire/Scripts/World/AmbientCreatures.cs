@@ -1704,6 +1704,7 @@ namespace Groundfire
         private void Awake()
         {
             World = s_createWorld;
+            WorldData.OnOriginShifted += OnOriginShifted407;
             s_createWorld = WorldId.Terran;
             if (s_instances.ContainsKey(World) && s_instances[World] != this)
             {
@@ -1716,8 +1717,34 @@ namespace Groundfire
             LogSpawnCounts();
         }
 
+        private static void ShiftCreatureList(List<Creature> list, float deltaX)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                Creature c = list[i];
+                c.centre.x += deltaX;
+                if (c.path != null)
+                {
+                    for (int j = 0; j < c.path.Length; j++)
+                    {
+                        c.path[j].x += deltaX;
+                    }
+                }
+                list[i] = c;
+            }
+        }
+
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            ShiftCreatureList(creatures, deltaX);
+            ShiftCreatureList(mineCreatures, deltaX);
+        }
+
         private void OnDestroy()
         {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
             CreatureSpawner current;
             if (s_instances.TryGetValue(World, out current) && current == this)
             {

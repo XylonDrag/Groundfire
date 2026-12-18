@@ -162,7 +162,22 @@ public class KahdorJump : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+            WorldData.OnOriginShifted += OnOriginShifted407;
     }
+
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            target.Position.x += deltaX;
+            portalCentre.x += deltaX;
+        }
+
+        private void OnDestroy()
+        {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
+        }
+
 
     /// <summary>
     /// Open the portal to the picked destination and fly the

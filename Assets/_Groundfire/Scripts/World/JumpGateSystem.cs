@@ -3226,7 +3226,7 @@ namespace Groundfire
             // position heuristic. Old space saves are all at
             // x > 4000 / 26000 / 46000 and restore to the NEW
             // station, which is what they should do.
-            if (data.currentWorld == WorldId.Vossk && data.playerPosition.x > 26000f)
+            if (data.currentWorld == WorldId.Vossk && data.playerPosition.x > WorldData.WorldOffsetFor(WorldId.Vossk) + 6000f) // build #407: render-space (was logical 26000)
             {
                 IsInSpace = true;
                 StartCoroutine(RestoreSpaceAfterLoad(WorldId.Vossk));
@@ -3238,7 +3238,7 @@ namespace Groundfire
             // east edge is 45000, so anything past 46000 is
             // unambiguously Void space (same rule as the Vossk
             // 26000 threshold above).
-            if (data.currentWorld == WorldId.Void && data.playerPosition.x > 46000f)
+            if (data.currentWorld == WorldId.Void && data.playerPosition.x > WorldData.WorldOffsetFor(WorldId.Void) + 6000f) // build #407: render-space (was logical 46000)
             {
                 IsInSpace = true;
                 StartCoroutine(RestoreSpaceAfterLoad(WorldId.Void));
@@ -4792,6 +4792,22 @@ namespace Groundfire
         private float nextRetryAt;
         private Vector3 prevCentre;
         private bool prevCentreValid;
+
+        // Build #407: cached centre rides the origin shift.
+        private void Awake()
+        {
+            WorldData.OnOriginShifted += OnOriginShifted407;
+        }
+
+        private void OnDestroy()
+        {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
+        }
+
+        private void OnOriginShifted407(float deltaX)
+        {
+            prevCentre.x += deltaX;
+        }
         private const float TriggerRadius = 14f;
 
         private void Update()

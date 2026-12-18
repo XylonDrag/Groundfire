@@ -594,8 +594,67 @@ namespace Groundfire
         // +20,000 m on X (plan §2 — clears the Terran star shell
         // by 3,500 m, invisible from Terran past the 6,000 m far
         // plane). Every Vossk position = Terran position + offset.
-        public const float WorldOffsetX = 20000f;
-        public static readonly Vector3 WorldOffset = new Vector3(WorldOffsetX, 0f, 0f);
+        // ---- Build #407 / v399 (Jesse: floating-origin relayout) ----
+        // The 466 worlds keep their LOGICAL offsets ((int)world *
+        // 20000 m, farthest 9,300,000 m — Kappa), but the scene
+        // origin floats to the player's world: OriginX is that
+        // world's logical offset and every render/physics position
+        // is logical - OriginX, so the current world always sits at
+        // x ~ 0 where float32 spacing is sub-millimetre (at
+        // 9,300,000 m it is ~1 m — the ship/terrain warp Jesse
+        // filmed on Kappa in v397/v398). This class is the single
+        // conversion point: WorldOffsetFor, the named *OffsetX /
+        // *Offset properties above/below, WorldForX and TownPos
+        // all speak RENDER space. WorldOrigin.ShiftTo (called from
+        // GameManager.CurrentWorld's setter) moves every scene root
+        // by the delta on a world change — relative geometry is
+        // unchanged, other worlds stay 20,000 m+ away — and raises
+        // OnOriginShifted so systems holding cached render
+        // positions adjust them by the same delta. Saves store the
+        // LOGICAL position (see GameManager.BuildSaveData), so old
+        // and new builds read each other's saves.
+        public static float OriginX { get; private set; }
+        public static WorldId OriginWorld { get; private set; }
+        public static event System.Action<float> OnOriginShifted;
+
+        /// <summary>The world's logical (pre-relayout) X offset —
+        /// the save-file / identity coordinate, never a render
+        /// position. Every world is (int)world * 20000 m: Terran 0,
+        /// Vossk 20000, Earth 540000, Arrakis 560000, first GoF2
+        /// 1040000, first Neox 3720000, first Extra 4220000, Kappa
+        /// (465) 9300000.</summary>
+        public static float LogicalOffsetFor(WorldId world)
+        {
+            return (int)world * 20000f;
+        }
+
+        /// <summary>Render-space X of a logical X.</summary>
+        public static float ToRenderX(float logicalX) { return logicalX - OriginX; }
+
+        /// <summary>Logical X of a render-space X.</summary>
+        public static float ToLogicalX(float renderX) { return renderX + OriginX; }
+
+        /// <summary>Called only by WorldOrigin.ShiftTo, before the
+        /// roots move, so position helpers already speak the new
+        /// render space while the shift runs.</summary>
+        public static void SetOrigin(WorldId world)
+        {
+            OriginWorld = world;
+            OriginX = LogicalOffsetFor(world);
+        }
+
+        /// <summary>Called only by WorldOrigin.ShiftTo, after the
+        /// roots move: cached render positions adjust by deltaX.</summary>
+        public static void RaiseOriginShifted(float deltaX)
+        {
+            if (OnOriginShifted != null)
+            {
+                OnOriginShifted.Invoke(deltaX);
+            }
+        }
+
+        public static float WorldOffsetX { get { return 20000f - OriginX; } }
+        public static Vector3 WorldOffset { get { return new Vector3(WorldOffsetX, 0f, 0f); } }
         // First Vossk TownId value (VosskDusthaven = 22); the
         // Terran towns are 0-21, the Vossk mirror 22-43.
         public const int VosskTownOffset = 22;
@@ -606,8 +665,8 @@ namespace Groundfire
         // the Vossk star shell the same way the Terran/Vossk
         // midpoint (x = 10000) clears Terran's. Every Void
         // position = Terran position + VoidOffsetX.
-        public const float VoidOffsetX = 40000f;
-        public static readonly Vector3 VoidOffset = new Vector3(VoidOffsetX, 0f, 0f);
+        public static float VoidOffsetX { get { return 40000f - OriginX; } }
+        public static Vector3 VoidOffset { get { return new Vector3(VoidOffsetX, 0f, 0f); } }
         // First Void TownId value (VoidDusthaven = 44); the
         // Vossk mirror is 22-43, the Void mirror 44-65. All
         // 22 are appended (same order as Terran/Vossk) so the
@@ -625,8 +684,8 @@ namespace Groundfire
         // Void star shell the same way the earlier midpoints clear
         // theirs. Every Mars position = Terran position +
         // MarsOffsetX.
-        public const float MarsOffsetX = 60000f;
-        public static readonly Vector3 MarsOffset = new Vector3(MarsOffsetX, 0f, 0f);
+        public static float MarsOffsetX { get { return 60000f - OriginX; } }
+        public static Vector3 MarsOffset { get { return new Vector3(MarsOffsetX, 0f, 0f); } }
         // First Mars TownId value (MarsDusthaven = 66); the Void
         // mirror is 44-65, the Mars mirror 66-87. All 22 are
         // appended (same order as Terran/Vossk/Void) so the mirror
@@ -643,44 +702,44 @@ namespace Groundfire
         // +80,000 m on X, Midorian +100,000 m, Pirate +120,000 m —
         // the same +20,000 m step again past Mars. Every new-world
         // position = Terran position + its offset.
-        public const float NivelianOffsetX = 80000f;
-        public static readonly Vector3 NivelianOffset = new Vector3(NivelianOffsetX, 0f, 0f);
-        public const float MidorianOffsetX = 100000f;
-        public static readonly Vector3 MidorianOffset = new Vector3(MidorianOffsetX, 0f, 0f);
-        public const float PirateOffsetX = 120000f;
-        public static readonly Vector3 PirateOffset = new Vector3(PirateOffsetX, 0f, 0f);
+        public static float NivelianOffsetX { get { return 80000f - OriginX; } }
+        public static Vector3 NivelianOffset { get { return new Vector3(NivelianOffsetX, 0f, 0f); } }
+        public static float MidorianOffsetX { get { return 100000f - OriginX; } }
+        public static Vector3 MidorianOffset { get { return new Vector3(MidorianOffsetX, 0f, 0f); } }
+        public static float PirateOffsetX { get { return 120000f - OriginX; } }
+        public static Vector3 PirateOffset { get { return new Vector3(PirateOffsetX, 0f, 0f); } }
         // 2026-12-08 (build #260, Jesse): seven new home
         // worlds - Octopod +140,000 m, Grey +160,000 m,
         // Bobolian +180,000 m, Ceti +200,000 m, Leonid
         // +220,000 m, Occular +240,000 m, Old Ones +260,000 m
         // - the same +20,000 m step again past Pirate. Every
         // new-world position = Terran position + its offset.
-        public const float OctopodOffsetX = 140000f;
-        public static readonly Vector3 OctopodOffset = new Vector3(OctopodOffsetX, 0f, 0f);
-        public const float GreyOffsetX = 160000f;
-        public static readonly Vector3 GreyOffset = new Vector3(GreyOffsetX, 0f, 0f);
-        public const float BobolianOffsetX = 180000f;
-        public static readonly Vector3 BobolianOffset = new Vector3(BobolianOffsetX, 0f, 0f);
-        public const float CetiOffsetX = 200000f;
-        public static readonly Vector3 CetiOffset = new Vector3(CetiOffsetX, 0f, 0f);
-        public const float LeonidOffsetX = 220000f;
-        public static readonly Vector3 LeonidOffset = new Vector3(LeonidOffsetX, 0f, 0f);
-        public const float OccularOffsetX = 240000f;
-        public static readonly Vector3 OccularOffset = new Vector3(OccularOffsetX, 0f, 0f);
-        public const float OldOnesOffsetX = 260000f;
-        public static readonly Vector3 OldOnesOffset = new Vector3(OldOnesOffsetX, 0f, 0f);
+        public static float OctopodOffsetX { get { return 140000f - OriginX; } }
+        public static Vector3 OctopodOffset { get { return new Vector3(OctopodOffsetX, 0f, 0f); } }
+        public static float GreyOffsetX { get { return 160000f - OriginX; } }
+        public static Vector3 GreyOffset { get { return new Vector3(GreyOffsetX, 0f, 0f); } }
+        public static float BobolianOffsetX { get { return 180000f - OriginX; } }
+        public static Vector3 BobolianOffset { get { return new Vector3(BobolianOffsetX, 0f, 0f); } }
+        public static float CetiOffsetX { get { return 200000f - OriginX; } }
+        public static Vector3 CetiOffset { get { return new Vector3(CetiOffsetX, 0f, 0f); } }
+        public static float LeonidOffsetX { get { return 220000f - OriginX; } }
+        public static Vector3 LeonidOffset { get { return new Vector3(LeonidOffsetX, 0f, 0f); } }
+        public static float OccularOffsetX { get { return 240000f - OriginX; } }
+        public static Vector3 OccularOffset { get { return new Vector3(OccularOffsetX, 0f, 0f); } }
+        public static float OldOnesOffsetX { get { return 260000f - OriginX; } }
+        public static Vector3 OldOnesOffset { get { return new Vector3(OldOnesOffsetX, 0f, 0f); } }
         // 2026-12-08 (build #264, Jesse): the Kaamo World
         // +280,000 m - the same +20,000 m step again past
         // Old Ones. Every new-world position = Terran
         // position + its offset.
-        public const float KaamoOffsetX = 280000f;
-        public static readonly Vector3 KaamoOffset = new Vector3(KaamoOffsetX, 0f, 0f);
+        public static float KaamoOffsetX { get { return 280000f - OriginX; } }
+        public static Vector3 KaamoOffset { get { return new Vector3(KaamoOffsetX, 0f, 0f); } }
         // 2026-12-08 (build #266, Jesse): the Water World
         // +300,000 m - the same +20,000 m step again past
         // Kaamo. Every new-world position = Terran
         // position + its offset.
-        public const float WaterOffsetX = 300000f;
-        public static readonly Vector3 WaterOffset = new Vector3(WaterOffsetX, 0f, 0f);
+        public static float WaterOffsetX { get { return 300000f - OriginX; } }
+        public static Vector3 WaterOffset { get { return new Vector3(WaterOffsetX, 0f, 0f); } }
         // First TownId value of each new world: Nivelian 100,
         // Midorian 122, Pirate 144. Nivelian/Midorian take the
         // standard 22-slot block (8 ground towns + OilRig +
@@ -727,14 +786,14 @@ namespace Groundfire
         // Midorian2 +360,000 m, Pirate2 +380,000 m - the same
         // +20,000 m step again past Water. Every new-world
         // position = Terran position + its offset.
-        public const float Vossk2OffsetX = 320000f;
-        public static readonly Vector3 Vossk2Offset = new Vector3(Vossk2OffsetX, 0f, 0f);
-        public const float Nivelian2OffsetX = 340000f;
-        public static readonly Vector3 Nivelian2Offset = new Vector3(Nivelian2OffsetX, 0f, 0f);
-        public const float Midorian2OffsetX = 360000f;
-        public static readonly Vector3 Midorian2Offset = new Vector3(Midorian2OffsetX, 0f, 0f);
-        public const float Pirate2OffsetX = 380000f;
-        public static readonly Vector3 Pirate2Offset = new Vector3(Pirate2OffsetX, 0f, 0f);
+        public static float Vossk2OffsetX { get { return 320000f - OriginX; } }
+        public static Vector3 Vossk2Offset { get { return new Vector3(Vossk2OffsetX, 0f, 0f); } }
+        public static float Nivelian2OffsetX { get { return 340000f - OriginX; } }
+        public static Vector3 Nivelian2Offset { get { return new Vector3(Nivelian2OffsetX, 0f, 0f); } }
+        public static float Midorian2OffsetX { get { return 360000f - OriginX; } }
+        public static Vector3 Midorian2Offset { get { return new Vector3(Midorian2OffsetX, 0f, 0f); } }
+        public static float Pirate2OffsetX { get { return 380000f - OriginX; } }
+        public static Vector3 Pirate2Offset { get { return new Vector3(Pirate2OffsetX, 0f, 0f); } }
         // First TownId value of each copy: Vossk2 438,
         // Nivelian2 466, Midorian2 494, Pirate2 522.
         // Vossk2/Nivelian2/Midorian2 take the standard 22-slot
@@ -754,25 +813,25 @@ namespace Groundfire
         // +520,000 m - the same +20,000 m step again past
         // Pirate2. Every new-world position = Terran position
         // + its offset.
-        public const float MercuryOffsetX = 400000f;
-        public static readonly Vector3 MercuryOffset = new Vector3(MercuryOffsetX, 0f, 0f);
-        public const float VenusOffsetX = 420000f;
-        public static readonly Vector3 VenusOffset = new Vector3(VenusOffsetX, 0f, 0f);
-        public const float JupiterOffsetX = 440000f;
-        public static readonly Vector3 JupiterOffset = new Vector3(JupiterOffsetX, 0f, 0f);
-        public const float SaturnOffsetX = 460000f;
-        public static readonly Vector3 SaturnOffset = new Vector3(SaturnOffsetX, 0f, 0f);
-        public const float UranusOffsetX = 480000f;
-        public static readonly Vector3 UranusOffset = new Vector3(UranusOffsetX, 0f, 0f);
-        public const float NeptuneOffsetX = 500000f;
-        public static readonly Vector3 NeptuneOffset = new Vector3(NeptuneOffsetX, 0f, 0f);
-        public const float PlutoOffsetX = 520000f;
-        public static readonly Vector3 PlutoOffset = new Vector3(PlutoOffsetX, 0f, 0f);
+        public static float MercuryOffsetX { get { return 400000f - OriginX; } }
+        public static Vector3 MercuryOffset { get { return new Vector3(MercuryOffsetX, 0f, 0f); } }
+        public static float VenusOffsetX { get { return 420000f - OriginX; } }
+        public static Vector3 VenusOffset { get { return new Vector3(VenusOffsetX, 0f, 0f); } }
+        public static float JupiterOffsetX { get { return 440000f - OriginX; } }
+        public static Vector3 JupiterOffset { get { return new Vector3(JupiterOffsetX, 0f, 0f); } }
+        public static float SaturnOffsetX { get { return 460000f - OriginX; } }
+        public static Vector3 SaturnOffset { get { return new Vector3(SaturnOffsetX, 0f, 0f); } }
+        public static float UranusOffsetX { get { return 480000f - OriginX; } }
+        public static Vector3 UranusOffset { get { return new Vector3(UranusOffsetX, 0f, 0f); } }
+        public static float NeptuneOffsetX { get { return 500000f - OriginX; } }
+        public static Vector3 NeptuneOffset { get { return new Vector3(NeptuneOffsetX, 0f, 0f); } }
+        public static float PlutoOffsetX { get { return 520000f - OriginX; } }
+        public static Vector3 PlutoOffset { get { return new Vector3(PlutoOffsetX, 0f, 0f); } }
         // 2026-12-13 (build #383 / v375 — Earth separate world):
         // Earth +540,000 m, the same +20,000 m step again past
         // Pluto. Every Earth position = Terran position + offset.
-        public const float EarthOffsetX = 540000f;
-        public static readonly Vector3 EarthOffset = new Vector3(EarthOffsetX, 0f, 0f);
+        public static float EarthOffsetX { get { return 540000f - OriginX; } }
+        public static Vector3 EarthOffset { get { return new Vector3(EarthOffsetX, 0f, 0f); } }
         // First TownId value of each Sol planet world:
         // Mercury 563, Venus 591, Jupiter 619, Saturn 647,
         // Uranus 675, Neptune 703, Pluto 731. Each takes the
@@ -798,7 +857,7 @@ namespace Groundfire
         public const int DuneWorldCount = 24;
         public const int DuneFirstTown = 787;
         public const int DuneTownBlock = 28;
-        public const float DuneFirstOffsetX = 560000f;
+        public static float DuneFirstOffsetX { get { return 560000f - OriginX; } }
         public static bool IsDuneWorld(WorldId world)
         {
             int i = (int)world;
@@ -834,15 +893,15 @@ namespace Groundfire
         public const int Gof2FirstWorld = 52;
         public const int Gof2WorldCount = 134;
         public const int Gof2FirstTown = 1459;
-        public const float Gof2FirstOffsetX = 1040000f;
+        public static float Gof2FirstOffsetX { get { return 1040000f - OriginX; } }
         public const int NeoxFirstWorld = 186;
         public const int NeoxWorldCount = 25;
         public const int NeoxFirstTown = 5211;
-        public const float NeoxFirstOffsetX = 3720000f;
+        public static float NeoxFirstOffsetX { get { return 3720000f - OriginX; } }
         public const int ExtraFirstWorld = 211;
         public const int ExtraWorldCount = 255;
         public const int ExtraFirstTown = 5911;
-        public const float ExtraFirstOffsetX = 4220000f;
+        public static float ExtraFirstOffsetX { get { return 4220000f - OriginX; } }
         public const int GenericWorldCount = DuneWorldCount + Gof2WorldCount + NeoxWorldCount + ExtraWorldCount;
         public static bool IsGof2World(WorldId world)
         {
@@ -1449,11 +1508,14 @@ namespace Groundfire
             // 69200, Nivelian ocean west 70800 → 70000).
             // 2026-12-13 (build #383): Pluto/Earth midpoint
             // 530000 joins the chain (twenty-eight worlds).
-            if (x >= 550000f)
+            if (x >= 550000f - OriginX)
             {
                 // Build #402: the generic-planet band now runs
                 // Dune (28-51) then GoF2 (52-185), same step.
-                int di = (int)((x - 550000f) / 20000f);
+                // Build #407: x is render space — the band edge
+                // rides the floating origin like every midpoint
+                // below (the named offsets are render properties).
+                int di = (int)((x - (550000f - OriginX)) / 20000f);
                 if (di < 0) di = 0;
                 if (di > GenericWorldCount - 1) di = GenericWorldCount - 1;
                 return di < DuneWorldCount
@@ -1509,37 +1571,11 @@ namespace Groundfire
         // +500000 Neptune, +520000 Pluto.
         public static float WorldOffsetFor(WorldId world)
         {
-            if (IsDuneWorld(world)) return DuneFirstOffsetX + DuneIndex(world) * 20000f;
-            if (IsGof2World(world)) return Gof2FirstOffsetX + Gof2Index(world) * 20000f;
-            if (IsNeoxWorld(world)) return NeoxFirstOffsetX + NeoxIndex(world) * 20000f;
-            if (IsExtraWorld(world)) return ExtraFirstOffsetX + ExtraIndex(world) * 20000f;
-            if (world == WorldId.Earth) return EarthOffsetX;
-            if (world == WorldId.Pluto) return PlutoOffsetX;
-            if (world == WorldId.Neptune) return NeptuneOffsetX;
-            if (world == WorldId.Uranus) return UranusOffsetX;
-            if (world == WorldId.Saturn) return SaturnOffsetX;
-            if (world == WorldId.Jupiter) return JupiterOffsetX;
-            if (world == WorldId.Venus) return VenusOffsetX;
-            if (world == WorldId.Mercury) return MercuryOffsetX;
-            if (world == WorldId.Pirate2) return Pirate2OffsetX;
-            if (world == WorldId.Midorian2) return Midorian2OffsetX;
-            if (world == WorldId.Nivelian2) return Nivelian2OffsetX;
-            if (world == WorldId.Vossk2) return Vossk2OffsetX;
-            if (world == WorldId.Water) return WaterOffsetX;
-            if (world == WorldId.Kaamo) return KaamoOffsetX;
-            if (world == WorldId.OldOnes) return OldOnesOffsetX;
-            if (world == WorldId.Occular) return OccularOffsetX;
-            if (world == WorldId.Leonid) return LeonidOffsetX;
-            if (world == WorldId.Ceti) return CetiOffsetX;
-            if (world == WorldId.Bobolian) return BobolianOffsetX;
-            if (world == WorldId.Grey) return GreyOffsetX;
-            if (world == WorldId.Octopod) return OctopodOffsetX;
-            if (world == WorldId.Pirate) return PirateOffsetX;
-            if (world == WorldId.Midorian) return MidorianOffsetX;
-            if (world == WorldId.Nivelian) return NivelianOffsetX;
-            if (world == WorldId.Mars) return MarsOffsetX;
-            if (world == WorldId.Void) return VoidOffsetX;
-            return world == WorldId.Vossk ? WorldOffsetX : 0f;
+            // Build #407: render-space offset (logical - OriginX).
+            // The current world reads 0; every other world reads
+            // its logical distance from the current world, exactly
+            // the separation it always had.
+            return LogicalOffsetFor(world) - OriginX;
         }
 
         // 2026-12-12 (build #377 — Sol planet worlds): true

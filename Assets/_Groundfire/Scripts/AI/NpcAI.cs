@@ -1293,6 +1293,7 @@ namespace Groundfire
         private void Awake()
         {
             vehicleController = GetComponent<VehicleController>();
+            WorldData.OnOriginShifted += OnOriginShifted407;
             health = GetComponent<VehicleHealth>();
             CurrentState = NpcState.Wander;
             FindMuzzle();
@@ -1304,8 +1305,25 @@ namespace Groundfire
             NpcHealthBars.Register(this);
         }
 
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            spawnPoint.x += deltaX;
+            roamTarget.x += deltaX;
+            waterHomeCentre.x += deltaX;
+            moonLoopCentre.x += deltaX;
+            orbitCentre.x += deltaX;
+            orbitRoamTarget.x += deltaX;
+            standDownPosition.x += deltaX;
+            repositionPoint.x += deltaX;
+            practiceHoldPosition.x += deltaX;
+            proximityPassTarget.x += deltaX;
+        }
+
         private void OnDestroy()
         {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
             NpcHealthBars.Unregister(this);
         }
 

@@ -30,7 +30,12 @@ namespace Groundfire
     public class ArrakisDressing : MonoBehaviour
     {
         private static bool s_built;
-        private static float s_offsetX;
+        // Build #407: always the live render offset (was cached
+        // at build time — stale after an origin shift).
+        private static float s_offsetX
+        {
+            get { return WorldData.WorldOffsetFor(WorldId.Arrakis); }
+        }
 
         // The 8 Arrakis ground towns, local coords (Dune slot
         // template positions — same table TerrainGenerator
@@ -158,7 +163,6 @@ namespace Groundfire
             {
                 return;
             }
-            s_offsetX = WorldData.WorldOffsetFor(WorldId.Arrakis);
             GameObject go = new GameObject("ArrakisDressing");
             ArrakisDressing dressing = go.AddComponent<ArrakisDressing>();
             dressing.Build(go.transform);

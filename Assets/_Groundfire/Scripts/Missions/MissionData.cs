@@ -247,7 +247,11 @@ namespace Groundfire
             save.commodity = commodity;
             save.qty = qty;
             save.reward = reward;
-            save.targetPos = targetPos;
+            // Build #407: the save carries the LOGICAL target
+            // (render + OriginX), like playerPosition — old and
+            // new builds read each other's mission targets.
+            save.targetPos = new Vector3(
+                WorldData.ToLogicalX(targetPos.x), targetPos.y, targetPos.z);
             save.isStory = isStory;
             save.storyStep = storyStep;
             return save;
@@ -265,7 +269,11 @@ namespace Groundfire
             instance.commodity = save.commodity;
             instance.qty = save.qty;
             instance.reward = save.reward;
-            instance.targetPos = save.targetPos;
+            // Build #407: logical in the save, render in play
+            // (the origin already floated to the saved world).
+            instance.targetPos = new Vector3(
+                WorldData.ToRenderX(save.targetPos.x),
+                save.targetPos.y, save.targetPos.z);
             instance.isStory = save.isStory;
             instance.storyStep = save.storyStep;
             instance.title = MissionText.BuildTitle(save.type, save.from, save.to,
@@ -281,7 +289,8 @@ namespace Groundfire
             instance.secondPhaseActive = false;
             instance.secondPhaseLabel = instance.hasSecondPhase ? "Destroy Vex's raider" : string.Empty;
             instance.secondPhasePos = instance.hasSecondPhase
-                ? new Vector3(300f, 0f, 100f) : Vector3.zero;
+                ? new Vector3(300f + WorldData.WorldOffsetFor(WorldId.Terran), 0f, 100f)
+                : Vector3.zero; // build #407: Terran-local, render-space
             instance.scanTimer = save.type == MissionType.Scan ? save.progress : 0f;
             instance.lastScanSecond = -1;
             return instance;

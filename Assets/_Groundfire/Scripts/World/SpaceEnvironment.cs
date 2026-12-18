@@ -2882,6 +2882,7 @@ namespace Groundfire
         {
             instance = this;
             BuildStarShell(WorldId.Terran);
+            WorldData.OnOriginShifted += OnOriginShifted407;
             BuildNebulaShell(WorldId.Terran);
             // 2026-12-02 (galaxy map, build 19): sparse stars
             // along the corridor, so the 18,000 m between the two
@@ -2974,8 +2975,26 @@ namespace Groundfire
             GroundVisibility.Reapply();
         }
 
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            for (int i = 0; i < neighborBodies.Count; i++)
+            {
+                neighborBodies[i].Center.x += deltaX;
+            }
+            for (int i = 0; i < nebulaStations.Count; i++)
+            {
+                Vector3 s = nebulaStations[i];
+                s.x += deltaX;
+                nebulaStations[i] = s;
+            }
+            planetApproachWaypoint.x += deltaX;
+        }
+
         private void OnDestroy()
         {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
             if (instance == this)
             {
                 instance = null;
@@ -8177,11 +8196,25 @@ namespace Groundfire
             {
                 Debug.LogWarning("[SpaceCreatures] A second instance for world " + World + " registered — replacing the old one.");
             }
+            WorldData.OnOriginShifted += OnOriginShifted407;
             s_instances[World] = this;
+        }
+
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            for (int i = 0; i < drifters.Count; i++)
+            {
+                Drifter d = drifters[i];
+                d.centre.x += deltaX;
+                drifters[i] = d;
+            }
         }
 
         private void OnDestroy()
         {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
             SpaceCreatures current;
             if (s_instances.TryGetValue(World, out current) && current == this)
             {

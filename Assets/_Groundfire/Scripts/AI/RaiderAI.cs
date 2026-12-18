@@ -241,6 +241,7 @@ namespace Groundfire
         private void Awake()
         {
             vehicleController = GetComponent<VehicleController>();
+            WorldData.OnOriginShifted += OnOriginShifted407;
             health = GetComponent<VehicleHealth>();
             MaxHealth = NpcAI.FallbackHull;
             SpawnPointIndex = -1;
@@ -254,8 +255,23 @@ namespace Groundfire
             NpcHealthBars.Register(this);
         }
 
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            spawnPoint.x += deltaX;
+            if (patrolWaypoints != null)
+            {
+                for (int i = 0; i < patrolWaypoints.Length; i++)
+                {
+                    patrolWaypoints[i].x += deltaX;
+                }
+            }
+        }
+
         private void OnDestroy()
         {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
             NpcHealthBars.Unregister(this);
         }
 

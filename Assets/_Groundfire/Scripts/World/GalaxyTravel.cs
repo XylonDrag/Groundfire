@@ -970,28 +970,28 @@ namespace Groundfire
         // worlds still 20,000 m apart, the boxes still 2000 m
         // wide. Terran space box ends x -550; Vossk space box
         // starts x 17450. Between them is 18,000 m of deep space.
-        public const float CorridorMinX = -550f;
-        public const float CorridorMaxX = 17450f;
+        public static float CorridorMinX { get { return -550f - WorldData.OriginX; } }
+        public static float CorridorMaxX { get { return 17450f - WorldData.OriginX; } }
         // The clamp while in transit spans BOTH space boxes
         // (Terran -2550..-550, Vossk 17450..19450).
-        public const float TransitClampMinX = -2550f;
-        public const float TransitClampMaxX = 19450f;
+        public static float TransitClampMinX { get { return -2550f - WorldData.OriginX; } }
+        public static float TransitClampMaxX { get { return 19450f - WorldData.OriginX; } }
         // 2026-12-05 (build #144 — Void homeworld): the second
         // corridor. Vossk space box ends x 19450; Void space
         // box starts x 37450 (centre 38450 ± 1000). Same 18,000 m
         // of deep space; the clamp spans both boxes (17450..39450).
-        public const float CorridorMinXVoid = 19450f;
-        public const float CorridorMaxXVoid = 37450f;
-        public const float TransitClampMinXVoid = 17450f;
-        public const float TransitClampMaxXVoid = 39450f;
+        public static float CorridorMinXVoid { get { return 19450f - WorldData.OriginX; } }
+        public static float CorridorMaxXVoid { get { return 37450f - WorldData.OriginX; } }
+        public static float TransitClampMinXVoid { get { return 17450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXVoid { get { return 39450f - WorldData.OriginX; } }
         // 2026-12-06 (build #186 — Martian Prime): the third
         // corridor. Void space box ends x 39450; Mars space box
         // starts x 57450 (centre 58450 ± 1000). Same 18,000 m
         // of deep space; the clamp spans both boxes (37450..59450).
-        public const float CorridorMinXMars = 39450f;
-        public const float CorridorMaxXMars = 57450f;
-        public const float TransitClampMinXMars = 37450f;
-        public const float TransitClampMaxXMars = 59450f;
+        public static float CorridorMinXMars { get { return 39450f - WorldData.OriginX; } }
+        public static float CorridorMaxXMars { get { return 57450f - WorldData.OriginX; } }
+        public static float TransitClampMinXMars { get { return 37450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXMars { get { return 59450f - WorldData.OriginX; } }
         // 2026-12-08 (build #257): three more corridors, same
         // 18,000 m gaps. Mars↔Nivelian 59450..77450,
         // Nivelian↔Midorian 79450..97450, Midorian↔Pirate
@@ -999,18 +999,18 @@ namespace Groundfire
         // needs the same three gaps — it lives in
         // SpaceEnvironment.cs, owned by another agent (see the
         // #257 handoff note, not this file).
-        public const float CorridorMinXNivelian = 59450f;
-        public const float CorridorMaxXNivelian = 77450f;
-        public const float TransitClampMinXNivelian = 57450f;
-        public const float TransitClampMaxXNivelian = 79450f;
-        public const float CorridorMinXMidorian = 79450f;
-        public const float CorridorMaxXMidorian = 97450f;
-        public const float TransitClampMinXMidorian = 77450f;
-        public const float TransitClampMaxXMidorian = 99450f;
-        public const float CorridorMinXPirate = 99450f;
-        public const float CorridorMaxXPirate = 117450f;
-        public const float TransitClampMinXPirate = 97450f;
-        public const float TransitClampMaxXPirate = 119450f;
+        public static float CorridorMinXNivelian { get { return 59450f - WorldData.OriginX; } }
+        public static float CorridorMaxXNivelian { get { return 77450f - WorldData.OriginX; } }
+        public static float TransitClampMinXNivelian { get { return 57450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXNivelian { get { return 79450f - WorldData.OriginX; } }
+        public static float CorridorMinXMidorian { get { return 79450f - WorldData.OriginX; } }
+        public static float CorridorMaxXMidorian { get { return 97450f - WorldData.OriginX; } }
+        public static float TransitClampMinXMidorian { get { return 77450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXMidorian { get { return 99450f - WorldData.OriginX; } }
+        public static float CorridorMinXPirate { get { return 99450f - WorldData.OriginX; } }
+        public static float CorridorMaxXPirate { get { return 117450f - WorldData.OriginX; } }
+        public static float TransitClampMinXPirate { get { return 97450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXPirate { get { return 119450f - WorldData.OriginX; } }
         // 2026-12-08 (build #260): seven more corridors, same
         // 18,000 m gaps. Pirate↔Octopod 119450..137450,
         // Octopod↔Grey 139450..157450, Grey↔Bobolian
@@ -1022,34 +1022,34 @@ namespace Groundfire
         // by another agent. CorridorMin/MaxXFor and
         // TransitClampMin/MaxXFor are arithmetic (see below),
         // so they cover the new worlds with no new branches.
-        public const float CorridorMinXOctopod = 119450f;
-        public const float CorridorMaxXOctopod = 137450f;
-        public const float TransitClampMinXOctopod = 117450f;
-        public const float TransitClampMaxXOctopod = 139450f;
-        public const float CorridorMinXGrey = 139450f;
-        public const float CorridorMaxXGrey = 157450f;
-        public const float TransitClampMinXGrey = 137450f;
-        public const float TransitClampMaxXGrey = 159450f;
-        public const float CorridorMinXBobolian = 159450f;
-        public const float CorridorMaxXBobolian = 177450f;
-        public const float TransitClampMinXBobolian = 157450f;
-        public const float TransitClampMaxXBobolian = 179450f;
-        public const float CorridorMinXCeti = 179450f;
-        public const float CorridorMaxXCeti = 197450f;
-        public const float TransitClampMinXCeti = 177450f;
-        public const float TransitClampMaxXCeti = 199450f;
-        public const float CorridorMinXLeonid = 199450f;
-        public const float CorridorMaxXLeonid = 217450f;
-        public const float TransitClampMinXLeonid = 197450f;
-        public const float TransitClampMaxXLeonid = 219450f;
-        public const float CorridorMinXOccular = 219450f;
-        public const float CorridorMaxXOccular = 237450f;
-        public const float TransitClampMinXOccular = 217450f;
-        public const float TransitClampMaxXOccular = 239450f;
-        public const float CorridorMinXOldOnes = 239450f;
-        public const float CorridorMaxXOldOnes = 257450f;
-        public const float TransitClampMinXOldOnes = 237450f;
-        public const float TransitClampMaxXOldOnes = 259450f;
+        public static float CorridorMinXOctopod { get { return 119450f - WorldData.OriginX; } }
+        public static float CorridorMaxXOctopod { get { return 137450f - WorldData.OriginX; } }
+        public static float TransitClampMinXOctopod { get { return 117450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXOctopod { get { return 139450f - WorldData.OriginX; } }
+        public static float CorridorMinXGrey { get { return 139450f - WorldData.OriginX; } }
+        public static float CorridorMaxXGrey { get { return 157450f - WorldData.OriginX; } }
+        public static float TransitClampMinXGrey { get { return 137450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXGrey { get { return 159450f - WorldData.OriginX; } }
+        public static float CorridorMinXBobolian { get { return 159450f - WorldData.OriginX; } }
+        public static float CorridorMaxXBobolian { get { return 177450f - WorldData.OriginX; } }
+        public static float TransitClampMinXBobolian { get { return 157450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXBobolian { get { return 179450f - WorldData.OriginX; } }
+        public static float CorridorMinXCeti { get { return 179450f - WorldData.OriginX; } }
+        public static float CorridorMaxXCeti { get { return 197450f - WorldData.OriginX; } }
+        public static float TransitClampMinXCeti { get { return 177450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXCeti { get { return 199450f - WorldData.OriginX; } }
+        public static float CorridorMinXLeonid { get { return 199450f - WorldData.OriginX; } }
+        public static float CorridorMaxXLeonid { get { return 217450f - WorldData.OriginX; } }
+        public static float TransitClampMinXLeonid { get { return 197450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXLeonid { get { return 219450f - WorldData.OriginX; } }
+        public static float CorridorMinXOccular { get { return 219450f - WorldData.OriginX; } }
+        public static float CorridorMaxXOccular { get { return 237450f - WorldData.OriginX; } }
+        public static float TransitClampMinXOccular { get { return 217450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXOccular { get { return 239450f - WorldData.OriginX; } }
+        public static float CorridorMinXOldOnes { get { return 239450f - WorldData.OriginX; } }
+        public static float CorridorMaxXOldOnes { get { return 257450f - WorldData.OriginX; } }
+        public static float TransitClampMinXOldOnes { get { return 237450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXOldOnes { get { return 259450f - WorldData.OriginX; } }
         // 2026-12-08 (build #264): one more corridor, same
         // 18,000 m gap. Old Ones↔Kaamo 259450..277450.
         // SpaceEnvironment.BuildCorridorStars needs the same
@@ -1057,10 +1057,10 @@ namespace Groundfire
         // another agent. CorridorMin/MaxXFor and
         // TransitClampMin/MaxXFor are arithmetic (see below),
         // so they cover the new world with no new branches.
-        public const float CorridorMinXKaamo = 259450f;
-        public const float CorridorMaxXKaamo = 277450f;
-        public const float TransitClampMinXKaamo = 257450f;
-        public const float TransitClampMaxXKaamo = 279450f;
+        public static float CorridorMinXKaamo { get { return 259450f - WorldData.OriginX; } }
+        public static float CorridorMaxXKaamo { get { return 277450f - WorldData.OriginX; } }
+        public static float TransitClampMinXKaamo { get { return 257450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXKaamo { get { return 279450f - WorldData.OriginX; } }
         // 2026-12-08 (build #266): one more corridor, same
         // 18,000 m gap. Kaamo↔Water 279450..297450 (pattern:
         // (offset_N − 550)..(offset_{N+1} − 2550)).
@@ -1069,10 +1069,10 @@ namespace Groundfire
         // another agent. CorridorMin/MaxXFor and
         // TransitClampMin/MaxXFor are arithmetic (see below),
         // so they cover the new world with no new branches.
-        public const float CorridorMinXWater = 279450f;
-        public const float CorridorMaxXWater = 297450f;
-        public const float TransitClampMinXWater = 277450f;
-        public const float TransitClampMaxXWater = 299450f;
+        public static float CorridorMinXWater { get { return 279450f - WorldData.OriginX; } }
+        public static float CorridorMaxXWater { get { return 297450f - WorldData.OriginX; } }
+        public static float TransitClampMinXWater { get { return 277450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXWater { get { return 299450f - WorldData.OriginX; } }
         // 2026-12-09 (build #307): four more corridors, same
         // 18,000 m gaps. Water↔Vossk2 299450..317450,
         // Vossk2↔Nivelian2 319450..337450,
@@ -1085,22 +1085,22 @@ namespace Groundfire
         // CorridorMin/MaxXFor and TransitClampMin/MaxXFor are
         // arithmetic (see below), so they cover the new worlds
         // with no new branches.
-        public const float CorridorMinXVossk2 = 299450f;
-        public const float CorridorMaxXVossk2 = 317450f;
-        public const float TransitClampMinXVossk2 = 297450f;
-        public const float TransitClampMaxXVossk2 = 319450f;
-        public const float CorridorMinXNivelian2 = 319450f;
-        public const float CorridorMaxXNivelian2 = 337450f;
-        public const float TransitClampMinXNivelian2 = 317450f;
-        public const float TransitClampMaxXNivelian2 = 339450f;
-        public const float CorridorMinXMidorian2 = 339450f;
-        public const float CorridorMaxXMidorian2 = 357450f;
-        public const float TransitClampMinXMidorian2 = 337450f;
-        public const float TransitClampMaxXMidorian2 = 359450f;
-        public const float CorridorMinXPirate2 = 359450f;
-        public const float CorridorMaxXPirate2 = 377450f;
-        public const float TransitClampMinXPirate2 = 357450f;
-        public const float TransitClampMaxXPirate2 = 379450f;
+        public static float CorridorMinXVossk2 { get { return 299450f - WorldData.OriginX; } }
+        public static float CorridorMaxXVossk2 { get { return 317450f - WorldData.OriginX; } }
+        public static float TransitClampMinXVossk2 { get { return 297450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXVossk2 { get { return 319450f - WorldData.OriginX; } }
+        public static float CorridorMinXNivelian2 { get { return 319450f - WorldData.OriginX; } }
+        public static float CorridorMaxXNivelian2 { get { return 337450f - WorldData.OriginX; } }
+        public static float TransitClampMinXNivelian2 { get { return 317450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXNivelian2 { get { return 339450f - WorldData.OriginX; } }
+        public static float CorridorMinXMidorian2 { get { return 339450f - WorldData.OriginX; } }
+        public static float CorridorMaxXMidorian2 { get { return 357450f - WorldData.OriginX; } }
+        public static float TransitClampMinXMidorian2 { get { return 337450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXMidorian2 { get { return 359450f - WorldData.OriginX; } }
+        public static float CorridorMinXPirate2 { get { return 359450f - WorldData.OriginX; } }
+        public static float CorridorMaxXPirate2 { get { return 377450f - WorldData.OriginX; } }
+        public static float TransitClampMinXPirate2 { get { return 357450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXPirate2 { get { return 379450f - WorldData.OriginX; } }
         // 2026-12-12 (build #377 — Sol planet worlds): seven
         // more corridors, same 18,000 m gaps.
         // Pirate2↔Mercury 379450..397450, Mercury↔Venus
@@ -1115,52 +1115,52 @@ namespace Groundfire
         // CorridorMin/MaxXFor and TransitClampMin/MaxXFor are
         // arithmetic (see below), so they cover the new worlds
         // with no new branches.
-        public const float CorridorMinXMercury = 379450f;
-        public const float CorridorMaxXMercury = 397450f;
-        public const float TransitClampMinXMercury = 377450f;
-        public const float TransitClampMaxXMercury = 399450f;
-        public const float CorridorMinXVenus = 399450f;
-        public const float CorridorMaxXVenus = 417450f;
-        public const float TransitClampMinXVenus = 397450f;
-        public const float TransitClampMaxXVenus = 419450f;
-        public const float CorridorMinXJupiter = 419450f;
-        public const float CorridorMaxXJupiter = 437450f;
-        public const float TransitClampMinXJupiter = 417450f;
-        public const float TransitClampMaxXJupiter = 439450f;
-        public const float CorridorMinXSaturn = 439450f;
-        public const float CorridorMaxXSaturn = 457450f;
-        public const float TransitClampMinXSaturn = 437450f;
-        public const float TransitClampMaxXSaturn = 459450f;
-        public const float CorridorMinXUranus = 459450f;
-        public const float CorridorMaxXUranus = 477450f;
-        public const float TransitClampMinXUranus = 457450f;
-        public const float TransitClampMaxXUranus = 479450f;
-        public const float CorridorMinXNeptune = 479450f;
-        public const float CorridorMaxXNeptune = 497450f;
-        public const float TransitClampMinXNeptune = 477450f;
-        public const float TransitClampMaxXNeptune = 499450f;
-        public const float CorridorMinXPluto = 499450f;
-        public const float CorridorMaxXPluto = 517450f;
-        public const float TransitClampMinXPluto = 497450f;
-        public const float TransitClampMaxXPluto = 519450f;
+        public static float CorridorMinXMercury { get { return 379450f - WorldData.OriginX; } }
+        public static float CorridorMaxXMercury { get { return 397450f - WorldData.OriginX; } }
+        public static float TransitClampMinXMercury { get { return 377450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXMercury { get { return 399450f - WorldData.OriginX; } }
+        public static float CorridorMinXVenus { get { return 399450f - WorldData.OriginX; } }
+        public static float CorridorMaxXVenus { get { return 417450f - WorldData.OriginX; } }
+        public static float TransitClampMinXVenus { get { return 397450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXVenus { get { return 419450f - WorldData.OriginX; } }
+        public static float CorridorMinXJupiter { get { return 419450f - WorldData.OriginX; } }
+        public static float CorridorMaxXJupiter { get { return 437450f - WorldData.OriginX; } }
+        public static float TransitClampMinXJupiter { get { return 417450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXJupiter { get { return 439450f - WorldData.OriginX; } }
+        public static float CorridorMinXSaturn { get { return 439450f - WorldData.OriginX; } }
+        public static float CorridorMaxXSaturn { get { return 457450f - WorldData.OriginX; } }
+        public static float TransitClampMinXSaturn { get { return 437450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXSaturn { get { return 459450f - WorldData.OriginX; } }
+        public static float CorridorMinXUranus { get { return 459450f - WorldData.OriginX; } }
+        public static float CorridorMaxXUranus { get { return 477450f - WorldData.OriginX; } }
+        public static float TransitClampMinXUranus { get { return 457450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXUranus { get { return 479450f - WorldData.OriginX; } }
+        public static float CorridorMinXNeptune { get { return 479450f - WorldData.OriginX; } }
+        public static float CorridorMaxXNeptune { get { return 497450f - WorldData.OriginX; } }
+        public static float TransitClampMinXNeptune { get { return 477450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXNeptune { get { return 499450f - WorldData.OriginX; } }
+        public static float CorridorMinXPluto { get { return 499450f - WorldData.OriginX; } }
+        public static float CorridorMaxXPluto { get { return 517450f - WorldData.OriginX; } }
+        public static float TransitClampMinXPluto { get { return 497450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXPluto { get { return 519450f - WorldData.OriginX; } }
         // 2026-12-13 (build #383 — Earth separate world):
         // Pluto<->Earth corridor, same 18,000 m gap recipe.
-        public const float CorridorMinXEarth = 519450f;
-        public const float CorridorMaxXEarth = 537450f;
-        public const float TransitClampMinXEarth = 517450f;
-        public const float TransitClampMaxXEarth = 539450f;
+        public static float CorridorMinXEarth { get { return 519450f - WorldData.OriginX; } }
+        public static float CorridorMaxXEarth { get { return 537450f - WorldData.OriginX; } }
+        public static float TransitClampMinXEarth { get { return 517450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXEarth { get { return 539450f - WorldData.OriginX; } }
         // 2026-12-15 (build #390 / v382 — Dune system): the
         // widest transit clamp now ends at Sikun (offset
         // 1,020,000, clamp max = offset - 550, same recipe as
         // Earth). KahdorJump's portal-centre clamp reads this.
-        public const float TransitClampMaxXDuneLast = 1019450f;
+        public static float TransitClampMaxXDuneLast { get { return 1019450f - WorldData.OriginX; } }
         // Build #402: widest clamp ends at Bervegor
         // (offset 3,700,000, clamp max = offset - 550).
-        public const float TransitClampMaxXGof2Last = 3699450f;
+        public static float TransitClampMaxXGof2Last { get { return 3699450f - WorldData.OriginX; } }
         // Build #403: widest clamp ends at Rupture
         // (offset 4,200,000, clamp max = offset - 550).
-        public const float TransitClampMaxXNeoxLast = 4199450f;
-        public const float TransitClampMaxXExtraLast = 9299450f;
+        public static float TransitClampMaxXNeoxLast { get { return 4199450f - WorldData.OriginX; } }
+        public static float TransitClampMaxXExtraLast { get { return 9299450f - WorldData.OriginX; } }
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,

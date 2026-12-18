@@ -1529,6 +1529,7 @@ namespace Groundfire
         private void Awake()
         {
             Fuel = FuelCapacity;
+            WorldData.OnOriginShifted += OnOriginShifted407;
             BoostCharge = 1f;
             FlyTargetAltitude = FlyDefaultAltitude;
             health = GetComponent<VehicleHealth>();
@@ -1553,8 +1554,23 @@ namespace Groundfire
         /// clones destroyed. No-op when no fade is running
         /// (NPC controllers never cloak).
         /// </summary>
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            if (autopilotWaypoints != null)
+            {
+                for (int i = 0; i < autopilotWaypoints.Length; i++)
+                {
+                    autopilotWaypoints[i].x += deltaX;
+                }
+            }
+            wallOfDeathTarget.x += deltaX;
+        }
+
         private void OnDestroy()
         {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
             CancelCloakFade();
         }
 

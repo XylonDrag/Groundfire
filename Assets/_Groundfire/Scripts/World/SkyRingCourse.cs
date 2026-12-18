@@ -127,6 +127,7 @@ namespace Groundfire
         private void Awake()
         {
             Instance = this;
+            WorldData.OnOriginShifted += OnOriginShifted407;
             matIdle = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f));
             matNext = WorldMaterials.GetEmissive(new Color(1.0f, 0.8f, 0.25f));
             matPassed = WorldMaterials.GetEmissive(new Color(0.25f, 1.0f, 0.35f));
@@ -151,6 +152,23 @@ namespace Groundfire
                 popupObj.SetActive(false);
             }
         }
+
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            for (int i = 0; i < ringPositions.Length; i++)
+            {
+                ringPositions[i].x += deltaX;
+            }
+            courseStart.x += deltaX;
+        }
+
+        private void OnDestroy()
+        {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
+        }
+
 
         private void Update()
         {

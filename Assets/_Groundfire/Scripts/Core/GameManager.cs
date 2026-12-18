@@ -80,6 +80,13 @@ namespace Groundfire
                     return;
                 }
                 currentWorld = value;
+                // Build #407 / v399: float the scene origin to the
+                // new world before anything reads a position in it
+                // (theme, lists, clamps, markers all read
+                // CurrentWorld). Every travel funnel assigns
+                // CurrentWorld, so this one hook covers gate,
+                // Khador, Galaxy Map, load, respawn and new game.
+                WorldOrigin.ShiftTo(value);
                 WorldTheme.ApplyWorldTheme(value);
             }
         }
@@ -725,7 +732,18 @@ namespace Groundfire
             VehiclePaintStore.WriteToSave(data);
             if (PlayerVehicle != null)
             {
-                data.playerPosition = PlayerVehicle.transform.position;
+                // Build #407: playerPosition stays the LOGICAL
+                // position (render + OriginX) so old builds read
+                // new saves and new builds read old saves;
+                // playerLocalPosition is the same spot relative to
+                // the current world's centre.
+                Vector3 renderPos = PlayerVehicle.transform.position;
+                data.playerPosition = new Vector3(
+                    WorldData.ToLogicalX(renderPos.x), renderPos.y, renderPos.z);
+                data.playerLocalPosition = new Vector3(
+                    renderPos.x - WorldData.WorldOffsetFor(CurrentWorld),
+                    renderPos.y, renderPos.z);
+                data.hasLocalPosition = true;
                 data.playerRotationY = PlayerVehicle.transform.eulerAngles.y;
                 // 2026-12-03 (build #68): flying state, for the mine
                 // save restore (a flying underground save restores
@@ -735,7 +753,11 @@ namespace Groundfire
             }
             else
             {
-                data.playerPosition = WorldData.PlayerSpawn;
+                data.playerLocalPosition = WorldData.PlayerSpawn;
+                data.hasLocalPosition = true;
+                data.playerPosition = new Vector3(
+                    WorldData.PlayerSpawn.x + WorldData.LogicalOffsetFor(CurrentWorld),
+                    WorldData.PlayerSpawn.y, WorldData.PlayerSpawn.z);
                 data.playerRotationY = 0f;
             }
             // 2026-12-03 (build #71 — Jesse): a save made from
@@ -804,6 +826,31 @@ namespace Groundfire
             // position heuristic applies. Old saves have no field
             // and read 0 = Terran, so they load exactly as before.
             CurrentWorld = data.currentWorld;
+            // Build #407: the save's playerPosition is LOGICAL
+            // (old saves always were; new saves keep it logical
+            // for backward compatibility). Convert it to render
+            // space in place — the origin just floated to the
+            // saved world above — so every downstream reader (the
+            // space/mine/stunt restores, the spawn, the docked
+            // restore) works in render space unchanged. A new
+            // save's playerLocalPosition is the same spot relative
+            // to the saved world's centre and wins when present
+            // (it is exact even if the logical field was written
+            // by an older build mid-corridor).
+            if (data.hasLocalPosition)
+            {
+                data.playerPosition = new Vector3(
+                    data.playerLocalPosition.x
+                        + WorldData.WorldOffsetFor(data.currentWorld),
+                    data.playerLocalPosition.y,
+                    data.playerLocalPosition.z);
+            }
+            else
+            {
+                data.playerPosition = new Vector3(
+                    WorldData.ToRenderX(data.playerPosition.x),
+                    data.playerPosition.y, data.playerPosition.z);
+            }
             // 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
             // a Vossk save loaded directly must build the Vossk
             // world BEFORE anything that needs it runs — the

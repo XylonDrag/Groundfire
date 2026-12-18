@@ -1811,6 +1811,7 @@ namespace Groundfire
                 return;
             }
             instance = this;
+            WorldData.OnOriginShifted += OnOriginShifted407;
             // 2026-11-30 (Jesse): AUTODOCK toggle, restored before
             // BuildUI so the button is coloured correctly on open.
             AutoDockEnabled = PlayerPrefs.GetInt(AutoDockPrefKey, 0) == 1;
@@ -1849,6 +1850,19 @@ namespace Groundfire
             ApplyControlScheme(false);
             SetVisible(false);
         }
+
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            kahdorFromPos.x += deltaX;
+        }
+
+        private void OnDestroy()
+        {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
+        }
+
 
         private void Start()
         {

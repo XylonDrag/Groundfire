@@ -236,6 +236,17 @@ namespace Groundfire
         public List<string> completedMissionIds = new List<string>();
         public int storyStep;
         public Vector3 playerPosition;
+        // Build #407 / v399 (floating-origin relayout):
+        // playerPosition is the LOGICAL position (world offset +
+        // local) in every save, old and new — old builds read new
+        // saves, new builds migrate old saves by subtracting the
+        // saved world's logical offset. playerLocalPosition is
+        // the same spot relative to currentWorld's centre;
+        // hasLocalPosition distinguishes a new save from an old
+        // one (JsonUtility leaves both at defaults in old saves).
+        // Additive, save version NOT bumped, nothing wiped.
+        public Vector3 playerLocalPosition;
+        public bool hasLocalPosition;
         public float playerRotationY;
         // 2026-12-03 (build #68 — Jesse: fly in the mines): whether
         // the player was flying when the save was made. Read only by

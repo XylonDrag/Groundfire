@@ -917,7 +917,7 @@ namespace Groundfire
             // latitude) on the rect's west edge; Terran only.
             if (shownWorld == WorldId.Terran)
             {
-                AddEdgeMarker(new Vector3(60000f, 0f, 974f),
+                AddEdgeMarker(new Vector3(StuntArea.OriginX, 0f, 974f), // build #407: render-space
                     "STUNT AREA", StuntGateColor, TapKind.StuntGate);
             }
 

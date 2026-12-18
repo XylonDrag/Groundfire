@@ -398,6 +398,7 @@ namespace Groundfire
             }
             instance = this;
             BuildUI();
+            WorldData.OnOriginShifted += OnOriginShifted407;
             // PauseMenu is hidden UI with no auto-show; make sure it exists
             // so InputProvider.PausePressed has a reader from boot.
             PauseMenu.EnsureExists();
@@ -405,6 +406,19 @@ namespace Groundfire
             // make sure it exists so the FREEZE button has a target.
             PhotoMode.EnsureExists();
         }
+
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            markerStations = null; // rebuild in new render space
+        }
+
+        private void OnDestroy()
+        {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
+        }
+
 
         private void Update()
         {

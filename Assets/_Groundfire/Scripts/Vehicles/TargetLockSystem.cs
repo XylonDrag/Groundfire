@@ -1955,6 +1955,7 @@ namespace Groundfire
         private void Awake()
         {
             ownController = GetComponent<VehicleController>();
+            WorldData.OnOriginShifted += OnOriginShifted407;
             // 2026-12-01 DEST fix: do NOT claim Instance here.
             // Every NPC vehicle carries a copy of this system
             // (VehicleBuilder passes isPlayer = !isRaider, so
@@ -1968,8 +1969,21 @@ namespace Groundfire
             BuildNpcMarker();
         }
 
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            Vector3 p = StationTargetPosition;
+            p.x += deltaX;
+            StationTargetPosition = p;
+            Vector3 g = LockedGatePosition;
+            g.x += deltaX;
+            LockedGatePosition = g;
+        }
+
         private void OnDestroy()
         {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
             if (instance == this)
             {
                 instance = null;

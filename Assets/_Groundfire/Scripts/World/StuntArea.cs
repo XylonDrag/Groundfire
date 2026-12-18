@@ -77,7 +77,8 @@ namespace Groundfire
         // Unchanged by the rescale — the area shrinks in place around
         // the plan origin, so the arrival point, the return gate and
         // every prop keep their relative layout.
-        public const float OriginX = 60000f;
+        // Build #407: render-space (logical 60000 - OriginX).
+        public static float OriginX { get { return 60000f - WorldData.OriginX; } }
         public const float OriginZ = 0f;
 
         // Build #103 (2026-12-04, Jesse): LVL1 is 1500x1500 (plan
@@ -87,8 +88,8 @@ namespace Groundfire
         // Clear of Terran terrain (x -3300..3300), Vossk terrain
         // (x 16700..23300), the inter-world corridor (x ~7000..29000)
         // and both space boxes.
-        public const float RectMinX = 60000f;
-        public const float RectMaxX = 61500f;
+        public static float RectMinX { get { return 60000f - WorldData.OriginX; } }
+        public static float RectMaxX { get { return 61500f - WorldData.OriginX; } }
         public const float RectMinZ = 0f;
         public const float RectMaxZ = 1500f;
 
@@ -130,9 +131,12 @@ namespace Groundfire
         /// HugeRamp lands on the 105 m one).</summary>
         public static Vector3 RemapOldPosition(Vector3 oldPos)
         {
-            float planX = (oldPos.x - OriginX) / OldScale;
+            // Build #407: save migration speaks LOGICAL coords
+            // (the stunt save's world is Terran, origin 0, but
+            // keep the literal so the remap can never drift).
+            float planX = (oldPos.x - 60000f) / OldScale;
             float planZ = (oldPos.z - OriginZ) / OldScale;
-            return new Vector3(OriginX + planX * Scale, oldPos.y / OldScale, OriginZ + planZ * Scale);
+            return new Vector3(60000f + planX * Scale, oldPos.y / OldScale, OriginZ + planZ * Scale);
         }
 
         public static bool Contains(float x, float z)
@@ -142,6 +146,18 @@ namespace Groundfire
 
         // Plan -> world helpers.
         public static float WorldX(float planX) { return OriginX + planX * Scale; }
+
+        // Build #407: the cached loop origins are render
+        // positions; drop the cache on an origin shift so they
+        // recompute through WorldX in the new render space.
+        static StuntArea()
+        {
+            WorldData.OnOriginShifted += delegate(float deltaX)
+            {
+                s_surfaces = null;
+                s_loops = null;
+            };
+        }
         public static float WorldZ(float planZ) { return OriginZ + planZ * Scale; }
         public static float WorldY(float planY) { return planY * Scale; }
         public static float PlanX(float worldX) { return (worldX - OriginX) / Scale; }

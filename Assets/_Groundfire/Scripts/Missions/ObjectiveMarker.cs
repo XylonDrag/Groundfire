@@ -58,8 +58,22 @@ namespace Groundfire
                 return;
             }
             instance = this;
+            WorldData.OnOriginShifted += OnOriginShifted407;
             BuildDiamond();
         }
+
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            objectivePos.x += deltaX;
+        }
+
+        private void OnDestroy()
+        {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
+        }
+
 
         private void BuildDiamond()
         {

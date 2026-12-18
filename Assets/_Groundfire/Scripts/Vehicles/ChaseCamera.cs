@@ -399,12 +399,26 @@ namespace Groundfire
         private void Awake()
         {
             cam = GetComponent<Camera>();
+            WorldData.OnOriginShifted += OnOriginShifted407;
             if (cam == null)
             {
                 cam = gameObject.AddComponent<Camera>();
             }
             distanceIndex = 0;
         }
+
+        // Build #407 / v399 (Jesse: floating-origin relayout):
+        // cached render positions ride the origin shift.
+        private void OnOriginShifted407(float deltaX)
+        {
+            lookPoint.x += deltaX;
+        }
+
+        private void OnDestroy()
+        {
+            WorldData.OnOriginShifted -= OnOriginShifted407;
+        }
+
 
         private void LateUpdate()
         {

@@ -43,8 +43,11 @@ namespace Groundfire
         // accidental re-trigger (the trigger is 5 m). The nearest prop
         // (a mine_cart_tilt) is 13.9 m away — just outside the ring edge
         // (12 m radius + 1.5 m tube = 13.5 m), tight but clear.
-        public static readonly Vector3 StuntGatePosition =
-            new Vector3(StuntArea.WorldX(1147f), 0f, StuntArea.WorldZ(974f));
+        // Build #407: render-space property (rides the origin).
+        public static Vector3 StuntGatePosition
+        {
+            get { return new Vector3(StuntArea.WorldX(1147f), 0f, StuntArea.WorldZ(974f)); }
+        }
         public const float StuntGateYaw = 0f;
 
         // Arrival in the stunt area (build #103): near CD2 Spawnpoint1
@@ -54,15 +57,21 @@ namespace Groundfire
         // — see OnApplySaveData for the migration. 64 m west of the
         // return gate (as before), so there is no accidental re-trigger:
         // the arrival point is 64 m from the gate and the trigger is 5 m.
-        public static readonly Vector3 StuntArrivalPosition =
-            new Vector3(StuntArea.WorldX(1083f), 0f, StuntArea.WorldZ(974f));
+        // Build #407: render-space property (rides the origin).
+        public static Vector3 StuntArrivalPosition
+        {
+            get { return new Vector3(StuntArea.WorldX(1083f), 0f, StuntArea.WorldZ(974f)); }
+        }
         public const float StuntArrivalYaw = 270f;
 
         // The OLD arrival (plan +16,+480) — only for the #103 save
         // migration below: a save within 150 m of it loads on the canyon
         // wall in the exact copy and is moved to the new arrival.
-        public static readonly Vector3 OldStuntArrivalPosition =
-            new Vector3(StuntArea.WorldX(16f), 0f, StuntArea.WorldZ(480f));
+        // Build #407: render-space property (rides the origin).
+        public static Vector3 OldStuntArrivalPosition
+        {
+            get { return new Vector3(StuntArea.WorldX(16f), 0f, StuntArea.WorldZ(480f)); }
+        }
         public const float OldArrivalMoveRadius = 150f;
 
         // Arrival back in Terran: 40 m short of the Terran gate, facing it
