@@ -144,6 +144,11 @@ namespace Groundfire
         private RectTransform crosshairRect;
         private bool crosshairVisible = true;
         private bool crosshairLocked;
+        // Build #403 sight lock-on: closing brackets + LOCKING %
+        // around the crosshair while dwell progress builds.
+        private readonly Text[] sightLockBrackets = new Text[4];
+        private Text sightLockPercentText;
+        private float sightLockShownProgress = -1f;
         private bool crosshairManualAim;
         private Vector2 crosshairViewport = new Vector2(0.5f, 0.5f);
         private GameObject destroyedPanel;
@@ -158,6 +163,28 @@ namespace Groundfire
         // YES/NO are separated half-width buttons inside the
         // box and never overlap each other.
         private GameObject skyCeilingCanvasObj;
+        // Build #403: system jumpgate prev/next prompt.
+        private GameObject systemGateCanvasObj;
+        private Text systemGatePrevLabel;
+        private Text systemGateNextLabel;
+        // Build #403 mini-map nodes (prev / current / next).
+        private Text systemGatePrevNodeLabel;
+        private Text systemGateNextNodeLabel;
+        private Text systemGateCurrentNodeLabel;
+        private Image systemGatePrevDot;
+        private Image systemGateNextDot;
+        private Image systemGateCurrentDot;
+        private System.Func<bool> systemGatePrev;
+        private System.Func<bool> systemGateNext;
+        private System.Action systemGateCancel;
+        public bool IsSystemGatePromptOpen
+        {
+            get
+            {
+                return systemGateCanvasObj != null
+                    && systemGateCanvasObj.activeSelf;
+            }
+        }
         private Text skyCeilingHintText;
         private System.Func<bool> skyCeilingYes;
         private System.Action skyCeilingNo;
@@ -446,6 +473,7 @@ namespace Groundfire
             }
             if (!visible)
             {
+                UpdateSightLockReticle(null);
                 return;
             }
             // 2026-12-01 (Jesse): manual aim — the crosshair
@@ -480,6 +508,70 @@ namespace Groundfire
             if (crosshairText.color != wantedColor)
             {
                 crosshairText.color = wantedColor;
+            }
+            UpdateSightLockReticle(lockSystem);
+        }
+
+        /// <summary>Build #403: sight lock-on reticle — four
+        /// corner brackets close from 92 px to 40 px around the
+        /// crosshair as dwell progress builds, with LOCKING %
+        /// under it. Pure display (raycastTarget off via
+        /// CreateText defaults are untouched — Texts never block
+        /// buttons here), follows manual aim like the crosshair.</summary>
+        private void UpdateSightLockReticle(TargetLockSystem lockSystem)
+        {
+            float progress = lockSystem != null && lockSystem.IsSightLocking
+                ? lockSystem.SightLockProgress01 : 0f;
+            bool show = progress > 0f;
+            if (sightLockPercentText != null
+                && sightLockPercentText.gameObject.activeSelf != show)
+            {
+                sightLockPercentText.gameObject.SetActive(show);
+            }
+            for (int i = 0; i < sightLockBrackets.Length; i++)
+            {
+                if (sightLockBrackets[i] != null
+                    && sightLockBrackets[i].gameObject.activeSelf != show)
+                {
+                    sightLockBrackets[i].gameObject.SetActive(show);
+                }
+            }
+            if (!show)
+            {
+                sightLockShownProgress = -1f;
+                return;
+            }
+            if (Mathf.Abs(progress - sightLockShownProgress) < 0.005f
+                && sightLockPercentText != null)
+            {
+                return;
+            }
+            sightLockShownProgress = progress;
+            Vector2 centre = crosshairRect != null
+                ? crosshairRect.anchoredPosition : Vector2.zero;
+            float gap = Mathf.Lerp(92f, 40f, progress);
+            string[] glyphs = { "[", "]", "[", "]" };
+            Vector2[] offsets =
+            {
+                new Vector2(-gap, gap), new Vector2(gap, gap),
+                new Vector2(-gap, -gap), new Vector2(gap, -gap)
+            };
+            for (int i = 0; i < sightLockBrackets.Length; i++)
+            {
+                Text bracket = sightLockBrackets[i];
+                if (bracket == null)
+                {
+                    continue;
+                }
+                bracket.text = glyphs[i];
+                bracket.rectTransform.anchoredPosition = centre + offsets[i];
+            }
+            if (sightLockPercentText != null)
+            {
+                sightLockPercentText.text = "LOCKING "
+                    + Mathf.RoundToInt(progress * 100f) + "%";
+                sightLockPercentText.rectTransform.anchoredPosition =
+                    centre + new Vector2(0f, -72f);
             }
         }
 
@@ -1862,6 +1954,251 @@ namespace Groundfire
             }
         }
 
+
+        /// <summary>Build #403 (Jesse): system jumpgate prompt —
+        /// PREVIOUS SYSTEM / NEXT SYSTEM / CANCEL, stacked
+        /// separated buttons in a modal box (dim blocks flight
+        /// buttons under it; no button covers another).</summary>
+        public bool ShowSystemGatePrompt(
+            int prevIndex, int currentIndex, int nextIndex,
+            System.Func<bool> onPrev, System.Func<bool> onNext,
+            System.Action onCancel)
+        {
+            if (IsSystemGatePromptOpen)
+            {
+                return false;
+            }
+            if (systemGateCanvasObj == null)
+            {
+                BuildSystemGatePrompt();
+            }
+            if (systemGateCanvasObj == null)
+            {
+                return false;
+            }
+            systemGatePrev = onPrev;
+            systemGateNext = onNext;
+            systemGateCancel = onCancel;
+            GalaxyTravel.SystemInfo prevSys =
+                GalaxyTravel.Systems[prevIndex];
+            GalaxyTravel.SystemInfo currentSys =
+                GalaxyTravel.Systems[currentIndex];
+            GalaxyTravel.SystemInfo nextSys =
+                GalaxyTravel.Systems[nextIndex];
+            systemGatePrevLabel.text =
+                "PREVIOUS SYSTEM\n" + prevSys.Name;
+            systemGateNextLabel.text =
+                "NEXT SYSTEM\n" + nextSys.Name;
+            // Mini-map: tap a system node to travel there.
+            systemGatePrevNodeLabel.text = "PREVIOUS\n"
+                + prevSys.Name + "\n" + prevSys.Members.Length
+                + (prevSys.Members.Length == 1
+                    ? " planet" : " planets");
+            systemGateCurrentNodeLabel.text = "YOU ARE HERE\n"
+                + currentSys.Name + "\n"
+                + currentSys.Members.Length
+                + (currentSys.Members.Length == 1
+                    ? " planet" : " planets");
+            systemGateNextNodeLabel.text = "NEXT\n"
+                + nextSys.Name + "\n" + nextSys.Members.Length
+                + (nextSys.Members.Length == 1
+                    ? " planet" : " planets");
+            systemGatePrevDot.color = prevSys.AccentColor;
+            systemGateCurrentDot.color = currentSys.AccentColor;
+            systemGateNextDot.color = nextSys.AccentColor;
+            systemGateCanvasObj.SetActive(true);
+            return true;
+        }
+
+        public void HideSystemGatePrompt()
+        {
+            systemGatePrev = null;
+            systemGateNext = null;
+            systemGateCancel = null;
+            if (systemGateCanvasObj != null)
+            {
+                systemGateCanvasObj.SetActive(false);
+            }
+        }
+
+        private void BuildSystemGatePrompt()
+        {
+            systemGateCanvasObj = new GameObject("SystemGatePromptCanvas");
+            systemGateCanvasObj.transform.SetParent(transform, false);
+            Canvas canvas = systemGateCanvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 124;
+            CanvasScaler scaler =
+                systemGateCanvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            systemGateCanvasObj.AddComponent<GraphicRaycaster>();
+            GameObject dimObj = new GameObject("SystemGateDim");
+            dimObj.transform.SetParent(systemGateCanvasObj.transform, false);
+            Image dim = dimObj.AddComponent<Image>();
+            dim.color = new Color(0f, 0f, 0f, 0.55f);
+            dim.raycastTarget = true;
+            RectTransform dimRect = dimObj.GetComponent<RectTransform>();
+            dimRect.anchorMin = Vector2.zero;
+            dimRect.anchorMax = Vector2.one;
+            dimRect.offsetMin = Vector2.zero;
+            dimRect.offsetMax = Vector2.zero;
+            GameObject boxObj = CreatePanel(
+                systemGateCanvasObj.transform, "SystemGateBox",
+                new Color(0.05f, 0.06f, 0.09f, 0.97f));
+            boxObj.GetComponent<Image>().raycastTarget = true;
+            RectTransform boxRect = boxObj.GetComponent<RectTransform>();
+            boxRect.anchorMin = new Vector2(0.5f, 0.5f);
+            boxRect.anchorMax = new Vector2(0.5f, 0.5f);
+            boxRect.pivot = new Vector2(0.5f, 0.5f);
+            boxRect.anchoredPosition = Vector2.zero;
+            boxRect.sizeDelta = new Vector2(920f, 580f);
+            Text title = CreateText(boxObj.transform, "SystemGateTitle",
+                "Jumpgate", 32, AccentColor, TextAnchor.MiddleCenter);
+            title.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            title.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, 255f);
+            title.rectTransform.sizeDelta = new Vector2(572f, 44f);
+            // Build #403 mini-map (Jesse): previous / current /
+            // next systems on a line, current marked between;
+            // tap prev/next node to travel. All rects disjoint:
+            // nodes y115 h160, buttons y-45 h84, cancel y-150.
+            GameObject lineObj = CreatePanel(boxObj.transform,
+                "SystemGateMapLine",
+                new Color(0.45f, 0.50f, 0.60f, 1f));
+            RectTransform lineRect =
+                lineObj.GetComponent<RectTransform>();
+            lineRect.anchorMin = new Vector2(0.5f, 0.5f);
+            lineRect.anchorMax = new Vector2(0.5f, 0.5f);
+            lineRect.pivot = new Vector2(0.5f, 0.5f);
+            lineRect.anchoredPosition = new Vector2(0f, 150f);
+            lineRect.sizeDelta = new Vector2(610f, 6f);
+            Button prevNode = CreateSkyCeilingButton(boxObj.transform,
+                "SystemGatePrevNode", "PREVIOUS",
+                new Color(0.08f, 0.16f, 0.30f, 1f), 0f);
+            PlaceSystemGateButton(prevNode, -305f, 115f, 250f, 160f,
+                out systemGatePrevNodeLabel);
+            systemGatePrevDot = CreateSystemGateDot(
+                prevNode.transform, "SystemGatePrevDot");
+            prevNode.onClick.AddListener(() =>
+            {
+                if (systemGatePrev != null && systemGatePrev())
+                {
+                    HideSystemGatePrompt();
+                }
+            });
+            GameObject currentObj = CreatePanel(boxObj.transform,
+                "SystemGateCurrentNode",
+                new Color(0.16f, 0.14f, 0.08f, 1f));
+            RectTransform currentRect =
+                currentObj.GetComponent<RectTransform>();
+            currentRect.anchorMin = new Vector2(0.5f, 0.5f);
+            currentRect.anchorMax = new Vector2(0.5f, 0.5f);
+            currentRect.pivot = new Vector2(0.5f, 0.5f);
+            currentRect.anchoredPosition = new Vector2(0f, 115f);
+            currentRect.sizeDelta = new Vector2(220f, 160f);
+            systemGateCurrentNodeLabel = CreateText(
+                currentObj.transform, "Label", "YOU ARE HERE", 24,
+                Color.white, TextAnchor.MiddleCenter);
+            systemGateCurrentNodeLabel.rectTransform.anchorMin =
+                Vector2.zero;
+            systemGateCurrentNodeLabel.rectTransform.anchorMax =
+                Vector2.one;
+            systemGateCurrentNodeLabel.rectTransform.offsetMin =
+                Vector2.zero;
+            systemGateCurrentNodeLabel.rectTransform.offsetMax =
+                Vector2.zero;
+            systemGateCurrentDot = CreateSystemGateDot(
+                currentObj.transform, "SystemGateCurrentDot");
+            Button nextNode = CreateSkyCeilingButton(boxObj.transform,
+                "SystemGateNextNode", "NEXT",
+                new Color(0.08f, 0.24f, 0.12f, 1f), 0f);
+            PlaceSystemGateButton(nextNode, 305f, 115f, 250f, 160f,
+                out systemGateNextNodeLabel);
+            systemGateNextDot = CreateSystemGateDot(
+                nextNode.transform, "SystemGateNextDot");
+            nextNode.onClick.AddListener(() =>
+            {
+                if (systemGateNext != null && systemGateNext())
+                {
+                    HideSystemGatePrompt();
+                }
+            });
+            Button prev = CreateSkyCeilingButton(boxObj.transform,
+                "SystemGatePrev", "PREVIOUS SYSTEM",
+                new Color(0.10f, 0.30f, 0.55f, 1f), 0f);
+            PlaceSystemGateButton(prev, -215f, -45f, 400f, 84f,
+                out systemGatePrevLabel);
+            prev.onClick.AddListener(() =>
+            {
+                if (systemGatePrev != null && systemGatePrev())
+                {
+                    HideSystemGatePrompt();
+                }
+            });
+            Button next = CreateSkyCeilingButton(boxObj.transform,
+                "SystemGateNext", "NEXT SYSTEM",
+                new Color(0.12f, 0.45f, 0.20f, 1f), 0f);
+            PlaceSystemGateButton(next, 215f, -45f, 400f, 84f,
+                out systemGateNextLabel);
+            next.onClick.AddListener(() =>
+            {
+                if (systemGateNext != null && systemGateNext())
+                {
+                    HideSystemGatePrompt();
+                }
+            });
+            Button cancel = CreateSkyCeilingButton(boxObj.transform,
+                "SystemGateCancel", "CANCEL",
+                new Color(0.45f, 0.16f, 0.12f, 1f), 0f);
+            Text cancelLabel;
+            PlaceSystemGateButton(cancel, 0f, -150f, 520f, 84f,
+                out cancelLabel);
+            cancel.onClick.AddListener(() =>
+            {
+                System.Action onCancel = systemGateCancel;
+                HideSystemGatePrompt();
+                if (onCancel != null)
+                {
+                    onCancel();
+                }
+            });
+        }
+
+        private static void PlaceSystemGateButton(
+            Button button, float x, float y, float w, float h,
+            out Text label)
+        {
+            RectTransform rect = button.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(x, y);
+            rect.sizeDelta = new Vector2(w, h);
+            label = button.GetComponentInChildren<Text>();
+            label.fontSize = 24;
+        }
+
+        // Accent-coloured system dot at the top of a mini-map
+        // node (raycast off so the node button takes the tap).
+        private static Image CreateSystemGateDot(
+            Transform parent, string name)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = Color.white;
+            image.raycastTarget = false;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(0f, 52f);
+            rect.sizeDelta = new Vector2(36f, 36f);
+            return image;
+        }
+
         private void BuildSkyCeilingPrompt()
         {
             skyCeilingCanvasObj = new GameObject("SkyCeilingPromptCanvas");
@@ -2720,6 +3057,40 @@ namespace Groundfire
             crossRect.anchorMax = new Vector2(0.5f, 0.5f);
             crossRect.sizeDelta = new Vector2(56f, 56f);
             crosshairRect = crossRect;
+
+            // Build #403 sight lock-on reticle (hidden until a
+            // dwell is building; see UpdateSightLockReticle).
+            Color sightColor = new Color(1f, 0.85f, 0.15f, 1f);
+            for (int i = 0; i < sightLockBrackets.Length; i++)
+            {
+                Text bracket = CreateText(canvasObj.transform,
+                    "SightLockBracket" + i, "[", 40, sightColor,
+                    TextAnchor.MiddleCenter);
+                bracket.raycastTarget = false;
+                Outline bracketOutline =
+                    bracket.gameObject.AddComponent<Outline>();
+                bracketOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+                bracketOutline.effectDistance = new Vector2(2f, -2f);
+                RectTransform bracketRect = bracket.rectTransform;
+                bracketRect.anchorMin = new Vector2(0.5f, 0.5f);
+                bracketRect.anchorMax = new Vector2(0.5f, 0.5f);
+                bracketRect.sizeDelta = new Vector2(44f, 44f);
+                bracket.gameObject.SetActive(false);
+                sightLockBrackets[i] = bracket;
+            }
+            sightLockPercentText = CreateText(canvasObj.transform,
+                "SightLockPercent", "LOCKING 0%", 20, sightColor,
+                TextAnchor.MiddleCenter);
+            sightLockPercentText.raycastTarget = false;
+            Outline percentOutline =
+                sightLockPercentText.gameObject.AddComponent<Outline>();
+            percentOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            percentOutline.effectDistance = new Vector2(2f, -2f);
+            RectTransform percentRect = sightLockPercentText.rectTransform;
+            percentRect.anchorMin = new Vector2(0.5f, 0.5f);
+            percentRect.anchorMax = new Vector2(0.5f, 0.5f);
+            percentRect.sizeDelta = new Vector2(220f, 28f);
+            sightLockPercentText.gameObject.SetActive(false);
 
             // Top-left: credits / reputation / cargo.
             GameObject statsPanel = CreatePanel(canvasObj.transform, "StatsPanel", PanelColor);

@@ -154,6 +154,69 @@ namespace Groundfire
         // Persistent cache — never cleared (a hidden object cannot be found again, same as
         // SpaceVisibility). Destroyed entries are pruned on the next SetSpaceMode call.
         private static readonly List<GameObject> s_cached = new List<GameObject>();
+        private static readonly HashSet<GameObject> s_cachedSet =
+            new HashSet<GameObject>();
+
+        // Build #403 (Jesse v394: asteroids still in the sky at
+        // Io Ombak, ALT 138, blue sky + land + belt together):
+        // root-prefix collection alone missed the belt on device
+        // (parented/renamed/late-built root, or a root re-activated
+        // after the funnel). Mirror SpaceVisibility's belt-and-
+        // braces: while NOT in space every Renderer under a cached
+        // space root is disabled outright (prior state remembered,
+        // restored exactly in space), so even a re-activated root
+        // draws nothing. NO asteroids in ANY planet's sky.
+        private static readonly Dictionary<Renderer, bool> s_rendererWasEnabled =
+            new Dictionary<Renderer, bool>();
+
+        private static void Cache(GameObject go)
+        {
+            if (go != null && s_cachedSet.Add(go))
+            {
+                s_cached.Add(go);
+            }
+        }
+
+        private static void SetSpaceRenderersEnabled(bool enabled)
+        {
+            for (int i = 0; i < s_cached.Count; i++)
+            {
+                GameObject go = s_cached[i];
+                if (go == null)
+                {
+                    continue;
+                }
+                Renderer[] renderers =
+                    go.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < renderers.Length; r++)
+                {
+                    Renderer rend = renderers[r];
+                    if (rend == null)
+                    {
+                        continue;
+                    }
+                    if (!enabled)
+                    {
+                        if (!s_rendererWasEnabled.ContainsKey(rend))
+                        {
+                            s_rendererWasEnabled[rend] = rend.enabled;
+                        }
+                        rend.enabled = false;
+                    }
+                    else if (s_rendererWasEnabled.TryGetValue(rend, out bool was))
+                    {
+                        // was || current: a renderer re-enabled
+                        // while hidden (asteroid respawn, garage
+                        // close) must not be switched back off.
+                        rend.enabled = was || rend.enabled;
+                    }
+                }
+            }
+            if (enabled)
+            {
+                s_rendererWasEnabled.Clear();
+            }
+        }
 
         /// <summary>Re-applies the space-side visibility for the current side (space vs ground).</summary>
         public static void Reapply()
@@ -168,12 +231,17 @@ namespace Groundfire
         public static void SetSpaceMode(bool inSpace)
         {
             Collect();
+            if (!inSpace)
+            {
+                SetSpaceRenderersEnabled(false);
+            }
             int changed = 0;
             for (int i = s_cached.Count - 1; i >= 0; i--)
             {
                 GameObject go = s_cached[i];
                 if (go == null)
                 {
+                    s_cachedSet.Remove(go);
                     s_cached.RemoveAt(i);
                     continue;
                 }
@@ -183,10 +251,30 @@ namespace Groundfire
                     changed++;
                 }
             }
+            if (inSpace)
+            {
+                SetSpaceRenderersEnabled(true);
+            }
             if (changed > 0)
             {
                 Debug.Log("[GroundVisibility] " + (inSpace ? "Restored " : "Hid ")
                     + changed + " space-side objects (" + s_cached.Count + " tracked).");
+            }
+        }
+
+        private static void CacheComponents<T>() where T : Component
+        {
+            T[] found = Resources.FindObjectsOfTypeAll<T>();
+            for (int i = 0; i < found.Length; i++)
+            {
+                T comp = found[i];
+                if (comp == null || comp.gameObject == null
+                    || !comp.gameObject.scene.IsValid()
+                    || !comp.gameObject.scene.isLoaded)
+                {
+                    continue;
+                }
+                Cache(comp.gameObject);
             }
         }
 
@@ -197,7 +285,7 @@ namespace Groundfire
             for (int r = 0; r < roots.Length; r++)
             {
                 GameObject root = roots[r];
-                if (root == null || s_cached.Contains(root))
+                if (root == null || s_cachedSet.Contains(root))
                 {
                     continue;
                 }
@@ -205,11 +293,21 @@ namespace Groundfire
                 {
                     if (root.name.StartsWith(s_spaceRootPrefixes[p]))
                     {
-                        s_cached.Add(root);
+                        Cache(root);
                         break;
                     }
                 }
             }
+            // Build #403: component-based collection, name/parent-
+            // free (SpaceVisibility's shape). Every belt / traffic /
+            // creature host and every individual asteroid rock is
+            // space-side by definition, whatever its root is called
+            // or parented under — all 186 worlds, current and
+            // future, with no prefix list to fall behind.
+            CacheComponents<SpaceAsteroids>();
+            CacheComponents<SpaceTraffic>();
+            CacheComponents<SpaceCreatures>();
+            CacheComponents<Asteroid>();
             // The SpaceEnvironment host's children (Terran belt / traffic / creatures).
             GameObject host = GameObject.Find("SpaceEnvironment");
             if (host != null)
@@ -218,7 +316,7 @@ namespace Groundfire
                 for (int c = 0; c < ht.childCount; c++)
                 {
                     GameObject child = ht.GetChild(c).gameObject;
-                    if (child == null || s_cached.Contains(child))
+                    if (child == null || s_cachedSet.Contains(child))
                     {
                         continue;
                     }
@@ -226,7 +324,7 @@ namespace Groundfire
                     {
                         if (child.name.StartsWith(s_hostChildPrefixes[p]))
                         {
-                            s_cached.Add(child);
+                            Cache(child);
                             break;
                         }
                     }

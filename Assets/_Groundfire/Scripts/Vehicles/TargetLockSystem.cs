@@ -27,23 +27,26 @@ namespace Groundfire
     /// roughly ahead (see VehicleWeapon.FireShot). The turrets
     /// ignore the lock (nearest hostile only, per Jesse 2026-11-30).
     ///
-    /// AUTO TARGET (build #240, Jesse, 2026-12-07: "The primary
-    /// weapons should auto target Whatever ship gets locked in the
-    /// crosshairs. They will be locked as soon as the NPC crosses
-    /// the crosshair on the screen"): an NPC ship crossing the
-    /// crosshair locks by itself, no LOCK press needed — the same
-    /// player-held NPC lock the LOCK button makes, so the gun's
-    /// aim assist bends onto it at once. Only when nothing is
-    /// locked: a passing NPC never steals the player's lock, and
-    /// a deliberate gate lock is never stolen either. "Crosses
-    /// the crosshair" is the gun's own definition — within
+    /// SIGHT LOCK-ON (build #240 auto target, reworked build
+    /// #403 / v395, Jesse 2026-12-18, GoF2 video: "once an NPC
+    /// is in the crosshair it eventually locks on by sight"):
+    /// keeping an NPC in the crosshair builds lock progress
+    /// over SightLockDwellTime (1.2 s) — HUD closing brackets +
+    /// LOCKING % — then it becomes the same player-held NPC
+    /// lock the LOCK button makes (missile ready, TARGET
+    /// readout, primaries' aim assist). Moving the crosshair
+    /// off decays progress at twice the build rate; switching
+    /// NPC restarts it. A manual LOCK lock keeps precedence
+    /// while the dwell builds and is only replaced when a
+    /// sight lock on a different NPC completes; gate and
+    /// neighbour-planet locks are never stolen. "In the
+    /// crosshair" is the gun's own definition — within
     /// VehicleWeapon.AimAssistMaxAngle (15°) of the active
     /// crosshair ray, inside CurrentLockRange, and in the
-    /// vehicle's forward hemisphere. The auto-acquired lock clears
-    /// exactly like a manual one (destroyed / despawned / past
-    /// break range, or a LOCK tap cycling past the last target).
-    /// No auto-fire: the guns still only shoot when the player
-    /// pulls FIRE.
+    /// vehicle's forward hemisphere — sky, space, driving and
+    /// flying alike (the ray is the camera's). The sight lock
+    /// clears exactly like a manual one. No auto-fire change:
+    /// the guns still only shoot when the player pulls FIRE.
     ///
     /// STATION LOCK / AUTOPILOT (AUTO button / Y in the editor):
     /// taps cycle the stations nearest-first — the three towns, the
@@ -176,6 +179,29 @@ namespace Groundfire
         /// <summary>Red crosshair / lock state: an NPC lock or a
         /// gate lock alike (HUD + MobileControls tint on this).</summary>
         public bool HasAnyLock { get { return HasNpcLock || HasGateLock; } }
+
+        /// <summary>Build #403 sight lock-on: seconds an NPC must
+        /// stay in the crosshair arc before the sight lock
+        /// completes (GoF2-style dwell, Jesse's video).</summary>
+        public const float SightLockDwellTime = 1.2f;
+
+        /// <summary>Progress decay multiplier when the crosshair
+        /// leaves the candidate: progress drains twice as fast
+        /// as it built, so a brief slip costs but does not
+        /// instantly wipe a nearly-complete lock.</summary>
+        public const float SightLockDecayRate = 2f;
+
+        /// <summary>The NPC the crosshair is currently dwelling
+        /// on (null when no sight lock is building/decaying).</summary>
+        public NpcAI SightLockCandidate { get; private set; }
+
+        /// <summary>Sight-lock progress 0..1 (HUD brackets/%).</summary>
+        public float SightLockProgress01 { get; private set; }
+
+        public bool IsSightLocking
+        {
+            get { return SightLockCandidate != null && SightLockProgress01 > 0f; }
+        }
 
         /// <summary>Station lock: display name of the autopilot
         /// destination ("Dusthaven", "Sky Station", …).</summary>
@@ -2135,22 +2161,27 @@ namespace Groundfire
                         CycleStationLock();
                     }
                 }
-                // Build #240 (Jesse, 2026-12-07): auto target — an
-                // NPC crossing the crosshair locks by itself.
-                // Skipped on the frame the LOCK button was pressed,
-                // so a tap that clears the lock is honoured for
-                // that frame (it re-acquires next frame if an NPC
-                // is still under the crosshair — by design: a
-                // crosshair NPC is locked).
+                // Build #403 (Jesse, GoF2 video): sight lock-on
+                // dwell. Skipped (progress decays) on the frame
+                // the LOCK button was pressed, so a manual tap
+                // always wins that frame, and while a neighbour
+                // planet is locked (planet precedence, build
+                // 372 — an NPC in the crosshair must not flip
+                // TARGET away from the planet).
                 if (!lockPressed
                     && !SpaceEnvironment.LockedNeighborPlanet.HasValue)
                 {
-                    // Build 372: planet lock holds precedence —
-                    // an NPC crossing the crosshair must not
-                    // re-lock and flip TARGET away from the
-                    // planet (v371 video: Phantom XT vs Mars).
-                    TryAutoAcquireNpcLock();
+                    UpdateSightLock(Time.deltaTime);
                 }
+                else
+                {
+                    DecaySightLock(Time.deltaTime);
+                }
+            }
+            else
+            {
+                // Dialogue / garage open: no dwelling through UI.
+                DecaySightLock(Time.deltaTime);
             }
             UpdateLockHud();
             UpdateNpcMarker();
@@ -2171,6 +2202,27 @@ namespace Groundfire
         /// and vice versa; LockedNpc stays null under a gate lock,
         /// so the gun and the missiles never fire at it.
         /// </summary>
+        /// <summary>Build #403 (Jesse): an NPC is in sight when
+        /// its aim point projects inside the camera viewport and
+        /// in front of the camera. Manual LOCK cycling and
+        /// sight dwell are the only NPC lock sources; nothing
+        /// auto-locks an off-screen/behind NPC. An existing lock
+        /// that leaves sight is KEPT (ValidateNpcLock breaks on
+        /// death/despawn/break-range only, GoF2-style).</summary>
+        private static bool IsNpcInSight(NpcAI npc)
+        {
+            Camera cam = Camera.main;
+            if (cam == null || npc == null)
+            {
+                return false;
+            }
+            Vector3 viewport = cam.WorldToViewportPoint(
+                npc.transform.position + Vector3.up * 1.2f);
+            return viewport.z > 0f
+                && viewport.x >= 0f && viewport.x <= 1f
+                && viewport.y >= 0f && viewport.y <= 1f;
+        }
+
         private void CycleNpcLock()
         {
             // Build 372 (Jesse): while a neighbor planet is
@@ -2216,6 +2268,13 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // Build #403 (Jesse): no longer randomly lock an
+                // NPC that is not in sight — manual LOCK cycles
+                // only NPCs currently on screen.
+                if (!IsNpcInSight(npc))
+                {
+                    continue;
+                }
                 cycle.Add(new LockCandidate { Npc = npc, Distance = d });
             }
             // The zone's gate, as one more candidate (see TryZoneGate).
@@ -2243,7 +2302,7 @@ namespace Groundfire
                 }
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("NO TARGETS IN RANGE", 1.5f);
+                    HUD.Instance.ShowMessage("NO TARGETS IN SIGHT", 1.5f);
                 }
                 return;
             }
@@ -2481,61 +2540,92 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Build #240 (Jesse, 2026-12-07): auto target — when an
-        /// NPC ship crosses the crosshair it locks by itself, no
-        /// LOCK press needed. Only when nothing is locked (a
-        /// passing NPC never steals the player's lock, and a
-        /// deliberate gate lock is never stolen either).
-        /// "Crosses the crosshair" is the same definition the guns
-        /// use: within VehicleWeapon.AimAssistMaxAngle (15°) of
-        /// the active crosshair ray — the screen-centre ray, or
-        /// the dragged crosshair while manual aim (TARGET toggle)
-        /// is on — inside CurrentLockRange, and in the vehicle's
-        /// forward hemisphere (so the lock is immediately usable
-        /// by the primaries' aim assist). Nearest qualifying NPC
-        /// wins. The lock clears exactly like a manual one
-        /// (ValidateNpcLock: destroyed / despawned / past break
-        /// range), and a LOCK tap still cycles / clears manually.
-        /// No auto-fire: the guns still only shoot when the
-        /// player pulls FIRE.
+        /// Build #403 (Jesse, 2026-12-18, GoF2 video): sight
+        /// lock-on. Keeping a lockable NPC (hostile, pirate,
+        /// police, neutral — the same set the LOCK cycle takes;
+        /// stations/planets keep their existing locks) inside
+        /// the crosshair arc builds progress over
+        /// SightLockDwellTime; completing it makes the unified
+        /// NPC lock (missile ready / TARGET / aim assist).
+        /// Crosshair off the candidate: progress decays at
+        /// SightLockDecayRate. A different NPC in the arc
+        /// restarts progress on that NPC. A manual lock keeps
+        /// precedence while dwelling and is replaced only on
+        /// completion; dwelling on the already-locked NPC does
+        /// nothing. Gate lock is never stolen. No auto-fire.
         /// </summary>
-        private void TryAutoAcquireNpcLock()
+        private void UpdateSightLock(float dt)
         {
-            if (LockedNpc != null || HasGateLock)
+            if (HasGateLock)
             {
+                DecaySightLock(dt);
                 return;
             }
-            // Build 372 (Jesse, v371 video): aiming at the gate
-            // with nothing locked locks the gate ahead of any
-            // NPC crossing the wider arc — before, a ship under
-            // the crosshair always won and LOCKED stayed on it
-            // (Phantom XT) while TARGET read the jumpgate.
-            if (!SpaceEnvironment.LockedNeighborPlanet.HasValue
+            // Build 372: aiming at the gate with no NPC locked
+            // still locks the gate ahead of NPC sight dwell.
+            if (LockedNpc == null
+                && !SpaceEnvironment.LockedNeighborPlanet.HasValue
                 && TryCrosshairGate(GateAutoAcquireAngle,
                     out Vector3 autoGatePos,
                     out bool autoGateIsReturn))
             {
+                ResetSightLock();
                 LockGate(autoGatePos, autoGateIsReturn);
                 return;
             }
             Ray ray;
             if (!TryCrosshairRay(out ray))
             {
+                DecaySightLock(dt);
                 return;
             }
             NpcAI pick = AutoTargetSettings.NearestNpcInArc(
                 NpcSpawner.GetAllLiveNpcs(), ray.origin, ray.direction,
                 transform.forward, CurrentLockRange,
                 VehicleWeapon.AimAssistMaxAngle, float.MaxValue);
-            if (pick == null)
+            if (pick == null || pick == LockedNpc)
             {
+                DecaySightLock(dt);
                 return;
             }
-            LockedNpc = pick;
-            if (HUD.IsCreated)
+            if (pick != SightLockCandidate)
             {
-                HUD.Instance.ShowMessage("TARGET — " + NpcLabel(LockedNpc), 1.5f);
+                // Switching NPC restarts the dwell.
+                SightLockCandidate = pick;
+                SightLockProgress01 = 0f;
             }
+            SightLockProgress01 += dt / SightLockDwellTime;
+            if (SightLockProgress01 >= 1f)
+            {
+                LockedNpc = SightLockCandidate;
+                ResetSightLock();
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "TARGET — " + NpcLabel(LockedNpc), 1.5f);
+                }
+            }
+        }
+
+        private void DecaySightLock(float dt)
+        {
+            if (SightLockCandidate == null)
+            {
+                SightLockProgress01 = 0f;
+                return;
+            }
+            SightLockProgress01 -=
+                dt * SightLockDecayRate / SightLockDwellTime;
+            if (SightLockProgress01 <= 0f)
+            {
+                ResetSightLock();
+            }
+        }
+
+        private void ResetSightLock()
+        {
+            SightLockCandidate = null;
+            SightLockProgress01 = 0f;
         }
 
         /// <summary>Every frame: the gate lock dies on a zone change
@@ -3515,6 +3605,44 @@ namespace Groundfire
                 // first in Void (Terran sorts before Vossk there),
                 // so the pair-A destination is pulled to the
                 // front — Terran and Vossk are unchanged by it.
+                // Build #403: GoF2 gate planet gets ONE system
+                // jumpgate DEST row; other GoF2 planets none.
+                if (JumpGateSystem.IsSystemGateWorld(
+                        GameManager.CurrentWorld))
+                {
+                    list.Add(new AutopilotDestination
+                    {
+                        Name = GalaxyTravel.SystemFor(
+                            GameManager.CurrentWorld) + " Jumpgate",
+                        Position = JumpGateSystem.SystemGatePositionFor(
+                            GameManager.CurrentWorld),
+                        IsJumpgate = false,
+                        IsInterWorldGate = true,
+                        InterWorldDestination =
+                            GameManager.CurrentWorld,
+                        Kind = StationKind.Space,
+                        World = GameManager.CurrentWorld
+                    });
+                }
+                // Build #403: GoF2 gate planet gets ONE system
+                // jumpgate DEST row; other GoF2 planets none.
+                if (JumpGateSystem.IsSystemGateWorld(
+                        GameManager.CurrentWorld))
+                {
+                    list.Add(new AutopilotDestination
+                    {
+                        Name = GalaxyTravel.SystemFor(
+                            GameManager.CurrentWorld) + " Jumpgate",
+                        Position = JumpGateSystem.SystemGatePositionFor(
+                            GameManager.CurrentWorld),
+                        IsJumpgate = false,
+                        IsInterWorldGate = true,
+                        InterWorldDestination =
+                            GameManager.CurrentWorld,
+                        Kind = StationKind.Space,
+                        World = GameManager.CurrentWorld
+                    });
+                }
                 List<WorldId> others = OtherWorlds();
                 WorldId pairA = JumpGateSystem.InterWorldGatePairADestinationFor(GameManager.CurrentWorld);
                 others.Remove(pairA);
@@ -3734,10 +3862,14 @@ namespace Groundfire
                 // end: arrive 40 m short of it, facing it
                 // (see KahdorJump.TeleportToDestination) — the
                 // ring on the pair from the current world.
+                if (!WorldData.IsGof2World(otherWorld))
+                // Build #403: Khador reaches the ONE system
+                // jumpgate of a gate planet; no pair-ring rows.
+                if (JumpGateSystem.IsSystemGateWorld(otherWorld))
                 list.Add(new AutopilotDestination
                 {
-                    Name = InterWorldGateDestinationNameForPair(GameManager.CurrentWorld, otherWorld),
-                    Position = JumpGateSystem.InterWorldGatePositionForPair(otherWorld, GameManager.CurrentWorld),
+                    Name = GalaxyTravel.SystemFor(otherWorld) + " Jumpgate",
+                    Position = JumpGateSystem.SystemGatePositionFor(otherWorld),
                     IsJumpgate = false,
                     IsInterWorldGate = true,
                     InterWorldDestination = otherWorld,
@@ -3870,6 +4002,13 @@ namespace Groundfire
             for (int i = 0; i < Gof2Data.Planets.Length; i++)
             {
                 AddHomeworldRow(list, Gof2Data.Planets[i].World, underground);
+            }
+            // 2026-12-18 (build #403 — Neox Sector): the 25
+            // Neox worlds' homeworld rows, same on-demand
+            // build (BuildDuneThenJump via the generic guard).
+            for (int i = 0; i < NeoxData.Planets.Length; i++)
+            {
+                AddHomeworldRow(list, NeoxData.Planets[i].World, underground);
             }
             return list;
         }
@@ -6721,17 +6860,29 @@ namespace Groundfire
         private void StartGateTrip(WorldId target)
         {
             WorldId origin = GameManager.CurrentWorld;
+            // Build #403: pair rings are gone — the gate trip
+            // flies to this system's ONE jumpgate (prev/next
+            // prompt on entry); non-gate planets have none.
+            if (!JumpGateSystem.IsSystemGateWorld(origin))
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "No jumpgate on this planet", 2.5f);
+                }
+                return;
+            }
             galaxyTripArmed = true;
             galaxyTripTarget = target;
             galaxyTripPhase = GalaxyPhase.Leg1;
             galaxyTripMode = GalaxyTripMode.Gates;
             AutopilotDestination gateRow = new AutopilotDestination
             {
-                Name = InterWorldGateDestinationNameForPair(origin, target),
-                Position = JumpGateSystem.InterWorldGatePositionForPair(origin, target),
+                Name = GalaxyTravel.SystemFor(origin) + " Jumpgate",
+                Position = JumpGateSystem.SystemGatePositionFor(origin),
                 IsJumpgate = false,
                 IsInterWorldGate = true,
-                InterWorldDestination = target,
+                InterWorldDestination = origin,
                 Kind = StationKind.Space,
                 World = origin,
                 IsMineExit = false

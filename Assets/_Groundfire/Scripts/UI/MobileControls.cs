@@ -639,6 +639,16 @@ namespace Groundfire
         private Button galaxyDetailCloseButton;
         private Button galaxyBackBottomButton;
         private Button galaxyKeyButton;
+        // Build #403 (Jesse, 2026-12-18): Galaxy Map category
+        // pages — PREV / NEXT + page indicator in a reserved
+        // bottom strip, category title under GALAXY MAP. The
+        // 49-system 7x7 grid was too small/crammed (Jesse's
+        // screenshot); pages hold at most 11 systems at 4x3.
+        private Button galaxyPrevPageButton;
+        private Button galaxyNextPageButton;
+        private Text galaxyPageIndicatorText;
+        private Text galaxyPageTitleText;
+        private int galaxyMapPage;
         private GameObject galaxyInfoPanel;
         private Text galaxyInfoNameText;
         private Text galaxyInfoCountText;
@@ -3407,6 +3417,17 @@ namespace Groundfire
         // what picks the right world.
         private void OnPiratePayTapped()
         {
+            // Build #403 / v395 (Jesse): the offer can come from any
+            // pirate-tribute planet (GoF2/Neox), so check the current
+            // world's spawner first, then Pirate/Pirate2.
+            NpcSpawner currentSpawner =
+                NpcSpawner.InstanceFor(GameManager.CurrentWorld);
+            if (currentSpawner != null && currentSpawner.PirateBribeOfferPending)
+            {
+                currentSpawner.PayPirateBribe();
+                AudioManager.PlayClick();
+                return;
+            }
             NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
             if (pirateSpawner != null && pirateSpawner.PirateBribeOfferPending)
             {
@@ -3433,6 +3454,17 @@ namespace Groundfire
         // that world's pirates hostile.
         private void OnPirateRefuseTapped()
         {
+            // Build #403 / v395 (Jesse): refuse only the spawner whose
+            // offer is pending -- current world first (GoF2/Neox
+            // pirate planets), then Pirate/Pirate2.
+            NpcSpawner currentSpawner =
+                NpcSpawner.InstanceFor(GameManager.CurrentWorld);
+            if (currentSpawner != null && currentSpawner.PirateBribeOfferPending)
+            {
+                currentSpawner.RefusePirateBribe();
+                AudioManager.PlayClick();
+                return;
+            }
             NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
             if (pirateSpawner != null && pirateSpawner.PirateBribeOfferPending)
             {
@@ -4696,10 +4728,22 @@ namespace Groundfire
         private void UpdatePirateBribeButtons()
         {
             bool show = false;
-            NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
-            if (pirateSpawner != null)
+            // Build #403 / v395 (Jesse): show for a pending offer on
+            // any pirate-tribute planet (current world), not just
+            // Pirate/Pirate2.
+            NpcSpawner currentSpawner =
+                NpcSpawner.InstanceFor(GameManager.CurrentWorld);
+            if (currentSpawner != null)
             {
-                show = pirateSpawner.PirateBribeOfferPending;
+                show = currentSpawner.PirateBribeOfferPending;
+            }
+            if (!show)
+            {
+                NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
+                if (pirateSpawner != null)
+                {
+                    show = pirateSpawner.PirateBribeOfferPending;
+                }
             }
             if (!show)
             {
@@ -9094,6 +9138,176 @@ namespace Groundfire
             return -1;
         }
 
+        // Build #403 (Jesse, 2026-12-18): Galaxy Map pages by
+        // CATEGORY — "set it up by category. Like Galaxy on
+        // Fire 2 systems, Dune system etc." Eight pages, every
+        // one of the 49 systems exactly once, order inside a
+        // category preserved: Home Systems (Sol, Astere,
+        // Midorian, Nivelian, Vossk), Galaxy on Fire 2 by
+        // faction (Terran 11, Vossk 8, Nivelian 5, Mido 5 —
+        // Loma's pirate-run Mido counts as Mido — Other 5,
+        // incl. Shima/Kaamo), Alien Homeworlds (Jinetali..
+        // Void), Dune System. Built by name/faction so a
+        // future system lands on an "Other Systems" page
+        // instead of vanishing or duplicating.
+        private struct GalaxyMapPage
+        {
+            public string Title;
+            public int[] Systems;
+        }
+
+        private static readonly GalaxyMapPage[] GalaxyMapPages =
+            BuildGalaxyMapPages();
+
+        private static int GalaxySystemIndexByName(string name)
+        {
+            for (int i = 0; i < GalaxySystems.Length; i++)
+            {
+                if (GalaxySystems[i].Name == name) return i;
+            }
+            return -1;
+        }
+
+        private static GalaxyMapPage[] BuildGalaxyMapPages()
+        {
+            System.Collections.Generic.List<GalaxyMapPage> pages =
+                new System.Collections.Generic.List<GalaxyMapPage>();
+            bool[] assigned = new bool[GalaxySystems.Length];
+            System.Action<string, System.Collections.Generic.List<int>> addPage =
+                delegate(string title, System.Collections.Generic.List<int> idx)
+            {
+                if (idx.Count == 0) return;
+                foreach (int i in idx) assigned[i] = true;
+                pages.Add(new GalaxyMapPage
+                {
+                    Title = title,
+                    Systems = idx.ToArray(),
+                });
+            };
+            System.Func<string[], System.Collections.Generic.List<int>> byNames =
+                delegate(string[] names)
+            {
+                System.Collections.Generic.List<int> idx =
+                    new System.Collections.Generic.List<int>();
+                foreach (string name in names)
+                {
+                    int i = GalaxySystemIndexByName(name);
+                    if (i >= 0 && !assigned[i]) idx.Add(i);
+                }
+                return idx;
+            };
+            addPage("Home Systems", byNames(new string[]
+            {
+                "Sol System", "Astere System", "Midorian System",
+                "Nivelian System", "Vossk System",
+            }));
+            string[] factions = new string[]
+            {
+                "Terran Federation", "Vossk Empire",
+                "Nivelian Republic", "Mido Confederation", "Other",
+            };
+            string[] factionTitles = new string[]
+            {
+                "Galaxy on Fire 2 — Terran",
+                "Galaxy on Fire 2 — Vossk",
+                "Galaxy on Fire 2 — Nivelian",
+                "Galaxy on Fire 2 — Mido",
+                "Galaxy on Fire 2 — Other",
+            };
+            for (int f = 0; f < factions.Length; f++)
+            {
+                System.Collections.Generic.List<int> idx =
+                    new System.Collections.Generic.List<int>();
+                for (int i = 0; i < Gof2Data.Systems.Length; i++)
+                {
+                    string faction = Gof2Data.Systems[i].Faction;
+                    bool match = factions[f] == "Mido Confederation"
+                        ? faction.StartsWith("Mido Confederation")
+                        : faction == factions[f];
+                    if (!match) continue;
+                    int gi = GalaxySystemIndexByName(
+                        Gof2Data.Systems[i].Name);
+                    if (gi >= 0 && !assigned[gi]) idx.Add(gi);
+                }
+                addPage(factionTitles[f], idx);
+            }
+            // Build #403 (Jesse, 2026-12-18): Galaxy on Fire 3
+            // Neox gets its own category pages (standing rule:
+            // systems from another game get their own Galaxy
+            // Map category). 25 systems in map unlock order,
+            // chunked 10/page so the 200x110 tap targets stay
+            // readable (layout max 12/page; two pages would
+            // need 13) — Neox 1/3 Trim (Anchorage..Thorn),
+            // 2/3 Porros + Mkkt Bkkt hub (Rhea..Mkkt Bkkt
+            // Club), 3/3 Rigant (Incident Ash..Rupture).
+            int neoxPages = (NeoxData.Systems.Length + 9) / 10;
+            for (int p = 0; p < neoxPages; p++)
+            {
+                System.Collections.Generic.List<int> idx =
+                    new System.Collections.Generic.List<int>();
+                for (int i = p * 10;
+                     i < System.Math.Min((p + 1) * 10,
+                         NeoxData.Systems.Length); i++)
+                {
+                    int gi = GalaxySystemIndexByName(
+                        NeoxData.Systems[i].Name);
+                    if (gi >= 0 && !assigned[gi]) idx.Add(gi);
+                }
+                addPage("Galaxy on Fire 3 — Neox " + (p + 1)
+                    + "/" + neoxPages, idx);
+            }
+            addPage("Alien Homeworlds", byNames(new string[]
+            {
+                "Jinetali System", "Tjeya System",
+                "Bobolian System", "Hydra System", "Lynx System",
+                "Occular System", "Old Ones System",
+                "Aqua System", "Void System",
+            }));
+            addPage("Dune System", byNames(new string[]
+            {
+                "Dune System",
+            }));
+            System.Collections.Generic.List<int> rest =
+                new System.Collections.Generic.List<int>();
+            for (int i = 0; i < GalaxySystems.Length; i++)
+            {
+                if (!assigned[i]) rest.Add(i);
+            }
+            addPage("Other Systems", rest);
+            return pages.ToArray();
+        }
+
+        private static int GalaxyMapPageForSystem(int systemIndex)
+        {
+            for (int p = 0; p < GalaxyMapPages.Length; p++)
+            {
+                foreach (int i in GalaxyMapPages[p].Systems)
+                {
+                    if (i == systemIndex) return p;
+                }
+            }
+            return 0;
+        }
+
+        // Slot position on a category page: 4 columns, rows
+        // centred, pitch 225x150 in map-area coords. Tap
+        // targets 200x110 keep 25/40 px gaps; the bottom row
+        // (centre -130, bottom -185) clears the reserved
+        // page-control strip (map y -256..-212), so PREV /
+        // NEXT / Key never cover a system (Dune included).
+        private static Vector2 GalaxyPagePosition(int slot, int count)
+        {
+            int rows = (count + 3) / 4;
+            int row = slot / 4;
+            int col = slot % 4;
+            int colsInRow = System.Math.Min(4, count - row * 4);
+            float x = (col - (colsInRow - 1) * 0.5f) * 225f;
+            float y = rows <= 1 ? 20f
+                : rows == 2 ? 95f - row * 150f
+                : 170f - row * 150f;
+            return new Vector2(x, y);
+        }
+
         // The map's name for a home world — Jesse's words:
         // "Martian Home" for the Sol destination (2026-12-08
         // 00:46 EST), "Void Home Planet" for the Void destination
@@ -9451,6 +9665,57 @@ namespace Groundfire
                 keyRect.anchoredPosition = new Vector2(-10f, 10f);
                 galaxyKeyButton.onClick.AddListener(OnGalaxyKeyTapped);
             });
+            // Build #403: page controls in the reserved bottom
+            // strip — PREV bottom-left, category + page
+            // indicator centred, NEXT left of Key. Panel 920
+            // wide: PREV 10..130, indicator 250..670,
+            // NEXT 700..820, Key 830..910 — nothing overlaps.
+            // Hidden in the detail view (Back sits bottom-left
+            // there); toggled by UpdateGalaxyMapChrome.
+            TryBuildChrome("GalaxyMap PREV page button", () =>
+            {
+                galaxyPrevPageButton = CreateGalaxyMapTextButton(panelObj.transform, "GalaxyMapPrevPage", "< PREV", 16, new Vector2(120f, 44f));
+                RectTransform prevRect = galaxyPrevPageButton.GetComponent<RectTransform>();
+                prevRect.anchorMin = new Vector2(0f, 0f);
+                prevRect.anchorMax = new Vector2(0f, 0f);
+                prevRect.pivot = new Vector2(0f, 0f);
+                prevRect.anchoredPosition = new Vector2(10f, 10f);
+                galaxyPrevPageButton.onClick.AddListener(OnGalaxyPrevPageTapped);
+            });
+            TryBuildChrome("GalaxyMap NEXT page button", () =>
+            {
+                galaxyNextPageButton = CreateGalaxyMapTextButton(panelObj.transform, "GalaxyMapNextPage", "NEXT >", 16, new Vector2(120f, 44f));
+                RectTransform nextRect = galaxyNextPageButton.GetComponent<RectTransform>();
+                nextRect.anchorMin = new Vector2(1f, 0f);
+                nextRect.anchorMax = new Vector2(1f, 0f);
+                nextRect.pivot = new Vector2(1f, 0f);
+                nextRect.anchoredPosition = new Vector2(-100f, 10f);
+                galaxyNextPageButton.onClick.AddListener(OnGalaxyNextPageTapped);
+            });
+            TryBuildChrome("GalaxyMap page indicator", () =>
+            {
+                galaxyPageIndicatorText = CreateLabel(panelObj.transform, "", 15);
+                RectTransform indRect = galaxyPageIndicatorText.rectTransform;
+                indRect.anchorMin = new Vector2(0.5f, 0f);
+                indRect.anchorMax = new Vector2(0.5f, 0f);
+                indRect.pivot = new Vector2(0.5f, 0f);
+                indRect.anchoredPosition = new Vector2(0f, 16f);
+                indRect.sizeDelta = new Vector2(420f, 32f);
+                galaxyPageIndicatorText.alignment = TextAnchor.MiddleCenter;
+                galaxyPageIndicatorText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
+            });
+            TryBuildChrome("GalaxyMap category title", () =>
+            {
+                galaxyPageTitleText = CreateLabel(panelObj.transform, "", 18);
+                RectTransform catRect = galaxyPageTitleText.rectTransform;
+                catRect.anchorMin = new Vector2(0.5f, 1f);
+                catRect.anchorMax = new Vector2(0.5f, 1f);
+                catRect.pivot = new Vector2(0.5f, 1f);
+                catRect.anchoredPosition = new Vector2(0f, -52f);
+                catRect.sizeDelta = new Vector2(640f, 30f);
+                galaxyPageTitleText.alignment = TextAnchor.MiddleCenter;
+                galaxyPageTitleText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+            });
             TryBuildChrome("GalaxyMap legend panel", () =>
             {
                 galaxyLegendPanel = new GameObject("GalaxyMapLegend");
@@ -9461,7 +9726,7 @@ namespace Groundfire
                 legendRect.anchorMin = new Vector2(0.5f, 0.5f);
                 legendRect.anchorMax = new Vector2(0.5f, 0.5f);
                 legendRect.pivot = new Vector2(0.5f, 0.5f);
-                legendRect.sizeDelta = new Vector2(460f, 200f);
+                legendRect.sizeDelta = new Vector2(460f, 234f);
                 legendRect.anchoredPosition = Vector2.zero;
                 string[] legendLines = new string[]
                 {
@@ -9470,6 +9735,7 @@ namespace Groundfire
                     "Gold halo — YOU ARE HERE",
                     "Gold marker — next story mission",
                     "Silver marker — next freelance mission",
+                    "< PREV / NEXT > — switch category pages",
                 };
                 for (int i = 0; i < legendLines.Length; i++)
                 {
@@ -9735,6 +10001,10 @@ namespace Groundfire
             // close + reopen.
             galaxySelectedSystem = -1;
             galaxyLastTappedSystem = -1;
+            // Build #403: open on the category page holding
+            // the current system (YOU ARE HERE visible).
+            galaxyMapPage = GalaxyMapPageForSystem(
+                GalaxySystemIndexFor(GameManager.CurrentWorld));
             galaxySelectedWorld = -1;
             HideGalaxyLegend();
             HideGalaxyTravelPrompt();
@@ -9943,23 +10213,27 @@ namespace Groundfire
             // Midorian System). The chain is sequential indices
             // 0—1—…—14. The fully-connected graph has 105 system
             // pairs (15x14/2).
-            // Build #402: sequential chain over all 49 systems.
-            int[,] pairs = new int[GalaxySystems.Length - 1, 2];
-            for (int i = 0; i < GalaxySystems.Length - 1; i++)
+            // Build #403: category pages — only this page's
+            // systems draw, at page positions; connection
+            // lines join neighbours ON THIS PAGE only (a route
+            // to another page is omitted cleanly, the yellow
+            // line returns when both systems share a page).
+            galaxyMapPage = Mathf.Clamp(galaxyMapPage, 0,
+                GalaxyMapPages.Length - 1);
+            int[] pageSystems = GalaxyMapPages[galaxyMapPage].Systems;
+            for (int slot = 0; slot + 1 < pageSystems.Length; slot++)
             {
-                pairs[i, 0] = i;
-                pairs[i, 1] = i + 1;
-            }
-            for (int p = 0; p < pairs.GetLength(0); p++)
-            {
-                int a = pairs[p, 0];
-                int b = pairs[p, 1];
+                int a = pageSystems[slot];
+                int b = pageSystems[slot + 1];
                 try
                 {
                     bool yellow = currentSystem >= 0
                         && ((a == currentSystem && routeTarget[b])
                             || (b == currentSystem && routeTarget[a]));
-                    AddGalaxySystemLine(GalaxySystems[a].Position, GalaxySystems[b].Position, yellow);
+                    AddGalaxySystemLine(
+                        GalaxyPagePosition(slot, pageSystems.Length),
+                        GalaxyPagePosition(slot + 1, pageSystems.Length),
+                        yellow);
                 }
                 catch (System.Exception e)
                 {
@@ -9967,11 +10241,13 @@ namespace Groundfire
                         + e.GetType().Name + ": " + e.Message);
                 }
             }
-            for (int i = 0; i < GalaxySystems.Length; i++)
+            for (int slot = 0; slot < pageSystems.Length; slot++)
             {
                 try
                 {
-                    AddGalaxySystemPoint(i, current, currentSystem);
+                    AddGalaxySystemPoint(pageSystems[slot], current,
+                        currentSystem,
+                        GalaxyPagePosition(slot, pageSystems.Length));
                 }
                 catch (System.Exception e)
                 {
@@ -10129,6 +10405,35 @@ namespace Groundfire
             {
                 galaxyBackBottomButton.gameObject.SetActive(detail);
             }
+            // Build #403: page controls only on the system
+            // view; indicator reads category + Page x / y.
+            galaxyMapPage = Mathf.Clamp(galaxyMapPage, 0,
+                GalaxyMapPages.Length - 1);
+            if (galaxyPrevPageButton != null)
+            {
+                galaxyPrevPageButton.gameObject.SetActive(!detail);
+                galaxyPrevPageButton.interactable = galaxyMapPage > 0;
+            }
+            if (galaxyNextPageButton != null)
+            {
+                galaxyNextPageButton.gameObject.SetActive(!detail);
+                galaxyNextPageButton.interactable =
+                    galaxyMapPage < GalaxyMapPages.Length - 1;
+            }
+            if (galaxyPageIndicatorText != null)
+            {
+                galaxyPageIndicatorText.gameObject.SetActive(!detail);
+                galaxyPageIndicatorText.text =
+                    GalaxyMapPages[galaxyMapPage].Title
+                    + "  •  Page " + (galaxyMapPage + 1)
+                    + " / " + GalaxyMapPages.Length;
+            }
+            if (galaxyPageTitleText != null)
+            {
+                galaxyPageTitleText.gameObject.SetActive(!detail);
+                galaxyPageTitleText.text =
+                    GalaxyMapPages[galaxyMapPage].Title;
+            }
             HideGalaxyLegend();
         }
 
@@ -10153,6 +10458,28 @@ namespace Groundfire
             HideGalaxyTravelPrompt();
             galaxySelectedSystem = -1;
             RebuildGalaxyMapPoints();
+        }
+
+        // Build #403: PREV / NEXT switch category pages
+        // (clamped at the ends; the buttons disable there).
+        private void OnGalaxyPrevPageTapped()
+        {
+            AudioManager.PlayClick();
+            if (galaxyMapPage > 0)
+            {
+                galaxyMapPage--;
+                RebuildGalaxyMapPoints();
+            }
+        }
+
+        private void OnGalaxyNextPageTapped()
+        {
+            AudioManager.PlayClick();
+            if (galaxyMapPage < GalaxyMapPages.Length - 1)
+            {
+                galaxyMapPage++;
+                RebuildGalaxyMapPoints();
+            }
         }
 
         // Key (bottom-right): toggle the legend.
@@ -10321,7 +10648,7 @@ namespace Groundfire
         // around the star of the last-tapped system, and the
         // mission marker when the tracked mission sits in this
         // system.
-        private void AddGalaxySystemPoint(int index, WorldId current, int currentSystem)
+        private void AddGalaxySystemPoint(int index, WorldId current, int currentSystem, Vector2 pagePosition)
         {
             GalaxySystemInfo system = GalaxySystems[index];
             bool isCurrent = index == currentSystem;
@@ -10339,8 +10666,8 @@ namespace Groundfire
             pointRect.anchorMin = new Vector2(0.5f, 0.5f);
             pointRect.anchorMax = new Vector2(0.5f, 0.5f);
             pointRect.pivot = new Vector2(0.5f, 0.5f);
-            pointRect.sizeDelta = new Vector2(124f, 72f); // build #402: compact for the 7x7 grid
-            pointRect.anchoredPosition = system.Position;
+            pointRect.sizeDelta = new Vector2(200f, 110f); // build #403: category page tap target
+            pointRect.anchoredPosition = pagePosition; // build #403
             // Current system: gold halo behind the disc.
             if (isCurrent)
             {
@@ -10354,8 +10681,8 @@ namespace Groundfire
                 haloRect.anchorMin = new Vector2(0.5f, 0.5f);
                 haloRect.anchorMax = new Vector2(0.5f, 0.5f);
                 haloRect.pivot = new Vector2(0.5f, 0.5f);
-                haloRect.sizeDelta = new Vector2(36f, 36f);
-                haloRect.anchoredPosition = new Vector2(0f, 22f);
+                haloRect.sizeDelta = new Vector2(56f, 56f);
+                haloRect.anchoredPosition = new Vector2(0f, 34f);
             }
             // The selected system also gets GoF2's translucent
             // square highlight box around its star, in addition
@@ -10371,8 +10698,8 @@ namespace Groundfire
                 boxRect.anchorMin = new Vector2(0.5f, 0.5f);
                 boxRect.anchorMax = new Vector2(0.5f, 0.5f);
                 boxRect.pivot = new Vector2(0.5f, 0.5f);
-                boxRect.sizeDelta = new Vector2(40f, 40f);
-                boxRect.anchoredPosition = new Vector2(0f, 22f);
+                boxRect.sizeDelta = new Vector2(60f, 60f);
+                boxRect.anchoredPosition = new Vector2(0f, 34f);
             }
             // The disc itself, in the system's accent colour.
             GameObject discObj = new GameObject("Disc");
@@ -10385,8 +10712,8 @@ namespace Groundfire
             discRect.anchorMin = new Vector2(0.5f, 0.5f);
             discRect.anchorMax = new Vector2(0.5f, 0.5f);
             discRect.pivot = new Vector2(0.5f, 0.5f);
-            discRect.sizeDelta = new Vector2(26f, 26f);
-            discRect.anchoredPosition = new Vector2(0f, 22f);
+            discRect.sizeDelta = new Vector2(40f, 40f);
+            discRect.anchoredPosition = new Vector2(0f, 34f);
             // Mission marker when the tracked mission sits in
             // this system (gold = story, silver = freelance).
             int trackedSystem;
@@ -10399,35 +10726,35 @@ namespace Groundfire
             }
             // Name under the disc; member count under that;
             // "YOU ARE HERE" under that on the current system.
-            Text nameText = CreateLabel(pointObj.transform, system.Name, 12);
+            Text nameText = CreateLabel(pointObj.transform, system.Name, 17);
             nameText.color = system.AccentColor;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
             nameRect.anchorMax = new Vector2(0.5f, 0.5f);
             nameRect.pivot = new Vector2(0.5f, 0.5f);
-            nameRect.sizeDelta = new Vector2(124f, 16f);
-            nameRect.anchoredPosition = new Vector2(0f, 0f);
-            Text countText = CreateLabel(pointObj.transform, system.MemberLabel, 10);
+            nameRect.sizeDelta = new Vector2(200f, 22f);
+            nameRect.anchoredPosition = new Vector2(0f, -2f);
+            Text countText = CreateLabel(pointObj.transform, system.MemberLabel, 13);
             countText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
             countText.alignment = TextAnchor.MiddleCenter;
             RectTransform countRect = countText.rectTransform;
             countRect.anchorMin = new Vector2(0.5f, 0.5f);
             countRect.anchorMax = new Vector2(0.5f, 0.5f);
             countRect.pivot = new Vector2(0.5f, 0.5f);
-            countRect.sizeDelta = new Vector2(124f, 12f);
-            countRect.anchoredPosition = new Vector2(0f, -14f);
+            countRect.sizeDelta = new Vector2(200f, 16f);
+            countRect.anchoredPosition = new Vector2(0f, -24f);
             if (isCurrent)
             {
-                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 10);
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 12);
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
                 hereRect.anchorMax = new Vector2(0.5f, 0.5f);
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
-                hereRect.sizeDelta = new Vector2(124f, 12f);
-                hereRect.anchoredPosition = new Vector2(0f, -28f);
+                hereRect.sizeDelta = new Vector2(200f, 14f);
+                hereRect.anchoredPosition = new Vector2(0f, -42f);
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last system).

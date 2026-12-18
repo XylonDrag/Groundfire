@@ -1618,8 +1618,12 @@ namespace Groundfire
             // above). A moon / practice / police NPC never
             // reaches here, and a non-Pirate NPC's OwningSpawner
             // is never the Pirate instance.
-            if (OwningSpawner != null && (OwningSpawner.World == WorldId.Pirate
-                || OwningSpawner.World == WorldId.Pirate2)
+            // Build #403 / v395 (Jesse): the first-shot hook covers
+            // every pirate-tribute planet (GoF2 Var Lupra / Var
+            // Hastra / Var Destro / Quineros / Sao Perula and the
+            // Neox pirate locations), not just Pirate/Pirate2.
+            if (OwningSpawner != null
+                && NpcSpawner.IsPirateTributeWorld(OwningSpawner.World)
                 && !OwningSpawner.PirateHostile)
             {
                 OwningSpawner.TriggerPirateHostility();

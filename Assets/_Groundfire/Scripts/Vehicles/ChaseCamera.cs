@@ -864,8 +864,16 @@ namespace Groundfire
             if (!IsGarageOpen())
             {
                 float camDist = Vector3.Distance(transform.position, target.position);
+                // Build #403 (Jesse: flickering shards in the sky
+                // at Io Ombak, offset +1,040,000 m): float spacing
+                // there is ~6 cm and near 1.2 / far 3000 left too
+                // little depth precision — ocean/terrain/building
+                // surfaces z-fought into blue shards. Chase views
+                // sit metres from the ship, so near 2.5 at normal
+                // framing is safe and roughly doubles precision;
+                // cockpit unchanged.
                 cam.nearClipPlane = IsCockpit && !pan360Active ? 0.1f
-                    : Mathf.Clamp(camDist * 0.02f, 1.2f, 100f);
+                    : Mathf.Clamp(camDist * 0.05f, 2.5f, 100f);
                 if (RenderSettings.fog && !JumpGateSystem.IsInSpace
                     && !MineGateway.IsUnderground && camDist > 40f)
                 {

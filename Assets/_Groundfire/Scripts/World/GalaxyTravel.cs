@@ -375,7 +375,7 @@ namespace Groundfire
 
         private static HomeworldInfo[] BuildHomeworlds()
         {
-            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length]; // build #402: GoF2 planets appended
+            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length]; // build #403: Neox planets appended
             for (int i = 0; i < BaseHomeworlds.Length; i++)
             {
                 all[i] = BaseHomeworlds[i];
@@ -406,6 +406,24 @@ namespace Groundfire
                         Name = planet.Name,
                         Subtitle = planet.Subtitle,
                         AccentColor = planet.AccentColor,
+                    };
+            }
+            // Build #403 (Neox Sector): the 25 Neox worlds
+            // appended after Bervegor, names/subtitles/accents
+            // from NeoxData.
+            for (int i = 0; i < NeoxData.Planets.Length; i++)
+            {
+                DuneData.PlanetInfo planet = NeoxData.Planets[i];
+                Color accent = planet.AccentColor;
+                all[BaseHomeworlds.Length + DuneData.Planets.Length
+                    + Gof2Data.Planets.Length + i] =
+                    new HomeworldInfo
+                    {
+                        Id = planet.World,
+                        Name = planet.Name,
+                        Subtitle = planet.Subtitle,
+                        RowColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.85f),
+                        AccentColor = accent,
                     };
             }
             return all;
@@ -651,7 +669,7 @@ namespace Groundfire
             // Vossk, Jinetali, Tjeya, Bobolian, Hydra, Lynx,
             // Occular, Old Ones, Aqua, Void, Dune. 49 systems.
             SystemInfo[] all = new SystemInfo[
-                2 + Gof2Data.Systems.Length
+                2 + Gof2Data.Systems.Length + NeoxData.Systems.Length
                 + (BaseSystems.Length - 3) + 1];
             all[0] = BaseSystems[0]; // Sol
             all[1] = BaseSystems[1]; // Astere
@@ -659,6 +677,21 @@ namespace Groundfire
             for (int i = 0; i < Gof2Data.Systems.Length; i++)
             {
                 Gof2Data.SystemInfo sys = Gof2Data.Systems[i];
+                all[at++] = new SystemInfo
+                {
+                    Name = sys.Name,
+                    Members = sys.Members,
+                    MemberNames = sys.MemberNames,
+                    AccentColor = sys.AccentColor,
+                };
+            }
+            // Build #403 (Jesse, 2026-12-18): the 25 Galaxy
+            // on Fire 3 Neox systems in map unlock order,
+            // after the GoF2 block and before Midorian.
+            // 74 systems in all.
+            for (int i = 0; i < NeoxData.Systems.Length; i++)
+            {
+                NeoxData.SystemInfo sys = NeoxData.Systems[i];
                 all[at++] = new SystemInfo
                 {
                     Name = sys.Name,
@@ -1106,6 +1139,9 @@ namespace Groundfire
         // Build #402: widest clamp ends at Bervegor
         // (offset 3,700,000, clamp max = offset - 550).
         public const float TransitClampMaxXGof2Last = 3699450f;
+        // Build #403: widest clamp ends at Rupture
+        // (offset 4,200,000, clamp max = offset - 550).
+        public const float TransitClampMaxXNeoxLast = 4199450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,

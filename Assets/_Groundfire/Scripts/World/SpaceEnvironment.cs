@@ -1017,6 +1017,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Void);
             BuildStation(WorldId.Void);
             BuildReturnGate(WorldId.Void);
+            BuildSystemGate(WorldId.Void); // build #403 system gate
             BuildInterWorldGate(WorldId.Void, WorldId.Vossk);
             // 2026-12-06 (build #172 — Terran<->Void pair):
             // Void's SECOND inter-world ring — the east-facing
@@ -1437,6 +1438,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Octopod);
             BuildStation(WorldId.Octopod);
             BuildReturnGate(WorldId.Octopod);
+            BuildSystemGate(WorldId.Octopod); // build #403 system gate
             BuildInterWorldGate(WorldId.Octopod, WorldId.Terran);
             BuildInterWorldGate(WorldId.Octopod, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Octopod, WorldId.Void);
@@ -1504,6 +1506,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Grey);
             BuildStation(WorldId.Grey);
             BuildReturnGate(WorldId.Grey);
+            BuildSystemGate(WorldId.Grey); // build #403 system gate
             BuildInterWorldGate(WorldId.Grey, WorldId.Terran);
             BuildInterWorldGate(WorldId.Grey, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Grey, WorldId.Void);
@@ -1571,6 +1574,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Bobolian);
             BuildStation(WorldId.Bobolian);
             BuildReturnGate(WorldId.Bobolian);
+            BuildSystemGate(WorldId.Bobolian); // build #403 system gate
             BuildInterWorldGate(WorldId.Bobolian, WorldId.Terran);
             BuildInterWorldGate(WorldId.Bobolian, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Bobolian, WorldId.Void);
@@ -1638,6 +1642,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Ceti);
             BuildStation(WorldId.Ceti);
             BuildReturnGate(WorldId.Ceti);
+            BuildSystemGate(WorldId.Ceti); // build #403 system gate
             BuildInterWorldGate(WorldId.Ceti, WorldId.Terran);
             BuildInterWorldGate(WorldId.Ceti, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Ceti, WorldId.Void);
@@ -1705,6 +1710,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Leonid);
             BuildStation(WorldId.Leonid);
             BuildReturnGate(WorldId.Leonid);
+            BuildSystemGate(WorldId.Leonid); // build #403 system gate
             BuildInterWorldGate(WorldId.Leonid, WorldId.Terran);
             BuildInterWorldGate(WorldId.Leonid, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Leonid, WorldId.Void);
@@ -1772,6 +1778,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Occular);
             BuildStation(WorldId.Occular);
             BuildReturnGate(WorldId.Occular);
+            BuildSystemGate(WorldId.Occular); // build #403 system gate
             BuildInterWorldGate(WorldId.Occular, WorldId.Terran);
             BuildInterWorldGate(WorldId.Occular, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Occular, WorldId.Void);
@@ -1839,6 +1846,7 @@ namespace Groundfire
             BuildPlanet(WorldId.OldOnes);
             BuildStation(WorldId.OldOnes);
             BuildReturnGate(WorldId.OldOnes);
+            BuildSystemGate(WorldId.OldOnes); // build #403 system gate
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Terran);
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Vossk);
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Void);
@@ -1913,35 +1921,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Kaamo);
             BuildStation(WorldId.Kaamo);
             BuildReturnGate(WorldId.Kaamo);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Terran);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Vossk);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Void);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Mars);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Nivelian);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Midorian);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Pirate);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Octopod);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Grey);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Bobolian);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Ceti);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Leonid);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Occular);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.OldOnes);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Water);
-            // 2026-12-09 (build #307): the four copies' rings (slots 16-19).
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Vossk2);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Nivelian2);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Midorian2);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Pirate2);
-            // 2026-12-12 (build #377 — Sol planet worlds): rings to the seven Sol planets.
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Mercury);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Venus);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Jupiter);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Saturn);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Uranus);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Neptune);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Pluto);
-            BuildInterWorldGate(WorldId.Kaamo, WorldId.Earth);
+            BuildSystemGate(WorldId.Kaamo); // Shima gate planet
             BuildDockZone(WorldId.Kaamo);
             SpaceTraffic.EnsureKaamo();
             SpaceAsteroids.EnsureKaamo();
@@ -1982,6 +1962,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Water);
             BuildStation(WorldId.Water);
             BuildReturnGate(WorldId.Water);
+            BuildSystemGate(WorldId.Water); // build #403 system gate
             BuildInterWorldGate(WorldId.Water, WorldId.Terran);
             BuildInterWorldGate(WorldId.Water, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Water, WorldId.Void);
@@ -2049,6 +2030,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Vossk2);
             BuildStation(WorldId.Vossk2);
             BuildReturnGate(WorldId.Vossk2);
+            BuildSystemGate(WorldId.Vossk2); // build #403 system gate
             BuildInterWorldGate(WorldId.Vossk2, WorldId.Terran);
             BuildInterWorldGate(WorldId.Vossk2, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Vossk2, WorldId.Void);
@@ -2114,6 +2096,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Nivelian2);
             BuildStation(WorldId.Nivelian2);
             BuildReturnGate(WorldId.Nivelian2);
+            BuildSystemGate(WorldId.Nivelian2); // build #403 system gate
             BuildInterWorldGate(WorldId.Nivelian2, WorldId.Terran);
             BuildInterWorldGate(WorldId.Nivelian2, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Nivelian2, WorldId.Void);
@@ -2179,6 +2162,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Midorian2);
             BuildStation(WorldId.Midorian2);
             BuildReturnGate(WorldId.Midorian2);
+            BuildSystemGate(WorldId.Midorian2); // build #403 system gate
             BuildInterWorldGate(WorldId.Midorian2, WorldId.Terran);
             BuildInterWorldGate(WorldId.Midorian2, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Midorian2, WorldId.Void);
@@ -2773,6 +2757,7 @@ namespace Groundfire
             BuildPlanet(WorldId.Earth);
             BuildStation(WorldId.Earth);
             BuildReturnGate(WorldId.Earth);
+            BuildSystemGate(WorldId.Earth); // build #403 system gate
             BuildInterWorldGate(WorldId.Earth, WorldId.Terran);
             BuildInterWorldGate(WorldId.Earth, WorldId.Vossk);
             BuildInterWorldGate(WorldId.Earth, WorldId.Void);
@@ -2864,21 +2849,18 @@ namespace Groundfire
             // planet-lock instead — jumpgate reorganization is
             // Jesse's held discussion after this build. Dune
             // worlds keep their full 51-ring behaviour.
-            for (int i = 0; i < 186; i++)
+            // Build #403 (Jesse): ONE jumpgate per GoF2 system,
+            // at the original gate planet; other GoF2 planets
+            // get no inter-system ring (Galaxy Map / Khador /
+            // DEST / planet-lock / fly to the gate planet).
+            // Dune worlds keep their rings, except pair rings
+            // into GoF2 planets, which no longer stand.
+            // Build #403: exactly one system gate, at the gate
+            // planet only (Arrakis / GoF2 gate planet); every
+            // other generic planet gets no inter-system ring.
+            if (JumpGateSystem.IsSystemGateWorld(world))
             {
-                WorldId other = (WorldId)i;
-                if (other == world)
-                {
-                    continue;
-                }
-                if (WorldData.IsGof2World(world)
-                    && WorldData.IsGof2World(other)
-                    && !Gof2Data.IsSibling(world, other))
-                {
-                    continue;
-                }
-                BuildInterWorldGate(world, other);
-                BuildInterWorldGate(other, world);
+                BuildSystemGate(world);
             }
             BuildDockZone(world);
             SpaceTraffic.EnsureDune(world);
@@ -2900,6 +2882,7 @@ namespace Groundfire
             BuildMoon(WorldId.Terran);
             BuildStation(WorldId.Terran);
             BuildReturnGate(WorldId.Terran);
+            BuildSystemGate(WorldId.Terran); // build #403 system gate
             BuildInterWorldGate(WorldId.Terran, WorldId.Vossk);
             // 2026-12-06 (build #172 — Terran<->Void pair):
             // Terran's SECOND inter-world ring — the east-facing
@@ -3334,6 +3317,28 @@ namespace Groundfire
                 p.mid = new Color(0.36f, 0.38f, 0.41f);
                 p.bright = new Color(0.58f, 0.62f, 0.66f);
                 p.hot = new Color(0.86f, 0.92f, 0.98f);
+            }
+            // Build #403 / v395 (Jesse: "make the Ginoya
+            // system look like the Supernova system in Galaxy
+            // on Fire 2" — clarified: space background only,
+            // backdrop/nebula colours, not planets/stations).
+            // Ginoya IS the Supernova system: its star goes
+            // supernova in the GoF2 Supernova add-on and the
+            // system space is thick fiery orange/red nebula
+            // (gamma-irradiated; Naneroh/Valpatro/Luur
+            // stations destroyed). Same five-stop ramp shape,
+            // far brighter/hotter than the Mido accent ramp
+            // it replaces: dark ember floor, orange base/mid,
+            // bright flame, near-white-hot knots. All five
+            // Ginoya planets share it (one system background);
+            // planet/station/accent colours are untouched.
+            else if (Gof2Data.IsGinoyaWorld(world))
+            {
+                p.floorCol = new Color(0.10f, 0.02f, 0.01f);
+                p.baseCol = new Color(0.35f, 0.08f, 0.02f);
+                p.mid = new Color(0.62f, 0.18f, 0.03f);
+                p.bright = new Color(0.92f, 0.38f, 0.06f);
+                p.hot = new Color(1.00f, 0.72f, 0.25f);
             }
             // 2026-12-15 (build #390 / v382 — Dune system):
             // accent-derived ramp, same five-stop shape as the
@@ -4935,10 +4940,14 @@ namespace Groundfire
             bool isKaamo = world == WorldId.Kaamo;
             bool isWater = world == WorldId.Water;
             // 2026-12-15 (build #390 / v382 — Dune system):
-            // reused non-Kaamo source mesh (StationMaterials
-            // cycles 13 sources, never Kaamo/Void/Ceti) with
-            // accent-tinted materials.
-            bool isDune = WorldData.IsGenericPlanetWorld(world);
+            // reused non-Kaamo source mesh with accent-tinted
+            // materials. Build #403 (Jesse): GoF2 planets
+            // resolve to their original station faction's
+            // mesh (StationMaterials.DuneStationSourceWorldFor)
+            // with untinted original materials; Dune/Neox keep
+            // the 13-source cycle + accent tint. Never
+            // Kaamo/Void/Ceti for any generic planet.
+            bool isGeneric = WorldData.IsGenericPlanetWorld(world);
             // 2026-12-12 (build #377 — Sol planet worlds): Sol planets fold
             // into their reused mesh's bool above, so mesh + base/emissive/
             // lights materials + Ceti tolerance all resolve to the source
@@ -5072,14 +5081,14 @@ namespace Groundfire
                 meshRoot.transform.SetParent(root.transform, false);
                 meshRoot.transform.localPosition = new Vector3(0f, meshY, 0f);
                 meshRoot.transform.localScale = Vector3.one * stationScale;
-                Material baseMat = isDune ? StationMaterials.DuneStationBaseFor(world) : isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : isMars ? StationMaterials.MarsStationBase : isNivelian ? StationMaterials.NivelianStationBase : isMidorian ? StationMaterials.MidorianStationBase : isPirate ? StationMaterials.PirateStationBase : isOctopod ? StationMaterials.OctopodStationBase : isGrey ? StationMaterials.GreyStationBase : isBobolian ? StationMaterials.BobolianStationBase : isCeti ? StationMaterials.CetiStationBase : isLeonid ? StationMaterials.LeonidStationBase : isOccular ? StationMaterials.OccularStationBase : isOldOnes ? StationMaterials.OldOnesStationBase : isKaamo ? StationMaterials.KaamoClubStationBase : isWater ? StationMaterials.CoppoliteStationBase : StationMaterials.BinonStationBase;
+                Material baseMat = isGeneric ? StationMaterials.DuneStationBaseFor(world) : isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : isMars ? StationMaterials.MarsStationBase : isNivelian ? StationMaterials.NivelianStationBase : isMidorian ? StationMaterials.MidorianStationBase : isPirate ? StationMaterials.PirateStationBase : isOctopod ? StationMaterials.OctopodStationBase : isGrey ? StationMaterials.GreyStationBase : isBobolian ? StationMaterials.BobolianStationBase : isCeti ? StationMaterials.CetiStationBase : isLeonid ? StationMaterials.LeonidStationBase : isOccular ? StationMaterials.OccularStationBase : isOldOnes ? StationMaterials.OldOnesStationBase : isKaamo ? StationMaterials.KaamoClubStationBase : isWater ? StationMaterials.CoppoliteStationBase : StationMaterials.BinonStationBase;
                 // 2026-12-08 (build #265): Ceti has NO emissive /
                 // lights_add meshes (ISS is base-only), so it falls
                 // through to the Binon materials below on both
                 // ternaries - the materials are never applied, since
                 // AddMeshPart no-ops on the null meshes.
-                Material emissiveMat = isDune ? StationMaterials.DuneStationEmissiveFor(world) : isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : isMars ? StationMaterials.MarsStationEmissive : isNivelian ? StationMaterials.NivelianStationEmissive : isMidorian ? StationMaterials.MidorianStationEmissive : isPirate ? StationMaterials.PirateStationEmissive : isOctopod ? StationMaterials.OctopodStationEmissive : isGrey ? StationMaterials.GreyStationEmissive : isBobolian ? StationMaterials.BobolianStationEmissive : isLeonid ? StationMaterials.LeonidStationEmissive : isOccular ? StationMaterials.OccularStationEmissive : isOldOnes ? StationMaterials.OldOnesStationEmissive : isKaamo ? StationMaterials.KaamoClubStationEmissive : isWater ? StationMaterials.CoppoliteStationEmissive : StationMaterials.BinonStationEmissive;
-                Material lightsMat = isDune ? StationMaterials.DuneStationLightsFor(world) : isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : isMars ? StationMaterials.MarsStationLights : isNivelian ? StationMaterials.NivelianStationLights : isMidorian ? StationMaterials.MidorianStationLights : isPirate ? StationMaterials.PirateStationLights : isOctopod ? StationMaterials.OctopodStationLights : isGrey ? StationMaterials.GreyStationLights : isBobolian ? StationMaterials.BobolianStationLights : isLeonid ? StationMaterials.LeonidStationLights : isOccular ? StationMaterials.OccularStationLights : isOldOnes ? StationMaterials.OldOnesStationLights : isKaamo ? StationMaterials.KaamoClubStationLights : isWater ? StationMaterials.CoppoliteStationLights : StationMaterials.BinonStationLights;
+                Material emissiveMat = isGeneric ? StationMaterials.DuneStationEmissiveFor(world) : isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : isMars ? StationMaterials.MarsStationEmissive : isNivelian ? StationMaterials.NivelianStationEmissive : isMidorian ? StationMaterials.MidorianStationEmissive : isPirate ? StationMaterials.PirateStationEmissive : isOctopod ? StationMaterials.OctopodStationEmissive : isGrey ? StationMaterials.GreyStationEmissive : isBobolian ? StationMaterials.BobolianStationEmissive : isLeonid ? StationMaterials.LeonidStationEmissive : isOccular ? StationMaterials.OccularStationEmissive : isOldOnes ? StationMaterials.OldOnesStationEmissive : isKaamo ? StationMaterials.KaamoClubStationEmissive : isWater ? StationMaterials.CoppoliteStationEmissive : StationMaterials.BinonStationEmissive;
+                Material lightsMat = isGeneric ? StationMaterials.DuneStationLightsFor(world) : isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : isMars ? StationMaterials.MarsStationLights : isNivelian ? StationMaterials.NivelianStationLights : isMidorian ? StationMaterials.MidorianStationLights : isPirate ? StationMaterials.PirateStationLights : isOctopod ? StationMaterials.OctopodStationLights : isGrey ? StationMaterials.GreyStationLights : isBobolian ? StationMaterials.BobolianStationLights : isLeonid ? StationMaterials.LeonidStationLights : isOccular ? StationMaterials.OccularStationLights : isOldOnes ? StationMaterials.OldOnesStationLights : isKaamo ? StationMaterials.KaamoClubStationLights : isWater ? StationMaterials.CoppoliteStationLights : StationMaterials.BinonStationLights;
                 AddMeshPart(meshRoot.transform, baseMesh, baseMat, "StationBase");
                 AddMeshPart(meshRoot.transform, emissiveMesh, emissiveMat, "StationEmissive");
                 AddMeshPart(meshRoot.transform, lightsMesh, lightsMat, "StationLights");
@@ -5261,8 +5270,38 @@ namespace Groundfire
         /// the Terran east ring is built by Awake in #172 via
         /// BuildInterWorldGate(WorldId.Terran, WorldId.Void).
         /// </summary>
+        // Build #403: the ONE system jumpgate ring. Trigger
+        // destination is the gate world itself; JumpGateSystem
+        // intercepts it into the previous/next system prompt.
+        private void BuildSystemGate(WorldId world)
+        {
+            long pairKey = ((long)(int)world << 32) | (uint)(int)world;
+            if (interWorldGatesBuilt.Contains(pairKey))
+            {
+                return;
+            }
+            Material discMat;
+            JumpGateSystem.BuildGate(
+                JumpGateSystem.SystemGatePositionFor(world),
+                JumpGateSystem.SystemGateYawFor(world),
+                "SystemJumpGate" + world, false, out discMat,
+                world, true, world);
+            interWorldGatesBuilt.Add(pairKey);
+            if (discMat != null)
+            {
+                interWorldGateDiscMats.Add(discMat);
+                interWorldGateDiscWorlds.Add(world);
+            }
+        }
+
         private void BuildInterWorldGate(WorldId world, WorldId otherWorld)
         {
+            // Build #403 (Jesse): pair rings removed — ONE
+            // system jumpgate per system (BuildSystemGate at
+            // the gate planet) replaces every legacy pair ring,
+            // including the Kaamo-pointing ones. The call sites
+            // stay as no-ops so world builds are unchanged.
+            return;
             // Build #390 / v382: ordered-pair dedup (see
             // interWorldGatesBuilt) — BuildDune builds both
             // directions, and a pair shared with an earlier

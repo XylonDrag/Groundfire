@@ -453,7 +453,7 @@ namespace Groundfire
                 // board's own (roll >= boardWorld shifts up
                 // one, so destWorld is never boardWorld and
                 // never past Pluto).
-                int roll = rng.Next(0, 185); // build #402: 186 worlds (GoF2 appended)
+                int roll = rng.Next(0, 210); // build #403: 211 worlds (Neox appended)
                 destWorld = (WorldId)(roll >= (int)boardWorld ? roll + 1 : roll);
             }
             TownId dest = town;

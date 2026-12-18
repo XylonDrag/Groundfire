@@ -1663,12 +1663,54 @@ namespace Groundfire
         /// (the turret hangar gate stops firing) and their
         /// placement is world-space, not vehicle-space.
         /// </summary>
-        private static bool IsSpinAttachedPart(string partName)
+        private static bool IsSpinAttachedPart(Transform part)
         {
-            return partName == "FlameBlue" || partName == "FlameCore"
+            if (part == null)
+            {
+                return false;
+            }
+            string partName = part.name;
+            // World-space effect anchors never ride the node:
+            // invisible in the hangar (firing is gated there)
+            // and placed in world space when they do fire.
+            if (partName.StartsWith("TurretTracer")
+                || partName.StartsWith("TurretFlash")
+                || partName.StartsWith("Muzzle")
+                || partName == "Tracer" || partName == "Missile"
+                || partName == "Mine")
+            {
+                return false;
+            }
+            if (partName == "FlameBlue" || partName == "FlameCore"
                 || partName == "ExhaustDisc" || partName == "ExhaustCore"
                 || partName == "Thruster" || partName == "ThrusterCore"
-                || partName == "Turret1" || partName == "Turret2";
+                || partName == "Turret1" || partName == "Turret2"
+                // 2026-12-18 (build #403, Jesse: "All lights
+                // should rotate with the vehicles in the
+                // hangar" — KITT's red scanner glow streaked
+                // detached beside the spinning car): every
+                // vehicle light/glow part built as a root
+                // child joins the turntable — KITT scanner
+                // segments + point light, Green Hornet
+                // headlight lenses + spotlights, glow strips,
+                // underglow, fly-exhaust jets and the dive/
+                // headlight rig (spots, beams, lamp glows).
+                || partName == "KittScannerGlow"
+                || partName == "KittScannerLight"
+                || partName == "GreenHornetHeadlightGlow"
+                || partName == "GreenHornetHeadlightSpot"
+                || partName == "GlowStripL" || partName == "GlowStripR"
+                || partName == "Underglow"
+                || partName == "FlyExhaust"
+                || partName == "DiveLightRig")
+            {
+                return true;
+            }
+            // Any other root child carrying a Light (itself or
+            // below it, inactive included — dive spots start
+            // disabled) is a vehicle light and turns with the
+            // vehicle, so future lights need no list entry.
+            return part.GetComponentInChildren<Light>(true) != null;
         }
 
         /// <summary>
@@ -1721,7 +1763,7 @@ namespace Groundfire
             for (int i = 0; i < shownVehicle.childCount; i++)
             {
                 Transform child = shownVehicle.GetChild(i);
-                if (child != null && IsSpinAttachedPart(child.name))
+                if (child != null && IsSpinAttachedPart(child))
                 {
                     parts.Add(child);
                 }
@@ -3233,6 +3275,37 @@ namespace Groundfire
                 || world == WorldId.Uranus)
             {
                 preferred = spaceHangarNivelian;
+            }
+            // Build #403 / v395 (Jesse: correct GoF2 station
+            // inside hangar too): a GoF2 planet's station
+            // hangar is its original faction's GoF2 hangar
+            // room (Gof2Data.StationKindFor — the same kind
+            // that picks the exterior mesh, so outside and
+            // inside always match). Previously every GoF2
+            // planet fell through to the Terran room. Loma /
+            // Var stations are Midorian stations under pirate
+            // control in GoF2 (no pirate hangar room exists;
+            // pirate outposts are undockable), so they show
+            // the Midorian room; tribute rules unchanged.
+            // Kaamo above is untouched (Midorian room, never
+            // used as another planet's interior identity).
+            else if (WorldData.IsGof2World(world))
+            {
+                switch (Gof2Data.StationKindFor(world))
+                {
+                    case Gof2Data.StationKind.Vossk:
+                        preferred = spaceHangarVossk;
+                        break;
+                    case Gof2Data.StationKind.Nivelian:
+                        preferred = spaceHangarNivelian;
+                        break;
+                    case Gof2Data.StationKind.Midorian:
+                        preferred = spaceHangarMidorian;
+                        break;
+                    default:
+                        preferred = spaceHangarTerran;
+                        break;
+                }
             }
             else
             {

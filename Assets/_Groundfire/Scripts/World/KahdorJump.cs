@@ -1166,7 +1166,7 @@ public class KahdorJump : MonoBehaviour
                 // the Earth clamp (Earth easternmost now).
                 // 2026-12-15 (build #390 / v382 — Dune system):
                 // widest span ends at the Sikun clamp now.
-                spaceMaxX = GalaxyTravel.TransitClampMaxXGof2Last;
+                spaceMaxX = GalaxyTravel.TransitClampMaxXNeoxLast; // build #403: Rupture easternmost
             }
             else
             {

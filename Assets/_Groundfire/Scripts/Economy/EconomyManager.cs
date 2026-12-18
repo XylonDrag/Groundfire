@@ -69,7 +69,7 @@ namespace Groundfire
         // Jupiter 619-646, Saturn 647-674, Uranus 675-702,
         // Neptune 703-730, Pluto 731-758 - 28 each).
         // TownId count is 759.
-        private const int TownCount = 5211; // build #402: +3752 GoF2 towns (1459..5210) // build #390: +672 Dune towns (787..1458)
+        private const int TownCount = 5911; // build #403: +700 Neox towns (5211..5910) // build #402: +3752 GoF2 towns (1459..5210) // build #390: +672 Dune towns (787..1458)
         // (History: before the #260 fix the arrays stopped at 66,
         // so a Mars / #253 / new-world town's price drift never
         // re-rolled (RerollPrices / DriftFor guard on TownCount)

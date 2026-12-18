@@ -2286,6 +2286,22 @@ namespace Groundfire
             return PickMixtureShipId();
         }
 
+        // Build #403 (Neox Sector): location-appropriate NPC
+        // ships — pirates in Icicles / Neo Vegas and the
+        // other pirate-held locations, Vossk at Thorn /
+        // Cornucopia / Shharrt, Grey at Transit 12 (Khador),
+        // Terran at the colony/resort/base locations, mixture
+        // elsewhere. Kind per location in NeoxData.
+        public static VehicleId PickNeoxShipId(WorldId world)
+        {
+            string kind = NeoxData.NpcKindFor(world);
+            if (kind == "Pirate") return PickPirateShipId();
+            if (kind == "Vossk") return PickVosskShipId();
+            if (kind == "Terran") return PickTerranShipId();
+            if (kind == "Grey") return PickGreyShipId();
+            return PickMixtureShipId();
+        }
+
         public static VehicleId PickMixtureShipId()
         {
             List<VehicleId> roster = new List<VehicleId>();
@@ -2667,7 +2683,7 @@ namespace Groundfire
                         ? FactionId.NivelianRepublic
                         : World == WorldId.Midorian || World == WorldId.Midorian2
                             ? FactionId.MidorianConfederation
-                            : World == WorldId.Pirate || World == WorldId.Pirate2
+                            : IsPirateTributeWorld(World)
                                 ? FactionId.Pirates
                                 : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
@@ -3373,11 +3389,27 @@ namespace Groundfire
                     {
                         ClearRetaliation();
                     }
+                    // Build #403 / v395 (Jesse): leaving a GoF2 /
+                    // Neox pirate planet resets its tribute state
+                    // exactly like leaving the Pirate world.
+                    if (IsPirateTributeWorld(World)
+                        && (pirateBribeOffered || pirateBribePaid
+                            || pirateHostile))
+                    {
+                        ClearPirateBribeState();
+                    }
                     return;
                 }
                 if (!initialSpawnDone)
                 {
                     SpawnInitial();
+                }
+                // Build #403 / v395 (Jesse): first presence on a
+                // GoF2 / Neox pirate planet shows the tribute
+                // offer, same as the Pirate world gate above.
+                if (IsPirateTributeWorld(World) && !pirateBribeOffered)
+                {
+                    OfferPirateBribe();
                 }
             }
 
@@ -3395,7 +3427,7 @@ namespace Groundfire
             // the same window — the gate above covers both
             // worlds, and the per-spawner instance state carries
             // the copy's own bribe state.
-            if ((World == WorldId.Pirate || World == WorldId.Pirate2) && pirateBribeOfferPending)
+            if (IsPirateTributeWorld(World) && pirateBribeOfferPending)
             {
                 if (Time.time > pirateBribeDueTime)
                 {
@@ -4257,7 +4289,9 @@ namespace Groundfire
                                                 ? PickGreyShipId()
                                                 : World == WorldId.Leonid
                                                     ? PickLeonidShipId()
-                                                    : WorldData.IsGof2World(World)
+                                                    : WorldData.IsNeoxWorld(World)
+                                                        ? PickNeoxShipId(World)
+                                                        : WorldData.IsGof2World(World)
                                                         ? PickGof2ShipId(World)
                                                         : IsMixtureWorld(World)
                                                         ? PickMixtureShipId()
@@ -4342,7 +4376,7 @@ namespace Groundfire
                         ? FactionId.NivelianRepublic
                         : World == WorldId.Midorian || World == WorldId.Midorian2
                             ? FactionId.MidorianConfederation
-                            : World == WorldId.Pirate || World == WorldId.Pirate2
+                            : IsPirateTributeWorld(World)
                                 ? FactionId.Pirates
                                 : IsNewWorld(World)
                                     ? FactionForNewWorld()
@@ -4718,7 +4752,9 @@ namespace Groundfire
                                 ? PickGreyShipId()
                                 : World == WorldId.Leonid
                                     ? PickLeonidShipId()
-                                    : WorldData.IsGof2World(World)
+                                    : WorldData.IsNeoxWorld(World)
+                                        ? PickNeoxShipId(World)
+                                        : WorldData.IsGof2World(World)
                                         ? PickGof2ShipId(World)
                                         : IsMixtureWorld(World)
                                         ? PickMixtureShipId()
@@ -4783,7 +4819,7 @@ namespace Groundfire
                         ? FactionId.NivelianRepublic
                         : World == WorldId.Midorian || World == WorldId.Midorian2
                             ? FactionId.MidorianConfederation
-                            : World == WorldId.Pirate || World == WorldId.Pirate2
+                            : IsPirateTributeWorld(World)
                                 ? FactionId.Pirates
                                 : IsNewWorld(World)
                                     ? FactionForNewWorld()
@@ -5014,7 +5050,7 @@ namespace Groundfire
             {
                 faction = FactionId.MidorianConfederation;
             }
-            else if (World == WorldId.Pirate || World == WorldId.Pirate2)
+            else if (IsPirateTributeWorld(World))
             {
                 faction = FactionId.Pirates;
             }
@@ -5193,6 +5229,10 @@ namespace Groundfire
             {
                 id = PickLeonidShipId();
             }
+            else if (WorldData.IsNeoxWorld(World))
+            {
+                id = PickNeoxShipId(World);
+            }
             else if (WorldData.IsGof2World(World))
             {
                 id = PickGof2ShipId(World);
@@ -5252,7 +5292,7 @@ namespace Groundfire
             // fresh space spawn starts hostile only while its
             // world's retaliation / bribe-hostile flag is set
             // (RetaliationActiveForWorld — same as SpawnOne).
-            npcAI.SetFaction(World == WorldId.Vossk || World == WorldId.Vossk2 ? FactionId.VosskEmpire : (World == WorldId.Terran || World == WorldId.Earth) ? earthFaction : World == WorldId.Nivelian || World == WorldId.Nivelian2 ? FactionId.NivelianRepublic : World == WorldId.Midorian || World == WorldId.Midorian2 ? FactionId.MidorianConfederation : World == WorldId.Pirate || World == WorldId.Pirate2 ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
+            npcAI.SetFaction(World == WorldId.Vossk || World == WorldId.Vossk2 ? FactionId.VosskEmpire : (World == WorldId.Terran || World == WorldId.Earth) ? earthFaction : World == WorldId.Nivelian || World == WorldId.Nivelian2 ? FactionId.NivelianRepublic : World == WorldId.Midorian || World == WorldId.Midorian2 ? FactionId.MidorianConfederation : IsPirateTributeWorld(World) ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
@@ -5848,6 +5888,12 @@ namespace Groundfire
                 case WorldId.Pirate: return FactionId.Pirates;
                 case WorldId.Pirate2: return FactionId.Pirates;
                 default:
+                    // Build #403 / v395 (Jesse): proximity NPCs on
+                    // GoF2 / Neox pirate planets fly Pirates too.
+                    if (IsPirateTributeWorld(World))
+                    {
+                        return FactionId.Pirates;
+                    }
                     // 2026-12-08 (build #260): the seven new
                     // worlds fly the placeholder faction (see
                     // FactionForNewWorld) until FactionData gains
@@ -6091,7 +6137,17 @@ namespace Groundfire
             // planet via SolPlanetName's Dune branch).
             if (IsSolWorld(World) || WorldData.IsGenericPlanetWorld(World))
             {
-                TriggerSolRetaliation();
+                // Build #403 / v395 (Jesse): on a pirate-tribute
+                // planet a kill breaks the deal (all hostile, no
+                // police), exactly like the Pirate world below.
+                if (IsPirateTributeWorld(World))
+                {
+                    TriggerPirateHostility();
+                }
+                else
+                {
+                    TriggerSolRetaliation();
+                }
                 return;
             }
 
@@ -6371,6 +6427,35 @@ namespace Groundfire
             get { return pirateHostile; }
         }
 
+        // Build #403 / v395 (Jesse, 2026-12-18): the Pirate /
+        // Pirate2 tribute rule (build #257/#269) applies to
+        // every Galaxy on Fire 2/3 pirate planet too. GoF2:
+        // the Var pirate stations Var Lupra (Ginoya), Var
+        // Hastra (Mido) and Var Destro (Loma), plus Quineros
+        // (Jesse: "Quineros in Loma. That's the one I couldn't
+        // remember") and Sao Perula -- Loma is the pirate-run
+        // system in Gof2Data. Neox: every location whose
+        // NeoxData NpcKind is "Pirate" (Icicles, Paragon, Neo
+        // Vegas, Geminus, Qhufu's Thirst, Colossus, Incident
+        // Ash, Rupture; Thorn/Cornucopia/Shharrt are Vossk).
+        // Same state machine per spawner instance: offer on
+        // entry, PAY/REFUSE in 60 s, refuse/shoot/kill turns
+        // the whole world hostile, clears on leaving.
+        public static bool IsPirateTributeWorld(WorldId world)
+        {
+            if (world == WorldId.Pirate || world == WorldId.Pirate2
+                || world == WorldId.VarLupra
+                || world == WorldId.VarHastra
+                || world == WorldId.VarDestro
+                || world == WorldId.Quineros
+                || world == WorldId.SaoPerula)
+            {
+                return true;
+            }
+            return WorldData.IsNeoxWorld(world)
+                && NeoxData.NpcKindFor(world) == "Pirate";
+        }
+
         private void TriggerVosskRetaliation()
         {
             if (vosskRetaliationActive)
@@ -6399,7 +6484,12 @@ namespace Groundfire
             // own, so planets never share retaliation state).
             if (IsSolWorld(World) || WorldData.IsGenericPlanetWorld(World))
             {
-                return solRetaliationActive;
+                // Build #403 / v395 (Jesse): a pirate-tribute
+                // planet reads the bribe-hostile flag, not the
+                // generic retaliation flag.
+                return IsPirateTributeWorld(World)
+                    ? pirateHostile
+                    : solRetaliationActive;
             }
             switch (World)
             {

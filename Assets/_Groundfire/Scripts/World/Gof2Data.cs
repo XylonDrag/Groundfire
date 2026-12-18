@@ -21,7 +21,14 @@
 // GoF2's Mido is distinct from the Midorian System), so they
 // stay separate after the GoF2 block. Ground-town names are
 // creative (the wiki names planets/stations, not towns);
-// the sky station carries the planet's GoF2 station name.
+// the sky station carries the planet's GoF2 station name
+// ("<Planet> Station" — in GoF2 the dockable station shares
+// its planet's name; tech-0 planets have NO station, see
+// HasOriginalStation below). Build #403 station audit
+// (Jesse): exterior mesh + hangar interior matched to the
+// original station faction (StationKindFor); Ginoya space
+// background wears the Supernova nebula palette
+// (SpaceEnvironment.NebulaPaletteFor, background only).
 // Each planet lazy-builds through the generalized Dune
 // generic-planet machinery (DuneWorlds + WorldData slot
 // arithmetic); accent colour is by faction.
@@ -137,7 +144,7 @@ namespace Groundfire
             {
                 World = WorldId.Kothar,
                 Name = "Kothar",
-                Subtitle = "Beidan System — Terran Federation, secure, station tech 10, Khador-only system in GoF2, blue plasma — 19 stations",
+                Subtitle = "Beidan System — Terran Federation, secure, station tech 10, no Space Lounge in GoF2, Khador-only system in GoF2, blue plasma — 19 stations",
                 AccentColor = new Color(0.47f, 0.414f, 0.92f, 1f),
                 GroundTowns = new string[] { "Kothar Port", "Kothar Landing", "Kothar District", "Kothar Reach", "Kothar Harbor", "Kothar Prime", "Kothar Market", "Kothar Heights" },
                 SkyStationName = "Kothar Station",
@@ -1028,7 +1035,7 @@ namespace Groundfire
             {
                 World = WorldId.Naneroh,
                 Name = "Naneroh",
-                Subtitle = "Ginoya System — Mido Confederation, dangerous, station tech 4, green plasma — 19 stations",
+                Subtitle = "Ginoya System — Mido Confederation, dangerous, station tech 4, station destroyed in the Supernova storyline, green plasma — 19 stations",
                 AccentColor = new Color(0.819f, 0.92f, 0.414f, 1f),
                 GroundTowns = new string[] { "Naneroh Var", "Naneroh Sao", "Naneroh Psa", "Naneroh Port", "Naneroh Reach", "Naneroh Market", "Naneroh Landing", "Naneroh Prime" },
                 SkyStationName = "Naneroh Station",
@@ -1037,7 +1044,7 @@ namespace Groundfire
             {
                 World = WorldId.Valpatro,
                 Name = "Valpatro",
-                Subtitle = "Ginoya System — Mido Confederation, dangerous, station tech 5, green plasma — 19 stations",
+                Subtitle = "Ginoya System — Mido Confederation, dangerous, station tech 5, station destroyed in the Supernova storyline, green plasma — 19 stations",
                 AccentColor = new Color(0.713f, 0.92f, 0.414f, 1f),
                 GroundTowns = new string[] { "Valpatro Var", "Valpatro Sao", "Valpatro Psa", "Valpatro Port", "Valpatro Reach", "Valpatro Market", "Valpatro Landing", "Valpatro Prime" },
                 SkyStationName = "Valpatro Station",
@@ -1046,7 +1053,7 @@ namespace Groundfire
             {
                 World = WorldId.Luur,
                 Name = "Luur",
-                Subtitle = "Ginoya System — Mido Confederation, dangerous, station tech 5, green plasma — 19 stations",
+                Subtitle = "Ginoya System — Mido Confederation, dangerous, station tech 5, station destroyed in the Supernova storyline, green plasma — 19 stations",
                 AccentColor = new Color(0.92f, 0.49f, 0.414f, 1f),
                 GroundTowns = new string[] { "Luur Var", "Luur Sao", "Luur Psa", "Luur Port", "Luur Reach", "Luur Market", "Luur Landing", "Luur Prime" },
                 SkyStationName = "Luur Station",
@@ -1057,7 +1064,7 @@ namespace Groundfire
                 Name = "Var Lupra",
                 Subtitle = "Ginoya System — Mido Confederation, dangerous, station tech 3, jumpgate planet, green plasma — 19 stations",
                 AccentColor = new Color(0.92f, 0.596f, 0.414f, 1f),
-                GroundTowns = new string[] { "Var Lupra Var", "Var Lupra Sao", "Var Lupra Psa", "Var Lupra Port", "Var Lupra Reach", "Var Lupra Market", "Var Lupra Landing", "Var Lupra Prime" },
+                GroundTowns = new string[] { "Jack Sparrow", "Davey Jones", "One-Eyed Willie", "Captain Hook", "Blackbeard", "Captain Kidd", "Anne Bonny", "Henry Morgan" },
                 SkyStationName = "Var Lupra Station",
             },
             new DuneData.PlanetInfo
@@ -1102,7 +1109,7 @@ namespace Groundfire
                 Name = "Var Hastra",
                 Subtitle = "Mido System — Mido Confederation, dangerous, station tech 2, Khador-only system in GoF2, green plasma — 19 stations",
                 AccentColor = new Color(0.92f, 0.915f, 0.414f, 1f),
-                GroundTowns = new string[] { "Var Hastra Var", "Var Hastra Sao", "Var Hastra Psa", "Var Hastra Port", "Var Hastra Reach", "Var Hastra Market", "Var Hastra Landing", "Var Hastra Prime" },
+                GroundTowns = new string[] { "Jack Sparrow", "Davey Jones", "One-Eyed Willie", "Captain Hook", "Blackbeard", "Captain Kidd", "Anne Bonny", "Henry Morgan" },
                 SkyStationName = "Var Hastra Station",
             },
             new DuneData.PlanetInfo
@@ -1165,7 +1172,7 @@ namespace Groundfire
                 Name = "Var Destro",
                 Subtitle = "Loma System — Mido Confederation (pirate-run), dangerous, station tech 10, jumpgate planet, green plasma — 19 stations",
                 AccentColor = new Color(0.5f, 0.414f, 0.92f, 1f),
-                GroundTowns = new string[] { "Var Destro Var", "Var Destro Sao", "Var Destro Hideout", "Var Destro Reach", "Var Destro Market", "Var Destro Landing", "Var Destro Prime", "Var Destro Port" },
+                GroundTowns = new string[] { "Jack Sparrow", "Davey Jones", "One-Eyed Willie", "Captain Hook", "Blackbeard", "Captain Kidd", "Anne Bonny", "Henry Morgan" },
                 SkyStationName = "Var Destro Station",
             },
             new DuneData.PlanetInfo
@@ -1174,7 +1181,7 @@ namespace Groundfire
                 Name = "Quineros",
                 Subtitle = "Loma System — Mido Confederation (pirate-run), dangerous, station tech 10, green plasma — 19 stations",
                 AccentColor = new Color(0.606f, 0.414f, 0.92f, 1f),
-                GroundTowns = new string[] { "Quineros Var", "Quineros Sao", "Quineros Hideout", "Quineros Reach", "Quineros Market", "Quineros Landing", "Quineros Prime", "Quineros Port" },
+                GroundTowns = new string[] { "Jack Sparrow", "Davey Jones", "One-Eyed Willie", "Captain Hook", "Blackbeard", "Captain Kidd", "Anne Bonny", "Henry Morgan" },
                 SkyStationName = "Quineros Station",
             },
             new DuneData.PlanetInfo
@@ -1183,32 +1190,32 @@ namespace Groundfire
                 Name = "Sao Perula",
                 Subtitle = "Loma System — Mido Confederation (pirate-run), dangerous, station tech 10, green plasma — 19 stations",
                 AccentColor = new Color(0.713f, 0.414f, 0.92f, 1f),
-                GroundTowns = new string[] { "Sao Perula Var", "Sao Perula Sao", "Sao Perula Hideout", "Sao Perula Reach", "Sao Perula Market", "Sao Perula Landing", "Sao Perula Prime", "Sao Perula Port" },
+                GroundTowns = new string[] { "Jack Sparrow", "Davey Jones", "One-Eyed Willie", "Captain Hook", "Blackbeard", "Captain Kidd", "Anne Bonny", "Henry Morgan" },
                 SkyStationName = "Sao Perula Station",
             },
             new DuneData.PlanetInfo
             {
                 World = WorldId.Merxde,
                 Name = "Merxde",
-                Subtitle = "Alda System — Other, dangerous, no station in GoF2, Khador-only system in GoF2 — 19 stations",
+                Subtitle = "Alda System — Other, dangerous, no station in GoF2 (tech 0), outpost hangar kept, Khador-only system in GoF2 — 19 stations",
                 AccentColor = new Color(0.576f, 0.414f, 0.92f, 1f),
                 GroundTowns = new string[] { "Merxde Port", "Merxde Landing", "Merxde Reach", "Merxde Harbor", "Merxde Prime", "Merxde Market", "Merxde Heights", "Merxde District" },
-                SkyStationName = "Merxde Station",
+                SkyStationName = "Merxde Outpost",
             },
             new DuneData.PlanetInfo
             {
                 World = WorldId.Selbah,
                 Name = "Selbah",
-                Subtitle = "Alda System — Other, dangerous, no station in GoF2, Khador-only system in GoF2 — 19 stations",
+                Subtitle = "Alda System — Other, dangerous, no station in GoF2 (tech 0), outpost hangar kept, Khador-only system in GoF2 — 19 stations",
                 AccentColor = new Color(0.682f, 0.414f, 0.92f, 1f),
                 GroundTowns = new string[] { "Selbah Port", "Selbah Landing", "Selbah Reach", "Selbah Harbor", "Selbah Prime", "Selbah Market", "Selbah Heights", "Selbah District" },
-                SkyStationName = "Selbah Station",
+                SkyStationName = "Selbah Outpost",
             },
             new DuneData.PlanetInfo
             {
                 World = WorldId.Valkyrie,
                 Name = "Valkyrie",
-                Subtitle = "Her Jaza System — Other, risky, station tech 8, Khador-only system in GoF2 — 19 stations",
+                Subtitle = "Her Jaza System — Other, risky, station tech 8 (Valkyrie Station), no Space Lounge in GoF2, Khador-only system in GoF2 — 19 stations",
                 AccentColor = new Color(0.895f, 0.414f, 0.92f, 1f),
                 GroundTowns = new string[] { "Valkyrie Port", "Valkyrie Landing", "Valkyrie Reach", "Valkyrie Harbor", "Valkyrie Prime", "Valkyrie Market", "Valkyrie Heights", "Valkyrie District" },
                 SkyStationName = "Valkyrie Station",
@@ -1217,37 +1224,37 @@ namespace Groundfire
             {
                 World = WorldId.Scion,
                 Name = "Scion",
-                Subtitle = "Her Jaza System — Other, risky, no station in GoF2, Khador-only system in GoF2 — 19 stations",
+                Subtitle = "Her Jaza System — Other, risky, no station in GoF2 (tech 0), outpost hangar kept, Khador-only system in GoF2 — 19 stations",
                 AccentColor = new Color(0.414f, 0.571f, 0.92f, 1f),
                 GroundTowns = new string[] { "Scion Port", "Scion Landing", "Scion Reach", "Scion Harbor", "Scion Prime", "Scion Market", "Scion Heights", "Scion District" },
-                SkyStationName = "Scion Station",
+                SkyStationName = "Scion Outpost",
             },
             new DuneData.PlanetInfo
             {
                 World = WorldId.Nosdron,
                 Name = "Nosdron",
-                Subtitle = "Skavac System — Other, dangerous, no station in GoF2, Khador-only system in GoF2 — 19 stations",
+                Subtitle = "Skavac System — Other, dangerous, no station in GoF2 (tech 0), outpost hangar kept, Khador-only system in GoF2 — 19 stations",
                 AccentColor = new Color(0.788f, 0.414f, 0.92f, 1f),
                 GroundTowns = new string[] { "Nosdron Port", "Nosdron Landing", "Nosdron Reach", "Nosdron Harbor", "Nosdron Prime", "Nosdron Market", "Nosdron Heights", "Nosdron District" },
-                SkyStationName = "Nosdron Station",
+                SkyStationName = "Nosdron Outpost",
             },
             new DuneData.PlanetInfo
             {
                 World = WorldId.Coromesk,
                 Name = "Coromesk",
-                Subtitle = "Skavac System — Other, dangerous, no station in GoF2, Khador-only system in GoF2 — 19 stations",
+                Subtitle = "Skavac System — Other, dangerous, no station in GoF2 (tech 0), outpost hangar kept, Khador-only system in GoF2 — 19 stations",
                 AccentColor = new Color(0.895f, 0.414f, 0.92f, 1f),
                 GroundTowns = new string[] { "Coromesk Port", "Coromesk Landing", "Coromesk Reach", "Coromesk Harbor", "Coromesk Prime", "Coromesk Market", "Coromesk Heights", "Coromesk District" },
-                SkyStationName = "Coromesk Station",
+                SkyStationName = "Coromesk Outpost",
             },
             new DuneData.PlanetInfo
             {
                 World = WorldId.Bervegor,
                 Name = "Bervegor",
-                Subtitle = "Skor Terpa System — Other, dangerous, no station in GoF2, Khador-only system in GoF2, green plasma — 19 stations",
+                Subtitle = "Skor Terpa System — Other, dangerous, no station in GoF2 (tech 0), outpost hangar kept, Khador-only system in GoF2, green plasma — 19 stations",
                 AccentColor = new Color(0.414f, 0.465f, 0.92f, 1f),
                 GroundTowns = new string[] { "Bervegor Port", "Bervegor Landing", "Bervegor Reach", "Bervegor Harbor", "Bervegor Prime", "Bervegor Market", "Bervegor Heights", "Bervegor District" },
-                SkyStationName = "Bervegor Station",
+                SkyStationName = "Bervegor Outpost",
             },
         };
 
@@ -1528,6 +1535,70 @@ namespace Groundfire
             },
         };
 
+        // Build #403 / v395 (Jesse 2026-12-18): ONE jumpgate
+        // per system, at the ORIGINAL Galaxy on Fire 2 gate
+        // planet (wiki Systems (GOF2) table, ¤ = planet with
+        // jumpgate; ø = system not in the jumpgate network,
+        // Khador only). Parallel to Systems; (WorldId)(-1) =
+        // no jumpgate in the original game: Beidan, Y'mirr,
+        // Mido, Alda, Her Jaza, Skavac, Skor Terpa.
+        public static readonly WorldId[] GateWorlds =
+            new WorldId[]
+        {
+            WorldId.IoOmbak,      // Aquila
+            WorldId.GomeC,        // Augmenta
+            WorldId.Kothar,       // Beidan (sole planet; no gate in original)
+            WorldId.Valadon,      // Buntta
+            WorldId.Dis,          // Magnetar
+            WorldId.Decimus,      // Pan
+            WorldId.Festus,       // Pescal Inartu
+            WorldId.Kumppa,       // Prospero
+            WorldId.Kappa,        // Union
+            WorldId.Lopat,        // Vulpes
+            WorldId.Thynome,      // Wolf-Reiser
+            WorldId.MakkeSIk,     // K'ontrr
+            WorldId.BorMOkk,      // Me'enkk
+            WorldId.UkkaNIma,     // Ni'mrrod
+            WorldId.KkitSUkk,     // Oom'bak
+            WorldId.SInokk,       // S'kolptorr
+            WorldId.TRryTRry,     // V'ikka
+            WorldId.OMuarkk,      // Wah'norr
+            WorldId.PArrenkk,     // Y'mirr (first member; no gate in original)
+            WorldId.Nehma,        // Behen
+            WorldId.Katashan,     // Pareah
+            WorldId.Genoh,        // Nesla
+            WorldId.Nehbru,       // Suteo
+            WorldId.Ehna,         // Weymire
+            WorldId.KallstaOmba,  // Eanya
+            WorldId.VarLupra,     // Ginoya
+            WorldId.DeuterIV,     // Mido (first member; no gate in original)
+            WorldId.PsaLeri,      // Talidor
+            WorldId.VarDestro,    // Loma
+            WorldId.Merxde,       // Alda (first member; no gate in original)
+            WorldId.Valkyrie,     // Her Jaza (first member; no gate in original)
+            WorldId.Kaamo,        // Shima
+            WorldId.Nosdron,      // Skavac (first member; no gate in original)
+            WorldId.Bervegor,     // Skor Terpa (sole planet; no gate in original)
+        };
+
+        public static WorldId GateWorldForSystem(int systemIndex)
+        {
+            return systemIndex >= 0 && systemIndex < GateWorlds.Length
+                ? GateWorlds[systemIndex] : (WorldId)(-1);
+        }
+
+        public static bool HasJumpGate(WorldId world)
+        {
+            for (int i = 0; i < GateWorlds.Length; i++)
+            {
+                if (GateWorlds[i] == world)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public static DuneData.PlanetInfo For(WorldId world)
         {
             return Planets[WorldData.Gof2Index(world)];
@@ -1546,6 +1617,72 @@ namespace Groundfire
                 }
             }
             return "Other";
+        }
+
+        // Build #403 / v395 (Jesse: every GoF2 planet has the
+        // correct space station — outside mesh AND inside
+        // hangar, per the original game). The original station
+        // TYPE by planet, from the wiki Systems (GOF2) faction
+        // table: Terran Federation stations are Terran-type,
+        // Vossk Empire Vossk-type, Nivelian Republic
+        // Nivelian-type, Mido Confederation Midorian-type.
+        // Loma is officially Midorian but pirate-run in GoF2 —
+        // its three stations are Midorian stations under
+        // pirate control (the undockable pirate OUTPOSTS are
+        // separate structures near Nivelian stations), so
+        // Var Destro / Quineros / Sao Perula keep the
+        // Midorian mesh + hangar; the pirate tribute rule on
+        // them (NpcSpawner.IsPirateTributeWorld) is unchanged.
+        // Same for Var Lupra / Var Hastra (Midorian stations;
+        // Var Hastra is explicitly a Midorian tech-2 station).
+        // "Other" systems: Valkyrie Station (Alice's station,
+        // Her Jaza) and the tech-0 outposts of Alda / Her Jaza
+        // / Skor Terpa take the Terran type (no original mesh
+        // staged — closest faction, flagged in NOTES);
+        // Skavac's outposts take Midorian (the Mido Mining
+        // Plant is at Coromesk in the Supernova storyline).
+        // Shima/Kaamo is not a GoF2Data world: the Kaamo Club
+        // mesh/interior are never used for any planet here.
+        public enum StationKind { Terran, Vossk, Nivelian, Midorian }
+
+        public static StationKind StationKindFor(WorldId world)
+        {
+            if (world == WorldId.Nosdron || world == WorldId.Coromesk)
+            {
+                return StationKind.Midorian;
+            }
+            string faction = FactionFor(world);
+            if (faction.StartsWith("Vossk")) return StationKind.Vossk;
+            if (faction.StartsWith("Nivelian")) return StationKind.Nivelian;
+            if (faction.StartsWith("Mido")) return StationKind.Midorian;
+            return StationKind.Terran;
+        }
+
+        // Wiki table tech 0 = planet has NO space station in
+        // GoF2 (Merxde, Selbah, Scion, Nosdron, Coromesk,
+        // Bervegor). Groundfire keeps a dockable hangar on
+        // every world (Jesse's every-world rule), named
+        // "<Planet> Outpost" above so it never claims to be
+        // the original station that does not exist.
+        public static bool HasOriginalStation(WorldId world)
+        {
+            return world != WorldId.Merxde && world != WorldId.Selbah
+                && world != WorldId.Scion && world != WorldId.Nosdron
+                && world != WorldId.Coromesk && world != WorldId.Bervegor;
+        }
+
+        // Ginoya is the Supernova system (the Ginoya star goes
+        // supernova in the GoF2 Supernova add-on; Naneroh /
+        // Valpatro / Luur stations are destroyed in that
+        // storyline, Var Lupra + Tadram survive). Jesse:
+        // Ginoya space BACKGROUND like Supernova — backdrop /
+        // nebula colours only (SpaceEnvironment palette),
+        // planets and stations unchanged.
+        public static bool IsGinoyaWorld(WorldId world)
+        {
+            return world == WorldId.Naneroh || world == WorldId.Valpatro
+                || world == WorldId.Luur || world == WorldId.VarLupra
+                || world == WorldId.Tadram;
         }
 
         // Same-system sibling planets (physical gate rings are

@@ -403,6 +403,10 @@ namespace Groundfire
             // each later GoF2 world -> the previous GoF2
             // world (nearest-lower, same rule; 134 entries).
             WorldId.Sikun, WorldId.IoOmbak, WorldId.DendraEkta, WorldId.Carme, WorldId.Nepis, WorldId.TsojDelev, WorldId.KalunAmir, WorldId.GomeC, WorldId.Nyrand, WorldId.Alioth, WorldId.DamarqueI, WorldId.Kothar, WorldId.Valadon, WorldId.KoOn, WorldId.Epigome, WorldId.Arpalys, WorldId.Isonoma, WorldId.Dis, WorldId.Unotok, WorldId.Zepar, WorldId.LonNion, WorldId.Kanado, WorldId.Decimus, WorldId.Emisto, WorldId.Binon, WorldId.Coppolite, WorldId.Taygete, WorldId.Festus, WorldId.Dima, WorldId.Fejar, WorldId.Maissa, WorldId.Sobotnik, WorldId.Kumppa, WorldId.Teres, WorldId.PluralZ, WorldId.Marktesh, WorldId.UrdaArcturius, WorldId.Kappa, WorldId.Suttnar, WorldId.Tornard, WorldId.Lopat, WorldId.InariOnu, WorldId.Orcon, WorldId.Sorox, WorldId.Oni, WorldId.Thynome, WorldId.BAkrram, WorldId.EKkide, WorldId.MakkeSIk, WorldId.ARkOomk, WorldId.BakWOk, WorldId.VuS, WorldId.BorMOkk, WorldId.BakSOndorr, WorldId.KanTarr, WorldId.SPorrk, WorldId.UkkaNIma, WorldId.EkrrURra, WorldId.KAne, WorldId.Narsaxa, WorldId.KkitSUkk, WorldId.LIkirr, WorldId.SInokk, WorldId.FErr, WorldId.BAkka, WorldId.BErrokk, WorldId.GaKkrr, WorldId.TRryTRry, WorldId.NArrki, WorldId.MeTokka, WorldId.PErrka, WorldId.MaRrkka, WorldId.MAnkk, WorldId.VaLerrm, WorldId.OMuarkk, WorldId.BraMurr, WorldId.PArrenkk, WorldId.RrOstam, WorldId.GUkkion, WorldId.BaRrtu, WorldId.KMirkk, WorldId.Nehma, WorldId.NesoAehma, WorldId.Duhnu, WorldId.NehSuhnu, WorldId.LanManeh, WorldId.Katashan, WorldId.Nevan, WorldId.Okana, WorldId.Shelen, WorldId.Genoh, WorldId.Hamina, WorldId.Gesehn, WorldId.Aoeh, WorldId.AhmaEsoh, WorldId.Nehbru, WorldId.Mahasa, WorldId.Anesa, WorldId.Gehlon, WorldId.Poseho, WorldId.Ehna, WorldId.Himo, WorldId.Bosmeh, WorldId.Sahi, WorldId.Siameh, WorldId.KallstaOmba, WorldId.Euclades, WorldId.Dekato, WorldId.PsaTori, WorldId.SaoNoma, WorldId.Naneroh, WorldId.Valpatro, WorldId.Luur, WorldId.VarLupra, WorldId.Tadram, WorldId.DeuterIV, WorldId.YrdalGedal, WorldId.Heinsten, WorldId.VarHastra, WorldId.Kernstal, WorldId.Midantha, WorldId.Tergalon, WorldId.PsaLeri, WorldId.Merlur, WorldId.SaoLaros, WorldId.VarDestro, WorldId.Quineros, WorldId.SaoPerula, WorldId.Merxde, WorldId.Selbah, WorldId.Valkyrie, WorldId.Scion, WorldId.Nosdron, WorldId.Coromesk,
+            // Build #403 (Neox Sector): Anchorage->Bervegor,
+            // each later Neox world -> the previous Neox
+            // world (nearest-lower, same rule; 25 entries).
+            WorldId.Bervegor, WorldId.Anchorage, WorldId.Lazuline, WorldId.NajadenParadise, WorldId.Icicles, WorldId.Paragon, WorldId.NeoVegas, WorldId.Geminus, WorldId.PorrosPort, WorldId.PhoenixStation, WorldId.Thorn, WorldId.Rhea, WorldId.SurveyMain, WorldId.SSpill, WorldId.Nova, WorldId.Transit12, WorldId.QhufusThirst, WorldId.Colossus, WorldId.Cornucopia, WorldId.Sapphire, WorldId.MkktBkktClub, WorldId.IncidentAsh, WorldId.OrnothOrigin, WorldId.Orpheus, WorldId.Shharrt,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -537,7 +541,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 186; i++) // build #402: 186 worlds (GoF2 appended after Sikun, slots 0-50 unchanged)
+            for (int i = 0; i < 211; i++) // build #403: 211 worlds (Neox appended after Bervegor, slots 0-184 unchanged)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -706,7 +710,7 @@ namespace Groundfire
                 return new Vector3(
                     SpaceCenterX - 900f + col * 180f
                         + WorldData.WorldOffsetFor(from),
-                    layer == 0 ? 430f : 470f,
+                    layer == 0 ? 430f : layer == 1 ? 470f : 390f, // build #403: Neox slots 185-209 on a third raised layer
                     SpaceCenterZ - 900f + row * 180f);
             }
             if (slot >= 27)
@@ -744,21 +748,45 @@ namespace Groundfire
                 ? InterWorldGateYaw : 270f;
         }
 
+        // Build #403 / v395 (Jesse 2026-12-18, Kappa video:
+        // "when the user vehicle enters a space area that they
+        // don't immediately enter right into another jump
+        // gate"): arrivals used to land 40 m short of a ring
+        // FACING it at whatever speed the jump was flown at,
+        // guarded only by a 10 s timer — in the dense GoF2
+        // ring field (raised layers 40 m apart vertically,
+        // 180 m grid) the ship was inside the cluster and a
+        // slow drift / surviving autopilot leg / expired timer
+        // put it through another ring. Now: 90 m clear of the
+        // ring centre (>4x the 21 m outer radius, >6x the r14
+        // trigger; nearest OTHER ring centre >= ~78 m in the
+        // full 185-slot field, verified by simulation), heading
+        // AWAY from the ring, level at cruise (settle at the
+        // teleport), plus the arrival grace below.
+        public const float GateArrivalOffset = 90f;
+        // Grace clears only once the ship is this far from
+        // EVERY space ring standing in the current world —
+        // read from the actual JumpGateTrigger objects, so it
+        // holds for the ring field and for one gate per system.
+        public const float GateArrivalGraceClearRadius = 60f;
+
         public static Vector3 InterWorldGateArrivalPositionForPair(WorldId from, WorldId to)
         {
-            // 40 m short of the `to` world's ring on the pair
-            // from `from`, on the ring's axis, facing it — the
-            // same rule as the old single-pair arrival.
+            // GateArrivalOffset short of the `to` world's ring
+            // on the pair from `from`, on the ring's axis.
             float yaw = InterWorldGateYawForPair(to, from);
             Vector3 forward = new Vector3(
                 Mathf.Sin(yaw * Mathf.Deg2Rad), 0f,
                 Mathf.Cos(yaw * Mathf.Deg2Rad));
-            return InterWorldGatePositionForPair(to, from) - forward * 40f;
+            return InterWorldGatePositionForPair(to, from) - forward * GateArrivalOffset;
         }
 
         public static float InterWorldGateArrivalYawForPair(WorldId from, WorldId to)
         {
-            return InterWorldGateYawForPair(to, from);
+            // Heading AWAY from the ring (build #403): the old
+            // facing-the-ring arrival flew the ship back into
+            // the trigger it had just come through.
+            return InterWorldGateYawForPair(to, from) + 180f;
         }
 
         /// <summary>
@@ -809,7 +837,10 @@ namespace Groundfire
             {
                 return false;
             }
-            return true;
+            // Build #403 (Jesse): ONE jumpgate per system in
+            // ALL 49 systems, not pair rings — DEST/Khador pair
+            // rows would point at rings that do not stand.
+            return false;
         }
 
         /// <summary>
@@ -892,27 +923,11 @@ namespace Groundfire
             // stand. Pair-A first, as before.
             System.Collections.Generic.List<Vector3> positions =
                 new System.Collections.Generic.List<Vector3>();
-            positions.Add(InterWorldGatePositionForPair(world, InterWorldGatePairADestinationFor(world)));
-            for (int i = 0; i < GalaxyTravel.Homeworlds.Length; i++)
+            // Build #403: a planet plots only its ONE system
+            // jumpgate (gate planet) or nothing (other planets).
+            if (IsSystemGateWorld(world))
             {
-                WorldId other = GalaxyTravel.Homeworlds[i].Id;
-                if (other == world || other == InterWorldGatePairADestinationFor(world))
-                {
-                    continue;
-                }
-                if (WorldData.IsGof2World(world)
-                    && WorldData.IsGof2World(other)
-                    && !Gof2Data.IsSibling(world, other))
-                {
-                    continue;
-                }
-                if (!WorldData.IsGof2World(world)
-                    && WorldData.IsGof2World(other)
-                    && !DuneWorlds.IsBuilt(other))
-                {
-                    continue; // ring appears when that planet builds
-                }
-                positions.Add(InterWorldGatePositionForPair(world, other));
+                positions.Add(SystemGatePositionFor(world));
             }
             return positions.ToArray();
         }
@@ -927,6 +942,171 @@ namespace Groundfire
         // (DEST rows, the gate trigger, the gate jump itself) use
         // the ForPair forms above, and the radar plots every ring
         // via InterWorldGatePositionsFor.
+
+        // ---- Build #403 / v395: one jumpgate per system ----
+        // Jesse: "only one jump gate per system... For all the
+        // galaxy on fire 2 systems go off of the original game"
+        // + "each jump gate in each system should give you the
+        // option of going to the previous system or the next
+        // system in line." The system gate stands at the pair-A
+        // ring position of the gate planet (a normal Y250 ring,
+        // clear of station/arrival/return gate); its trigger
+        // destination is the gate world itself, which
+        // RequestInterWorldJump intercepts into the prev/next
+        // prompt. Ground + return (planet<->space) gates are
+        // unchanged on every planet — they are how a planet is
+        // entered/left, not inter-system travel.
+        public static Vector3 SystemGatePositionFor(WorldId world)
+        {
+            return InterWorldGatePositionForPair(
+                world, InterWorldGatePairADestinationFor(world));
+        }
+
+        public static float SystemGateYawFor(WorldId world)
+        {
+            return InterWorldGateYawForPair(
+                world, InterWorldGatePairADestinationFor(world));
+        }
+
+        // Build #403 (Jesse picks 2026-12-18): non-GoF2 gate
+        // planets — Sol = Earth, Astere = Eden Prime, Dune =
+        // Arrakis; single-planet systems gate at their sole
+        // planet. Parallel name/world tables.
+        private static readonly string[] NonGof2GateSystems =
+        {
+            "Sol System", "Astere System", "Midorian System",
+            "Nivelian System", "Vossk System", "Jinetali System",
+            "Tjeya System", "Bobolian System", "Hydra System",
+            "Lynx System", "Occular System", "Old Ones System",
+            "Aqua System", "Void System", "Dune System",
+        };
+
+        private static readonly WorldId[] NonGof2GateWorlds =
+        {
+            WorldId.Earth,     // Sol (Jesse)
+            WorldId.Terran,    // Astere = Eden Prime (Jesse)
+            WorldId.Midorian2, // Midorian Home World (sole)
+            WorldId.Nivelian2, // Nivelian Home World (sole)
+            WorldId.Vossk2,    // Vossk Home World (sole)
+            WorldId.Octopod,   // Jinetali (sole)
+            WorldId.Grey,      // Tjeya (sole)
+            WorldId.Bobolian,  // Bobolian (sole)
+            WorldId.Ceti,      // Hydra (sole)
+            WorldId.Leonid,    // Lynx (sole)
+            WorldId.Occular,   // Occular (sole)
+            WorldId.OldOnes,   // Old Ones (sole)
+            WorldId.Water,     // Aqua (sole)
+            WorldId.Void,      // Void (sole)
+            WorldId.Arrakis,   // Dune (Jesse)
+        };
+
+        public static bool IsSystemGateWorld(WorldId world)
+        {
+            if (Gof2Data.HasJumpGate(world)
+                || NeoxData.HasJumpGate(world))
+            {
+                return true;
+            }
+            for (int i = 0; i < NonGof2GateWorlds.Length; i++)
+            {
+                if (NonGof2GateWorlds[i] == world)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // The gate world of a GalaxyTravel.Systems entry, or
+        // (WorldId)(-1) when the system has no jumpgate (the
+        // seven original GoF2 no-gate systems). Non-GoF2 systems
+        // await Jesse's gate-planet pick: until then their
+        // existing gates stay and a system-gate arrival lands at
+        // the first member (Sol: Earth), flagged for his call.
+        public static WorldId GateWorldForGalaxySystem(int index)
+        {
+            if (index < 0 || index >= GalaxyTravel.Systems.Length)
+            {
+                return (WorldId)(-1);
+            }
+            GalaxyTravel.SystemInfo system = GalaxyTravel.Systems[index];
+            for (int i = 0; i < Gof2Data.Systems.Length; i++)
+            {
+                if (Gof2Data.Systems[i].Name == system.Name)
+                {
+                    return Gof2Data.GateWorldForSystem(i);
+                }
+            }
+            for (int i = 0; i < NeoxData.Systems.Length; i++)
+            {
+                if (NeoxData.Systems[i].Name == system.Name)
+                {
+                    return NeoxData.GateWorldForSystem(i);
+                }
+            }
+            for (int i = 0; i < NonGof2GateSystems.Length; i++)
+            {
+                if (NonGof2GateSystems[i] == system.Name)
+                {
+                    return NonGof2GateWorlds[i];
+                }
+            }
+            return (WorldId)(-1);
+        }
+
+        // Previous/next GATED system in Galaxy Map order,
+        // wrapping at the ends (Sol <-> Dune). No-gate GoF2
+        // systems are skipped, as in the original game (Khador
+        // / Galaxy Map / DEST still reach them).
+        public static int AdjacentGatedSystemIndex(int from, int step)
+        {
+            int count = GalaxyTravel.Systems.Length;
+            for (int i = 1; i <= count; i++)
+            {
+                int index = ((from + step * i) % count + count) % count;
+                if (GateWorldForGalaxySystem(index) != (WorldId)(-1))
+                {
+                    return index;
+                }
+            }
+            return from;
+        }
+
+        private void ShowSystemGatePrompt()
+        {
+            int current = GalaxyTravel.SystemIndexFor(
+                GameManager.CurrentWorld);
+            int prev = AdjacentGatedSystemIndex(current, -1);
+            int next = AdjacentGatedSystemIndex(current, 1);
+            jumpCooldownUntil = Time.time + 5f;
+            if (!HUD.IsCreated || !HUD.Instance.ShowSystemGatePrompt(
+                    prev, current, next,
+                    () => StartSystemGateJump(prev),
+                    () => StartSystemGateJump(next),
+                    () => { jumpCooldownUntil = Time.time + 5f; }))
+            {
+                // No HUD / prompt already up: stay put, cooldown
+                // armed so the ring does not retrigger instantly.
+                jumpCooldownUntil = Time.time + 5f;
+            }
+        }
+
+        private bool StartSystemGateJump(int systemIndex)
+        {
+            WorldId destination = GateWorldForGalaxySystem(systemIndex);
+            if (destination == (WorldId)(-1) || jumpInProgress)
+            {
+                return false;
+            }
+            // Arrive at that system's gate planet space-arrival
+            // point (clear of its gate/station), like a planet
+            // approach — never inside another ring.
+            planetTravelArrival = true;
+            jumpCooldownUntil = Time.time + 5f;
+            StartCoroutine(InterWorldJumpRoutine(destination));
+            return true;
+        }
+
         public static Vector3 InterWorldGatePositionFor(WorldId world)
         {
             // 2026-12-08 (build #257): the pair-A ring, via the
@@ -1013,6 +1193,15 @@ namespace Groundfire
 
         private bool jumpInProgress;
         private float jumpCooldownUntil;
+        // Build #403 / v395: arrival grace — armed on every
+        // space arrival, gates cannot fire until the ship is
+        // GateArrivalGraceClearRadius clear of every space ring
+        // in the current world (UpdateGateArrivalGrace). The
+        // timed cooldown alone expired while a slow ship was
+        // still inside the ring cluster. Cached trigger list
+        // is refreshed on arm (rings built since are included).
+        private bool gateArrivalGrace;
+        private JumpGateTrigger[] gateArrivalGraceTriggers;
         // Build #381 / v373 piece B (Jesse): true while the
         // running inter-world routine is a planet-approach
         // arrival (RequestPlanetTravel) rather than a ring
@@ -1921,6 +2110,9 @@ namespace Groundfire
             // gates registered by BuildGate the same way.
             PulseGateGlows(Time.time);
 
+            // Build #403 / v395: arrival grace clear check.
+            UpdateGateArrivalGrace();
+
             // Safety net: a fresh New Game spawns grounded at
             // PlayerSpawn while the static flag could still be set
             // (statics survive a scene reload within the same run).
@@ -2059,6 +2251,67 @@ namespace Groundfire
             }
         }
 
+        // Build #403 / v395: arm the arrival grace (see the
+        // field note). Called by every space-arrival funnel.
+        private void ArmGateArrivalGrace()
+        {
+            gateArrivalGrace = true;
+            gateArrivalGraceTriggers =
+                UnityEngine.Object.FindObjectsByType<JumpGateTrigger>(
+                    FindObjectsSortMode.None);
+        }
+
+        // Build #403 / v395: clear the grace once the ship is
+        // clear of every space ring in the current world. Runs
+        // from Update while armed; a standard arrival is
+        // already >60 m from every ring (space arrival 233 m,
+        // inter-world arrival 90 m / >=78 m to any other ring),
+        // so it clears on the first frame there and only holds
+        // for arrivals placed inside the cluster (Kahdor gate
+        // rows at 40 m). A deliberate gate entry then needs an
+        // exit past 60 m and a re-entry — no chain jumps.
+        private void UpdateGateArrivalGrace()
+        {
+            if (!gateArrivalGrace)
+            {
+                return;
+            }
+            if (!IsInSpace)
+            {
+                gateArrivalGrace = false;
+                return;
+            }
+            VehicleController vc = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            if (gateArrivalGraceTriggers == null)
+            {
+                gateArrivalGraceTriggers =
+                    UnityEngine.Object.FindObjectsByType<JumpGateTrigger>(
+                        FindObjectsSortMode.None);
+            }
+            float clearSq = GateArrivalGraceClearRadius
+                * GateArrivalGraceClearRadius;
+            for (int i = 0; i < gateArrivalGraceTriggers.Length; i++)
+            {
+                JumpGateTrigger t = gateArrivalGraceTriggers[i];
+                if (t == null || t.World != GameManager.CurrentWorld
+                    || !(t.IsReturnGate || t.IsInterWorldGate))
+                {
+                    continue;
+                }
+                if ((vc.transform.position - t.transform.position)
+                        .sqrMagnitude <= clearSq)
+                {
+                    return; // still inside the cluster
+                }
+            }
+            gateArrivalGrace = false;
+        }
+
         /// <summary>Called by JumpGateTrigger when the player flies into a ring.</summary>
         public void RequestJump(bool toGround, WorldId world)
         {
@@ -2068,6 +2321,12 @@ namespace Groundfire
             // No cooldown is armed, so the ring works normally
             // the moment the approach ends.
             if (SpaceEnvironment.PlanetApproachActive)
+            {
+                return;
+            }
+            // Build #403 / v395: no gate fires during the
+            // arrival grace (until clear of every ring).
+            if (gateArrivalGrace)
             {
                 return;
             }
@@ -2113,6 +2372,11 @@ namespace Groundfire
             IsInSpace = true;
             vc.transform.position = SpaceArrivalPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
+            // Build #403 / v395: level at cruise + arrival
+            // grace, so entry speed/pitch cannot carry the ship
+            // into a ring (233 m to the nearest ring here).
+            vc.SettleForPlanetArrival();
+            ArmGateArrivalGrace();
             vc.SyncHeading();
             // 2026-12-03 (build #60 — Jesse: water effects in
             // space): a diving vehicle teleported here would keep
@@ -2204,6 +2468,11 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #403 / v395: arrival grace (see RequestJump).
+            if (gateArrivalGrace)
+            {
+                return;
+            }
             if (jumpInProgress || Time.time < jumpCooldownUntil)
             {
                 return;
@@ -2215,6 +2484,14 @@ namespace Groundfire
             }
             if (!GameManager.Instance.PlayerVehicle.IsFlying || !IsInSpace)
             {
+                return;
+            }
+            // Build #403: the ONE system jumpgate — prompt for
+            // previous/next system instead of a fixed pair jump.
+            if (destination == GameManager.CurrentWorld
+                && IsSystemGateWorld(destination))
+            {
+                ShowSystemGatePrompt();
                 return;
             }
             jumpCooldownUntil = Time.time + 5f;
@@ -2360,6 +2637,9 @@ namespace Groundfire
             if (instance != null)
             {
                 instance.jumpCooldownUntil = Time.time + 10f;
+                // Build #403 / v395: Kahdor gate arrivals also
+                // get the until-clear grace, not just the timer.
+                instance.ArmGateArrivalGrace();
             }
         }
 
@@ -2700,7 +2980,13 @@ namespace Groundfire
             {
                 vc.transform.position = InterWorldGateArrivalPositionForPair(origin, destination);
                 vc.transform.rotation = Quaternion.Euler(0f, InterWorldGateArrivalYawForPair(origin, destination), 0f);
+                // Build #403 / v395: level at cruise, heading
+                // away from the ring (arrival yaw above).
+                vc.SettleForPlanetArrival();
             }
+            // Build #403 / v395: arrival grace on top of the
+            // 10 s cooldown re-arm below.
+            ArmGateArrivalGrace();
             vc.SyncHeading();
             // 2026-12-04 (build 83 — Jesse: the gate bounces back
             // to Terran): the 5 s cooldown was armed in
@@ -2775,6 +3061,13 @@ namespace Groundfire
                 vc.transform.position = position;
                 vc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 vc.SyncHeading();
+            }
+            // Build #403 / v395: any teleport INTO space arms
+            // the arrival grace (Kahdor gate rows land 40 m from
+            // a ring facing it — grace holds until clear).
+            if (toSpace)
+            {
+                instance.ArmGateArrivalGrace();
             }
             // 2026-12-08 (build #281): same-side teleports (ground to ground, or space to
             // space) never touch the rendering funnel — and a Khador jump to a world that
@@ -2901,6 +3194,11 @@ namespace Groundfire
             IsInSpace = true;
             vc.transform.position = SpaceArrivalPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
+            // Build #403 / v395: level at cruise + arrival
+            // grace, so entry speed/pitch cannot carry the ship
+            // into a ring (233 m to the nearest ring here).
+            vc.SettleForPlanetArrival();
+            ArmGateArrivalGrace();
             vc.SyncHeading();
             // 2026-12-03 (build #60 — Jesse: water effects in
             // space): exit the dive BEFORE the ToggleFly check

@@ -5291,6 +5291,31 @@ namespace Groundfire
                     {
                         engineMount = new Vector3(0f, spec.GroundOffset, -spec.FrontZ);
                     }
+                    // 2026-12-18 build #403 (Jesse: turrets detached on
+                    // some ships): the 31 garage-spec vehicles that fall
+                    // through to here (Nemesis, TerzoMillennio, the
+                    // hovercars, GoF1 Icarus..Zephyr, MoonRover,
+                    // MagicSchoolBusNormal, ...) kept the Mammoth turret
+                    // mounts (0, 2.53, 2.2) / (0, 2.53, -1.4) — floating
+                    // ~1 m above their 1-2 m hulls, i.e. detached.
+                    // Derive both mounts from the vehicle's OWN spec
+                    // dims like the CD2 formula: on the roofline
+                    // (HoverLift + Height), front/rear of centre. The
+                    // Mammoth itself has no spec and keeps its mounts.
+                    Vector3[] fallthroughTurretMounts = new Vector3[]
+                    {
+                        new Vector3(0f, 2.53f, 2.2f),
+                        new Vector3(0f, 2.53f, -1.4f),
+                    };
+                    if (spec != null && spec.Length > 0f && spec.Height > 0f)
+                    {
+                        float roofY = spec.HoverLift + spec.Height + 0.03f;
+                        fallthroughTurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, roofY, spec.Length * 0.15f),
+                            new Vector3(0f, roofY, -spec.Length * 0.25f),
+                        };
+                    }
                     // 2026-12-01: six models whose rear is sloped or open at
                     // the mount height, so -FrontZ floats 0.5-0.9 m behind
                     // the rear face (measured against the mesh). Override
@@ -5318,11 +5343,7 @@ namespace Groundfire
                             new Vector3(0.7f, 1.5f, 2.6f),
                             new Vector3(-0.7f, 1.5f, 2.6f),
                         },
-                        TurretMounts = new Vector3[]
-                        {
-                            new Vector3(0f, 2.53f, 2.2f),
-                            new Vector3(0f, 2.53f, -1.4f),
-                        },
+                        TurretMounts = fallthroughTurretMounts,
                         EngineMounts = new Vector3[]
                         {
                             engineMount,

@@ -1768,6 +1768,16 @@ namespace Groundfire
             {
                 AttachCommonComponents(root, data, thrusterMat, frontZ, !isRaider, flyExhaust, hp);
             }
+            else if (!isRaider)
+            {
+                // 2026-12-18 build #403: hangar preview/parked ships
+                // show their fitted turrets attached at the mounts
+                // (visual only — see DisplayTurretVisuals).
+                DisplayTurretVisuals displayTurrets =
+                    root.AddComponent<DisplayTurretVisuals>();
+                displayTurrets.VehicleKey = WeaponLoadoutStore.KeyFor(id);
+                displayTurrets.TurretMounts = hp != null ? hp.TurretMounts : null;
+            }
             // 2026-11-29 rear-exhaust look: hand the turbine
             // flame (+ per-vehicle anchor) to the controller. Every vehicle has one now; the Batmobile
             // keeps its disc materials (shared with the flames),
@@ -2112,6 +2122,15 @@ namespace Groundfire
             // see BuildDisplayModVehicle. The exhaust flames are
             // built inactive and only a controller ever shows them,
             // so a display model never flames.
+            if (displayOnly)
+            {
+                // 2026-12-18 build #403: mod preview/parked ships show
+                // their fitted turrets attached (visual only).
+                DisplayTurretVisuals displayTurrets =
+                    root.AddComponent<DisplayTurretVisuals>();
+                displayTurrets.VehicleKey = WeaponLoadoutStore.KeyForMod(def.Id);
+                displayTurrets.TurretMounts = hp != null ? hp.TurretMounts : null;
+            }
             if (!displayOnly)
             {
                 AttachCommonComponents(root, data, null, frontZ, true, flyExhaust, hp);

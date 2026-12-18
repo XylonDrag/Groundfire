@@ -347,64 +347,63 @@ namespace Groundfire
         // unused Resources/SandDunePatch model + its credit
         // entry are deleted with this build.
 
-        // Two sandworm kinds, eighteen of EACH mesh (Jesse,
-        // 2026-12-17: 3x the 388 count of 4+4, 24 total;
-        // build #402, Jesse 2026-12-18: +6 of each mesh on
-        // the very outskirts, 36 total — see edge note
-        // below),
-        // lengths ranging 150 m up to 450 m, varied per
-        // worm for both meshes. Seating scales with length:
-        // footprint sample half-extents, SeatSink and
-        // GroundSink proportional (6 m at the old ~200 m),
-        // base flush at every size, same altitude rule for
-        // both meshes. Starts spread over the desert
-        // (max-min spread; one 388 start moved off Timberfall),
-        // 500 m+ from towns. Build #398: each start is a
-        // territory anchor — the worm roams within 450 m
-        // of it (soft home pull from 0.65x radius, full
-        // pull beyond it) and keeps 620 m clear of town
-        // centres, so the 24 stay evenly dispersed over
-        // the whole map indefinitely and the longest
-        // stay on the outskirts. Before, free wander +
-        // bounds steering toward map centre (11 of 24
-        // starts, incl. every worm >= 395 m, sat OUTSIDE
-        // the old bounds rect) funnelled them through
-        // the towns and off the outskirts within minutes.
-        // Four homes moved clear of the 620 m town
-        // radius so avoidance cannot fight the anchor:
-        // solo 232 (-1000,-50)->(-1150,-150), solo 423
-        // (-2400,-350)->(-2550,-500), 1984 314
-        // (1500,-200)->(1400,-500), 1984 232
-        // (-1500,1700)->(-1450,1600). Seat
-        // sampling is staggered 1-in-3 frames per worm so
-        // 24 worms cost ~8 worms of terrain sampling.
-        // Lightning targets the SeatToGround mover nearest
-        // the player among all 24.
+        // Two sandworm kinds, eighteen of EACH mesh, 36
+        // total, lengths 150-450 m (identical length set
+        // per mesh). Build #403 (Jesse v394 test: "the
+        // sandworms are all still spawning near the town
+        // so they need to be spread out throughout the
+        // entire map, with the bigger ones towards the
+        // outside and the smaller ones towards the
+        // center"): homes are graded by normalised
+        // radius from the map centre (0,1150),
+        // rn = sqrt((x/3150)^2 + ((z-1150)/2000)^2) —
+        // centre band rn<=0.35: 6 worms 150-205 m; mid
+        // band rn 0.49-0.65: 6 worms 232-286 m;
+        // perimeter (450 m from the terrain edge
+        // x+-3300 / z-1000..3300, rn>=0.85, all four
+        // sides): 24 worms 314-450 m rising with rn,
+        // the four 450 m worms at the corners. Every
+        // home is >=650 m from every town centre (past
+        // the 620 m town-avoidance radius, so steering
+        // never fights the anchor or clusters worms at
+        // towns) and >=400 m from the next home.
+        // Territory anchors: roam 220 m centre / 300 m
+        // mid+perimeter (soft home pull from 0.65x,
+        // hard map edge steers home), so the grading
+        // persists indefinitely. Seating scales with
+        // length (build #399 proportional rule below);
+        // labels show each worm's Length. Lightning
+        // targets the SeatToGround mover nearest the
+        // player among all 36.
         private void BuildSandworms(Transform parent)
         {
             Vector2[] soloStarts = new Vector2[]
             {
-                new Vector2(-400f, 1150f), new Vector2(800f, 750f),
-                new Vector2(-1200f, 750f), new Vector2(-1150f, -150f),
-                new Vector2(200f, 2750f), new Vector2(-1400f, 300f),
-                new Vector2(-600f, 2750f), new Vector2(-1600f, 2750f),
-                new Vector2(2400f, 900f), new Vector2(2600f, 1750f),
-                new Vector2(-2550f, -500f), new Vector2(2600f, 2750f),
-                // Build #402 very-outskirts additions (within
-                // 700 m of the terrain edge x +-3300,
-                // z -1000..3300), longest at the edge:
-                new Vector2(-2850f, -100f), new Vector2(-1500f, -550f),
-                new Vector2(2850f, 2200f), new Vector2(-2200f, 2850f),
-                new Vector2(-2850f, 1800f), new Vector2(2850f, 300f),
+                new Vector2(-750f, 1150f),
+                new Vector2(-750f, 650f),
+                new Vector2(-750f, 1700f),
+                new Vector2(-1550f, 1150f),
+                new Vector2(-1400f, 450f),
+                new Vector2(-1100f, 2250f),
+                new Vector2(-50f, 2850f),
+                new Vector2(-750f, 2850f),
+                new Vector2(2850f, 1150f),
+                new Vector2(-2800f, 1800f),
+                new Vector2(2850f, 500f),
+                new Vector2(-1450f, 2850f),
+                new Vector2(1450f, -650f),
+                new Vector2(-2850f, -100f),
+                new Vector2(-2850f, 2450f),
+                new Vector2(-2150f, -650f),
+                new Vector2(-2850f, 2850f),
+                new Vector2(-2850f, -650f),
             };
             float[] soloHeadings = new float[]
                 { 0f, 140f, 285f, 35f, 210f, 95f, 320f, 160f,
                   45f, 250f, 120f, 300f,
                   75f, 200f, 330f, 110f, 265f, 20f };
             float[] soloLengths = new float[]
-                { 150f, 177f, 205f, 232f, 259f, 286f,
-                  314f, 341f, 368f, 395f, 423f, 450f,
-                  314f, 341f, 368f, 395f, 423f, 450f };
+                { 150f, 177f, 205f, 232f, 259f, 286f, 314f, 314f, 341f, 341f, 368f, 368f, 395f, 395f, 423f, 423f, 450f, 450f };
             for (int i = 0; i < soloStarts.Length; i++)
             {
                 float x = soloStarts[i].x;
@@ -449,15 +448,12 @@ namespace Groundfire
                         SeatSink = 0.18f * bodyH,
                         HomeX = x,
                         HomeZ = z,
-                        // Build #402: very-outskirts homes
-                        // (within 700 m of the terrain edge)
-                        // roam 300 m, not 450 m, so edge
-                        // worms stay at the edge where Jesse
-                        // flies looking for them instead of
-                        // drifting a territory-width inward.
-                        RoamRadius = (x <= -2600f || x >= 2600f
-                            || z <= -300f || z >= 2600f)
-                            ? 300f : 450f,
+                        // Build #403: roam stays in band —
+                        // centre worms 220 m, mid and
+                        // perimeter worms 300 m, so the
+                        // size grading persists and edge
+                        // worms stay at the edge.
+                        RoamRadius = len <= 205f ? 220f : 300f,
                         HomeSign = i % 2 == 0 ? 1f : -1f,
                         SeatTick = i % 3,
                     });
@@ -465,25 +461,31 @@ namespace Groundfire
             }
             Vector2[] worm1984Starts = new Vector2[]
             {
-                new Vector2(600f, 1550f), new Vector2(-1000f, 1350f),
-                new Vector2(1400f, 1700f), new Vector2(-1450f, 1600f),
-                new Vector2(900f, 2500f), new Vector2(1600f, 750f),
-                new Vector2(1400f, -500f), new Vector2(1600f, 2750f),
-                new Vector2(-2600f, 1150f), new Vector2(-2600f, 350f),
-                new Vector2(-2600f, 2400f), new Vector2(2600f, -450f),
-                // Build #402 very-outskirts additions:
-                new Vector2(2850f, -550f), new Vector2(-1100f, 2600f),
-                new Vector2(700f, 2850f), new Vector2(-2850f, 700f),
-                new Vector2(2850f, 1200f), new Vector2(-2850f, 2850f),
+                new Vector2(750f, 1150f),
+                new Vector2(750f, 650f),
+                new Vector2(750f, 1700f),
+                new Vector2(1550f, 1150f),
+                new Vector2(1400f, 450f),
+                new Vector2(1100f, 2250f),
+                new Vector2(650f, 2850f),
+                new Vector2(-2800f, 1150f),
+                new Vector2(-2800f, 500f),
+                new Vector2(1350f, 2850f),
+                new Vector2(2850f, 1800f),
+                new Vector2(-1450f, -600f),
+                new Vector2(-2150f, 2850f),
+                new Vector2(2850f, -100f),
+                new Vector2(2850f, 2450f),
+                new Vector2(2150f, -650f),
+                new Vector2(2850f, 2850f),
+                new Vector2(2850f, -650f),
             };
             float[] worm1984Headings = new float[]
                 { 60f, 230f, 115f, 320f, 15f, 190f, 275f, 80f,
                   340f, 145f, 225f, 30f,
                   155f, 290f, 45f, 180f, 310f, 95f };
             float[] worm1984Lengths = new float[]
-                { 150f, 177f, 205f, 232f, 259f, 286f,
-                  314f, 341f, 368f, 395f, 423f, 450f,
-                  314f, 341f, 368f, 395f, 423f, 450f };
+                { 150f, 177f, 205f, 232f, 259f, 286f, 314f, 314f, 341f, 341f, 368f, 368f, 395f, 395f, 423f, 423f, 450f, 450f };
             for (int i = 0; i < worm1984Starts.Length; i++)
             {
                 float x = worm1984Starts[i].x;
@@ -525,15 +527,12 @@ namespace Groundfire
                         SeatSink = 0.18f * bodyH,
                         HomeX = x,
                         HomeZ = z,
-                        // Build #402: very-outskirts homes
-                        // (within 700 m of the terrain edge)
-                        // roam 300 m, not 450 m, so edge
-                        // worms stay at the edge where Jesse
-                        // flies looking for them instead of
-                        // drifting a territory-width inward.
-                        RoamRadius = (x <= -2600f || x >= 2600f
-                            || z <= -300f || z >= 2600f)
-                            ? 300f : 450f,
+                        // Build #403: roam stays in band —
+                        // centre worms 220 m, mid and
+                        // perimeter worms 300 m, so the
+                        // size grading persists and edge
+                        // worms stay at the edge.
+                        RoamRadius = len <= 205f ? 220f : 300f,
                         HomeSign = i % 2 == 0 ? -1f : 1f,
                         SeatTick = (i + 1) % 3,
                     });

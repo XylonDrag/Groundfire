@@ -609,6 +609,19 @@ namespace Groundfire
                 "Fan wiki information",
                 "https://galaxyonfire.fandom.com/wiki/Systems_(GOF2)",
                 "System, planet, security, station tech, jumpgate and plasma data from the Galaxy on Fire Wiki Systems (GOF2) table (Jesse's source: https://galaxyonfire.wiki.gg/wiki/Galaxy_on_Fire_2) — the 34 GoF2 systems sit between Astere and Midorian on the Galaxy Map; Shima/Kaamo is the existing Kaamo World"),
+            // 2026-12-18 (build #403 / v395 — Jesse: Galaxy on
+            // Fire 3 Neox Sector): the 25 Neox systems between
+            // the GoF2 systems and Midorian follow Jesse's Neox
+            // Sector map (positions/nebulae from the game's
+            // galaxy-map scene, unlock order and bosses from
+            // the game data, per the map) and his link. Map
+            // and information credited; ground towns creative.
+            new CreditEntry("SOURCE GAMES",
+                "Galaxy on Fire 3: Manticore — Neox Sector systems (Anchorage to Rupture)",
+                "DS Fishlabs (game); Neox Sector map supplied by Jesse",
+                "Fan-project / non-commercial scope; map information credited",
+                "https://share.google/hfij7jePVezR0vj7i",
+                "The 25 Galaxy on Fire 3 Neox Sector locations — Anchorage, Lazuline, Najaden Paradise, Icicles, Paragon, Neo Vegas, Geminus, Porros Port, Phoenix Station, Thorn, Rhea, Survey Main, S'Spill, Nova, Transit 12, Qhufu's Thirst, Colossus, Cornucopia, Sapphire, Mkkt Bkkt Club, Incident Ash, Ornoth Origin, Orpheus, Shharrt and Rupture — follow Jesse's Neox Sector map (positions and nebulae from the Galaxy on Fire 3 galaxy-map scene in the game files; unlock order and bosses from the game data) and his link https://share.google/hfij7jePVezR0vj7i. Trim (Sh'Gaal), Porros (Khador) and Rigant (Ti-Nung) areas, descriptions and bosses are the map's; ground-town names are creative. The Neox systems sit between the Galaxy on Fire 2 systems and Midorian on the Galaxy Map, on their own Galaxy on Fire 3 — Neox category pages"),
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire — ships, weapons, equipment, commodities",
                 "Fishlabs", "Galaxy on Fire", "",

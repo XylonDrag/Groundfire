@@ -70,9 +70,26 @@ namespace Groundfire
             return world == WorldId.Void ? StationScale * VoidStationScaleMultiplier : StationScale;
         }
 
+        // Build #403 / v395 (Jesse, Io Ombak phone test):
+        // space-station dock capture was the 25 m town radius
+        // around the mesh bounds centre — inside a ~140 m
+        // station whose centre sits ~60 m below its crown
+        // (Io Ombak/OldOnes mesh: 140x135x103 m, dock Y ~190
+        // vs crown 258 and space arrival Y 260). Reaching the
+        // visible station did not dock; the ship had to thread
+        // to the dead centre. Capture now matches the station
+        // structure (90 m, past the 70 m half-width) for every
+        // space station; autopilot ArriveRadius, DOCK reach,
+        // prompt and collision safe-zone all read this radius
+        // via GarageZone, so they widen together. Void keeps
+        // its 125 m (5x) zone.
+        public const float SpaceStationDockRadius = 90f;
+
         public static float DockZoneRadiusFor(WorldId world)
         {
-            return world == WorldId.Void ? WorldData.GarageRadius * VoidStationScaleMultiplier : WorldData.GarageRadius;
+            return world == WorldId.Void
+                ? WorldData.GarageRadius * VoidStationScaleMultiplier
+                : SpaceStationDockRadius;
         }
 
         // The GoF2 mesh top sits at local y 8 (world Y 258).
@@ -110,17 +127,71 @@ namespace Groundfire
             WorldId.Water,
         };
 
+        // Build #403 / v395 (Jesse: correct GoF2 station on
+        // every GoF2 planet, outside mesh + inside hangar):
+        // the staged Terran-type station meshes, by source
+        // world — Binon (Terran), Decimus (Mars), Emisto
+        // (Octopod), Taygete (Grey), Coppolite (Water) and
+        // GoF2 stations 037 / 010 / 035 / 036 terran
+        // (Bobolian / Leonid / Occular / Old Ones). All nine
+        // share the Terran diffuse atlas; the UVs differ per
+        // mesh, as the original per-planet Terran stations do.
+        private static readonly WorldId[] TerranStationSourceWorlds =
+            new WorldId[]
+        {
+            WorldId.Terran, WorldId.Mars, WorldId.Octopod,
+            WorldId.Grey, WorldId.Water, WorldId.Bobolian,
+            WorldId.Leonid, WorldId.Occular, WorldId.OldOnes,
+        };
+
         /// <summary>
         /// Build #390 / v382: which existing world's station mesh
-        /// (and gate disc/emblem art) a Dune world reuses. Cycles
-        /// DuneStationSourceWorlds by Dune index; non-Dune worlds
-        /// return themselves, so callers can use it unguarded.
+        /// (and gate disc/emblem art) a generic planet reuses.
+        /// Dune/Neox cycle DuneStationSourceWorlds by generic
+        /// index; non-generic worlds return themselves, so
+        /// callers can use it unguarded. Build #403 (Jesse):
+        /// GoF2 planets instead take their ORIGINAL station
+        /// faction's mesh (Gof2Data.StationKindFor) — Vossk /
+        /// Nivelian / Midorian have one staged mesh each
+        /// (Nehébru and Var Hastra are those planets' own
+        /// stations), Terran planets cycle the nine Terran-type
+        /// meshes with exact overrides for the five Terran
+        /// planets whose own station mesh is staged (Binon,
+        /// Decimus, Emisto, Taygete, Coppolite). The old
+        /// generic index % 13 cycle put e.g. the Old Ones mesh
+        /// on Io Ombak and pirate/Void-adjacent types on
+        /// faction planets; Kaamo/Void/Ceti stay excluded.
         /// </summary>
         public static WorldId DuneStationSourceWorldFor(WorldId world)
         {
             if (!WorldData.IsGenericPlanetWorld(world))
             {
                 return world;
+            }
+            if (WorldData.IsGof2World(world))
+            {
+                // Exact original station mesh staged for this
+                // planet (see the Terran pool comment above;
+                // Nehébru/Var Hastra resolve exact through
+                // their faction source worlds below).
+                if (world == WorldId.Binon) return WorldId.Terran;
+                if (world == WorldId.Decimus) return WorldId.Mars;
+                if (world == WorldId.Emisto) return WorldId.Octopod;
+                if (world == WorldId.Taygete) return WorldId.Grey;
+                if (world == WorldId.Coppolite) return WorldId.Water;
+                switch (Gof2Data.StationKindFor(world))
+                {
+                    case Gof2Data.StationKind.Vossk:
+                        return WorldId.Vossk;
+                    case Gof2Data.StationKind.Nivelian:
+                        return WorldId.Nivelian;
+                    case Gof2Data.StationKind.Midorian:
+                        return WorldId.Midorian;
+                    default:
+                        return TerranStationSourceWorlds[
+                            WorldData.Gof2Index(world)
+                            % TerranStationSourceWorlds.Length];
+                }
             }
             return DuneStationSourceWorlds[
                 WorldData.GenericIndex(world) % DuneStationSourceWorlds.Length];
@@ -413,18 +484,42 @@ namespace Groundfire
 
         public static Material DuneStationBaseFor(WorldId world)
         {
+            // Build #403 (Jesse): a GoF2 station wears its
+            // original faction texture untinted (white), like
+            // the homeworld stations; the accent tint stays
+            // Dune/Neox-only.
+            if (WorldData.IsGof2World(world))
+            {
+                return StationBaseMaterial(StationMeshResourceFor(world));
+            }
             return Base(StationMeshResourceFor(world),
                 DuneAccentTint(world, 0.35f));
         }
 
         public static Material DuneStationEmissiveFor(WorldId world)
         {
+            // Build #403 (Jesse): a GoF2 station wears its
+            // original faction texture untinted (white), like
+            // the homeworld stations; the accent tint stays
+            // Dune/Neox-only.
+            if (WorldData.IsGof2World(world))
+            {
+                return StationEmissiveMaterial(StationMeshResourceFor(world));
+            }
             return Emissive(StationMeshResourceFor(world),
                 DuneAccentTint(world, 0.50f));
         }
 
         public static Material DuneStationLightsFor(WorldId world)
         {
+            // Build #403 (Jesse): a GoF2 station wears its
+            // original faction texture untinted (white), like
+            // the homeworld stations; the accent tint stays
+            // Dune/Neox-only.
+            if (WorldData.IsGof2World(world))
+            {
+                return StationLightsMaterial(StationMeshResourceFor(world));
+            }
             return Lights(StationMeshResourceFor(world),
                 DuneAccentTint(world, 0.50f));
         }

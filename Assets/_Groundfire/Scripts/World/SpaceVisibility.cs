@@ -490,6 +490,9 @@ namespace Groundfire
             "Saturn", "Jupiter", "Backdrop", "Corridor",
         };
 
+        private static WorldId s_lastSweepWorld = (WorldId)(-1);
+        private static int s_lastSweepFrame = -100000;
+
         private static bool SweepExcluded(GameObject go, Bounds bounds)
         {
             GameManager gm = GameManager.Instance;
@@ -627,7 +630,24 @@ namespace Groundfire
             CacheComponents<ArrakisDressing>();
             if (inSpace)
             {
-                CollectGeometricLandSlabs();
+                // Build #403 (Jesse: flickering still happening):
+                // the geometric sweep scans every Renderer in the
+                // scene; running it on every 1 s safety-net pass
+                // with up to 186 built worlds is a recurring hitch
+                // that reads as flicker, and re-caching slabs can
+                // toggle land pieces. Latch it: sweep on entering
+                // space / changing world, then at most every 10 s
+                // (a world built mid-space is picked up by the
+                // name/component collection above immediately; the
+                // sweep is only the name-free backstop).
+                WorldId current = GameManager.CurrentWorld;
+                if (current != s_lastSweepWorld
+                    || Time.frameCount - s_lastSweepFrame >= 600)
+                {
+                    s_lastSweepWorld = current;
+                    s_lastSweepFrame = Time.frameCount;
+                    CollectGeometricLandSlabs();
+                }
             }
             GameObject[] roots = SceneManager.GetActiveScene().GetRootGameObjects();
             for (int r = 0; r < roots.Length; r++)

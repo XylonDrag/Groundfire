@@ -396,11 +396,22 @@ namespace Groundfire
                 acquireTimer = 0f;
                 lockedFromUnified = false;
             }
-            // 2026-12-09 (build #308): the NPC cone acquire is
-            // suppressed while a Kaamo outpost is locked — an NPC
-            // never steals an outpost lock mid-lock. When the
-            // outpost lock breaks, the NPC acquire resumes below.
-            if (lockedOutpost == null)
+            // Build #403 sight lock-on: the unified crosshair
+            // dwell (TargetLockSystem) is now THE NPC acquire —
+            // the old 0.8 s missile cone no longer locks an NPC
+            // ahead of / instead of the sight lock, so LOCKING %
+            // and MISSILE READY always agree. Cone acquire below
+            // remains only as a fallback if no TargetLockSystem
+            // exists, and for Kaamo outposts. A stale cone lock
+            // from before is dropped when the unified system is
+            // present without a lock.
+            if (targetLock != null && !lockedFromUnified)
+            {
+                lockedTarget = null;
+                acquiringTarget = null;
+                acquireTimer = 0f;
+            }
+            if (lockedOutpost == null && targetLock == null)
             {
                 NpcAI candidate = FindLockCandidate(cam);
                 if (candidate != acquiringTarget)
@@ -753,6 +764,17 @@ namespace Groundfire
             {
                 HUD.Instance.SetLockStatus(
                     "LOCKED — Pirate Outpost  (MISSILE READY)", true);
+            }
+            else if (TargetLockSystem.Instance != null
+                && TargetLockSystem.Instance.IsSightLocking)
+            {
+                // Build #403: sight dwell in progress.
+                HUD.Instance.SetLockStatus(
+                    "LOCKING… "
+                    + TargetLabel(TargetLockSystem.Instance.SightLockCandidate)
+                    + " " + Mathf.RoundToInt(
+                        TargetLockSystem.Instance.SightLockProgress01 * 100f)
+                    + "%", false);
             }
             else if (acquiringTarget != null)
             {

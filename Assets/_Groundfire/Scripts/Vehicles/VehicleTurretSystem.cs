@@ -173,6 +173,7 @@ namespace Groundfire
         private sealed class Turret
         {
             public int Slot;
+            public Vector3 Mount;
             public string WeaponId;
             public GameObject Head;
             public Transform BarrelTip;
@@ -228,9 +229,18 @@ namespace Groundfire
             {
                 vehicleKey = WeaponLoadoutStore.KeyForCurrentVehicle();
             }
-            if (TurretMounts == null || TurretMounts.Length == 0)
+            // 2026-12-18 build #403 (Jesse: both turrets attached to
+            // every ship when equipped): never give up on a short or
+            // missing mount list — pad to exactly 2 from the hull
+            // collider (roof front/rear), the same derivation mod
+            // vehicles get. Every equipped slot then builds a head
+            // parented to the vehicle root at its mount.
+            if (TurretMounts == null || TurretMounts.Length < WeaponLoadoutStore.MaxTurretSlots)
             {
-                return;
+                BoxCollider box = GetComponent<BoxCollider>();
+                Vector3 centre = box != null ? box.center : new Vector3(0f, 1f, 0f);
+                Vector3 size = box != null ? box.size : new Vector3(2f, 2f, 6f);
+                TurretMounts = HardpointSet.PadTurretMounts(TurretMounts, centre, size);
             }
             for (int slot = 0; slot < WeaponLoadoutStore.MaxTurretSlots
                 && slot < TurretMounts.Length; slot++)
@@ -250,8 +260,31 @@ namespace Groundfire
 
         private Turret BuildTurret(int slot, WeaponDef def, Vector3 mount)
         {
+            GameObject head = BuildTurretHead(transform, slot, def, mount);
+            Turret turret = new Turret();
+            turret.Slot = slot;
+            turret.Mount = mount;
+            turret.WeaponId = def.Id;
+            turret.Head = head;
+            turret.BarrelTip = head.transform.Find("TurretMuzzle")
+                ?? head.transform.Find("TurretGunPivot/TurretMuzzle");
+            BuildTurretTracer(turret);
+            BuildTurretFlash(turret);
+            return turret;
+        }
+
+        /// <summary>2026-12-18 build #403: one turret head (base +
+        /// gun) parented to the vehicle root at its hardpoint mount,
+        /// shared by the live system and the hangar display visuals
+        /// so preview/parked ships show the same attached turrets.
+        /// Named "Turret" + slot — HangarView's spin-attach adopts
+        /// exactly those names, so both turrets rotate with the
+        /// vehicle in the hangar.</summary>
+        public static GameObject BuildTurretHead(Transform parent, int slot,
+            WeaponDef def, Vector3 mount)
+        {
             GameObject head = new GameObject("Turret" + slot);
-            head.transform.SetParent(transform, false);
+            head.transform.SetParent(parent, false);
             head.transform.localPosition = mount;
             head.transform.localRotation = Quaternion.identity;
             // 2026-12-08 (Jesse): turret 25% smaller — the whole
@@ -273,15 +306,7 @@ namespace Groundfire
             {
                 muzzleTip = BuildCodedTurret(head);
             }
-
-            Turret turret = new Turret();
-            turret.Slot = slot;
-            turret.WeaponId = def.Id;
-            turret.Head = head;
-            turret.BarrelTip = muzzleTip;
-            BuildTurretTracer(turret);
-            BuildTurretFlash(turret);
-            return turret;
+            return head;
         }
 
         /// <summary>Build #155: the equipped turret's source-game
@@ -294,7 +319,7 @@ namespace Groundfire
         /// to the coded mesh). The muzzle tip is a child of the gun
         /// pivot at the barrel tip, so the tracer + flash originate
         /// at the real muzzle and yaw with the gun.</summary>
-        private bool TryBuildMeshTurret(GameObject head, WeaponDef def, out Transform muzzleTip)
+        private static bool TryBuildMeshTurret(GameObject head, WeaponDef def, out Transform muzzleTip)
         {
             muzzleTip = null;
             TurretModelCatalogue.TurretModelSpec spec = TurretModelCatalogue.TryGetModel(def);
@@ -344,7 +369,7 @@ namespace Groundfire
         /// gunmetal rather than falling back to the coded shape).
         /// A texture that fails to load also falls back to gunmetal
         /// instead of rendering pink.</summary>
-        private Material BuildTurretMaterial(TurretModelCatalogue.TurretModelSpec spec)
+        private static Material BuildTurretMaterial(TurretModelCatalogue.TurretModelSpec spec)
         {
             Shader shader = VehicleBuilder.FindLitShader();
             if (shader == null)
@@ -374,7 +399,7 @@ namespace Groundfire
         /// with no source-game model, or a mesh that fails to load.
         /// Returns the muzzle-tip transform (tracer + flash origin).
         /// </summary>
-        private Transform BuildCodedTurret(GameObject head)
+        private static Transform BuildCodedTurret(GameObject head)
         {
             Shader shader = VehicleBuilder.FindLitShader();
             Material gunmetal = null;
@@ -541,23 +566,34 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-18 build #403: attachment is re-asserted every
+            // frame while the head is a direct root child (the
+            // hangar spin-attach reparents it temporarily and hands
+            // it back; that path is left alone).
+            if (turret.Head != null && turret.Head.transform.parent == transform)
+            {
+                turret.Head.transform.localPosition = turret.Mount;
+            }
             Transform target = AcquireTarget(turret);
             turret.Target = target;
             if (target == null || turret.Head == null)
             {
                 return;
             }
-            // Yaw the head to track (barrel stays level — turrets
-            // track in yaw only; NPCs are engaged at any height
-            // because the shot is hitscan by tracer, damage by
-            // ApplyDamage, not by a ballistic arc).
+            // Yaw the head to track IN HULL-LOCAL SPACE (build #403):
+            // the old world-space yaw kept the turret level while the
+            // hull pitched/rolled/banked under it, so the base
+            // visibly detached from the deck. Local yaw keeps the
+            // base flush with the hull at any attitude; the shot is
+            // hitscan by tracer, so aim height is unaffected.
             Vector3 toTarget = target.position - turret.Head.transform.position;
-            toTarget.y = 0f;
-            if (toTarget.sqrMagnitude > 0.001f)
+            Vector3 localDir = transform.InverseTransformDirection(toTarget);
+            localDir.y = 0f;
+            if (localDir.sqrMagnitude > 0.001f)
             {
-                Quaternion want = Quaternion.LookRotation(toTarget.normalized, Vector3.up);
-                turret.Head.transform.rotation = Quaternion.Slerp(
-                    turret.Head.transform.rotation, want, Mathf.Min(1f, dt * 6f));
+                Quaternion want = Quaternion.LookRotation(localDir.normalized, Vector3.up);
+                turret.Head.transform.localRotation = Quaternion.Slerp(
+                    turret.Head.transform.localRotation, want, Mathf.Min(1f, dt * 6f));
             }
             if (turret.CooldownTimer > 0f)
             {
@@ -842,6 +878,72 @@ namespace Groundfire
             if (turretVolume > 0f)
             {
                 AudioManager.PlayTurretFire(def, turretVolume);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 2026-12-18 build #403 (Jesse: both turrets attached to every
+    /// ship when equipped, hangar included): visual-only turret
+    /// heads for hangar display builds (preview + parked ships),
+    /// which skip AttachCommonComponents and therefore never got a
+    /// VehicleTurretSystem — an equipped ship previewed/parked in
+    /// the hangar showed NO turrets while the live ship carried
+    /// both. Builds the same heads (BuildTurretHead, named
+    /// Turret1/Turret2 at the hardpoint mounts, root children so
+    /// the preview spin and HangarView spin-attach carry them) for
+    /// whatever this vehicle has fitted, rebuilding when the
+    /// loadout changes so fitting a turret in the garage shows it
+    /// attached immediately. Never fires, never targets.
+    /// </summary>
+    public class DisplayTurretVisuals : MonoBehaviour
+    {
+        public string VehicleKey;
+        public Vector3[] TurretMounts;
+
+        private readonly List<GameObject> heads = new List<GameObject>();
+        private int seenLoadoutVersion = -1;
+
+        private void Update()
+        {
+            if (WeaponLoadoutStore.Version != seenLoadoutVersion)
+            {
+                Rebuild();
+            }
+        }
+
+        private void Rebuild()
+        {
+            seenLoadoutVersion = WeaponLoadoutStore.Version;
+            for (int i = 0; i < heads.Count; i++)
+            {
+                if (heads[i] != null)
+                {
+                    Destroy(heads[i]);
+                }
+            }
+            heads.Clear();
+            if (VehicleKey == null)
+            {
+                return;
+            }
+            Vector3[] mounts = TurretMounts;
+            if (mounts == null || mounts.Length < WeaponLoadoutStore.MaxTurretSlots)
+            {
+                BoxCollider box = GetComponent<BoxCollider>();
+                Vector3 centre = box != null ? box.center : new Vector3(0f, 1f, 0f);
+                Vector3 size = box != null ? box.size : new Vector3(2f, 2f, 6f);
+                mounts = HardpointSet.PadTurretMounts(mounts, centre, size);
+            }
+            for (int slot = 0; slot < WeaponLoadoutStore.MaxTurretSlots; slot++)
+            {
+                WeaponDef def = WeaponLoadoutStore.FittedTurret(VehicleKey, slot + 1);
+                if (def == null)
+                {
+                    continue; // Slot empty — nothing fitted, nothing shown.
+                }
+                heads.Add(VehicleTurretSystem.BuildTurretHead(
+                    transform, slot + 1, def, mounts[slot]));
             }
         }
     }
