@@ -4930,15 +4930,75 @@ namespace Groundfire
             return OwnedBuiltInCount() + ModManager.OwnedModIds.Count;
         }
 
+        private string modsStatus;
+        private string modsDeleteConfirmId;
+
         private void ShowModsTab()
         {
             ClearContent();
-            AddInfoRow("Mod vehicles — install your own meshes and textures.");
-            AddInfoRow("Drop a mod folder (mesh .obj/.aem + textures + optional mod.json) into the Groundfire/Mods folder on the device, then open the browser to rescan, buy and equip.");
-            GameObject rowGO = AddRow(76f);
-            Button openButton = CreateButton(rowGO.transform, "OPEN MOD BROWSER", 22, buyColor,
+            AddInfoRow("IMPORT — install mod vehicles. Drop a mod folder or zip (Groundfire, GoF2 or GoF2 Remake pack) into the Groundfire/Mods folder, then IMPORT to rescan, buy and equip.");
+            GameObject importRow = AddRow(76f);
+            Button importButton = CreateButton(importRow.transform, "IMPORT", 22, buyColor,
                 delegate { ModBrowserUI.Instance.Show(); });
-            AddFixedSize(openButton.gameObject, 340f, 64f);
+            AddFixedSize(importButton.gameObject, 340f, 64f);
+
+            GameManager gm = GameManager.Instance;
+            string currentName = gm != null ? gm.EffectiveVehicleData().DisplayName : "current vehicle";
+            AddInfoRow("EXPORT — export the current vehicle (" + currentName + ", paint/seasonal, size, hardpoints) as a shareable zip in Mods + Downloads/Groundfire. Choose a format:");
+            GameObject exportRow = AddRow(76f);
+            Button gf = CreateButton(exportRow.transform, "EXPORT GROUNDFIRE", 16, buyColor,
+                delegate { ExportCurrent(ModelExportFormat.Groundfire); });
+            AddFixedSize(gf.gameObject, 220f, 64f);
+            Button gof2 = CreateButton(exportRow.transform, "EXPORT GoF2", 16, buyColor,
+                delegate { ExportCurrent(ModelExportFormat.GalaxyOnFire2); });
+            AddFixedSize(gof2.gameObject, 180f, 64f);
+            Button remake = CreateButton(exportRow.transform, "EXPORT GoF2 REMAKE", 16, buyColor,
+                delegate { ExportCurrent(ModelExportFormat.GalaxyOnFire2Remake); });
+            AddFixedSize(remake.gameObject, 240f, 64f);
+            if (!string.IsNullOrEmpty(modsStatus)) AddInfoRow(modsStatus);
+
+            AddInfoRow("MOD MANAGER — installed mods (" + ModManager.AllMods.Count + "). Enable/disable, details, delete.");
+            if (ModManager.AllMods.Count == 0)
+                AddInfoRow("No mods installed yet. Use IMPORT above.");
+            for (int i = 0; i < ModManager.AllMods.Count; i++)
+            {
+                ModVehicleDef def = ModManager.AllMods[i];
+                bool enabled = ModManager.IsEnabled(def.Id);
+                string details = def.DisplayName
+                    + (string.IsNullOrEmpty(def.Author) ? "" : " by " + def.Author)
+                    + " · " + (string.IsNullOrEmpty(def.Format) ? "Groundfire mod" : def.Format)
+                    + " · " + def.MeshKind + " · " + (enabled ? "ENABLED" : "DISABLED")
+                    + (ModManager.IsOwned(def.Id) ? " · owned" : "");
+                AddInfoRow(details);
+                GameObject row = AddRow(64f);
+                string id = def.Id;
+                Button toggle = CreateButton(row.transform, enabled ? "DISABLE" : "ENABLE", 16, buyColor,
+                    delegate { ModManager.SetEnabled(id, !ModManager.IsEnabled(id)); ShowModsTab(); });
+                AddFixedSize(toggle.gameObject, 160f, 52f);
+                if (modsDeleteConfirmId == id)
+                {
+                    Button yes = CreateButton(row.transform, "DELETE? YES", 16, buyColor,
+                        delegate { string msg; ModManager.DeleteMod(id, out msg); modsStatus = msg; modsDeleteConfirmId = null; ShowModsTab(); });
+                    AddFixedSize(yes.gameObject, 180f, 52f);
+                    Button no = CreateButton(row.transform, "NO", 16, buyColor,
+                        delegate { modsDeleteConfirmId = null; ShowModsTab(); });
+                    AddFixedSize(no.gameObject, 100f, 52f);
+                }
+                else
+                {
+                    Button del = CreateButton(row.transform, "DELETE", 16, buyColor,
+                        delegate { modsDeleteConfirmId = id; ShowModsTab(); });
+                    AddFixedSize(del.gameObject, 160f, 52f);
+                }
+            }
+        }
+
+        private void ExportCurrent(ModelExportFormat format)
+        {
+            string message;
+            ModelExporter.ExportCurrentVehicle(format, out message);
+            modsStatus = message;
+            ShowModsTab();
         }
 
         // ------------------------------------------------------------------

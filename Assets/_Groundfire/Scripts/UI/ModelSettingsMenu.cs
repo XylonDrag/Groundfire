@@ -1442,24 +1442,29 @@ namespace Groundfire
 
         private void BuildExportSection()
         {
-            AddSectionLabel("EXPORT AS MOD");
-            AddDetailInfoRow("Saves this model — paint, size, hardpoints and exhaust — as a new mod zip in the Mods folder, ready to share or import back as a mod vehicle under Imported mods. The exported model is a separate copy; this model is untouched. FREE.");
+            AddSectionLabel("EXPORT MODEL");
+            AddDetailInfoRow("Saves this model — paint/seasonal, size, hardpoints and exhaust — as a zip in Mods + Downloads/Groundfire, ready to share. Choose the format: Groundfire mod, Galaxy on Fire 2 pack, or Galaxy on Fire 2 Remake pack. Separate copy; this model is untouched. FREE.");
             GameObject exportRow = AddDetailRow(48f);
-            Button exportButton = CreateButton(exportRow.transform, "EXPORT AS MOD", 20, buttonColor, OnExportClicked);
-            FillRow(exportButton.gameObject);
+            Button gfButton = CreateButton(exportRow.transform, "EXPORT GROUNDFIRE", 16, buttonColor,
+                delegate { OnExportClicked(ModelExportFormat.Groundfire); });
+            Button gof2Button = CreateButton(exportRow.transform, "EXPORT GoF2", 16, buttonColor,
+                delegate { OnExportClicked(ModelExportFormat.GalaxyOnFire2); });
+            Button remakeButton = CreateButton(exportRow.transform, "EXPORT GoF2 REMAKE", 16, buttonColor,
+                delegate { OnExportClicked(ModelExportFormat.GalaxyOnFire2Remake); });
+            FillRow(gfButton.gameObject); FillRow(gof2Button.gameObject); FillRow(remakeButton.gameObject);
             if (!string.IsNullOrEmpty(exportStatus))
             {
                 AddDetailInfoRow(exportStatus);
             }
         }
 
-        private void OnExportClicked()
+        private void OnExportClicked(ModelExportFormat format)
         {
             string message;
             bool ok = ModelExporter.Export(SelectedExportBaseId(), SelectedDisplayName(),
                 SelectedData(), previewRoot, VehiclePaintStore.Get(SelectedKey),
                 SelectedMusicPath(), SelectedScale(), SelectedEffectiveHardpoints(),
-                SelectedEffectiveExhaust(), out message);
+                SelectedEffectiveExhaust(), format, out message);
             exportStatus = message;
             if (ok)
             {

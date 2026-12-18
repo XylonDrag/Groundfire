@@ -52,6 +52,8 @@ namespace Groundfire
     /// merged OBJ (its per-part solid colours collapse to the one
     /// diffuse — the body colour).
     /// </summary>
+    public enum ModelExportFormat { Groundfire, GalaxyOnFire2, GalaxyOnFire2Remake }
+
     public static class ModelExporter
     {
         // Effect-only part names in a display build — the rear
@@ -91,6 +93,17 @@ namespace Groundfire
             float userScale, HardpointSet effectiveHp,
             VehicleExhaustStore.VehicleExhaustSettings effectiveExhaust, out string message)
         {
+            return Export(baseId, displayName, data, previewRoot, paint, musicPath,
+                userScale, effectiveHp, effectiveExhaust,
+                ModelExportFormat.Groundfire, out message);
+        }
+
+        public static bool Export(string baseId, string displayName, VehicleData data,
+            GameObject previewRoot, PaintSave paint, string musicPath,
+            float userScale, HardpointSet effectiveHp,
+            VehicleExhaustStore.VehicleExhaustSettings effectiveExhaust,
+            ModelExportFormat format, out string message)
+        {
             message = null;
             if (previewRoot == null)
             {
@@ -112,7 +125,7 @@ namespace Groundfire
             {
                 safeBase = "CustomModel";
             }
-            string id = safeBase + "_Custom";
+            string id = safeBase + (format == ModelExportFormat.Groundfire ? "_Custom" : format == ModelExportFormat.GalaxyOnFire2 ? "_GoF2" : "_GoF2Remake");
             string modsRoot = ModManager.ModsRoot;
             string zipPath = null;
             try
@@ -299,22 +312,38 @@ namespace Groundfire
                     }
                 }
 
-                string objText = BuildObj(id, parts);
-                string modJsonText = JsonUtility.ToJson(json, true);
-
                 using (FileStream fs = new FileStream(zipPath, FileMode.Create))
                 using (ZipArchive zip = new ZipArchive(fs, ZipArchiveMode.Create))
                 {
-                    WriteEntry(zip, "model.obj", Encoding.UTF8.GetBytes(objText));
-                    WriteEntry(zip, "diffuse.png", diffuseBytes);
-                    if (normalBytes != null)
+                    if (format == ModelExportFormat.Groundfire)
                     {
-                        WriteEntry(zip, "normal.png", normalBytes);
+                        WriteEntry(zip, "model.obj", Encoding.UTF8.GetBytes(BuildObj(id, parts)));
+                        WriteEntry(zip, "diffuse.png", diffuseBytes);
+                        if (normalBytes != null) WriteEntry(zip, "normal.png", normalBytes);
+                        WriteEntry(zip, "mod.json", Encoding.UTF8.GetBytes(JsonUtility.ToJson(json, true)));
+                        if (musicBytes != null) WriteEntry(zip, musicFileName, musicBytes);
                     }
-                    WriteEntry(zip, "mod.json", Encoding.UTF8.GetBytes(modJsonText));
-                    if (musicBytes != null)
+                    else
                     {
-                        WriteEntry(zip, musicFileName, musicBytes);
+                        // GoF2 / GoF2 Remake pack layout (shared, per
+                        // Gof2PackConverter): mod.json + ships.json +
+                        // models/*.glb + textures/* + icons/*.
+                        bool remake = format == ModelExportFormat.GalaxyOnFire2Remake;
+                        float lenZ = Mathf.Max(0.01f, boundsMax.z - boundsMin.z);
+                        byte[] glb = BuildGlb(parts, diffuseBytes);
+                        WriteEntry(zip, "models/" + id + ".glb", glb);
+                        WriteEntry(zip, "textures/diffuse.png", diffuseBytes);
+                        if (normalBytes != null) WriteEntry(zip, "textures/normal.png", normalBytes);
+                        WriteEntry(zip, "icons/icon.png", diffuseBytes);
+                        WriteEntry(zip, "ships.json", Encoding.UTF8.GetBytes(
+                            BuildShipsJson(id, exportName, lenZ, groundOffset, effectiveHp, userScale, normalBytes != null)));
+                        WriteEntry(zip, "mod.json", Encoding.UTF8.GetBytes(
+                            "{\"name\":\"" + exportName + "\",\"author\":\"Groundfire export\",\"format\":\""
+                            + (remake ? "Galaxy on Fire 2 Remake" : "Galaxy on Fire 2") + "\"}"));
+                        WriteEntry(zip, "README.txt", Encoding.UTF8.GetBytes(
+                            exportName + " exported from Groundfire Model Settings (paint/seasonal, size, hardpoints included).\n"
+                            + (remake ? "Galaxy on Fire 2 Remake pack format (mod.json + ships.json + models/*.glb + textures/*).\n"
+                                      : "Galaxy on Fire 2 pack format (mod.json + ships.json + models/*.glb + textures/*).\n")));
                     }
                 }
 
@@ -329,8 +358,12 @@ namespace Groundfire
                 {
                     Debug.LogWarning("[ModelExporter] Scan after export failed: " + e.Message);
                 }
-                message = "Exported to Mods/" + id + ".zip — " + exportName
-                    + " now appears under Imported mods.";
+                string dl = TryCopyToDownloads(id + ".zip", zipPath);
+                message = "Exported " + id + ".zip to Mods/"
+                    + (dl != null ? " and " + dl : "") + " — " + exportName
+                    + (format == ModelExportFormat.Groundfire
+                        ? " now appears under Imported mods."
+                        : " is ready to share / import as a GoF2 pack.");
                 return true;
             }
             catch (System.Exception e)
@@ -348,6 +381,207 @@ namespace Groundfire
                 }
                 message = "Export failed: " + e.Message;
                 return false;
+            }
+        }
+
+
+
+        /// Export the CURRENT vehicle (Mods tab EXPORT buttons).
+        public static bool ExportCurrentVehicle(ModelExportFormat format, out string message)
+        {
+            message = null;
+            GameManager gm = GameManager.Instance;
+            if (gm == null) { message = "No current vehicle."; return false; }
+            ModVehicleDef mod = ModManager.SelectedDef;
+            bool isMod = mod != null;
+            VehicleId id = gm.CurrentVehicle;
+            GameObject root = isMod ? VehicleBuilder.BuildDisplayModVehicle(mod)
+                                    : VehicleBuilder.BuildDisplayVehicle(id);
+            if (root == null) { message = "Could not build current vehicle model."; return false; }
+            try
+            {
+                root.transform.position = new Vector3(0f, -5000f, 0f);
+                string key = isMod ? VehiclePaintStore.KeyForMod(mod.Id) : VehiclePaintStore.KeyFor(id);
+                PaintSave paint = VehiclePaintStore.Get(key);
+                if (paint != null)
+                    VehiclePaint.ApplyPaint(root, paint,
+                        !isMod && SpaceCommanderVehicleSpecs.UsesMaskRepaint(id));
+                SeasonalDecorations.ApplySaved(root, isMod
+                    ? SeasonalKeys.SuffixForMod(mod.Id) : SeasonalKeys.SuffixFor(id));
+                Mesh mesh = null;
+                MeshFilter mf = root.GetComponentInChildren<MeshFilter>(true);
+                if (mf != null) mesh = mf.sharedMesh;
+                HardpointSet defaults = isMod ? Hardpoints.ForMod(mod, mesh) : Hardpoints.ForVehicle(id);
+                string hpKey = isMod ? VehicleHardpointStore.KeyForMod(mod.Id) : VehicleHardpointStore.KeyFor(id);
+                string exKey = isMod ? VehicleExhaustStore.KeyForMod(mod.Id) : VehicleExhaustStore.KeyFor(id);
+                var exFallback = isMod ? VehicleExhaustStore.FromModDef(mod)
+                                       : VehicleExhaustStore.DefaultSettingsFor(id);
+                string scaleKey = isMod ? VehicleScaleStore.KeyForMod(mod.Id) : VehicleScaleStore.KeyFor(id);
+                VehicleData data = isMod ? mod.ToVehicleData() : VehicleData.Get(id);
+                return Export(isMod ? mod.Id : id.ToString(),
+                    isMod ? mod.DisplayName : (data != null ? data.DisplayName : id.ToString()),
+                    data, root, paint, isMod ? mod.MusicPath : null,
+                    VehicleScaleStore.GetScale(scaleKey),
+                    VehicleHardpointStore.GetEffective(hpKey, defaults),
+                    VehicleExhaustStore.GetEffective(exKey, exFallback),
+                    format, out message);
+            }
+            finally { UnityEngine.Object.Destroy(root); }
+        }
+
+        // ---- GoF2 / Remake pack helpers ----
+        [Serializable] private class Gof2Ship { public string name; public string model; public float modelLength; public Gof2Mat[] materials; public Gof2Mount[] mounts; public Gof2Slots slots; }
+        [Serializable] private class Gof2Mat { public string diffuse; public string normal; }
+        [Serializable] private class Gof2Mount { public int slotType; public float[] position_engine; }
+        [Serializable] private class Gof2Slots { public int primary; public int secondary; public int turret; public int engine; }
+
+        private static string BuildShipsJson(string id, string name, float lenZ, float groundOffset,
+            HardpointSet hp, float userScale, bool hasNormal)
+        {
+            // Inverse of Gof2PackConverter.MapMounts: modelLength =
+            // lenZ*20, converter scale 6/lenZ, Z negated, Y centred.
+            float k = lenZ / 0.3f;
+            var mounts = new List<Gof2Mount>();
+            AddMounts(mounts, 0, hp.PrimaryMounts, userScale, groundOffset, k);
+            AddMounts(mounts, 1, hp.SecondaryMounts, userScale, groundOffset, k);
+            AddMounts(mounts, 2, hp.TurretMounts, userScale, groundOffset, k);
+            AddMounts(mounts, 3, hp.EngineMounts, userScale, groundOffset, k);
+            var ship = new Gof2Ship {
+                name = name, model = "models/" + id + ".glb", modelLength = lenZ * 20f,
+                materials = new[] { new Gof2Mat { diffuse = "textures/diffuse.png",
+                    normal = hasNormal ? "textures/normal.png" : null } },
+                mounts = mounts.ToArray(),
+                slots = new Gof2Slots {
+                    primary = hp.PrimaryMounts != null ? hp.PrimaryMounts.Length : 0,
+                    secondary = hp.SecondaryMounts != null ? hp.SecondaryMounts.Length : 0,
+                    turret = hp.TurretMounts != null ? hp.TurretMounts.Length : 0,
+                    engine = hp.EngineMounts != null ? hp.EngineMounts.Length : 0 } };
+            // ships.json is a top-level array.
+            return "[" + JsonUtility.ToJson(ship, true) + "]";
+        }
+        private static void AddMounts(List<Gof2Mount> list, int slot, Vector3[] src,
+            float userScale, float groundOffset, float k)
+        {
+            if (src == null) return;
+            for (int i = 0; i < src.Length; i++)
+            {
+                Vector3 m = src[i] * userScale;
+                list.Add(new Gof2Mount { slotType = slot, position_engine = new[] {
+                    m.x * k, (m.y - groundOffset) * k, -m.z * k } });
+            }
+        }
+
+        // Minimal binary glTF: one merged mesh, Z negated (GoF2
+        // -Z nose), winding flipped, embedded diffuse PNG.
+        private static byte[] BuildGlb(List<ExportPart> parts, byte[] diffusePng)
+        {
+            int vcount = 0, icount = 0;
+            for (int p = 0; p < parts.Count; p++) { vcount += parts[p].verts.Length; icount += parts[p].tris.Length; }
+            var pos = new float[vcount * 3]; var nor = new float[vcount * 3];
+            var uv = new float[vcount * 2]; var idx = new uint[icount];
+            float[] mn = { float.MaxValue, float.MaxValue, float.MaxValue };
+            float[] mx = { float.MinValue, float.MinValue, float.MinValue };
+            int vo = 0, io = 0;
+            for (int p = 0; p < parts.Count; p++)
+            {
+                var part = parts[p];
+                for (int i = 0; i < part.verts.Length; i++)
+                {
+                    Vector3 v = part.verts[i]; Vector3 n = i < part.normals.Length ? part.normals[i] : Vector3.up;
+                    pos[(vo + i) * 3] = v.x; pos[(vo + i) * 3 + 1] = v.y; pos[(vo + i) * 3 + 2] = -v.z;
+                    nor[(vo + i) * 3] = n.x; nor[(vo + i) * 3 + 1] = n.y; nor[(vo + i) * 3 + 2] = -n.z;
+                    Vector2 t = i < part.uvs.Length ? part.uvs[i] : Vector2.zero;
+                    uv[(vo + i) * 2] = t.x; uv[(vo + i) * 2 + 1] = 1f - t.y;
+                    for (int a = 0; a < 3; a++) { float c = pos[(vo + i) * 3 + a];
+                        if (c < mn[a]) mn[a] = c; if (c > mx[a]) mx[a] = c; }
+                }
+                for (int i = 0; i + 2 < part.tris.Length; i += 3)
+                {
+                    idx[io++] = (uint)(vo + part.tris[i]);
+                    idx[io++] = (uint)(vo + part.tris[i + 2]);
+                    idx[io++] = (uint)(vo + part.tris[i + 1]);
+                }
+                vo += part.verts.Length;
+            }
+            using (var bin = new MemoryStream())
+            {
+                int posOff = 0; WriteFloats(bin, pos);
+                int norOff = (int)bin.Length; WriteFloats(bin, nor);
+                int uvOff = (int)bin.Length; WriteFloats(bin, uv);
+                int idxOff = (int)bin.Length;
+                for (int i = 0; i < idx.Length; i++) bin.Write(BitConverter.GetBytes(idx[i]), 0, 4);
+                while (bin.Length % 4 != 0) bin.WriteByte(0);
+                int imgOff = (int)bin.Length; bin.Write(diffusePng, 0, diffusePng.Length);
+                byte[] binBytes = bin.ToArray();
+                string F(float f) { return f.ToString("R", CultureInfo.InvariantCulture); }
+                string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Groundfire Model Settings export\"},"
+                    + "\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0,\"name\":\"ship\"}],"
+                    + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0}]}],"
+                    + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicFactor\":0,\"roughnessFactor\":0.8}}],"
+                    + "\"textures\":[{\"source\":0}],\"images\":[{\"bufferView\":4,\"mimeType\":\"image/png\"}],"
+                    + "\"accessors\":["
+                    + "{\"bufferView\":0,\"componentType\":5126,\"count\":" + vcount + ",\"type\":\"VEC3\",\"min\":[" + F(mn[0]) + "," + F(mn[1]) + "," + F(mn[2]) + "],\"max\":[" + F(mx[0]) + "," + F(mx[1]) + "," + F(mx[2]) + "]},"
+                    + "{\"bufferView\":1,\"componentType\":5126,\"count\":" + vcount + ",\"type\":\"VEC3\"},"
+                    + "{\"bufferView\":2,\"componentType\":5126,\"count\":" + vcount + ",\"type\":\"VEC2\"},"
+                    + "{\"bufferView\":3,\"componentType\":5125,\"count\":" + icount + ",\"type\":\"SCALAR\"}],"
+                    + "\"bufferViews\":["
+                    + "{\"buffer\":0,\"byteOffset\":" + posOff + ",\"byteLength\":" + pos.Length * 4 + "},"
+                    + "{\"buffer\":0,\"byteOffset\":" + norOff + ",\"byteLength\":" + nor.Length * 4 + "},"
+                    + "{\"buffer\":0,\"byteOffset\":" + uvOff + ",\"byteLength\":" + uv.Length * 4 + "},"
+                    + "{\"buffer\":0,\"byteOffset\":" + idxOff + ",\"byteLength\":" + idx.Length * 4 + "},"
+                    + "{\"buffer\":0,\"byteOffset\":" + imgOff + ",\"byteLength\":" + diffusePng.Length + "}],"
+                    + "\"buffers\":[{\"byteLength\":" + binBytes.Length + "}]}";
+                byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
+                using (var outMs = new MemoryStream())
+                {
+                    void W32(uint v) { outMs.Write(BitConverter.GetBytes(v), 0, 4); }
+                    int jsonPad = (4 - jsonBytes.Length % 4) % 4;
+                    int binPad = (4 - binBytes.Length % 4) % 4;
+                    W32(0x46546C67); W32(2);
+                    W32((uint)(12 + 8 + jsonBytes.Length + jsonPad + 8 + binBytes.Length + binPad));
+                    W32((uint)(jsonBytes.Length + jsonPad)); W32(0x4E4F534A);
+                    outMs.Write(jsonBytes, 0, jsonBytes.Length);
+                    for (int i = 0; i < jsonPad; i++) outMs.WriteByte(0x20);
+                    W32((uint)(binBytes.Length + binPad)); W32(0x004E4942);
+                    outMs.Write(binBytes, 0, binBytes.Length);
+                    for (int i = 0; i < binPad; i++) outMs.WriteByte(0);
+                    return outMs.ToArray();
+                }
+            }
+        }
+        private static void WriteFloats(MemoryStream ms, float[] a)
+        { for (int i = 0; i < a.Length; i++) ms.Write(BitConverter.GetBytes(a[i]), 0, 4); }
+
+        // Shareable copy in public Downloads/Groundfire (Android
+        // MediaStore, API 29+; null elsewhere — Mods copy remains).
+        private static string TryCopyToDownloads(string fileName, string zipPath)
+        {
+            try
+            {
+                if (Application.platform != RuntimePlatform.Android) return null;
+                byte[] bytes = File.ReadAllBytes(zipPath);
+                var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+                if (activity == null) return null;
+                var resolver = activity.Call<AndroidJavaObject>("getContentResolver");
+                var values = new AndroidJavaObject("android.content.ContentValues");
+                values.Call<AndroidJavaObject>("put", "display_name", fileName);
+                values.Call<AndroidJavaObject>("put", "mime_type", "application/zip");
+                values.Call<AndroidJavaObject>("put", "relative_path", "Download/Groundfire");
+                var downloads = new AndroidJavaClass("android.provider.MediaStore$Downloads");
+                var externalUri = downloads.GetStatic<AndroidJavaObject>("EXTERNAL_CONTENT_URI");
+                var uri = resolver.Call<AndroidJavaObject>("insert", externalUri, values);
+                if (uri == null) return null;
+                var stream = resolver.Call<AndroidJavaObject>("openOutputStream", uri);
+                if (stream == null) return null;
+                try { stream.Call("write", bytes); stream.Call("flush"); }
+                finally { stream.Call("close"); }
+                return "Downloads/Groundfire/" + fileName;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[ModelExporter] Downloads copy failed: " + e.Message);
+                return null;
             }
         }
 

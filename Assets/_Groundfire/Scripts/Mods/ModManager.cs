@@ -34,6 +34,8 @@ namespace Groundfire
     public class ModJson
     {
         public string name;
+        public string author;
+        public string format;
         public int price;
         public float topSpeed;
         public float accel;
@@ -84,6 +86,9 @@ namespace Groundfire
     {
         public string Id;
         public string Name;
+        public string Author;
+        public string Format;
+        public string FolderPath;
         public int Price;
         public float TopSpeed;
         public float Accel;
@@ -260,9 +265,48 @@ namespace Groundfire
         private static readonly List<ModVehicleDef> mods = new List<ModVehicleDef>();
         private static readonly List<string> ownedModIds = new List<string>();
 
+        /// Enabled mods only (MOD MANAGER disable hides a mod
+        /// from hangar/browser lists; AllMods keeps every install).
         public static List<ModVehicleDef> Mods
         {
-            get { return mods; }
+            get { return mods.FindAll(delegate (ModVehicleDef d) { return IsEnabled(d.Id); }); }
+        }
+        public static List<ModVehicleDef> AllMods { get { return mods; } }
+        private const string DisabledKey = "Groundfire.DisabledMods";
+        public static bool IsEnabled(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            string raw = PlayerPrefs.GetString(DisabledKey, "");
+            return (";" + raw + ";").IndexOf(";" + id + ";", StringComparison.Ordinal) < 0;
+        }
+        public static void SetEnabled(string id, bool enabled)
+        {
+            var set = new List<string>(PlayerPrefs.GetString(DisabledKey, "")
+                .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+            if (enabled) set.Remove(id); else if (!set.Contains(id)) set.Add(id);
+            PlayerPrefs.SetString(DisabledKey, string.Join(";", set.ToArray()));
+            PlayerPrefs.Save();
+            if (!enabled && SelectedModId == id) SelectedModId = null;
+        }
+        public static bool DeleteMod(string id, out string message)
+        {
+            message = null;
+            ModVehicleDef def = FindDef(id);
+            if (def == null) { message = "Mod not found."; return false; }
+            try
+            {
+                if (!string.IsNullOrEmpty(def.FolderPath) && Directory.Exists(def.FolderPath))
+                    Directory.Delete(def.FolderPath, true);
+                string zip = Path.Combine(ModsRoot, id + ".zip");
+                if (File.Exists(zip)) File.Delete(zip);
+                ownedModIds.Remove(id);
+                if (SelectedModId == id) SelectedModId = null;
+                SetEnabled(id, true);
+                Scan();
+                message = "Deleted mod " + def.DisplayName + ".";
+                return true;
+            }
+            catch (Exception e) { message = "Delete failed: " + e.Message; return false; }
         }
 
         /// <summary>Id of the selected mod vehicle, or null/empty.</summary>
@@ -880,6 +924,10 @@ namespace Groundfire
             ModVehicleDef def = new ModVehicleDef();
             def.Id = id;
             def.Name = json != null && !string.IsNullOrEmpty(json.name) ? json.name : id;
+            def.Author = json != null ? json.author : null;
+            def.Format = json != null && !string.IsNullOrEmpty(json.format) ? json.format
+                : (File.Exists(Path.Combine(folder, "ships.json")) ? "Galaxy on Fire 2 pack" : "Groundfire mod");
+            def.FolderPath = folder;
             // 2026-11-29 (Jesse): "Any imported mods should be free."
             // Price is forced to 0 whatever mod.json says, so no mod
             // can ever charge — ModBrowserUI already shows "GET (FREE)"
