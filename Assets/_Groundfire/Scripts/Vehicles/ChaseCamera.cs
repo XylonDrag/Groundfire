@@ -111,6 +111,12 @@ namespace Groundfire
         private Camera cam;
         private VehicleController targetVehicle;
         private Vector3 lookPoint;
+        // Build #406: camera smoothing in target-relative space
+        // (see patch_labelflood406.py — absolute lerp quantizes
+        // to ~1 m steps at far-offset worlds like Deep/Kappa).
+        private Vector3 smoothedCamOffset;
+        private Vector3 smoothedLookOffset;
+        private bool camOffsetInitialised;
         private bool lookInitialised;
         private int distanceIndex;
         private float orbitYaw;
@@ -789,6 +795,9 @@ namespace Groundfire
                 transform.position = desiredPos;
                 lookPoint = desiredLook;
                 lookInitialised = true;
+                smoothedCamOffset = desiredPos - target.position;
+                smoothedLookOffset = desiredLook - target.position;
+                camOffsetInitialised = true;
             }
             else
             {
@@ -799,18 +808,29 @@ namespace Groundfire
                     : FreeLookEnabled ? 20f
                     : worldRollBlend > 0f ? 20f : 6f;
                 float posK = 1f - Mathf.Exp(-posRate * dt);
-                transform.position = Vector3.Lerp(transform.position, desiredPos, posK);
+                if (!camOffsetInitialised)
+                {
+                    smoothedCamOffset = transform.position - target.position;
+                    smoothedLookOffset = lookPoint - target.position;
+                    camOffsetInitialised = true;
+                }
+                smoothedCamOffset = Vector3.Lerp(smoothedCamOffset,
+                    desiredPos - target.position, posK);
+                transform.position = target.position + smoothedCamOffset;
 
                 if (!lookInitialised)
                 {
                     lookPoint = desiredLook;
+                    smoothedLookOffset = desiredLook - target.position;
                     lookInitialised = true;
                 }
                 float lookRate = pan360SpaceCentre ? Pan360SpaceLookRate
                     : FreeLookEnabled ? 24f
                     : worldRollBlend > 0f ? 24f : 8f;
                 float lookK = 1f - Mathf.Exp(-lookRate * dt);
-                lookPoint = Vector3.Lerp(lookPoint, desiredLook, lookK);
+                smoothedLookOffset = Vector3.Lerp(smoothedLookOffset,
+                    desiredLook - target.position, lookK);
+                lookPoint = target.position + smoothedLookOffset;
             }
             // 2026-12-03 (build #82 — Jesse: the camera should
             // maneuver with the ship during each roll): while an

@@ -9228,6 +9228,42 @@ namespace Groundfire
                 "Sol System", "Outpost System", "Midorian System",
                 "Nivelian System", "Vossk System",
             }));
+            // Build #406 (Jesse, 2026-12-18): "Organize the
+            // Galaxy map from home system to Galaxy on Fire 1,
+            // Galaxy on Fire 2, Galaxy on Fire 3, Deep, Dune
+            // and so on." ExtraData holds the GoF1 quadrants,
+            // Alliances and DEEP in one table, so its pages
+            // build in two calls: GoF1 here, right after Home;
+            // Alliances/DEEP after Neox (below). Categories
+            // chunk 10/page, in ExtraData order within each
+            // call.
+            System.Action<bool> addExtraDataPages =
+                delegate(bool galaxyOnFire1)
+            {
+                string curCat = null;
+                System.Collections.Generic.List<int> idx =
+                    new System.Collections.Generic.List<int>();
+                int part = 1;
+                System.Action flush = delegate
+                {
+                    if (curCat == null || idx.Count == 0) return;
+                    addPage(curCat + " " + part, idx);
+                    idx = new System.Collections.Generic.List<int>();
+                };
+                for (int i = 0; i < ExtraData.Systems.Length; i++)
+                {
+                    string cat = ExtraData.Systems[i].Category;
+                    bool isGoF1 = cat.StartsWith(
+                        "Galaxy on Fire 1");
+                    if (isGoF1 != galaxyOnFire1) continue;
+                    if (cat != curCat) { flush(); curCat = cat; part = 1; }
+                    if (idx.Count >= 10) { flush(); part++; }
+                    int gi = GalaxySystemIndexByName(ExtraData.Systems[i].Name);
+                    if (gi >= 0 && !assigned[gi]) idx.Add(gi);
+                }
+                flush();
+            };
+            addExtraDataPages(true);
             string[] factions = new string[]
             {
                 "Terran Federation", "Vossk Empire",
@@ -9258,6 +9294,21 @@ namespace Groundfire
                 }
                 addPage(factionTitles[f], idx);
             }
+            // Build #406 (Jesse, 2026-12-18): "All GoF2
+            // categories should be together, same for other
+            // categories." GoF2 Alien Homeworlds sits with the
+            // Galaxy on Fire 2 faction pages, before Neox;
+            // page order drives the main-page links and
+            // PREV/NEXT, so every game stays contiguous:
+            // Home, GoF1, GoF2, GoF3 Neox, Alliances, DEEP,
+            // Dune.
+            addPage("GoF2 Alien Homeworlds", byNames(new string[]
+            {
+                "Jinetali System", "Tjeya System",
+                "Bobolian System", "Hydra System", "Lynx System",
+                "Occular System", "Old Ones System",
+                "Aqua System", "Void System",
+            }));
             // Build #403 (Jesse, 2026-12-18): Galaxy on Fire 3
             // Neox gets its own category pages (standing rule:
             // systems from another game get their own Galaxy
@@ -9283,36 +9334,11 @@ namespace Groundfire
                 addPage("Galaxy on Fire 3 — Neox " + (p + 1)
                     + "/" + neoxPages, idx);
             }
-            // Build #404: GoF1 quadrants / Alliances / Deep own
-            // categories, chunked 10/page, in ExtraData order.
-            {
-                string curCat = null;
-                System.Collections.Generic.List<int> idx =
-                    new System.Collections.Generic.List<int>();
-                int part = 1;
-                System.Action flush = delegate
-                {
-                    if (curCat == null || idx.Count == 0) return;
-                    addPage(curCat + " " + part, idx);
-                    idx = new System.Collections.Generic.List<int>();
-                };
-                for (int i = 0; i < ExtraData.Systems.Length; i++)
-                {
-                    string cat = ExtraData.Systems[i].Category;
-                    if (cat != curCat) { flush(); curCat = cat; part = 1; }
-                    if (idx.Count >= 10) { flush(); part++; }
-                    int gi = GalaxySystemIndexByName(ExtraData.Systems[i].Name);
-                    if (gi >= 0 && !assigned[gi]) idx.Add(gi);
-                }
-                flush();
-            }
-            addPage("GoF2 Alien Homeworlds", byNames(new string[]
-            {
-                "Jinetali System", "Tjeya System",
-                "Bobolian System", "Hydra System", "Lynx System",
-                "Occular System", "Old Ones System",
-                "Aqua System", "Void System",
-            }));
+            // Build #406 (Jesse, 2026-12-18): Alliances / DEEP
+            // (and any future non-GoF1 ExtraData category) sit
+            // after Galaxy on Fire 3, before Dune — Alliances
+            // placement is Jewel's call, its series spot.
+            addExtraDataPages(false);
             addPage("Dune System", byNames(new string[]
             {
                 "Dune System",
@@ -9776,12 +9802,13 @@ namespace Groundfire
                 legendRect.anchorMin = new Vector2(0.5f, 0.5f);
                 legendRect.anchorMax = new Vector2(0.5f, 0.5f);
                 legendRect.pivot = new Vector2(0.5f, 0.5f);
-                legendRect.sizeDelta = new Vector2(460f, 234f);
+                legendRect.sizeDelta = new Vector2(560f, 296f);
                 legendRect.anchoredPosition = Vector2.zero;
                 string[] legendLines = new string[]
                 {
                     "Tap a system, then tap a home world to choose how to travel",
                     "Gold diamond — selected / mission system",
+                    "Gold ring + diamond on a planet in space — that planet has the jumpgate",
                     "Gold halo — YOU ARE HERE",
                     "Gold marker — next story mission",
                     "Silver marker — next freelance mission",
@@ -10188,8 +10215,9 @@ namespace Groundfire
 
         // Build #404 (Jesse, 2026-12-18): MAIN Galaxy Map
         // page — one big tappable link per category subpage
-        // (Home, GoF2 factions, GoF3 Neox pages, GoF2 Alien
-        // Homeworlds, Dune, and any future category the
+        // (Home, GoF1 quadrants, GoF2 factions + Alien
+        // Homeworlds, GoF3 Neox, Alliances, DEEP, Dune, and
+        // any future category the
         // page builder adds — the links come straight from
         // GalaxyMapPages, so new categories appear here
         // automatically). Each link reads the category
@@ -10202,6 +10230,7 @@ namespace Groundfire
             int currentPage = GalaxyMapPageForSystem(
                 GalaxySystemIndexFor(current));
             int count = GalaxyMapPages.Length;
+            int dunePage = GalaxyMainDunePage();
             for (int p = 0; p < count; p++)
             {
                 try
@@ -10217,14 +10246,14 @@ namespace Groundfire
                     Button link = CreateGalaxyMapTextButton(
                         galaxyMapContent,
                         "GalaxyMainLink" + p, label, 17,
-                        GalaxyMainLinkSize(count));
+                        GalaxyMainLinkSize(count, dunePage >= 0));
                     RectTransform linkRect =
                         link.GetComponent<RectTransform>();
                     linkRect.anchorMin = new Vector2(0.5f, 0.5f);
                     linkRect.anchorMax = new Vector2(0.5f, 0.5f);
                     linkRect.pivot = new Vector2(0.5f, 0.5f);
                     linkRect.anchoredPosition =
-                        GalaxyMainLinkPosition(p, count);
+                        GalaxyMainLinkPosition(p, count, dunePage);
                     if (p == currentPage)
                     {
                         Image linkImage =
@@ -10249,38 +10278,75 @@ namespace Groundfire
         }
 
         // Main-page link layout: two columns up to 12
-        // categories (11 today: 400x60 links at 430x72
-        // pitch, rows centred, bottom row clear of the
-        // reserved page-control strip), three narrower
-        // columns beyond that so future categories still
-        // fit without covering each other or the chrome.
+        // categories, three narrower columns beyond that so
+        // future categories still fit without covering each
+        // other or the chrome. Build #406 (Jesse,
+        // 2026-12-18): "Put Dune back in the center at the
+        // bottom of the galaxy map" — the Dune System link
+        // is reserved its own bottom row, horizontally
+        // centred, whatever the category count (before, it
+        // was centred only when the last grid row happened
+        // to hold it alone). Every other category keeps its
+        // series order in the grid above; page order and
+        // PREV/NEXT are untouched.
+        private static int GalaxyMainDunePage()
+        {
+            for (int p = 0; p < GalaxyMapPages.Length; p++)
+            {
+                if (GalaxyMapPages[p].Title == "Dune System")
+                    return p;
+            }
+            return -1;
+        }
+
         private static int GalaxyMainLinkColumns(int count)
         {
             return count <= 12 ? 2 : 3;
         }
 
-        private static Vector2 GalaxyMainLinkSize(int count)
+        private static int GalaxyMainLinkRows(
+            int count, bool hasDune)
         {
             int cols = GalaxyMainLinkColumns(count);
-            int rows = (count + cols - 1) / cols;
+            int gridCount = hasDune ? count - 1 : count;
+            int gridRows = (gridCount + cols - 1) / cols;
+            return hasDune ? gridRows + 1 : gridRows;
+        }
+
+        private static Vector2 GalaxyMainLinkSize(
+            int count, bool hasDune)
+        {
+            int cols = GalaxyMainLinkColumns(count);
+            int rows = GalaxyMainLinkRows(count, hasDune);
             float width = cols == 2 ? 400f : 270f;
             float height = Mathf.Min(60f, 432f / rows - 12f);
             return new Vector2(width, height);
         }
 
         private static Vector2 GalaxyMainLinkPosition(
-            int slot, int count)
+            int slot, int count, int dunePage)
         {
             int cols = GalaxyMainLinkColumns(count);
-            int rows = (count + cols - 1) / cols;
-            int row = slot / cols;
-            int col = slot % cols;
-            int colsInRow = System.Math.Min(cols,
-                count - row * cols);
+            int rows = GalaxyMainLinkRows(count, dunePage >= 0);
             float pitchX = cols == 2 ? 430f : 290f;
-            float pitchY = GalaxyMainLinkSize(count).y + 12f;
+            float pitchY = GalaxyMainLinkSize(
+                count, dunePage >= 0).y + 12f;
+            float y;
+            if (slot == dunePage)
+            {
+                // Dune: centre of the bottom row.
+                y = ((rows - 1) * 0.5f - (rows - 1)) * pitchY;
+                return new Vector2(0f, y);
+            }
+            int displaySlot = slot
+                - (dunePage >= 0 && slot > dunePage ? 1 : 0);
+            int gridCount = dunePage >= 0 ? count - 1 : count;
+            int row = displaySlot / cols;
+            int col = displaySlot % cols;
+            int colsInRow = System.Math.Min(cols,
+                gridCount - row * cols);
             float x = (col - (colsInRow - 1) * 0.5f) * pitchX;
-            float y = ((rows - 1) * 0.5f - row) * pitchY;
+            y = ((rows - 1) * 0.5f - row) * pitchY;
             return new Vector2(x, y);
         }
 

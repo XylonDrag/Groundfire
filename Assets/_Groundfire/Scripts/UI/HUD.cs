@@ -223,6 +223,16 @@ namespace Groundfire
         // same source as the DEST picker), refreshed once a
         // second; the jump gate is skipped (not a station).
         private const int MaxStationMarkers = 32;
+        // Build #406 (Jesse, Kappa Aquarian label flood): cap how
+        // many destination labels draw at once. Kappa has 8 towns
+        // + 15 ocean stations, all within the old 25 km range, so
+        // 23+ full-length labels flooded the screen. Now the
+        // nearest 12 draw (on-screen first), at most 6 of them
+        // edge arrows, nothing past 9 km, fading with distance.
+        // DEST/Khador still list everything.
+        private const int MaxVisibleStationMarkers = 12;
+        private const int MaxEdgeStationMarkers = 6;
+        private const float StationMarkerMaxDistance = 9000f;
         private const float StationMarkerRefreshInterval = 1f;
         private const float StationMarkerTextInterval = 0.25f;
         private const float StationMarkerEdgeMargin = 64f;
@@ -250,6 +260,9 @@ namespace Groundfire
         private float[] markerPosX = new float[MaxStationMarkers];
         private float[] markerPosY = new float[MaxStationMarkers];
         private bool[] markerVisible = new bool[MaxStationMarkers];
+        private float[] markerDist = new float[MaxStationMarkers];
+        private bool[] markerOnScreen = new bool[MaxStationMarkers];
+        private bool[] markerShow = new bool[MaxStationMarkers];
         private System.Collections.Generic.List<TargetLockSystem.AutopilotDestination> markerStations;
         private float markerRefreshTimer;
         private float markerTextTimer;
@@ -681,17 +694,67 @@ namespace Groundfire
             float margin = StationMarkerEdgeMargin;
             float minX = -halfW + margin;
             float maxX = halfW - margin;
-            float minY = -halfH + margin;
+            float minY = -halfH + 140f * scale;
             float maxY = halfH - margin;
 
             int count = Mathf.Min(markerStations.Count, MaxStationMarkers);
+            // Build #406: choose which labels draw before drawing
+            // any — nearest first, on-screen ahead of edge arrows
+            // at similar range, capped (see constants above).
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 p = markerStations[i].Position;
+                markerDist[i] = Vector3.Distance(playerPos, p);
+                Vector3 s = markerCamera.WorldToScreenPoint(p);
+                markerOnScreen[i] = s.z >= 0f
+                    && s.x >= margin && s.x <= Screen.width - margin
+                    && s.y >= margin && s.y <= Screen.height - margin;
+                markerShow[i] = false;
+            }
+            int shown = 0;
+            int edgeShown = 0;
+            for (int pick = 0; pick < count
+                    && shown < MaxVisibleStationMarkers; pick++)
+            {
+                int best = -1;
+                float bestScore = float.MaxValue;
+                for (int i = 0; i < count; i++)
+                {
+                    if (markerShow[i]
+                        || markerDist[i] < StationMarkerHideDistance
+                        || markerDist[i] > StationMarkerMaxDistance)
+                    {
+                        continue;
+                    }
+                    if (!markerOnScreen[i]
+                        && edgeShown >= MaxEdgeStationMarkers)
+                    {
+                        continue;
+                    }
+                    float score = markerDist[i]
+                        + (markerOnScreen[i] ? 0f : 4000f);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        best = i;
+                    }
+                }
+                if (best < 0)
+                {
+                    break;
+                }
+                markerShow[best] = true;
+                shown++;
+                if (!markerOnScreen[best])
+                {
+                    edgeShown++;
+                }
+            }
             for (int i = 0; i < count; i++)
             {
                 TargetLockSystem.AutopilotDestination dest = markerStations[i];
-                float dist = Vector3.Distance(playerPos, dest.Position);
-                // Build #394: cross-world stations (60 km+) piled
-                // labels over the City Destroyer's high camera view.
-                if (dist > 25000f)
+                float dist = markerDist[i];
+                if (!markerShow[i])
                 {
                     markerObjs[i].SetActive(false);
                     markerVisible[i] = false;
@@ -750,7 +813,7 @@ namespace Groundfire
                     // label centres on a much narrower rect.
                     string text = MobileControls.DestinationLabelsHidden
                         ? glyph
-                        : glyph + " " + dest.Name + "\n"
+                        : glyph + " " + ShortMarkerName(dest.Name) + "\n"
                             + Mathf.RoundToInt(dist).ToString("N0") + " m";
                     if (text != markerLastText[i])
                     {
@@ -760,8 +823,14 @@ namespace Groundfire
                     // Colour follows the station kind (fixed per
                     // station, so it only needs setting with the
                     // text, not every frame).
-                    markerTexts[i].color =
+                    Color markerColor =
                         StationMarkerColor(dest.Name, dest.Position);
+                    // Build #406: fade far labels so the nearest
+                    // destinations read first.
+                    markerColor.a = Mathf.Lerp(1f, 0.35f,
+                        Mathf.InverseLerp(2500f,
+                            StationMarkerMaxDistance, dist));
+                    markerTexts[i].color = markerColor;
                 }
                 // 2026-12-01 (Jesse): edge-clamped markers clipped
                 // ("Moon Sta" — screenshot 212): the label is
@@ -773,13 +842,16 @@ namespace Groundfire
                 float halfLabelW = Mathf.Min(
                     markerTexts[i].preferredWidth * 0.5f + 4f, 150f) * scale;
                 float cx = Mathf.Clamp(dx, minX + halfLabelW, maxX - halfLabelW);
-                float cy = Mathf.Clamp(dy, minY, maxY);
+                // Build #406: keep markers below the top HUD
+                // lines (objective / TARGET) they overlapped.
+                float cy = Mathf.Clamp(dy, minY, maxY - 110f * scale);
                 if (onScreen)
                 {
                     // Float the label just above the station point
-                    // so it never covers the station itself; keep
-                    // the raised label inside the screen.
-                    cy = Mathf.Min(cy + 36f, maxY);
+                    // so it never covers the station itself; the
+                    // raise honours the top-HUD clamp above (it
+                    // used maxY, putting labels over the buttons).
+                    cy = Mathf.Min(cy + 36f, maxY - 110f * scale);
                 }
                 markerObjs[i].SetActive(true);
                 RectTransform rect = markerTexts[i].rectTransform;
@@ -790,7 +862,7 @@ namespace Groundfire
             }
             // 2026-11-30: spread markers that clamped onto the
             // same screen-edge point before the frame is drawn.
-            SeparateStationMarkers(count, minY, maxY, scale);
+            SeparateStationMarkers(count, minY, maxY - 110f * scale, scale);
             for (int i = count; i < MaxStationMarkers; i++)
             {
                 markerObjs[i].SetActive(false);
@@ -972,7 +1044,7 @@ namespace Groundfire
             float margin = StationMarkerEdgeMargin;
             float minX = -halfW + margin;
             float maxX = halfW - margin;
-            float minY = -halfH + margin;
+            float minY = -halfH + 140f * scale;
             float maxY = halfH - margin;
 
             MissionInstance tracked = MissionManager.Instance != null
@@ -1026,10 +1098,17 @@ namespace Groundfire
                 bool firstShow = !missionMarkerObjs[i].activeSelf;
                 if (refreshText || firstShow)
                 {
+                    // Build #406: cross-world objectives say so
+                    // (same rule as the objective line) instead
+                    // of a raw offset distance like 59,454 m
+                    // that disagreed with "other world" above.
+                    string distText = Mathf.Abs(target.x - playerPos.x)
+                            > 10000f
+                        ? "other world"
+                        : Mathf.RoundToInt(dist).ToString("N0") + " m";
                     string text = MobileControls.DestinationLabelsHidden
                         ? glyph
-                        : glyph + " " + mission.title + "\n"
-                            + Mathf.RoundToInt(dist).ToString("N0") + " m";
+                        : glyph + " " + mission.title + "\n" + distText;
                     if (text != missionMarkerLastText[i])
                     {
                         missionMarkerLastText[i] = text;
@@ -1042,10 +1121,12 @@ namespace Groundfire
                 float halfLabelW = Mathf.Min(
                     missionMarkerTexts[i].preferredWidth * 0.5f + 4f, 150f) * scale;
                 float cx = Mathf.Clamp(dx, minX + halfLabelW, maxX - halfLabelW);
-                float cy = Mathf.Clamp(dy, minY, maxY);
+                // Build #406: keep markers below the top HUD
+                // lines (objective / TARGET) they overlapped.
+                float cy = Mathf.Clamp(dy, minY, maxY - 110f * scale);
                 if (onScreen)
                 {
-                    cy = Mathf.Min(cy + 36f, maxY);
+                    cy = Mathf.Min(cy + 36f, maxY - 110f * scale);
                 }
                 missionMarkerObjs[i].SetActive(true);
                 RectTransform rect = missionMarkerTexts[i].rectTransform;
@@ -1054,7 +1135,7 @@ namespace Groundfire
                 missionMarkerPosY[i] = cy;
                 missionMarkerVisible[i] = true;
             }
-            SeparateMissionMarkers(count, minY, maxY, scale);
+            SeparateMissionMarkers(count, minY, maxY - 110f * scale, scale);
             for (int i = count; i < MaxMissionMarkers; i++)
             {
                 missionMarkerObjs[i].SetActive(false);
@@ -1632,8 +1713,18 @@ namespace Groundfire
             // other two until the player is underground, where all
             // three mark their own pads.
             bool mineMarkerAdded = false;
+            System.Collections.Generic.List<string> seenKeys =
+                new System.Collections.Generic.List<string>();
             for (int i = 0; i < all.Count; i++)
             {
+                // Build #406: never label the same destination
+                // twice (duplicate rows stacked identical labels).
+                string dedupeKey = StationMarkerKey(all[i]);
+                if (seenKeys.Contains(dedupeKey))
+                {
+                    continue;
+                }
+                seenKeys.Add(dedupeKey);
                 if (inSpace
                     && all[i].Kind != TargetLockSystem.StationKind.Space)
                 {
@@ -1711,6 +1802,30 @@ namespace Groundfire
         // world + rounded position (the mine-mouth substitution
         // keeps the station name at the mouth position, so the
         // position term separates same-name stations).
+        // Build #406: marker names stay short. Long generated
+        // town names ("Kappa Aquarian / mysterious marine
+        // species Port") keep their first two words + suffix
+        // ("Kappa Aquarian Port"); anything else overlong is
+        // truncated. DEST/Khador keep the full name.
+        private static string ShortMarkerName(string name)
+        {
+            if (name == null || name.Length <= 30)
+            {
+                return name;
+            }
+            string[] words = name.Split(' ');
+            string last = words[words.Length - 1];
+            if (words.Length >= 4 && (last == "Port" || last == "Landing"
+                || last == "District" || last == "Reach"
+                || last == "Harbor" || last == "Prime"
+                || last == "Market" || last == "Heights"
+                || last == "Station" || last == "Outpost"))
+            {
+                return words[0] + " " + words[1] + " " + last;
+            }
+            return name.Substring(0, 29) + "\u2026";
+        }
+
         private static string StationMarkerKey(
             TargetLockSystem.AutopilotDestination dest)
         {

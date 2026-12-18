@@ -1199,7 +1199,9 @@ namespace Groundfire
         private static JumpGateSystem instance;
 
         private bool jumpInProgress;
+        private float jumpStartedAt;
         private float jumpCooldownUntil;
+        private float m_worldReconcileFrame;
         // Build #403 / v395: arrival grace — armed on every
         // space arrival, gates cannot fire until the ship is
         // GateArrivalGraceClearRadius clear of every space ring
@@ -2119,6 +2121,11 @@ namespace Groundfire
 
             // Build #403 / v395: arrival grace clear check.
             UpdateGateArrivalGrace();
+            if (Time.frameCount - m_worldReconcileFrame >= 60)
+            {
+                m_worldReconcileFrame = Time.frameCount;
+                ReconcileJumpState();
+            }
 
             // Safety net: a fresh New Game spawns grounded at
             // PlayerSpawn while the static flag could still be set
@@ -2268,6 +2275,69 @@ namespace Groundfire
                     FindObjectsSortMode.None);
         }
 
+        /// <summary>Build #406: a deliberate DEST/Khador gate
+        /// selection is not an arrival bounce — clear the grace
+        /// so the autopilot flying INTO the chosen ring fires
+        /// it. Before this, selecting Return/System Jumpgate
+        /// while inside the 60 m grace radius flew to the ring
+        /// centre and sat there: grace only clears 60 m from
+        /// every ring, and the destination ring itself kept it
+        /// armed forever.</summary>
+        public static void ClearGateArrivalGraceForDeliberateEntry()
+        {
+            if (instance != null)
+            {
+                instance.gateArrivalGrace = false;
+                instance.jumpCooldownUntil = 0f;
+            }
+        }
+
+        // Build #406: watchdog + world/position reconcile,
+        // once a second from Update. A jump flag older than
+        // 30 s is wedged (coroutine died) — clear it so gates
+        // work again without a restart. And if the ship sits
+        // inside one world's zone while CurrentWorld names a
+        // world 10 km+ away (the video's TARGET — Earth Gate
+        // 479,801 m: Earth current, ship at Mars offset),
+        // position is truth: adopt the ship's world so DEST,
+        // gates, backdrop and labels all agree again.
+        private void ReconcileJumpState()
+        {
+            if (jumpInProgress && Time.time - jumpStartedAt > 30f)
+            {
+                jumpInProgress = false;
+            }
+            if (jumpInProgress || GalaxyTravel.InTransit)
+            {
+                return;
+            }
+            VehicleController vc = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            Vector3 p = vc.transform.position;
+            WorldId shipWorld = WorldData.WorldForX(p.x);
+            if (shipWorld == GameManager.CurrentWorld)
+            {
+                return;
+            }
+            float shipStationDist = Vector3.Distance(p,
+                StationPositionFor(shipWorld));
+            float currentStationDist = Vector3.Distance(p,
+                StationPositionFor(GameManager.CurrentWorld));
+            bool inShipZone = IsInSpace
+                ? shipStationDist < 6000f
+                : Mathf.Abs(p.x - WorldData.WorldOffsetFor(shipWorld))
+                    < WorldData.WorldHalfSize + 2000f;
+            if (inShipZone && currentStationDist > 10000f)
+            {
+                GameManager.CurrentWorld = shipWorld;
+                gateArrivalGrace = false;
+            }
+        }
+
         // Build #403 / v395: clear the grace once the ship is
         // clear of every space ring in the current world. Runs
         // from Update while armed; a standard arrival is
@@ -2357,15 +2427,26 @@ namespace Groundfire
         private IEnumerator JumpRoutine(bool toGround, WorldId world)
         {
             jumpInProgress = true;
-            if (toGround)
+            jumpStartedAt = Time.time;
+            try
             {
-                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToGround(world), "Jumping home…"));
+                if (toGround)
+                {
+                    yield return StartCoroutine(LoadingScreen.Run(() => TeleportToGround(world), "Jumping home…"));
+                }
+                else
+                {
+                    yield return StartCoroutine(LoadingScreen.Run(() => TeleportToSpace(world), "Jumping to orbit…"));
+                }
             }
-            else
+            finally
             {
-                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToSpace(world), "Jumping to orbit…"));
+                // Build #406: a loading-screen exception must
+                // never wedge jumpInProgress true — that one
+                // stuck flag silently killed the return gate,
+                // the system gate AND sky-ceiling YES together.
+                jumpInProgress = false;
             }
-            jumpInProgress = false;
         }
 
         private void TeleportToSpace(WorldId world)
@@ -2608,8 +2689,12 @@ namespace Groundfire
         public static bool RequestSkyAscent(WorldId world)
         {
             Ensure();
-            if (instance == null || instance.jumpInProgress
-                || Time.time < instance.jumpCooldownUntil)
+            // Build #406: YES on the ceiling prompt is a
+            // deliberate choice — the 5 s anti-bounce ring
+            // cooldown (armed by the arrival that put the ship
+            // at the top of the sky) must not refuse it with
+            // "Space jump unavailable" over and over.
+            if (instance == null || instance.jumpInProgress)
             {
                 return false;
             }
@@ -2626,14 +2711,11 @@ namespace Groundfire
             {
                 return false;
             }
-            if ((GarageUI.Instance != null && GarageUI.Instance.IsOpen)
-                || DialogueUI.IsDialogueOpen
-                || (PauseMenu.IsCreated && PauseMenu.Instance.IsOpen)
-                || PhotoMode.IsPhotoModeActive
-                || (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing))
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
             {
                 return false;
             }
+            instance.gateArrivalGrace = false;
             instance.jumpCooldownUntil = Time.time + 5f;
             instance.StartCoroutine(instance.JumpRoutine(false, world));
             return true;
@@ -2662,6 +2744,7 @@ namespace Groundfire
         private IEnumerator InterWorldJumpRoutine(WorldId destination)
         {
             jumpInProgress = true;
+            jumpStartedAt = Time.time;
             try
             {
                 // 2026-12-05 (build #145 — Void homeworld): the
@@ -4706,6 +4789,7 @@ namespace Groundfire
         private JumpGateSystem system;
         // Build #393: centre-edge state (see class summary).
         private bool centreInside;
+        private float nextRetryAt;
         private Vector3 prevCentre;
         private bool prevCentreValid;
         private const float TriggerRadius = 14f;
@@ -4754,7 +4838,15 @@ namespace Groundfire
                         .sqrMagnitude <= TriggerRadius * TriggerRadius;
                 }
             }
-            bool entered = crossed && !centreInside;
+            // Build #406: retry while held inside — an edge
+            // rejected by cooldown/grace was consumed forever
+            // when the autopilot held the ship at ring centre.
+            bool entered = (crossed && !centreInside)
+                || (inside && Time.time >= nextRetryAt);
+            if (entered)
+            {
+                nextRetryAt = Time.time + 1f;
+            }
             centreInside = inside;
             prevCentre = centre;
             prevCentreValid = true;

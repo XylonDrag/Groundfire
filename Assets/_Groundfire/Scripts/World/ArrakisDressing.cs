@@ -354,19 +354,29 @@ namespace Groundfire
         // so they need to be spread out throughout the
         // entire map, with the bigger ones towards the
         // outside and the smaller ones towards the
-        // center"): homes are graded by normalised
-        // radius from the map centre (0,1150),
-        // rn = sqrt((x/3150)^2 + ((z-1150)/2000)^2) —
-        // centre band rn<=0.35: 6 worms 150-205 m; mid
-        // band rn 0.49-0.65: 6 worms 232-286 m;
-        // perimeter (450 m from the terrain edge
-        // x+-3300 / z-1000..3300, rn>=0.85, all four
-        // sides): 24 worms 314-450 m rising with rn,
-        // the four 450 m worms at the corners. Every
-        // home is >=650 m from every town centre (past
-        // the 620 m town-avoidance radius, so steering
-        // never fights the anchor or clusters worms at
-        // towns) and >=400 m from the next home.
+        // center"): homes graded by normalised radius
+        // from the map centre (0,1150). Build #406
+        // (Jesse: "the entire area that used to be sea
+        // that we had changed to land, the sandworms
+        // are not spawning there at all"): Arrakis has
+        // no ocean since #392 — the old ocean ring
+        // (x+-9200, z-6900..9200) is dune land — but
+        // every home still sat inside the old land
+        // rect, so the former sea had no worms. Now
+        // rn = sqrt((x/9200)^2 + ((z-1150)/8050)^2)
+        // over the WHOLE map: centre 6 worms 150-205 m
+        // and mid 6 worms 232-286 m unchanged in the
+        // old land; the 24 perimeter worms 314-450 m
+        // live in the former-sea ring on two ellipse
+        // rings (inner rn 0.62: 314-368 m; outer
+        // rn 0.88: 395-450 m, the four 450 m worms
+        // toward the corners), every 15 degrees,
+        // meshes alternating, all four bands and
+        // corners covered. Every home is >=650 m from
+        // every town centre (perimeter homes >3,100 m;
+        // past the 620 m town-avoidance radius, so
+        // steering never fights the anchor) and
+        // >=500 m from the next home.
         // Territory anchors: roam 130/170/200 m
         // centre/mid/perimeter (build #404, cut from
         // 220/300 — overlapping territories bunched
@@ -388,18 +398,20 @@ namespace Groundfire
                 new Vector2(-1550f, 1150f),
                 new Vector2(-1400f, 450f),
                 new Vector2(-1100f, 2250f),
-                new Vector2(-50f, 2850f),
-                new Vector2(-750f, 2850f),
-                new Vector2(2850f, 1150f),
-                new Vector2(-2800f, 1800f),
-                new Vector2(2850f, 500f),
-                new Vector2(-1450f, 2850f),
-                new Vector2(1450f, -650f),
-                new Vector2(-2850f, -100f),
-                new Vector2(-2850f, 2450f),
-                new Vector2(-2150f, -650f),
-                new Vector2(-2850f, 2850f),
-                new Vector2(-2850f, -650f),
+                // Build #406: former-sea ring homes,
+                // lengths 314..450 m rising with rn.
+                new Vector2(-5650f, 500f),
+                new Vector2(5650f, 1800f),
+                new Vector2(-2200f, -3450f),
+                new Vector2(2200f, 5750f),
+                new Vector2(3450f, -2800f),
+                new Vector2(-3450f, 5100f),
+                new Vector2(-1050f, -5850f),
+                new Vector2(1050f, 8150f),
+                new Vector2(-7500f, -1550f),
+                new Vector2(7500f, 3850f),
+                new Vector2(-6400f, 5450f),
+                new Vector2(6400f, -3150f),
             };
             float[] soloHeadings = new float[]
                 { 0f, 140f, 285f, 35f, 210f, 95f, 320f, 160f,
@@ -476,18 +488,20 @@ namespace Groundfire
                 new Vector2(1550f, 1150f),
                 new Vector2(1400f, 450f),
                 new Vector2(1100f, 2250f),
-                new Vector2(650f, 2850f),
-                new Vector2(-2800f, 1150f),
-                new Vector2(-2800f, 500f),
-                new Vector2(1350f, 2850f),
-                new Vector2(2850f, 1800f),
-                new Vector2(-1450f, -600f),
-                new Vector2(-2150f, 2850f),
-                new Vector2(2850f, -100f),
-                new Vector2(2850f, 2450f),
-                new Vector2(2150f, -650f),
-                new Vector2(2850f, 2850f),
-                new Vector2(2850f, -650f),
+                // Build #406: former-sea ring homes,
+                // lengths 314..450 m rising with rn.
+                new Vector2(750f, -3800f),
+                new Vector2(-750f, 6100f),
+                new Vector2(5250f, -750f),
+                new Vector2(-5250f, 3050f),
+                new Vector2(4550f, 4200f),
+                new Vector2(-4550f, -1900f),
+                new Vector2(-8050f, 2050f),
+                new Vector2(8050f, 250f),
+                new Vector2(-3100f, 7700f),
+                new Vector2(3100f, -5400f),
+                new Vector2(4950f, 6750f),
+                new Vector2(-4950f, -4450f),
             };
             float[] worm1984Headings = new float[]
                 { 60f, 230f, 115f, 320f, 15f, 190f, 275f, 80f,
@@ -1434,8 +1448,16 @@ namespace Groundfire
                     desired = Mathf.Atan2(bx, bz)
                         * Mathf.Rad2Deg;
                 }
-                if (m.Pos.x < -2900f || m.Pos.x > 2900f
-                    || m.Pos.z < -650f || m.Pos.z > 2950f)
+                // Build #406: the fence is the whole
+                // Arrakis map (former ocean ring incl.),
+                // not the old land rect — the old bounds
+                // steered every worm back out of the
+                // former sea. Inset 400 m from the map
+                // edge; roam leash keeps homes inside.
+                if (m.Pos.x < WorldData.OceanMinX + 400f
+                    || m.Pos.x > WorldData.OceanMaxX - 400f
+                    || m.Pos.z < WorldData.OceanMinZ + 400f
+                    || m.Pos.z > WorldData.OceanMaxZ - 400f)
                 {
                     desired = Mathf.Atan2(hx, hz)
                         * Mathf.Rad2Deg;

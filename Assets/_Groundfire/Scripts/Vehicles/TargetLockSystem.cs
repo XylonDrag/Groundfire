@@ -4924,19 +4924,15 @@ namespace Groundfire
                 return;
             }
             bool startInSpace = JumpGateSystem.IsInSpace;
-            // Build #391 / v383 (Jesse): the Jumpgate row in
-            // space now flies straight down to the planet
-            // beneath and loads the sky — the return ring is
-            // no longer the way down (it still works flown
-            // through manually).
-            if (startInSpace
-                && TryDescentFirst(null,
-                    GalaxyTravel.DisplayName(GameManager.CurrentWorld),
-                    JumpGateSystem.GroundReturnPositionFor(
-                        GameManager.CurrentWorld)))
-            {
-                return;
-            }
+            // Build #406 (Jesse video: return gate not
+            // working): the Return Jumpgate row flies to the
+            // return RING and through it. The #391 diversion
+            // into the straight-down descent made the row do
+            // something else entirely (and nothing at all
+            // when a descent was already wedged); the planet-
+            // below row is the descent choice, this row is
+            // the gate. Deliberate entry clears arrival grace.
+            JumpGateSystem.ClearGateArrivalGraceForDeliberateEntry();
             // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
             // gate of THIS world's space — Terran return (-1300,
             // 250, 370) / ground (0, 300, 0), Vossk return (19250,
@@ -4961,7 +4957,8 @@ namespace Groundfire
             }
             // Build #347: the lock reads the row's label
             // ("Jumpgate — Eden Prime"), not the bare word.
-            SetStationLock(JumpgateDestinationName + " — "
+            SetStationLock((startInSpace
+                    ? "Return Jumpgate — " : JumpgateDestinationName + " — ")
                 + GalaxyTravel.DisplayName(world), gatePos);
         }
 
@@ -5068,13 +5065,27 @@ namespace Groundfire
             // in the branch now — but a 17th world added without
             // a placeholder would refuse instead of routing on
             // a wrong town).
+            JumpGateSystem.ClearGateArrivalGraceForDeliberateEntry();
             if (!JumpGateSystem.IsInSpace)
             {
                 WorldId landWorld = GameManager.CurrentWorld;
-                Vector3 landGatePos = JumpGateSystem.InterWorldGatePositionForPair(
-                    landWorld, destination.InterWorldDestination);
-                string landName = InterWorldGateDestinationNameForPair(
-                    landWorld, destination.InterWorldDestination);
+                // Build #406: the system-gate row carries
+                // InterWorldDestination == current world; the
+                // pair helpers turned that into the pair-A ring
+                // named e.g. "Earth Gate" — wrong name, and the
+                // lock distance read across world offsets.
+                bool landSystemGate = destination.InterWorldDestination
+                    == landWorld
+                    && JumpGateSystem.IsSystemGateWorld(landWorld);
+                Vector3 landGatePos = landSystemGate
+                    ? JumpGateSystem.SystemGatePositionFor(landWorld)
+                    : JumpGateSystem.InterWorldGatePositionForPair(
+                        landWorld, destination.InterWorldDestination);
+                string landName = landSystemGate
+                    ? "System Jumpgate — "
+                        + GalaxyTravel.SystemFor(landWorld)
+                    : InterWorldGateDestinationNameForPair(
+                        landWorld, destination.InterWorldDestination);
                 TownId landPlaceholder = WorldData.IsGenericPlanetWorld(landWorld)
                     ? WorldData.FirstTownFor(landWorld)
                     : landWorld == WorldId.Vossk
@@ -5157,8 +5168,14 @@ namespace Groundfire
                 return;
             }
             WorldId world = GameManager.CurrentWorld;
-            Vector3 gatePos = JumpGateSystem.InterWorldGatePositionForPair(world, destination.InterWorldDestination);
-            string name = InterWorldGateDestinationNameForPair(world, destination.InterWorldDestination);
+            bool systemGate = destination.InterWorldDestination == world
+                && JumpGateSystem.IsSystemGateWorld(world);
+            Vector3 gatePos = systemGate
+                ? JumpGateSystem.SystemGatePositionFor(world)
+                : JumpGateSystem.InterWorldGatePositionForPair(world, destination.InterWorldDestination);
+            string name = systemGate
+                ? "System Jumpgate — " + GalaxyTravel.SystemFor(world)
+                : InterWorldGateDestinationNameForPair(world, destination.InterWorldDestination);
             controller.EngageAutopilot(
                 new Vector3[] { gatePos }, 5f, -1, false);
             if (!controller.IsAutopilotActive)
@@ -7478,6 +7495,15 @@ namespace Groundfire
             if (HasStationLock && controller != null && controller.IsAutopilotActive)
             {
                 float dist = Vector3.Distance(transform.position, StationTargetPosition);
+                if (dist > 10000f)
+                {
+                    // Build #406: a lock left over from another
+                    // world (offset 20,000 m+) is stale — clear
+                    // it instead of reading TARGET — 479,801 m.
+                    HasStationLock = false;
+                    ClearLockHud();
+                    return;
+                }
                 HUD.Instance.SetTargetStatus(
                     "TARGET — " + StationTargetName + " " + FormatMetres(dist) + " m");
             }

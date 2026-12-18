@@ -580,6 +580,11 @@ namespace Groundfire
         // station-view scale (the old 55 m centre offset
         // minus the old 19 m half-height, kept).
         private const float NeighborLabelGap = 36f;
+        // Build #406 (Jesse): jumpgate symbol outer radius as
+        // a fraction of the disc radius — centred on the disc
+        // face, big enough to read at station distance,
+        // small enough to leave the planet visible around it.
+        private const float GateMarkerRadiusFraction = 0.38f;
         // Crosshair lock-on time before USE travel arms — a
         // planet merely crossing the crosshair in a turn never
         // steals a USE press meant for a rock or a dock.
@@ -611,6 +616,11 @@ namespace Groundfire
             public Transform BodyTransform;
             public Transform AtmoTransform;
             public Transform RingTransform;
+            // Build #406 (Jesse): the gold jumpgate symbol
+            // centred on this disc when this planet holds its
+            // system's one jumpgate (null otherwise), GoF2-style.
+            public Transform GateMarkerTransform;
+            public bool IsGatePlanet;
             // Build #391 / v383 (Jesse): the planet BENEATH this
             // world's space zone (Host == World == current world,
             // Center = PlanetCenterFor, Radius = PlanetRadius).
@@ -3997,10 +4007,12 @@ namespace Groundfire
             // Body size shrinks as the sky fills: one neighbor
             // (Shima) is a big GoF2 planet disc, twelve (Terran)
             // stay separated at 30-degree azimuth spacing.
-            float radius = neighbors.Length == 1 ? 430f
-                : neighbors.Length <= 4 ? 340f
-                : neighbors.Length <= 8 ? 270f
-                : 215f;
+            // Build #406: discs were huge/overlapping the HUD
+            // in crowded skies (Sol: 270 m at ALT 300).
+            float radius = neighbors.Length == 1 ? 360f
+                : neighbors.Length <= 4 ? 280f
+                : neighbors.Length <= 8 ? 215f
+                : 170f;
             Vector3 station = JumpGateSystem.StationPositionFor(host);
             // Per-host azimuth phase so two worlds' skies do not
             // line up identically. Build #385 (Jesse): no
@@ -4134,6 +4146,39 @@ namespace Groundfire
                 label.alignment = TextAlignment.Center;
                 label.color = Color.white;
 
+                // Build #406 (Jesse): the system's jumpgate
+                // planet carries a gold gate symbol centred on
+                // its disc, GoF2-style, so the user can see
+                // which planet holds the gate. Neighbors only
+                // exist in multi-planet systems and exactly one
+                // world per system IsSystemGateWorld, so one
+                // symbol stands in each such sky. Placed on the
+                // disc face toward the station here;
+                // UpdateNeighborPlanets re-centres it on the
+                // camera-facing disc centre every frame.
+                Transform gateMarkerTransform = null;
+                bool isGatePlanet =
+                    JumpGateSystem.IsSystemGateWorld(neighbor.World);
+                if (isGatePlanet)
+                {
+                    GameObject marker = new GameObject(
+                        "NeighborGateMarker_" + host + "_"
+                        + neighbor.World);
+                    marker.transform.SetParent(root.transform, false);
+                    Vector3 toStation = station - center;
+                    toStation.y = 0f;
+                    marker.transform.position = center
+                        + toStation.normalized * radius * 1.03f;
+                    marker.transform.localScale = Vector3.one
+                        * radius * GateMarkerRadiusFraction;
+                    MeshFilter mmf = marker.AddComponent<MeshFilter>();
+                    mmf.sharedMesh = GateMarkerMesh();
+                    MeshRenderer mmr =
+                        marker.AddComponent<MeshRenderer>();
+                    mmr.sharedMaterial = GateMarkerMaterial();
+                    gateMarkerTransform = marker.transform;
+                }
+
                 neighborBodies.Add(new NeighborBody
                 {
                     Host = host,
@@ -4146,6 +4191,8 @@ namespace Groundfire
                     BodyTransform = body.transform,
                     AtmoTransform = atmo.transform,
                     RingTransform = ringTransform,
+                    GateMarkerTransform = gateMarkerTransform,
+                    IsGatePlanet = isGatePlanet,
                     LabelHalfHeight = labelHalfHeight,
                     LabelFitScale = labelFit,
                     LabelScale = labelFit,
@@ -4202,6 +4249,96 @@ namespace Groundfire
             mat = JumpGateSystem.MakeTransparentUnlit(accent);
             s_neighborAtmoMaterials[world] = mat;
             return mat;
+        }
+
+        // Build #406 (Jesse): the jumpgate symbol mesh — a
+        // gold ring with an inner diamond and centre dot in
+        // the XY plane at unit outer radius, GoF2's gate-glyph
+        // style. One shared mesh/material for every sky.
+        private static Mesh s_gateMarkerMesh;
+        private static Material s_gateMarkerMaterial;
+
+        private static Mesh GateMarkerMesh()
+        {
+            if (s_gateMarkerMesh != null)
+            {
+                return s_gateMarkerMesh;
+            }
+            System.Collections.Generic.List<Vector3> verts =
+                new System.Collections.Generic.List<Vector3>();
+            System.Collections.Generic.List<int> tris =
+                new System.Collections.Generic.List<int>();
+            System.Action<Vector3, Vector3, Vector3, Vector3> quad =
+                (a, b, c, d) =>
+                {
+                    int i = verts.Count;
+                    verts.Add(a); verts.Add(b);
+                    verts.Add(c); verts.Add(d);
+                    tris.Add(i); tris.Add(i + 1); tris.Add(i + 2);
+                    tris.Add(i); tris.Add(i + 2); tris.Add(i + 3);
+                };
+            // Outer ring (annulus).
+            const int seg = 40;
+            for (int i = 0; i < seg; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / seg;
+                float a1 = (i + 1) * Mathf.PI * 2f / seg;
+                quad(
+                    new Vector3(Mathf.Cos(a0) * 0.80f,
+                        Mathf.Sin(a0) * 0.80f, 0f),
+                    new Vector3(Mathf.Cos(a1) * 0.80f,
+                        Mathf.Sin(a1) * 0.80f, 0f),
+                    new Vector3(Mathf.Cos(a1), Mathf.Sin(a1), 0f),
+                    new Vector3(Mathf.Cos(a0), Mathf.Sin(a0), 0f));
+            }
+            // Inner diamond outline.
+            Vector3[] outer =
+            {
+                new Vector3(0f, 0.62f, 0f),
+                new Vector3(0.62f, 0f, 0f),
+                new Vector3(0f, -0.62f, 0f),
+                new Vector3(-0.62f, 0f, 0f),
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 o0 = outer[i];
+                Vector3 o1 = outer[(i + 1) % 4];
+                quad(o0 * 0.76f, o1 * 0.76f, o1, o0);
+            }
+            // Centre dot.
+            for (int i = 0; i < seg; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / seg;
+                float a1 = (i + 1) * Mathf.PI * 2f / seg;
+                int vi = verts.Count;
+                verts.Add(Vector3.zero);
+                verts.Add(new Vector3(Mathf.Cos(a0) * 0.16f,
+                    Mathf.Sin(a0) * 0.16f, 0f));
+                verts.Add(new Vector3(Mathf.Cos(a1) * 0.16f,
+                    Mathf.Sin(a1) * 0.16f, 0f));
+                tris.Add(vi); tris.Add(vi + 1); tris.Add(vi + 2);
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "GateMarkerSymbol";
+            mesh.vertices = verts.ToArray();
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateBounds();
+            s_gateMarkerMesh = mesh;
+            return mesh;
+        }
+
+        private static Material GateMarkerMaterial()
+        {
+            if (s_gateMarkerMaterial == null)
+            {
+                // The system gate's gold (SYSTEM GATE sign /
+                // gold diamond), near-opaque so the symbol
+                // reads over any planet colour.
+                s_gateMarkerMaterial =
+                    JumpGateSystem.MakeTransparentUnlit(
+                        new Color(1f, 0.78f, 0.25f, 0.95f));
+            }
+            return s_gateMarkerMaterial;
         }
 
         private Texture2D BuildPlanetTexture(WorldId world)
@@ -5440,24 +5577,25 @@ namespace Groundfire
                     Vector3 shipPos = gameManager != null && gameManager.PlayerVehicle != null
                         ? gameManager.PlayerVehicle.transform.position
                         : camPos;
-                    Vector3 station = JumpGateSystem.StationPositionFor(current);
+                    // Build #406 (Jesse video: space all black/
+                    // glitchy): the shells are camera-centred
+                    // direction fields — the 6,000 m ship-zone
+                    // test only ever blacked space out when
+                    // CurrentWorld and ship position disagreed
+                    // or the ship sat past the follow radius.
+                    // In space the backdrop now always shows:
+                    // the ship-zone world's shells when inside
+                    // one, else the current world's. Corridor
+                    // transit keeps its sparse-stars look.
                     float followSq = NebulaFollowRadius * NebulaFollowRadius;
-                    show = (shipPos - station).sqrMagnitude < followSq;
-                    if (!show)
+                    show = !GalaxyTravel.InTransit;
+                    for (int w = 0; w < nebulaWorlds.Count; w++)
                     {
-                        // Build #404: stale CurrentWorld must not
-                        // black out space — if the ship is inside
-                        // another built world's zone, that world's
-                        // backdrop is the one to show.
-                        for (int w = 0; w < nebulaWorlds.Count; w++)
+                        Vector3 ws = JumpGateSystem.StationPositionFor(nebulaWorlds[w]);
+                        if ((shipPos - ws).sqrMagnitude < followSq)
                         {
-                            Vector3 ws = JumpGateSystem.StationPositionFor(nebulaWorlds[w]);
-                            if ((shipPos - ws).sqrMagnitude < followSq)
-                            {
-                                current = nebulaWorlds[w];
-                                show = true;
-                                break;
-                            }
+                            current = nebulaWorlds[w];
+                            break;
                         }
                     }
                 }
@@ -5612,9 +5750,16 @@ namespace Groundfire
                 }
                 Vector3 toCam = cam.transform.position
                     - body.Label.transform.position;
-                float yaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg
-                    + 180f;
-                body.Label.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                // Build #406: full billboard on camera up —
+                // the yaw-only label stayed world-up, so a
+                // rolled ship read Mars/Saturn upside down.
+                // TextMesh reads from -Z: +Z away from camera,
+                // up = camera up, upright on screen at any roll.
+                if (toCam.sqrMagnitude > 0.01f)
+                {
+                    body.Label.transform.rotation = Quaternion.LookRotation(
+                        -toCam.normalized, cam.transform.up);
+                }
                 // Build #392 (Jesse): hold the label's apparent
                 // size at the 5x station view. Closing on the
                 // disc (box edge ~1,640 m out, or the approach
@@ -5626,7 +5771,7 @@ namespace Groundfire
                 // grown) disc top at the compensated size.
                 float camDist = toCam.magnitude;
                 float distScale = Mathf.Clamp(
-                    camDist / NeighborDistance, 0.35f, 1.25f);
+                    camDist / NeighborDistance, 0.35f, 1f);
                 body.LabelScale = body.LabelFitScale * distScale;
                 body.Label.transform.localScale =
                     Vector3.one * body.LabelScale;
@@ -5634,6 +5779,34 @@ namespace Groundfire
                     + Vector3.up * (body.Radius * body.DiscScale
                         + (NeighborLabelGap + body.LabelHalfHeight)
                             * body.LabelScale);
+            }
+
+            // Build #406 (Jesse): the jumpgate symbol stays
+            // centred on the gate planet's disc face — on the
+            // near surface toward the camera, billboarded, at
+            // a fixed fraction of the (possibly approach-
+            // grown) disc radius.
+            for (int i = 0; i < neighborBodies.Count; i++)
+            {
+                NeighborBody body = neighborBodies[i];
+                if (body.Host != current
+                    || body.GateMarkerTransform == null)
+                {
+                    continue;
+                }
+                Vector3 toCam = cam.transform.position - body.Center;
+                if (toCam.sqrMagnitude < 0.01f)
+                {
+                    continue;
+                }
+                Vector3 dir = toCam.normalized;
+                body.GateMarkerTransform.position = body.Center
+                    + dir * body.Radius * body.DiscScale * 1.03f;
+                body.GateMarkerTransform.rotation =
+                    Quaternion.LookRotation(dir, cam.transform.up);
+                body.GateMarkerTransform.localScale = Vector3.one
+                    * body.Radius * body.DiscScale
+                    * GateMarkerRadiusFraction;
             }
 
             // Build #381 / v373 piece B: a running approach owns
