@@ -1309,6 +1309,47 @@ namespace Groundfire
                 // 2026-12-17 build #400 (v392): Modern Bumblebee Camaro supplied by Jesse (no author in GLB metadata), credited Jesse. Nose +Z, dual exhaust tips at the rear — flame diameter 0.25 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "BumblebeeModernCamaro", "BumblebeeModernCamaro", 0.00343454f, 1.004f, 3.06f, 2.01f, 6.85f, exhaustSettings, 0.25f);
             }
+            else if (id == VehicleId.KnightRiderKitt)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #401 (v393): Knight Rider KITT supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (gloss black, red nose scanner, tan interior, black turbine wheels). Scanner nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "KnightRiderKitt", "KnightRiderKitt", 0.00343454f, 0.891f, 2.68f, 1.78f, 6.85f, exhaustSettings, 0.25f);
+            }
+            else if (id == VehicleId.GreenHornetCar)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #401 (v393): Green Hornet Car supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (gloss black, chrome grille, green quad headlights + rockets, twin hood guns). Nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "GreenHornetCar", "GreenHornetCar", 0.00343454f, 1.053f, 3.01f, 2.11f, 6.85f, exhaustSettings, 0.25f);
+                // Jesse: "make sure the headlights glow green in
+                // the game" — emissive green lenses + green
+                // spotlights, always on while the car exists
+                // (hangar preview and driving/flying, day/night).
+                AddGreenHornetHeadlightGlow(root);
+            }
+            else if (id == VehicleId.MadMaxInterceptor)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #401 (v393): Mad Max Interceptor supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (weathered matte black, hood blower, rust/dust lower body, black wheels, roof spoiler). Nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "MadMaxInterceptor", "MadMaxInterceptor", 0.00343454f, 1.061f, 3.02f, 2.12f, 6.85f, exhaustSettings, 0.25f);
+            }
+            else if (id == VehicleId.GeneralLee)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #401 (v393): General Lee supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (bright orange, 01 both doors readable in scene space, GENERAL LEE roof text + roof flag, chrome push bar, turbine wheels). Nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "GeneralLee", "GeneralLee", 0.00343454f, 0.924f, 2.63f, 1.85f, 6.85f, exhaustSettings, 0.25f);
+            }
+            else if (id == VehicleId.MuttCuttsVan)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #401 (v393): Mutt Cutts Van supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (shaggy tan carpet, black nose, red tongue, MUTT CUTTS sign readable both sides in scene space, front wheels straightened). Nose +Z, twin exhaust pipes under the rear — flame diameter 0.30 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "MuttCuttsVan", "MuttCuttsVan", 0.00343454f, 1.651f, 3.63f, 3.30f, 6.85f, exhaustSettings, 0.30f);
+            }
+            else if (id == VehicleId.LightningMcQueen)
+            {
+                frontZ = 3.425f;
+                // 2026-12-17 build #401 (v393): Lightning McQueen supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (bright red, Rust-eze hood/spoiler, 95 doors/roof readable both sides in scene space, lightning bolt, eyes, smile, Lightyear tyres red rims). Nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "LightningMcQueen", "LightningMcQueen", 0.00343454f, 1.106f, 3.42f, 2.21f, 6.85f, exhaustSettings, 0.25f);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;
@@ -2475,6 +2516,57 @@ namespace Groundfire
         // six downloaded vehicles. Materials double-sided (all source
         // materials doubleSided; Cybertruck holes lesson) + alpha-clip
         // so JP logo/number/window decals don't show opaque rectangles.
+        /// <summary>2026-12-17 build #401 (v393, Jesse):
+        /// Green Hornet Car headlights glow green in game — four
+        /// emissive green lens discs over the quad headlights
+        /// (MatFreshGlow pattern, HDR emission) plus a mirrored
+        /// pair of green spotlights shining forward (+Z nose,
+        /// DiveLights pattern, no shadows). Always on: visible
+        /// in the hangar preview and while driving/flying, day
+        /// and night — not just the green texture tint.</summary>
+        private static void AddGreenHornetHeadlightGlow(GameObject root)
+        {
+            Material lens = MatFreshGlow(new Color(0.15f, 1.0f, 0.40f));
+            if (lens != null)
+            {
+                lens.SetColor("_EmissionColor", new Color(0.20f, 2.40f, 0.80f));
+                float[] lensX = { -1.17f, -0.80f, 0.80f, 1.17f };
+                for (int i = 0; i < lensX.Length; i++)
+                {
+                    GameObject go = Part(root, "GreenHornetHeadlightGlow",
+                        PrimitiveType.Sphere,
+                        new Vector3(lensX[i], 1.12f, 3.40f),
+                        new Vector3(0.34f, 0.34f, 0.12f), lens);
+                    Collider collider = go.GetComponent<Collider>();
+                    if (collider != null)
+                    {
+                        Object.Destroy(collider);
+                    }
+                    Renderer renderer = go.GetComponent<Renderer>();
+                    renderer.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+            }
+            float[] spotX = { -0.98f, 0.98f };
+            for (int i = 0; i < spotX.Length; i++)
+            {
+                GameObject spotObject = new GameObject("GreenHornetHeadlightSpot");
+                spotObject.transform.SetParent(root.transform, false);
+                spotObject.transform.localPosition =
+                    new Vector3(spotX[i], 1.12f, 3.45f);
+                Light spot = spotObject.AddComponent<Light>();
+                spot.type = LightType.Spot;
+                spot.color = new Color(0.20f, 1.0f, 0.45f);
+                spot.intensity = 900f;
+                spot.range = 45f;
+                spot.spotAngle = 42f;
+                spot.innerSpotAngle = 24f;
+                spot.shadows = LightShadows.None;
+                spot.enabled = true;
+            }
+        }
+
         private static RearExhaustParts BuildDownloadedVehicle377(GameObject root, HardpointSet hp,
             string resource, string cacheKey, float scale, float yOffset,
             float width, float height, float length, VehicleExhaustStore.VehicleExhaustSettings exhaustSettings,

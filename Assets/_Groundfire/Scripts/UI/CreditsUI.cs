@@ -219,6 +219,16 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Bumblebee", "Steve Jablonsky, supplied by Jesse", "Non-commercial fan work", "",
                 "Bumblebee by Steve Jablonsky, supplied by Jesse, played looped for both Bumblebee Camaros"),
+            // 2026-12-17 build #401 (v393): Knight Rider main
+            // title, supplied by Jesse for KITT (1:20).
+            new CreditEntry("MUSIC",
+                "Knight Rider Main Title", "Supplied by Jesse", "Non-commercial fan work", "",
+                "Knight Rider main title theme, supplied by Jesse, played looped for Knight Rider KITT"),
+            // 2026-12-17 build #401 (v393): Green Hornet 1966
+            // main theme, supplied by Jesse (1:33).
+            new CreditEntry("MUSIC",
+                "The Green Hornet Main Theme", "Supplied by Jesse", "Non-commercial fan work", "",
+                "The Green Hornet (1966) main theme, supplied by Jesse, played looped for the Green Hornet Car"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade. Build #392
@@ -750,6 +760,30 @@ namespace Groundfire
                 "Modern Bumblebee Camaro", "Jesse", "Non-commercial fan work",
                 "",
                 "Model supplied by Jesse — Bumblebee modern Camaro"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Knight Rider KITT", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Knight Rider KITT, retextured to Jesse's reference image"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Green Hornet Car", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Green Hornet Car (Black Beauty), retextured to Jesse's reference image, headlights glow green"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Mad Max Interceptor", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Mad Max Interceptor, retextured to Jesse's reference image"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "General Lee", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — General Lee, retextured to Jesse's reference image"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Mutt Cutts Van", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Mutt Cutts Van, retextured to Jesse's reference image, front wheels straightened"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Lightning McQueen", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Lightning McQueen, retextured to Jesse's reference image"),
             // 2026-12-15 build #392 (v384): Arrakis dressing —
             // author/license/source verified from each GLB's
             // asset.extras; supplied by Jesse.

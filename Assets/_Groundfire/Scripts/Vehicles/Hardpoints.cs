@@ -716,6 +716,66 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.95f, 0.35f, -3.35f), new Vector3(-0.95f, 0.35f, -3.35f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.95f, 0.35f, -3.45f), new Vector3(-0.95f, 0.35f, -3.45f) },
                     };
+                case VehicleId.KnightRiderKitt:
+                    // 2026-12-17 build #401 (v393): computed defaults (source GLB has no hardpoints) from converted bounds 2.68 W x 1.78 H x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof, engines/exhaust at the twin rear pipes.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(0.95f, 1.05f, 2.70f), new Vector3(-0.95f, 1.05f, 2.70f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.25f, 0.95f, -0.60f), new Vector3(-1.25f, 0.95f, -0.60f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 1.82f, 0.30f), new Vector3(0f, 1.65f, -1.70f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.80f, 0.32f, -3.35f), new Vector3(-0.80f, 0.32f, -3.35f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.80f, 0.32f, -3.45f), new Vector3(-0.80f, 0.32f, -3.45f) },
+                    };
+                case VehicleId.GreenHornetCar:
+                    // 2026-12-17 build #401 (v393): computed defaults (source GLB has no hardpoints) from converted bounds 3.01 W x 2.11 H x 6.85 L m, y from ground: primaries at the twin hood guns, secondaries on the flanks, turrets on the roof, engines/exhaust at the twin rear pipes.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(0.70f, 1.68f, 2.45f), new Vector3(-0.70f, 1.68f, 2.45f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.40f, 1.05f, -0.40f), new Vector3(-1.40f, 1.05f, -0.40f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.15f, 0.10f), new Vector3(0f, 1.95f, -1.90f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.85f, 0.35f, -3.30f), new Vector3(-0.85f, 0.35f, -3.30f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.85f, 0.35f, -3.40f), new Vector3(-0.85f, 0.35f, -3.40f) },
+                    };
+                case VehicleId.MadMaxInterceptor:
+                    // 2026-12-17 build #401 (v393): computed defaults (source GLB has no hardpoints) from converted bounds 3.02 W x 2.12 H x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof, engines/exhaust at the twin rear pipes.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.05f, 1.30f, 2.20f), new Vector3(-1.05f, 1.30f, 2.20f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.40f, 1.00f, -0.40f), new Vector3(-1.40f, 1.00f, -0.40f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.15f, -0.60f), new Vector3(0f, 1.95f, -2.10f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.70f, 0.32f, -3.25f), new Vector3(-0.70f, 0.32f, -3.25f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.32f, -3.42f), new Vector3(-0.70f, 0.32f, -3.42f) },
+                    };
+                case VehicleId.GeneralLee:
+                    // 2026-12-17 build #401 (v393): computed defaults (source GLB has no hardpoints) from converted bounds 2.63 W x 1.85 H x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof, engines/exhaust at the twin rear pipes.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.00f, 1.25f, 2.20f), new Vector3(-1.00f, 1.25f, 2.20f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.25f, 0.95f, -0.40f), new Vector3(-1.25f, 0.95f, -0.40f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 1.88f, -0.60f), new Vector3(0f, 1.70f, -2.10f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.65f, 0.30f, -3.25f), new Vector3(-0.65f, 0.30f, -3.25f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.65f, 0.30f, -3.42f), new Vector3(-0.65f, 0.30f, -3.42f) },
+                    };
+                case VehicleId.MuttCuttsVan:
+                    // 2026-12-17 build #401 (v393): computed defaults (source GLB has no hardpoints) from converted bounds 3.63 W x 3.30 H x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof, engines/exhaust at the twin rear pipes.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.45f, 1.50f, 2.20f), new Vector3(-1.45f, 1.50f, 2.20f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.75f, 1.60f, -0.50f), new Vector3(-1.75f, 1.60f, -0.50f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 3.35f, -0.80f), new Vector3(0f, 3.20f, -2.20f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.80f, 0.45f, -3.25f), new Vector3(-0.80f, 0.45f, -3.25f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.80f, 0.45f, -3.42f), new Vector3(-0.80f, 0.45f, -3.42f) },
+                    };
+                case VehicleId.LightningMcQueen:
+                    // 2026-12-17 build #401 (v393): computed defaults (source GLB has no hardpoints) from converted bounds 3.42 W x 2.21 H x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof, engines/exhaust at the twin rear pipes.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.35f, 1.05f, 2.20f), new Vector3(-1.35f, 1.05f, 2.20f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.65f, 1.00f, -0.50f), new Vector3(-1.65f, 1.00f, -0.50f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.25f, -0.80f), new Vector3(0f, 2.05f, -2.20f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.70f, 0.35f, -3.25f), new Vector3(-0.70f, 0.35f, -3.25f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.35f, -3.42f), new Vector3(-0.70f, 0.35f, -3.42f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

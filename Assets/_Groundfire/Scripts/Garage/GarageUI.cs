@@ -4399,6 +4399,18 @@ namespace Groundfire
                 VehicleId.BumblebeeClassicCamaro,
                 // 2026-12-17 build #400 (v392): Modern Bumblebee Camaro, 42,000 cr proposed — one uniform roster in every garage.
                 VehicleId.BumblebeeModernCamaro,
+                // 2026-12-17 build #401 (v393): Knight Rider KITT, 40,000 cr proposed — one uniform roster in every garage.
+                VehicleId.KnightRiderKitt,
+                // 2026-12-17 build #401 (v393): Green Hornet Car, 45,000 cr proposed — one uniform roster in every garage.
+                VehicleId.GreenHornetCar,
+                // 2026-12-17 build #401 (v393): Mad Max Interceptor, 38,000 cr proposed — one uniform roster in every garage.
+                VehicleId.MadMaxInterceptor,
+                // 2026-12-17 build #401 (v393): General Lee, 36,000 cr proposed — one uniform roster in every garage.
+                VehicleId.GeneralLee,
+                // 2026-12-17 build #401 (v393): Mutt Cutts Van, 28,000 cr proposed — one uniform roster in every garage.
+                VehicleId.MuttCuttsVan,
+                // 2026-12-17 build #401 (v393): Lightning McQueen, 65,000 cr proposed — one uniform roster in every garage.
+                VehicleId.LightningMcQueen,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken

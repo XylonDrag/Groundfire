@@ -457,7 +457,19 @@ namespace Groundfire
         // 2026-12-17 build #400 (v392): Classic Bumblebee Camaro (second-generation) — supplied by Jesse (no author in GLB metadata), credited Jesse.
         BumblebeeClassicCamaro = 377,
         // 2026-12-17 build #400 (v392): Modern Bumblebee Camaro (fifth-generation) — supplied by Jesse (no author in GLB metadata), credited Jesse.
-        BumblebeeModernCamaro = 378 }
+        BumblebeeModernCamaro = 378,
+        // 2026-12-17 build #401 (v393): Knight Rider KITT — supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to Jesse's reference image.
+        KnightRiderKitt = 379,
+        // 2026-12-17 build #401 (v393): Green Hornet Car (Black Beauty) — supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to Jesse's reference, headlights glow green.
+        GreenHornetCar = 380,
+        // 2026-12-17 build #401 (v393): Mad Max Interceptor — supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to Jesse's reference.
+        MadMaxInterceptor = 381,
+        // 2026-12-17 build #401 (v393): General Lee — supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to Jesse's reference (01 doors, GENERAL LEE roof text + roof flag).
+        GeneralLee = 382,
+        // 2026-12-17 build #401 (v393): Mutt Cutts Van — supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to Jesse's reference, front wheels straightened.
+        MuttCuttsVan = 383,
+        // 2026-12-17 build #401 (v393): Lightning McQueen — supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to Jesse's reference (Rust-eze, 95, lightning bolt, eyes, smile).
+        LightningMcQueen = 384 }
 
     public static class WorldData
     {

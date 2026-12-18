@@ -428,6 +428,14 @@ namespace Groundfire
         // Jablonsky, supplied by Jesse) — shared track for both
         // Bumblebee Camaros while equipped, looped.
         private AudioClip bumblebeeClip;
+        // 2026-12-17 (Jesse, build #401): Knight Rider main
+        // title (Resources/Audio/KnightRiderTheme.mp3, 1:20,
+        // supplied by Jesse) — KITT's track while equipped, looped.
+        private AudioClip knightRiderClip;
+        // 2026-12-17 (Jesse, build #401): Green Hornet 1966 main
+        // theme (Resources/Audio/GreenHornetTheme.mp3, 1:33,
+        // supplied by Jesse) — Green Hornet Car track, looped.
+        private AudioClip greenHornetClip;
         // 2026-12-13 (Jesse, build #383): the Ecto-1 siren
         // (Resources/Audio/Ecto1Siren.mp3, 0:18, supplied by
         // Jesse; file title "Ecto-1_Ecto-1A Siren Sound") —
@@ -3256,6 +3264,27 @@ namespace Groundfire
             {
                 return bumblebeeClip != null ? bumblebeeClip : battleClip;
             }
+            // 2026-12-17 (Jesse, build #401): Knight Rider main
+            // title looped while KITT is equipped, never on the
+            // main menu (menu track wins above). Exact VehicleId
+            // match, per-mod music still wins.
+            bool isKnightRider = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.KnightRiderKitt
+                && ModManager.SelectedDef == null;
+            if (isKnightRider)
+            {
+                return knightRiderClip != null ? knightRiderClip : battleClip;
+            }
+            // 2026-12-17 (Jesse, build #401): Green Hornet main
+            // theme looped while the Green Hornet Car is
+            // equipped, never on the main menu.
+            bool isGreenHornet = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.GreenHornetCar
+                && ModManager.SelectedDef == null;
+            if (isGreenHornet)
+            {
+                return greenHornetClip != null ? greenHornetClip : battleClip;
+            }
             // 2026-12-05 (Jesse, build #119; precedence flipped
             // 2026-12-05 per Jesse — "Yes vehicle music wins"):
             // the Vossk homeworld has its own music — "Methodic
@@ -3876,6 +3905,28 @@ namespace Groundfire
                 if (tmntClip == null)
                 {
                     Debug.LogWarning("[AudioManager] TmntTheme not found — the TMNT Turtle Van falls back to the synthesized battle loop.");
+                }
+            }
+            if (knightRiderClip == null)
+            {
+                // 2026-12-17 (Jesse, build #401): his Knight Rider
+                // main title (Resources/Audio/KnightRiderTheme.mp3,
+                // 1:20) is KITT's music, looped while equipped.
+                knightRiderClip = Resources.Load<AudioClip>("Audio/KnightRiderTheme");
+                if (knightRiderClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] KnightRiderTheme not found — Knight Rider KITT falls back to the synthesized battle loop.");
+                }
+            }
+            if (greenHornetClip == null)
+            {
+                // 2026-12-17 (Jesse, build #401): his Green Hornet
+                // 1966 main theme (Resources/Audio/
+                // GreenHornetTheme.mp3, 1:33), looped while equipped.
+                greenHornetClip = Resources.Load<AudioClip>("Audio/GreenHornetTheme");
+                if (greenHornetClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] GreenHornetTheme not found — Green Hornet Car falls back to the synthesized battle loop.");
                 }
             }
             // 2026-12-17 (Jesse, build #396): his two Star

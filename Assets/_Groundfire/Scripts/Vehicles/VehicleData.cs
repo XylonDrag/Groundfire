@@ -2290,6 +2290,30 @@ namespace Groundfire
                     // 2026-12-17 build #400 (v392): stats PROPOSED (Jewel's calls) — modern fifth-gen Camaro, 6.85 m min-scale rule, faster than the classic.
                     return new VehicleData(VehicleId.BumblebeeModernCamaro, "Modern Bumblebee Camaro",
                         42000, 58f, 38f, 1.6f, 750f, 8, "Heavy MG", 14f, 6f);
+                case VehicleId.KnightRiderKitt:
+                    // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — KITT, 6.85 m min-scale rule, fast car.
+                    return new VehicleData(VehicleId.KnightRiderKitt, "Knight Rider KITT",
+                        40000, 62f, 42f, 1.7f, 800f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.GreenHornetCar:
+                    // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — Green Hornet Car, 6.85 m min-scale rule, armoured sedan with hood guns.
+                    return new VehicleData(VehicleId.GreenHornetCar, "Green Hornet Car",
+                        45000, 54f, 36f, 1.35f, 950f, 10, "Heavy MG", 14f, 6f);
+                case VehicleId.MadMaxInterceptor:
+                    // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — Mad Max Interceptor, 6.85 m min-scale rule, blown V8 pursuit car.
+                    return new VehicleData(VehicleId.MadMaxInterceptor, "Mad Max Interceptor",
+                        38000, 60f, 40f, 1.55f, 850f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.GeneralLee:
+                    // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — General Lee, 6.85 m min-scale rule, Hazzard County Charger.
+                    return new VehicleData(VehicleId.GeneralLee, "General Lee",
+                        36000, 58f, 38f, 1.5f, 750f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.MuttCuttsVan:
+                    // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — Mutt Cutts Van, 6.85 m min-scale rule, shaggy dog van.
+                    return new VehicleData(VehicleId.MuttCuttsVan, "Mutt Cutts Van",
+                        28000, 42f, 30f, 1.2f, 900f, 18, "Heavy MG", 12f, 6f);
+                case VehicleId.LightningMcQueen:
+                    // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — Lightning McQueen, 6.85 m min-scale rule, Piston Cup racer.
+                    return new VehicleData(VehicleId.LightningMcQueen, "Lightning McQueen",
+                        65000, 68f, 48f, 1.8f, 750f, 4, "Heavy MG", 16f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).
