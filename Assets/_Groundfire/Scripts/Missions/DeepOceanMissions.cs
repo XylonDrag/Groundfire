@@ -423,9 +423,9 @@ namespace Groundfire
         /// <summary>The ocean towns of one world — the dest pool for ocean boards (a Vossk board never sends the player to a Terran station).</summary>
         private static TownId[] OceanTownsFor(WorldId world)
         {
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
-                return OceanPool28((int)WorldData.DuneTown(world, 0));
+                return OceanPool28((int)WorldData.GenericTown(world, 0));
             }
             if (world == WorldId.Earth) return OceanPool28(WorldData.EarthTownOffset);
             if (world == WorldId.Vossk) return VosskOceanTowns;
@@ -459,9 +459,9 @@ namespace Groundfire
         public static bool IsOceanTown(TownId town)
         {
             // build #390: Dune/Earth ocean towns by slot.
-            if (WorldData.IsDuneTown(town))
+            if (WorldData.IsGenericTown(town))
             {
-                return IsOceanSlot28(WorldData.DuneTownSlot(town));
+                return IsOceanSlot28(WorldData.GenericTownSlot(town));
             }
             int ti = (int)town;
             if (ti >= WorldData.EarthTownOffset && ti < WorldData.EarthTownOffset + 28)
@@ -694,7 +694,7 @@ namespace Groundfire
         {
             // build #390: Dune/Earth main water stations (slot
             // 5) offer it too, the Sol/Kaamo precedent.
-            if (WorldData.IsDuneTown(town) && WorldData.DuneTownSlot(town) == 5)
+            if (WorldData.IsGenericTown(town) && WorldData.GenericTownSlot(town) == 5)
             {
                 return true;
             }

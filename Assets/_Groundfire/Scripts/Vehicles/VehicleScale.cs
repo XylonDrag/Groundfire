@@ -235,7 +235,11 @@ namespace Groundfire
                 case VehicleId.MenInBlackFlyingCar: return 6.85f;
                 case VehicleId.ArmageddonShuttle: return 30.00f;
                 case VehicleId.EnterpriseNCC1701: return 150.00f;
-                case VehicleId.TmntTurtleVan: return 6.85f;
+                // Build #402 (Jesse, 2026-12-18: Turtle Van
+                // scale -50%): staged base halved to 3.425 m,
+                // below the 6.85 m floor — floor-exempt below,
+                // Jesse's explicit size wins.
+                case VehicleId.TmntTurtleVan: return 3.425f;
                 case VehicleId.OptimusPrimeG1: return 16.00f;
                 case VehicleId.OptimusPrimeMovie: return 17.50f;
                 case VehicleId.BumblebeeClassicCamaro: return 6.85f;
@@ -276,6 +280,18 @@ namespace Groundfire
             return Mathf.Clamp(stepped, MinScale, MaxScale);
         }
 
+        /// <summary>Build #402 (Jesse, 2026-12-18): vehicles
+        /// Jesse explicitly sized below the 6.85 m minimum —
+        /// the TMNT Turtle Van, halved to 3.425 m. Exempt
+        /// from the floor in DefaultScaleFor and from the
+        /// one-time minimum-scale migration, so neither
+        /// raises it back. Model Settings can still rescale
+        /// it by hand.</summary>
+        public static bool IsMinimumScaleExempt(VehicleId id)
+        {
+            return id == VehicleId.TmntTurtleVan;
+        }
+
         private const string KeyPrefix = "Groundfire.ModelScale.";
 
         /// <summary>Default scale for a model: 1.725x for the
@@ -297,6 +313,15 @@ namespace Groundfire
             else if (id == VehicleId.Batwing1989) ownDefault = Batwing1989DefaultScale;
             else if (id == VehicleId.BatwingShadowbot) ownDefault = Batwing1989DefaultScale;
             else ownDefault = DefaultScale;
+            // Build #402 (Jesse, 2026-12-18): the TMNT
+            // Turtle Van at half size (3.425 m) is exempt
+            // from the minimum-size floor — without this the
+            // floor would raise its default to 2.00x and
+            // undo Jesse's explicit halving.
+            if (IsMinimumScaleExempt(id))
+            {
+                return ownDefault;
+            }
             // 2026-12-03 build #77 (Jesse): minimum-size floor.
             return Mathf.Max(ownDefault, FloorScaleForLength(BaseLengthFor(id)));
         }

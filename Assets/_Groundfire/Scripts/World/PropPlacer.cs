@@ -787,10 +787,10 @@ namespace Groundfire
         // through ThemeColor's accent branch). Idempotent per
         // planet; called by DuneWorlds.EnsureBuilt on first
         // travel, never at startup.
-        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.GenericWorldCount];
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt[WorldData.GenericIndex(world)])
             {
                 return;
             }
@@ -803,7 +803,7 @@ namespace Groundfire
             GameObject go = new GameObject("PropPlacer" + world);
             instance.ScatterSolPlanet(go.transform,
                 WorldData.WorldOffsetFor(world), world.ToString());
-            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+            s_duneBuilt[WorldData.GenericIndex(world)] = true;
         }
 
         // Coral + kelp only (see EnsureWater): the shelf/trench/

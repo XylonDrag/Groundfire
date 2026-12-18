@@ -43,7 +43,7 @@ namespace Groundfire
                 // the 24 Dune planets join the new-world set —
                 // Terran-base palettes hue-shifted toward each
                 // planet's accent by WorldTheme.ThemeColor.
-                || WorldData.IsDuneWorld(world);
+                || WorldData.IsGenericPlanetWorld(world);
         }
 
         private static Color NewWorldAccent(WorldId world)
@@ -51,7 +51,7 @@ namespace Groundfire
             // 2026-12-15 (build #390 — Dune system): the planet
             // accent, value-lifted so a dark/grey accent (Giedi
             // Prime) still reads as neon/beacon glow.
-            if (WorldData.IsDuneWorld(world)) return WorldTheme.DuneAccent(world);
+            if (WorldData.IsGenericPlanetWorld(world)) return WorldTheme.DuneAccent(world);
             if (world == WorldId.Nivelian) return WorldTheme.NivelianBlueAccent;
             if (world == WorldId.Nivelian2) return WorldTheme.NivelianBlueAccent;
             if (world == WorldId.Midorian) return WorldTheme.MidorianYellowAccent;
@@ -680,12 +680,12 @@ namespace Groundfire
         // per Dune planet, cached lazily (accent multiply, same
         // recipe as the Sol tints below).
         private static readonly Material[] polyTowerMaterialsDune =
-            new Material[WorldData.DuneWorldCount];
+            new Material[WorldData.GenericWorldCount];
         public static Material PolyTowerFor(WorldId world)
         {
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
-                int duneIndex = WorldData.DuneIndex(world);
+                int duneIndex = WorldData.GenericIndex(world);
                 if (polyTowerMaterialsDune[duneIndex] != null)
                 {
                     return polyTowerMaterialsDune[duneIndex];
@@ -1934,7 +1934,7 @@ namespace Groundfire
             // garish. A grey/pale accent (Giedi Prime, Hagal —
             // saturation under 0.12) has no hue to rotate toward,
             // so it desaturates like Grey above instead.
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 Color accent = DuneData.AccentFor(world);
                 Color.RGBToHSV(accent, out float accentHue, out float accentSat, out float _);
@@ -2124,7 +2124,7 @@ namespace Groundfire
             }
             // 2026-12-15 (build #390 — Dune system): accent disc
             // (value-lifted, so Giedi Prime's grey still pulses).
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 Color duneAccent = DuneAccent(world);
                 return new Color(duneAccent.r, duneAccent.g, duneAccent.b, alpha);
@@ -2243,7 +2243,7 @@ namespace Groundfire
             // sunset state, applied as an override after the
             // per-world chains below (one generic block instead of
             // 24 entries in seven ternary chains).
-            bool duneWorld = WorldData.IsDuneWorld(world);
+            bool duneWorld = WorldData.IsGenericPlanetWorld(world);
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -2863,10 +2863,10 @@ namespace Groundfire
         // desaturate through the same path). Never 24 static
         // initialisers at startup.
         private static readonly Keyframe[][] duneKeysCache =
-            new Keyframe[WorldData.DuneWorldCount][];
+            new Keyframe[WorldData.GenericWorldCount][];
         private static Keyframe[] DuneKeys(WorldId world)
         {
-            int i = WorldData.DuneIndex(world);
+            int i = WorldData.GenericIndex(world);
             if (duneKeysCache[i] == null)
             {
                 duneKeysCache[i] = ShiftKeys(keys, world);
@@ -3038,7 +3038,7 @@ namespace Groundfire
                 if (world == WorldId.Neptune) return neptuneKeys;
                 if (world == WorldId.Pluto) return plutoKeys;
                 // 2026-12-15 (build #390 — Dune system)
-                if (WorldData.IsDuneWorld(world)) return DuneKeys(world);
+                if (WorldData.IsGenericPlanetWorld(world)) return DuneKeys(world);
                 if (world == WorldId.Vossk2) return vossk2Keys;
                 return world == WorldId.Vossk ? vosskKeys : keys;
             }
@@ -3342,7 +3342,7 @@ namespace Groundfire
         private static Color WindowColorFor(WorldId world)
         {
             // 2026-12-15 (build #390 — Dune system): accent glow
-            if (WorldData.IsDuneWorld(world)) return WorldTheme.DuneAccent(world);
+            if (WorldData.IsGenericPlanetWorld(world)) return WorldTheme.DuneAccent(world);
             // 2026-12-05 (build #147 — Void homeworld): Void
             // windows glow pink, not cyan/green.
             // 2026-12-05 (build #161 — Void homeworld look):
@@ -3430,7 +3430,7 @@ namespace Groundfire
         private static Color LampColorFor(WorldId world)
         {
             // 2026-12-15 (build #390 — Dune system): accent glow
-            if (WorldData.IsDuneWorld(world)) return WorldTheme.DuneAccent(world);
+            if (WorldData.IsGenericPlanetWorld(world)) return WorldTheme.DuneAccent(world);
             // 2026-12-05 (build #147 — Void homeworld): Void lamps
             // glow pink, not cyan/green.
             // 2026-12-05 (build #161 — Void homeworld look):
@@ -3507,7 +3507,7 @@ namespace Groundfire
         {
             // 2026-12-15 (build #390 — Dune system): pale accent
             // (the pale-tint form every other world's sign uses)
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 return Color.Lerp(WorldTheme.DuneAccent(world), Color.white, 0.65f);
             }
@@ -3600,7 +3600,7 @@ namespace Groundfire
         {
             // 2026-12-15 (build #390 — Dune system): accent neon
             // for every Dune town (ground + stations alike).
-            if (WorldData.IsDuneWorld(WorldData.WorldOf(town)))
+            if (WorldData.IsGenericPlanetWorld(WorldData.WorldOf(town)))
             {
                 return WorldTheme.DuneAccent(WorldData.WorldOf(town));
             }
@@ -4775,10 +4775,10 @@ namespace Groundfire
         // travel, never at startup. Town names come from
         // DuneData; the geometry is the standard Terran mirror,
         // accent-themed through the Dune branches above.
-        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.GenericWorldCount];
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt[WorldData.GenericIndex(world)])
             {
                 return;
             }
@@ -4791,9 +4791,9 @@ namespace Groundfire
             GameObject go = new GameObject("TownBuilder" + world);
             instance.BuildTownsForWorld(world, go.transform, world.ToString());
             instance.BuildSkyStationForWorld(go.transform, world,
-                WorldData.DuneTown(world, 4), world.ToString(),
+                WorldData.GenericTown(world, 4), world.ToString(),
                 WorldTheme.DuneAccent(world));
-            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+            s_duneBuilt[WorldData.GenericIndex(world)] = true;
         }
 
         // Build #390: true for a Dune town whose geometry exists
@@ -4803,11 +4803,11 @@ namespace Groundfire
         // OceanStations' / OceanBuilder's, not TownBuilder's.
         public static bool IsDuneBuiltTown(TownId town)
         {
-            if (!WorldData.IsDuneTown(town))
+            if (!WorldData.IsGenericTown(town))
             {
                 return false;
             }
-            int slot = WorldData.DuneTownSlot(town);
+            int slot = WorldData.GenericTownSlot(town);
             return slot == 4 || slot == 0 || slot == 1 || slot == 2
                 || (slot >= 14 && slot <= 18);
         }
@@ -6905,7 +6905,7 @@ namespace Groundfire
                 || arriveWorld == WorldId.Pluto
                 // 2026-12-15 (build #390 — Dune system): the same
                 // slot layout, so the same slot logic.
-                || WorldData.IsDuneWorld(arriveWorld))
+                || WorldData.IsGenericPlanetWorld(arriveWorld))
             {
                 TownId[] solGround = WorldData.GroundTownsFor(arriveWorld);
                 for (int i = 0; i < solGround.Length; i++)

@@ -295,7 +295,7 @@ namespace Groundfire
         {
             // build #390 (Dune system): Dune town names come
             // from DuneData, never the raw enum name.
-            if (WorldData.IsDuneTown(town))
+            if (WorldData.IsGenericTown(town))
             {
                 return DuneData.TownName(town);
             }

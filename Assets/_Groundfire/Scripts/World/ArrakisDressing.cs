@@ -9,8 +9,8 @@
 // OceanBuilder's Arrakis land bands; this file is the dressing).
 //
 // Models (converted GLB -> OBJ + diffuse atlas in Resources/,
-// credits in CreditsUI): WindTrap by Danylo Tyupa, SandDunePatch
-// by Helindu, SandwormSolodovnykov by solodovnykov — CC-BY-4.0
+// credits in CreditsUI): WindTrap by Danylo Tyupa,
+// SandwormSolodovnykov by solodovnykov — CC-BY-4.0
 // Sketchfab, supplied by Jesse; Sandworm1984 supplied by Jesse
 // (build #394: his repainted 1984 Dune sandworm — sandy body,
 // painted mouth interior — replacing the Wavebe breaching
@@ -23,6 +23,7 @@
 // Movers only update while the player is on Arrakis.
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Groundfire
 {
@@ -80,6 +81,10 @@ namespace Groundfire
             public float SeatPitch;
             public float SeatRoll;
             public bool SeatInit;
+            // Build #402: floating length label ("450 m"),
+            // one per sandworm, both meshes.
+            public Text LengthLabel;
+            public float LabelAlpha = -1f;
             public Vector3 Target;     // local, harvesters
             public bool HasTarget;
             // Ornithopter orbit
@@ -120,6 +125,28 @@ namespace Groundfire
         private float lightningStartTime;
         private bool lightningActive;
         private Mover lightningLastWorm;
+
+        // Build #402 (Jesse, 2026-12-18): a label for each
+        // sandworm showing how many metres long it is.
+        // Pooled screen-space Texts (one per worm, built
+        // once, repositioned per frame — the HUD station-
+        // marker / NpcHealthBars pattern) on their own
+        // overlay canvas at sortingOrder 9, UNDER the HUD
+        // (10), so a label never covers a button and never
+        // intercepts a touch (raycastTarget false, no
+        // GraphicRaycaster). On-screen only — no edge
+        // clamp, so the 36 labels never pile up on the
+        // screen edge. Shown to the ground far plane
+        // (3000 m), fading out over 2400-3000 m; the text
+        // is the worm's actual spawned Length, the same
+        // value that scales the mesh.
+        private const float WormLabelMaxDistance = 3000f;
+        private const float WormLabelFadeStart = 2400f;
+        private GameObject wormLabelCanvasObj;
+        private Canvas wormLabelCanvas;
+        private Camera wormLabelCamera;
+        private static readonly Color WormLabelColour =
+            new Color(1f, 0.72f, 0.15f, 1f);
         private static readonly Color LightningGold =
             new Color(1.00f, 0.72f, 0.08f, 0.95f);
         private static readonly Color LightningCoreColour =
@@ -136,7 +163,7 @@ namespace Groundfire
             ArrakisDressing dressing = go.AddComponent<ArrakisDressing>();
             dressing.Build(go.transform);
             s_built = true;
-            Debug.Log("[ArrakisDressing] Arrakis dressing built (wind traps, dune patches, sandworms, ornithopter + harvester NPCs).");
+            Debug.Log("[ArrakisDressing] Arrakis dressing built (wind traps, sandworms, ornithopter + harvester NPCs).");
         }
 
         private float GroundY(float localX, float localZ)
@@ -238,8 +265,8 @@ namespace Groundfire
         {
             rng = new System.Random(392384);
             BuildWindTraps(parent);
-            BuildDunePatches(parent);
             BuildSandworms(parent);
+            BuildWormLengthLabels(parent);
             BuildOrnithopters(parent);
             BuildHarvesters(parent);
             BuildLightning(parent);
@@ -311,65 +338,20 @@ namespace Groundfire
             box.size = new Vector3(1.34f, 1.22f, 2.0f);
         }
 
-        // Sand dune patches level with the ground (Jesse):
-        // scattered across the whole map including the old
-        // ocean ring, base sunk below the terrain so only the
-        // crest field rises out of the desert. Model is
-        // 9.86 x 0.84 x 9.86; patches are 150-300 m across.
-        // No collider — the terrain height function is the
-        // ground truth everywhere (flagged in NOTES_ARRAKIS).
-        private void BuildDunePatches(Transform parent)
-        {
-            List<Vector2> placedAt = new List<Vector2>();
-            int placed = 0;
-            for (int tries = 0; tries < 3000 && placed < 56; tries++)
-            {
-                float x = -8600f + (float)rng.NextDouble() * 17200f;
-                float z = -6300f + (float)rng.NextDouble() * 14900f;
-                if (!ClearOfTowns(x, z, 430f) || !ClearOfRoads(x, z, 190f))
-                {
-                    continue;
-                }
-                bool tooClose = false;
-                for (int i = 0; i < placedAt.Count; i++)
-                {
-                    float dx = x - placedAt[i].x;
-                    float dz = z - placedAt[i].y;
-                    if (dx * dx + dz * dz < 420f * 420f)
-                    {
-                        tooClose = true;
-                        break;
-                    }
-                }
-                if (tooClose)
-                {
-                    continue;
-                }
-                float width = 150f + (float)rng.NextDouble() * 150f;
-                float scale = width / 9.86f;
-                float height = 0.84f * scale;
-                // Build #393: seat from the lowest sampled
-                // point under the patch (centre + corners at
-                // 0.35 width) so a patch on a tall dune face
-                // never floats its downhill edge; the uphill
-                // side buries into the face instead.
-                float y = GroundY(x, z);
-                float c = width * 0.35f;
-                y = Mathf.Min(y, GroundY(x - c, z - c));
-                y = Mathf.Min(y, GroundY(x + c, z - c));
-                y = Mathf.Min(y, GroundY(x - c, z + c));
-                y = Mathf.Min(y, GroundY(x + c, z + c));
-                y -= height * 0.55f;
-                float yaw = (float)rng.NextDouble() * 360f;
-                SpawnModel(parent, "SandDunePatch", "SandDunePatch" + placed,
-                    new Vector3(x, y, z), yaw, scale);
-                placedAt.Add(new Vector2(x, z));
-                placed++;
-            }
-        }
+        // Build #402 (Jesse, 2026-12-18): the square
+        // SandDunePatch meshes are REMOVED — 56 flat pale
+        // square patches (150-300 m) sat on the sculpted
+        // dunes and read as square slabs in the background.
+        // The sculpted ArrakisHeight terrain is the desert;
+        // no patch spawn, collider, or label remains. The
+        // unused Resources/SandDunePatch model + its credit
+        // entry are deleted with this build.
 
-        // Two sandworm kinds, twelve of EACH mesh (Jesse,
-        // 2026-12-17: 3x the 388 count of 4+4, 24 total),
+        // Two sandworm kinds, eighteen of EACH mesh (Jesse,
+        // 2026-12-17: 3x the 388 count of 4+4, 24 total;
+        // build #402, Jesse 2026-12-18: +6 of each mesh on
+        // the very outskirts, 36 total — see edge note
+        // below),
         // lengths ranging 150 m up to 450 m, varied per
         // worm for both meshes. Seating scales with length:
         // footprint sample half-extents, SeatSink and
@@ -408,12 +390,20 @@ namespace Groundfire
                 new Vector2(-600f, 2750f), new Vector2(-1600f, 2750f),
                 new Vector2(2400f, 900f), new Vector2(2600f, 1750f),
                 new Vector2(-2550f, -500f), new Vector2(2600f, 2750f),
+                // Build #402 very-outskirts additions (within
+                // 700 m of the terrain edge x +-3300,
+                // z -1000..3300), longest at the edge:
+                new Vector2(-2850f, -100f), new Vector2(-1500f, -550f),
+                new Vector2(2850f, 2200f), new Vector2(-2200f, 2850f),
+                new Vector2(-2850f, 1800f), new Vector2(2850f, 300f),
             };
             float[] soloHeadings = new float[]
                 { 0f, 140f, 285f, 35f, 210f, 95f, 320f, 160f,
-                  45f, 250f, 120f, 300f };
+                  45f, 250f, 120f, 300f,
+                  75f, 200f, 330f, 110f, 265f, 20f };
             float[] soloLengths = new float[]
                 { 150f, 177f, 205f, 232f, 259f, 286f,
+                  314f, 341f, 368f, 395f, 423f, 450f,
                   314f, 341f, 368f, 395f, 423f, 450f };
             for (int i = 0; i < soloStarts.Length; i++)
             {
@@ -459,7 +449,15 @@ namespace Groundfire
                         SeatSink = 0.18f * bodyH,
                         HomeX = x,
                         HomeZ = z,
-                        RoamRadius = 450f,
+                        // Build #402: very-outskirts homes
+                        // (within 700 m of the terrain edge)
+                        // roam 300 m, not 450 m, so edge
+                        // worms stay at the edge where Jesse
+                        // flies looking for them instead of
+                        // drifting a territory-width inward.
+                        RoamRadius = (x <= -2600f || x >= 2600f
+                            || z <= -300f || z >= 2600f)
+                            ? 300f : 450f,
                         HomeSign = i % 2 == 0 ? 1f : -1f,
                         SeatTick = i % 3,
                     });
@@ -473,12 +471,18 @@ namespace Groundfire
                 new Vector2(1400f, -500f), new Vector2(1600f, 2750f),
                 new Vector2(-2600f, 1150f), new Vector2(-2600f, 350f),
                 new Vector2(-2600f, 2400f), new Vector2(2600f, -450f),
+                // Build #402 very-outskirts additions:
+                new Vector2(2850f, -550f), new Vector2(-1100f, 2600f),
+                new Vector2(700f, 2850f), new Vector2(-2850f, 700f),
+                new Vector2(2850f, 1200f), new Vector2(-2850f, 2850f),
             };
             float[] worm1984Headings = new float[]
                 { 60f, 230f, 115f, 320f, 15f, 190f, 275f, 80f,
-                  340f, 145f, 225f, 30f };
+                  340f, 145f, 225f, 30f,
+                  155f, 290f, 45f, 180f, 310f, 95f };
             float[] worm1984Lengths = new float[]
                 { 150f, 177f, 205f, 232f, 259f, 286f,
+                  314f, 341f, 368f, 395f, 423f, 450f,
                   314f, 341f, 368f, 395f, 423f, 450f };
             for (int i = 0; i < worm1984Starts.Length; i++)
             {
@@ -521,7 +525,15 @@ namespace Groundfire
                         SeatSink = 0.18f * bodyH,
                         HomeX = x,
                         HomeZ = z,
-                        RoamRadius = 450f,
+                        // Build #402: very-outskirts homes
+                        // (within 700 m of the terrain edge)
+                        // roam 300 m, not 450 m, so edge
+                        // worms stay at the edge where Jesse
+                        // flies looking for them instead of
+                        // drifting a territory-width inward.
+                        RoamRadius = (x <= -2600f || x >= 2600f
+                            || z <= -300f || z >= 2600f)
+                            ? 300f : 450f,
                         HomeSign = i % 2 == 0 ? -1f : 1f,
                         SeatTick = (i + 1) % 3,
                     });
@@ -633,6 +645,7 @@ namespace Groundfire
             if (GameManager.CurrentWorld != WorldId.Arrakis)
             {
                 HideLightning();
+                HideWormLengthLabels();
                 return;
             }
             float dt = Time.deltaTime;
@@ -654,6 +667,170 @@ namespace Groundfire
                 }
             }
             UpdateLightning(t);
+            UpdateWormLengthLabels();
+        }
+
+        // Build #402: one "450 m" label per sandworm (both
+        // meshes, all 36 incl. the very-outskirts worms),
+        // built once from each mover's spawned Length.
+        private void BuildWormLengthLabels(Transform parent)
+        {
+            wormLabelCanvasObj =
+                new GameObject("SandwormLengthLabels");
+            wormLabelCanvasObj.transform.SetParent(parent, false);
+            wormLabelCanvas =
+                wormLabelCanvasObj.AddComponent<Canvas>();
+            wormLabelCanvas.renderMode =
+                RenderMode.ScreenSpaceOverlay;
+            wormLabelCanvas.sortingOrder = 9;
+            CanvasScaler scaler = wormLabelCanvasObj
+                .AddComponent<CanvasScaler>();
+            scaler.uiScaleMode =
+                CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution =
+                new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            Font font = Resources.GetBuiltinResource<Font>(
+                "Arial.ttf");
+            for (int i = 0; i < movers.Count; i++)
+            {
+                Mover m = movers[i];
+                if (!m.SeatToGround)
+                {
+                    continue;
+                }
+                GameObject go = new GameObject(
+                    "SandwormLengthLabel" + i);
+                go.transform.SetParent(
+                    wormLabelCanvasObj.transform, false);
+                Text label = go.AddComponent<Text>();
+                label.font = font;
+                label.fontSize = 20;
+                label.color = WormLabelColour;
+                label.alignment = TextAnchor.MiddleCenter;
+                label.text = Mathf.RoundToInt(m.Length)
+                    .ToString("N0") + " m";
+                label.raycastTarget = false;
+                label.horizontalOverflow =
+                    HorizontalWrapMode.Overflow;
+                Outline outline =
+                    go.AddComponent<Outline>();
+                outline.effectColor =
+                    new Color(0f, 0f, 0f, 0.9f);
+                outline.effectDistance =
+                    new Vector2(2f, -2f);
+                RectTransform rect = label.rectTransform;
+                rect.anchorMin = new Vector2(0.5f, 0.5f);
+                rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(160f, 28f);
+                go.SetActive(false);
+                m.LengthLabel = label;
+            }
+        }
+
+        private void HideWormLengthLabels()
+        {
+            for (int i = 0; i < movers.Count; i++)
+            {
+                Text label = movers[i].LengthLabel;
+                if (label != null && label.gameObject.activeSelf)
+                {
+                    label.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        // Build #402: float each worm's length label above
+        // its body. Same visibility rules as the HUD
+        // markers / NPC health bars: hidden while paused,
+        // in the garage, in photo mode, and by the HIDE
+        // LABELS toggle; on-screen only (no edge clamp);
+        // distance-capped at the ground far plane with a
+        // fade over the last 600 m so labels never pop.
+        private void UpdateWormLengthLabels()
+        {
+            bool suppress =
+                (PauseMenu.IsCreated && PauseMenu.Instance.IsOpen)
+                || (GarageUI.Instance != null
+                    && GarageUI.Instance.IsOpen)
+                || PhotoMode.IsPhotoModeActive
+                || MobileControls.DestinationLabelsHidden;
+            if (wormLabelCamera == null)
+            {
+                wormLabelCamera = Camera.main;
+            }
+            if (suppress || wormLabelCamera == null)
+            {
+                HideWormLengthLabels();
+                return;
+            }
+            float scale = wormLabelCanvas != null
+                ? wormLabelCanvas.scaleFactor : 1f;
+            if (scale <= 0f)
+            {
+                scale = 1f;
+            }
+            float halfW = Screen.width * 0.5f;
+            float halfH = Screen.height * 0.5f;
+            Vector3 camPos =
+                wormLabelCamera.transform.position;
+            for (int i = 0; i < movers.Count; i++)
+            {
+                Mover m = movers[i];
+                Text label = m.LengthLabel;
+                if (label == null || m.Root == null)
+                {
+                    continue;
+                }
+                // Anchor just above the body at its centre:
+                // Root sits on the seat/base plane, so body
+                // height + a margin clears the silhouette at
+                // every length (150 m worm ~28 m tall,
+                // 450 m worm ~85-94 m tall).
+                Vector3 anchor = m.Root.position
+                    + Vector3.up * (m.BodyHeight + 10f);
+                float dist = Vector3.Distance(camPos, anchor);
+                if (dist > WormLabelMaxDistance)
+                {
+                    if (label.gameObject.activeSelf)
+                    {
+                        label.gameObject.SetActive(false);
+                    }
+                    continue;
+                }
+                Vector3 sp = wormLabelCamera
+                    .WorldToScreenPoint(anchor);
+                bool onScreen = sp.z >= 0f
+                    && sp.x >= 0f && sp.x <= Screen.width
+                    && sp.y >= 0f && sp.y <= Screen.height;
+                if (!onScreen)
+                {
+                    if (label.gameObject.activeSelf)
+                    {
+                        label.gameObject.SetActive(false);
+                    }
+                    continue;
+                }
+                float alpha = dist <= WormLabelFadeStart
+                    ? 1f
+                    : 1f - (dist - WormLabelFadeStart)
+                        / (WormLabelMaxDistance
+                            - WormLabelFadeStart);
+                if (Mathf.Abs(alpha - m.LabelAlpha) > 0.01f)
+                {
+                    m.LabelAlpha = alpha;
+                    Color c = WormLabelColour;
+                    c.a = alpha;
+                    label.color = c;
+                }
+                if (!label.gameObject.activeSelf)
+                {
+                    label.gameObject.SetActive(true);
+                }
+                label.rectTransform.anchoredPosition =
+                    new Vector2((sp.x - halfW) / scale,
+                        (sp.y - halfH) / scale);
+            }
         }
 
         private static Material LightningMaterial(Color colour)

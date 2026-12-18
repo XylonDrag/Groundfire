@@ -705,7 +705,7 @@ namespace Groundfire
         // 2026-12-15 (build #390 / v382 — Dune system): one water
         // material per Dune planet (own blue/green shade, own
         // instance so Update scrolls every built Dune ocean).
-        private readonly Material[] waterMaterialsDune = new Material[WorldData.DuneWorldCount];
+        private readonly Material[] waterMaterialsDune = new Material[WorldData.GenericWorldCount];
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -1774,10 +1774,10 @@ namespace Groundfire
         // Idempotent per planet; called by DuneWorlds.EnsureBuilt
         // on first travel, never at startup. The sky station is
         // TownBuilder's, the side/deep stations OceanStations'.
-        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.GenericWorldCount];
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt[WorldData.GenericIndex(world)])
             {
                 return;
             }
@@ -1788,7 +1788,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             instance.BuildDuneWorld(world);
-            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+            s_duneBuilt[WorldData.GenericIndex(world)] = true;
         }
 
         private void BuildDuneWorld(WorldId world)
@@ -1826,8 +1826,8 @@ namespace Groundfire
             BuildWater(offsetX, nameSuffix);
             BuildSeabedExtension(offsetX, nameSuffix);
             BuildBridge(offsetX, nameSuffix);
-            BuildRig(offsetX, nameSuffix, WorldData.DuneTown(world, 3));
-            BuildWaterStation(offsetX, nameSuffix, WorldData.DuneTown(world, 5));
+            BuildRig(offsetX, nameSuffix, WorldData.GenericTown(world, 3));
+            BuildWaterStation(offsetX, nameSuffix, WorldData.GenericTown(world, 5));
             BuildGuideBeacons(offsetX, nameSuffix);
             OceanFishing duneFishing = gameObject.AddComponent<OceanFishing>();
             duneFishing.World = world;
@@ -2600,9 +2600,9 @@ namespace Groundfire
             // walks deep blue -> emerald across each block of
             // six planets and brightens per block, so all 24
             // differ while red stays the minor channel.
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
-                int duneIndex = WorldData.DuneIndex(world);
+                int duneIndex = WorldData.GenericIndex(world);
                 float t = (duneIndex % 6) / 5f;
                 Color shade = Color.Lerp(new Color(0.04f, 0.22f, 0.50f),
                     new Color(0.08f, 0.55f, 0.32f), t);
@@ -2773,9 +2773,9 @@ namespace Groundfire
             }
             // 2026-12-15 (build #390 — Dune system): per-planet
             // storage so Update scrolls every built Dune ocean.
-            else if (WorldData.IsDuneWorld(world))
+            else if (WorldData.IsGenericPlanetWorld(world))
             {
-                waterMaterialsDune[WorldData.DuneIndex(world)] = mat;
+                waterMaterialsDune[WorldData.GenericIndex(world)] = mat;
             }
 
             // 2026-12-08 (build #266 — Water World, marker

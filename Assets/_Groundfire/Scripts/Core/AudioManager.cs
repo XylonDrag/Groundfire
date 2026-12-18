@@ -357,6 +357,135 @@ namespace Groundfire
         private float MusicFactor() { return musicMuted ? 0f : musicVolumeUser; }
         private float SfxFactor() { return sfxMuted ? 0f : sfxVolumeUser; }
 
+        // 2026-12-18 (Jesse, build #402): Options Page 2 SOUND —
+        // one volume slider per major sound-effect category
+        // (primary / secondary / turret / auto fire / enemy fire,
+        // driving, flying, and the rest of the game's SFX
+        // grouped). Each is 0..1, persisted in PlayerPrefs,
+        // default 1 (existing saves hear no change), and
+        // multiplies UNDER the master SOUND slider / mute
+        // (SfxFactor): one-shots scale at their PlayOneShot
+        // volume, loops at their per-frame target volume, so a
+        // slider applies live with no restart. Music keeps its
+        // own Page 1 slider and is not duplicated here.
+        // AUTO FIRE is the player's own automatic fire: primaries
+        // while the AUTO FIRE latch is on, plus the deployed
+        // sentry gun. ENEMY FIRE is separate (Jesse, 2026-12-18):
+        // NPC shots.
+        public enum SoundCategory
+        {
+            PrimaryFire,
+            SecondaryFire,
+            TurretFire,
+            AutoFire,
+            EnemyFire,
+            Driving,
+            Flying,
+            Boost,
+            Explosions,
+            Impacts,
+            Voices,
+            UiClicks,
+            Rewards,
+            WaterDiving,
+            Ambience,
+            Seasonal,
+            SpecialFx,
+            Count
+        }
+
+        private static readonly string[] SoundCategoryLabels =
+        {
+            "PRIMARY FIRE",
+            "SECONDARY FIRE",
+            "TURRET FIRE",
+            "AUTO FIRE",
+            "ENEMY FIRE",
+            "DRIVING",
+            "FLYING",
+            "BOOST",
+            "EXPLOSIONS",
+            "IMPACTS",
+            "VOICES",
+            "UI CLICKS",
+            "REWARDS",
+            "WATER / DIVING",
+            "AMBIENCE",
+            "SEASONAL",
+            "SPECIAL FX"
+        };
+
+        private const string SoundVolumeKeyPrefix =
+            "Groundfire.SoundVolume.";
+
+        private readonly float[] soundCategoryVolumes =
+            new float[(int)SoundCategory.Count];
+
+        public static int SoundCategoryCount
+        {
+            get { return (int)SoundCategory.Count; }
+        }
+
+        public static string SoundCategoryLabel(SoundCategory category)
+        {
+            int i = (int)category;
+            return i >= 0 && i < SoundCategoryLabels.Length
+                ? SoundCategoryLabels[i] : category.ToString();
+        }
+
+        /// <summary>Options Page 2: one category's volume 0..1
+        /// (default 1). Persisted the moment it changes.</summary>
+        public static float GetSoundVolume(SoundCategory category)
+        {
+            int i = (int)category;
+            if (i < 0 || i >= (int)SoundCategory.Count)
+            {
+                return 1f;
+            }
+            return instance != null
+                ? instance.soundCategoryVolumes[i]
+                : Mathf.Clamp01(PlayerPrefs.GetFloat(
+                    SoundVolumeKeyPrefix + category, 1f));
+        }
+
+        public static void SetSoundVolume(
+            SoundCategory category, float value)
+        {
+            int i = (int)category;
+            if (i < 0 || i >= (int)SoundCategory.Count)
+            {
+                return;
+            }
+            float v = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(SoundVolumeKeyPrefix + category, v);
+            PlayerPrefs.Save();
+            if (instance != null)
+            {
+                instance.soundCategoryVolumes[i] = v;
+            }
+        }
+
+        private float CategoryFactor(SoundCategory category)
+        {
+            int i = (int)category;
+            return i >= 0 && i < soundCategoryVolumes.Length
+                ? soundCategoryVolumes[i] : 1f;
+        }
+
+        // One categorized one-shot on the shared SFX source. The
+        // source volume already carries the master SOUND slider /
+        // mute (set every frame in Update), so the category
+        // volume multiplies under it.
+        private void PlaySfx(
+            SoundCategory category, AudioClip clip, float volume)
+        {
+            if (clip != null)
+            {
+                sfxSource.PlayOneShot(clip,
+                    Mathf.Clamp01(volume) * CategoryFactor(category));
+            }
+        }
+
         // Rate limits (seconds) so repeated triggers cannot spam.
         private const float ThudMinInterval = 0.35f;
         private const float ChimeMinInterval = 0.4f;
@@ -715,6 +844,22 @@ namespace Groundfire
         private bool musicPlaying;
         private bool musicPaused;
         private bool switchingMusic; // fading out to swap the track
+        // 2026-12-18 (build #402, Jesse): app background /
+        // foreground audio resume. Switching to another app
+        // and back left music + SFX dead: nothing in the game
+        // handled OnApplicationPause / OnApplicationFocus, so
+        // the audio Unity suspended on backgrounding was never
+        // restored (listener left paused / sources left in a
+        // paused-or-stopped state, and gameplay music had no
+        // self-heal — only the menu track did). State below
+        // drives HandleAppBackgrounded / Foregrounded and the
+        // scheduled resume retries in Update.
+        private bool appInBackground;
+        private AudioClip musicClipBeforeBackground;
+        private float musicTimeBeforeBackground = -1f;
+        private float audioResumeRetryAt = -1f;
+        private int audioResumeRetriesLeft;
+        private float audioResumeMusicTimeCheck = -1f;
         private float battleTimer;
         private AudioClip fireClip;
         private AudioClip explosionClip;
@@ -905,6 +1050,15 @@ namespace Groundfire
             // 2026-12-06 (Jesse, build #177): music source choice —
             // default 0 = vehicle music (today's behaviour).
             musicSourceGameDefault = PlayerPrefs.GetInt(MusicSourceKey, 0) == 1;
+            // 2026-12-18 (Jesse, build #402): Page 2 category
+            // volumes — absent keys default to 1 (full), so an
+            // existing save hears exactly what it heard before.
+            for (int i = 0; i < soundCategoryVolumes.Length; i++)
+            {
+                soundCategoryVolumes[i] = Mathf.Clamp01(
+                    PlayerPrefs.GetFloat(SoundVolumeKeyPrefix
+                        + (SoundCategory)i, 1f));
+            }
         }
 
         // ---------- public control (music state) ----------
@@ -1010,6 +1164,202 @@ namespace Groundfire
             instance.musicPaused = false;
         }
 
+        // ---------- app background / foreground (build #402) ----------
+
+        /// <summary>2026-12-18 (Jesse): leaving the game open,
+        /// switching windows/apps and coming back killed the
+        /// music and sound. Android suspends Unity's audio on
+        /// backgrounding; with no pause/focus handler anywhere
+        /// in the game, nothing restored it on return. Both
+        /// callbacks funnel into the two handlers below (focus
+        /// covers split-screen / notification-shade trips that
+        /// never fully pause; pause covers full backgrounding).
+        /// The handlers are idempotent — whichever fires second
+        /// is a no-op.</summary>
+        private void OnApplicationPause(bool pauseStatus)
+        {
+            if (pauseStatus)
+            {
+                HandleAppBackgrounded();
+            }
+            else
+            {
+                HandleAppForegrounded();
+            }
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (hasFocus)
+            {
+                HandleAppForegrounded();
+            }
+            else
+            {
+                HandleAppBackgrounded();
+            }
+        }
+
+        private void HandleAppBackgrounded()
+        {
+            if (appInBackground)
+            {
+                return;
+            }
+            appInBackground = true;
+            audioResumeRetryAt = -1f;
+            audioResumeRetriesLeft = 0;
+            // Remember where the music was so the foreground
+            // handler can put it back if the source comes back
+            // stopped or reset. A pause-menu pause keeps its
+            // own state (musicPaused) and is not captured here.
+            musicClipBeforeBackground = null;
+            musicTimeBeforeBackground = -1f;
+            if (musicPlaying && !musicPaused && musicSource != null
+                && musicSource.clip != null && musicSource.isPlaying)
+            {
+                musicClipBeforeBackground = musicSource.clip;
+                musicTimeBeforeBackground = musicSource.time;
+            }
+            // Pause the listener ourselves so the state is
+            // known and ours to restore — the foreground
+            // handler clears exactly this. Docking voices
+            // (ignoreListenerPause) are scheduled lines; they
+            // are left to the DSP timeline as before.
+            AudioListener.pause = true;
+        }
+
+        private void HandleAppForegrounded()
+        {
+            if (!appInBackground)
+            {
+                return;
+            }
+            appInBackground = false;
+            ResumeAudioAfterForeground();
+            // The audio device can take a moment to come back
+            // on Android, and a source can report isPlaying
+            // while its clock is frozen. Retry a few times on
+            // realtime (Update polls audioResumeRetryAt) so a
+            // slow device still recovers without the player
+            // touching anything.
+            audioResumeRetriesLeft = 3;
+            audioResumeRetryAt = Time.realtimeSinceStartup + 0.35f;
+            audioResumeMusicTimeCheck = musicSource != null
+                ? musicSource.time : -1f;
+        }
+
+        /// <summary>Restore everything backgrounding suspended:
+        /// the listener, the music (same track, same position
+        /// where the source lost it), and every loop source.
+        /// Volumes are untouched — Update re-applies master /
+        /// mute / Page 2 category factors every frame, and the
+        /// menu no-gameplay-SFX rule is untouched (this only
+        /// un-pauses sources the game itself had playing; the
+        /// per-frame loop drivers re-pause anything that
+        /// should be silent, at volume 0, next frame). A
+        /// pause-menu music pause (musicPaused) is respected:
+        /// backgrounding from the pause menu returns to the
+        /// pause menu still paused.</summary>
+        private void ResumeAudioAfterForeground()
+        {
+            AudioListener.pause = false;
+            AudioListener.volume = 1f;
+            if (musicPlaying && !musicPaused && musicSource != null
+                && musicSource.clip != null && !switchingMusic)
+            {
+                if (!musicSource.isPlaying)
+                {
+                    musicSource.UnPause();
+                }
+                if (!musicSource.isPlaying)
+                {
+                    musicSource.Play();
+                    // Put the track back where it was when the
+                    // app left the foreground, if this is still
+                    // that track and the position is sane.
+                    if (musicClipBeforeBackground != null
+                        && musicSource.clip == musicClipBeforeBackground
+                        && musicTimeBeforeBackground > 0f
+                        && musicTimeBeforeBackground
+                            < musicSource.clip.length - 0.25f)
+                    {
+                        musicSource.time = musicTimeBeforeBackground;
+                    }
+                }
+            }
+            // Loops + one-shot sources: UnPause is a no-op on a
+            // source that was never paused, and the inactive
+            // loops sit at volume 0 under their per-frame
+            // drivers, so this cannot blare a parked loop. The
+            // drivers (UpdateEngine / UpdateLoopSource) also
+            // Play() a wanted loop that is not playing.
+            UnPauseSource(engineSource);
+            UnPauseSource(driveLoopSource);
+            UnPauseSource(flyLoopSource);
+            UnPauseSource(diveLoopSource);
+            UnPauseSource(ecto1SirenSource);
+            UnPauseSource(loungeAmbienceSource);
+            UnPauseSource(sfxSource);
+            UnPauseSource(voidCallSource);
+            UnPauseSource(dockingVoiceSource);
+            UnPauseSource(dockingVoiceSourceB);
+        }
+
+        private static void UnPauseSource(AudioSource source)
+        {
+            if (source != null && source.clip != null)
+            {
+                source.UnPause();
+            }
+        }
+
+        /// <summary>Polled from Update: the scheduled
+        /// foreground retries. Each retry re-runs the resume;
+        /// if the music claims to be playing but its clock has
+        /// not moved since the last check (zombie source after
+        /// an audio-device restart), restart it at the
+        /// captured position. Stops after the retry budget —
+        /// the UpdateMusic self-heal below remains as the
+        /// permanent backstop.</summary>
+        private void UpdateAudioResumeRetries()
+        {
+            if (audioResumeRetriesLeft <= 0 || audioResumeRetryAt < 0f
+                || Time.realtimeSinceStartup < audioResumeRetryAt)
+            {
+                return;
+            }
+            audioResumeRetriesLeft--;
+            audioResumeRetryAt = Time.realtimeSinceStartup + 0.75f;
+            bool musicClockFrozen = musicPlaying && !musicPaused
+                && musicSource != null && musicSource.clip != null
+                && musicSource.isPlaying
+                && audioResumeMusicTimeCheck >= 0f
+                && Mathf.Abs(musicSource.time
+                    - audioResumeMusicTimeCheck) < 0.01f
+                && musicSource.time < musicSource.clip.length - 0.5f;
+            if (musicClockFrozen)
+            {
+                float restoreAt = musicTimeBeforeBackground > 0f
+                    && musicSource.clip == musicClipBeforeBackground
+                    ? musicTimeBeforeBackground : musicSource.time;
+                musicSource.Stop();
+                musicSource.Play();
+                if (restoreAt > 0f
+                    && restoreAt < musicSource.clip.length - 0.25f)
+                {
+                    musicSource.time = restoreAt;
+                }
+            }
+            ResumeAudioAfterForeground();
+            audioResumeMusicTimeCheck = musicSource != null
+                ? musicSource.time : -1f;
+            if (audioResumeRetriesLeft <= 0)
+            {
+                audioResumeRetryAt = -1f;
+            }
+        }
+
         /// <summary>2026-12-01 (Jesse): the main menu is silent
         /// for gameplay SFX — no turret / weapon / explosion /
         /// collision / splash / docking sound may ever play while
@@ -1051,7 +1401,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+                manager.PlaySfx(SoundCategory.PrimaryFire, clip, Mathf.Clamp01(volume));
             }
         }
 
@@ -1061,7 +1411,8 @@ namespace Groundfire
         /// fitted, or an NPC) — the generic GoF2 blaster clip.
         /// The caller still owns NotifyPlayerFired for the battle
         /// music hold.</summary>
-        public static void PlayPrimaryFire(WeaponDef def, float volume)
+        public static void PlayPrimaryFire(WeaponDef def, float volume,
+            bool autoFire = false, bool enemyFire = false)
         {
             if (MenuShowing())
             {
@@ -1078,7 +1429,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+                manager.PlaySfx((enemyFire ? SoundCategory.EnemyFire : autoFire ? SoundCategory.AutoFire : SoundCategory.PrimaryFire), clip, Mathf.Clamp01(volume));
             }
         }
 
@@ -1111,7 +1462,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.sfxSource.PlayOneShot(clip, 0.5f);
+                manager.PlaySfx(SoundCategory.SecondaryFire, clip, 0.5f);
             }
         }
 
@@ -1120,7 +1471,8 @@ namespace Groundfire
         /// null falls back to the Hammerhead clip — every turret in
         /// the catalogue is GoF2, so the fallback is a real GoF2
         /// turret sound, not the synth.</summary>
-        public static void PlayTurretFire(WeaponDef def, float volume)
+        public static void PlayTurretFire(WeaponDef def, float volume,
+            bool autoFire = false)
         {
             if (MenuShowing())
             {
@@ -1136,7 +1488,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+                manager.PlaySfx((autoFire ? SoundCategory.AutoFire : SoundCategory.TurretFire), clip, Mathf.Clamp01(volume));
             }
         }
 
@@ -1168,7 +1520,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.sfxSource.PlayOneShot(clip, 0.8f);
+                manager.PlaySfx(SoundCategory.Impacts, clip, 0.8f);
             }
         }
 
@@ -1425,7 +1777,7 @@ namespace Groundfire
             manager.EnsureSfx();
             if (manager.explosionClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.explosionClip, 0.9f);
+                manager.PlaySfx(SoundCategory.Explosions, manager.explosionClip, 0.9f);
             }
         }
 
@@ -1444,7 +1796,7 @@ namespace Groundfire
             manager.EnsureSfx();
             if (manager.chimeClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.chimeClip, 0.6f);
+                manager.PlaySfx(SoundCategory.Rewards, manager.chimeClip, 0.6f);
             }
         }
 
@@ -1454,7 +1806,7 @@ namespace Groundfire
             manager.EnsureSfx();
             if (manager.clickClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.clickClip, 0.35f);
+                manager.PlaySfx(SoundCategory.UiClicks, manager.clickClip, 0.35f);
             }
         }
 
@@ -1488,7 +1840,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.sfxSource.PlayOneShot(clip, 0.8f);
+                manager.PlaySfx(SoundCategory.Voices, clip, 0.8f);
             }
         }
 
@@ -1516,7 +1868,8 @@ namespace Groundfire
             manager.loungeAmbienceSource.Stop();
             manager.loungeAmbienceSource.clip = manager.loungeAmbienceClip;
             manager.loungeAmbienceSource.loop = true;
-            manager.loungeAmbienceSource.volume = 0.25f * manager.SfxFactor();
+            manager.loungeAmbienceSource.volume = 0.25f * manager.SfxFactor()
+                * manager.CategoryFactor(SoundCategory.Ambience);
             manager.loungeAmbienceSource.Play();
         }
 
@@ -1546,13 +1899,13 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.boostDownloadedClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.boostDownloadedClip, 0.7f);
+                manager.PlaySfx(SoundCategory.Boost, manager.boostDownloadedClip, 0.7f);
                 return;
             }
             manager.EnsureSfx();
             if (manager.boostClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.boostClip, 0.7f);
+                manager.PlaySfx(SoundCategory.Boost, manager.boostClip, 0.7f);
             }
         }
 
@@ -1566,7 +1919,7 @@ namespace Groundfire
             manager.EnsureSfx();
             if (manager.liftClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.liftClip, 0.6f);
+                manager.PlaySfx(SoundCategory.Flying, manager.liftClip, 0.6f);
             }
         }
 
@@ -1583,13 +1936,13 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.jetLandingClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.jetLandingClip, 0.7f);
+                manager.PlaySfx(SoundCategory.Flying, manager.jetLandingClip, 0.7f);
                 return;
             }
             manager.EnsureSfx();
             if (manager.landClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.landClip, 0.7f);
+                manager.PlaySfx(SoundCategory.Flying, manager.landClip, 0.7f);
             }
         }
 
@@ -1606,7 +1959,7 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.stealthClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.stealthClip, 0.7f);
+                manager.PlaySfx(SoundCategory.SpecialFx, manager.stealthClip, 0.7f);
             }
         }
 
@@ -1627,7 +1980,7 @@ namespace Groundfire
             AudioClip clip = isAir ? manager.airStuntClip : manager.driveStuntClip;
             if (clip != null)
             {
-                manager.sfxSource.PlayOneShot(clip, 0.7f);
+                manager.PlaySfx((isAir ? SoundCategory.Flying : SoundCategory.Driving), clip, 0.7f);
             }
         }
 
@@ -1649,7 +2002,7 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.splashInClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.splashInClip, 0.7f);
+                manager.PlaySfx(SoundCategory.WaterDiving, manager.splashInClip, 0.7f);
             }
         }
 
@@ -1666,7 +2019,7 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.portalClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.portalClip, 0.7f);
+                manager.PlaySfx(SoundCategory.SpecialFx, manager.portalClip, 0.7f);
             }
         }
 
@@ -1686,7 +2039,7 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.brakeClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.brakeClip, 0.7f);
+                manager.PlaySfx(SoundCategory.Driving, manager.brakeClip, 0.7f);
             }
         }
 
@@ -1704,7 +2057,7 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.muscleStartClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.muscleStartClip, 0.8f);
+                manager.PlaySfx(SoundCategory.Driving, manager.muscleStartClip, 0.8f);
             }
         }
 
@@ -1864,7 +2217,8 @@ namespace Groundfire
             src.bypassEffects = true;
             src.bypassListenerEffects = true;
             src.bypassReverbZones = true;
-            src.volume = SfxFactor() * 0.9f;
+            src.volume = SfxFactor() * 0.9f
+                    * CategoryFactor(SoundCategory.Voices);
             return src;
         }
 
@@ -1889,7 +2243,8 @@ namespace Groundfire
                     ? dockingVoiceSourceB : dockingVoiceSource;
                 dockingVoiceUseB = !dockingVoiceUseB;
                 src.clip = clip;
-                src.volume = SfxFactor() * 0.9f;
+                src.volume = SfxFactor() * 0.9f
+                    * CategoryFactor(SoundCategory.Voices);
                 src.PlayScheduled(startAt);
                 startAt += clip.length + DockingVoiceGapSeconds;
                 any = true;
@@ -2035,7 +2390,7 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.splashInClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.splashInClip, 0.9f);
+                manager.PlaySfx(SoundCategory.WaterDiving, manager.splashInClip, 0.9f);
             }
         }
 
@@ -2049,7 +2404,7 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.splashOutClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.splashOutClip, 0.9f);
+                manager.PlaySfx(SoundCategory.WaterDiving, manager.splashOutClip, 0.9f);
             }
         }
 
@@ -2070,7 +2425,7 @@ namespace Groundfire
             manager.EnsureDownloadedSfx();
             if (manager.sonarPingClip != null)
             {
-                manager.sfxSource.PlayOneShot(manager.sonarPingClip, 0.6f);
+                manager.PlaySfx(SoundCategory.WaterDiving, manager.sonarPingClip, 0.6f);
             }
         }
 
@@ -2078,6 +2433,9 @@ namespace Groundfire
 
         private void Update()
         {
+            // Build #402: foreground audio-resume retries run
+            // first, on realtime, whatever the game state.
+            UpdateAudioResumeRetries();
             float dt = Time.deltaTime;
             GameManager gameManager = GameManager.Instance;
             VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
@@ -2097,15 +2455,26 @@ namespace Groundfire
             }
             if (voidCallSource != null)
             {
-                voidCallSource.volume = SfxFactor() * VoidCallVolume;
+                voidCallSource.volume = SfxFactor() * VoidCallVolume
+                    * CategoryFactor(SoundCategory.Voices);
             }
             if (dockingVoiceSource != null)
             {
-                dockingVoiceSource.volume = SfxFactor() * 0.9f;
+                dockingVoiceSource.volume = SfxFactor() * 0.9f
+                    * CategoryFactor(SoundCategory.Voices);
             }
             if (dockingVoiceSourceB != null)
             {
-                dockingVoiceSourceB.volume = SfxFactor() * 0.9f;
+                dockingVoiceSourceB.volume = SfxFactor() * 0.9f
+                    * CategoryFactor(SoundCategory.Voices);
+            }
+            // Page 2 AMBIENCE applies live to the lounge loop
+            // too (its volume is otherwise set once on open).
+            if (loungeAmbienceSource != null
+                && loungeAmbienceSource.isPlaying)
+            {
+                loungeAmbienceSource.volume = 0.25f * SfxFactor()
+                    * CategoryFactor(SoundCategory.Ambience);
             }
             if (menuShowing && dockingVoiceFreeAt > AudioSettings.dspTime)
             {
@@ -2161,7 +2530,12 @@ namespace Groundfire
                 if (musicPlaying && !musicPaused && menuClip != null
                     && musicSource.clip == menuClip && !musicSource.isPlaying)
                 {
-                    musicSource.Play();
+                    // Build #402: UnPause first — see UpdateEngine.
+                    musicSource.UnPause();
+                    if (!musicSource.isPlaying)
+                    {
+                        musicSource.Play();
+                    }
                 }
                 return;
             }
@@ -2523,6 +2897,25 @@ namespace Groundfire
                 }
                 return;
             }
+            // Build #402 (Jesse): gameplay music self-heal —
+            // the menu track already had one; gameplay did
+            // not, so a source stopped by an app switch (or
+            // any audio interruption) stayed silent for the
+            // rest of the session. If music should be playing
+            // (musicPlaying, not pause-menu paused — both
+            // guarded at the top — not mid-switch, desired
+            // track loaded) and is not, restart it. Playlist
+            // advance above runs first, so a track that ended
+            // naturally still advances instead of restarting.
+            if (!musicSource.isPlaying && desired != null
+                && musicSource.clip == desired)
+            {
+                musicSource.UnPause();
+                if (!musicSource.isPlaying)
+                {
+                    musicSource.Play();
+                }
+            }
             bool garageOpen = GarageUI.Instance != null && GarageUI.Instance.IsOpen;
             bool dialogueOpen = DialogueUI.IsDialogueOpen;
             bool battle = battleTimer > 0f;
@@ -2557,7 +2950,12 @@ namespace Groundfire
                 // 2026-12-01 (Jesse): Options menu — the engine hum
                 // rides the SFX channel, so the sound volume / mute
                 // applies here too (muted → target 0 → paused below).
-                targetVolume = (0.06f + 0.20f * speedRatio) * SfxFactor();
+                targetVolume = (0.06f + 0.20f * speedRatio) * SfxFactor()
+                    * CategoryFactor(vehicle.IsDiving
+                        ? SoundCategory.WaterDiving
+                        : vehicle.IsFlying
+                            ? SoundCategory.Flying
+                            : SoundCategory.Driving);
                 targetPitch = 0.75f + 0.85f * speedRatio
                     + (vehicle.IsBoosting ? 0.15f : 0f)
                     + (vehicle.IsFlying ? 0.10f : 0f);
@@ -2577,7 +2975,14 @@ namespace Groundfire
             }
             if (!engineSource.isPlaying)
             {
-                engineSource.Play();
+                // Build #402: UnPause first — a source the
+                // system paused on backgrounding may not
+                // restart from Play alone.
+                engineSource.UnPause();
+                if (!engineSource.isPlaying)
+                {
+                    engineSource.Play();
+                }
             }
             float k = Time.deltaTime > 0f ? 1f - Mathf.Exp(-6f * Time.deltaTime) : 1f;
             engineSource.volume = Mathf.Lerp(engineSource.volume, targetVolume, k);
@@ -2666,11 +3071,14 @@ namespace Groundfire
             bool diveActive = wantDive && diveLoopClip != null;
             downloadedLoopActive = driveActive || flyActive || diveActive;
             UpdateLoopSource(driveLoopSource, muscleDriveLoopClip, driveActive,
-                (0.10f + 0.30f * speedRatio) * SfxFactor(), 0.80f + 0.60f * speedRatio);
+                (0.10f + 0.30f * speedRatio) * SfxFactor()
+                    * CategoryFactor(SoundCategory.Driving), 0.80f + 0.60f * speedRatio);
             UpdateLoopSource(flyLoopSource, jetFlyLoopClip, flyActive,
-                (0.08f + 0.22f * speedRatio) * SfxFactor(), 0.90f + 0.40f * speedRatio);
+                (0.08f + 0.22f * speedRatio) * SfxFactor()
+                    * CategoryFactor(SoundCategory.Flying), 0.90f + 0.40f * speedRatio);
             UpdateLoopSource(diveLoopSource, diveLoopClip, diveActive,
-                (0.10f + 0.30f * speedRatio) * SfxFactor(), 0.85f + 0.50f * speedRatio);
+                (0.10f + 0.30f * speedRatio) * SfxFactor()
+                    * CategoryFactor(SoundCategory.WaterDiving), 0.85f + 0.50f * speedRatio);
         }
 
         /// <summary>2026-12-13 (build #383, Jesse): the Ecto-1
@@ -2694,7 +3102,8 @@ namespace Groundfire
                 && !DialogueUI.IsDialogueOpen
                 && Mathf.Abs(vehicle.Speed) > 0.5f;
             UpdateLoopSource(ecto1SirenSource, ecto1SirenClip, active,
-                0.35f * SfxFactor(), 1.0f);
+                0.35f * SfxFactor()
+                    * CategoryFactor(SoundCategory.SpecialFx), 1.0f);
         }
 
         /// <summary>2026-12-04 (build #106, Jesse): the sonar ping
@@ -2740,7 +3149,12 @@ namespace Groundfire
             }
             if (!source.isPlaying)
             {
-                source.Play();
+                // Build #402: UnPause first — see UpdateEngine.
+                source.UnPause();
+                if (!source.isPlaying)
+                {
+                    source.Play();
+                }
             }
             float k = Time.deltaTime > 0f ? 1f - Mathf.Exp(-6f * Time.deltaTime) : 1f;
             source.volume = Mathf.Lerp(source.volume, targetVolume, k);

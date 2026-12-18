@@ -150,7 +150,7 @@ public class KahdorJump : MonoBehaviour
     // spiral per Dune planet, indexed by DuneIndex, each in
     // the planet's DuneData accent colour.
     private static readonly Texture2D[] spiralTexturesDune =
-        new Texture2D[WorldData.DuneWorldCount];
+        new Texture2D[WorldData.GenericWorldCount];
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -353,7 +353,7 @@ public class KahdorJump : MonoBehaviour
         }
         // 2026-12-15 (build #390 / v382 — Dune system): same
         // lazy-build safety net, generic over the 24 planets.
-        if (WorldData.IsDuneWorld(dest.World) && !DuneWorlds.IsBuilt(dest.World))
+        if (WorldData.IsGenericPlanetWorld(dest.World) && !DuneWorlds.IsBuilt(dest.World))
         {
             StartCoroutine(BuildDuneThenJump(dest));
             return;
@@ -1166,7 +1166,7 @@ public class KahdorJump : MonoBehaviour
                 // the Earth clamp (Earth easternmost now).
                 // 2026-12-15 (build #390 / v382 — Dune system):
                 // widest span ends at the Sikun clamp now.
-                spaceMaxX = GalaxyTravel.TransitClampMaxXDuneLast;
+                spaceMaxX = GalaxyTravel.TransitClampMaxXGof2Last;
             }
             else
             {
@@ -1435,7 +1435,7 @@ public class KahdorJump : MonoBehaviour
         // 2026-12-15 (build #390 / v382 — Dune system): the
         // planet's DuneData accent lifted to emissive strength
         // (brightest channel to 2.0, the Sol pattern).
-        if (WorldData.IsDuneWorld(world))
+        if (WorldData.IsGenericPlanetWorld(world))
         {
             Color accent = DuneData.AccentFor(world);
             float lift = 2.0f / Mathf.Max(0.01f,
@@ -1786,9 +1786,9 @@ public class KahdorJump : MonoBehaviour
                 return spiralTexturePluto;
             }
         }
-        else if (WorldData.IsDuneWorld(world))
+        else if (WorldData.IsGenericPlanetWorld(world))
         {
-            Texture2D cached = spiralTexturesDune[WorldData.DuneIndex(world)];
+            Texture2D cached = spiralTexturesDune[WorldData.GenericIndex(world)];
             if (cached != null)
             {
                 return cached;
@@ -1827,7 +1827,7 @@ public class KahdorJump : MonoBehaviour
                 float arm = Mathf.Clamp01(wave * 0.5f + 0.5f);
                 float core = Mathf.Clamp01(1f - r * 0.7f);
                 float brightness = 0.25f + 0.75f * arm * core;
-                Color col = WorldData.IsDuneWorld(world)
+                Color col = WorldData.IsGenericPlanetWorld(world)
                     ? Color.Lerp(DuneData.AccentFor(world),
                         DuneData.AccentFor(world) * 0.35f, r)
                     : world == WorldId.Void
@@ -1993,9 +1993,9 @@ public class KahdorJump : MonoBehaviour
         {
             spiralTexturePluto = tex;
         }
-        else if (WorldData.IsDuneWorld(world))
+        else if (WorldData.IsGenericPlanetWorld(world))
         {
-            spiralTexturesDune[WorldData.DuneIndex(world)] = tex;
+            spiralTexturesDune[WorldData.GenericIndex(world)] = tex;
         }
         else if (world == WorldId.Vossk)
         {

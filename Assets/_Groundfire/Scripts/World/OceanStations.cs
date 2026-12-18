@@ -785,16 +785,16 @@ namespace Groundfire
             6, 7, 8, 9, 10, 11, 12, 13, 22, 23, 24, 25, 26, 27,
         };
         private static readonly StationDef[][] s_duneStations =
-            new StationDef[WorldData.DuneWorldCount][];
+            new StationDef[WorldData.GenericWorldCount][];
         private static StationDef[] DuneStationsFor(WorldId world)
         {
-            int i = WorldData.DuneIndex(world);
+            int i = WorldData.GenericIndex(world);
             if (s_duneStations[i] == null)
             {
                 StationDef[] defs = new StationDef[DuneStationSlots.Length];
                 for (int k = 0; k < DuneStationSlots.Length; k++)
                 {
-                    TownId town = WorldData.DuneTown(world, DuneStationSlots[k]);
+                    TownId town = WorldData.GenericTown(world, DuneStationSlots[k]);
                     defs[k] = new StationDef(town, WorldData.TownPos(town));
                 }
                 s_duneStations[i] = defs;
@@ -857,7 +857,7 @@ namespace Groundfire
             // exact and the legacy multi-world scan below never
             // pays for 24 more worlds).
             WorldId duneWorld = WorldData.WorldForX(x);
-            if (WorldData.IsDuneWorld(duneWorld))
+            if (WorldData.IsGenericPlanetWorld(duneWorld))
             {
                 return TryDeckHeightIn(x, z, DuneStationsFor(duneWorld), out deckY);
             }
@@ -1510,10 +1510,10 @@ namespace Groundfire
         // (slots 6-13, 22-27), generic for all 24. Idempotent
         // per planet; same pattern as EnsureEarth. Called by
         // the DuneWorlds OceanStations step.
-        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.GenericWorldCount];
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt[WorldData.GenericIndex(world)])
             {
                 return;
             }
@@ -1528,7 +1528,7 @@ namespace Groundfire
                 // ocean, so its water/deep stations are never
                 // built (Mars precedent). The 8 ground towns +
                 // sky station are its garages.
-                s_duneBuilt[WorldData.DuneIndex(world)] = true;
+                s_duneBuilt[WorldData.GenericIndex(world)] = true;
                 return;
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
@@ -1537,7 +1537,7 @@ namespace Groundfire
             {
                 instance.BuildStation(defs[i].Town, defs[i].Pos);
             }
-            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+            s_duneBuilt[WorldData.GenericIndex(world)] = true;
         }
 
         private void Awake()
@@ -1588,7 +1588,7 @@ namespace Groundfire
             // legacy multi-world poll below never pays for 24
             // more worlds, and Dune never falls into it.
             WorldId playerWorld = WorldData.WorldForX(p.x);
-            if (WorldData.IsDuneWorld(playerWorld))
+            if (WorldData.IsGenericPlanetWorld(playerWorld))
             {
                 if (IsNearPad(p, DuneStationsFor(playerWorld)))
                 {

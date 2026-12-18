@@ -2271,7 +2271,7 @@ namespace Groundfire
                     return new VehicleData(VehicleId.EnterpriseNCC1701, "U.S.S. Enterprise NCC-1701",
                         450000, 55f, 18f, 0.7f, 4500f, 60, "Heavy MG", 14f, 6f);
                 case VehicleId.TmntTurtleVan:
-                    // 2026-12-17 build #400 (v392): stats PROPOSED (Jewel's calls) — armoured party van, 6.85 m min-scale rule, heavy hull, big cargo.
+                    // 2026-12-17 build #400 (v392): stats PROPOSED (Jewel's calls) — armoured party van, heavy hull, big cargo. Build #402 (Jesse, 2026-12-18): scale halved to 3.425 m; stats unchanged.
                     return new VehicleData(VehicleId.TmntTurtleVan, "TMNT Turtle Van",
                         32000, 46f, 28f, 1.3f, 850f, 14, "Heavy MG", 14f, 6f);
                 case VehicleId.OptimusPrimeG1:
@@ -2303,8 +2303,8 @@ namespace Groundfire
                     return new VehicleData(VehicleId.MadMaxInterceptor, "Mad Max Interceptor",
                         38000, 60f, 40f, 1.55f, 850f, 6, "Heavy MG", 14f, 6f);
                 case VehicleId.GeneralLee:
-                    // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — General Lee, 6.85 m min-scale rule, Hazzard County Charger.
-                    return new VehicleData(VehicleId.GeneralLee, "General Lee",
+                    // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — 6.85 m min-scale rule, Hazzard County Charger. Build #402 (Jesse, 2026-12-18): renamed General Lee -> Dukes of Hazard (exact spelling his); internal id unchanged.
+                    return new VehicleData(VehicleId.GeneralLee, "Dukes of Hazard",
                         36000, 58f, 38f, 1.5f, 750f, 6, "Heavy MG", 14f, 6f);
                 case VehicleId.MuttCuttsVan:
                     // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — Mutt Cutts Van, 6.85 m min-scale rule, shaggy dog van.

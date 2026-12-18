@@ -614,7 +614,7 @@ namespace Groundfire
             // subtitle too.
             // build #390 (Dune system): Dune planets read their
             // own name; Earth too (it read EDEN PRIME before).
-            if (WorldData.IsDuneWorld(shownWorld))
+            if (WorldData.IsGenericPlanetWorld(shownWorld))
             {
                 subtitleText.text = DuneData.NameFor(shownWorld).ToUpperInvariant()
                     + " — tap a dot to travel";
@@ -843,7 +843,7 @@ namespace Groundfire
                         || shownWorld == WorldId.Pluto
                         // build #390 (Dune system): Dune planets
                         // build the same set; mine slots dormant.
-                        || WorldData.IsDuneWorld(shownWorld))
+                        || WorldData.IsGenericPlanetWorld(shownWorld))
                     && !IsNewWorldBuiltTown(town, shownWorld))
                 {
                     continue;
@@ -991,12 +991,12 @@ namespace Groundfire
             }
             // build #390 (Dune system): same built set by slot —
             // sky 4, oil rig 3, main water 5, ground towns.
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 return IsBuild260BuiltTown(town, world,
-                    WorldData.DuneTown(world, 4),
-                    WorldData.DuneTown(world, 3),
-                    WorldData.DuneTown(world, 5));
+                    WorldData.GenericTown(world, 4),
+                    WorldData.GenericTown(world, 3),
+                    WorldData.GenericTown(world, 5));
             }
             if (world == WorldId.Nivelian)
             {
@@ -1170,9 +1170,9 @@ namespace Groundfire
         private static bool IsBuild306OceanStation(TownId town, WorldId world)
         {
             // build #390 (Dune system): far-ocean slots 22-27.
-            if (WorldData.IsDuneTown(town))
+            if (WorldData.IsGenericTown(town))
             {
-                return WorldData.DuneTownSlot(town) >= 22
+                return WorldData.GenericTownSlot(town) >= 22
                     && WorldData.WorldOf(town) == world;
             }
             return (town >= TownId.NivelianWaterStationFarNorth

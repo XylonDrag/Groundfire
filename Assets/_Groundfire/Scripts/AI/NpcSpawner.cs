@@ -583,7 +583,7 @@ namespace Groundfire
         /// </summary>
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || InstanceFor(world) != null)
+            if (!WorldData.IsGenericPlanetWorld(world) || InstanceFor(world) != null)
             {
                 return;
             }
@@ -1028,7 +1028,7 @@ namespace Groundfire
                 if (IsSolWorld(World)) return SolSpaceNpcCount;
                 // Build #390 / v382: each Dune world carries
                 // 40 space NPCs (see DuneSpaceNpcCount above).
-                if (WorldData.IsDuneWorld(World)) return DuneSpaceNpcCount;
+                if (WorldData.IsGenericPlanetWorld(World)) return DuneSpaceNpcCount;
                 return SpaceNpcCount;
             }
         }
@@ -1969,7 +1969,7 @@ namespace Groundfire
                 || world == WorldId.Leonid || world == WorldId.Occular
                 || world == WorldId.OldOnes || world == WorldId.Kaamo
                 || world == WorldId.Water || IsSolWorld(world)
-                || WorldData.IsDuneWorld(world);
+                || WorldData.IsGenericPlanetWorld(world);
         }
 
         private static bool IsMixtureWorld(WorldId world)
@@ -1988,7 +1988,7 @@ namespace Groundfire
                 || world == WorldId.Ceti || world == WorldId.Occular
                 || world == WorldId.OldOnes || world == WorldId.Kaamo
                 || world == WorldId.Water || IsSolWorld(world)
-                || WorldData.IsDuneWorld(world);
+                || WorldData.IsGenericPlanetWorld(world);
         }
 
         // 2026-12-08 (build #260): the faction placeholder for
@@ -2268,6 +2268,23 @@ namespace Groundfire
         // landed yet can never be picked; the live pool is
         // the design pool minus unlanded entries.
         public const int MixtureShipPoolCount = 184;
+
+        // Build #402 (GoF2 systems): faction-appropriate NPC
+        // ships — Terran / Vossk / Nivelian / Midorian fleets
+        // in their own systems, pirates in pirate-run Loma,
+        // mixture elsewhere (Alda / Her Jaza / Skavac /
+        // Skor Terpa). Shima/Kaamo keeps its settled neutral
+        // mixture (existing world, untouched).
+        public static VehicleId PickGof2ShipId(WorldId world)
+        {
+            string faction = Gof2Data.FactionFor(world);
+            if (faction == "Terran Federation") return PickTerranShipId();
+            if (faction == "Vossk Empire") return PickVosskShipId();
+            if (faction == "Nivelian Republic") return PickNivelianShipId();
+            if (faction == "Mido Confederation") return PickMidorianShipId();
+            if (faction.StartsWith("Mido Confederation")) return PickPirateShipId();
+            return PickMixtureShipId();
+        }
 
         public static VehicleId PickMixtureShipId()
         {
@@ -3344,7 +3361,7 @@ namespace Groundfire
             // the 24 Dune worlds — each spawner instance owns
             // its own population / retaliation flag, so Dune
             // planets never share state.
-            if (IsSolWorld(World) || WorldData.IsDuneWorld(World))
+            if (IsSolWorld(World) || WorldData.IsGenericPlanetWorld(World))
             {
                 if (GameManager.CurrentWorld != World)
                 {
@@ -3970,7 +3987,7 @@ namespace Groundfire
                 // mixture ships around its station
                 // (DuneSpaceNpcCount), same ground/air/drive/
                 // water counts as every other mixture world.
-                if (WorldData.IsDuneWorld(World))
+                if (WorldData.IsGenericPlanetWorld(World))
                 {
                     for (int i = 0; i < DuneSpaceNpcCount; i++)
                     {
@@ -4240,7 +4257,9 @@ namespace Groundfire
                                                 ? PickGreyShipId()
                                                 : World == WorldId.Leonid
                                                     ? PickLeonidShipId()
-                                                    : IsMixtureWorld(World)
+                                                    : WorldData.IsGof2World(World)
+                                                        ? PickGof2ShipId(World)
+                                                        : IsMixtureWorld(World)
                                                         ? PickMixtureShipId()
                                                         : ((World == WorldId.Vossk || World == WorldId.Vossk2) && isFlyer)
                                                             ? PickVosskShipId()
@@ -4699,7 +4718,9 @@ namespace Groundfire
                                 ? PickGreyShipId()
                                 : World == WorldId.Leonid
                                     ? PickLeonidShipId()
-                                    : IsMixtureWorld(World)
+                                    : WorldData.IsGof2World(World)
+                                        ? PickGof2ShipId(World)
+                                        : IsMixtureWorld(World)
                                         ? PickMixtureShipId()
                                         : PickGroundVehicleId();
             GameObject npcObject = null;
@@ -5171,6 +5192,10 @@ namespace Groundfire
             else if (World == WorldId.Leonid)
             {
                 id = PickLeonidShipId();
+            }
+            else if (WorldData.IsGof2World(World))
+            {
+                id = PickGof2ShipId(World);
             }
             else if (IsMixtureWorld(World))
             {
@@ -6064,7 +6089,7 @@ namespace Groundfire
             // Build #390 / v382: Dune worlds take the same
             // Water/Pluto retaliation path (toast names the
             // planet via SolPlanetName's Dune branch).
-            if (IsSolWorld(World) || WorldData.IsDuneWorld(World))
+            if (IsSolWorld(World) || WorldData.IsGenericPlanetWorld(World))
             {
                 TriggerSolRetaliation();
                 return;
@@ -6372,7 +6397,7 @@ namespace Groundfire
             // Build #390 / v382: Dune worlds read the same
             // per-instance flag field (each spawner owns its
             // own, so planets never share retaliation state).
-            if (IsSolWorld(World) || WorldData.IsDuneWorld(World))
+            if (IsSolWorld(World) || WorldData.IsGenericPlanetWorld(World))
             {
                 return solRetaliationActive;
             }
@@ -6580,7 +6605,7 @@ namespace Groundfire
         {
             // Build #390 / v382: Dune retaliation toast names
             // the planet (Arrakis, Caladan, ...).
-            if (WorldData.IsDuneWorld(World))
+            if (WorldData.IsGenericPlanetWorld(World))
             {
                 return DuneData.NameFor(World);
             }
@@ -7716,7 +7741,7 @@ namespace Groundfire
                 || IsSolWorld(World)
                 // Build #390 / v382: no raider roll in Dune
                 // worlds either (Pluto/Water model).
-                || WorldData.IsDuneWorld(World))
+                || WorldData.IsGenericPlanetWorld(World))
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;

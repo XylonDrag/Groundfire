@@ -779,7 +779,7 @@ namespace Groundfire
             {
                 return;
             }
-            if (!WorldData.IsDuneWorld(world) || InstanceFor(world) != null)
+            if (!WorldData.IsGenericPlanetWorld(world) || InstanceFor(world) != null)
             {
                 return;
             }

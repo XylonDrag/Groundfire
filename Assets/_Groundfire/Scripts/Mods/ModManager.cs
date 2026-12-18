@@ -453,6 +453,13 @@ namespace Groundfire
             }
             foreach (VehicleId id in System.Enum.GetValues(typeof(VehicleId)))
             {
+                // Build #402 (Jesse): floor-exempt vehicles
+                // (TMNT Turtle Van at half size) keep any
+                // stored scale — never raised back.
+                if (VehicleScaleStore.IsMinimumScaleExempt(id))
+                {
+                    continue;
+                }
                 float floor = VehicleScaleStore.FloorScaleForLength(
                     VehicleScaleStore.BaseLengthFor(id));
                 string key = VehicleScaleStore.KeyFor(id);

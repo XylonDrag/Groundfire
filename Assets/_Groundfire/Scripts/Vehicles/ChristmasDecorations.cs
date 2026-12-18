@@ -1839,7 +1839,9 @@ namespace Groundfire
                 float interval = Mathf.Clamp(9f / (speed + 6f), 0.20f, 0.45f);
                 nextJingleTime = Time.time + interval;
                 float volume = Mathf.Clamp(0.10f + speed * 0.004f, 0.10f, 0.30f)
-                    * AudioManager.SfxVolume;
+                    * AudioManager.SfxVolume
+                    * AudioManager.GetSoundVolume(
+                        AudioManager.SoundCategory.Seasonal);
                 bellSource.pitch = 0.94f + (jingleStep++ % 4) * 0.045f;
                 bellSource.PlayOneShot(JingleClip(), volume);
             }
@@ -1854,7 +1856,9 @@ namespace Groundfire
                 spookySource.pitch = 0.96f
                     + Mathf.Repeat(Time.time * 0.11f, 0.08f);
                 spookySource.PlayOneShot(SpookyClip(),
-                    0.50f * AudioManager.SfxVolume);
+                    0.50f * AudioManager.SfxVolume
+                    * AudioManager.GetSoundVolume(
+                        AudioManager.SoundCategory.Seasonal));
             }
         }
 

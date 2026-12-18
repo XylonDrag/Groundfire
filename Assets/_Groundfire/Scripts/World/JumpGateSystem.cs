@@ -399,6 +399,10 @@ namespace Groundfire
             WorldId.Rossak, WorldId.AlDhanab, WorldId.Logi,
             WorldId.Ecaz, WorldId.Ishkal, WorldId.Corrin,
             WorldId.Harmonthep,
+            // Build #402 (GoF2 systems): Io Ombak->Sikun,
+            // each later GoF2 world -> the previous GoF2
+            // world (nearest-lower, same rule; 134 entries).
+            WorldId.Sikun, WorldId.IoOmbak, WorldId.DendraEkta, WorldId.Carme, WorldId.Nepis, WorldId.TsojDelev, WorldId.KalunAmir, WorldId.GomeC, WorldId.Nyrand, WorldId.Alioth, WorldId.DamarqueI, WorldId.Kothar, WorldId.Valadon, WorldId.KoOn, WorldId.Epigome, WorldId.Arpalys, WorldId.Isonoma, WorldId.Dis, WorldId.Unotok, WorldId.Zepar, WorldId.LonNion, WorldId.Kanado, WorldId.Decimus, WorldId.Emisto, WorldId.Binon, WorldId.Coppolite, WorldId.Taygete, WorldId.Festus, WorldId.Dima, WorldId.Fejar, WorldId.Maissa, WorldId.Sobotnik, WorldId.Kumppa, WorldId.Teres, WorldId.PluralZ, WorldId.Marktesh, WorldId.UrdaArcturius, WorldId.Kappa, WorldId.Suttnar, WorldId.Tornard, WorldId.Lopat, WorldId.InariOnu, WorldId.Orcon, WorldId.Sorox, WorldId.Oni, WorldId.Thynome, WorldId.BAkrram, WorldId.EKkide, WorldId.MakkeSIk, WorldId.ARkOomk, WorldId.BakWOk, WorldId.VuS, WorldId.BorMOkk, WorldId.BakSOndorr, WorldId.KanTarr, WorldId.SPorrk, WorldId.UkkaNIma, WorldId.EkrrURra, WorldId.KAne, WorldId.Narsaxa, WorldId.KkitSUkk, WorldId.LIkirr, WorldId.SInokk, WorldId.FErr, WorldId.BAkka, WorldId.BErrokk, WorldId.GaKkrr, WorldId.TRryTRry, WorldId.NArrki, WorldId.MeTokka, WorldId.PErrka, WorldId.MaRrkka, WorldId.MAnkk, WorldId.VaLerrm, WorldId.OMuarkk, WorldId.BraMurr, WorldId.PArrenkk, WorldId.RrOstam, WorldId.GUkkion, WorldId.BaRrtu, WorldId.KMirkk, WorldId.Nehma, WorldId.NesoAehma, WorldId.Duhnu, WorldId.NehSuhnu, WorldId.LanManeh, WorldId.Katashan, WorldId.Nevan, WorldId.Okana, WorldId.Shelen, WorldId.Genoh, WorldId.Hamina, WorldId.Gesehn, WorldId.Aoeh, WorldId.AhmaEsoh, WorldId.Nehbru, WorldId.Mahasa, WorldId.Anesa, WorldId.Gehlon, WorldId.Poseho, WorldId.Ehna, WorldId.Himo, WorldId.Bosmeh, WorldId.Sahi, WorldId.Siameh, WorldId.KallstaOmba, WorldId.Euclades, WorldId.Dekato, WorldId.PsaTori, WorldId.SaoNoma, WorldId.Naneroh, WorldId.Valpatro, WorldId.Luur, WorldId.VarLupra, WorldId.Tadram, WorldId.DeuterIV, WorldId.YrdalGedal, WorldId.Heinsten, WorldId.VarHastra, WorldId.Kernstal, WorldId.Midantha, WorldId.Tergalon, WorldId.PsaLeri, WorldId.Merlur, WorldId.SaoLaros, WorldId.VarDestro, WorldId.Quineros, WorldId.SaoPerula, WorldId.Merxde, WorldId.Selbah, WorldId.Valkyrie, WorldId.Scion, WorldId.Nosdron, WorldId.Coromesk,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -533,7 +537,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 52; i++) // build #390 / v382: 52 worlds (Dune appended after Earth, slots 0-26 unchanged)
+            for (int i = 0; i < 186; i++) // build #402: 186 worlds (GoF2 appended after Sikun, slots 0-50 unchanged)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -682,6 +686,29 @@ namespace Groundfire
             // slots 27-50 from the offset tables above; the
             // slot 0-26 formula below is untouched, so every
             // existing ring keeps its exact position.
+            if (slot >= 51)
+            {
+                // Build #402 (GoF2 systems): slots 51-184 on two
+                // raised layers (Y 430 / 470, inside the Y60-500
+                // space band, clear of the Y250 ring field, the
+                // station and the moon): an 11-column grid,
+                // x offsets -900..+900 step 180, z offsets
+                // -900..+900 step 180, 67 rings per layer.
+                // Only rings actually built stand here (see
+                // SpaceEnvironment.BuildDune); the position math
+                // covers every pair so radar / DEST / arrival
+                // never index out of range.
+                int gi = slot - 51;
+                int layer = gi / 67;
+                int cell = gi % 67;
+                int col = cell % 11;
+                int row = cell / 11;
+                return new Vector3(
+                    SpaceCenterX - 900f + col * 180f
+                        + WorldData.WorldOffsetFor(from),
+                    layer == 0 ? 430f : 470f,
+                    SpaceCenterZ - 900f + row * 180f);
+            }
             if (slot >= 27)
             {
                 return new Vector3(
@@ -764,7 +791,8 @@ namespace Groundfire
             string prefix = (from == WorldId.Terran && slot == 0)
                 ? "InterWorldGate"
                 : "InterWorldGate" + from.ToString();
-            return prefix + PairSlotNameSuffixes[slot];
+            return prefix + (slot < PairSlotNameSuffixes.Length
+                ? PairSlotNameSuffixes[slot] : "Grid" + slot); // build #402: GoF2 slots 51-184
         }
 
         /// <summary>
@@ -857,9 +885,14 @@ namespace Groundfire
             // append last in Homeworlds order (after Water),
             // in offset order (Vossk2, Nivelian2, Midorian2,
             // Pirate2).
-            Vector3[] positions = new Vector3[GalaxyTravel.Homeworlds.Length - 1];
-            int index = 0;
-            positions[index++] = InterWorldGatePositionForPair(world, InterWorldGatePairADestinationFor(world));
+            // Build #402: only physically built rings are
+            // listed (pre-existing 52 worlds + same-system
+            // siblings for GoF2 planets; Dune worlds keep all
+            // 51) — the radar must not plot rings that do not
+            // stand. Pair-A first, as before.
+            System.Collections.Generic.List<Vector3> positions =
+                new System.Collections.Generic.List<Vector3>();
+            positions.Add(InterWorldGatePositionForPair(world, InterWorldGatePairADestinationFor(world)));
             for (int i = 0; i < GalaxyTravel.Homeworlds.Length; i++)
             {
                 WorldId other = GalaxyTravel.Homeworlds[i].Id;
@@ -867,9 +900,21 @@ namespace Groundfire
                 {
                     continue;
                 }
-                positions[index++] = InterWorldGatePositionForPair(world, other);
+                if (WorldData.IsGof2World(world)
+                    && WorldData.IsGof2World(other)
+                    && !Gof2Data.IsSibling(world, other))
+                {
+                    continue;
+                }
+                if (!WorldData.IsGof2World(world)
+                    && WorldData.IsGof2World(other)
+                    && !DuneWorlds.IsBuilt(other))
+                {
+                    continue; // ring appears when that planet builds
+                }
+                positions.Add(InterWorldGatePositionForPair(world, other));
             }
-            return positions;
+            return positions.ToArray();
         }
 
         // The single-world forms below are the Terran<->Vossk
@@ -1719,7 +1764,7 @@ namespace Groundfire
 
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt.Contains(world))
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt.Contains(world))
             {
                 return;
             }
@@ -2389,7 +2434,7 @@ namespace Groundfire
                     || (destination == WorldId.Neptune && !NeptuneWorld.IsBuilt)
                     || (destination == WorldId.Pluto && !PlutoWorld.IsBuilt)
                     || (destination == WorldId.Earth && !EarthWorld.IsBuilt)
-                    || (WorldData.IsDuneWorld(destination) && !DuneWorlds.IsBuilt(destination)))
+                    || (WorldData.IsGenericPlanetWorld(destination) && !DuneWorlds.IsBuilt(destination)))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
@@ -2420,7 +2465,7 @@ namespace Groundfire
                     bool toNeptune = destination == WorldId.Neptune;
                     bool toPluto = destination == WorldId.Pluto;
                     bool toEarth = destination == WorldId.Earth; // build #383
-                    bool toDune = WorldData.IsDuneWorld(destination); // build #390 / v382
+                    bool toDune = WorldData.IsGenericPlanetWorld(destination); // build #390 / v382
                     string worldName = toDune ? DuneData.NameFor(destination) : toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : toVossk2 ? "Vossk" : toNivelian2 ? "Nivelian" : toMidorian2 ? "Midorian" : toPirate2 ? "Pirate" : toMercury ? "Mercury" : toVenus ? "Venus" : toJupiter ? "Jupiter" : toSaturn ? "Saturn" : toUranus ? "Uranus" : toNeptune ? "Neptune" : toPluto ? "Pluto" : toEarth ? "Earth" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
@@ -2993,7 +3038,7 @@ namespace Groundfire
         // branch needed. Every other world is unchanged.
         private static Color GateDiscColorFor(WorldId world, float alpha)
         {
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 Color accent = DuneData.AccentFor(world);
                 accent.a = alpha;
@@ -3070,7 +3115,7 @@ namespace Groundfire
             // RED, not the ThemeColor-rotated cyan (which read
             // yellow-green on Mars). Void keeps pink, every other
             // world keeps its ThemeColor-rotated cyan.
-            Material beaconMat = WorldMaterials.GetEmissive(WorldData.IsDuneWorld(world)
+            Material beaconMat = WorldMaterials.GetEmissive(WorldData.IsGenericPlanetWorld(world)
                 ? DuneGateBeaconColor(world)
                 : world == WorldId.Void
                 ? new Color(2.0f, 0.2f, 1.4f)
@@ -3169,7 +3214,7 @@ namespace Groundfire
             col.transform.localScale = new Vector3(6f, height * 0.5f, 6f);
             UnityEngine.Object.Destroy(col.GetComponent<Collider>());
             col.GetComponent<MeshRenderer>().sharedMaterial =
-                MakeTransparentUnlit(WorldData.IsDuneWorld(world)
+                MakeTransparentUnlit(WorldData.IsGenericPlanetWorld(world)
                     ? GateDiscColorFor(world, 0.06f)
                     : world == WorldId.Void
                     ? new Color(1.0f, 0.2f, 0.73f, 0.06f)
@@ -3587,7 +3632,7 @@ namespace Groundfire
             // 2026-12-15 (build #390 / v382 — Dune system):
             // each Dune world reuses its station-source world's
             // disc (Sol pattern; source is never Kaamo).
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 return GetGateDiscTexture(
                     StationMaterials.DuneStationSourceWorldFor(world));
@@ -4098,7 +4143,7 @@ namespace Groundfire
             // 2026-12-15 (build #390 / v382 — Dune system):
             // each Dune world reuses its station-source world's
             // emblem (Sol pattern; source is never Kaamo).
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 return GetGateEmblemTexture(
                     StationMaterials.DuneStationSourceWorldFor(world));

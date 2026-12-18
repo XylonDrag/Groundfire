@@ -746,12 +746,13 @@ namespace Groundfire
             // stock gun / an NPC plays the generic GoF2 blaster.
             if (IsPlayerControlled)
             {
-                AudioManager.PlayPrimaryFire(FittedPrimaryDef(), 1f);
+                AudioManager.PlayPrimaryFire(FittedPrimaryDef(), 1f,
+                    MobileControls.AutoFireOn);
                 AudioManager.NotifyPlayerFired();
             }
             else
             {
-                AudioManager.PlayPrimaryFire(null, 0.18f);
+                AudioManager.PlayPrimaryFire(null, 0.18f, false, true);
             }
 
             FireProjectiles(rayOrigin, rayDir, damage, CurrentRange,
@@ -772,7 +773,8 @@ namespace Groundfire
             float fireRate = def.FireRate * EquipmentEffects.GunFireRateMultiplier();
             float holdTime = def.IsBeam && fireRate > 0f
                 ? 1f / fireRate : TracerLifetime;
-            AudioManager.PlayPrimaryFire(def, 1f);
+            AudioManager.PlayPrimaryFire(def, 1f,
+                MobileControls.AutoFireOn);
             FireProjectiles(rayOrigin, rayDir, damage, def.Range,
                 Mathf.Max(1, def.ProjectilesPerShot), holdTime, tracerBase);
         }

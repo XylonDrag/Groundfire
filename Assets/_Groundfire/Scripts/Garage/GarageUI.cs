@@ -8668,7 +8668,7 @@ namespace Groundfire
             // build #390 (Dune system): Dune town names from
             // DuneData — the switch default read "Dusthaven"
             // for every Dune town.
-            if (WorldData.IsDuneTown(town))
+            if (WorldData.IsGenericTown(town))
             {
                 return DuneData.TownName(town);
             }
@@ -10441,9 +10441,9 @@ namespace Groundfire
             // dock zone carries Town = its slot-0 ground town —
             // proximity to the station (500 m) reads "<Planet>
             // Station", otherwise the real town. No Dune moons.
-            if (WorldData.IsDuneTown(town) && WorldData.DuneTownSlot(town) == 0)
+            if (WorldData.IsGenericTown(town) && WorldData.GenericTownSlot(town) == 0)
             {
-                WorldId duneWorld = WorldData.DuneWorldOfTown(town);
+                WorldId duneWorld = WorldData.GenericWorldOfTown(town);
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
                 {
                     Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;

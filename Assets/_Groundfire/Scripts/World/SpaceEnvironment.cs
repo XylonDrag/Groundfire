@@ -2822,7 +2822,7 @@ namespace Groundfire
 
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt.Contains(world))
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt.Contains(world))
             {
                 return;
             }
@@ -2854,10 +2854,26 @@ namespace Groundfire
             // prefix covers it). BuildInterWorldGate dedups by
             // ordered pair, so a pair shared with an earlier
             // Dune build is never built twice.
-            for (int i = 0; i < 52; i++)
+            // Build #402 (GoF2 systems): a GoF2 planet gets
+            // physical rings to the 52 pre-existing worlds plus
+            // its same-system siblings (and those worlds gain
+            // their ring back lazily, as Dune worlds did).
+            // 185 rings per world will not fit the space box /
+            // frame budget, so GoF2-to-GoF2 pairs in different
+            // systems travel by Galaxy Map / Khador / DEST /
+            // planet-lock instead — jumpgate reorganization is
+            // Jesse's held discussion after this build. Dune
+            // worlds keep their full 51-ring behaviour.
+            for (int i = 0; i < 186; i++)
             {
                 WorldId other = (WorldId)i;
                 if (other == world)
+                {
+                    continue;
+                }
+                if (WorldData.IsGof2World(world)
+                    && WorldData.IsGof2World(other)
+                    && !Gof2Data.IsSibling(world, other))
                 {
                     continue;
                 }
@@ -3324,7 +3340,7 @@ namespace Groundfire
             // measured palettes above (floor dark, hot lifted
             // toward white). Alpha forced to 1 — a raw Color
             // multiply would scale it too.
-            else if (WorldData.IsDuneWorld(world))
+            else if (WorldData.IsGenericPlanetWorld(world))
             {
                 Color accent = DuneData.AccentFor(world);
                 p.floorCol = new Color(accent.r * 0.08f, accent.g * 0.08f, accent.b * 0.08f);
@@ -3768,7 +3784,7 @@ namespace Groundfire
             MeshRenderer amr = atmo.AddComponent<MeshRenderer>();
             amr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(world == WorldId.Void
                 ? new Color(1.00f, 0.40f, 0.80f, 0.08f)
-                : WorldData.IsDuneWorld(world)
+                : WorldData.IsGenericPlanetWorld(world)
                     ? DuneAtmosphereColor(world)
                     : WorldTheme.ThemeColor(new Color(0.4f, 0.7f, 1.0f, 0.08f), world));
 
@@ -4144,7 +4160,7 @@ namespace Groundfire
             // Build #390 / v382: Dune accents read straight
             // from DuneData, so neighbor haze is right even if
             // GalaxyTravel's accent routing lags the Dune system.
-            Color accent = WorldData.IsDuneWorld(world)
+            Color accent = WorldData.IsGenericPlanetWorld(world)
                 ? DuneData.AccentFor(world)
                 : GalaxyTravel.AccentColorFor(world);
             accent.a = 0.10f;
@@ -4216,7 +4232,7 @@ namespace Groundfire
             // accent land, pale accent desert/ice) instead of
             // the Terran fallthrough. Neighbor discs reuse this
             // texture, so Dune neighbors match their home disc.
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 Color duneAccent = DuneData.AccentFor(world);
                 ocean = new Color(duneAccent.r * 0.35f,
@@ -4922,7 +4938,7 @@ namespace Groundfire
             // reused non-Kaamo source mesh (StationMaterials
             // cycles 13 sources, never Kaamo/Void/Ceti) with
             // accent-tinted materials.
-            bool isDune = WorldData.IsDuneWorld(world);
+            bool isDune = WorldData.IsGenericPlanetWorld(world);
             // 2026-12-12 (build #377 — Sol planet worlds): Sol planets fold
             // into their reused mesh's bool above, so mesh + base/emissive/
             // lights materials + Ceti tolerance all resolve to the source
@@ -6245,7 +6261,7 @@ namespace Groundfire
             // Build #390 / v382: a Dune station docks as its
             // slot-0 ground town (the first ground town twin,
             // same rule as the Sol planets).
-            gz.Town = WorldData.IsDuneWorld(world) ? WorldData.DuneTown(world, 0) : world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Vossk2 ? TownId.Vossk2Dusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Nivelian2 ? TownId.Nivelian2Nehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Midorian2 ? TownId.Midorian2VarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Pirate2 ? TownId.Pirate2JackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : world == WorldId.Water ? TownId.WaterAbyss : world == WorldId.Mercury ? TownId.MercuryCaloris : world == WorldId.Venus ? TownId.VenusAphrodite : world == WorldId.Jupiter ? TownId.JupiterIo : world == WorldId.Saturn ? TownId.SaturnTitan : world == WorldId.Uranus ? TownId.UranusTitania : world == WorldId.Neptune ? TownId.NeptuneTriton : world == WorldId.Pluto ? TownId.PlutoCharon : world == WorldId.Earth ? TownId.EarthDusthaven : TownId.Dusthaven; // #377 first ground town twin
+            gz.Town = WorldData.IsGenericPlanetWorld(world) ? WorldData.GenericTown(world, 0) : world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Vossk2 ? TownId.Vossk2Dusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Nivelian2 ? TownId.Nivelian2Nehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Midorian2 ? TownId.Midorian2VarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Pirate2 ? TownId.Pirate2JackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : world == WorldId.Water ? TownId.WaterAbyss : world == WorldId.Mercury ? TownId.MercuryCaloris : world == WorldId.Venus ? TownId.VenusAphrodite : world == WorldId.Jupiter ? TownId.JupiterIo : world == WorldId.Saturn ? TownId.SaturnTitan : world == WorldId.Uranus ? TownId.UranusTitania : world == WorldId.Neptune ? TownId.NeptuneTriton : world == WorldId.Pluto ? TownId.PlutoCharon : world == WorldId.Earth ? TownId.EarthDusthaven : TownId.Dusthaven; // #377 first ground town twin
         }
     }
 
@@ -6637,7 +6653,7 @@ namespace Groundfire
         // (same pattern as EnsureEarth; InstanceFor dedups).
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || InstanceFor(world) != null)
+            if (!WorldData.IsGenericPlanetWorld(world) || InstanceFor(world) != null)
             {
                 return;
             }
@@ -6791,7 +6807,7 @@ namespace Groundfire
             System.Random rng = new System.Random(777);
             for (int i = 0; i < ShipCount; i++)
             {
-                ships[i] = BuildShip("SpaceTrafficShip" + i + (WorldData.IsDuneWorld(World) ? World.ToString() : World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : World == WorldId.Kaamo ? "Kaamo" : ""), HullTints[i % HullTints.Length]);
+                ships[i] = BuildShip("SpaceTrafficShip" + i + (WorldData.IsGenericPlanetWorld(World) ? World.ToString() : World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : World == WorldId.Kaamo ? "Kaamo" : ""), HullTints[i % HullTints.Length]);
                 ships[i].transform.SetParent(transform, false);
                 RespawnShip(i, rng, true);
             }
@@ -7447,7 +7463,7 @@ namespace Groundfire
 
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt.Contains(world)
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt.Contains(world)
                 || InstanceFor(world) != null)
             {
                 return;
@@ -7539,7 +7555,7 @@ namespace Groundfire
             Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < AsteroidCount; i++)
             {
-                GameObject go = new GameObject("SpaceAsteroid" + i + (WorldData.IsDuneWorld(World) ? World.ToString() : World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : World == WorldId.Kaamo ? "Kaamo" : World == WorldId.Water ? "Water" : World == WorldId.Vossk2 ? "Vossk2" : World == WorldId.Nivelian2 ? "Nivelian2" : World == WorldId.Midorian2 ? "Midorian2" : World == WorldId.Pirate2 ? "Pirate2" : World == WorldId.Mercury ? "Mercury" : World == WorldId.Venus ? "Venus" : World == WorldId.Jupiter ? "Jupiter" : World == WorldId.Saturn ? "Saturn" : World == WorldId.Uranus ? "Uranus" : World == WorldId.Neptune ? "Neptune" : World == WorldId.Pluto ? "Pluto" : World == WorldId.Earth ? "Earth" : ""));
+                GameObject go = new GameObject("SpaceAsteroid" + i + (WorldData.IsGenericPlanetWorld(World) ? World.ToString() : World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : World == WorldId.Kaamo ? "Kaamo" : World == WorldId.Water ? "Water" : World == WorldId.Vossk2 ? "Vossk2" : World == WorldId.Nivelian2 ? "Nivelian2" : World == WorldId.Midorian2 ? "Midorian2" : World == WorldId.Pirate2 ? "Pirate2" : World == WorldId.Mercury ? "Mercury" : World == WorldId.Venus ? "Venus" : World == WorldId.Jupiter ? "Jupiter" : World == WorldId.Saturn ? "Saturn" : World == WorldId.Uranus ? "Uranus" : World == WorldId.Neptune ? "Neptune" : World == WorldId.Pluto ? "Pluto" : World == WorldId.Earth ? "Earth" : ""));
                 go.transform.SetParent(transform, false);
                 MeshFilter mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = mesh;
@@ -8644,7 +8660,7 @@ namespace Groundfire
 
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt.Contains(world))
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt.Contains(world))
             {
                 return;
             }

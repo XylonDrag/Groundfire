@@ -364,9 +364,9 @@ namespace Groundfire
             // Dune planet's delivery range starts at its slot 0;
             // Earth (759) joins too — it fell through to Terran
             // before. Neither may route to Terran.
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
-                return (int)WorldData.DuneTown(world, 0);
+                return (int)WorldData.GenericTown(world, 0);
             }
             if (world == WorldId.Earth)
             {
@@ -453,7 +453,7 @@ namespace Groundfire
                 // board's own (roll >= boardWorld shifts up
                 // one, so destWorld is never boardWorld and
                 // never past Pluto).
-                int roll = rng.Next(0, 51);
+                int roll = rng.Next(0, 185); // build #402: 186 worlds (GoF2 appended)
                 destWorld = (WorldId)(roll >= (int)boardWorld ? roll + 1 : roll);
             }
             TownId dest = town;

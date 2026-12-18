@@ -597,6 +597,18 @@ namespace Groundfire
                 "Jumping Puzzle (/u/Garrus1138)",
                 "Fan work — no licence stated", "",
                 "Fan-made map of the Dune Known Universe by Jumping Puzzle (/u/Garrus1138) — the Dune System's 24 planets follow it; planet and town detail from the Daniels gazetteer"),
+            // 2026-12-18 (build #402 / v394 — Jesse: GoF2
+            // systems in 394): the 34 Galaxy on Fire 2 systems
+            // and their planets between Astere and Midorian
+            // follow the Galaxy on Fire Wiki Systems (GOF2)
+            // table; Jesse's source is the wiki.gg Galaxy on
+            // Fire 2 page. Fan wiki information, credited.
+            new CreditEntry("SOURCE GAMES",
+                "Galaxy on Fire 2 — 34 systems and their planets (Aquila to Skor Terpa)",
+                "Galaxy on Fire Wiki contributors",
+                "Fan wiki information",
+                "https://galaxyonfire.fandom.com/wiki/Systems_(GOF2)",
+                "System, planet, security, station tech, jumpgate and plasma data from the Galaxy on Fire Wiki Systems (GOF2) table (Jesse's source: https://galaxyonfire.wiki.gg/wiki/Galaxy_on_Fire_2) — the 34 GoF2 systems sit between Astere and Midorian on the Galaxy Map; Shima/Kaamo is the existing Kaamo World"),
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire — ships, weapons, equipment, commodities",
                 "Fishlabs", "Galaxy on Fire", "",
@@ -773,9 +785,9 @@ namespace Groundfire
                 "",
                 "Model supplied by Jesse — Mad Max Interceptor, retextured to Jesse's reference image"),
             new CreditEntry("DOWNLOADED MODELS",
-                "General Lee", "Jesse", "Non-commercial fan work",
+                "Dukes of Hazard", "Jesse", "Non-commercial fan work",
                 "",
-                "Model supplied by Jesse — General Lee, retextured to Jesse's reference image"),
+                "Model supplied by Jesse — Dukes of Hazard, retextured to Jesse's reference image; roof flag and roof text removed 2026-12-18 at Jesse's word"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Mutt Cutts Van", "Jesse", "Non-commercial fan work",
                 "",
@@ -791,10 +803,8 @@ namespace Groundfire
                 "Wind Trap (Dune)", "Danylo Tyupa", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/wind-trap-dune-a216ac6895194eb9bf985822a6a1911a",
                 "Fan-made model by Danylo Tyupa — Fremen wind trap on Arrakis"),
-            new CreditEntry("DOWNLOADED MODELS",
-                "Sand Dune", "Helindu", "CC-BY-4.0",
-                "https://sketchfab.com/3d-models/sand-dune-6bd9a0d96ef4463a8efd45af2be595ac",
-                "Fan-made model by Helindu — sand dune patches across Arrakis"),
+            // Build #402: Sand Dune patches removed
+            // at Jesse's word — model and credit deleted.
             // 2026-12-15 build #394: Jesse replaced the Wavebe
             // breaching sandworm with his repainted 1984 Dune
             // sandworm (sandy body, painted mouth interior).

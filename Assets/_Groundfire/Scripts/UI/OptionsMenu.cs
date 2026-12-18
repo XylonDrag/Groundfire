@@ -53,6 +53,20 @@ namespace Groundfire
     /// ship auto-steering around buildings; the swept
     /// stop-and-slide backstop stays (see that class).
     ///
+    /// Sound page (2026-12-18, Jesse, build #402): PAGE 2 of
+    /// this panel (SOUND button top-right of Page 1, PAGE 1
+    /// button top-right of Page 2) — one 0-100% slider per
+    /// major sound-effect category (AudioManager.SoundCategory:
+    /// primary / secondary / turret / auto fire / enemy fire, driving,
+    /// flying, boost, explosions, impacts, voices, UI clicks,
+    /// rewards, water/diving, ambience, seasonal, special FX),
+    /// two columns (nine + eight). Each persists in PlayerPrefs the
+    /// moment it moves, defaults to 100%, and multiplies under
+    /// the Page 1 SOUND master slider / mute. Sliders are
+    /// silent — no preview sounds, so the main menu stays free
+    /// of gameplay SFX (paging buttons keep the usual UI click).
+    /// RESET ALL 100% restores every category.
+    ///
     /// Control scheme (2026-12-02, build #49, Jesse): a picker
     /// with one preset per source game — Groundfire (today's
     /// scheme, the default), Galaxy on Fire 1, Galaxy on Fire 2,
@@ -136,6 +150,12 @@ namespace Groundfire
         // selected scheme.
         private Button[] schemeButtons;
         private Text schemeDescText;
+        // 2026-12-18 (Jesse, build #402): Page 2 SOUND — the
+        // page container (covers Page 1 while shown), one slider
+        // + % readout per AudioManager.SoundCategory.
+        private GameObject soundPageObj;
+        private Slider[] soundSliders;
+        private Text[] soundValueTexts;
 
         private void Awake()
         {
@@ -156,6 +176,8 @@ namespace Groundfire
         /// show the persisted choice.</summary>
         public void Show()
         {
+            // Always open on Page 1 (the SOUND page is one tap).
+            SetSoundPageShowing(false);
             Refresh();
             if (optionsObj != null)
             {
@@ -196,6 +218,82 @@ namespace Groundfire
         private void OnCloseClicked()
         {
             Hide();
+        }
+
+        // 2026-12-18 (Jesse, build #402): paging between Page 1
+        // (controls / audio master / schemes) and Page 2 SOUND
+        // (per-category volumes). Page 2 is an opaque sheet over
+        // Page 1 inside the same panel, so no Page 1 button can
+        // be tapped through it and nothing overlaps.
+        private void SetSoundPageShowing(bool showing)
+        {
+            if (soundPageObj != null)
+            {
+                soundPageObj.SetActive(showing);
+            }
+            if (showing)
+            {
+                RefreshSoundPage();
+            }
+        }
+
+        private void OnSoundPageClicked()
+        {
+            SetSoundPageShowing(true);
+        }
+
+        private void OnOptionsPageClicked()
+        {
+            SetSoundPageShowing(false);
+        }
+
+        private void OnSoundSliderChanged(int categoryIndex, float value)
+        {
+            // Silent on purpose: no preview blast, so opening
+            // this from the main menu plays no gameplay SFX.
+            AudioManager.SetSoundVolume(
+                (AudioManager.SoundCategory)categoryIndex, value);
+            if (soundValueTexts != null
+                && categoryIndex < soundValueTexts.Length
+                && soundValueTexts[categoryIndex] != null)
+            {
+                soundValueTexts[categoryIndex].text =
+                    Mathf.RoundToInt(value * 100f) + "%";
+            }
+        }
+
+        private void OnResetSoundClicked()
+        {
+            for (int i = 0; i < AudioManager.SoundCategoryCount; i++)
+            {
+                AudioManager.SetSoundVolume(
+                    (AudioManager.SoundCategory)i, 1f);
+            }
+            RefreshSoundPage();
+        }
+
+        private void RefreshSoundPage()
+        {
+            if (soundSliders == null)
+            {
+                return;
+            }
+            for (int i = 0; i < soundSliders.Length; i++)
+            {
+                float value = AudioManager.GetSoundVolume(
+                    (AudioManager.SoundCategory)i);
+                if (soundSliders[i] != null)
+                {
+                    // Fires OnSoundSliderChanged with the same
+                    // value — idempotent, like the Page 1 sliders.
+                    soundSliders[i].value = value;
+                }
+                if (soundValueTexts[i] != null)
+                {
+                    soundValueTexts[i].text =
+                        Mathf.RoundToInt(value * 100f) + "%";
+                }
+            }
         }
 
         private void OnMovementButtonsClicked()
@@ -524,7 +622,14 @@ namespace Groundfire
             // audio label 20, audio rows 34 — all gaps still 6 px;
             // CLOSE ends at 684, 6 px from the panel bottom.
             Text title = CreateText(panelGO.transform, "OPTIONS", 34, titleColor, TextAnchor.MiddleCenter);
-            PlaceTop(title.rectTransform, 16f, 464f, 10f, 44f);
+            PlaceTop(title.rectTransform, 16f, 344f, 10f, 44f);
+
+            // 2026-12-18 (Jesse, build #402): paging to Page 2
+            // SOUND, top-right beside the title — its own rect,
+            // covering nothing (the title ends at 344).
+            Button soundPageButton = CreateButton(panelGO.transform, "SOUND >", 20);
+            PlaceTop(soundPageButton.GetComponent<RectTransform>(), 352f, 464f, 10f, 44f);
+            soundPageButton.onClick.AddListener(OnSoundPageClicked);
 
             Text controlsLabel = CreateText(panelGO.transform, "CONTROLS", 20, mutedColor, TextAnchor.MiddleLeft);
             PlaceTop(controlsLabel.rectTransform, 16f, 464f, 48f, 66f);
@@ -640,6 +745,166 @@ namespace Groundfire
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22);
             PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 464f, 624f, 662f);
             closeButton.onClick.AddListener(OnCloseClicked);
+
+            BuildSoundPage(panelGO.transform);
+        }
+
+        // 2026-12-18 (Jesse, build #402): Page 2 SOUND — an
+        // opaque sheet filling the panel (built last, so it
+        // draws and raycasts over Page 1), title + PAGE 1 paging
+        // button on the top row, seventeen category sliders in two
+        // columns (nine + eight; each cell 216 wide, 56 tall:
+        // label + % line over the slider), RESET + CLOSE below
+        // row. Every rect is disjoint; the sheet hides Page 1's
+        // CLOSE, so Page 2 carries its own.
+        private void BuildSoundPage(Transform panel)
+        {
+            soundPageObj = new GameObject("SoundPage", typeof(RectTransform));
+            soundPageObj.transform.SetParent(panel, false);
+            RectTransform sheetRect = soundPageObj.GetComponent<RectTransform>();
+            sheetRect.anchorMin = Vector2.zero;
+            sheetRect.anchorMax = Vector2.one;
+            sheetRect.offsetMin = Vector2.zero;
+            sheetRect.offsetMax = Vector2.zero;
+            Image sheet = soundPageObj.AddComponent<Image>();
+            sheet.color = panelColor;
+
+            Text title = CreateText(soundPageObj.transform, "SOUND", 34, titleColor, TextAnchor.MiddleCenter);
+            PlaceTop(title.rectTransform, 16f, 344f, 10f, 44f);
+
+            Button optionsPageButton = CreateButton(soundPageObj.transform, "< PAGE 1", 20);
+            PlaceTop(optionsPageButton.GetComponent<RectTransform>(), 352f, 464f, 10f, 44f);
+            optionsPageButton.onClick.AddListener(OnOptionsPageClicked);
+
+            Text hint = CreateText(soundPageObj.transform,
+                "Each slider sits under the Page 1 SOUND master volume.",
+                14, mutedColor, TextAnchor.MiddleLeft);
+            PlaceTop(hint.rectTransform, 16f, 464f, 48f, 74f);
+
+            int count = AudioManager.SoundCategoryCount;
+            soundSliders = new Slider[count];
+            soundValueTexts = new Text[count];
+            for (int i = 0; i < count; i++)
+            {
+                int column = i / 9;
+                int row = i % 9;
+                float x = column == 0 ? 16f : 248f;
+                float y = 80f + row * 60f;
+                soundSliders[i] = CreateSoundSlider(
+                    soundPageObj.transform,
+                    AudioManager.SoundCategoryLabel(
+                        (AudioManager.SoundCategory)i),
+                    x, y, out soundValueTexts[i]);
+                int categoryIndex = i;
+                soundSliders[i].onValueChanged.AddListener(
+                    delegate(float value)
+                    {
+                        OnSoundSliderChanged(categoryIndex, value);
+                    });
+            }
+
+            Button resetButton = CreateButton(soundPageObj.transform, "RESET ALL 100%", 20);
+            PlaceTop(resetButton.GetComponent<RectTransform>(), 16f, 228f, 628f, 666f);
+            resetButton.onClick.AddListener(OnResetSoundClicked);
+
+            Button closeButton = CreateButton(soundPageObj.transform, "CLOSE", 22);
+            PlaceTop(closeButton.GetComponent<RectTransform>(), 248f, 464f, 628f, 666f);
+            closeButton.onClick.AddListener(OnCloseClicked);
+
+            soundPageObj.SetActive(false);
+        }
+
+        // One Page 2 category cell: label left + % right on the
+        // top line, slider under it. Cell is 216 x 56 at (x, y)
+        // in panel coordinates (PlaceTop space).
+        private Slider CreateSoundSlider(Transform parent, string label,
+            float x, float y, out Text valueText)
+        {
+            GameObject cellGO = new GameObject(label + "Cell", typeof(RectTransform));
+            cellGO.transform.SetParent(parent, false);
+            PlaceTop(cellGO.GetComponent<RectTransform>(), x, x + 216f, y, y + 56f);
+
+            Text labelText = CreateText(cellGO.transform, label, 15, textColor, TextAnchor.MiddleLeft);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = new Vector2(0f, 1f);
+            labelRect.anchorMax = new Vector2(0f, 1f);
+            labelRect.pivot = new Vector2(0f, 1f);
+            labelRect.anchoredPosition = Vector2.zero;
+            labelRect.sizeDelta = new Vector2(162f, 22f);
+
+            valueText = CreateText(cellGO.transform, "100%", 15, textColor, TextAnchor.MiddleRight);
+            RectTransform valueRect = valueText.rectTransform;
+            valueRect.anchorMin = new Vector2(1f, 1f);
+            valueRect.anchorMax = new Vector2(1f, 1f);
+            valueRect.pivot = new Vector2(1f, 1f);
+            valueRect.anchoredPosition = Vector2.zero;
+            valueRect.sizeDelta = new Vector2(52f, 22f);
+
+            GameObject sliderGO = new GameObject(label + "Slider", typeof(RectTransform));
+            sliderGO.transform.SetParent(cellGO.transform, false);
+            RectTransform sliderRect = sliderGO.GetComponent<RectTransform>();
+            sliderRect.anchorMin = new Vector2(0f, 0f);
+            sliderRect.anchorMax = new Vector2(1f, 0f);
+            sliderRect.offsetMin = new Vector2(0f, 2f);
+            sliderRect.offsetMax = new Vector2(0f, 30f);
+
+            Slider slider = sliderGO.AddComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = 1f;
+            slider.transition = Selectable.Transition.None;
+
+            GameObject bgGO = new GameObject("Background", typeof(RectTransform));
+            bgGO.transform.SetParent(sliderGO.transform, false);
+            Image bgImage = bgGO.AddComponent<Image>();
+            bgImage.color = sliderTrackColor;
+            RectTransform bgRect = bgGO.GetComponent<RectTransform>();
+            bgRect.anchorMin = Vector2.zero;
+            bgRect.anchorMax = Vector2.one;
+            bgRect.offsetMin = Vector2.zero;
+            bgRect.offsetMax = Vector2.zero;
+
+            GameObject fillAreaGO = new GameObject("FillArea", typeof(RectTransform));
+            fillAreaGO.transform.SetParent(sliderGO.transform, false);
+            RectTransform fillAreaRect = fillAreaGO.GetComponent<RectTransform>();
+            fillAreaRect.anchorMin = Vector2.zero;
+            fillAreaRect.anchorMax = Vector2.one;
+            fillAreaRect.offsetMin = new Vector2(8f, 6f);
+            fillAreaRect.offsetMax = new Vector2(-8f, -6f);
+
+            GameObject fillGO = new GameObject("Fill", typeof(RectTransform));
+            fillGO.transform.SetParent(fillAreaGO.transform, false);
+            Image fillImage = fillGO.AddComponent<Image>();
+            fillImage.color = sliderFillColor;
+            RectTransform fillRect = fillGO.GetComponent<RectTransform>();
+            fillRect.anchorMin = new Vector2(0f, 0f);
+            fillRect.anchorMax = new Vector2(0f, 1f);
+            fillRect.pivot = new Vector2(0f, 0.5f);
+            fillRect.offsetMin = Vector2.zero;
+            fillRect.offsetMax = Vector2.zero;
+            slider.fillRect = fillRect;
+
+            GameObject handleAreaGO = new GameObject("HandleArea", typeof(RectTransform));
+            handleAreaGO.transform.SetParent(sliderGO.transform, false);
+            RectTransform handleAreaRect = handleAreaGO.GetComponent<RectTransform>();
+            handleAreaRect.anchorMin = Vector2.zero;
+            handleAreaRect.anchorMax = Vector2.one;
+            handleAreaRect.offsetMin = new Vector2(8f, 6f);
+            handleAreaRect.offsetMax = new Vector2(-8f, -6f);
+
+            GameObject handleGO = new GameObject("Handle", typeof(RectTransform));
+            handleGO.transform.SetParent(handleAreaGO.transform, false);
+            Image handleImage = handleGO.AddComponent<Image>();
+            handleImage.color = textColor;
+            RectTransform handleRect = handleGO.GetComponent<RectTransform>();
+            handleRect.anchorMin = new Vector2(0f, 0.5f);
+            handleRect.anchorMax = new Vector2(0f, 0.5f);
+            handleRect.pivot = new Vector2(0.5f, 0.5f);
+            handleRect.sizeDelta = new Vector2(26f, 32f);
+            slider.handleRect = handleRect;
+            slider.targetGraphic = handleImage;
+
+            return slider;
         }
 
         // Top-anchored placement inside the panel: xMin/xMax from the

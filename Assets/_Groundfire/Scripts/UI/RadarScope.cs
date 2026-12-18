@@ -561,7 +561,7 @@ namespace Groundfire
         {
             // build #390 (Dune system): "<Planet> Station",
             // never Binon.
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 return DuneData.NameFor(world) + " Station";
             }
@@ -640,7 +640,7 @@ namespace Groundfire
             // station mesh's bounds centre, not its crown/root.
             AddContact(StationNameFor(world),
                 StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
-            if (world != WorldId.Void && world != WorldId.Mars && !WorldData.IsDuneWorld(world))
+            if (world != WorldId.Void && world != WorldId.Mars && !WorldData.IsGenericPlanetWorld(world))
             {
                 AddContact("Moon Station",
                     MoonStation.PadPositionFor(world), TownColor, playerPos);
@@ -693,7 +693,7 @@ namespace Groundfire
             // station mesh's bounds centre, not its crown/root.
             AddContact(StationNameFor(world),
                 StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
-            if (world != WorldId.Void && world != WorldId.Mars && !WorldData.IsDuneWorld(world))
+            if (world != WorldId.Void && world != WorldId.Mars && !WorldData.IsGenericPlanetWorld(world))
             {
                 AddContact("Moon Station",
                     MoonStation.PadPositionFor(world), TownColor, playerPos);

@@ -250,23 +250,34 @@ namespace Groundfire
             return Planets[WorldData.DuneIndex(world)];
         }
 
+        // Build #402: Dune + GoF2 generic planets share this
+        // table shape; ForAny/NameFor/AccentFor/TownName read
+        // whichever table owns the world.
+        public static PlanetInfo ForAny(WorldId world)
+        {
+            return WorldData.IsGof2World(world)
+                ? Gof2Data.For(world) : For(world);
+        }
+
         public static string NameFor(WorldId world)
         {
-            return WorldData.IsDuneWorld(world) ? For(world).Name : world.ToString();
+            return WorldData.IsGenericPlanetWorld(world)
+                ? ForAny(world).Name : world.ToString();
         }
 
         public static Color AccentFor(WorldId world)
         {
-            return WorldData.IsDuneWorld(world) ? For(world).AccentColor : Color.white;
+            return WorldData.IsGenericPlanetWorld(world)
+                ? ForAny(world).AccentColor : Color.white;
         }
 
         // Display name of any Dune town (28-slot layout): ground
         // towns from the table, stations named for the planet.
         public static string TownName(TownId town)
         {
-            WorldId world = WorldData.DuneWorldOfTown(town);
-            PlanetInfo info = For(world);
-            int slot = WorldData.DuneTownSlot(town);
+            WorldId world = WorldData.GenericWorldOfTown(town);
+            PlanetInfo info = ForAny(world);
+            int slot = WorldData.GenericTownSlot(town);
             switch (slot)
             {
                 case 0: return info.GroundTowns[0];

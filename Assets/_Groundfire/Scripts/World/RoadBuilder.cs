@@ -234,10 +234,10 @@ namespace Groundfire
         // static initialisers). Same shapes, standard 8-town
         // layout, world coords.
         private static readonly Vector2[][][] s_duneRoadPolylines =
-            new Vector2[WorldData.DuneWorldCount][][];
+            new Vector2[WorldData.GenericWorldCount][][];
         private static Vector2[][] DuneRoadPolylinesFor(WorldId world)
         {
-            int i = WorldData.DuneIndex(world);
+            int i = WorldData.GenericIndex(world);
             if (s_duneRoadPolylines[i] == null)
             {
                 s_duneRoadPolylines[i] = OffsetPolylines(RoadPolylines,
@@ -390,7 +390,7 @@ namespace Groundfire
         public static Vector2[][] AllRoadPolylinesFor(WorldId world)
         {
             // 2026-12-15 (build #390 — Dune system)
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 return DuneRoadPolylinesFor(world);
             }
@@ -1125,10 +1125,10 @@ namespace Groundfire
         // NeonBlueFor/ThemeColor), generic for all 24.
         // Idempotent per planet; called by
         // DuneWorlds.EnsureBuilt on first travel.
-        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.GenericWorldCount];
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt[WorldData.GenericIndex(world)])
             {
                 return;
             }
@@ -1141,7 +1141,7 @@ namespace Groundfire
             GameObject go = new GameObject("RoadBuilder" + world);
             instance.BuildRoadsForWorld(go.transform, DuneRoadPolylinesFor(world),
                 WorldData.GroundTownsFor(world), world.ToString(), world);
-            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+            s_duneBuilt[WorldData.GenericIndex(world)] = true;
         }
 
         // 2026-12-08 (build #266 — Water World, marker
@@ -1527,10 +1527,10 @@ namespace Groundfire
         // ArriveDir). Lazy, not static-initialised, so 24
         // planets cost nothing until first queried/built.
         private static readonly Vector2[][][] s_duneDrivewayPolylines =
-            new Vector2[WorldData.DuneWorldCount][][];
+            new Vector2[WorldData.GenericWorldCount][][];
         private static Vector2[][] DuneDrivewayPolylinesFor(WorldId world)
         {
-            int i = WorldData.DuneIndex(world);
+            int i = WorldData.GenericIndex(world);
             if (s_duneDrivewayPolylines[i] == null)
             {
                 TownId[] towns = WorldData.GroundTownsFor(world);
@@ -1559,7 +1559,7 @@ namespace Groundfire
             // queries never route Dune (local |x| <= ~3000), so
             // the legacy scan below is untouched for them.
             WorldId duneWorld = WorldData.WorldForX(pos.x);
-            if (WorldData.IsDuneWorld(duneWorld))
+            if (WorldData.IsGenericPlanetWorld(duneWorld))
             {
                 Vector2 dp = new Vector2(pos.x, pos.z);
                 float duneBestDist = float.MaxValue;
@@ -1696,7 +1696,7 @@ namespace Groundfire
             // point its road-height blend expects — the Dune
             // graph is the same shape, so the distance is exact.
             WorldId duneWorld = WorldData.WorldForX(p.x);
-            if (WorldData.IsDuneWorld(duneWorld))
+            if (WorldData.IsGenericPlanetWorld(duneWorld))
             {
                 Vector2 duneBest = p;
                 float duneBestDist = float.MaxValue;

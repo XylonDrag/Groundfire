@@ -58,7 +58,7 @@ namespace Groundfire
 
         public static void EnsureBuilt(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_built.Contains(world))
+            if (!WorldData.IsGenericPlanetWorld(world) || s_built.Contains(world))
             {
                 return;
             }
@@ -79,7 +79,7 @@ namespace Groundfire
 
         public static IEnumerator EnsureBuiltAsync(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_built.Contains(world))
+            if (!WorldData.IsGenericPlanetWorld(world) || s_built.Contains(world))
             {
                 yield break;
             }

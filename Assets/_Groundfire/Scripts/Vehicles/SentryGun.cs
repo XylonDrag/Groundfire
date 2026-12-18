@@ -279,7 +279,7 @@ namespace Groundfire
                 tracer.enabled = true;
                 tracerTimer = TracerLifetime;
             }
-            AudioManager.PlayTurretFire(def, 0.15f);
+            AudioManager.PlayTurretFire(def, 0.15f, true);
         }
     }
 }

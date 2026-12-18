@@ -985,7 +985,7 @@ namespace Groundfire
             // 2026-12-15 (build #390 / v382 — Dune system): a
             // Dune-planet save loaded directly builds that planet
             // first, same rule, generic over all 24.
-            if (WorldData.IsDuneWorld(data.currentWorld) && !DuneWorlds.IsBuilt(data.currentWorld))
+            if (WorldData.IsGenericPlanetWorld(data.currentWorld) && !DuneWorlds.IsBuilt(data.currentWorld))
             {
                 DuneWorlds.EnsureBuilt(data.currentWorld);
             }

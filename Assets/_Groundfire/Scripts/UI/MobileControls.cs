@@ -214,6 +214,13 @@ namespace Groundfire
         /// no instance yet, so a shot before the controls exist
         /// still fires straight ahead.</summary>
         public static bool ManualAimOn { get { return instance != null && instance.manualAimOn; } }
+
+        /// <summary>2026-12-18 (Jesse, build #402): true while
+        /// the AUTO FIRE latch is on — AudioManager routes those
+        /// primary shots to the Page 2 AUTO FIRE volume
+        /// instead of PRIMARY FIRE (ENEMY FIRE is its own
+        /// slider for NPC shots).</summary>
+        public static bool AutoFireOn { get { return instance != null && instance.autoFireOn; } }
         public static Vector2 ManualAimViewport
         {
             get { return instance != null ? instance.manualAimViewport : new Vector2(0.5f, 0.5f); }
@@ -9039,24 +9046,33 @@ namespace Groundfire
 
         private static GalaxySystemInfo[] BuildGalaxySystems()
         {
-            GalaxySystemInfo[] all = new GalaxySystemInfo[BaseGalaxySystems.Length + 1];
-            for (int i = 0; i < BaseGalaxySystems.Length; i++)
+            // Build #402 (Jesse, 2026-12-18): 49 systems —
+            // Sol, Astere, the 34 Galaxy on Fire 2 systems
+            // between Astere and Midorian (Shima inside the
+            // block on the existing Kaamo/Pirate2 worlds, old
+            // duplicate Shima entry removed), then Midorian..
+            // Void, Dune last. Built from GalaxyTravel.Systems
+            // so the two tables can never drift; positions are
+            // a 7x7 grid (x -384..+384 step 128, y +228..-228
+            // step 76) in map order, compact points below.
+            GalaxyTravel.SystemInfo[] systems = GalaxyTravel.Systems;
+            GalaxySystemInfo[] all = new GalaxySystemInfo[systems.Length];
+            for (int i = 0; i < systems.Length; i++)
             {
-                all[i] = BaseGalaxySystems[i];
+                int col = i % 7;
+                int row = i / 7;
+                int count = systems[i].Members.Length;
+                all[i] = new GalaxySystemInfo
+                {
+                    Name = systems[i].Name,
+                    AccentColor = systems[i].AccentColor,
+                    Position = new Vector2(
+                        -384f + col * 128f, 228f - row * 76f),
+                    Worlds = systems[i].Members,
+                    MemberLabel = count == 1 ? "1 planet"
+                        : count + " planets",
+                };
             }
-            WorldId[] worlds = new WorldId[DuneData.Planets.Length];
-            for (int i = 0; i < DuneData.Planets.Length; i++)
-            {
-                worlds[i] = DuneData.Planets[i].World;
-            }
-            all[BaseGalaxySystems.Length] = new GalaxySystemInfo
-            {
-                Name = "Dune System",
-                AccentColor = DuneData.Planets[0].AccentColor,
-                Position = new Vector2(337f, -192f),
-                Worlds = worlds,
-                MemberLabel = "24 planets",
-            };
             return all;
         }
 
@@ -9128,7 +9144,7 @@ namespace Groundfire
             if (world == WorldId.Pluto) return "Pluto";
             if (world == WorldId.Earth) return "Earth"; // build #383
             // build #390 (Dune system): Dune planet names.
-            if (WorldData.IsDuneWorld(world)) return DuneData.NameFor(world);
+            if (WorldData.IsGenericPlanetWorld(world)) return DuneData.NameFor(world); // build #402: Dune + GoF2 names
             return "Eden Prime";
         }
 
@@ -9184,8 +9200,13 @@ namespace Groundfire
         // outer labels span to +/-335, inside the +/-450 edge.
         private static Vector2 GalaxyWorldDetailPosition(int systemIndex, int worldIndex)
         {
-            // 2026-12-12 (build #378 - v370 reorder): Astere is index 1 now.
-            if (systemIndex == 1)
+            // Build #402: driven by member count / name, not
+            // hardcoded indices (Astere stays 1; Dune is last;
+            // Shima sits inside the GoF2 block). Astere and
+            // Dune layouts unchanged; 1-5 member systems
+            // (every GoF2 system) use orbit positions.
+            GalaxySystemInfo system = GalaxySystems[systemIndex];
+            if (systemIndex == 1) // Astere
             {
                 if (worldIndex == 0) return new Vector2(-250f, 80f);
                 if (worldIndex == 1) return new Vector2(-80f, 130f);
@@ -9193,33 +9214,27 @@ namespace Groundfire
                 if (worldIndex == 3) return new Vector2(250f, 80f);
                 return new Vector2(0f, -135f);
             }
-            // 2026-12-09 (build #307 — Jesse, 00:58 EST): Shima
-            // has two members now — Kaamo + Pirate Outpost, on
-            // opposite sides of the central sun on the same r 180
-            // ring. Kaamo stays at (180, 0) — UNCHANGED, do not
-            // move it; the Pirate copy sits at (-180, 0), directly
-            // across the sun. Tap targets are 150 wide, so the two
-            // points span 105..255 and -255..-105 (210 px gap, no
-            // overlap); labels are 170 wide, spanning 95..265 and
-            // -265..-95 (inside the +/-450 map edge).
-            if (systemIndex == 3) // Shima (v370 reorder: index 3): Kaamo + Pirate Outpost, opposite sides of the sun
-            {
-                if (worldIndex == 0) return new Vector2(180f, 0f);   // Kaamo — UNCHANGED, do not move
-                return new Vector2(-180f, 0f);                        // Pirate Outpost — across the sun
-            }
-            // 2026-12-15 (build #390 / v382 — Dune system): 24
-            // planets in a 6x4 grid (compact points — see
-            // AddGalaxyWorldPoint), WorldId order left-to-right,
-            // top-to-bottom. Columns 150 apart, rows 130 apart;
-            // outer labels span to +/-448, inside the +/-450
-            // map edge; no sun/orbit ring in this detail view.
-            if (systemIndex == 15) // Dune System
+            if (system.Name == "Dune System")
             {
                 int col = worldIndex % 6;
                 int row = worldIndex / 6;
                 return new Vector2(-375f + col * 150f, 195f - row * 130f);
             }
-            return new Vector2(180f, 0f);
+            int count = system.Worlds.Length;
+            if (count <= 1)
+            {
+                return new Vector2(180f, 0f);
+            }
+            if (count == 2)
+            {
+                // Kaamo stays at (180, 0) — UNCHANGED.
+                return worldIndex == 0
+                    ? new Vector2(180f, 0f) : new Vector2(-180f, 0f);
+            }
+            float angle = (90f - worldIndex * 360f / count)
+                * Mathf.Deg2Rad;
+            return new Vector2(
+                Mathf.Cos(angle) * 260f, Mathf.Sin(angle) * 150f);
         }
 
         // The tracked mission's destination, for the GoF2 mission
@@ -9928,7 +9943,13 @@ namespace Groundfire
             // Midorian System). The chain is sequential indices
             // 0—1—…—14. The fully-connected graph has 105 system
             // pairs (15x14/2).
-            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 }, { 10, 11 }, { 11, 12 }, { 12, 13 }, { 13, 14 }, { 14, 15 } }; // build #390: Dune joins the chain
+            // Build #402: sequential chain over all 49 systems.
+            int[,] pairs = new int[GalaxySystems.Length - 1, 2];
+            for (int i = 0; i < GalaxySystems.Length - 1; i++)
+            {
+                pairs[i, 0] = i;
+                pairs[i, 1] = i + 1;
+            }
             for (int p = 0; p < pairs.GetLength(0); p++)
             {
                 int a = pairs[p, 0];
@@ -9994,7 +10015,7 @@ namespace Groundfire
                  new Vector2(0f, 10f) : Vector2.zero;
             // build #390 (Dune system): the 6x4 planet grid
             // fills the panel — no central sun or orbit ring.
-            bool duneDetail = systemIndex == 15;
+            bool duneDetail = system.Name == "Dune System"; // build #402: Dune is system 48 of 49
             try
             {
                 if (!duneDetail)
@@ -10066,7 +10087,7 @@ namespace Groundfire
                 {
                     try
                     {
-                        AddGalaxyWorldPoint(system.Worlds[i], GalaxyWorldDetailPosition(systemIndex, i), current, systemIndex == 15);
+                        AddGalaxyWorldPoint(system.Worlds[i], GalaxyWorldDetailPosition(systemIndex, i), current, duneDetail);
                     }
                     catch (System.Exception e)
                     {
@@ -10318,7 +10339,7 @@ namespace Groundfire
             pointRect.anchorMin = new Vector2(0.5f, 0.5f);
             pointRect.anchorMax = new Vector2(0.5f, 0.5f);
             pointRect.pivot = new Vector2(0.5f, 0.5f);
-            pointRect.sizeDelta = new Vector2(200f, 120f); // build #390: compact for the 4x4 grid
+            pointRect.sizeDelta = new Vector2(124f, 72f); // build #402: compact for the 7x7 grid
             pointRect.anchoredPosition = system.Position;
             // Current system: gold halo behind the disc.
             if (isCurrent)
@@ -10333,8 +10354,8 @@ namespace Groundfire
                 haloRect.anchorMin = new Vector2(0.5f, 0.5f);
                 haloRect.anchorMax = new Vector2(0.5f, 0.5f);
                 haloRect.pivot = new Vector2(0.5f, 0.5f);
-                haloRect.sizeDelta = new Vector2(58f, 58f);
-                haloRect.anchoredPosition = new Vector2(0f, 28f);
+                haloRect.sizeDelta = new Vector2(36f, 36f);
+                haloRect.anchoredPosition = new Vector2(0f, 22f);
             }
             // The selected system also gets GoF2's translucent
             // square highlight box around its star, in addition
@@ -10350,8 +10371,8 @@ namespace Groundfire
                 boxRect.anchorMin = new Vector2(0.5f, 0.5f);
                 boxRect.anchorMax = new Vector2(0.5f, 0.5f);
                 boxRect.pivot = new Vector2(0.5f, 0.5f);
-                boxRect.sizeDelta = new Vector2(64f, 64f);
-                boxRect.anchoredPosition = new Vector2(0f, 28f);
+                boxRect.sizeDelta = new Vector2(40f, 40f);
+                boxRect.anchoredPosition = new Vector2(0f, 22f);
             }
             // The disc itself, in the system's accent colour.
             GameObject discObj = new GameObject("Disc");
@@ -10364,8 +10385,8 @@ namespace Groundfire
             discRect.anchorMin = new Vector2(0.5f, 0.5f);
             discRect.anchorMax = new Vector2(0.5f, 0.5f);
             discRect.pivot = new Vector2(0.5f, 0.5f);
-            discRect.sizeDelta = new Vector2(44f, 44f);
-            discRect.anchoredPosition = new Vector2(0f, 28f);
+            discRect.sizeDelta = new Vector2(26f, 26f);
+            discRect.anchoredPosition = new Vector2(0f, 22f);
             // Mission marker when the tracked mission sits in
             // this system (gold = story, silver = freelance).
             int trackedSystem;
@@ -10378,35 +10399,35 @@ namespace Groundfire
             }
             // Name under the disc; member count under that;
             // "YOU ARE HERE" under that on the current system.
-            Text nameText = CreateLabel(pointObj.transform, system.Name, 18);
+            Text nameText = CreateLabel(pointObj.transform, system.Name, 12);
             nameText.color = system.AccentColor;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
             nameRect.anchorMax = new Vector2(0.5f, 0.5f);
             nameRect.pivot = new Vector2(0.5f, 0.5f);
-            nameRect.sizeDelta = new Vector2(190f, 26f);
-            nameRect.anchoredPosition = new Vector2(0f, -16f);
-            Text countText = CreateLabel(pointObj.transform, system.MemberLabel, 13);
+            nameRect.sizeDelta = new Vector2(124f, 16f);
+            nameRect.anchoredPosition = new Vector2(0f, 0f);
+            Text countText = CreateLabel(pointObj.transform, system.MemberLabel, 10);
             countText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
             countText.alignment = TextAnchor.MiddleCenter;
             RectTransform countRect = countText.rectTransform;
             countRect.anchorMin = new Vector2(0.5f, 0.5f);
             countRect.anchorMax = new Vector2(0.5f, 0.5f);
             countRect.pivot = new Vector2(0.5f, 0.5f);
-            countRect.sizeDelta = new Vector2(190f, 20f);
-            countRect.anchoredPosition = new Vector2(0f, -38f);
+            countRect.sizeDelta = new Vector2(124f, 12f);
+            countRect.anchoredPosition = new Vector2(0f, -14f);
             if (isCurrent)
             {
-                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 13);
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 10);
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
                 hereRect.anchorMax = new Vector2(0.5f, 0.5f);
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
-                hereRect.sizeDelta = new Vector2(190f, 20f);
-                hereRect.anchoredPosition = new Vector2(0f, -58f);
+                hereRect.sizeDelta = new Vector2(124f, 12f);
+                hereRect.anchoredPosition = new Vector2(0f, -28f);
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last system).

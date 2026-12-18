@@ -206,7 +206,7 @@ namespace Groundfire
                 // character replaces the generic Dune field.
                 h = ArrakisHeight(x, z);
             }
-            else if (WorldData.IsDuneWorld(world))
+            else if (WorldData.IsGenericPlanetWorld(world))
             {
                 h = DuneHeight(x, z, h, world);
             }
@@ -230,7 +230,7 @@ namespace Groundfire
                 // Build #390: no Terran biomes on the Dune
                 // planets either (no forest/jungle/snow height
                 // character — DuneHeight is the whole character).
-                if (!IsSolPlanet(world) && !WorldData.IsDuneWorld(world))
+                if (!IsSolPlanet(world) && !WorldData.IsGenericPlanetWorld(world))
                 {
                     h = BiomeHeight(x, z, h);
                 }
@@ -515,7 +515,7 @@ namespace Groundfire
             Color accent = DuneData.AccentFor(world);
             Color.RGBToHSV(accent, out float accentHue, out float accentSat, out float _);
             float amp = 0.65f + 0.7f * accentSat;
-            float phase = WorldData.DuneIndex(world) * 1.37f + accentHue * 6.28f;
+            float phase = WorldData.GenericIndex(world) * 1.37f + accentHue * 6.28f;
             float warp = (ValueNoise(x, z, 420f) - 0.5f) * 3.0f;
             float dune = Mathf.Sin((x * 0.55f + z) * 0.004f + phase + warp);
             float d = h * 0.55f
@@ -1064,7 +1064,7 @@ namespace Groundfire
                 roadHeight = ArrakisHeight(nearest.x, nearest.y);
                 roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight, 70f, 430f);
             }
-            else if (WorldData.IsDuneWorld(world))
+            else if (WorldData.IsGenericPlanetWorld(world))
             {
                 roadHeight = DuneHeight(nearest.x, nearest.y,
                     RawHeight(nearest.x, nearest.y), world);
@@ -1780,10 +1780,10 @@ namespace Groundfire
         // WorldForX); heights/splat take the Dune desert
         // branches above. One flag per planet — building Arrakis
         // never builds Caladan.
-        private static readonly bool[] s_duneBuilt = new bool[WorldData.DuneWorldCount];
+        private static readonly bool[] s_duneBuilt = new bool[WorldData.GenericWorldCount];
         public static void EnsureDune(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world) || s_duneBuilt[WorldData.DuneIndex(world)])
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt[WorldData.GenericIndex(world)])
             {
                 return;
             }
@@ -1794,7 +1794,7 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GenerateForWorld(world, Instance.transform, world.ToString());
-            s_duneBuilt[WorldData.DuneIndex(world)] = true;
+            s_duneBuilt[WorldData.GenericIndex(world)] = true;
         }
 
         // 2026-12-08 (build #266 — Water World, marker
@@ -2281,7 +2281,7 @@ namespace Groundfire
             // 2026-12-15 (build #390 — Dune system): a missing
             // texture must never read as snow on a Dune planet —
             // near-white falls back to accent-tinted sand.
-            if (WorldData.IsDuneWorld(world) && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
+            if (WorldData.IsGenericPlanetWorld(world) && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
             {
                 return Color.Lerp(DuneData.AccentFor(world),
                     new Color(0.76f, 0.62f, 0.42f), 0.45f);
@@ -2366,7 +2366,7 @@ namespace Groundfire
             // the Dune branch of the splat loop below — never
             // the Terran forest/jungle/snow textures. No new
             // texture assets, so nothing can go missing on device.
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 Color[] palette = DuneGroundPalette(world);
                 for (int i = 0; i < 7; i++)
@@ -2430,7 +2430,7 @@ namespace Groundfire
                         }
                         alphamap[z, x, 1] = dirtWeight;
                     }
-                    else if (WorldData.IsDuneWorld(world))
+                    else if (WorldData.IsGenericPlanetWorld(world))
                     {
                         // 2026-12-15 (build #390 — Dune system):
                         // desert dune painting (see
@@ -2774,7 +2774,7 @@ namespace Groundfire
             }
             Color accent = DuneData.AccentFor(world);
             Color.RGBToHSV(accent, out float accentHue, out float accentSat, out float _);
-            float phase = WorldData.DuneIndex(world) * 1.37f + accentHue * 6.28f;
+            float phase = WorldData.GenericIndex(world) * 1.37f + accentHue * 6.28f;
             float warp = (ValueNoise(x, z, 420f) - 0.5f) * 3.0f;
             float band = 0.5f + 0.5f * Mathf.Sin((x * 0.55f + z) * 0.004f + phase + warp);
             float n = ValueNoise(x, z, 160f);

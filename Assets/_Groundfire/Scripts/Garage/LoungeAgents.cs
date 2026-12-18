@@ -378,9 +378,9 @@ namespace Groundfire
         {
             // build #390 (Dune system): a Dune planet's main
             // hangar is its slot-0 ground town.
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
-                return WorldData.DuneTown(world, 0);
+                return WorldData.GenericTown(world, 0);
             }
             switch (world)
             {

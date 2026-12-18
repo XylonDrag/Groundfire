@@ -375,7 +375,7 @@ namespace Groundfire
 
         private static HomeworldInfo[] BuildHomeworlds()
         {
-            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length];
+            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length]; // build #402: GoF2 planets appended
             for (int i = 0; i < BaseHomeworlds.Length; i++)
             {
                 all[i] = BaseHomeworlds[i];
@@ -392,6 +392,21 @@ namespace Groundfire
                     RowColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 0.85f),
                     AccentColor = accent,
                 };
+            }
+            // Build #402 (GoF2 systems): the 134 GoF2 planets
+            // appended after Sikun, names/subtitles/accents
+            // from Gof2Data.
+            for (int i = 0; i < Gof2Data.Planets.Length; i++)
+            {
+                DuneData.PlanetInfo planet = Gof2Data.Planets[i];
+                all[BaseHomeworlds.Length + DuneData.Planets.Length + i] =
+                    new HomeworldInfo
+                    {
+                        Id = planet.World,
+                        Name = planet.Name,
+                        Subtitle = planet.Subtitle,
+                        AccentColor = planet.AccentColor,
+                    };
             }
             return all;
         }
@@ -628,10 +643,37 @@ namespace Groundfire
 
         private static SystemInfo[] BuildSystems()
         {
-            SystemInfo[] all = new SystemInfo[BaseSystems.Length + 1];
-            for (int i = 0; i < BaseSystems.Length; i++)
+            // Build #402 (Jesse, 2026-12-18): Galaxy Map order
+            // Sol, Astere, the 34 Galaxy on Fire 2 systems
+            // (wiki faction order, Shima mapping onto the
+            // existing Kaamo/Pirate2 worlds — the old duplicate
+            // Shima entry is gone), then Midorian, Nivelian,
+            // Vossk, Jinetali, Tjeya, Bobolian, Hydra, Lynx,
+            // Occular, Old Ones, Aqua, Void, Dune. 49 systems.
+            SystemInfo[] all = new SystemInfo[
+                2 + Gof2Data.Systems.Length
+                + (BaseSystems.Length - 3) + 1];
+            all[0] = BaseSystems[0]; // Sol
+            all[1] = BaseSystems[1]; // Astere
+            int at = 2;
+            for (int i = 0; i < Gof2Data.Systems.Length; i++)
             {
-                all[i] = BaseSystems[i];
+                Gof2Data.SystemInfo sys = Gof2Data.Systems[i];
+                all[at++] = new SystemInfo
+                {
+                    Name = sys.Name,
+                    Members = sys.Members,
+                    MemberNames = sys.MemberNames,
+                    AccentColor = sys.AccentColor,
+                };
+            }
+            for (int i = 2; i < BaseSystems.Length; i++)
+            {
+                if (BaseSystems[i].Name == "Shima System")
+                {
+                    continue; // now inside the GoF2 block
+                }
+                all[at++] = BaseSystems[i];
             }
             WorldId[] members = new WorldId[DuneData.Planets.Length];
             string[] memberNames = new string[DuneData.Planets.Length];
@@ -640,7 +682,7 @@ namespace Groundfire
                 members[i] = DuneData.Planets[i].World;
                 memberNames[i] = DuneData.Planets[i].Name;
             }
-            all[BaseSystems.Length] = new SystemInfo
+            all[at] = new SystemInfo
             {
                 Name = "Dune System",
                 Members = members,
@@ -1061,6 +1103,9 @@ namespace Groundfire
         // 1,020,000, clamp max = offset - 550, same recipe as
         // Earth). KahdorJump's portal-centre clamp reads this.
         public const float TransitClampMaxXDuneLast = 1019450f;
+        // Build #402: widest clamp ends at Bervegor
+        // (offset 3,700,000, clamp max = offset - 550).
+        public const float TransitClampMaxXGof2Last = 3699450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -1248,7 +1293,8 @@ namespace Groundfire
         // same shape as every enumerated gap above.
         private static bool IsInDuneCorridor(float x)
         {
-            for (int i = 0; i < WorldData.DuneWorldCount; i++)
+            // Build #402: generic-planet gaps, Dune then GoF2.
+            for (int i = 0; i < WorldData.GenericWorldCount; i++)
             {
                 float offset = WorldData.DuneFirstOffsetX + i * 20000f;
                 if (x > offset - 22550f && x < offset - 2550f)

@@ -1281,9 +1281,9 @@ namespace Groundfire
             }
             else if (id == VehicleId.TmntTurtleVan)
             {
-                frontZ = 3.425f;
-                // 2026-12-17 build #400 (v392): TMNT Turtle Van by Tigerar1 (Sketchfab Free Standard). Turtle-shell nose +Z, roof cannons forward, twin exhaust pipes aft — flame diameter 0.35 m.
-                rearExhaust = BuildDownloadedVehicle377(root, hp, "TmntTurtleVan", "TmntTurtleVan", 0.00343454f, 2.530f, 4.43f, 5.06f, 6.85f, exhaustSettings, 0.35f);
+                frontZ = 1.7125f;
+                // 2026-12-17 build #400 (v392): TMNT Turtle Van by Tigerar1 (Sketchfab Free Standard). Turtle-shell nose +Z, roof cannons forward, twin exhaust pipes aft. Build #402 (Jesse, 2026-12-18: "Reduce the size of a Ninja Turtle van scale by 50%"): staged base halved 6.85 m -> 3.425 m (2.215 W x 2.53 H), builder scale / y offset / collider dims / frontZ / flame diameter (0.175 m) all halved; floor-exempt in VehicleScaleStore.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "TmntTurtleVan", "TmntTurtleVan", 0.00171727f, 1.265f, 2.215f, 2.53f, 3.425f, exhaustSettings, 0.175f);
             }
             else if (id == VehicleId.OptimusPrimeG1)
             {
@@ -1314,6 +1314,13 @@ namespace Groundfire
                 frontZ = 3.425f;
                 // 2026-12-17 build #401 (v393): Knight Rider KITT supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (gloss black, red nose scanner, tan interior, black turbine wheels). Scanner nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "KnightRiderKitt", "KnightRiderKitt", 0.00343454f, 0.891f, 2.68f, 1.78f, 6.85f, exhaustSettings, 0.25f);
+                // Build #402 (Jesse, 2026-12-18: retexture KITT
+                // to his references, "be very accurate where
+                // the red grill lights go"): eight emissive
+                // red scanner segments in the nose slot
+                // between the pop-up headlight covers, static
+                // glow (no sweep asked), always on.
+                AddKittScannerGlow(root);
             }
             else if (id == VehicleId.GreenHornetCar)
             {
@@ -1335,7 +1342,7 @@ namespace Groundfire
             else if (id == VehicleId.GeneralLee)
             {
                 frontZ = 3.425f;
-                // 2026-12-17 build #401 (v393): General Lee supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (bright orange, 01 both doors readable in scene space, GENERAL LEE roof text + roof flag, chrome push bar, turbine wheels). Nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
+                // 2026-12-17 build #401 (v393): Dukes of Hazard supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (bright orange, 01 both doors readable in scene space, chrome push bar, turbine wheels). Build #402 (Jesse, 2026-12-18): roof flag and GENERAL LEE roof text removed (plain orange roof) and renamed General Lee -> Dukes of Hazard; internal GeneralLee id/folder unchanged. Nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "GeneralLee", "GeneralLee", 0.00343454f, 0.924f, 2.63f, 1.85f, 6.85f, exhaustSettings, 0.25f);
             }
             else if (id == VehicleId.MuttCuttsVan)
@@ -2516,6 +2523,57 @@ namespace Groundfire
         // six downloaded vehicles. Materials double-sided (all source
         // materials doubleSided; Cybertruck holes lesson) + alpha-clip
         // so JP logo/number/window decals don't show opaque rectangles.
+        /// <summary>Build #402 (Jesse, 2026-12-18): KITT red
+        /// scanner — eight emissive red segments centred in
+        /// the nose slot between the pop-up headlight covers,
+        /// just below the hood top edge and above the lower
+        /// fog-light grilles (front reference), total width
+        /// 0.85 m (~31% of the 2.68 m body), following the
+        /// pointed nose curve (centre forward, ends back and
+        /// yawed outward), tilted top-back with the nose
+        /// slope. Static glow, no sweep animation; plus a
+        /// small red point light so the nose reads at night.
+        /// Seasonal texture modifiers repaint the body only;
+        /// the scanner stays red.</summary>
+        private static void AddKittScannerGlow(GameObject root)
+        {
+            Material lens = MatFreshGlow(new Color(1.0f, 0.08f, 0.10f));
+            if (lens != null)
+            {
+                lens.SetColor("_EmissionColor", new Color(2.60f, 0.12f, 0.14f));
+                for (int i = 0; i < 8; i++)
+                {
+                    float sx = (i - 3.5f) * 0.108f;
+                    GameObject go = Part(root, "KittScannerGlow",
+                        PrimitiveType.Cube,
+                        new Vector3(sx,
+                            0.700f - 0.015f * Mathf.Abs(sx) / 0.378f,
+                            3.415f - 0.17f * Mathf.Abs(sx)),
+                        new Vector3(0.096f, 0.062f, 0.025f), lens,
+                        new Vector3(-22f, sx * 45f, 0f));
+                    Collider collider = go.GetComponent<Collider>();
+                    if (collider != null)
+                    {
+                        Object.Destroy(collider);
+                    }
+                    Renderer renderer = go.GetComponent<Renderer>();
+                    renderer.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+            }
+            GameObject glowObject = new GameObject("KittScannerLight");
+            glowObject.transform.SetParent(root.transform, false);
+            glowObject.transform.localPosition = new Vector3(0f, 0.72f, 3.55f);
+            Light glow = glowObject.AddComponent<Light>();
+            glow.type = LightType.Point;
+            glow.color = new Color(1.0f, 0.10f, 0.12f);
+            glow.intensity = 6f;
+            glow.range = 4f;
+            glow.shadows = LightShadows.None;
+            glow.enabled = true;
+        }
+
         /// <summary>2026-12-17 build #401 (v393, Jesse):
         /// Green Hornet Car headlights glow green in game — four
         /// emissive green lens discs over the quad headlights
@@ -2526,10 +2584,21 @@ namespace Groundfire
         /// and night — not just the green texture tint.</summary>
         private static void AddGreenHornetHeadlightGlow(GameObject root)
         {
-            Material lens = MatFreshGlow(new Color(0.15f, 1.0f, 0.40f));
+            // Build #402 (Jesse, 2026-12-18): headlight colour
+            // is medium muted green #6A9D5D = rgb(106, 157, 93).
+            // The #401 bright cyan-green (emission 0.20/2.40/0.80)
+            // blew out cyan/white in game (screenshot
+            // 1003618907_3_citl.jpg); lens base + spotlight use
+            // the exact #6A9D5D hue and emission is that hue at
+            // 1.35x, so the glow reads muted green, not cyan.
+            Color hornetGreen = new Color(
+                106f / 255f, 157f / 255f, 93f / 255f);
+            Material lens = MatFreshGlow(hornetGreen);
             if (lens != null)
             {
-                lens.SetColor("_EmissionColor", new Color(0.20f, 2.40f, 0.80f));
+                lens.SetColor("_EmissionColor", new Color(
+                    106f / 255f * 1.35f, 157f / 255f * 1.35f,
+                    93f / 255f * 1.35f));
                 float[] lensX = { -1.17f, -0.80f, 0.80f, 1.17f };
                 for (int i = 0; i < lensX.Length; i++)
                 {
@@ -2557,8 +2626,12 @@ namespace Groundfire
                     new Vector3(spotX[i], 1.12f, 3.45f);
                 Light spot = spotObject.AddComponent<Light>();
                 spot.type = LightType.Spot;
-                spot.color = new Color(0.20f, 1.0f, 0.45f);
-                spot.intensity = 900f;
+                // #6A9D5D muted green (see lens note above);
+                // intensity eased 900 -> 600 so the pool of
+                // light stays muted, not blown pale.
+                spot.color = new Color(
+                    106f / 255f, 157f / 255f, 93f / 255f);
+                spot.intensity = 600f;
                 spot.range = 45f;
                 spot.spotAngle = 42f;
                 spot.innerSpotAngle = 24f;

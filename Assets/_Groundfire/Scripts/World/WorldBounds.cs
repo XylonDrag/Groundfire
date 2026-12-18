@@ -119,7 +119,7 @@ namespace Groundfire
                     // 2026-12-15 (build #390 / v382 — Dune
                     // system): rects above already route by
                     // world offset; only the wording is Dune's.
-                    : WorldData.IsDuneWorld(world)
+                    : WorldData.IsGenericPlanetWorld(world)
                     ? "Turn back — edge of the " + DuneData.NameFor(world) + " homeworld"
                     : "Turn back — edge of the Dustlands", 2f);
             }

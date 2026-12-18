@@ -118,12 +118,12 @@ namespace Groundfire
         /// </summary>
         public static WorldId DuneStationSourceWorldFor(WorldId world)
         {
-            if (!WorldData.IsDuneWorld(world))
+            if (!WorldData.IsGenericPlanetWorld(world))
             {
                 return world;
             }
             return DuneStationSourceWorlds[
-                WorldData.DuneIndex(world) % DuneStationSourceWorlds.Length];
+                WorldData.GenericIndex(world) % DuneStationSourceWorlds.Length];
         }
 
         /// <summary>
@@ -138,7 +138,7 @@ namespace Groundfire
         {
             // Build #390 / v382: Dune worlds reuse their source
             // world's mesh (never Kaamo — see the source list).
-            if (WorldData.IsDuneWorld(world))
+            if (WorldData.IsGenericPlanetWorld(world))
             {
                 return StationMeshResourceFor(DuneStationSourceWorldFor(world));
             }
