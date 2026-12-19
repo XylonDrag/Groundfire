@@ -169,6 +169,14 @@ namespace Groundfire
         private readonly List<Turret> turrets = new List<Turret>();
         private int seenLoadoutVersion = -1;
         private string vehicleKey;
+        // Build #410 / v402 (Jesse: stealth should hide the
+        // turrets too): the player controller, read for cloak
+        // state. Heads are root children, so a cloak started
+        // after they were built already fades/hides them via
+        // its cached renderer list; this covers heads (re)built
+        // while cloaked, which that cache never saw.
+        private VehicleController cloakController;
+        private bool turretsHiddenByCloak;
 
         private sealed class Turret
         {
@@ -197,6 +205,7 @@ namespace Groundfire
                 RebuildTurrets();
             }
             float dt = Time.deltaTime;
+            UpdateCloakVisibility();
             for (int i = 0; i < turrets.Count; i++)
             {
                 UpdateTurret(turrets[i], dt);
@@ -258,9 +267,75 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #410 / v402 (Jesse: stealth should
+        /// hide the turrets too): both equipped heads follow
+        /// the cloak. Fully cloaked -> head renderers off
+        /// (covers heads rebuilt mid-cloak); cloak over ->
+        /// restored. The fade phases are left to the cloak's
+        /// own renderer fade, so turrets built before the tap
+        /// dissolve and reform with the hull. Tracer/flash are
+        /// untouched (transient, lifetime-gated as before).</summary>
+        private void UpdateCloakVisibility()
+        {
+            if (cloakController == null)
+            {
+                cloakController = GetComponent<VehicleController>();
+            }
+            bool hide = cloakController != null
+                && cloakController.CloakFullyHidden;
+            bool restore = cloakController == null
+                || (!cloakController.IsCloaked
+                    && !cloakController.CloakFading);
+            if (!hide && !restore)
+            {
+                return; // Fading: the cloak fade owns visibility.
+            }
+            if (hide == turretsHiddenByCloak)
+            {
+                return;
+            }
+            turretsHiddenByCloak = hide;
+            for (int i = 0; i < turrets.Count; i++)
+            {
+                GameObject head = turrets[i].Head;
+                if (head == null)
+                {
+                    continue;
+                }
+                Renderer[] renderers = head.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < renderers.Length; r++)
+                {
+                    if (renderers[r] != null
+                        && renderers[r].enabled == hide)
+                    {
+                        renderers[r].enabled = !hide;
+                    }
+                }
+            }
+        }
+
         private Turret BuildTurret(int slot, WeaponDef def, Vector3 mount)
         {
             GameObject head = BuildTurretHead(transform, slot, def, mount);
+            // Build #410 / v402: a head (re)built while cloaked
+            // starts hidden — the cloak's cached renderer list
+            // predates it and would never hide it.
+            if (cloakController == null)
+            {
+                cloakController = GetComponent<VehicleController>();
+            }
+            if (cloakController != null && cloakController.IsCloaked)
+            {
+                Renderer[] renderers = head.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < renderers.Length; r++)
+                {
+                    if (renderers[r] != null)
+                    {
+                        renderers[r].enabled = false;
+                    }
+                }
+                turretsHiddenByCloak = true;
+            }
             Turret turret = new Turret();
             turret.Slot = slot;
             turret.Mount = mount;

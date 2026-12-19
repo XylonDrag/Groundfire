@@ -1399,6 +1399,29 @@ namespace Groundfire
                     categoryPageEntries.Add(MakeCategoryEntry("Equipment",
                         EquipmentLoadoutStore.FittedIds(equipKey).Count + " / "
                             + EquipmentLoadoutStore.MaxEquipmentSlots + " slots fitted", null));
+                    // Build #410 / v402 (Jesse: "Cargo should be in
+                    // this list"): hold contents alongside weapons
+                    // and equipment in Ship/Vehicle categories.
+                    EconomyManager cargoEconomy = EconomyManager.Instance;
+                    int cargoTypes = 0;
+                    if (cargoEconomy != null)
+                    {
+                        for (int c = 0; c < CommodityData.CommodityCount; c++)
+                        {
+                            if (cargoEconomy.GetCargo((CommodityId)c) > 0)
+                            {
+                                cargoTypes++;
+                            }
+                        }
+                    }
+                    categoryPageEntries.Add(MakeCategoryEntry("Cargo",
+                        cargoEconomy != null
+                            ? cargoEconomy.CargoUsed + " / "
+                                + cargoEconomy.CargoCapacity + " t · "
+                                + cargoTypes + (cargoTypes == 1
+                                    ? " item type" : " item types")
+                            : "Hold contents",
+                        null));
                     break;
                 }
                 case GarageTab.Vehicles:
@@ -4222,6 +4245,46 @@ namespace Groundfire
             {
                 EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
                 if (def != null) AddFittedEquipmentRow(equipKey, def);
+            }
+            }
+            if (categoryPageIndex == 5)
+            {
+            // Build #410 / v402 (Jesse): Cargo detail — everything
+            // in the hold, mission-only goods included (they are
+            // cargo even though they never appear in Commodities).
+            AddSectionRow("Cargo");
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null)
+            {
+                AddInfoRow("Economy data is not available yet.");
+            }
+            else
+            {
+                AddInfoRow("Hold: " + economy.CargoUsed + " / "
+                    + economy.CargoCapacity + " t · "
+                    + Mathf.Max(0, economy.CargoCapacity - economy.CargoUsed)
+                    + " t free");
+                int cargoRows = 0;
+                for (int c = 0; c < CommodityData.CommodityCount; c++)
+                {
+                    CommodityId commodity = (CommodityId)c;
+                    int qty = economy.GetCargo(commodity);
+                    if (qty <= 0) continue;
+                    cargoRows++;
+                    GameObject rowGO = AddRow(80f);
+                    ItemIcons.AddIconChip(rowGO.transform,
+                        ItemIcons.ForCommodity(commodity));
+                    Text info = CreateText(rowGO.transform,
+                        CommodityData.DisplayName(commodity)
+                        + "\n" + qty + " t · "
+                        + CommodityData.TradeCategoryLabel(
+                            CommodityData.CategoryOf(commodity)),
+                        20, textColor, TextAnchor.MiddleLeft);
+                    LayoutElement infoSize =
+                        info.gameObject.AddComponent<LayoutElement>();
+                    infoSize.flexibleWidth = 1f;
+                }
+                if (cargoRows == 0) AddInfoRow("Cargo hold is empty.");
             }
             }
         }

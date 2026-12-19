@@ -1424,6 +1424,11 @@ namespace Groundfire
         private const float CloakShimmerCycles = 6f;
         private int cloakFadePhase;
         private float cloakFadeT;
+        // Build #410 / v402 (Jesse: stealth should hide the
+        // turrets too): throttle for the fully-cloaked rescan
+        // that adopts renderers built after the cloak started
+        // (turret heads rebuild on loadout-version changes).
+        private float cloakRescanTimer;
         private readonly List<Material[]> cloakFadeOriginals = new List<Material[]>();
         private readonly List<Material[]> cloakFadeMaterials = new List<Material[]>();
         private readonly List<Color[]> cloakFadeBaseColors = new List<Color[]>();
@@ -3958,6 +3963,23 @@ namespace Groundfire
             get { return cloakTimer > 0f; }
         }
 
+        /// <summary>Build #410 / v402: true once the cloak
+        /// fade-out has finished and the vehicle is fully
+        /// hidden (false during the dissolve / reform fades).
+        /// VehicleTurretSystem reads it to keep turret heads
+        /// hidden without fighting the cloak fade.</summary>
+        public bool CloakFullyHidden
+        {
+            get { return cloakTimer > 0f && cloakFadePhase == 0; }
+        }
+
+        /// <summary>Build #410 / v402: true while the cloak
+        /// dissolve / reform fade is running.</summary>
+        public bool CloakFading
+        {
+            get { return cloakFadePhase != 0; }
+        }
+
         /// <summary>Seconds of invisibility left (0 when not cloaked).</summary>
         public float CloakTimeRemaining
         {
@@ -4089,6 +4111,30 @@ namespace Groundfire
                         if (r != null && r.enabled)
                         {
                             r.enabled = false;
+                        }
+                    }
+                    // Build #410 / v402 (Jesse: stealth should
+                    // hide the turrets too): the cached list
+                    // cannot see renderers built AFTER the cloak
+                    // started — turret heads rebuild whenever the
+                    // loadout version changes, spawning visible
+                    // mid-cloak. Rescan throttled (4x/s) while
+                    // fully hidden and adopt + hide any newcomer;
+                    // uncloak restores the adopted list exactly.
+                    cloakRescanTimer -= dt;
+                    if (cloakRescanTimer <= 0f)
+                    {
+                        cloakRescanTimer = 0.25f;
+                        Renderer[] now = GetComponentsInChildren<Renderer>(true);
+                        for (int i = 0; i < now.Length; i++)
+                        {
+                            Renderer r = now[i];
+                            if (r != null && r.enabled
+                                && !cloakHiddenRenderers.Contains(r))
+                            {
+                                cloakHiddenRenderers.Add(r);
+                                r.enabled = false;
+                            }
                         }
                     }
                 }
