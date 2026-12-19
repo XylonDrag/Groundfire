@@ -238,6 +238,10 @@ namespace Groundfire
         private const float MusicVolumeCruise = 0.42f;
         private const float MusicVolumeBattle = 0.72f;
         private const float MusicVolumeDucked = 0.18f;
+        // Build #419 (Jesse): story narration — menu music
+        // very low under Paloma's voice, not off.
+        private const float MusicVolumeNarration = 0.05f;
+        private bool narrationMusicDuck;
         // 2026-12-18 (Jesse, build #404): music plays louder
         // while on Dune worlds (Arrakis..Sikun, incl. Dune
         // space). Playback gain only — no Dune sound profile
@@ -1201,6 +1205,18 @@ namespace Groundfire
                 instance.musicSource.Pause();
             }
             instance.musicPaused = true;
+        }
+
+        /// <summary>Story narration (build #419, Jesse):
+        /// duck menu music very low under the voice, not
+        /// off; false restores the normal menu level. The
+        /// track keeps playing throughout.</summary>
+        public static void SetNarrationMusicDuck(bool duck)
+        {
+            if (instance != null)
+            {
+                instance.narrationMusicDuck = duck;
+            }
         }
 
         public static void ResumeMusic()
@@ -2682,6 +2698,15 @@ namespace Groundfire
                         musicSource.Play();
                     }
                 }
+                // Build #419 (Jesse): narration duck — ease
+                // menu music very low (not off) under the
+                // story voice, back to cruise level after.
+                float menuTarget = (narrationMusicDuck
+                    ? MusicVolumeNarration : MusicVolumeCruise)
+                    * MusicFactor();
+                float menuK = dt > 0f ? 1f - Mathf.Exp(-3f * dt) : 1f;
+                musicSource.volume = Mathf.Lerp(
+                    musicSource.volume, menuTarget, menuK);
                 return;
             }
             // 2026-12-05 (build #121, Jesse — the Vossk track

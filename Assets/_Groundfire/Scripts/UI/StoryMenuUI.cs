@@ -4,11 +4,17 @@ using UnityEngine.UI;
 namespace Groundfire
 {
     /// <summary>
-    /// Story section (build #418, v410 staged; Jesse 2026-12-19):
-    /// opened from the main menu STORY button. Keith T. Maxwell's
-    /// bio and the entire story — five years after the supernova
-    /// mission, Keith and Carla married for five years, Keith off
-    /// on new adventures. Scrollable panel in the CreditsUI pattern
+    /// Story section (build #418, v410; chronology build #419,
+    /// v411; Jesse 2026-12-19): opened from the main menu STORY
+    /// button. Keith T. Maxwell's bio and the entire story in
+    /// chronological order — Galaxy on Fire 1, the thirty-five
+    /// year jump into Galaxy on Fire 2 and the supernova
+    /// mission, Alliances in the Shroud Nebula, Galaxy on Fire 3
+    /// Manticore in Neox, five years married to Carla, the
+    /// Dustlands adventure, and the Void Boss dragon secretly
+    /// constructed to destroy every system known to man — only
+    /// Keith can defeat it and stop the apocalypse. Scrollable
+    /// panel in the CreditsUI pattern
     /// (one Text per paragraph, well under the UI vertex limit).
     ///
     /// PLAY (Jesse follow-up): the British female voice Paloma
@@ -16,8 +22,8 @@ namespace Groundfire
     /// clip (Resources/Audio/StoryNarration, generated with the
     /// Paloma voice from exactly the text below) played on this
     /// panel's own AudioSource. The button reads STOP while it
-    /// plays; closing the panel stops it. Menu music pauses for
-    /// the narration and resumes after. If the clip is missing the
+    /// plays; closing the panel stops it. Menu music drops very low (not off)
+    /// under the narration and returns after. If the clip is missing the
     /// button greys out and the text still reads fine.
     /// </summary>
     public class StoryMenuUI : MonoBehaviour
@@ -58,20 +64,30 @@ namespace Groundfire
         private static readonly StoryChunk[] Chunks = new StoryChunk[]
         {
                 new StoryChunk(true, "KEITH T. MAXWELL"),
-                new StoryChunk(false, "Keith T. Maxwell is a Terran pilot, mercenary and adventurer — and the hero of Galaxy on Fire 2. Quick with a joke, quicker on the trigger, Keith has flown for federations, empires, republics and confederations, and somehow lived through all of it."),
+                new StoryChunk(false, "Keith T. Maxwell is a Terran pilot, mercenary and adventurer — the hero of Galaxy on Fire 1 and Galaxy on Fire 2, and a living legend by the time of Galaxy on Fire 3. Quick with a joke, quicker on the trigger, Keith has flown for federations, empires, republics and confederations, and somehow lived through all of it."),
                 new StoryChunk(false, "He is married to Carla, the love of his life. They have been married for five years, ever since Keith came home from the supernova mission. Five quiet years — well, quiet for Keith. A pilot like him can only sit still for so long before the stars start calling again."),
-                new StoryChunk(true, "THE STORY SO FAR"),
-                new StoryChunk(false, "Years ago, Keith was just another freelance pilot trying to make a living among the stars, when the Void came. Alien ships poured through wormholes, striking without warning, and no faction — Terran, Vossk, Nivelian or Midorian — could stand against them alone."),
-                new StoryChunk(false, "Keith became the pilot everybody called. He ran cargo through war zones, escorted convoys, hunted pirates, and fought the Void wherever they appeared. Along the way he earned the trust of every great faction, made friends in every hangar in the galaxy, and found Carla — the one person who could keep up with him."),
+                new StoryChunk(true, "GALAXY ON FIRE 1 — THE FIRST WAR"),
+                new StoryChunk(false, "Keith's story began long before the Void. Fresh from an honourable discharge from the Terran Space Fleet, he arrived at Eden Prime, where Admiral Smith gave him a ship of his own and a second chance as a mercenary. Lieutenant Christine Hammond showed him the ropes — and somewhere between the patrols and the dogfights, the two of them fell in love."),
+                new StoryChunk(false, "The galaxy Keith flew into was already at war. The Vossk, an aggressive insectoid empire, pressed hard against Terran space, and behind the fighting hid a conspiracy of pirates and traitors led by the criminal Vlad Borsikov. Keith flew the dangerous missions, uncovered the plot piece by piece, and paid for it dearly: Christine was killed by Borsikov. Keith hunted him down and avenged her, but some victories leave a mark that never quite fades."),
+                new StoryChunk(true, "GALAXY ON FIRE 2 — THIRTY-FIVE YEARS LATER"),
+                new StoryChunk(false, "Then fate took a hand. Hunting pirates for their bounty, Keith was caught in an ambush when his hyperdrive malfunctioned — and threw him thirty-five years into the future. He woke at Var Hastra in the Mido system, rescued by the scrap dealer Gunant Breh, in a galaxy where Admiral Smith was long dead, the Nivelian civil war had spawned the Midorian Confederation, and a new terror had arrived: the Void."),
+                new StoryChunk(false, "Alien Void ships poured through wormholes, striking without warning, and no faction — Terran, Vossk, Nivelian or Midorian — could stand against them alone. Keith became the pilot everybody called. He ran cargo through war zones, escorted convoys, hunted pirates, survived the Valkyrie conspiracy, and fought the Void wherever they appeared. Along the way he earned the trust of every great faction, made friends in every hangar in the galaxy, and found Carla — the one person who could keep up with him."),
                 new StoryChunk(false, "The war led at last to Ginoya, and to the supernova mission: a desperate flight into the fire of a dying star, the only way to break the Void's hold and give the galaxy its future back. Keith flew it. Against every odd, he came home."),
+                new StoryChunk(true, "GALAXY ON FIRE — ALLIANCES"),
+                new StoryChunk(false, "But a galaxy saved is not a galaxy at rest. Even as the Void threat faded, word spread of the Shroud Nebula, a remote and unexplored region rich in resources and ancient artefacts. The Terrans, the Vossk and the Nivelians each sent their best commanders to plant outposts there and claim dominion, and thousands of pilots formed alliances, built colonies, traded, schemed and fought over that new frontier. Keith watched the great factions race for the Shroud and shook his head: give the galaxy a treasure map, and everybody reaches for a gun."),
+                new StoryChunk(true, "GALAXY ON FIRE 3 — MANTICORE"),
+                new StoryChunk(false, "Further out still lay the Neox Sector, where the mercenary carrier Manticore hunted the galaxy's most wanted criminals under Commander Bryce Vantok. When a cataclysm called the Shattering tore through Neox and left thousands dead, a new generation of bounty hunters rose from the wreckage to break the pirate gangs and find who was responsible. Keith's name was spoken there like a legend — some said he had vanished in the Neox Sector, others swore he still turned up when a pilot was in trouble. The truth was simpler, and better: Keith had gone home to Carla."),
                 new StoryChunk(true, "FIVE YEARS LATER"),
-                new StoryChunk(false, "That was five years ago. Keith and Carla married soon after he returned, and for five years they have built a life together in a galaxy at peace — or as close to peace as this galaxy ever gets. The factions still squabble. Pirates still prowl the trade lanes. And out on the frontier, in a hard land called the Dustlands, ordinary people still need somebody willing to fly the dangerous runs."),
+                new StoryChunk(false, "That was five years ago. Keith and Carla married soon after he returned from the supernova, and for five years they have built a life together in a galaxy at peace — or as close to peace as this galaxy ever gets. The factions still squabble over the Shroud. Pirates still prowl Neox and the trade lanes. And out on the frontier, in a hard land called the Dustlands, ordinary people still need somebody willing to fly the dangerous runs."),
                 new StoryChunk(false, "So when the call came from Dusthaven — a Midorian frontier town whose lifeline, the Iron Convoy, was being bled dry by raiders calling themselves the Rustjackals — Keith did what Keith has always done. He kissed Carla goodbye, promised he'd be careful, and went. Carla, who knows him better than anyone, just smiled. Careful was never really his style."),
                 new StoryChunk(true, "THE NEW ADVENTURE"),
                 new StoryChunk(false, "In the Dustlands, Keith flies and drives for Mara, who runs the Dusthaven hangar. Food for Iron Flats. A road ambush by the Rustjackals and their leader, Vex. A buried relay, a Grey informant named Kess, and a frequency list that points to the raiders' camp. Machine parts for Rustport, arranged by an Octopod broker named Orrux. An attack on Iron Flats itself. And one last run — the Last Convoy, eight med kits from Dusthaven to Rustport, with Vex waiting on the road and the Void riding with him."),
-                new StoryChunk(false, "But the Dustlands are only the beginning. Beyond them lies the whole galaxy Keith saved: Terran and Vossk homeworlds, the Nivelian Republic and the Midorian Confederation, the pirate systems, the Kaamo Club, the deep oceans, the desert world of Arrakis, and hundreds of systems besides — every one of them open to him, every hangar with work for a pilot of his reputation."),
-                new StoryChunk(false, "Old enemies are out there too. The Void never truly left, and somewhere beyond the charts waits the Void Boss System and the dragon that guards it. Factions will remember what Keith does: help them, and they will stand with him; cross them, and their rivals will welcome him instead."),
-                new StoryChunk(false, "Five years after the supernova, Keith T. Maxwell is off on new adventures. Carla is waiting at home. The galaxy is wide open. And somewhere out there, trouble is already looking for him. It usually finds him first."),
+                new StoryChunk(false, "But the Dustlands are only the beginning. Beyond them lies the whole galaxy Keith saved: Terran and Vossk homeworlds, the Nivelian Republic and the Midorian Confederation, the Shroud Nebula, the Neox Sector, the pirate systems, the Kaamo Club, the deep oceans, the desert world of Arrakis, and hundreds of systems besides — every one of them open to him, every hangar with work for a pilot of his reputation. Factions will remember what Keith does: help them, and they will stand with him; cross them, and their rivals will welcome him instead."),
+                new StoryChunk(true, "THE DRAGON APOCALYPSE"),
+                new StoryChunk(false, "What nobody in the galaxy knows — not the Terran Federation, not the Vossk Empire, not even Carla — is that the Void never accepted defeat. While the factions fought over the Shroud and the Manticore hunted pirates in Neox, the Void were building in secret, far beyond the charts, in a hidden system of their own: a single colossal dragon ship, the Void Boss, grown and forged for one purpose. Not a raid. Not a war. An apocalypse."),
+                new StoryChunk(false, "When the dragon wakes, it will lead a galaxy-wide attack bigger than anything the Void ever unleashed — a campaign to destroy every single system known to man, one by one, until nothing is left but silence. No fleet can stop it. No faction can stand against it, not even all of them together. The dragon was built to be unstoppable."),
+                new StoryChunk(false, "Almost. Because there is one pilot the Void have never been able to kill — the man who broke them at Ginoya, who has beaten every enemy the galaxy ever threw at him. Only Keith T. Maxwell can reach the Void Boss System, face the dragon in single combat, defeat it, and stop the apocalypse before it begins. The Void know it too. That is why the dragon is waiting for him."),
+                new StoryChunk(false, "Five years after the supernova, Keith T. Maxwell is off on new adventures. Carla is waiting at home. The galaxy is wide open. And somewhere beyond the charts, in the dark, a dragon is opening its eyes. Trouble usually finds Keith first. This time, Keith is going to find it."),
                 new StoryChunk(true, "— GROUNDFIRE —"),
         };
 
@@ -101,12 +117,12 @@ namespace Groundfire
         private void Update()
         {
             // Narration finished on its own: restore the button
-            // and the menu music.
+            // and the menu music level.
             if (narrationSource != null && playLabel != null
                 && playLabel.text == "STOP" && !narrationSource.isPlaying)
             {
                 playLabel.text = "PLAY";
-                AudioManager.ResumeMusic();
+                AudioManager.SetNarrationMusicDuck(false);
             }
         }
 
@@ -142,7 +158,7 @@ namespace Groundfire
                 StopNarration();
                 return;
             }
-            AudioManager.PauseMusic();
+            AudioManager.SetNarrationMusicDuck(true);
             narrationSource.clip = narrationClip;
             narrationSource.Play();
             if (playLabel != null)
@@ -161,7 +177,7 @@ namespace Groundfire
             {
                 playLabel.text = "PLAY";
             }
-            AudioManager.ResumeMusic();
+            AudioManager.SetNarrationMusicDuck(false);
         }
 
         // ---------- code-built UI (legacy UnityEngine.UI only) ----------
