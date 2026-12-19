@@ -6343,23 +6343,30 @@ namespace Groundfire
             // Build #417 (Jesse): REAR / FRONT — rear camera
             // view toggle in every scheme (the old GoF2-only
             // button sat on BRAKE's home spot and only jumped to
-            // HighRear; BRAKE's GoF2 left-column move stays, so
-            // that scheme's layout is unchanged apart from this
-            // button's new home). Centre (746,562), 84x80: right
-            // of SONAR (right edge 664.7), 10 px below AUTODOCK
-            // (bottom 612, build #417), clear of the tracker
-            // panel (x 828)
-            // and PAY above REFUSE below. Tap REAR = look
-            // behind the ship; the button then reads FRONT and
-            // tapping it returns to the default front view.
-            // Poll-owned visibility (NOT in hideableButtons).
+            // HighRear; BRAKE's GoF2 left-column move stays).
+            // Build #424 (Jesse: "the rear button should be
+            // somewhere near the bottom"): centre (467,160),
+            // 84x80, right of VORTEX (373,160) in the bottom
+            // cluster row (DOCK / LOOK / VORTEX / REAR), 10 px
+            // gap to VORTEX, 10 px below the radar/sonar panel
+            // bottom (210) and the stunt option rows (cy 250),
+            // 34 px above the CAM / 360 row (top 86). Its
+            // top-right corner overlaps the drive panel's
+            // top-left corner in the shield layout and the
+            // garage prompt's left edge — buttons draw above
+            // both, same class as VORTEX over the garage
+            // prompt; no button covers another button. Tap
+            // REAR = look behind the ship; the button then
+            // reads FRONT and tapping it returns to the
+            // default front view. Poll-owned visibility (NOT
+            // in hideableButtons).
             rearButton = CreateTapButton("RearButton", "REAR", 84f);
             RectTransform rearRect = rearButton.GetComponent<RectTransform>();
             rearRect.anchorMin = new Vector2(0f, 0f);
             rearRect.anchorMax = new Vector2(0f, 0f);
             rearRect.sizeDelta = new Vector2(84f, 80f);
             rearRect.anchoredPosition =
-                new Vector2(safeLeft + 746f, safeBottom + 562f);
+                new Vector2(safeLeft + 467f, safeBottom + 160f);
             rearLabel = rearButton.GetComponentInChildren<Text>();
             if (rearLabel != null)
             {
@@ -6529,29 +6536,32 @@ namespace Groundfire
             SetRimColor(pirateRefuseButton.gameObject, RimRed);
             pirateRefuseButton.gameObject.SetActive(false);
 
-            // 2026-11-30 (Jesse): AUTODOCK — tap toggle, 80x64.
-            // Build #417 (Jesse: DETONATE left of AUTO FIRE): the
-            // y-246 row was packed AUTODOCK / BOOST / AUTO FIRE
-            // with no free 96 px slot for DETONATE, so BOOST
-            // shifted into AUTODOCK's old spot (1029,246) and
-            // AUTODOCK moved to DETONATE's old top-centre spot
-            // (640,652) — Jewel's call: a rarely tapped toggle.
-            // 10 px above SONAR's top (602), 16 px clear of REAR
-            // (left edge 704), clear of WORLD MAP (837) and the
-            // tracker panel (x 828). Tap = toggle auto-dock
-            // on/off (blue while on, dark while off, same as
-            // AUTO). Lives on this canvas, so it hides with the
-            // rest of the controls in the garage / pause / photo
-            // mode / main menu.
+            // 2026-11-30 (Jesse): AUTODOCK — tap toggle, 80x64,
+            // directly above SELF-DESTRUCT in the same
+            // bottom-right column, centre (1027,246): 10 px of
+            // clear space above SELF-DESTRUCT's top edge, clear
+            // of MISSILE, the FLY column and the speed slider.
+            // Build #417 moved it top-centre (Jewel's call) to
+            // fit DETONATE left of AUTO FIRE; build #424
+            // (Jesse: "The auto dock button should go back
+            // where it was") puts it back here, BOOST back to
+            // (1128,246) with it — the row cannot hold all
+            // four, so DETONATE sits near the bottom (473,46).
+            // Tap = toggle auto-dock on/off (blue while on,
+            // dark while off, same as AUTO). Lives on this
+            // canvas, so it hides with the rest of the controls
+            // in the garage / pause / photo mode / main menu.
             autoDockButton = CreateTapButton("AutoDockButton", "AUTODOCK", 64f);
             RectTransform autoDockRect = autoDockButton.GetComponent<RectTransform>();
-            autoDockRect.anchorMin = new Vector2(0f, 0f);
-            autoDockRect.anchorMax = new Vector2(0f, 0f);
+            autoDockRect.anchorMin = new Vector2(1f, 0f);
+            autoDockRect.anchorMax = new Vector2(1f, 0f);
+            // Same 80 px width as STOP / SELF-DESTRUCT below it
+            // (x right 228-308), 64 px tall (y 275-339 in the
+            // pre-#417 comment's terms; centre y 246).
             autoDockRect.sizeDelta = new Vector2(80f, 64f);
             // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
             GoF2RoundButtonStyle.SetStrip(autoDockButton.gameObject);
-            autoDockRect.anchoredPosition =
-                new Vector2(safeLeft + 640f, safeBottom + 652f);
+            autoDockRect.anchoredPosition = new Vector2(-(safeRight + 253f), safeBottom + 246f);
             Text autoDockLabel = autoDockButton.GetComponentInChildren<Text>();
             if (autoDockLabel != null)
             {
@@ -6569,10 +6579,10 @@ namespace Groundfire
 
             // 2026-12-04 (build #97, Jesse): row B — centre (1044, 338).
             // 2026-12-01 (Jesse): STEALTH — tap button, 80x64,
-            // in the bottom-right column (x right 228–312,
-            // y 288–368 from the bottom; AUTODOCK left this
-            // column in build #417 — BOOST sits below now):
-            // 10 px of clear space above BOOST's top edge
+            // directly above AUTODOCK in the same bottom-right
+            // column (x right 228–312, y 288–368 from the
+            // bottom; AUTODOCK back below it since build #424):
+            // 10 px of clear space above AUTODOCK's top edge
             // (+278), 100 px clear of the tracker panel's bottom
             // edge (+468), clear of MISSILE / ROLL (x right
             // 128–208) and of the speed slider (x right 330–370).
@@ -6630,22 +6640,27 @@ namespace Groundfire
             vortexButton.gameObject.SetActive(false);
 
             // Build #416 (Jesse): DETONATE — 96x80. Build #417
-            // (Jesse: "Put the detonate button to the left of
-            // auto fire instead"): centre (1130,246), immediately
-            // left of AUTO FIRE (1234,246; 10.8 px gap), BOOST
-            // shifted left to (1029,246) and AUTODOCK took the
-            // old top-centre spot — the row was packed, no
-            // button covers another. Visible only while a
-            // Liberator or Ion Lambda is in flight (Update poll).
+            // moved it left of AUTO FIRE, displacing AUTODOCK
+            // top-centre; build #424 (Jesse: AUTODOCK and BOOST
+            // back where they were, "put detonate somewhere
+            // else near the bottom"): centre (473,46) in the
+            // bottom row right of 360 V (373,46), 10 px gap,
+            // below REAR (467,160), clear of the Liberator
+            // ship inset (x 470..710, y 180..315) and the
+            // stunt pair. Its right portion overlaps the
+            // drive panel's left edge while shown — buttons
+            // draw above the info panel; no button covers
+            // another button. Visible only while a Liberator
+            // or Ion Lambda is in flight (Update poll).
             detonateButton = CreateTapButton("DetonateButton",
                 "DETONATE", 80f);
             RectTransform detonateRect =
                 detonateButton.GetComponent<RectTransform>();
-            detonateRect.anchorMin = new Vector2(1f, 0f);
-            detonateRect.anchorMax = new Vector2(1f, 0f);
+            detonateRect.anchorMin = new Vector2(0f, 0f);
+            detonateRect.anchorMax = new Vector2(0f, 0f);
             detonateRect.sizeDelta = new Vector2(96f, 80f);
             detonateRect.anchoredPosition =
-                new Vector2(-(safeRight + 150f), safeBottom + 246f);
+                new Vector2(safeLeft + 473f, safeBottom + 46f);
             Text detonateLabel =
                 detonateButton.GetComponentInChildren<Text>();
             if (detonateLabel != null)
@@ -6758,18 +6773,18 @@ namespace Groundfire
             // overlap of x 30–80 / y 198–245. It now sits above BRAKE
             // (x right 128–208), clear of the whole FLY column and of
             // FIRE/BRAKE below it (30 px gap to BRAKE's top edge).
-            // Build #417 (Jesse: DETONATE left of AUTO FIRE):
-            // BOOST shifted left one slot to centre (1029,246),
-            // AUTODOCK's old spot, so DETONATE (1130,246) sits
-            // immediately left of AUTO FIRE; the boost bar
-            // follows BOOST. 12 px clear of SELF-DESTRUCT below
-            // and STEALTH above, 36 px clear of the speed slider.
+            // Build #424 (Jesse: AUTODOCK back where it was):
+            // BOOST back to its original centre (1128,246),
+            // AUTODOCK (1027,246) left of it, AUTO FIRE
+            // (1234,246) right; DETONATE near the bottom at
+            // (473,46) — the row cannot hold all four. The
+            // boost bar follows BOOST.
             GameObject boostObj = CreateHoldButton("BoostButton", "BOOST", 80f,
                 new Color(0.45f, 0.25f, 0.75f, 0.85f), 20);
             RectTransform boostRect = boostObj.GetComponent<RectTransform>();
             boostRect.anchorMin = new Vector2(1f, 0f);
             boostRect.anchorMax = new Vector2(1f, 0f);
-            boostRect.anchoredPosition = new Vector2(-(safeRight + 251f), safeBottom + 246f);
+            boostRect.anchoredPosition = new Vector2(-(safeRight + 152f), safeBottom + 246f);
             HoldButtonHandler boostHold = boostObj.AddComponent<HoldButtonHandler>();
             boostHold.onHoldChanged = OnBoostChanged;
             boostButtonImage = boostObj.GetComponent<Image>();
@@ -6777,8 +6792,8 @@ namespace Groundfire
 
             // 2026-12-04 (build #97, Jesse): row B — centre (1139.5, 338).
             // 2026-11-29: MISSILE — tap button, ~80 px, directly above
-            // DETONATE in the same column (x right 102–198 since
-            // build #417; BOOST shifted left), y 265–345
+            // BOOST in the same column (x right 128–208, back
+            // there since build #424), y 265–345
             // from the bottom). Clear of the FLY column (x right
             // 16–80) and of the tracker panel (top-right), same
             // reasoning as the BOOST v6 move. One tap = one homing
@@ -6875,7 +6890,7 @@ namespace Groundfire
             boostBarRect.anchorMin = new Vector2(1f, 0f);
             boostBarRect.anchorMax = new Vector2(1f, 0f);
             boostBarRect.pivot = new Vector2(0.5f, 0.5f);
-            boostBarRect.anchoredPosition = new Vector2(-(safeRight + 251f), safeBottom + 194f);
+            boostBarRect.anchoredPosition = new Vector2(-(safeRight + 152f), safeBottom + 194f);
             boostBarRect.sizeDelta = new Vector2(80f, 10f);
             GameObject boostFillObj = new GameObject("BoostBarFill");
             boostFillObj.transform.SetParent(boostBarObj.transform, false);
