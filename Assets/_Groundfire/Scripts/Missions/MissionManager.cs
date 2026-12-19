@@ -830,7 +830,7 @@ namespace Groundfire
                     continue;
                 }
                 mission.progress += 1;
-                // §6 step 2: Vex taunts Rook over the radio after the first kill.
+                // §6 step 2: Vex taunts Keith over the radio after the first kill.
                 if (mission.isStory && mission.storyStep == 2 && mission.progress == 1
                     && StoryManager.Instance != null)
                 {

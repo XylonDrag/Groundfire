@@ -134,6 +134,12 @@ namespace Groundfire
             new CreditEntry("THE GAME",
                 "Weapon / equipment / commodity icons", "Lorc and Delapouite (game-icons.net)", "CC BY 3.0", "https://game-icons.net",
                 "Hangar item pictograms from game-icons.net by Lorc and Delapouite, Creative Commons Attribution 3.0 — tinted per item; frame colour marks the source game"),
+            // Build #418 (Jesse): main-menu STORY section —
+            // Paloma (British female voice) reads the entire
+            // storyline from the PLAY button.
+            new CreditEntry("THE GAME",
+                "Story narration", "Paloma (British female voice)", "Non-commercial fan project", "",
+                "Keith T. Maxwell bio and the entire Groundfire story, read aloud by Paloma from the main-menu STORY section PLAY button"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),

@@ -4,7 +4,9 @@ namespace Groundfire
 {
     /// <summary>
     /// Story manager (W4, DESIGN.md §6 + §10). The 6-mission chain reusing
-    /// MissionManager templates: Rook, the Iron Convoy, the Rustjackals,
+    /// MissionManager templates: Keith T. Maxwell (the user, same
+    /// as Galaxy on Fire 2 — renamed from Rook, build #418),
+    /// the Iron Convoy, the Rustjackals,
     /// Vex, Mara. Sequential unlock — the next mission starts when the
     /// previous one completes (completion dialogue first).
     ///
@@ -225,8 +227,10 @@ namespace Groundfire
         /// <summary>
         /// §10 API. Intro beat on a new game; chains into mission 1.
         /// The Dustlands are a Midorian Confederation frontier
-        /// protectorate and Rook is a Terran Federation courier on
-        /// loan to the frontier — the story's faction frame.
+        /// protectorate and Keith T. Maxwell — five years after the
+        /// supernova mission, married to Carla for five years,
+        /// off on new adventures (build #418, Jesse) — is on
+        /// loan to the frontier: the story's faction frame.
         /// </summary>
         public void PlayIntro()
         {
@@ -236,10 +240,10 @@ namespace Groundfire
             FactionStanding.ResetAll();
             string[] lines = new string[]
             {
-                "Rook. Good — you're here. I'm Mara, I run the Dusthaven hangar — Midorian Confederation's last fuel stop out here.",
-                "You're Terran Federation, on loan to the frontier. The Iron Convoy is our lifeline — water and parts between the three towns. And the Rustjackals keep hitting it.",
+                "Keith T. Maxwell. Good — you're here. I'm Mara, I run the Dusthaven hangar — Midorian Confederation's last fuel stop out here.",
+                "Five years since the supernova mission, and Carla lets you out of the house? She must know you're never really retired. You're on loan to the frontier, Keith. The Iron Convoy is our lifeline — water and parts between the three towns. And the Rustjackals keep hitting it.",
                 "Their leader calls himself Vex. Runs with the pirate gangs out of the Neox Sector — Gr'Gath style. The council is hiring couriers to fight back, and your name came up.",
-                "First job's simple: four Food Rations to Iron Flats. Don't get shot. Welcome to the Dustlands, Rook.",
+                "First job's simple: four Food Rations to Iron Flats. Don't get shot. Welcome to the Dustlands, Keith.",
             };
             if (DialogueUI.Instance != null)
             {
@@ -262,7 +266,7 @@ namespace Groundfire
             }
             string[] lines = new string[]
             {
-                "The convoy made it to Rustport. Every last crate. You did that, Rook.",
+                "The convoy made it to Rustport. Every last crate. You did that, Keith.",
                 "Vex is running — not dead, just driven off. The Void rift collapsed when their raiders broke, and the Manticore Mercenaries arrived in time to collect the bounty on him.",
                 "Captain Sable sends her regards — her Leonid gunner and the Cyborg twins both say you're hired any time. The council paid your bonus: 1,000 credits.",
                 "A Bobolian patron in Rustport is buying the hangar a round, and the Ceti and Occular traders are already arguing over salvage rights. As for the Old Ones cache Kess's relay pointed at… that's another story.",
@@ -278,7 +282,7 @@ namespace Groundfire
             }
         }
 
-        /// <summary>§6 step 2: Vex taunts Rook after the first raider kill.</summary>
+        /// <summary>§6 step 2: Vex taunts Keith after the first raider kill.</summary>
         public void OnBountyFirstKill(int step)
         {
             if (step != 2)
@@ -290,7 +294,7 @@ namespace Groundfire
                 DialogueUI.Instance.ShowDialogue("VEX", new string[]
                 {
                     "Ha! One of mine down, courier? The Rustjackals own these roads.",
-                    "The Gr'Gath taught us everything we know. Keep driving, Rook. I'll be waiting.",
+                    "The Gr'Gath taught us everything we know. Keep driving, Maxwell. I'll be waiting.",
                 }, null);
             }
         }
@@ -311,7 +315,7 @@ namespace Groundfire
             {
                 DialogueUI.Instance.ShowDialogue("VEX", new string[]
                 {
-                    "The Last Convoy, Rook? Cute name. Shame it'll be your last run.",
+                    "The Last Convoy, Maxwell? Cute name. Shame it'll be your last run.",
                     "That cargo is mine now — and the Voids are riding with me. Their wormholes open wherever I point. Come and take it back — if you can.",
                 }, null);
             }
@@ -362,7 +366,7 @@ namespace Groundfire
                 case 6:
                     DialogueUI.Instance.ShowDialogue("MARA", new string[]
                     {
-                        "Last run, Rook. Eight Med Kits, Dusthaven to Rustport — the convoy rolls behind you.",
+                        "Last run, Keith. Eight Med Kits, Dusthaven to Rustport — the convoy rolls behind you.",
                         "Vex won't let this one go easy. Whatever happens on that road… finish it.",
                     }, null);
                     break;
@@ -395,7 +399,7 @@ namespace Groundfire
                     {
                         "First run, done clean. Iron Flats got its rations — the convoy crews are already talking about you.",
                         "The Midorian council noticed too. Keep this up and the frontier owes you more than thanks.",
-                        "But the road back won't be quiet. Stay sharp, Rook.",
+                        "But the road back won't be quiet. Stay sharp, Keith.",
                     };
                 case 2:
                     return new string[]
