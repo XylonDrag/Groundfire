@@ -375,7 +375,7 @@ namespace Groundfire
 
         private static HomeworldInfo[] BuildHomeworlds()
         {
-            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length]; // build #404: extra planets appended
+            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length + 1]; // build #416: + Void Boss
             for (int i = 0; i < BaseHomeworlds.Length; i++)
             {
                 all[i] = BaseHomeworlds[i];
@@ -437,6 +437,14 @@ namespace Groundfire
                         RowColor = new Color(accent.r*0.35f, accent.g*0.35f, accent.b*0.35f, 0.85f),
                         AccentColor = accent };
             }
+            all[all.Length - 1] = new HomeworldInfo
+            {
+                Id = WorldId.VoidBoss,
+                Name = "Void Boss Station",
+                Subtitle = "1 station — defeat the Void Dragon Boss",
+                RowColor = new Color(0.19f, 0.13f, 0.19f, 0.85f),
+                AccentColor = new Color(1f, 0.25f, 0.85f, 1f),
+            };
             return all;
         }
 
@@ -681,7 +689,7 @@ namespace Groundfire
             // Occular, Old Ones, Aqua, Void, Dune. 49 systems.
             SystemInfo[] all = new SystemInfo[
                 2 + Gof2Data.Systems.Length + NeoxData.Systems.Length + ExtraData.Systems.Length
-                + (BaseSystems.Length - 3) + 1];
+                + (BaseSystems.Length - 3) + 2]; // build #416: + Void Boss
             all[0] = BaseSystems[0]; // Sol
             all[1] = BaseSystems[1]; // Astere
             int at = 2;
@@ -733,12 +741,19 @@ namespace Groundfire
                 members[i] = DuneData.Planets[i].World;
                 memberNames[i] = DuneData.Planets[i].Name;
             }
-            all[at] = new SystemInfo
+            all[at++] = new SystemInfo
             {
                 Name = "Dune System",
                 Members = members,
                 MemberNames = memberNames,
                 AccentColor = DuneData.Planets[0].AccentColor,
+            };
+            all[at] = new SystemInfo
+            {
+                Name = "Void Boss System",
+                Members = new WorldId[] { WorldId.VoidBoss },
+                MemberNames = new string[] { "Void Boss Station" },
+                AccentColor = new Color(1f, 0.25f, 0.85f, 1f),
             };
             return all;
         }

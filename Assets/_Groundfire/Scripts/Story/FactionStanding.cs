@@ -41,6 +41,24 @@ namespace Groundfire
         /// <summary>Destroying a Midorian police car.</summary>
         public const int PoliceDestroyedMidorianDelta = -5;
 
+        // Build #416 (Jesse 2026-12-19): restore faction status
+        // GoF2-style. Destroying a faction's enemies restores
+        // it: a beneficiary below neutral gains at least this
+        // much per enemy kill. Occasionally a hangar diplomat
+        // offers a bribe to restore the worst negative faction
+        // to neutral. Rates are Jewel's calls (GoF2 publishes
+        // none).
+        /// <summary>Minimum gain per enemy kill while the
+        /// beneficiary faction is below neutral.</summary>
+        public const int RestoreKillDelta = 4;
+        /// <summary>Share of hangars (per day) where a diplomat
+        /// bribe offer appears, percent.</summary>
+        public const int BribeChancePercent = 35;
+        /// <summary>Bribe price per point below neutral.</summary>
+        public const int BribeCreditsPerPoint = 250;
+        /// <summary>Minimum bribe price.</summary>
+        public const int BribeMinCredits = 1000;
+
         private static int[] standing = new int[FactionData.FactionCount];
         private static bool subscribed;
 
@@ -108,7 +126,7 @@ namespace Groundfire
                 FactionId[] enemies = FactionData.EnemiesOf(victim);
                 for (int i = 0; i < enemies.Length; i++)
                 {
-                    Add(enemies[i], enemies[i]
+                    AddRestoration(enemies[i], enemies[i]
                         == FactionId.MidorianConfederation
                         ? RaiderDestroyedMidorianDelta
                         : FactionData.HostileKillEnemyDelta);
@@ -116,21 +134,112 @@ namespace Groundfire
                 if (System.Array.IndexOf(enemies,
                         FactionId.MidorianConfederation) < 0)
                 {
-                    Add(FactionId.MidorianConfederation,
+                    AddRestoration(FactionId.MidorianConfederation,
                         RaiderDestroyedMidorianDelta);
                 }
                 return;
             }
             Add(victim, FactionData.NeutralKillVictimDelta);
             FactionId rival = FactionData.RivalOf(victim);
-            Add(rival, FactionData.NeutralKillRivalDelta);
+            AddRestoration(rival, FactionData.NeutralKillRivalDelta);
             FactionId[] foes = FactionData.EnemiesOf(victim);
             for (int i = 0; i < foes.Length; i++)
             {
                 if (foes[i] != rival)
                 {
-                    Add(foes[i], FactionData.NeutralKillEnemyDelta);
+                    AddRestoration(foes[i],
+                        FactionData.NeutralKillEnemyDelta);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Build #416 (Jesse): destroying a faction's enemies
+        /// restores its status, GoF2-style — while a beneficiary
+        /// faction is below neutral it gains at least
+        /// RestoreKillDelta per enemy kill, whatever the base
+        /// delta (so a Hostile faction recovers +4 per pirate /
+        /// rival kill, not +1). At or above neutral the base
+        /// delta applies unchanged.
+        /// </summary>
+        public static void AddRestoration(FactionId faction,
+            int baseDelta)
+        {
+            int amount = baseDelta;
+            if (Get(faction) < 0 && amount < RestoreKillDelta)
+            {
+                amount = RestoreKillDelta;
+            }
+            Add(faction, amount);
+        }
+
+        /// <summary>
+        /// Build #416 (Jesse): the faction a diplomat's bribe
+        /// would restore — the lowest standing below neutral.
+        /// False when every faction is neutral or better.
+        /// </summary>
+        public static bool WorstNegativeFaction(
+            out FactionId faction, out int standingValue)
+        {
+            EnsureSubscribed();
+            faction = FactionId.TerranFederation;
+            standingValue = 0;
+            bool found = false;
+            for (int i = 0; i < standing.Length; i++)
+            {
+                if (standing[i] < standingValue)
+                {
+                    standingValue = standing[i];
+                    faction = (FactionId)i;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        /// <summary>Bribe price to restore a faction to neutral
+        /// (0 when already neutral or better).</summary>
+        public static int BribePrice(FactionId faction)
+        {
+            int value = Get(faction);
+            if (value >= 0)
+            {
+                return 0;
+            }
+            return Mathf.Max(BribeMinCredits,
+                -value * BribeCreditsPerPoint);
+        }
+
+        /// <summary>
+        /// Build #416 (Jesse): is a diplomat offering a bribe at
+        /// this hangar today? Occasionally, GoF2-style — about
+        /// BribeChancePercent of hangars on a given day, stable
+        /// for that hangar that day (refreshing the lounge
+        /// cannot re-roll; another hangar or another day may
+        /// differ). Only while some faction is below neutral.
+        /// </summary>
+        public static bool BribeOfferedAt(int townId, int dayOfYear)
+        {
+            FactionId faction;
+            int value;
+            if (!WorstNegativeFaction(out faction, out value))
+            {
+                return false;
+            }
+            int hash = townId * 31 + (int)faction * 7
+                + dayOfYear * 101;
+            int roll = ((hash % 100) + 100) % 100;
+            return roll < BribeChancePercent;
+        }
+
+        /// <summary>Restore a faction to neutral (0) — the paid
+        /// bribe. Band-change toast rides Add.</summary>
+        public static void RestoreToNeutral(FactionId faction)
+        {
+            int value = Get(faction);
+            if (value < 0)
+            {
+                Add(faction, -value);
             }
         }
 

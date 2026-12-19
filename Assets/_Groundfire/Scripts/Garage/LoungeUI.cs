@@ -99,6 +99,18 @@ namespace Groundfire
                 Debug.LogError("[LoungeUI] Detail panel failed: " + ex);
             }
 
+            // Build #416 (Jesse 2026-12-19): occasionally a
+            // diplomat agent in the lounge offers to take a
+            // bribe to restore your faction status, GoF2-style.
+            try
+            {
+                BuildBribeOffer(town, garage);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[LoungeUI] Bribe offer failed: " + ex);
+            }
+
             // Greeting on entering a hangar's lounge (town change
             // only — a purchase refresh must not re-greet).
             if (town != greetedTown)
@@ -447,6 +459,63 @@ namespace Groundfire
                     break;
                 }
             }
+        }
+
+        /// <summary>
+        /// Build #416 (Jesse): the diplomat's bribe offer, when
+        /// one is present at this hangar today and some faction
+        /// is below neutral. Paying restores that faction to
+        /// neutral; the price is per point below neutral.
+        /// </summary>
+        private static void BuildBribeOffer(TownId town, GarageUI garage)
+        {
+            int day = System.DateTime.UtcNow.DayOfYear;
+            if (!FactionStanding.BribeOfferedAt((int)town, day))
+            {
+                return;
+            }
+            FactionId faction;
+            int standingValue;
+            if (!FactionStanding.WorstNegativeFaction(
+                    out faction, out standingValue))
+            {
+                return;
+            }
+            int price = FactionStanding.BribePrice(faction);
+            string factionName = FactionData.FactionName(faction);
+            garage.AddInfoRow("A diplomat agent is waiting here.\n"
+                + "\"Your standing with the " + factionName
+                + " is " + standingValue + " ("
+                + FactionData.StatusName(
+                    FactionData.StatusOf(standingValue))
+                + "). For " + price.ToString("N0")
+                + " cr I can make it neutral again.\"");
+            GameObject row = garage.AddRow(56f);
+            FactionId capturedFaction = faction;
+            int capturedPrice = price;
+            Button payButton = garage.CreateButton(row.transform,
+                "PAY BRIBE — RESTORE " + factionName.ToUpperInvariant()
+                + " TO NEUTRAL (" + price.ToString("N0") + " cr)",
+                18, GarageUI.tabActiveColor,
+                delegate
+                {
+                    GameManager gm = GameManager.Instance;
+                    if (gm == null || !gm.SpendCredits(capturedPrice))
+                    {
+                        garage.ShowMessage("Not enough credits for the bribe ("
+                            + capturedPrice.ToString("N0") + " cr).");
+                        return;
+                    }
+                    FactionStanding.RestoreToNeutral(capturedFaction);
+                    garage.ShowMessage("Bribe paid. "
+                        + FactionData.FactionName(capturedFaction)
+                        + " standing restored to neutral (0).");
+                    garage.RefreshTabPreservingScroll();
+                });
+            LayoutElement paySize =
+                payButton.gameObject.AddComponent<LayoutElement>();
+            paySize.flexibleWidth = 1f;
+            paySize.preferredHeight = 52f;
         }
 
         private static void PlayConfirmBark(LoungeAgent agent)

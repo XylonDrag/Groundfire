@@ -127,13 +127,16 @@ namespace Groundfire
         private const float ChaseLoseRange = 2970f;
         private const float AttackRange = 20f;
         private const float AttackExitRange = 22f;
-        private const float DesiredMinRange = 25f;
-        private const float DesiredMaxRange = 40f;
+        // HostileAggression416 (Jesse 2026-12-19): outlaw/
+        // pirate band inside weapon range (was 25-40 m —
+        // minimum beyond the 20 m range).
+        private const float DesiredMinRange = 9f;
+        private const float DesiredMaxRange = 16f;
         private const float FleeHealthFraction = 0.2f;
         private const float FleeDuration = 5f;
         private const float DespawnDistance = 300f;
         private const float BurstOnTime = 0.5f;
-        private const float BurstOffTime = 1.0f;
+        private const float BurstOffTime = 0.5f; // HostileAggression416: was 1.0
         private const float WeaponRange = 20f;
         private const float FalloffDistance = 20f; // Dead falloff
         // (2026-11-30, player-fire cap): with a 20 m raycast the
@@ -524,6 +527,7 @@ namespace Groundfire
             {
                 empDisableTimer -= dt;
                 ResolvePendingShots();
+                HangarView.KeepOutsideHangar(transform, false);
                 return;
             }
             // Build #415: equipped faction Signature (incl.
@@ -574,6 +578,10 @@ namespace Groundfire
                     UpdateFlee(dt, playerDistance);
                     break;
             }
+
+            // Build #416 (Jesse): never inside the hangar while
+            // the user is docked — outside only.
+            HangarView.KeepOutsideHangar(transform, false);
         }
 
         private void UpdatePatrol(float dt, float playerDistance)
@@ -734,7 +742,7 @@ namespace Groundfire
             float speedFactor;
             Vector3 moveDir = NpcAI.SeparateGroundMove(transform.position, this,
                 baseDir, toPlayer.normalized, out speedFactor);
-            MoveInDirection(moveDir, topSpeed * 0.6f * speedFactor, dt, false);
+            MoveInDirection(moveDir, topSpeed * 0.85f * speedFactor, dt, false); // HostileAggression416: was 0.6x
             UpdateFiring(dt, hasSight);
         }
 
@@ -855,6 +863,8 @@ namespace Groundfire
 
             ShowTracer(muzzlePos, endPoint);
             ShowMuzzleFlash();
+            // Build #416 (Jesse): raider fire was silent.
+            AudioManager.PlayEnemyFire(VehicleId.Duster, muzzlePos);
 
             // 2026-12-01 (Jesse): no auto-lock — the shot is in
             // flight. Its hit is resolved when it would arrive
@@ -1058,12 +1068,18 @@ namespace Groundfire
             isDead = true;
             CurrentState = RaiderState.Dead;
 
-            // Code-driven explosion burst + light flash (DESIGN.md section 7).
-            // No Particle System assets, no heavy modules (section 13).
-            RaiderExplosionFX.Spawn(transform.position + Vector3.up * 1f);
-
-            // v6: explosion SFX.
-            AudioManager.PlayExplosion();
+            // Build #416 (Jesse): realistic destruction — fire,
+            // secondary explosions, big final explosion, then
+            // gone (Destroy deferred to DestructionFX). Colliders
+            // off so the burning wreck cannot block or be shot.
+            Collider[] wreckColliders =
+                GetComponentsInChildren<Collider>();
+            for (int i = 0; i < wreckColliders.Length; i++)
+            {
+                wreckColliders[i].enabled = false;
+            }
+            DestructionFX.Play(transform, false,
+                () => Destroy(gameObject));
 
             MissionManager missionManager = MissionManager.Instance;
             if (missionManager != null)
@@ -1122,7 +1138,8 @@ namespace Groundfire
             // a flee-despawn (Die is the kill path only).
             FactionStanding.ApplyKillStanding(Faction, true);
 
-            Destroy(gameObject);
+            // Build #416: no Destroy here — DestructionFX
+            // destroys the wreck at its final explosion.
         }
 
         // Build #413: returns a note for the bounty toast

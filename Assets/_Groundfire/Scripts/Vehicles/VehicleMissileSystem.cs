@@ -1222,6 +1222,20 @@ namespace Groundfire
                     FireDumbFire(fittedSecondary, damage);
                     AudioManager.PlayMissileLaunch(fittedSecondary);
                     break;
+                case SecondaryBehaviour.Guided:
+                    // Build #416 (Jesse): Liberator — camera
+                    // follows it, user flies it, DETONATE
+                    // button blows it. No lock needed.
+                    FireGuided(fittedSecondary, damage);
+                    AudioManager.PlayMissileLaunch(fittedSecondary);
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage(
+                            "LIBERATOR AWAY — fly it with the stick, "
+                            + "DETONATE to blow it. Your ship is "
+                            + "flying defensive maneuvers.", 3.5f);
+                    }
+                    break;
                 default:
                     FireHomingVolley(fittedSecondary, damage);
                     AudioManager.PlayMissileLaunch(fittedSecondary);
@@ -1293,7 +1307,29 @@ namespace Groundfire
             missile.Launch((NpcAI)null, damage,
                 MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
                 SecondaryBehaviour.DumbFire, blastRadius,
-                fittedSecondary != null && fittedSecondary.IsEmpIon);
+                fittedSecondary != null && fittedSecondary.IsEmpIon,
+                fittedSecondary != null && fittedSecondary.IsIonLambda);
+        }
+
+        /// <summary>Build #416 (Jesse): Liberator launch —
+        /// straight ahead along vehicle forward, then the
+        /// user flies it (Missile guided steering, camera
+        /// follow in ChaseCamera, DETONATE button in
+        /// MobileControls). Actual GoF2 mesh/texture.</summary>
+        private void FireGuided(WeaponDef fittedSecondary, float damage)
+        {
+            Vector3 launchPos = LaunchPosition();
+            GameObject missileObj = new GameObject("Liberator");
+            missileObj.transform.position = launchPos;
+            missileObj.transform.rotation =
+                Quaternion.LookRotation(transform.forward, Vector3.up);
+            Missile missile = missileObj.AddComponent<Missile>();
+            float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
+            missile.Launch((NpcAI)null, damage,
+                MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
+                SecondaryBehaviour.Guided, blastRadius,
+                fittedSecondary != null && fittedSecondary.IsEmpIon,
+                false, true);
         }
 
         /// <summary>Homing volley (build #127): one missile per

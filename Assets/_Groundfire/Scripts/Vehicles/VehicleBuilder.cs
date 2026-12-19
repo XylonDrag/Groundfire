@@ -1369,6 +1369,12 @@ namespace Groundfire
                 // 2026-12-19 build #415: Oscar Mayer Wienermobile supplied by Jesse (no author in GLB metadata), credited Jesse; windows repainted smooth tinted glass with dark frames (his request). Nose +Z (windshield/cab), upturned wiener tail -Z, twin rear exhausts under the bun — flame diameter 0.30 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "OscarMayerWienermobile", "OscarMayerWienermobile", 0.00412646f, 1.781f, 3.74f, 3.56f, 8.23f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.VoidDragonBossShip)
+            {
+                frontZ = 45f;
+                // Build #416: Void Dragon Boss Ship supplied by Jesse, credited Jesse. Nose/head +Z, forked tail -Z, 41.2 W x 38.9 H x 90 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "VoidDragonBossShip", "VoidDragonBossShip", 0.045125f, 19.45f, 41.2f, 38.9f, 90f, exhaustSettings, 1.2f);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

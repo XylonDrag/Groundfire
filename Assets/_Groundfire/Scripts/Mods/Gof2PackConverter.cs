@@ -64,8 +64,9 @@ namespace Groundfire
         private const float DefaultAccel = 30f;
         private const float DefaultTurnRate = 1.7f;
         private const float DefaultMaxHealth = 250f;
-        // 2026-12-01 (Jesse): every ship's cargo hold is 2,000.
-        private const int DefaultCargoCapacity = 2000;
+        // Build #416: fallback only — ships.json cargo/slots are
+        // carried into mod.json when the pack provides them.
+        private const int DefaultCargoCapacity = 60;
         private const string DefaultWeaponName = "Heavy MG";
         private const float DefaultWeaponDamage = 14f;
         private const float DefaultWeaponFireRate = 6f;
@@ -271,7 +272,15 @@ namespace Groundfire
             json.accel = DefaultAccel;
             json.turnRate = DefaultTurnRate;
             json.maxHealth = DefaultMaxHealth;
-            json.cargoCapacity = DefaultCargoCapacity;
+            json.cargoCapacity = ship.cargo > 0
+                ? ship.cargo : DefaultCargoCapacity;
+            if (ship.slots != null)
+            {
+                json.primarySlots = ship.slots.primary;
+                json.secondarySlots = ship.slots.secondary;
+                json.turretSlots = ship.slots.turret;
+                json.equipmentSlots = ship.slots.equipment;
+            }
             json.weaponName = DefaultWeaponName;
             json.weaponDamage = DefaultWeaponDamage;
             json.weaponFireRate = DefaultWeaponFireRate;
@@ -647,8 +656,19 @@ namespace Groundfire
             public string name;
             public string model;
             public float modelLength;
+            public int cargo;
+            public ShipSlots slots;
             public ShipMaterial[] materials;
             public ShipMount[] mounts;
+        }
+
+        [Serializable]
+        private class ShipSlots
+        {
+            public int primary;
+            public int secondary;
+            public int turret;
+            public int equipment;
         }
 
         [Serializable]

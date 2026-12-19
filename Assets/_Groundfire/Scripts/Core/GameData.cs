@@ -14,6 +14,18 @@ namespace Groundfire
         public int engineLv;
         public int armorLv;
         public int cargoLv;
+        // Build #416 (Jesse): where this vehicle is left docked
+        // (TownId + 1; 0 = not docked / with the player). Additive;
+        // old saves load 0. The vehicle remains there until the
+        // player switches back to it at that station/garage.
+        public int dockedTownPlusOne;
+    }
+
+    [Serializable]
+    public class ModDockedLocation
+    {
+        public string modId;
+        public int townPlusOne;
     }
 
     [Serializable]
@@ -313,6 +325,10 @@ namespace Groundfire
         // NOT bumped: these fields are additive and old saves load.
         public string selectedModVehicle;
         public List<string> ownedModVehicles = new List<string>();
+        // Build #416 (Jesse): docked locations of owned mod
+        // vehicles (additive; old saves load empty).
+        public List<ModDockedLocation> modDockedLocations =
+            new List<ModDockedLocation>();
 
         // Faction standing (2026-11-29): one int per FactionId
         // (-100..+100, 0 = neutral), index = (int)FactionId. Written
@@ -395,6 +411,11 @@ namespace Groundfire
         // the fields as the initializers (not owned, nothing
         // destroyed, nothing stored). Save version is NOT bumped.
         public bool kaamoClubOwned;
+        // Build #416: Void Boss defeated / gate built
+        // (additive; old saves default false/0).
+        public bool voidBossDefeated;
+        public bool voidBossGateBuilt;
+        public int voidBossGateWorld;
         // Build #362: club has ever been owned (award or hangar
         // toggle). Keeps storage access when toggled back to
         // pirates-present. Additive; old saves load false and an

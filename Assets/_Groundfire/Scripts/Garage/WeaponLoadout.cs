@@ -57,9 +57,14 @@ namespace Groundfire
         /// cannot be remounted for free. The same turret id may
         /// sit in BOTH turret slots at once — one turret per slot,
         /// no quantity.)</summary>
-        public const int MaxPrimarySlots = 10;
-        public const int MaxSecondarySlots = 4;
-        public const int MaxTurretSlots = 2;
+        // Build #416 (Jesse): these are STORAGE maxima only —
+        // the per-vehicle caps come from VehicleSlots (varied
+        // slots; the boss ship fits every weapon in the game).
+        // Sized to the catalogue so grandfathered saves and the
+        // boss loadout always fit in storage.
+        public const int MaxPrimarySlots = 128;
+        public const int MaxSecondarySlots = 128;
+        public const int MaxTurretSlots = 64;
 
         /// <summary>Bumped on every loadout/ownership change; the
         /// turret system watches it to rebuild its visuals.</summary>
@@ -114,9 +119,10 @@ namespace Groundfire
                 // the starter — the Cloud Cutter now (the
                 // Batmobile and Specter keep the default they
                 // always had).
-                if (key == VehicleId.Batmobile.ToString()
+                if ((key == VehicleId.Batmobile.ToString()
                     || key == VehicleId.Gof2Specter.ToString()
                     || key == VehicleId.CloudCutter.ToString())
+                    && VehicleSlots.ForKey(key).Turret > 0)
                 {
                     loadout.turretSlot1 = DefaultBatmobileTurret;
                     if (!owned.Contains(DefaultBatmobileTurret))
@@ -513,8 +519,26 @@ namespace Groundfire
         public static WeaponDef FittedTurret(string key, int slot)
         {
             WeaponLoadout loadout = GetLoadout(key);
-            string id = slot == 1 ? loadout.turretSlot1 : loadout.turretSlot2;
-            return WeaponCatalogue.Find(id);
+            if (slot < 1 || slot > loadout.turrets.Count)
+            {
+                return null;
+            }
+            return WeaponCatalogue.Find(loadout.turrets[slot - 1]);
+        }
+
+        /// <summary>Build #416: fitted turret count (any slot).</summary>
+        public static int FittedTurretCount(string key)
+        {
+            int count = 0;
+            List<string> turrets = GetLoadout(key).turrets;
+            for (int i = 0; i < turrets.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(turrets[i]))
+                {
+                    count++;
+                }
+            }
+            return count;
         }
 
         /// <summary>Mounts an owned primary in a free slot
@@ -550,7 +574,7 @@ namespace Groundfire
                     return true;
                 }
             }
-            if (loadout.primaries.Count >= MaxPrimarySlots)
+            if (loadout.primaries.Count >= VehicleSlots.ForKey(key).Primary)
             {
                 return false;
             }
@@ -601,7 +625,7 @@ namespace Groundfire
                     return true;
                 }
             }
-            if (loadout.secondaries.Count >= MaxSecondarySlots)
+            if (loadout.secondaries.Count >= VehicleSlots.ForKey(key).Secondary)
             {
                 return false;
             }
@@ -655,15 +679,13 @@ namespace Groundfire
                 return 0;
             }
             int count = 0;
-            WeaponDef slot1 = FittedTurret(key, 1);
-            WeaponDef slot2 = FittedTurret(key, 2);
-            if (slot1 != null && slot1.Id == weaponId)
+            List<string> turrets = GetLoadout(key).turrets;
+            for (int i = 0; i < turrets.Count; i++)
             {
-                count++;
-            }
-            if (slot2 != null && slot2.Id == weaponId)
-            {
-                count++;
+                if (turrets[i] == weaponId)
+                {
+                    count++;
+                }
             }
             return count;
         }
@@ -681,30 +703,30 @@ namespace Groundfire
         /// build #236.)</summary>
         public static void FitTurret(string key, int slot, string weaponId)
         {
+            // Build #416: turret slots are per-vehicle (boss: every
+            // turret in the game). Fitting past the vehicle's cap
+            // is refused silently here; the garage gates/messages.
+            if (slot < 1 || slot > VehicleSlots.ForKey(key).Turret)
+            {
+                return;
+            }
             WeaponLoadout loadout = GetLoadout(key);
-            if (slot == 1)
+            while (loadout.turrets.Count < slot)
             {
-                loadout.turretSlot1 = weaponId;
+                loadout.turrets.Add(null);
             }
-            else
-            {
-                loadout.turretSlot2 = weaponId;
-            }
+            loadout.turrets[slot - 1] = weaponId;
             Version++;
         }
 
         public static void UnequipTurret(string key, int slot)
         {
             WeaponLoadout loadout = GetLoadout(key);
-            if (slot == 1)
+            if (slot >= 1 && slot <= loadout.turrets.Count)
             {
-                loadout.turretSlot1 = null;
+                loadout.turrets[slot - 1] = null;
+                Version++;
             }
-            else
-            {
-                loadout.turretSlot2 = null;
-            }
-            Version++;
         }
 
         /// <summary>Auto-equip on vehicle switch (2026-12-05, Jesse,
@@ -761,15 +783,14 @@ namespace Groundfire
             }
             // FitTurret REPLACES, so turrets go through the
             // non-replacing helper below.
-            WeaponDef oldTurret1 = FittedTurret(oldKey, 1);
-            if (oldTurret1 != null && IsOwned(oldTurret1.Id))
+            List<string> oldTurrets = GetLoadout(oldKey).turrets;
+            for (int i = 0; i < oldTurrets.Count; i++)
             {
-                TryFitTurretWithoutReplacing(newKey, oldTurret1.Id);
-            }
-            WeaponDef oldTurret2 = FittedTurret(oldKey, 2);
-            if (oldTurret2 != null && IsOwned(oldTurret2.Id))
-            {
-                TryFitTurretWithoutReplacing(newKey, oldTurret2.Id);
+                if (!string.IsNullOrEmpty(oldTurrets[i])
+                    && IsOwned(oldTurrets[i]))
+                {
+                    TryFitTurretWithoutReplacing(newKey, oldTurrets[i]);
+                }
             }
             // (2) Fill the slots left with the highest-tier owned
             // weapons of each role.
@@ -788,31 +809,28 @@ namespace Groundfire
             {
                 return false;
             }
-            WeaponDef fitted1 = FittedTurret(key, 1);
-            WeaponDef fitted2 = FittedTurret(key, 2);
-            if ((fitted1 != null && fitted1.Id == weaponId)
-                || (fitted2 != null && fitted2.Id == weaponId))
+            if (FittedTurretCopies(key, weaponId) > 0)
             {
                 return false;
             }
-            if (fitted1 == null)
+            int cap = VehicleSlots.ForKey(key).Turret;
+            for (int slot = 1; slot <= cap; slot++)
             {
-                FitTurret(key, 1, weaponId);
-                return true;
-            }
-            if (fitted2 == null)
-            {
-                FitTurret(key, 2, weaponId);
-                return true;
+                if (FittedTurret(key, slot) == null)
+                {
+                    FitTurret(key, slot, weaponId);
+                    return true;
+                }
             }
             return false;
         }
 
         private static void FillRoleFromOwned(string key, WeaponRole role)
         {
-            int capacity = role == WeaponRole.Primary ? MaxPrimarySlots
-                : role == WeaponRole.Secondary ? MaxSecondarySlots
-                : MaxTurretSlots;
+            SlotProfile profile = VehicleSlots.ForKey(key);
+            int capacity = role == WeaponRole.Primary ? profile.Primary
+                : role == WeaponRole.Secondary ? profile.Secondary
+                : profile.Turret;
             List<WeaponDef> candidates = new List<WeaponDef>();
             for (int i = 0; i < owned.Count; i++)
             {
@@ -861,16 +879,7 @@ namespace Groundfire
             {
                 return FittedSecondaryCount(key);
             }
-            int count = 0;
-            if (FittedTurret(key, 1) != null)
-            {
-                count++;
-            }
-            if (FittedTurret(key, 2) != null)
-            {
-                count++;
-            }
-            return count;
+            return FittedTurretCount(key);
         }
 
         /// <summary>"Highest tier" within one role, best first:
@@ -986,13 +995,15 @@ namespace Groundfire
                     {
                         loadout.secondaries.Add(new WeaponSlot(saved.secondary, 1));
                     }
-                    if (saved.turrets != null && saved.turrets.Count > 0)
+                    // Build #416: every saved turret loads
+                    // (grandfathered past a smaller new cap).
+                    if (saved.turrets != null)
                     {
-                        loadout.turretSlot1 = saved.turrets[0];
-                    }
-                    if (saved.turrets != null && saved.turrets.Count > 1)
-                    {
-                        loadout.turretSlot2 = saved.turrets[1];
+                        for (int j = 0; j < saved.turrets.Count
+                            && j < MaxTurretSlots; j++)
+                        {
+                            loadout.turrets.Add(saved.turrets[j]);
+                        }
                     }
                     // Build #239: the per-vehicle default secondary
                     // (stored id). Null on old saves (no field) —
@@ -1057,9 +1068,11 @@ namespace Groundfire
                 // these; see LoadFromSave).
                 saved.primary = saved.primaries.Count > 0 ? saved.primaries[0] : null;
                 saved.secondary = saved.secondaries.Count > 0 ? saved.secondaries[0] : null;
-                saved.turrets = new List<string>();
-                saved.turrets.Add(loadout.turretSlot1);
-                saved.turrets.Add(loadout.turretSlot2);
+                saved.turrets = new List<string>(loadout.turrets);
+                while (saved.turrets.Count < 2)
+                {
+                    saved.turrets.Add(null);
+                }
                 // Build #239: the per-vehicle default secondary.
                 saved.defaultSecondary = loadout.defaultSecondary;
                 data.weaponLoadouts.Add(saved);
@@ -1116,8 +1129,28 @@ namespace Groundfire
     {
         public List<WeaponSlot> primaries = new List<WeaponSlot>();
         public List<WeaponSlot> secondaries = new List<WeaponSlot>();
-        public string turretSlot1;
-        public string turretSlot2;
+        // Build #416: turrets are a list (per-vehicle count; the
+        // boss ship holds every turret). Slot 1/2 accessors keep
+        // the old call sites working.
+        public List<string> turrets = new List<string>();
+        public string turretSlot1
+        {
+            get { return turrets.Count > 0 ? turrets[0] : null; }
+            set
+            {
+                while (turrets.Count < 1) turrets.Add(null);
+                turrets[0] = value;
+            }
+        }
+        public string turretSlot2
+        {
+            get { return turrets.Count > 1 ? turrets[1] : null; }
+            set
+            {
+                while (turrets.Count < 2) turrets.Add(null);
+                turrets[1] = value;
+            }
+        }
         // Build #239 (Jesse, 2026-12-07): the per-vehicle DEFAULT
         // secondary id — the fitted secondary the missile cycle
         // starts at. Null = none set (first fitted is the

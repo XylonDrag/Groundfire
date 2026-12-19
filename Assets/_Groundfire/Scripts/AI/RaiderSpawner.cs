@@ -239,6 +239,7 @@ namespace Groundfire
                 // population already covers hostiles through the
                 // NpcSpawner raider roll.
                 if (GameManager.CurrentWorld == WorldId.Void
+                    || GameManager.CurrentWorld == WorldId.VoidBoss
                     || GameManager.CurrentWorld == WorldId.Mars)
                 {
                     pending.DueTime = Time.time + 5f;
@@ -294,6 +295,7 @@ namespace Groundfire
         public GameObject SpawnOne(int excludePointIndex = -1)
         {
             if (GameManager.CurrentWorld == WorldId.Void
+                || GameManager.CurrentWorld == WorldId.VoidBoss
                 || GameManager.CurrentWorld == WorldId.Mars)
             {
                 return null;

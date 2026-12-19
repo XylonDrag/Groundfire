@@ -17,18 +17,19 @@ namespace Groundfire
         public float Accel { get; private set; }
         public float TurnRate { get; private set; }
         public float MaxHealth { get; private set; }
-        public int CargoCapacity { get; private set; }
+        public int CargoCapacity { get; internal set; }
         public string WeaponName { get; private set; }
         public float WeaponDamage { get; private set; }
         public float WeaponFireRate { get; private set; }
 
         /// <summary>
-        /// 2026-12-01 (Jesse): every ship's cargo hold is 2,000.
-        /// The per-vehicle table values (6, 14, ...) are ignored —
-        /// the constructor forces this for every vehicle, built-in
-        /// or mod (ToVehicleData goes through here too). Cargo
-        /// upgrades (+4/level) and compressor equipment (+%) still
-        /// add on top of the 2,000 base.
+        /// Legacy uniform cargo (2026-12-01). Build #416 (Jesse,
+        /// 2026-12-19): cargo is VARIED per vehicle — the
+        /// constructor takes it from VehicleSlots (original game
+        /// values for GoF1/GoF2/Deep/GoF3 ships, judgment for the
+        /// rest, literal tons). Cargo upgrades (+4/level) and
+        /// compressor equipment (+%) still add on top. This const
+        /// is kept only so old references compile.
         /// </summary>
         public const int BaseCargoCapacity = 2000;
 
@@ -65,10 +66,11 @@ namespace Groundfire
             Accel = accel;
             TurnRate = turnRate;
             MaxHealth = maxHealth;
-            // 2026-12-01 (Jesse): every ship's cargo hold is 2,000 —
-            // the table value in cargoCapacity is ignored (see
-            // BaseCargoCapacity above).
-            CargoCapacity = BaseCargoCapacity;
+            // Build #416 (Jesse): varied cargo per vehicle
+            // (VehicleSlots). The table cargoCapacity argument is
+            // superseded for built-ins; mod vehicles overwrite
+            // CargoCapacity after construction (ToVehicleData).
+            CargoCapacity = VehicleSlots.For(id).Cargo;
             WeaponName = weaponName;
             WeaponDamage = weaponDamage;
             WeaponFireRate = weaponFireRate;
@@ -110,7 +112,7 @@ namespace Groundfire
                     // 2026-11-29: armor raised 180 -> 10000 per Jesse —
                     // the Batmobile is meant to be near-indestructible.
                     return new VehicleData(VehicleId.Batmobile, "1989 Batmobile",
-                        0, 48f, 28f, 1.8f, 10000f, 6, "Light MG", 10f, 8f);
+                        5000000, 48f, 28f, 1.8f, 10000f, 6, "Light MG", 10f, 8f);
                 case VehicleId.Nemesis:
                     // 2026-11-29 garagevehicles: converted GLB vehicle. Price is
                     // PROPOSED (agent-proposed, not Jesse's decision).
@@ -370,7 +372,7 @@ namespace Groundfire
                     // 2026-11-29 gof2ships: GoF2 ship 37 Cronus. PRICE IS 0 IN GOF2
                     // (the Cronus is a quest/gift ship, not sold) — Jesse to set a price.
                     return new VehicleData(VehicleId.Gof2Cronus, "Cronus",
-                        0, 44.6f, 27.2f, 1.68f, 1900f, 10, "Light MG", 10f, 8f);
+                        1500000, 44.6f, 27.2f, 1.68f, 1900f, 10, "Light MG", 10f, 8f);
                 case VehicleId.Gof2Typhon:
                     // 2026-11-29 gof2ships: GoF2 ship 38 Typhon (deep_science). Stats mapped from
                     // ships.bin (armor x10 HP, handling -> speed/accel/turn, cargo/10).
@@ -1633,303 +1635,303 @@ namespace Groundfire
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingFlash, "The Flash Movie Batwing",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BatwingArkhamAsylum:
                     // 2026-12-01 Jesse ships: ARKHAM ASYLUM BATWING. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingArkhamAsylum, "ARKHAM ASYLUM BATWING",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BatwingBatplane1985:
                     // 2026-12-01 Jesse ships: THE BATPLANE. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingBatplane1985, "THE BATPLANE",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BatwingShadowbot:
                     // 2026-12-01 Jesse ships: THE BATJET SHADOWBOT. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingShadowbot, "THE BATJET SHADOWBOT",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BatwingTAS:
                     // 2026-12-01 Jesse ships: Batman TAS Batwing. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingTAS, "Batman TAS Batwing",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BatwingForever:
                     // 2026-12-01 Jesse ships: Batman Forever Batwing. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingForever, "Batman Forever Batwing",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BatwingJLCrisis:
                     // 2026-12-01 Jesse ships: JL CRISIS ON INFINITE EARTHS BATWING. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingJLCrisis, "JL CRISIS ON INFINITE EARTHS BATWING",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BatwingTDKR:
                     // 2026-12-01 Jesse ships: TDKR THE BAT. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingTDKR, "TDKR THE BAT",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BatwingArkhamKnight:
                     // 2026-12-01 Jesse ships: ARKHAM KNIGHT BATWING. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.BatwingArkhamKnight, "ARKHAM KNIGHT BATWING",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.Batwing1989:
                     // 2026-12-01 Jesse ships: 1989 Batwing. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.Batwing1989, "1989 Batwing",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.InnerspaceXForm:
                     // 2026-12-01 Jesse ships: INNERSPACE X FORM. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.InnerspaceXForm, "INNERSPACE X FORM",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.StarFury:
                     // 2026-12-01 Jesse ships: Star Fury. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.StarFury, "Star Fury",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.ShadowShip:
                     // 2026-12-01 Jesse ships: Babylon 5 Shadow Ship. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.ShadowShip, "Babylon 5 Shadow Ship",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.VoidNecro:
                     // 2026-12-01 Jesse ships: Void Necro. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.VoidNecro, "Void Necro",
-                        0, 50.0000f, 30.0000f, 1.5500f, 1000.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        750000, 50.0000f, 30.0000f, 1.5500f, 1000.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.VoidCommandShip:
                     // 2026-12-01 Jesse ships: Void Command Ship. Price 0 —
                     // Jesse's own ship, his mods are free. Stats from
                     // the mod.json / ships.json source (cargo is forced
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.VoidCommandShip, "Void Command Ship",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BlueStarScout:
                     // 2026-12-08 build #267: Babylon 5 #1 (Blue Star Scout), scout.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.BlueStarScout, "Blue Star Scout",
-                        0, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.NarnFrazi:
                     // 2026-12-08 build #267: Babylon 5 #2 (Narn Frazi), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.NarnFrazi, "Narn Frazi",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.MinbariNial:
                     // 2026-12-08 build #267: Babylon 5 #3 (Minbari Nial), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.MinbariNial, "Minbari Nial",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.ShadowVessel:
                     // 2026-12-08 build #267: Babylon 5 #4 (Victory class Destroyer), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.ShadowVessel, "Victory class Destroyer",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.MinbariSharlin:
                     // 2026-12-08 build #267: Babylon 5 #5 (Minbari Sharlin), dread.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.MinbariSharlin, "Minbari Sharlin",
-                        0, 35.0000f, 20.0000f, 1.0000f, 1200.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        750000, 35.0000f, 20.0000f, 1.0000f, 1200.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.VorlonTransport:
                     // 2026-12-08 build #267: Babylon 5 #6 (Vorlon Transport), transport.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.VorlonTransport, "Vorlon Transport",
-                        0, 40.0000f, 25.0000f, 1.3000f, 400.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        90000, 40.0000f, 25.0000f, 1.3000f, 400.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.VorlonDreadnaught:
                     // 2026-12-08 build #267: Babylon 5 #7 (Vorlon Dreadnaught), dread.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.VorlonDreadnaught, "Vorlon Dreadnaught",
-                        0, 35.0000f, 20.0000f, 1.0000f, 1200.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        750000, 35.0000f, 20.0000f, 1.0000f, 1200.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.VorlonPlanetKiller:
                     // 2026-12-08 build #267: Babylon 5 #8 (Vorlon Planet Killer), dread.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.VorlonPlanetKiller, "Vorlon Planet Killer",
-                        0, 35.0000f, 20.0000f, 1.0000f, 1200.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        750000, 35.0000f, 20.0000f, 1.0000f, 1200.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.NarnBinTak:
                     // 2026-12-08 build #267: Babylon 5 #9 (Narn Bin'Tak), cruiser.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.NarnBinTak, "Narn Bin'Tak",
-                        0, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        350000, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.Zephyr109:
                     // 2026-12-08 build #267: Babylon 5 #10 (Zephyr 109), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.Zephyr109, "Zephyr 109",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.Liandra:
                     // 2026-12-08 build #267: Babylon 5 #11 (Liandra), cutter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.Liandra, "Liandra",
-                        0, 42.0000f, 25.0000f, 1.3000f, 600.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        180000, 42.0000f, 25.0000f, 1.3000f, 600.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.VorlonLightning:
                     // 2026-12-08 build #267: Babylon 5 #12 (Vorlon Lightning), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.VorlonLightning, "Vorlon Lightning",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.Whitestar:
                     // 2026-12-08 build #267: Babylon 5 #14 (Whitestar), cutter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.Whitestar, "Whitestar",
-                        0, 42.0000f, 25.0000f, 1.3000f, 600.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        180000, 42.0000f, 25.0000f, 1.3000f, 600.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.CentauriSentri:
                     // 2026-12-08 build #267: Babylon 5 #15 (Centauri Sentri), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.CentauriSentri, "Centauri Sentri",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.Excalibur:
                     // 2026-12-08 build #267: Babylon 5 #16 (Excalibur), cruiser.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.Excalibur, "Excalibur",
-                        0, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        350000, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.SoulHunter:
                     // 2026-12-08 build #267: Babylon 5 #18 (Soul Hunter), scout.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.SoulHunter, "Soul Hunter",
-                        0, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.AuroraStarfury:
                     // 2026-12-08 build #267: Babylon 5 #19 (Aurora Starfury), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.AuroraStarfury, "Aurora Starfury",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.BadgerStarfury:
                     // 2026-12-08 build #267: Babylon 5 #20 (Badger Starfury), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.BadgerStarfury, "Badger Starfury",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.ThunderboltStarfury:
                     // 2026-12-08 build #267: Babylon 5 #21 (Thunderbolt Starfury), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.ThunderboltStarfury, "Thunderbolt Starfury",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.DraziSunHawk:
                     // 2026-12-08 build #267: Babylon 5 #22 (Drazi Sun-Hawk), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.DraziSunHawk, "Drazi Sun-Hawk",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.VreeXorr:
                     // 2026-12-08 build #267: Babylon 5 #23 (Vree Xorr), scout.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.VreeXorr, "Vree Xorr",
-                        0, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.AuroraStarfuryV2:
                     // 2026-12-08 build #267: Babylon 5 #24 (Aurora Starfury V2), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.AuroraStarfuryV2, "Aurora Starfury V2",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.TestStarFury:
                     // 2026-12-08 build #267: Babylon 5 #25 (Test Star Fury), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.TestStarFury, "Test Star Fury",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.DilgarCruiser:
                     // 2026-12-08 build #267: Babylon 5 #26 (Dilgar Cruiser), cruiser.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.DilgarCruiser, "Dilgar Cruiser",
-                        0, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        350000, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.StribeCruiser:
                     // 2026-12-08 build #267: Babylon 5 #27 (Stribe Cruiser), cruiser.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.StribeCruiser, "Stribe Cruiser",
-                        0, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        350000, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.TechnomageShip:
                     // 2026-12-08 build #267: Babylon 5 #28 (Technomage Ship), transport.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.TechnomageShip, "Technomage Ship",
-                        0, 40.0000f, 25.0000f, 1.3000f, 400.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        90000, 40.0000f, 25.0000f, 1.3000f, 400.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.Lintira:
                     // 2026-12-08 build #267: Babylon 5 #29 (Lintira), scout.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.Lintira, "Lintira",
-                        0, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.MinbariGlider:
                     // 2026-12-08 build #267: Babylon 5 #30 (Minbari Glider), transport.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.MinbariGlider, "Minbari Glider",
-                        0, 40.0000f, 25.0000f, 1.3000f, 400.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        90000, 40.0000f, 25.0000f, 1.3000f, 400.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.GQuan:
                     // 2026-12-08 build #267: Babylon 5 #31 (G'Quan), cruiser.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.GQuan, "G'Quan",
-                        0, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        350000, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.TLoth:
                     // 2026-12-08 build #267: Babylon 5 #32 (T'Loth), cruiser.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.TLoth, "T'Loth",
-                        0, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        350000, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.Spitfire:
                     // 2026-12-08 build #267: Babylon 5 #33 (Spitfire), fighter.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.Spitfire, "Spitfire",
-                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.ShadowScout:
                     // 2026-12-08 build #267: Babylon 5 #34 (Shadow Scout), scout.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.ShadowScout, "Shadow Scout",
-                        0, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        45000, 45.0000f, 28.0000f, 1.5000f, 300.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.Tinashi:
                     // 2026-12-08 build #267: Babylon 5 #35 (Tinashi), cruiser.
-                    // Price 0 — Jesse's own ship, his mods are free. Stats are
+                    // Price set build #416 (Jesse: not free; 750,000 cr is Jewel's call). Stats are
                     // agent-proposed by role (not Jesse's decision).
                     return new VehicleData(VehicleId.Tinashi, "Tinashi",
-                        0, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                        350000, 38.0000f, 22.0000f, 1.1000f, 800.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
 // 2026-12-02 crashdrive2: Groundfire-designed prices — the CD2 APK has
 // NO price table, so these are PROPOSED (agent-proposed, not Jesse's
 // decision): price = 2000 + 3000*S, S = round avg of the four CD2
@@ -2322,6 +2324,10 @@ namespace Groundfire
                     // 2026-12-19 build #415: stats PROPOSED (Jewel's calls) — Oscar Mayer Wienermobile, 8.23 m (real ~27 ft), slow and sturdy.
                     return new VehicleData(VehicleId.OscarMayerWienermobile, "Oscar Mayer Wienermobile",
                         25000, 38f, 22f, 1.2f, 1100f, 20, "Heavy MG", 10f, 5f);
+                case VehicleId.VoidDragonBossShip:
+                    // Build #416: stats PROPOSED (Jewel's calls) — Void Dragon Boss Ship, Jesse's model, 90 m, very fast and agile. Player hull 5000 (the boss NPC itself is 30,000 HP via NpcAI Setup).
+                    return new VehicleData(VehicleId.VoidDragonBossShip, "Void Dragon Boss Ship",
+                        2500000, 118f, 60f, 2.0f, 5000f, 200, "Void Laser", 60f, 5f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).
@@ -2415,7 +2421,7 @@ namespace Groundfire
         public static VehicleData RaiderData()
         {
             return new VehicleData(VehicleId.Duster, "Rustjackal Raider",
-                0, 30f, 18f, 1.5f, 60f, 0, "Light MG", 6f, 6f);
+                5000, 30f, 18f, 1.5f, 60f, 0, "Light MG", 6f, 6f);
         }
 
         /// <summary>

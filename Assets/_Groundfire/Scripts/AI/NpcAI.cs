@@ -234,8 +234,10 @@ namespace Groundfire
         // the number agrees with the rest of the chain.
         private const float AttackRange = 20f;
         private const float AttackExitRange = 22f;
-        private const float DesiredMinRange = 3f;
-        private const float DesiredMaxRange = 40f;
+        // HostileAggression416 (Jesse 2026-12-19): ground
+        // band inside weapon range (was 3-40 m).
+        private const float DesiredMinRange = 8f;
+        private const float DesiredMaxRange = 16f;
         private const float WeaponRange = 20f;
         private const float FalloffDistance = 20f;
         // Defend-state range (NPC-vs-NPC only): the pre-cap GoF2
@@ -284,15 +286,72 @@ namespace Groundfire
         // beyond it (NpcSpawner.HostileFarDespawnTime), so a pass
         // cycle can never despawn the attacker. Fire only while
         // running in and roughly pointed at the player (30° cone).
-        private const float PassOvershootDistance = 120f;
+        // HostileAggression416: tighter/faster pass cycle for
+        // every hostile NPC (pirates included); targeting
+        // untouched. Was overshoot 120, break 180, lateral
+        // 15-30, cone 30, reposition 150-250.
+        private const float PassOvershootDistance = 85f;
         private const float PassBreakAlongDistance = 40f;
-        private const float PassBreakDistance = 180f;
-        private const float PassLateralOffsetMin = 15f;
-        private const float PassLateralOffsetMax = 30f;
-        private const float PassFireConeDeg = 30f;
+        private const float PassBreakDistance = 130f;
+        private const float PassLateralOffsetMin = 8f;
+        private const float PassLateralOffsetMax = 16f;
+        private const float PassFireConeDeg = 40f;
         private const float PassCommitDistance = 120f;
-        private const float RepositionDistanceMin = 150f;
-        private const float RepositionDistanceMax = 250f;
+        private const float RepositionDistanceMin = 90f;
+        private const float RepositionDistanceMax = 160f;
+        private const float HostileBurstOffTime = 0.5f;
+        private const float HostileShotInterval = 0.20f; // 5 shots/s
+        // Build #416 (Jesse 2026-12-19): Void ships attack
+        // more often. They were already hostile from spawn;
+        // the rarity was pass geometry (15-30 m lateral offset
+        // vs the 20 m weapon range — only ~1/3 of passes ever
+        // entered firing range) plus the long break/reposition
+        // cycle and the 0.5 s on / 1.0 s off burst. Void-only
+        // rates below (Jewel's calls); the 20 m fire rule,
+        // damage per shot and Signature suppression are
+        // untouched, and the Void Dragon Boss / wingmen are
+        // excluded.
+        private const float VoidPassLateralOffsetMin = 5f;
+        private const float VoidPassLateralOffsetMax = 12f;
+        private const float VoidPassOvershootDistance = 70f;
+        private const float VoidPassBreakDistance = 110f;
+        private const float VoidPassFireConeDeg = 45f;
+        private const float VoidRepositionDistanceMin = 70f;
+        private const float VoidRepositionDistanceMax = 120f;
+        private const float VoidBurstOffTime = 0.4f;
+        private const float VoidShotInterval = 0.20f; // 5 shots/s in a burst
+
+        /// <summary>Build #416: a Void-faction NPC ship (never
+        /// a wingman, never the Void Dragon Boss) — flies the
+        /// tighter, faster attack cycle above.</summary>
+        private bool IsVoidAggressor
+        {
+            get { return Faction == FactionId.Voids && !IsWingman && !IsVoidBoss; }
+        }
+        private float PassLateralMinNow
+        { get { return IsVoidAggressor ? VoidPassLateralOffsetMin : PassLateralOffsetMin; } }
+        private float PassLateralMaxNow
+        { get { return IsVoidAggressor ? VoidPassLateralOffsetMax : PassLateralOffsetMax; } }
+        private float PassOvershootNow
+        { get { return IsVoidAggressor ? VoidPassOvershootDistance : PassOvershootDistance; } }
+        private float PassBreakNow
+        { get { return IsVoidAggressor ? VoidPassBreakDistance : PassBreakDistance; } }
+        private float PassFireConeNow
+        { get { return IsVoidAggressor ? VoidPassFireConeDeg : PassFireConeDeg; } }
+        private float RepositionMinNow
+        { get { return IsVoidAggressor ? VoidRepositionDistanceMin : RepositionDistanceMin; } }
+        private float RepositionMaxNow
+        { get { return IsVoidAggressor ? VoidRepositionDistanceMax : RepositionDistanceMax; } }
+        private float BurstOffNow
+        { get { return IsVoidAggressor ? VoidBurstOffTime : HostileBurstOffTime; } }
+        private float ShotIntervalNow
+        { get { return IsVoidAggressor ? VoidShotInterval : HostileShotInterval; } }
+        /// <summary>HostileAggression416: hostile NPCs chase
+        /// and run passes at full top speed (was Void-only;
+        /// others 0.85x top). Wingmen keep chaseSpeed via
+        /// their own paths.</summary>
+        private float ChaseSpeedNow
+        { get { return IsWingman ? chaseSpeed : topSpeed; } }
         private const float RepositionReachDistance = 25f;
         // Separation (2026-12-02, build #48, Jesse): engaging NPCs
         // keep this centre-to-centre distance from each other.
@@ -835,7 +894,7 @@ namespace Groundfire
         /// is equipped — it must not attack the player.</summary>
         private bool SignatureSuppressesMe()
         {
-            return !IsWingman
+            return !IsWingman && !IsVoidBoss
                 && EquipmentEffects.SignatureSuppresses(Faction);
         }
         /// <summary>
@@ -876,6 +935,17 @@ namespace Groundfire
         public void MarkKaamoQuestPirate()
         {
             IsKaamoQuestPirate = true;
+        }
+
+        /// <summary>Build #416: the Void Dragon Boss — driven
+        /// by VoidBoss, immune to Signature suppression and
+        /// the provoke rule, death reports to VoidBoss only
+        /// (no spawner, standing, cargo or respawn).</summary>
+        public bool IsVoidBoss { get; private set; }
+
+        public void MarkVoidBoss()
+        {
+            IsVoidBoss = true;
         }
 
         /// <summary>
@@ -1635,7 +1705,7 @@ namespace Groundfire
             // health pools (the player CAN destroy their own
             // wingman); the standing cost lands in Die, as for a
             // neutral.
-            if (IsWingman)
+            if (IsWingman || IsVoidBoss)
             {
                 SyncHealth();
                 return;
@@ -2156,6 +2226,7 @@ namespace Groundfire
                 SyncHealth();
                 ResolvePendingShots();
                 UpdateMarker(dt);
+                KeepOutOfHangar();
                 return;
             }
 
@@ -2170,6 +2241,12 @@ namespace Groundfire
             }
 
             SyncHealth();
+            if (IsVoidBoss)
+            {
+                UpdateMarker(dt);
+                KeepOutOfHangar();
+                return;
+            }
             ResolvePendingShots();
             UpdateFarTimer(dt);
             DecayEffects(dt);
@@ -2210,6 +2287,7 @@ namespace Groundfire
             if (IsWingman)
             {
                 UpdateWingman(dt);
+                KeepOutOfHangar();
                 return;
             }
 
@@ -2345,6 +2423,20 @@ namespace Groundfire
             {
                 ApplyMoonWrap();
             }
+
+            // Build #416 (Jesse): never inside the hangar while
+            // the user is docked — outside only.
+            KeepOutOfHangar();
+        }
+
+        /// <summary>Build #416 (Jesse): hangar exclusion — see
+        /// HangarView.KeepOutsideHangar. Flyers / space / water
+        /// NPCs may exit over the top; ground NPCs stay on the
+        /// ground and slide around the outside walls.</summary>
+        private void KeepOutOfHangar()
+        {
+            HangarView.KeepOutsideHangar(transform,
+                IsFlyer || IsSpaceNpc || IsWater || IsWingman);
         }
 
         /// <summary>
@@ -3953,7 +4045,7 @@ namespace Groundfire
                 Vector3 chaseAim = playerTransform.position;
                 chaseAim.y = Mathf.Max(chaseAim.y + 6f,
                     NpcSpawner.FlyerGroundY(chaseAim.x, chaseAim.z) + 6f);
-                MoveAirToPoint(SeparatedAimPoint(chaseAim), chaseSpeed, dt);
+                MoveAirToPoint(SeparatedAimPoint(chaseAim), ChaseSpeedNow, dt);
             }
             else if (IsWater)
             {
@@ -4161,7 +4253,7 @@ namespace Groundfire
             switch (passPhase)
             {
                 case PassPhase.Approach:
-                    MoveAirToPoint(SeparatedAimPoint(PassAimPoint()), chaseSpeed, dt);
+                    MoveAirToPoint(SeparatedAimPoint(PassAimPoint()), ChaseSpeedNow, dt);
                     // Inside 120 m the run is committed: it is a pass.
                     if (flatDist <= PassCommitDistance)
                     {
@@ -4169,7 +4261,7 @@ namespace Groundfire
                     }
                     break;
                 case PassPhase.Pass:
-                    MoveAirToPoint(SeparatedAimPoint(PassAimPoint()), chaseSpeed, dt);
+                    MoveAirToPoint(SeparatedAimPoint(PassAimPoint()), ChaseSpeedNow, dt);
                     // 40 m past the player along the line: break away.
                     if (flatDist > 0.01f)
                     {
@@ -4185,8 +4277,8 @@ namespace Groundfire
                     break;
                 case PassPhase.Break:
                     // Keep running along the same line, then come around.
-                    MoveAirToPoint(SeparatedAimPoint(BreakAimPoint()), chaseSpeed, dt);
-                    if (flatDist > PassBreakDistance * 0.8f
+                    MoveAirToPoint(SeparatedAimPoint(BreakAimPoint()), ChaseSpeedNow, dt);
+                    if (flatDist > PassBreakNow * 0.8f
                         || FlatDistance(transform.position, BreakAimPoint()) < 30f)
                     {
                         PickRepositionPoint();
@@ -4194,7 +4286,10 @@ namespace Groundfire
                     }
                     break;
                 case PassPhase.Reposition:
-                    MoveAirToPoint(SeparatedAimPoint(repositionPoint), chaseSpeed * 0.75f, dt);
+                    // HostileAggression416: reposition at full
+                    // top speed (was Void-only).
+                    MoveAirToPoint(SeparatedAimPoint(repositionPoint),
+                        ChaseSpeedNow, dt);
                     if (FlatDistance(transform.position, repositionPoint) < RepositionReachDistance)
                     {
                         BeginPass();
@@ -4212,7 +4307,7 @@ namespace Groundfire
             {
                 Vector3 toPlayerDir = flatToPlayer / flatDist;
                 float angle = Vector3.Angle(ForwardFromHeading(), toPlayerDir);
-                canFire = angle <= PassFireConeDeg;
+                canFire = angle <= PassFireConeNow;
             }
             UpdateFiring(dt, canFire);
         }
@@ -4245,7 +4340,7 @@ namespace Groundfire
 
             passDirection = toPlayerFlat;
             passPerp = new Vector3(toPlayerFlat.z, 0f, -toPlayerFlat.x);
-            passLateral = UnityEngine.Random.Range(PassLateralOffsetMin, PassLateralOffsetMax)
+            passLateral = UnityEngine.Random.Range(PassLateralMinNow, PassLateralMaxNow)
                 * (UnityEngine.Random.value < 0.5f ? 1f : -1f);
             passPhase = PassPhase.Approach;
             passActive = true;
@@ -4262,7 +4357,7 @@ namespace Groundfire
         {
             Vector3 playerPos = playerTransform.position;
             Vector3 nearPoint = playerPos + passPerp * passLateral;
-            Vector3 aim = nearPoint + passDirection * PassOvershootDistance;
+            Vector3 aim = nearPoint + passDirection * PassOvershootNow;
             aim.y = Mathf.Max(playerPos.y + 3f,
                 NpcSpawner.FlyerGroundY(nearPoint.x, nearPoint.z) + 6f);
             aim.x = ClampWorldX(aim.x);
@@ -4274,7 +4369,7 @@ namespace Groundfire
         private Vector3 BreakAimPoint()
         {
             Vector3 playerPos = playerTransform.position;
-            Vector3 aim = playerPos + passDirection * PassBreakDistance;
+            Vector3 aim = playerPos + passDirection * PassBreakNow;
             aim.y = Mathf.Max(playerPos.y + 3f,
                 NpcSpawner.FlyerGroundY(aim.x, aim.z) + 6f);
             aim.x = ClampWorldX(aim.x);
@@ -4293,7 +4388,7 @@ namespace Groundfire
         {
             Vector3 playerPos = playerTransform.position;
             float bearing = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
-            float distance = UnityEngine.Random.Range(RepositionDistanceMin, RepositionDistanceMax);
+            float distance = UnityEngine.Random.Range(RepositionMinNow, RepositionMaxNow);
             Vector3 point = playerPos + new Vector3(
                 Mathf.Sin(bearing), 0f, Mathf.Cos(bearing)) * distance;
             point.x = ClampWorldX(point.x);
@@ -4566,7 +4661,9 @@ namespace Groundfire
         private void UpdateFiring(float dt, bool hasSight)
         {
             burstTimer += dt;
-            float cycle = BurstOnTime + BurstOffTime;
+            // Build #416: Void ships burst more often
+            // (0.5 s on / 0.4 s off, 5 shots/s).
+            float cycle = BurstOnTime + BurstOffNow;
             if (burstTimer >= cycle)
             {
                 burstTimer -= cycle;
@@ -4581,7 +4678,7 @@ namespace Groundfire
             shotTimer -= dt;
             if (shotTimer <= 0f)
             {
-                shotTimer = ShotInterval;
+                shotTimer = ShotIntervalNow;
                 FireOnce();
             }
         }
@@ -5125,6 +5222,8 @@ namespace Groundfire
                 : muzzlePos + direction * WeaponRange;
             ShowTracer(muzzlePos, endPoint);
             ShowMuzzleFlash();
+            // Build #416 (Jesse): wingman fire was silent.
+            AudioManager.PlayEnemyFire(Vehicle, muzzlePos);
             if (!hitSomething || shotHit.collider == null)
             {
                 return;
@@ -5236,6 +5335,11 @@ namespace Groundfire
 
             ShowTracer(muzzlePos, endPoint);
             ShowMuzzleFlash();
+            // Build #416 (Jesse): enemy fire was silent — every
+            // NPC shot (hostile at the player, defend fire at a
+            // hostile) now sounds, GoF2/GoF1/GoF3/Deep clip by
+            // the ship's origin, ENEMY FIRE slider.
+            AudioManager.PlayEnemyFire(Vehicle, muzzlePos);
 
             // The no-hit early return is Defend-only: a player-branch
             // ray that hits nothing is a clear line, and the shot
@@ -5442,8 +5546,20 @@ namespace Groundfire
             isDead = true;
             CurrentState = NpcState.Dead;
 
-            RaiderExplosionFX.Spawn(transform.position + Vector3.up * 1f);
-            AudioManager.PlayExplosion();
+            // Build #416 (Jesse): realistic destruction — the
+            // wreck catches fire, secondary explosions go off,
+            // then the big final explosion destroys it (the
+            // Destroy(gameObject) at the end of Die is deferred
+            // to that moment). Colliders off now so the burning
+            // wreck cannot block or be shot.
+            Collider[] wreckColliders =
+                GetComponentsInChildren<Collider>();
+            for (int i = 0; i < wreckColliders.Length; i++)
+            {
+                wreckColliders[i].enabled = false;
+            }
+            DestructionFX.Play(transform, false,
+                () => Destroy(gameObject));
 
             // Build #409 (Jesse 2026-12-18): every NPC carries
             // 1-50 t of a random commodity / weapon / equipment;
@@ -5451,7 +5567,7 @@ namespace Groundfire
             // for the tractor beam (NpcCargoDrop: 5 min lifetime,
             // gone beyond 1,000 m). The player's wingmen and
             // practice-range dummies carry nothing.
-            if (!IsWingman && !IsPracticeTarget)
+            if (!IsWingman && !IsPracticeTarget && !IsVoidBoss)
             {
                 if (!cargoRolled)
                 {
@@ -5488,7 +5604,11 @@ namespace Groundfire
             // police car, same as the neutral rule). The respawn
             // itself is for a fee (WingmanManager.RespawnWingman),
             // not automatic.
-            if (IsWingman)
+            if (IsVoidBoss)
+            {
+                VoidBoss.OnBossDefeated();
+            }
+            else if (IsWingman)
             {
                 if (!NpcSpawner.PlayerIsDrivingPoliceCar())
                 {
@@ -5556,7 +5676,8 @@ namespace Groundfire
                 }
             }
 
-            Destroy(gameObject);
+            // Build #416: no Destroy here — DestructionFX
+            // destroys the wreck at its final explosion.
         }
 
         /// <summary>

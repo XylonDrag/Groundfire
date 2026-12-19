@@ -467,7 +467,8 @@ namespace Groundfire
         private Button lookButton;
         private bool lookButtonActive;
         // 2026-12-05 (build #138 — Jesse: 360 buttons): 360 H
-        // (under LOOK) and 360 V (under USE) — recolored while
+        // (under LOOK) and 360 V (under VORTEX since build #416,
+        // the old USE spot) — recolored while
         // their pan runs (polled from the camera, same pattern
         // as LOOK; see the Update poll and UpdatePan360Buttons).
         private Button pan360HButton;
@@ -584,6 +585,10 @@ namespace Groundfire
         // and a row tap leaves first, then jumps, exactly like
         // DEST. A cancel just clears the flag (CloseKahdorPicker).
         private GameObject kahdorPickerObj;
+        // Build #416 (Jesse): picker title carries the Energy
+        // Cell count ("KAHDOR JUMP — CELLS: 3 (BY DISTANCE)");
+        // each row shows its own distance-priced cost.
+        private Text kahdorPickerTitle;
         private Transform kahdorPickerContent;
         private ScrollRect kahdorPickerScroll;
         // Build #404: virtualized Khador rows. At 466 worlds
@@ -1774,6 +1779,11 @@ namespace Groundfire
         private Button vortexButton;
         private Text vortexLabel;
         private bool vortexButtonVisible;
+        // Build #416 (Jesse): DETONATE — remote-detonates
+        // the Liberator / Ion Lambda in flight; visible
+        // only while one is flying.
+        private Button detonateButton;
+        private bool detonateButtonVisible;
         private static readonly Color StealthIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color StealthActiveColor = new Color(0.05f, 0.65f, 0.55f, 0.90f);
         private static readonly Color StealthRechargeColor = new Color(0.25f, 0.25f, 0.28f, 0.85f);
@@ -1784,6 +1794,11 @@ namespace Groundfire
         // button stays visible as the abort tap.
         private Button kahdorButton;
         private bool kahdorButtonVisible;
+        // Build #416 (Jesse): KAHDOR label shows the Energy
+        // Cell count ("KAHDOR / 3 CELLS", red at 0); the poll
+        // only rewrites it when the count changes.
+        private Text kahdorLabel;
+        private int kahdorCellsShown = -1;
         // 2026-12-02 (Jesse): EQUIP button — opens the in-flight
         // 2026-12-04 (build #97, Jesse): EQUIP removed — the
         // button is gone from the HUD (not in the reference
@@ -2406,6 +2421,20 @@ namespace Groundfire
                     }
                 }
             }
+            // Build #416 (Jesse): DETONATE — visible only
+            // while a Liberator / Ion Lambda is in flight.
+            if (detonateButton != null)
+            {
+                bool showDetonate = Missile.RemoteDetonateAvailable
+                    && !ButtonsHidden && !GarageUI.GarageOpen;
+                if (showDetonate != detonateButtonVisible
+                    || detonateButton.gameObject.activeSelf
+                        != showDetonate)
+                {
+                    detonateButtonVisible = showDetonate;
+                    detonateButton.gameObject.SetActive(showDetonate);
+                }
+            }
             // 2026-12-01 (Jesse): BOOST needs a fitted booster —
             // without one the BOOST button + charge bar hide
             // entirely (never a dead button). The poll picks up
@@ -2447,6 +2476,26 @@ namespace Groundfire
                 {
                     kahdorButtonVisible = showKahdor;
                     kahdorButton.gameObject.SetActive(showKahdor);
+                }
+                // Build #416 (Jesse): Energy Cell count on the
+                // button, red at zero so the refusal is visible
+                // before the tap.
+                if (showKahdor && kahdorLabel != null)
+                {
+                    int cells = KahdorJump.EnergyCellCount();
+                    if (cells != kahdorCellsShown)
+                    {
+                        kahdorCellsShown = cells;
+                        kahdorLabel.text = "KAHDOR\n" + cells
+                            + (cells == 1 ? " CELL" : " CELLS");
+                        kahdorLabel.color = cells > 0
+                            ? Color.white
+                            : new Color(1f, 0.45f, 0.40f, 1f);
+                        // Large counts shrink to stay inside
+                        // the 84 px round button.
+                        kahdorLabel.fontSize = cells < 10 ? 14
+                            : cells < 1000 ? 12 : 10;
+                    }
                 }
             }
             // 2026-12-04 (build #97, Jesse): EQUIP removed (see
@@ -3483,7 +3532,8 @@ namespace Groundfire
         /// <summary>2026-12-11 (build #349, Jesse): FISH shows only
         /// while OceanFishing says a sea creature is detected
         /// within 50 m (build #376), a fish is aimed in range, or
-        /// a hunt is running, directly below USE. Poll-gated like
+        /// a hunt is running, left of WINGMEN (build #416, Jesse;
+        /// was directly below USE). Poll-gated like
         /// WINGMEN (not in hideableButtons): HIDE BUTTONS hides it,
         /// and it also hides while the self-destruct dialog is open
         /// so it can never cover that modal's NO button (its rect
@@ -4106,6 +4156,14 @@ namespace Groundfire
         {
             AudioManager.PlayClick();
             EquipmentSystems.TryActivateRhoda();
+        }
+
+        // Build #416 (Jesse): DETONATE tap — blow the
+        // Liberator / Ion Lambda in flight.
+        private void OnDetonateTapped()
+        {
+            AudioManager.PlayClick();
+            Missile.DetonateRemote();
         }
 
         // 2026-11-29: MISSILE tap — fires one homing missile at the
@@ -4885,7 +4943,11 @@ namespace Groundfire
 
         /// <summary>2026-12-08 (build #262, Jesse): WINGMEN poll —
         /// hides the button when the player owns 0 wingmen (same
-        /// pattern as SEC TOGGLE) and gates it with !ButtonsHidden
+        /// pattern as SEC TOGGLE), gates it with !ButtonsHidden,
+        /// and (build #416, Jesse: the button moved below USE,
+        /// into the self-destruct dialog's NO row) hides it while
+        /// that dialog is open, the same guard FISH has, so it
+        /// can never cover the modal.
         /// (the same poll-gate convention as the other conditional
         /// buttons — the button is NOT in hideableButtons, so the
         /// hide can never fight the poll). Shows in all modes and
@@ -4899,7 +4961,8 @@ namespace Groundfire
             {
                 return;
             }
-            bool show = !ButtonsHidden && WingmanManager.HasWingmen;
+            bool show = !ButtonsHidden && selfDestructStep == 0
+                && WingmanManager.HasWingmen;
             if (wingmanButtonObj.activeSelf != show)
             {
                 wingmanButtonObj.SetActive(show);
@@ -6456,10 +6519,13 @@ namespace Groundfire
             stealthButton.onClick.AddListener(OnStealthTapped);
             stealthButton.gameObject.SetActive(false);
 
-            // Build #415 (Jesse): VORTEX — tap button, 84x80,
-            // top-centre (640,652): 10 px clear of SONAR /
-            // WINGMEN below, clear of WORLD MAP and the tracker
-            // panel. Hidden unless a Rhoda Vortex is fitted.
+            // Build #415 (Jesse): VORTEX — tap button, 84x80.
+            // Build #416 (Jesse): moved from top-centre (640,652)
+            // to right of LOOK — centre (373,160), 10 px gap to
+            // LOOK (279,160), 34 px above 360 V (373,46), 10 px
+            // below the radar/sonar panel bottom (210) and the
+            // stunt option rows (cy 250). Hidden unless a Rhoda
+            // Vortex is fitted.
             vortexButton = CreateTapButton("VortexButton", "VORTEX", 80f);
             RectTransform vortexRect =
                 vortexButton.GetComponent<RectTransform>();
@@ -6467,7 +6533,7 @@ namespace Groundfire
             vortexRect.anchorMax = new Vector2(0f, 0f);
             vortexRect.sizeDelta = new Vector2(84f, 80f);
             vortexRect.anchoredPosition =
-                new Vector2(safeLeft + 640f, safeBottom + 652f);
+                new Vector2(safeLeft + 373f, safeBottom + 160f);
             vortexLabel = vortexButton.GetComponentInChildren<Text>();
             if (vortexLabel != null)
             {
@@ -6478,6 +6544,33 @@ namespace Groundfire
             SetRimColor(vortexButton.gameObject, RimViolet);
             vortexButton.onClick.AddListener(OnVortexTapped);
             vortexButton.gameObject.SetActive(false);
+
+            // Build #416 (Jesse): DETONATE — 96x80 at
+            // top-centre (640,652), the old VORTEX spot:
+            // 10 px above SONAR's top (602), clear of
+            // WORLD MAP (left edge 837) and the tracker
+            // panel (x 828). Visible only while a Liberator
+            // or Ion Lambda is in flight (Update poll).
+            detonateButton = CreateTapButton("DetonateButton",
+                "DETONATE", 80f);
+            RectTransform detonateRect =
+                detonateButton.GetComponent<RectTransform>();
+            detonateRect.anchorMin = new Vector2(0f, 0f);
+            detonateRect.anchorMax = new Vector2(0f, 0f);
+            detonateRect.sizeDelta = new Vector2(96f, 80f);
+            detonateRect.anchoredPosition =
+                new Vector2(safeLeft + 640f, safeBottom + 652f);
+            Text detonateLabel =
+                detonateButton.GetComponentInChildren<Text>();
+            if (detonateLabel != null)
+            {
+                detonateLabel.fontSize = 14;
+            }
+            FitButtonToLabel(detonateButton.gameObject, 96f,
+                StripLabelPad);
+            SetRimColor(detonateButton.gameObject, RimRed);
+            detonateButton.onClick.AddListener(OnDetonateTapped);
+            detonateButton.gameObject.SetActive(false);
 
             // 2026-12-01 (Jesse): TURRET — tap toggle, 80x44,
             // directly above STEALTH in the same bottom-right
@@ -6740,9 +6833,9 @@ namespace Groundfire
             // this cluster to sit immediately left of TASK (see
             // TASK below) — same y as TASK (+338), centre
             // (856,338), 10 px gap to TASK's left edge. LOOK
-            // stays here alone; the cluster now has a gap where
-            // USE was. 360 V below still sits under the old USE
-            // spot. Same button, same behaviour — position only.
+            // stays here; the gap where USE was is VORTEX since
+            // build #416 (Jesse), and 360 V below sits under
+            // VORTEX. Same button, same behaviour — position only.
             Button interactButton = CreateTapButton("InteractButton", "USE", 64f);
             RectTransform interactRect = interactButton.GetComponent<RectTransform>();
             interactRect.anchorMin = new Vector2(1f, 0f);
@@ -6752,18 +6845,22 @@ namespace Groundfire
             FitButtonToLabel(interactButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(interactButton.gameObject, RimAmber);
 
-            // 2026-12-11 (build #349, Jesse): FISH directly below
-            // USE — same x centre (856), centre y 248 (USE bottom
-            // edge 298, 10 px gap, FISH top edge 288), 84x80 after
-            // the BRAKE floor. Conditional (UpdateFishButton):
-            // only while a fish is aimed in range / a hunt runs,
-            // so it never sits over the self-destruct modal row
-            // in normal play and hides if that dialog opens.
+            // 2026-12-11 (build #349, Jesse): FISH, 84x80 after
+            // the BRAKE floor. Build #416 (Jesse): moved from
+            // directly below USE (856,248) — WINGMEN takes that
+            // spot — to centre (762,240), left of WINGMEN:
+            // REFUSE (760,330) bottom 290 vs FISH top 280,
+            // STUNT A (795,147) top 187 vs FISH bottom 200,
+            // WINGMEN left edge 814 vs FISH right 804.
+            // Conditional (UpdateFishButton): only while a fish
+            // is aimed in range / a hunt runs, and it hides if
+            // the self-destruct dialog opens (its rect sits in
+            // that modal's NO row).
             fishButton = CreateTapButton("FishButton", "FISH", 64f);
             RectTransform fishRect = fishButton.GetComponent<RectTransform>();
             fishRect.anchorMin = new Vector2(1f, 0f);
             fishRect.anchorMax = new Vector2(1f, 0f);
-            fishRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 248f);
+            fishRect.anchoredPosition = new Vector2(-(safeRight + 518f), safeBottom + 240f);
             fishButton.onClick.AddListener(OnFishTapped);
             FitButtonToLabel(fishButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(fishButton.gameObject, RimAmber);
@@ -6777,14 +6874,16 @@ namespace Groundfire
             // first); 360 V loops vertically (over the top first,
             // then underneath). Both are 3.0 s; tapping the same
             // button again cancels the pan at once. Placement:
-            // the bottom row under LOOK / USE. Directly above
+            // the bottom row under LOOK / VORTEX (the old USE
+            // spot, build #416). Directly above
             // LOOK is the sonar panel (256..460, 210..380) and the
             // radar scope circle (centre (210,288), r 65) — a
             // button there would cover the scope and fail layout
             // check 6 — so 360 H sits UNDER LOOK instead (same
             // column, 24 px gap to LOOK above it); 360 V sits
-            // under the old USE spot (build #272 moved USE left
-            // of TASK; 360 V stays here). The +/− zoom pair that
+            // under VORTEX (build #272 moved USE left of TASK;
+            // build #416 put VORTEX in the old USE spot; 360 V
+            // stays here). The +/− zoom pair that
             // used to sit in this bottom row moved above the drive
             // panel to make room (build #138), and was removed
             // entirely in build #180. Same 84x80 BRAKE floor,
@@ -7091,19 +7190,18 @@ namespace Groundfire
 
             // 2026-12-08 (build #262, Jesse): WINGMEN — tap button
             // that opens the wingman command popup (the five GoF2
-            // orders). Position: the top-row gap between SONAR and
-            // the tracker panel — centre (safeLeft+746,
-            // safeBottom+562), 84x80, label "WINGMEN" at 14 pt
-            // (69.2 px in the 73.9 px round fill, Liberation Sans
-            // via fontTools — the same method as the other
-            // entries). SONAR's right edge is ≈ 665 and the tracker
-            // panel's left edge is 828 — the button at x 704–788
-            // sits ~39 px clear of SONAR and ~40 px clear of the
-            // tracker panel, both ≥ the 10 px minimum
-            // (hud_layout_check.py proves it). Same row as the
-            // other top-row toggles; lime rim (the wingman /
-            // friendly-green colour, same as the radar wingman
-            // dots). Hidden when the player owns 0 wingmen — the
+            // orders). Build #416 (Jesse): moved from the top-row
+            // gap between SONAR and the tracker panel (746,562) to
+            // directly below USE — centre (856,248), anchor (1,0),
+            // anchoredPosition (-(safeRight+424), safeBottom+248),
+            // 84x80, label "WINGMEN" at 14 pt (69.2 px in the
+            // 73.9 px round fill, Liberation Sans via fontTools —
+            // the same method as the other entries). 10 px gap
+            // under USE (856,338); FISH moved left to (762,240)
+            // to clear it (hud_layout_check.py proves the gaps).
+            // Lime rim (the wingman / friendly-green colour, same
+            // as the radar wingman dots). Hidden when the player
+            // owns 0 wingmen — the
             // Update poll owns that (see UpdateWingmanButton),
             // NOT hideableButtons, so the hide can never fight
             // the poll. The sizeDelta reset below is the TURRET /
@@ -7114,9 +7212,9 @@ namespace Groundfire
             wingmanButton = CreateTapButton("WingmanButton", "WINGMEN", 84f);
             wingmanButtonObj = wingmanButton.gameObject;
             RectTransform wingmanRect = wingmanButtonObj.GetComponent<RectTransform>();
-            wingmanRect.anchorMin = new Vector2(0f, 0f);
-            wingmanRect.anchorMax = new Vector2(0f, 0f);
-            wingmanRect.anchoredPosition = new Vector2(safeLeft + 746f, safeBottom + 562f);
+            wingmanRect.anchorMin = new Vector2(1f, 0f);
+            wingmanRect.anchorMax = new Vector2(1f, 0f);
+            wingmanRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 248f);
             wingmanRect.sizeDelta = new Vector2(84f, 80f);
             Text wingmanLabelText = wingmanButtonObj.GetComponentInChildren<Text>();
             if (wingmanLabelText != null)
@@ -7187,7 +7285,7 @@ namespace Groundfire
             // 84f, then SetActive(false) — the poll shows it).
             // NOT in hideableButtons: the poll gates it with
             // !ButtonsHidden (same as STEALTH / BOOST).
-            kahdorButton = CreateTapButton("KahdorButton", "KAHDOR", 64f);
+            kahdorButton = CreateTapButton("KahdorButton", "KAHDOR\n0 CELLS", 64f);
             RectTransform kahdorRect = kahdorButton.GetComponent<RectTransform>();
             kahdorRect.anchorMin = new Vector2(0f, 0f);
             kahdorRect.anchorMax = new Vector2(0f, 0f);
@@ -7197,6 +7295,7 @@ namespace Groundfire
             {
                 kahdorLabelText.fontSize = 14;
             }
+            kahdorLabel = kahdorLabelText;
             FitButtonToLabel(kahdorButton.gameObject, 84f, StripLabelPad);
             SetRimColor(kahdorButton.gameObject, RimViolet);
             kahdorButton.onClick.AddListener(OnKahdorTapped);
@@ -8617,7 +8716,8 @@ namespace Groundfire
 
             TryBuildChrome("KahdorPicker title", () =>
             {
-                Text titleText = CreateLabel(panelObj.transform, "KAHDOR JUMP", 22);
+                Text titleText = CreateLabel(panelObj.transform, "KAHDOR JUMP — CELLS: 0 (BY DISTANCE)", 22);
+                kahdorPickerTitle = titleText;
                 RectTransform titleRect = titleText.rectTransform;
                 titleRect.anchorMin = new Vector2(0f, 1f);
                 titleRect.anchorMax = new Vector2(1f, 1f);
@@ -8908,6 +9008,17 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("KAHDOR unavailable", 1.5f);
                 }
+            }
+            // Build #416 (Jesse): title shows Energy Cells
+            // aboard; each row shows its distance-priced cost.
+            if (kahdorPickerTitle != null)
+            {
+                int cells = KahdorJump.EnergyCellCount();
+                kahdorPickerTitle.text = "KAHDOR JUMP — CELLS: "
+                    + cells + " (BY DISTANCE)";
+                kahdorPickerTitle.color = cells > 0
+                    ? Color.white
+                    : new Color(1f, 0.45f, 0.40f, 1f);
             }
             kahdorPickerObj.SetActive(true);
             // Build #367 (Jesse): opened from the station/garage
@@ -9503,6 +9614,10 @@ namespace Groundfire
             // after Galaxy on Fire 3, before Dune — Alliances
             // placement is Jewel's call, its series spot.
             addExtraDataPages(false);
+            addPage("Void Boss System", byNames(new string[]
+            {
+                "Void Boss System",
+            }));
             addPage("Dune System", byNames(new string[]
             {
                 "Dune System",
@@ -11549,7 +11664,13 @@ namespace Groundfire
                 // 2026-12-12 (build #375): a Sol planet prompt
                 // names the planet ("Travel to Earth [Terran
                 // Home World]?" / "Travel to Pluto?").
-                galaxyTravelPromptTitle.text = "Travel to "
+                galaxyTravelPromptTitle.text = VoidBoss.AwaitingGateChoice
+                    && GameManager.CurrentWorld == WorldId.VoidBoss
+                    && world != WorldId.VoidBoss
+                    ? "Build your jump gate to "
+                        + GalaxyTravel.DisplayName(world)
+                        + "? It builds automatically from the boss ship's parts."
+                    : "Travel to "
                     + (solPlanet >= 0
                         ? GalaxyTravel.SolPlanets[solPlanet].Name
                         : GalaxyTravel.DisplayName(world)) + "?";
@@ -11625,6 +11746,15 @@ namespace Groundfire
         {
             AudioManager.PlayClick();
             WorldId world = galaxyTravelPromptWorld;
+            if (VoidBoss.AwaitingGateChoice
+                && GameManager.CurrentWorld == WorldId.VoidBoss
+                && world != WorldId.VoidBoss)
+            {
+                HideGalaxyTravelPrompt();
+                CloseGalaxyMap();
+                VoidBoss.BuildGateTo(world);
+                return;
+            }
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
             LeaveGarageForTravel();
@@ -11647,6 +11777,15 @@ namespace Groundfire
         {
             AudioManager.PlayClick();
             WorldId world = galaxyTravelPromptWorld;
+            if (VoidBoss.AwaitingGateChoice
+                && GameManager.CurrentWorld == WorldId.VoidBoss
+                && world != WorldId.VoidBoss)
+            {
+                HideGalaxyTravelPrompt();
+                CloseGalaxyMap();
+                VoidBoss.BuildGateTo(world);
+                return;
+            }
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
             LeaveGarageForTravel();
@@ -11669,6 +11808,15 @@ namespace Groundfire
         {
             AudioManager.PlayClick();
             WorldId world = galaxyTravelPromptWorld;
+            if (VoidBoss.AwaitingGateChoice
+                && GameManager.CurrentWorld == WorldId.VoidBoss
+                && world != WorldId.VoidBoss)
+            {
+                HideGalaxyTravelPrompt();
+                CloseGalaxyMap();
+                VoidBoss.BuildGateTo(world);
+                return;
+            }
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
             LeaveGarageForTravel();
@@ -11843,14 +11991,25 @@ namespace Groundfire
                 rowRect.offsetMax = new Vector2(-4f, -y);
                 TargetLockSystem.AutopilotDestination dest =
                     kahdorDestinations[index];
+                // Build #416 (Jesse): each row shows its
+                // distance-priced Energy Cell cost, red when
+                // the cells aboard cannot pay it.
+                int cellCost = KahdorJump.EnergyCellCostFor(
+                    dest, kahdorFromPos);
                 kahdorRowPoolText[slot].text =
-                    dest.World != GameManager.CurrentWorld
+                    (dest.World != GameManager.CurrentWorld
                         ? dest.Name + " — "
                             + GalaxyTravel.DisplayName(dest.World)
                         : dest.Name + " — "
                             + Mathf.RoundToInt(Vector3.Distance(
                                 dest.Position, kahdorFromPos))
-                                .ToString("N0") + " m";
+                                .ToString("N0") + " m")
+                    + " · " + cellCost
+                    + (cellCost == 1 ? " CELL" : " CELLS");
+                kahdorRowPoolText[slot].color =
+                    KahdorJump.EnergyCellCount() >= cellCost
+                        ? Color.white
+                        : new Color(1f, 0.45f, 0.40f, 1f);
                 TargetLockSystem.AutopilotDestination captured = dest;
                 kahdorRowPoolTap[slot].onTap =
                     delegate { OnKahdorRowTapped(captured); };
@@ -11872,6 +12031,16 @@ namespace Groundfire
         private void OnKahdorRowTapped(TargetLockSystem.AutopilotDestination dest)
         {
             AudioManager.PlayClick();
+            // Build #416 (Jesse): not enough Energy Cells for
+            // this distance, no jump — refuse in place: the
+            // picker stays open and a garage pick does NOT
+            // leave the garage, so Energy Cells can be bought
+            // in Trading right there (every hangar stocks them).
+            if (!KahdorJump.HasEnergyCellsFor(dest))
+            {
+                KahdorJump.ShowNoEnergyCells(dest);
+                return;
+            }
             bool fromGarage = kahdorPickerFromGarage;
             CloseKahdorPicker();
             FireHeld = false;

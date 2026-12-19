@@ -623,6 +623,14 @@ namespace Groundfire
                     live.Add(pirate);
                 }
             }
+            // Build #416: the Void Boss is lockable/shootable
+            // like the Kaamo quest pirates.
+            NpcAI boss = VoidBoss.LiveBoss;
+            if (boss != null && boss.CurrentState != NpcState.Dead
+                && !live.Contains(boss))
+            {
+                live.Add(boss);
+            }
             return live;
         }
 
@@ -1451,31 +1459,13 @@ namespace Groundfire
             }
             if (hidden)
             {
-                PruneActive();
-                for (int i = 0; i < activeNpcs.Count; i++)
-                {
-                    HideNpcRenderers(activeNpcs[i]);
-                }
-                for (int i = 0; i < activePolice.Count; i++)
-                {
-                    HideNpcRenderers(activePolice[i]);
-                }
-                // 2026-12-03 (build #79): water NPCs hide too.
-                for (int i = 0; i < activeWaterNpcs.Count; i++)
-                {
-                    HideNpcRenderers(activeWaterNpcs[i]);
-                }
-                // 2026-12-05 (build #149 — Void homeworld): space
-                // NPCs hide too.
-                for (int i = 0; i < activeSpaceNpcs.Count; i++)
-                {
-                    HideNpcRenderers(activeSpaceNpcs[i]);
-                }
-                // 2026-12-08 (build #257): proximity NPCs hide too.
-                for (int i = 0; i < activeProximityNpcs.Count; i++)
-                {
-                    HideNpcRenderers(activeProximityNpcs[i]);
-                }
+                // Build #416 (Jesse): NPCs stay VISIBLE while the
+                // user is docked — seen flying/driving OUTSIDE the
+                // hangar, never inside it. The blanket renderer
+                // hide (2026-12-01) is gone; HangarView.
+                // KeepOutsideHangar (called from NpcAI.Update)
+                // physically keeps every NPC out of the interior.
+                // The wingman dock above is unchanged.
                 return;
             }
             for (int i = 0; i < garageHiddenRenderers.Count; i++)
@@ -1499,19 +1489,11 @@ namespace Groundfire
         /// </summary>
         private void HideNpcRenderers(NpcAI npc)
         {
-            if (npc == null || npc.CurrentState == NpcState.Dead)
-            {
-                return;
-            }
-            Renderer[] renderers = npc.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (renderers[i] != null && renderers[i].enabled)
-                {
-                    garageHiddenRenderers.Add(renderers[i]);
-                    renderers[i].enabled = false;
-                }
-            }
+            // Build #416 (Jesse): no-op — NPCs spawned while docked
+            // stay visible outside the hangar like the rest (see
+            // SetGarageHidden). Kept so the spawn call sites and
+            // the close-restore list stay valid.
+            // (intentionally empty — see above)
         }
 
         private sealed class PendingRespawn

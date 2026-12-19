@@ -796,6 +796,16 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.80f, 0.80f, -4.00f), new Vector3(-0.80f, 0.80f, -4.00f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.80f, 0.80f, -4.12f), new Vector3(-0.80f, 0.80f, -4.12f) },
                     };
+                case VehicleId.VoidDragonBossShip:
+                    // Build #416: computed defaults from converted bounds; primaries at the guns below the head, secondaries at the eyes, turrets on the back, exhaust at the tail fork.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(4.51f, 1.40f, 37.01f), new Vector3(-4.51f, 1.40f, 37.01f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(6.68f, 11.55f, 36.11f), new Vector3(-6.68f, 11.55f, 36.11f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 30f, 5f), new Vector3(0f, 28f, -18f) },
+                        EngineMounts = new Vector3[] { new Vector3(0f, 13.4f, -43.78f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0f, 13.4f, -44.5f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

@@ -417,7 +417,7 @@ namespace Groundfire
                 // while the player is still inside the zone the
                 // auto-dock proceeds on the next frame; leaving and
                 // re-entering works as usual.
-                if (KaamoDockLocked)
+                if (KaamoDockLocked || VoidBossDockLocked)
                 {
                     if (!dockLockRefusedThisEntry)
                     {
@@ -475,11 +475,24 @@ namespace Groundfire
             get { return IsKaamoStationZone && KaamoPirateOutposts.DockingLocked; }
         }
 
+        /// <summary>Build #416 (Jesse): Void Boss station
+        /// cannot be docked until the boss is defeated.</summary>
+        public bool VoidBossDockLocked
+        {
+            get
+            {
+                return town == TownId.VoidBossStation
+                    && VoidBoss.DockingLocked;
+            }
+        }
+
         private void ShowDockLockMessage()
         {
             if (HUD.Instance != null)
             {
-                HUD.Instance.ShowMessage(KaamoPirateOutposts.DockLockMessage, 4f);
+                HUD.Instance.ShowMessage(VoidBossDockLocked
+                    ? VoidBoss.DockLockMessage
+                    : KaamoPirateOutposts.DockLockMessage, 4f);
             }
         }
 
@@ -497,7 +510,7 @@ namespace Groundfire
             // autosave. False lets callers avoid marking the entry
             // docked / toasting DOCKED for a dock that never
             // happened.
-            if (KaamoDockLocked)
+            if (KaamoDockLocked || VoidBossDockLocked)
             {
                 ShowDockLockMessage();
                 return false;
@@ -705,7 +718,9 @@ namespace Groundfire
             // Build #363: inside the locked Kaamo station zone the
             // prompt is the refusal reason, not an invitation to
             // enter a hangar that will not open.
-            string prompt = KaamoDockLocked
+            string prompt = VoidBossDockLocked
+                ? VoidBoss.DockLockMessage
+                : KaamoDockLocked
                 ? KaamoPirateOutposts.DockLockMessage
                 : InputProvider.UsingTouch
                     ? "Tap INTERACT — Enter Hangar"

@@ -26,7 +26,11 @@ namespace Groundfire
     /// target colour by the strength (hue rotates toward the target,
     /// saturation moves toward the target's, value — the shading and
     /// panel detail — is untouched, except near-black pixels are lifted
-    /// just enough for the new paint to show). Proven with rendered
+    /// just enough for the new paint to show). Build #416 (Jesse):
+    /// achromatic targets (black / grey / silver / white, saturation
+    /// near 0) also remap value around the target's value — with value
+    /// untouched they only desaturated the texture, so a silver ship
+    /// stayed silver. Shading detail keeps half its contrast. Proven with rendered
     /// before/after: Betty brown -&gt; blue (full detail kept), Berger
     /// -&gt; red (decals and markings kept), Batmobile near-black -&gt;
     /// dark red. No mask regions are invented for these ships, and no
@@ -447,7 +451,10 @@ namespace Groundfire
         /// hue rotates toward the target, saturation moves toward the
         /// target's, value (shading and panel detail) is untouched
         /// except near-black pixels are lifted just enough for the new
-        /// paint to show. Null when the source cannot be read.</summary>
+        /// paint to show. Achromatic targets (build #416, Jesse)
+        /// remap value around the target value instead, so black /
+        /// grey / silver / white repaint like every other colour.
+        /// Null when the source cannot be read.</summary>
         private static Texture2D HueShiftTexture(Texture2D source, Color target, float strength)
         {
             if (source == null)
@@ -462,6 +469,12 @@ namespace Groundfire
             }
             float th, ts, tv;
             Color.RGBToHSV(target, out th, out ts, out tv);
+            // Build #416 (Jesse): how achromatic the target is.
+            // Palette black/white/silver/graphite/grey have
+            // saturation 0 (weight 1); every chromatic palette
+            // colour is >= 0.50 (weight 0, unchanged); a custom
+            // near-grey blends in between.
+            float achromatic = Mathf.Clamp01(1f - ts / 0.30f);
             Texture2D result = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true);
             result.name = "VehiclePaint_HueShift";
             Color32[] pixels = new Color32[src.Length];
@@ -493,7 +506,22 @@ namespace Groundfire
                 }
                 float s2 = s + (ts - s) * strength;
                 float v2 = v;
-                float lift = DarkLift * strength * (1f - s);
+                if (achromatic > 0f)
+                {
+                    // Remap brightness around the target value:
+                    // a hull pixel at v 0.60 lands on the target,
+                    // brighter/darker detail keeps half its
+                    // contrast so panel shading survives at black
+                    // and at white alike (floor keeps black from
+                    // crushing to a featureless void).
+                    float remapped = Mathf.Max(tv * 0.25f,
+                        Mathf.Clamp01(tv + (v - 0.60f) * 0.50f));
+                    v2 = v + (remapped - v) * achromatic * strength;
+                }
+                // The dark lift must not wash an achromatic
+                // repaint (black especially) back toward grey.
+                float lift = DarkLift * strength * (1f - s)
+                    * (1f - achromatic);
                 if (lift > v2)
                 {
                     v2 = lift;

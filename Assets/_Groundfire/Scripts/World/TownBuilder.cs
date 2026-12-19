@@ -91,7 +91,7 @@ namespace Groundfire
         {
             if (world == WorldId.Terran || world == WorldId.Earth) return "Terran";
             if (WorldData.IsDuneWorld(world)) return "Dune";
-            if (world == WorldId.Void) return "Void";
+            if (world == WorldId.Void || world == WorldId.VoidBoss) return "Void";
             if (world == WorldId.Mars) return "Mars";
             if (world == WorldId.Kaamo) return "Kaamo";
             if (WorldData.IsGof2World(world))

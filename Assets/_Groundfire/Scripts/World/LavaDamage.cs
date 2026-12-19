@@ -288,12 +288,10 @@ namespace Groundfire
                 // existing explosion effect at the vehicle, then the
                 // lethal hull damage — the normal destruction +
                 // respawn path runs from there.
-                bool wasDestroyed = health.Destroyed;
+                // Build #416: no sphere here — GameManager
+                // .RespawnPlayer plays the full destruction
+                // sequence (fire, secondaries, final blast).
                 health.ApplyDamageToHull(health.MaxHealth / LavaDrainSeconds * dt);
-                if (!wasDestroyed && health.Destroyed)
-                {
-                    RaiderExplosionFX.Spawn(vehicle.transform.position + Vector3.up * 1f);
-                }
             }
             // 2026-12-06 (build #185, Jesse): the 10 s fuse under
             // the lava plane. Runs independently of the drain above
@@ -324,12 +322,10 @@ namespace Groundfire
                 return;
             }
             s_timeUnderLava = 0f;
-            bool fuseWasDestroyed = health.Destroyed;
+                // Build #416: no sphere here — GameManager
+                // .RespawnPlayer plays the full destruction
+                // sequence (fire, secondaries, final blast).
             health.ApplyDamageToHull(health.MaxHealth);
-            if (!fuseWasDestroyed && health.Destroyed)
-            {
-                RaiderExplosionFX.Spawn(vehicle.transform.position + Vector3.up * 1f);
-            }
         }
     }
 }

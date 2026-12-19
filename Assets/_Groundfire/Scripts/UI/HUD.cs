@@ -126,6 +126,10 @@ namespace Groundfire
         private Text lockText;
         private Text diveText;
         private Text crushText;
+        // Build #416 (Jesse): persistent radiation-damage line
+        // at the top, written by EquipmentSystems while gamma /
+        // supernova radiation is damaging the ship.
+        private Text radiationText;
         private Text altText;
         private Text targetText;
         // 2026-12-08 (build #275, Jesse): hooked-fish distance,
@@ -2188,7 +2192,7 @@ namespace Groundfire
             boxRect.anchoredPosition = Vector2.zero;
             boxRect.sizeDelta = new Vector2(920f, 580f);
             Text title = CreateText(boxObj.transform, "SystemGateTitle",
-                "Jumpgate", 32, AccentColor, TextAnchor.MiddleCenter);
+                "Space Gate", 32, AccentColor, TextAnchor.MiddleCenter);
             title.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
             title.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             title.rectTransform.anchoredPosition = new Vector2(0f, 255f);
@@ -2605,6 +2609,27 @@ namespace Groundfire
             if (string.IsNullOrEmpty(status))
             {
                 crushText.gameObject.SetActive(false);
+
+            // Build #416 (Jesse): radiation-damage line, under
+            // the crush line in the top-centre status stack
+            // (crush is -268..-298, so -300..-330 clears it and
+            // stays above the crosshair, whose top edge is at
+            // -332). Shows only while radiation is damaging
+            // the ship (EquipmentSystems writes it every frame).
+            radiationText = CreateText(canvasObj.transform,
+                "RadiationStatus", string.Empty, 22,
+                new Color(1f, 0.45f, 0.10f, 1f),
+                TextAnchor.MiddleCenter);
+            RectTransform radiationRect = radiationText.rectTransform;
+            radiationRect.anchorMin = new Vector2(0.5f, 1f);
+            radiationRect.anchorMax = new Vector2(0.5f, 1f);
+            radiationRect.anchoredPosition = new Vector2(0f, -300f);
+            radiationRect.sizeDelta = new Vector2(900f, 30f);
+            Outline radiationOutline =
+                radiationText.gameObject.AddComponent<Outline>();
+            radiationOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            radiationOutline.effectDistance = new Vector2(2f, -2f);
+            radiationText.gameObject.SetActive(false);
                 return;
             }
             crushText.text = status;
@@ -2612,6 +2637,33 @@ namespace Groundfire
                 ? new Color(1f, 0.20f, 0.15f, 1f)
                 : new Color(1f, 0.60f, 0.15f, 1f);
             crushText.gameObject.SetActive(true);
+        }
+
+        /// <summary>
+        /// Build #416 (Jesse): the radiation-damage line at the
+        /// top, written every frame by EquipmentSystems while
+        /// gamma-zone / Ginoya supernova radiation is damaging
+        /// the ship ("RADIATION DAMAGE — taking 6.0 HP/s",
+        /// orange-red). Mirrors SetCrushStatus: pass null or
+        /// empty to hide the line. Never a toast — it stays up
+        /// for exactly as long as the damage does.
+        /// </summary>
+        public void SetRadiationStatus(string status)
+        {
+            if (radiationText == null)
+            {
+                return;
+            }
+            if (string.IsNullOrEmpty(status))
+            {
+                radiationText.gameObject.SetActive(false);
+                return;
+            }
+            if (radiationText.text != status)
+            {
+                radiationText.text = status;
+            }
+            radiationText.gameObject.SetActive(true);
         }
 
         /// <summary>

@@ -244,22 +244,29 @@ namespace Groundfire
             // collider (roof front/rear), the same derivation mod
             // vehicles get. Every equipped slot then builds a head
             // parented to the vehicle root at its mount.
-            if (TurretMounts == null || TurretMounts.Length < WeaponLoadoutStore.MaxTurretSlots)
+            if (TurretMounts == null || TurretMounts.Length < 2)
             {
                 BoxCollider box = GetComponent<BoxCollider>();
                 Vector3 centre = box != null ? box.center : new Vector3(0f, 1f, 0f);
                 Vector3 size = box != null ? box.size : new Vector3(2f, 2f, 6f);
                 TurretMounts = HardpointSet.PadTurretMounts(TurretMounts, centre, size);
             }
-            for (int slot = 0; slot < WeaponLoadoutStore.MaxTurretSlots
-                && slot < TurretMounts.Length; slot++)
+            // Build #416: per-vehicle turret count (boss: every
+            // turret). Extra heads cycle the hull mounts with a
+            // small offset so they do not stack invisibly.
+            int turretCap = System.Math.Max(
+                VehicleSlots.ForKey(vehicleKey).Turret,
+                WeaponLoadoutStore.FittedTurretCount(vehicleKey));
+            for (int slot = 0; slot < turretCap; slot++)
             {
                 WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, slot + 1);
                 if (def == null)
                 {
                     continue; // Slot empty — nothing to build.
                 }
-                Turret turret = BuildTurret(slot + 1, def, TurretMounts[slot]);
+                Vector3 mount = TurretMounts[slot % TurretMounts.Length]
+                    + new Vector3(0f, 0.12f * (slot / TurretMounts.Length), 0f);
+                Turret turret = BuildTurret(slot + 1, def, mount);
                 if (turret != null)
                 {
                     turrets.Add(turret);
@@ -641,6 +648,19 @@ namespace Groundfire
                 return;
             }
 
+            // Build #416 (Jesse): PE gas-mining turrets are
+            // plasma collectors, not guns — no acquire/track/
+            // fire at NPCs; EquipmentSystems runs the mining
+            // beam on ionized clouds instead.
+            WeaponDef fittedDef = WeaponCatalogue.Find(
+                turret.WeaponId);
+            if (fittedDef != null
+                && IsPlasmaCollector(fittedDef))
+            {
+                turret.Target = null;
+                return;
+            }
+
             // 2026-12-18 build #403: attachment is re-asserted every
             // frame while the head is a direct root child (the
             // hangar spin-attach reparents it temporarily and hands
@@ -1003,22 +1023,27 @@ namespace Groundfire
                 return;
             }
             Vector3[] mounts = TurretMounts;
-            if (mounts == null || mounts.Length < WeaponLoadoutStore.MaxTurretSlots)
+            if (mounts == null || mounts.Length < 2)
             {
                 BoxCollider box = GetComponent<BoxCollider>();
                 Vector3 centre = box != null ? box.center : new Vector3(0f, 1f, 0f);
                 Vector3 size = box != null ? box.size : new Vector3(2f, 2f, 6f);
                 mounts = HardpointSet.PadTurretMounts(mounts, centre, size);
             }
-            for (int slot = 0; slot < WeaponLoadoutStore.MaxTurretSlots; slot++)
+            int turretCap = System.Math.Max(
+                VehicleSlots.ForKey(VehicleKey).Turret,
+                WeaponLoadoutStore.FittedTurretCount(VehicleKey));
+            for (int slot = 0; slot < turretCap; slot++)
             {
                 WeaponDef def = WeaponLoadoutStore.FittedTurret(VehicleKey, slot + 1);
                 if (def == null)
                 {
                     continue; // Slot empty — nothing fitted, nothing shown.
                 }
+                Vector3 mount = mounts[slot % mounts.Length]
+                    + new Vector3(0f, 0.12f * (slot / mounts.Length), 0f);
                 heads.Add(VehicleTurretSystem.BuildTurretHead(
-                    transform, slot + 1, def, mounts[slot]));
+                    transform, slot + 1, def, mount));
             }
         }
     }

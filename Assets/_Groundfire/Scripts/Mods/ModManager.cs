@@ -42,6 +42,13 @@ namespace Groundfire
         public float turnRate;
         public float maxHealth;
         public int cargoCapacity;
+        // Build #416 (Jesse): varied slots for mods. Optional;
+        // 0/absent = derive from hardpoints / judgment. Turret
+        // uses -1 for absent so an explicit 0 is honoured.
+        public int primarySlots;
+        public int secondarySlots;
+        public int turretSlots = -1;
+        public int equipmentSlots;
         public string weaponName;
         public float weaponDamage;
         public float weaponFireRate;
@@ -95,6 +102,10 @@ namespace Groundfire
         public float TurnRate;
         public float MaxHealth;
         public int CargoCapacity;
+        public int PrimarySlots;
+        public int SecondarySlots;
+        public int TurretSlots = -1;
+        public int EquipmentSlots;
         public string WeaponName;
         public float WeaponDamage;
         public float WeaponFireRate;
@@ -199,9 +210,14 @@ namespace Groundfire
         /// </summary>
         public VehicleData ToVehicleData()
         {
-            return new VehicleData(VehicleId.Duster, DisplayName, Price,
-                TopSpeed, Accel, TurnRate, MaxHealth, CargoCapacity,
-                WeaponName, WeaponDamage, WeaponFireRate);
+            VehicleData data = new VehicleData(VehicleId.Duster,
+                DisplayName, Price, TopSpeed, Accel, TurnRate,
+                MaxHealth, CargoCapacity, WeaponName, WeaponDamage,
+                WeaponFireRate);
+            // Build #416: the mod's own cargo (the constructor
+            // takes the built-in profile for the placeholder id).
+            data.CargoCapacity = CargoCapacity;
+            return data;
         }
     }
 
@@ -589,8 +605,71 @@ namespace Groundfire
             }
         }
 
+        // Build #416 (Jesse): docked location per owned mod
+        // vehicle (TownId + 1; absent = not docked).
+        private static readonly Dictionary<string, int> dockedTownPlusOne =
+            new Dictionary<string, int>();
+
+        public static int DockedTownPlusOne(string id)
+        {
+            int value;
+            return id != null && dockedTownPlusOne.TryGetValue(id, out value)
+                ? value : 0;
+        }
+
+        public static void SetDockedTownPlusOne(string id, int value)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return;
+            }
+            if (value <= 0)
+            {
+                dockedTownPlusOne.Remove(id);
+            }
+            else
+            {
+                dockedTownPlusOne[id] = value;
+            }
+        }
+
+        public static List<ModDockedLocation> ExportDockedLocations()
+        {
+            List<ModDockedLocation> result = new List<ModDockedLocation>();
+            foreach (KeyValuePair<string, int> pair in dockedTownPlusOne)
+            {
+                result.Add(new ModDockedLocation
+                {
+                    modId = pair.Key,
+                    townPlusOne = pair.Value
+                });
+            }
+            return result;
+        }
+
+        public static void RestoreDockedLocations(
+            List<ModDockedLocation> locations)
+        {
+            dockedTownPlusOne.Clear();
+            if (locations == null)
+            {
+                return;
+            }
+            for (int i = 0; i < locations.Count; i++)
+            {
+                if (locations[i] != null
+                    && !string.IsNullOrEmpty(locations[i].modId)
+                    && locations[i].townPlusOne > 0)
+                {
+                    dockedTownPlusOne[locations[i].modId] =
+                        locations[i].townPlusOne;
+                }
+            }
+        }
+
         public static void MarkNotOwned(string id)
         {
+            dockedTownPlusOne.Remove(id);
             ownedModIds.Remove(id);
             if (SelectedModId == id)
             {
@@ -937,10 +1016,14 @@ namespace Groundfire
             def.Accel = json != null && json.accel > 0f ? json.accel : 16f;
             def.TurnRate = json != null && json.turnRate > 0f ? json.turnRate : 1.2f;
             def.MaxHealth = json != null && json.maxHealth > 0f ? json.maxHealth : 100f;
-            // 2026-12-01 (Jesse): every ship's cargo hold is 2,000 —
-            // the mod.json value is ignored, same as the built-in
-            // table (VehicleData.BaseCargoCapacity).
-            def.CargoCapacity = VehicleData.BaseCargoCapacity;
+            // Build #416 (Jesse): varied cargo — the mod.json
+            // value wins; absent/0 gets a judgment hold.
+            def.CargoCapacity = json != null && json.cargoCapacity > 0
+                ? json.cargoCapacity : 60;
+            def.PrimarySlots = json != null ? json.primarySlots : 0;
+            def.SecondarySlots = json != null ? json.secondarySlots : 0;
+            def.TurretSlots = json != null ? json.turretSlots : -1;
+            def.EquipmentSlots = json != null ? json.equipmentSlots : 0;
             def.WeaponName = json != null && !string.IsNullOrEmpty(json.weaponName) ? json.weaponName : "Light MG";
             def.WeaponDamage = json != null && json.weaponDamage > 0f ? json.weaponDamage : 8f;
             def.WeaponFireRate = json != null && json.weaponFireRate > 0f ? json.weaponFireRate : 8f;

@@ -64,6 +64,60 @@ namespace Groundfire
 
         private SecondaryBehaviour behaviour = SecondaryBehaviour.Homing;
         private bool empIon; // build #415: EMP/Ion secondary
+        private bool ionLambda; // build #416: gas-mining Lambda
+        // Build #416 (Jesse): Liberator user-guided missile +
+        // remote detonation (Liberator and Ion Lambda share
+        // the DETONATE button; neither auto-detonates).
+        private bool liberator;
+        private Vector3 guidedUp = Vector3.up;
+        private static Missile remoteActive;
+        private static Missile guidedActive;
+
+        /// <summary>True while a Liberator is being flown by
+        /// the user (camera + stick on the missile, ship
+        /// defensive).</summary>
+        public static bool GuidingLiberator
+        {
+            get { return guidedActive != null && !guidedActive.exploded; }
+        }
+
+        /// <summary>The Liberator the camera should follow,
+        /// or null.</summary>
+        public static Missile GuidedMissile
+        {
+            get { return GuidingLiberator ? guidedActive : null; }
+        }
+
+        /// <summary>True while a remote-detonatable missile
+        /// (Liberator or Ion Lambda) is in flight — the
+        /// DETONATE button shows.</summary>
+        public static bool RemoteDetonateAvailable
+        {
+            get { return remoteActive != null && !remoteActive.exploded; }
+        }
+
+        /// <summary>DETONATE button: blow the remote missile
+        /// now (Liberator blast, or Lambda ionization in
+        /// the gas).</summary>
+        public static void DetonateRemote()
+        {
+            if (RemoteDetonateAvailable)
+            {
+                remoteActive.Detonate();
+            }
+        }
+
+        /// <summary>Flight direction (camera follow).</summary>
+        public Vector3 FlightDirection
+        {
+            get { return direction; }
+        }
+
+        /// <summary>Missile up (camera follow roll).</summary>
+        public Vector3 FlightUp
+        {
+            get { return guidedUp; }
+        }
         private float blastRadius;
         private float armTimer;
         private float explosionMaxScale = 4f;
@@ -103,9 +157,21 @@ namespace Groundfire
         public void Launch(NpcAI lockedTarget, float damageAmount,
             float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime,
             SecondaryBehaviour behaviourValue = SecondaryBehaviour.Homing,
-            float blastRadiusValue = 0f, bool empIonValue = false)
+            float blastRadiusValue = 0f, bool empIonValue = false,
+            bool ionLambdaValue = false, bool liberatorValue = false)
         {
             empIon = empIonValue;
+            ionLambda = ionLambdaValue;
+            liberator = liberatorValue;
+            if (liberator || ionLambda)
+            {
+                remoteActive = this;
+            }
+            if (liberator)
+            {
+                guidedActive = this;
+                guidedUp = transform.up;
+            }
             target = lockedTarget;
             targetTransform = null;
             targetHealth = lockedTarget != null
@@ -131,9 +197,21 @@ namespace Groundfire
         public void Launch(GameObject targetObject, float damageAmount,
             float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime,
             SecondaryBehaviour behaviourValue = SecondaryBehaviour.Homing,
-            float blastRadiusValue = 0f, bool empIonValue = false)
+            float blastRadiusValue = 0f, bool empIonValue = false,
+            bool ionLambdaValue = false, bool liberatorValue = false)
         {
             empIon = empIonValue;
+            ionLambda = ionLambdaValue;
+            liberator = liberatorValue;
+            if (liberator || ionLambda)
+            {
+                remoteActive = this;
+            }
+            if (liberator)
+            {
+                guidedActive = this;
+                guidedUp = transform.up;
+            }
             target = null;
             targetTransform = targetObject != null ? targetObject.transform : null;
             targetHealth = targetObject != null
@@ -182,6 +260,17 @@ namespace Groundfire
 
             Shader shader = RaiderAI.FindEffectShader();
 
+            // Build #416 (Jesse): the Liberator flies its
+            // ACTUAL Galaxy on Fire 2 mesh + texture
+            // (Resources/Liberator, v_guided_missile from the
+            // FHD OBB, credited in CreditsUI). Primitive body
+            // below is only the fallback if the asset is
+            // missing. Flame + trail are shared.
+            bool liberatorMesh = liberator
+                && BuildLiberatorMesh(shader);
+            if (!liberatorMesh)
+            {
+
             // Body: cylinder along Z (primitive axis is Y, so rotate
             // 90 deg about X), 0.18 m dia x 1.1 m long, dark grey.
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -201,13 +290,17 @@ namespace Groundfire
             nose.transform.localScale = new Vector3(0.18f, 0.18f, 0.5f);
             DestroyCollider(nose);
             SetPartMaterial(nose, shader, new Color(0.8f, 0.1f, 0.1f));
+            }
 
             // Rear flame: orange sphere at the tail.
             GameObject flame = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             flame.name = "Flame";
             flame.transform.SetParent(visuals.transform, false);
-            flame.transform.localPosition = new Vector3(0f, 0f, -0.7f);
-            flame.transform.localScale = new Vector3(0.22f, 0.22f, 0.4f);
+            flame.transform.localPosition = new Vector3(0f, 0f,
+                liberator ? -1.85f : -0.7f);
+            flame.transform.localScale = liberator
+                ? new Vector3(0.55f, 0.55f, 0.9f)
+                : new Vector3(0.22f, 0.22f, 0.4f);
             DestroyCollider(flame);
             SetPartMaterial(flame, shader, new Color(1f, 0.55f, 0.1f));
 
@@ -227,6 +320,37 @@ namespace Groundfire
             // Explosion flash: hidden until detonation, then grows
             // and is destroyed with the missile.
             BuildExplosionSphere();
+        }
+
+        /// <summary>Build #416: actual GoF2 Liberator mesh
+        /// (Resources/Liberator/Liberator.obj, 3.5 m, nose
+        /// +Z) with its diffuse texture. False = asset
+        /// missing, caller falls back to primitives.</summary>
+        private bool BuildLiberatorMesh(Shader shader)
+        {
+            Mesh mesh = Resources.Load<Mesh>("Liberator/Liberator");
+            if (mesh == null)
+            {
+                return false;
+            }
+            GameObject body = new GameObject("LiberatorMesh");
+            body.transform.SetParent(visuals.transform, false);
+            body.transform.localPosition = Vector3.zero;
+            body.transform.localRotation = Quaternion.identity;
+            body.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+            if (shader != null)
+            {
+                Material material = new Material(shader);
+                Texture2D tex = Resources.Load<Texture2D>(
+                    "Liberator/diffuse");
+                if (tex != null)
+                {
+                    material.mainTexture = tex;
+                }
+                renderer.material = material;
+            }
+            return true;
         }
 
         /// <summary>
@@ -313,6 +437,11 @@ namespace Groundfire
                 explosionSphere.SetActive(true);
             }
             DamageAllInRadius(blastRadius);
+            if (ionLambda)
+            {
+                EquipmentSystems.IonLambdaDetonatedAt(
+                    transform.position);
+            }
             AudioManager.PlayExplosion();
         }
 
@@ -426,7 +555,37 @@ namespace Groundfire
             if (lifetime <= 0f)
             {
                 // Ran out of fuel with no hit: fizzle, no damage.
+                // Build #416: a Liberator/Lambda fizzle clears
+                // the remote/guided state — camera and control
+                // return to the ship.
+                ClearRemoteState();
                 Destroy(gameObject);
+                return;
+            }
+
+            // Build #416 (Jesse): Liberator — the user flies
+            // it. Stick steer = yaw, stick throttle = pitch
+            // (up = climb), GoF2-style; no homing, no
+            // proximity fuse, never auto-detonates — the
+            // DETONATE button (or fuel-out fizzle) ends it.
+            // Turn rates are Jewel's calls (GoF2 publishes
+            // none): 100 deg/s yaw, 80 deg/s pitch at full
+            // stick, so it can be flown onto a target.
+            if (liberator)
+            {
+                float yaw = InputProvider.Steer * 100f * dt;
+                float pitch = -InputProvider.Throttle * 80f * dt;
+                Vector3 right = Vector3.Cross(guidedUp, direction)
+                    .normalized;
+                Quaternion turn = Quaternion.AngleAxis(yaw, guidedUp)
+                    * Quaternion.AngleAxis(pitch, right);
+                direction = (turn * direction).normalized;
+                guidedUp = (turn * guidedUp).normalized;
+                guidedUp = Vector3.Cross(direction,
+                    Vector3.Cross(guidedUp, direction)).normalized;
+                transform.rotation = Quaternion.LookRotation(
+                    direction, guidedUp);
+                transform.position += direction * speed * dt;
                 return;
             }
 
@@ -479,12 +638,23 @@ namespace Groundfire
             // has no locked target to fuse on — it detonates when
             // ANY npc comes within fuse distance of its path
             // (same one-frame-of-travel rule as the homing fuse).
+            // Build #416 (Jesse): Ion Lambdas never
+            // auto-detonate — not on NPC proximity either;
+            // the DETONATE button in the gas is the only
+            // trigger. Other dumb-fire rockets unchanged.
             if (behaviour == SecondaryBehaviour.DumbFire
+                && !ionLambda
                 && AnyNpcWithin(fuse + speed * dt))
             {
                 Detonate();
                 return;
             }
+
+            // Build #416 (Jesse, revised): Ion Lambdas do
+            // NOT auto-detonate in the gas any more — the
+            // user presses DETONATE while it is inside the
+            // cloud (same button as the Liberator), and
+            // Detonate() ionizes the gas for the PE turret.
 
             transform.position += direction * speed * dt;
         }
@@ -641,9 +811,29 @@ namespace Groundfire
             }
         }
 
+        private void ClearRemoteState()
+        {
+            if (remoteActive == this)
+            {
+                remoteActive = null;
+            }
+            if (guidedActive == this)
+            {
+                guidedActive = null;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            ClearRemoteState();
+        }
+
         private void Detonate()
         {
             exploded = true;
+            // Build #416: detonation ends guidance — camera
+            // and control return to the ship.
+            ClearRemoteState();
             explosionTimer = ExplosionDuration;
             // Blast weapons flash to their blast scale (capped at
             // 60 m on screen); a plain missile keeps the 4 m flash.
@@ -683,6 +873,15 @@ namespace Groundfire
             else if (HasLiveTarget)
             {
                 ApplyHit(targetHealth);
+            }
+            // Build #416 (Jesse): an Ion Lambda detonation in
+            // a plasma cloud ionizes the gas for PE-turret
+            // mining — every detonation path (cloud fuse,
+            // NPC proximity) funnels through here.
+            if (ionLambda)
+            {
+                EquipmentSystems.IonLambdaDetonatedAt(
+                    transform.position);
             }
             AudioManager.PlayExplosion();
         }

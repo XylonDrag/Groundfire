@@ -23,6 +23,9 @@ namespace Groundfire
         public const float RhodaTimeScale = 0.5f;        // Jesse
         public const float RhodaRechargeSeconds = 30f;   // GoF2
         public const float EmpDisableSeconds = 30f;      // Jesse
+        // Build #416 (Jesse): the Emergency System bubble
+        // lasts 60 seconds only, GoF2-style (was until dock).
+        public const float EmergencyBubbleSeconds = 60f; // Jesse
 
         private static EquipmentSystems instance;
         public static EquipmentSystems Instance
@@ -48,12 +51,22 @@ namespace Groundfire
         }
 
         // Emergency System bubble: active from the lethal hit
-        // until the player docks (garage opens).
+        // for 60 seconds (Jesse, build #416; was until dock).
+        // Docking still discharges it early.
         private bool emergencyBubbleActive;
+        private float emergencyBubbleRemaining;
         private GameObject bubbleObject;
         public static bool EmergencyBubbleActive
         {
             get { return instance != null && instance.emergencyBubbleActive; }
+        }
+        public static float EmergencyBubbleRemaining
+        {
+            get
+            {
+                return instance != null
+                    ? instance.emergencyBubbleRemaining : 0f;
+            }
         }
 
         private float scanTimer;
@@ -164,7 +177,8 @@ namespace Groundfire
         /// <summary>Called by VehicleHealth when a hit would
         /// deplete the player's hull: a fitted Emergency System
         /// is consumed (single use, GoF2) and a blue bubble
-        /// protects the vehicle from all damage until docking.
+        /// close around the ship protects the vehicle from all
+        /// damage for 60 seconds (Jesse, build #416).
         /// True = death prevented, hull floored by the caller.</summary>
         public static bool TryTriggerEmergencyBubble()
         {
@@ -191,9 +205,11 @@ namespace Groundfire
                 GameManager.Instance.PersistEquipment();
             }
             instance.emergencyBubbleActive = true;
+            instance.emergencyBubbleRemaining =
+                EmergencyBubbleSeconds;
             instance.BuildBubble();
-            Toast("EMERGENCY SYSTEM — shield bubble active. "
-                + "Dock somewhere to repair!");
+            Toast("EMERGENCY SYSTEM — shield bubble active "
+                + "for 60 seconds. Dock somewhere to repair!");
             return true;
         }
 
@@ -225,16 +241,36 @@ namespace Groundfire
             {
                 return;
             }
-            // Docked: the bubble drops (Jesse: protects until
-            // the user is able to dock somewhere).
+            // Docked: the bubble drops early.
             if (GarageUI.GarageOpen)
             {
                 emergencyBubbleActive = false;
+                emergencyBubbleRemaining = 0f;
                 if (bubbleObject != null)
                 {
                     bubbleObject.SetActive(false);
                 }
                 Toast("Emergency bubble discharged — docked.");
+                return;
+            }
+            // 60 seconds only (Jesse, build #416). Unscaled so
+            // the Rhoda Vortex slow cannot stretch it, but
+            // pause / photo mode (timeScale 0) does not burn it.
+            if (Time.timeScale > 0f)
+            {
+                emergencyBubbleRemaining -=
+                    Time.unscaledDeltaTime;
+            }
+            if (emergencyBubbleRemaining <= 0f)
+            {
+                emergencyBubbleActive = false;
+                emergencyBubbleRemaining = 0f;
+                if (bubbleObject != null)
+                {
+                    bubbleObject.SetActive(false);
+                }
+                Toast("Emergency bubble expired — "
+                    + "no longer protected!");
                 return;
             }
             GameManager gm = GameManager.Instance;
@@ -244,19 +280,26 @@ namespace Groundfire
             {
                 return;
             }
-            float radius = 6f;
+            // Close around the ship, GoF2-style (Jesse): an
+            // ellipsoid fitted per-axis to the hull box, not a
+            // sphere sized off the longest dimension. Centred
+            // on the box centre and aligned to the ship, so it
+            // hugs the hull in every attitude.
+            Vector3 diameter = new Vector3(7f, 5f, 9f);
+            Vector3 centre = ship.position + Vector3.up * 1f;
             BoxCollider box = ship.GetComponent<BoxCollider>();
             if (box != null)
             {
-                radius = Mathf.Max(box.size.x, box.size.y,
-                    box.size.z) * 0.85f + 2f;
+                diameter = box.size * 1.18f
+                    + Vector3.one * 0.7f;
+                centre = ship.TransformPoint(box.center);
             }
-            bubbleObject.transform.position = ship.position
-                + Vector3.up * 1f;
-            float pulse = 1f + 0.05f * Mathf.Sin(
+            float pulse = 1f + 0.03f * Mathf.Sin(
                 Time.unscaledTime * 4f);
+            bubbleObject.transform.position = centre;
+            bubbleObject.transform.rotation = ship.rotation;
             bubbleObject.transform.localScale =
-                Vector3.one * radius * 2f * pulse;
+                diameter * pulse;
             bubbleObject.SetActive(true);
         }
 
@@ -273,6 +316,7 @@ namespace Groundfire
                 || Time.timeScale <= 0f)
             {
                 HideBeams(0);
+                SetRadiationHud(null);
                 return;
             }
             VehicleHealth health =
@@ -280,6 +324,7 @@ namespace Groundfire
             if (health == null || health.Destroyed)
             {
                 HideBeams(0);
+                SetRadiationHud(null);
                 return;
             }
             float dt = Time.deltaTime;
@@ -482,8 +527,9 @@ namespace Groundfire
         // ---------- plasma clouds + gamma radiation ----------
         // Build #415 (Jesse 2026-12-19): plasma clouds in EVERY
         // space area, GoF2-style — invisible without a Spectral
-        // Filter; any filter reveals them and flying through
-        // collects plasma into cargo. Gamma radiation zones in
+        // Filter; any filter reveals them; an Ion Lambda
+        // detonated in the gas ionizes it and a PE turret
+        // mines it into cargo (build #416). Gamma radiation zones in
         // some space areas damage the ship; Gamma Shield I/II
         // block 40%/60% (GoF2 values). Cloud count/yield/rate
         // and radiation DPS are Groundfire choices (flagged).
@@ -495,9 +541,19 @@ namespace Groundfire
             public float Yield;
             public float MaxYield;
             public float Respawn;
+            public float Ionized; // s left mineable (Lambda)
+            public Color Tint;
             public CommodityId Commodity;
             public string Name;
         }
+
+        // Build #416 gas mining (Jesse): Lambda detonation
+        // ionizes a cloud for this long; PE turret rates by
+        // tier. Groundfire choices (GoF2 publishes neither).
+        public const float PlasmaIonizedSeconds = 90f;
+        public const float PlasmaCloudRadius = 170f;
+        private LineRenderer miningBeam;
+        private float miningHintTimer;
 
         private readonly List<PlasmaCloud> plasmaClouds =
             new List<PlasmaCloud>();
@@ -534,6 +590,156 @@ namespace Groundfire
             return radarContacts;
         }
 
+        /// <summary>True when a live plasma cloud centre is
+        /// within PlasmaCloudRadius + extra of pos — the Ion
+        /// Lambda cloud fuse (Missile.Update).</summary>
+        public static bool PlasmaCloudWithin(Vector3 pos,
+            float extra)
+        {
+            if (instance == null)
+            {
+                return false;
+            }
+            float r = PlasmaCloudRadius + Mathf.Max(0f, extra);
+            for (int i = 0; i < instance.plasmaClouds.Count; i++)
+            {
+                PlasmaCloud cloud = instance.plasmaClouds[i];
+                if (cloud.Yield > 0f && Vector3.Distance(
+                        pos, cloud.Pos) < r)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Segment-vs-cloud entry test for the Ion
+        /// Lambda fuse (Missile.Update): true when the segment
+        /// from->to enters a live plasma cloud, with entry set
+        /// to the point where it crosses into the gas (from
+        /// itself when already inside), so the missile
+        /// auto-detonates IN the cloud, never short of it or
+        /// past it.</summary>
+        public static bool PlasmaCloudEntry(Vector3 from,
+            Vector3 to, out Vector3 entry)
+        {
+            entry = from;
+            if (instance == null)
+            {
+                return false;
+            }
+            Vector3 seg = to - from;
+            float segLenSq = seg.sqrMagnitude;
+            float bestT = float.MaxValue;
+            for (int i = 0; i < instance.plasmaClouds.Count; i++)
+            {
+                PlasmaCloud cloud = instance.plasmaClouds[i];
+                if (cloud.Yield <= 0f)
+                {
+                    continue;
+                }
+                Vector3 rel = from - cloud.Pos;
+                float c = rel.sqrMagnitude
+                    - PlasmaCloudRadius * PlasmaCloudRadius;
+                if (c <= 0f)
+                {
+                    entry = from;
+                    return true;
+                }
+                if (segLenSq <= 0.0001f)
+                {
+                    continue;
+                }
+                float b = 2f * Vector3.Dot(seg, rel);
+                float disc = b * b - 4f * segLenSq * c;
+                if (disc < 0f)
+                {
+                    continue;
+                }
+                float t = (-b - Mathf.Sqrt(disc)) / (2f * segLenSq);
+                if (t >= 0f && t <= 1f && t < bestT)
+                {
+                    bestT = t;
+                }
+            }
+            if (bestT == float.MaxValue)
+            {
+                return false;
+            }
+            entry = from + seg * bestT;
+            return true;
+        }
+
+        /// <summary>An Ion Lambda detonated at pos: ionize
+        /// the cloud it went off in (GoF2 gas mining) so a
+        /// fitted PE turret can mine it. Returns true when a
+        /// cloud was ionized.</summary>
+        public static bool IonLambdaDetonatedAt(Vector3 pos)
+        {
+            if (instance == null)
+            {
+                return false;
+            }
+            PlasmaCloud best = null;
+            // +1 m: a fuse detonation sits exactly ON the
+            // 170 m entry boundary and must still count.
+            float bestDist = PlasmaCloudRadius + 1f;
+            for (int i = 0; i < instance.plasmaClouds.Count; i++)
+            {
+                PlasmaCloud cloud = instance.plasmaClouds[i];
+                if (cloud.Yield <= 0f)
+                {
+                    continue;
+                }
+                float d = Vector3.Distance(pos, cloud.Pos);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = cloud;
+                }
+            }
+            if (best == null)
+            {
+                return false;
+            }
+            best.Ionized = PlasmaIonizedSeconds;
+            Toast(best.Name + " cloud ionized — "
+                + "PE turret mining for "
+                + Mathf.RoundToInt(PlasmaIonizedSeconds)
+                + " s.");
+            return true;
+        }
+
+        /// <summary>Fitted PE gas-mining turret (either slot)
+        /// and its collection rate, or null / 0.</summary>
+        private static WeaponDef FittedPeTurret(out float rate)
+        {
+            rate = 0f;
+            string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            WeaponDef best = null;
+            int turretCap = System.Math.Max(
+                VehicleSlots.ForKey(key).Turret,
+                WeaponLoadoutStore.FittedTurretCount(key));
+            for (int slot = 1; slot <= turretCap; slot++)
+            {
+                WeaponDef def =
+                    WeaponLoadoutStore.FittedTurret(key, slot);
+                if (def == null)
+                {
+                    continue;
+                }
+                float r = def.Id == "gof2_200" ? 3f
+                    : def.Id == "gof2_199" ? 2f
+                    : def.Id == "gof2_198" ? 1f : 0f;
+                if (r > rate)
+                {
+                    rate = r;
+                    best = def;
+                }
+            }
+            return best;
+        }
+
         private void TickHazards(VehicleController player,
             VehicleHealth health, float dt)
         {
@@ -546,6 +752,7 @@ namespace Groundfire
                 wasInSpace = false;
                 inGammaZone = false;
                 ginoyaWarned = false;
+                SetRadiationHud(null);
                 return;
             }
             if (!hazardsBuilt || !wasInSpace
@@ -567,6 +774,10 @@ namespace Groundfire
                         cloud.Yield = cloud.MaxYield;
                     }
                 }
+                if (cloud.Ionized > 0f)
+                {
+                    cloud.Ionized -= dt;
+                }
                 bool visible = tier > 0 && cloud.Yield > 0f;
                 if (cloud.Root != null)
                 {
@@ -581,12 +792,8 @@ namespace Groundfire
                             * pulse;
                     }
                 }
-                if (visible && Vector3.Distance(shipPos, cloud.Pos)
-                        < 85f)
-                {
-                    CollectPlasma(cloud, dt);
-                }
             }
+            TickGasMining(player, tier, shipPos, dt);
             // Gamma radiation zone.
             bool inside = gammaZonePresent
                 && Vector3.Distance(shipPos, gammaZonePos) < 350f;
@@ -594,18 +801,20 @@ namespace Groundfire
             {
                 gammaZoneObject.SetActive(gammaZonePresent);
             }
+            float gammaRate = 0f;
+            float gammaBlock = EquipmentEffects.GammaBlockPct();
             if (inside)
             {
-                float block = EquipmentEffects.GammaBlockPct();
                 if (!inGammaZone)
                 {
-                    Toast(block > 0f
+                    Toast(gammaBlock > 0f
                         ? "GAMMA RADIATION — Gamma Shield blocking "
-                            + Mathf.RoundToInt(block) + "%."
+                            + Mathf.RoundToInt(gammaBlock) + "%."
                         : "GAMMA RADIATION — hull taking damage! "
                             + "A Gamma Shield would block part of it.");
                 }
-                health.ApplyDamage(6f * (1f - block / 100f) * dt);
+                gammaRate = 6f * (1f - gammaBlock / 100f);
+                health.ApplyDamage(gammaRate * dt);
             }
             inGammaZone = inside;
             // Ginoya supernova sun (Jesse 2026-12-19): in
@@ -614,34 +823,179 @@ namespace Groundfire
             // slowly drains the hull, GoF2-like; Gamma
             // Shield I/II block 40%/60% of it. 2 HP/s is a
             // Groundfire rate (flagged).
+            float supernovaRate = 0f;
             if (Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld))
             {
-                float block = EquipmentEffects.GammaBlockPct();
                 if (!ginoyaWarned)
                 {
                     ginoyaWarned = true;
-                    Toast(block > 0f
+                    Toast(gammaBlock > 0f
                         ? "SUPERNOVA RADIATION — the Ginoya sun "
                             + "is draining your hull; Gamma Shield "
                             + "blocking "
-                            + Mathf.RoundToInt(block) + "%."
+                            + Mathf.RoundToInt(gammaBlock) + "%."
                         : "SUPERNOVA RADIATION — the Ginoya sun "
                             + "is slowly draining your hull! "
                             + "A Gamma Shield would block part "
                             + "of it.");
                 }
-                health.ApplyDamageToHull(
-                    2f * (1f - block / 100f) * dt);
+                supernovaRate = 2f * (1f - gammaBlock / 100f);
+                health.ApplyDamageToHull(supernovaRate * dt);
             }
             else
             {
                 ginoyaWarned = false;
             }
+            // Build #416 (Jesse): persistent top text while
+            // radiation damage is being taken — shown for
+            // exactly as long as either source is hurting the
+            // ship, with the rate after any Gamma Shield block.
+            float radiationRate = gammaRate + supernovaRate;
+            if (radiationRate > 0f)
+            {
+                string source = gammaRate > 0f && supernovaRate > 0f
+                    ? "RADIATION DAMAGE (GAMMA + SUPERNOVA)"
+                    : supernovaRate > 0f
+                        ? "SUPERNOVA RADIATION DAMAGE"
+                        : "RADIATION DAMAGE";
+                SetRadiationHud(source + " — taking "
+                    + radiationRate.ToString("0.0") + " HP/s"
+                    + (gammaBlock > 0f
+                        ? " (Gamma Shield blocking "
+                            + Mathf.RoundToInt(gammaBlock) + "%)"
+                        : ""));
+            }
+            else
+            {
+                SetRadiationHud(null);
+            }
         }
 
-        private void CollectPlasma(PlasmaCloud cloud, float dt)
+        private static void SetRadiationHud(string status)
         {
-            collectAccum += dt * 2f; // 2 t/s (Groundfire rate)
+            if (HUD.IsCreated && HUD.Instance != null)
+            {
+                HUD.Instance.SetRadiationStatus(status);
+            }
+        }
+
+        /// <summary>GoF2 gas mining (Jesse 2026-12-19):
+        /// Spectral Filter reveals the cloud, an Ion Lambda
+        /// detonated in it ionizes the gas, and a fitted PE
+        /// turret mines it at range with a beam. Guidance
+        /// toasts name the missing piece near a cloud.</summary>
+        private void TickGasMining(VehicleController player,
+            int tier, Vector3 shipPos, float dt)
+        {
+            miningHintTimer -= dt;
+            float rate;
+            WeaponDef pe = FittedPeTurret(out rate);
+            PlasmaCloud nearest = null;
+            float nearestDist = float.MaxValue;
+            PlasmaCloud mineable = null;
+            float mineableDist = float.MaxValue;
+            for (int i = 0; i < plasmaClouds.Count; i++)
+            {
+                PlasmaCloud cloud = plasmaClouds[i];
+                if (cloud.Yield <= 0f)
+                {
+                    continue;
+                }
+                float d = Vector3.Distance(shipPos, cloud.Pos);
+                if (d < nearestDist)
+                {
+                    nearestDist = d;
+                    nearest = cloud;
+                }
+                if (cloud.Ionized > 0f && d < mineableDist)
+                {
+                    mineableDist = d;
+                    mineable = cloud;
+                }
+            }
+            bool mining = tier > 0 && pe != null
+                && mineable != null
+                && mineableDist <= pe.Range;
+            if (mining)
+            {
+                ShowMiningBeam(shipPos, mineable.Pos,
+                    mineable.Tint);
+                CollectPlasma(mineable, dt, rate);
+                return;
+            }
+            HideMiningBeam();
+            if (nearest != null && nearestDist < 500f
+                && miningHintTimer <= 0f)
+            {
+                miningHintTimer = 12f;
+                if (tier <= 0)
+                {
+                    Toast("Plasma gas nearby — fit a Spectral "
+                        + "Filter to see it, a PE turret to "
+                        + "mine it.");
+                }
+                else if (pe == null)
+                {
+                    Toast(nearest.Name + " cloud — fit a PE "
+                        + "gas-mining turret, then detonate an "
+                        + "Ion Lambda in the gas.");
+                }
+                else if (nearest.Ionized <= 0f)
+                {
+                    Toast(nearest.Name + " cloud — launch an "
+                        + "Ion Lambda into the gas and press "
+                        + "DETONATE inside it to ionize it, "
+                        + "then the PE turret mines it.");
+                }
+                else
+                {
+                    Toast(nearest.Name + " cloud ionized — "
+                        + "close to PE turret range to mine.");
+                }
+            }
+        }
+
+        private void ShowMiningBeam(Vector3 from, Vector3 to,
+            Color tint)
+        {
+            if (miningBeam == null)
+            {
+                GameObject go = new GameObject("GasMiningBeam");
+                go.transform.SetParent(transform, false);
+                miningBeam = go.AddComponent<LineRenderer>();
+                miningBeam.positionCount = 2;
+                miningBeam.useWorldSpace = true;
+                miningBeam.startWidth = 0.35f;
+                miningBeam.endWidth = 1.2f;
+                Shader shader = RaiderAI.FindEffectShader();
+                if (shader != null)
+                {
+                    miningBeam.material = new Material(shader);
+                }
+            }
+            miningBeam.enabled = true;
+            if (miningBeam.material != null)
+            {
+                Color c = tint;
+                c.a = 1f;
+                RaiderAI.SetFlatColor(miningBeam.material, c);
+            }
+            miningBeam.SetPosition(0, from);
+            miningBeam.SetPosition(1, to);
+        }
+
+        private void HideMiningBeam()
+        {
+            if (miningBeam != null)
+            {
+                miningBeam.enabled = false;
+            }
+        }
+
+        private void CollectPlasma(PlasmaCloud cloud, float dt,
+            float rate)
+        {
+            collectAccum += dt * rate; // PE tier t/s
             cargoFullToastTimer -= dt;
             while (collectAccum >= 1f && cloud.Yield >= 1f)
             {
@@ -669,6 +1023,7 @@ namespace Groundfire
                 {
                     cloud.Yield = 0f;
                     cloud.Respawn = 180f;
+                    cloud.Ionized = 0f;
                     Toast(cloud.Name + " cloud depleted.");
                 }
             }
@@ -709,23 +1064,35 @@ namespace Groundfire
             };
             Color[] colors = new Color[]
             {
-                new Color(0.25f, 0.55f, 1f, 0.40f),
-                new Color(0.65f, 0.30f, 1f, 0.40f),
-                new Color(0.25f, 1f, 0.45f, 0.40f),
-                new Color(1f, 0.30f, 0.25f, 0.40f),
-                new Color(0.45f, 0.95f, 0.95f, 0.40f),
+                new Color(0.25f, 0.55f, 1f, 0.18f),
+                new Color(0.65f, 0.30f, 1f, 0.18f),
+                new Color(0.25f, 1f, 0.45f, 0.18f),
+                new Color(1f, 0.30f, 0.25f, 0.18f),
+                new Color(0.45f, 0.95f, 0.95f, 0.18f),
             };
             int kindIndex = rng.Next(kinds.Length);
             Shader shader = RaiderAI.FindEffectShader();
+            // PlasmaCloudSpread416 (Jesse 2026-12-19): clouds
+            // further spread apart — one per 60-degree sector
+            // (jitter +-10 deg, neighbours always >=40 deg
+            // apart), radius bands 1100/1900/2700 m + jitter,
+            // so no two clouds are ever closer than ~750 m
+            // and the field spans ~3100 m from entry.
+            float sectorBase = (float)(rng.NextDouble()
+                * System.Math.PI * 2.0);
+            float[] radiusBands = new float[]
+                { 1100f, 1900f, 2700f };
             for (int i = 0; i < 6; i++)
             {
-                float angle = (float)(rng.NextDouble()
-                    * System.Math.PI * 2.0);
-                float radius = 500f + (float)rng.NextDouble()
-                    * 1100f;
+                float angle = sectorBase
+                    + i * (float)(System.Math.PI / 3.0)
+                    + ((float)rng.NextDouble() - 0.5f)
+                        * 0.35f; // +-10 deg
+                float radius = radiusBands[i % 3]
+                    + (float)rng.NextDouble() * 400f;
                 Vector3 pos = anchor + new Vector3(
                     Mathf.Cos(angle) * radius,
-                    (float)rng.NextDouble() * 240f - 80f,
+                    (float)rng.NextDouble() * 480f - 160f,
                     Mathf.Sin(angle) * radius);
                 GameObject root = new GameObject("PlasmaCloud");
                 root.transform.SetParent(transform, false);
@@ -738,21 +1105,30 @@ namespace Groundfire
                     Object.Destroy(puff.GetComponent<Collider>());
                     puff.transform.SetParent(root.transform, false);
                     puff.transform.localPosition = new Vector3(
-                        (float)rng.NextDouble() * 70f - 35f,
-                        (float)rng.NextDouble() * 36f - 18f,
-                        (float)rng.NextDouble() * 70f - 35f);
-                    float size = 55f
-                        + (float)rng.NextDouble() * 55f;
+                        (float)rng.NextDouble() * 140f - 70f,
+                        (float)rng.NextDouble() * 72f - 36f,
+                        (float)rng.NextDouble() * 140f - 70f);
+                    float size = 70f
+                        + (float)rng.NextDouble() * 70f;
                     puff.transform.localScale =
                         Vector3.one * size;
-                    if (shader != null)
-                    {
-                        Material mat = new Material(shader);
-                        RaiderAI.SetFlatColor(mat,
-                            colors[kindIndex]);
-                        puff.GetComponent<MeshRenderer>()
-                            .sharedMaterial = mat;
-                    }
+                    // Translucent gas (Jesse 2026-12-19): a
+                    // plain URP Unlit material is opaque, so
+                    // the old 0.40 alpha was ignored and puffs
+                    // were solid spheres. Transparent-surface
+                    // material, alpha ~0.10-0.22 per puff.
+                    Color puffColor = colors[kindIndex];
+                    puffColor.a *= 0.55f
+                        + (float)rng.NextDouble() * 0.65f;
+                    MeshRenderer puffRenderer =
+                        puff.GetComponent<MeshRenderer>();
+                    puffRenderer.sharedMaterial =
+                        JumpGateSystem.MakeTransparentUnlit(
+                            puffColor);
+                    puffRenderer.shadowCastingMode =
+                        UnityEngine.Rendering
+                            .ShadowCastingMode.Off;
+                    puffRenderer.receiveShadows = false;
                 }
                 root.SetActive(false);
                 plasmaClouds.Add(new PlasmaCloud
@@ -761,6 +1137,7 @@ namespace Groundfire
                     Pos = pos,
                     Yield = 30f,
                     MaxYield = 30f,
+                    Tint = colors[kindIndex],
                     Commodity = kinds[kindIndex],
                     Name = names[kindIndex],
                 });

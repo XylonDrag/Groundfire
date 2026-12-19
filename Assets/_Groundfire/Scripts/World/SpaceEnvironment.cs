@@ -533,6 +533,12 @@ namespace Groundfire
         private System.Collections.Generic.Dictionary<Material, Material> backdropStarMats =
             new System.Collections.Generic.Dictionary<Material, Material>();
         private Camera cachedNebulaCam;
+        // Build #416 (Jesse): Ginoya supernova sun — his yellow-
+        // sun image as a backdrop billboard + ember field, only
+        // in Ginoya space (see UpdateGinoyaSupernova).
+        private Transform ginoyaSupernovaRoot;
+        private Transform ginoyaSupernovaSun;
+        private Material ginoyaEmberMat;
 
         // --- neighboring planets (build #379 / v371 piece 1,
         // Jesse 2026-12-12) ---
@@ -1019,6 +1025,25 @@ namespace Groundfire
             // Build 24: flag AFTER the build, so a throw stays retryable.
             instance.BuildVoid();
             s_voidBuilt = true;
+        }
+
+        private static bool s_voidBossBuilt;
+
+        /// <summary>Build #416 (Jesse): Void Boss system — star
+        /// shell + nebula + the Void station copy + dock zone.
+        /// NO planet, NO gates, NO traffic.</summary>
+        public static void EnsureVoidBoss()
+        {
+            if (s_voidBossBuilt) return;
+            if (instance == null)
+            {
+                Ensure();
+            }
+            instance.BuildStarShell(WorldId.VoidBoss);
+            instance.BuildNebulaShell(WorldId.VoidBoss);
+            instance.BuildStation(WorldId.VoidBoss);
+            instance.BuildDockZone(WorldId.VoidBoss);
+            s_voidBossBuilt = true;
         }
 
         private void BuildVoid()
@@ -3371,11 +3396,14 @@ namespace Groundfire
             // planet/station/accent colours are untouched.
             else if (Gof2Data.IsGinoyaWorld(world))
             {
-                p.floorCol = new Color(0.10f, 0.02f, 0.01f);
-                p.baseCol = new Color(0.35f, 0.08f, 0.02f);
-                p.mid = new Color(0.62f, 0.18f, 0.03f);
-                p.bright = new Color(0.92f, 0.38f, 0.06f);
-                p.hot = new Color(1.00f, 0.72f, 0.25f);
+                // Build #416 (Jesse): space on fire around his
+                // supernova sun image — palette pushed hotter
+                // (ember floor, flame mid, yellow-white knots).
+                p.floorCol = new Color(0.16f, 0.03f, 0.01f);
+                p.baseCol = new Color(0.48f, 0.11f, 0.02f);
+                p.mid = new Color(0.78f, 0.26f, 0.04f);
+                p.bright = new Color(1.00f, 0.52f, 0.10f);
+                p.hot = new Color(1.00f, 0.85f, 0.38f);
             }
             // 2026-12-15 (build #390 / v382 — Dune system):
             // accent-derived ramp, same five-stop shape as the
@@ -5110,7 +5138,7 @@ namespace Groundfire
             // station's base (~1,320 m across at 140 m scale)
             // plus a beacon above the crown — that is how GoF2
             // renders it, staged faithfully (see BUILD160_NOTES).
-            bool isVoid = world == WorldId.Void;
+            bool isVoid = world == WorldId.Void || world == WorldId.VoidBoss;
             bool isVossk = world == WorldId.Vossk || world == WorldId.Vossk2;
             bool isMars = world == WorldId.Mars;
             bool isNivelian = world == WorldId.Nivelian || world == WorldId.Nivelian2 || world == WorldId.Uranus; // #377 Uranus reuses NivelianStation
@@ -5646,6 +5674,8 @@ namespace Groundfire
                 cachedNebulaCam.clearFlags = CameraClearFlags.SolidColor;
                 cachedNebulaCam.backgroundColor = current == WorldId.Mars
                     ? new Color(0.10f, 0.04f, 0.02f)
+                    : Gof2Data.IsGinoyaWorld(current)
+                    ? new Color(0.14f, 0.03f, 0.01f)
                     : new Color(0.01f, 0.03f, 0.07f);
                 if (RenderSettings.skybox != null)
                 {
@@ -5688,6 +5718,181 @@ namespace Groundfire
                     starShells[i].position = camPos;
                 }
             }
+            UpdateGinoyaSupernova(show && Gof2Data.IsGinoyaWorld(current), camPos);
+        }
+
+        // Build #416 (Jesse: "Use that image for the supernova
+        // sun in the Ginoya system and make the surrounding
+        // space look like it's on fire"): his yellow-sun image
+        // (Resources/GinoyaSupernova, brightness-alpha feathered
+        // so no rectangle edge) hangs huge in Ginoya space as a
+        // camera-centred backdrop billboard, with an ember field
+        // all around and the hotter nebula palette above.
+        // Background queue / ZWrite 0 / ZTest Always like the
+        // shells: every ship, station and planet paints over it.
+        // Direction fixed in world space, so it is a place in
+        // the sky you turn toward, not glued to the view.
+        private static readonly Vector3 GinoyaSupernovaDir =
+            new Vector3(-0.52f, 0.34f, -0.78f).normalized;
+
+        private void UpdateGinoyaSupernova(bool active, Vector3 camPos)
+        {
+            if (active && ginoyaSupernovaRoot == null)
+            {
+                BuildGinoyaSupernova();
+            }
+            if (ginoyaSupernovaRoot == null)
+            {
+                return;
+            }
+            if (ginoyaSupernovaRoot.gameObject.activeSelf != active)
+            {
+                ginoyaSupernovaRoot.gameObject.SetActive(active);
+                if (active)
+                {
+                    EnableShellRenderers408(ginoyaSupernovaRoot);
+                }
+            }
+            if (!active)
+            {
+                return;
+            }
+            ginoyaSupernovaRoot.position = camPos;
+            if (ginoyaSupernovaSun != null)
+            {
+                ginoyaSupernovaSun.position =
+                    camPos + GinoyaSupernovaDir * 2100f;
+                ginoyaSupernovaSun.rotation =
+                    Quaternion.LookRotation(-GinoyaSupernovaDir);
+                float pulse = 1f + 0.02f * Mathf.Sin(Time.time * 0.7f);
+                ginoyaSupernovaSun.localScale =
+                    new Vector3(1650f * pulse, 928f * pulse, 1f);
+            }
+            if (ginoyaEmberMat != null)
+            {
+                float flicker = 0.75f + 0.25f * Mathf.Sin(Time.time * 2.3f)
+                    * Mathf.Sin(Time.time * 0.9f + 1.7f);
+                ginoyaEmberMat.SetColor("_BaseColor",
+                    new Color(1f, 0.55f, 0.16f, 0.85f * flicker));
+            }
+        }
+
+        private void BuildGinoyaSupernova()
+        {
+            GameObject root = new GameObject("GinoyaSupernova");
+            root.transform.SetParent(transform, false);
+            ginoyaSupernovaRoot = root.transform;
+
+            // The sun image billboard (unit quad, scaled in
+            // UpdateGinoyaSupernova; UVs upright).
+            Texture2D tex = Resources.Load<Texture2D>("GinoyaSupernova");
+            if (tex != null)
+            {
+                GameObject sun = new GameObject("SupernovaSun");
+                sun.transform.SetParent(root.transform, false);
+                Mesh mesh = new Mesh();
+                mesh.name = "SupernovaSunQuad";
+                mesh.vertices = new[]
+                {
+                    new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f),
+                    new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f),
+                };
+                mesh.uv = new[]
+                {
+                    new Vector2(0f, 0f), new Vector2(1f, 0f),
+                    new Vector2(1f, 1f), new Vector2(0f, 1f),
+                };
+                mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                mesh.RecalculateBounds();
+                MeshFilter mf = sun.AddComponent<MeshFilter>();
+                mf.sharedMesh = mesh;
+                MeshRenderer mr = sun.AddComponent<MeshRenderer>();
+                Material mat = JumpGateSystem.MakeTransparentUnlit(Color.white);
+                if (mat != null)
+                {
+                    mat.SetTexture("_BaseMap", tex);
+                    mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                    mat.SetInt("_ZWrite", 0);
+                    mat.SetInt("_ZTest",
+                        (int)UnityEngine.Rendering.CompareFunction.Always);
+                    mat.renderQueue =
+                        (int)UnityEngine.Rendering.RenderQueue.Background + 5;
+                }
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                ginoyaSupernovaSun = sun.transform;
+            }
+            else
+            {
+                Debug.LogWarning("[SpaceEnvironment] GinoyaSupernova "
+                    + "texture missing; sun billboard skipped.");
+            }
+
+            // Ember field: one combined mesh of glowing motes on
+            // a sphere around the camera — space on fire in
+            // every direction, not just toward the sun.
+            const int count = 320;
+            Vector3[] verts = new Vector3[count * 4];
+            int[] tris = new int[count * 6];
+            System.Random rng = new System.Random(41619);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 dir;
+                do
+                {
+                    dir = new Vector3(
+                        (float)rng.NextDouble() * 2f - 1f,
+                        (float)rng.NextDouble() * 2f - 1f,
+                        (float)rng.NextDouble() * 2f - 1f);
+                } while (dir.sqrMagnitude > 1f || dir.sqrMagnitude < 0.01f);
+                dir.Normalize();
+                Vector3 centre = dir * 2250f;
+                Vector3 right = Vector3.Cross(Vector3.up, dir);
+                if (right.sqrMagnitude < 0.01f)
+                {
+                    right = Vector3.right;
+                }
+                right.Normalize();
+                Vector3 up = Vector3.Cross(dir, right).normalized;
+                float half = 3f + (float)rng.NextDouble() * 9f;
+                int v = i * 4;
+                verts[v] = centre - right * half - up * half;
+                verts[v + 1] = centre + right * half - up * half;
+                verts[v + 2] = centre + right * half + up * half;
+                verts[v + 3] = centre - right * half + up * half;
+                int t = i * 6;
+                tris[t] = v; tris[t + 1] = v + 2; tris[t + 2] = v + 1;
+                tris[t + 3] = v; tris[t + 4] = v + 3; tris[t + 5] = v + 2;
+            }
+            Mesh emberMesh = new Mesh();
+            emberMesh.name = "GinoyaEmbers";
+            emberMesh.vertices = verts;
+            emberMesh.triangles = tris;
+            emberMesh.RecalculateBounds();
+            GameObject embers = new GameObject("GinoyaEmbers");
+            embers.transform.SetParent(root.transform, false);
+            MeshFilter emf = embers.AddComponent<MeshFilter>();
+            emf.sharedMesh = emberMesh;
+            MeshRenderer emr = embers.AddComponent<MeshRenderer>();
+            ginoyaEmberMat = JumpGateSystem.MakeTransparentUnlit(
+                new Color(1f, 0.55f, 0.16f, 0.85f));
+            if (ginoyaEmberMat != null)
+            {
+                ginoyaEmberMat.SetInt("_Cull",
+                    (int)UnityEngine.Rendering.CullMode.Off);
+                ginoyaEmberMat.SetInt("_ZWrite", 0);
+                ginoyaEmberMat.SetInt("_ZTest",
+                    (int)UnityEngine.Rendering.CompareFunction.Always);
+                ginoyaEmberMat.renderQueue =
+                    (int)UnityEngine.Rendering.RenderQueue.Background + 6;
+            }
+            emr.sharedMaterial = ginoyaEmberMat;
+            emr.shadowCastingMode =
+                UnityEngine.Rendering.ShadowCastingMode.Off;
+            emr.receiveShadows = false;
+            root.SetActive(false);
         }
 
         // backdrop408: GroundVisibility disables shell renderers
@@ -6637,7 +6842,7 @@ namespace Groundfire
             // Build #390 / v382: a Dune station docks as its
             // slot-0 ground town (the first ground town twin,
             // same rule as the Sol planets).
-            gz.Town = WorldData.IsGenericPlanetWorld(world) ? WorldData.GenericTown(world, 0) : world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Vossk2 ? TownId.Vossk2Dusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Nivelian2 ? TownId.Nivelian2Nehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Midorian2 ? TownId.Midorian2VarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Pirate2 ? TownId.Pirate2JackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : world == WorldId.Water ? TownId.WaterAbyss : world == WorldId.Mercury ? TownId.MercuryCaloris : world == WorldId.Venus ? TownId.VenusAphrodite : world == WorldId.Jupiter ? TownId.JupiterIo : world == WorldId.Saturn ? TownId.SaturnTitan : world == WorldId.Uranus ? TownId.UranusTitania : world == WorldId.Neptune ? TownId.NeptuneTriton : world == WorldId.Pluto ? TownId.PlutoCharon : world == WorldId.Earth ? TownId.EarthDusthaven : TownId.Dusthaven; // #377 first ground town twin
+            gz.Town = world == WorldId.VoidBoss ? TownId.VoidBossStation : WorldData.IsGenericPlanetWorld(world) ? WorldData.GenericTown(world, 0) : world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Vossk2 ? TownId.Vossk2Dusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Nivelian2 ? TownId.Nivelian2Nehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Midorian2 ? TownId.Midorian2VarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Pirate2 ? TownId.Pirate2JackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : world == WorldId.Water ? TownId.WaterAbyss : world == WorldId.Mercury ? TownId.MercuryCaloris : world == WorldId.Venus ? TownId.VenusAphrodite : world == WorldId.Jupiter ? TownId.JupiterIo : world == WorldId.Saturn ? TownId.SaturnTitan : world == WorldId.Uranus ? TownId.UranusTitania : world == WorldId.Neptune ? TownId.NeptuneTriton : world == WorldId.Pluto ? TownId.PlutoCharon : world == WorldId.Earth ? TownId.EarthDusthaven : TownId.Dusthaven; // #377 first ground town twin
         }
     }
 
@@ -7220,6 +7425,9 @@ namespace Groundfire
                     continue;
                 }
                 ships[i].transform.position += directions[i] * speeds[i] * Time.deltaTime;
+                // Build #416 (Jesse): traffic ships fly OUTSIDE the
+                // hangar while the user is docked, never through it.
+                HangarView.KeepOutsideHangar(ships[i].transform, true);
                 Vector3 p = ships[i].transform.position;
                 if (Mathf.Abs(p.x - centre.x) > 1000f || Mathf.Abs(p.z) > 1000f || p.y < 150f || p.y > 360f)
                 {

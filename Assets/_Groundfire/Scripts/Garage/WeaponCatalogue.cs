@@ -36,7 +36,12 @@ namespace Groundfire
         /// <summary>Deploys a stationary gun that auto-fires at nearby
         /// hostiles for a while — no projectile, no lock (GoF2 T'Suum
         /// sentry gun).</summary>
-        Sentry
+        Sentry,
+        /// <summary>Build #416 (Jesse): user-guided missile — the
+        /// camera follows it and the player flies it with the
+        /// stick, DETONATE button blows it (GoF2 Liberator).
+        /// No lock needed, never auto-detonates.</summary>
+        Guided
     }
 
     /// <summary>
@@ -128,6 +133,26 @@ namespace Groundfire
         /// <summary>Build #415 (Jesse): EMP / Ion weapon —
         /// disables the target for 30 s with electric sparks,
         /// damage drains shield/armour pools only.</summary>
+        /// <summary>Build #416 (Jesse): Ion Lambda gas-mining
+        /// missile — detonating one inside a plasma cloud
+        /// ionizes the gas so a PE turret can mine it (GoF2).</summary>
+        public bool IsIonLambda
+        {
+            get
+            {
+                return Name != null && Name.StartsWith("Ion Lambda",
+                    System.StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        /// <summary>Build #416 (Jesse): the Liberator — GoF2's
+        /// user-guided missile (camera follows, player flies
+        /// it, DETONATE button).</summary>
+        public bool IsLiberator
+        {
+            get { return Id == "gof2_179"; }
+        }
+
         public bool IsEmpIon
         {
             get
@@ -492,16 +517,16 @@ namespace Groundfire
             new WeaponDef("gof2_176", 176, "Nirai .50AS", WeaponRole.Primary, 13, 1.50f, 740, 37000, 700, 3000f, null, 1527.8f, 2f),
             new WeaponDef("gof2_177", 177, "Berger FlaK 9-9", WeaponRole.Primary, 19, 1.50f, 2260, 113100, 750, 3600f, null, 1736.1f, 2.1f),
             new WeaponDef("gof2_178", 178, "Icarus Heavy AS", WeaponRole.Primary, 30, 1.50f, 8160, 407928, 900, 5000f, null, 1944.4f, 2.6f),
-            new WeaponDef("gof2_179", 179, "Liberator", WeaponRole.Secondary, 850, 1.50f, 1600, 80232, 10000, 13800f, null, 694.4f, 20f, blastRadius: 12500f),
+            new WeaponDef("gof2_179", 179, "Liberator", WeaponRole.Secondary, 850, 1.50f, 1600, 80232, 10000, 13800f, "GoF2 guided missile: launch it and you fly it — camera follows, stick steers, DETONATE button blows it. Your ship flies defensive maneuvers meanwhile.", 694.4f, 20f, behaviour: SecondaryBehaviour.Guided, blastRadius: 12500f),
             new WeaponDef("gof2_180", 180, "Berger AGT 20mm", WeaponRole.Turret, 4, 8.00f, 3870, 193500, 100, 4400f, null, 2222.2f, 2f),
             new WeaponDef("gof2_181", 181, "Skuld AT XR", WeaponRole.Turret, 9, 5.26f, 6760, 338100, 190, 5500f, null, 2222.2f, 2.5f),
             new WeaponDef("gof2_182", 182, "HH-AT \"Archimedes\"", WeaponRole.Turret, 8, 6.67f, 10000, 500144, 150, 6600f, null, 2222.2f, 3f),
             new WeaponDef("gof2_183", 183, "Disruptor Laser", WeaponRole.Primary, 18, 3.33f, 3480, 173833, 300, 3800f, null, 1944.4f, 2f, isLaser: true),
             new WeaponDef("gof2_193", 193, "SunFire o50", WeaponRole.Primary, 5, 8.00f, 3050, 152500, 120, 2500f, null, 1180.6f, 2.2f),
             new WeaponDef("gof2_197", 197, "Ion Lambda Mk1", WeaponRole.Secondary, 5, 1.50f, 100, 4250, 6000, 2500f, null, 416.7f, 6f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 5000f),
-            new WeaponDef("gof2_198", 198, "PE Proton", WeaponRole.Turret, 6, 2.00f, 100, 4100, 0, 4000f, "GoF2 record carries no damage/loading fields; Groundfire placeholder — PE is a plasma collector, not a gun; range is its GoF2 collection range"),
-            new WeaponDef("gof2_199", 199, "PE Ambipolar-5", WeaponRole.Turret, 10, 2.00f, 11880, 593750, 0, 5000f, "GoF2 record carries no damage/loading fields; Groundfire placeholder — PE is a plasma collector, not a gun; range is its GoF2 collection range"),
-            new WeaponDef("gof2_200", 200, "PE Fusion H2", WeaponRole.Turret, 14, 2.00f, 20000, 1131000, 0, 6000f, "GoF2 record carries no damage/loading fields; Groundfire placeholder — PE is a plasma collector, not a gun; range is its GoF2 collection range"),
+            new WeaponDef("gof2_198", 198, "PE Proton", WeaponRole.Turret, 6, 2.00f, 100, 4100, 0, 4000f, "GoF2 gas-mining turret: with a Spectral Filter fitted, detonate an Ion Lambda in a plasma cloud, then this turret mines the ionized gas (range = GoF2 collection range)"),
+            new WeaponDef("gof2_199", 199, "PE Ambipolar-5", WeaponRole.Turret, 10, 2.00f, 11880, 593750, 0, 5000f, "GoF2 gas-mining turret: with a Spectral Filter fitted, detonate an Ion Lambda in a plasma cloud, then this turret mines the ionized gas (range = GoF2 collection range)"),
+            new WeaponDef("gof2_200", 200, "PE Fusion H2", WeaponRole.Turret, 14, 2.00f, 20000, 1131000, 0, 6000f, "GoF2 gas-mining turret: with a Spectral Filter fitted, detonate an Ion Lambda in a plasma cloud, then this turret mines the ionized gas (range = GoF2 collection range)"),
             new WeaponDef("gof2_211", 211, "Berger SG-100", WeaponRole.Secondary, 9, 2.33f, 100, 640, 430, 1500f, null, 1527.8f, 1f, behaviour: SecondaryBehaviour.DumbFire),
             new WeaponDef("gof2_212", 212, "Berger SG-400", WeaponRole.Secondary, 11, 3.33f, 100, 1200, 300, 1700f, null, 1736.1f, 1f, behaviour: SecondaryBehaviour.DumbFire),
             new WeaponDef("gof2_213", 213, "T'Suum", WeaponRole.Secondary, 14, 4.00f, 100, 5100, 250, 1900f, null, 1944.4f, 1f, behaviour: SecondaryBehaviour.Sentry),

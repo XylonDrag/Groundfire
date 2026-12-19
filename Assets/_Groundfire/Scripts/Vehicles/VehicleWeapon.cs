@@ -293,7 +293,9 @@ namespace Groundfire
         // stock gun use pair 0/1, as before. Each pool entry has
         // its own fade timer, so a beam's long hold and a bolt's
         // 0.08 s flicker do not share a clock.
-        private const int TracerPoolSize = WeaponLoadoutStore.MaxPrimarySlots * 2;
+        // Build #416: pool covers the largest volley drawn at
+        // once; slots past it reuse pairs (modulo in ShowTracer).
+        private const int TracerPoolSize = 64;
         private LineRenderer[] tracerPool;
         private Material[] tracerPoolMats;
         private float[] tracerPoolTimers;
@@ -304,7 +306,7 @@ namespace Groundfire
         // cooldownTimer below is kept for the NPC / stock single
         // shot only.
         private readonly float[] primarySlotCooldowns =
-            new float[WeaponLoadoutStore.MaxPrimarySlots];
+            new float[WeaponLoadoutStore.MaxPrimarySlots]; // storage max
         private float cooldownTimer;
         private readonly RaycastHit[] hitBuffer = new RaycastHit[8];
 
@@ -752,7 +754,14 @@ namespace Groundfire
             }
             else
             {
-                AudioManager.PlayPrimaryFire(null, 0.18f, false, true);
+                // Build #416 (Jesse): enemy fire audible —
+                // distance-attenuated GoF2/GoF1/GoF3/Deep clip
+                // by this vehicle's origin (was a flat 0.18
+                // generic blaster nobody could hear).
+                AudioManager.PlayEnemyFire(
+                    controller != null && controller.Data != null
+                        ? controller.Data.Id : VehicleId.Duster,
+                    transform.position);
             }
 
             FireProjectiles(rayOrigin, rayDir, damage, CurrentRange,
@@ -912,6 +921,7 @@ namespace Groundfire
         /// for a pulsed bolt, the weapon's loading time for a beam.</summary>
         private void ShowTracer(int poolIndex, Vector3 from, Vector3 to, float holdTime)
         {
+            poolIndex %= TracerPoolSize;
             LineRenderer tr = tracerPool[poolIndex];
             Material mat = tracerPoolMats[poolIndex];
             tr.SetPosition(0, from);
@@ -930,6 +940,7 @@ namespace Groundfire
         /// #232): same poolIndex as the tracer it belongs to.</summary>
         private void ShowMuzzleFlash(int poolIndex, Vector3 muzzlePos)
         {
+            poolIndex %= TracerPoolSize;
             GameObject quad = flashPool[poolIndex];
             quad.transform.position = muzzlePos;
             quad.SetActive(true);

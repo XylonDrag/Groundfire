@@ -873,7 +873,8 @@ namespace Groundfire
             // Nivelian2→Vossk2, Midorian2→Nivelian2,
             // Pirate2→Midorian2 (nearest-lower neighbour —
             // proposed, design §3).
-            return PairADestinations[(int)world];
+            return (int)world < PairADestinations.Length
+                ? PairADestinations[(int)world] : world;
         }
 
         /// <summary>
@@ -2928,6 +2929,10 @@ namespace Groundfire
                     }
                     Debug.Log("[JumpGateSystem] " + worldName + " homeworld built");
                 }
+                if (destination == WorldId.VoidBoss)
+                {
+                    SpaceEnvironment.EnsureVoidBoss();
+                }
                 Debug.Log("[JumpGateSystem] Teleporting to " + destination);
                 // 2026-12-04 (build 89): Run swallows work
                 // exceptions, so a teleport throw used to vanish
@@ -3073,7 +3078,9 @@ namespace Groundfire
             // never at a ring. The autopilot drop above and the
             // cooldown re-arm below apply exactly as a ring
             // arrival's do.
-            if (planetTravelArrival)
+            if (planetTravelArrival
+                || destination == WorldId.VoidBoss
+                || origin == WorldId.VoidBoss)
             {
                 vc.transform.position = SpaceArrivalPositionFor(destination);
                 vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
@@ -3583,6 +3590,25 @@ namespace Groundfire
                     "SYSTEM GATE\n" + GalaxyTravel.SystemFor(world)
                         + "\nPREV / NEXT",
                     new Color(1f, 0.82f, 0.25f));
+            }
+            else if (isInterWorldGate
+                && (world == WorldId.VoidBoss
+                    || interWorldDestination == WorldId.VoidBoss))
+            {
+                // Build #416: the gate built from the boss
+                // ship's parts, labelled both ends.
+                BuildGateLabel(root,
+                    "VOID BOSS GATE\n"
+                    + GalaxyTravel.DisplayName(interWorldDestination),
+                    new Color(1f, 0.35f, 0.9f));
+            }
+            else if (!isReturnGate && !isInterWorldGate)
+            {
+                // Build #416 (Jesse): the planet gate to space
+                // is the SPACE GATE (renamed from Jump Gate).
+                BuildGateLabel(root,
+                    "SPACE GATE\n" + GalaxyTravel.DisplayName(world),
+                    new Color(0.45f, 0.9f, 1f));
             }
 
             // 2026-12-06 (build #195, Jesse — pulsing glow on

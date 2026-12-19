@@ -25,6 +25,15 @@ namespace Groundfire
 /// stays diving at the water stations, grounded underground in
 /// the mine). One jump at a time — BeginJump is a no-op while one
 /// is in progress, and tapping KAHDOR mid-jump aborts it.
+/// Build #416 (Jesse 2026-12-19): the drive requires Energy
+/// Cells like GoF2, priced by distance travelled — 1 Energy
+/// Cell (the GoF2 commodity, from cargo) per 100,000 m or
+/// part of it, minimum 1 (rate is Jewel's call). Not enough
+/// cells aboard = refused with a toast before anything
+/// builds or moves; the cells are consumed when the portal
+/// opens and refunded if the jump aborts, times out or
+/// fails before arrival. Energy Cells are purchasable at
+/// every hangar/station (GarageStock always stocks them).
 /// </summary>
 public class KahdorJump : MonoBehaviour
 {
@@ -44,6 +53,83 @@ public class KahdorJump : MonoBehaviour
     /// (arrival, cancel or abort). The KAHDOR button reads this
     /// to offer an abort tap.</summary>
     public bool JumpInProgress { get; private set; }
+
+    // Build #416 (Jesse): cells by distance — 1 Energy Cell
+    // per this many metres travelled (or part of it),
+    // minimum 1. Rate is Jewel's call.
+    public const float EnergyCellMetresPerCell = 100000f;
+
+    /// <summary>Energy Cells a jump of this distance costs.</summary>
+    public static int EnergyCellCostForDistance(float metres)
+    {
+        return Mathf.Max(1,
+            Mathf.CeilToInt(metres / EnergyCellMetresPerCell));
+    }
+
+    /// <summary>Energy Cells a jump to dest from fromPos
+    /// costs. Destination Position and the ship are both
+    /// render-space, so their separation is the true
+    /// (logical) distance even across worlds.</summary>
+    public static int EnergyCellCostFor(
+        TargetLockSystem.AutopilotDestination dest, Vector3 fromPos)
+    {
+        // Build #416 (Jesse): Void Boss system is Khador-only,
+        // exactly 100 Energy Cells to reach it, 100 to leave.
+        if (dest.World == WorldId.VoidBoss
+            || GameManager.CurrentWorld == WorldId.VoidBoss)
+        {
+            return VoidBoss.KhadorCellCost;
+        }
+        return EnergyCellCostForDistance(
+            Vector3.Distance(dest.Position, fromPos));
+    }
+
+    /// <summary>Cells the live player vehicle would pay to
+    /// jump to dest (1 when there is no vehicle).</summary>
+    public static int EnergyCellCostFor(
+        TargetLockSystem.AutopilotDestination dest)
+    {
+        GameManager gm = GameManager.Instance;
+        Vector3 from = gm != null && gm.PlayerVehicle != null
+            ? gm.PlayerVehicle.transform.position : dest.Position;
+        return EnergyCellCostFor(dest, from);
+    }
+
+    /// <summary>Energy Cells currently in cargo (0 when the
+    /// economy is not up yet).</summary>
+    public static int EnergyCellCount()
+    {
+        EconomyManager economy = EconomyManager.Instance;
+        return economy != null
+            ? economy.GetCargo(CommodityId.EnergyCells) : 0;
+    }
+
+    public static bool HasEnergyCellsFor(
+        TargetLockSystem.AutopilotDestination dest)
+    {
+        return EnergyCellCount() >= EnergyCellCostFor(dest);
+    }
+
+    /// <summary>Refusal toast shared by every Khador entry
+    /// (picker row, BeginJump, portal open): states the
+    /// distance-priced cost and what is aboard.</summary>
+    public static void ShowNoEnergyCells(
+        TargetLockSystem.AutopilotDestination dest)
+    {
+        if (HUD.IsCreated)
+        {
+            HUD.Instance.ShowMessage(
+                "NOT ENOUGH ENERGY CELLS — this jump needs "
+                + EnergyCellCostFor(dest) + " (you have "
+                + EnergyCellCount()
+                + "; buy Energy Cells in Trading at any hangar)",
+                3.5f);
+        }
+    }
+
+    // Build #416: cells taken for the jump in progress;
+    // EndJump refunds them unless the jump arrived.
+    private int energyCellsCharged;
 
     // --- portal shape (the jump gate's language, smaller) ---
     private const float PortalDistance = 10f;
@@ -211,6 +297,15 @@ public class KahdorJump : MonoBehaviour
             {
                 HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
             }
+            return;
+        }
+        // Build #416 (Jesse): not enough Energy Cells for
+        // this distance, no jump — refused here so Galaxy Map
+        // Khador travel (which also funnels through BeginJump)
+        // is gated the same way, before any world build starts.
+        if (!HasEnergyCellsFor(dest))
+        {
+            ShowNoEnergyCells(dest);
             return;
         }
         if (dest.World == WorldId.Vossk && !VosskWorld.IsBuilt)
@@ -1036,6 +1131,15 @@ public class KahdorJump : MonoBehaviour
             }
             return;
         }
+        // Build #416 (Jesse): recheck the distance-priced
+        // Energy Cells before committing — the descent resume
+        // and the build-then-jump coroutines reach here well
+        // after BeginJump.
+        if (!HasEnergyCellsFor(dest))
+        {
+            ShowNoEnergyCells(dest);
+            return;
+        }
         // Drop any autopilot + station lock first — the jump is
         // not an autopilot trip, and the HUD must not keep
         // pointing at the abandoned destination.
@@ -1159,6 +1263,23 @@ public class KahdorJump : MonoBehaviour
     // forward at vehicle y. The ring axis is travel direction.
     private void OpenPortal(VehicleController vc)
     {
+        // Build #416 (Jesse): the gate use — consume the
+        // distance-priced Energy Cells as the portal opens.
+        // BeginJump/BeginJumpNow already refused when short,
+        // so this only fires if cargo changed mid-stop; the
+        // jump then ends cleanly (slider restored) with the
+        // refusal.
+        EconomyManager economy = EconomyManager.Instance;
+        int cellCost = EnergyCellCostFor(target,
+            vc.transform.position);
+        if (economy == null || EnergyCellCount() < cellCost)
+        {
+            EndJump(JumpEnd.Failed);
+            ShowNoEnergyCells(target);
+            return;
+        }
+        economy.AddCargo(CommodityId.EnergyCells, -cellCost);
+        energyCellsCharged = cellCost;
         Vector3 forward = vc.transform.forward;
         if (!JumpGateSystem.IsInSpace)
         {
@@ -1195,7 +1316,10 @@ public class KahdorJump : MonoBehaviour
         // destination for the wait, then hold + flight.
         if (HUD.IsCreated)
         {
-            HUD.Instance.ShowMessage("Opening Khador portal — " + target.Name, PortalHoldDuration);
+            HUD.Instance.ShowMessage("Opening Khador portal — " + target.Name
+                + " (" + energyCellsCharged + " Energy Cells, "
+                + EnergyCellCount() + " left)",
+                PortalHoldDuration);
         }
         StartCoroutine(JumpSequence());
     }
@@ -2639,6 +2763,23 @@ public class KahdorJump : MonoBehaviour
         }
         JumpInProgress = false;
         abortRequested = false;
+        // Build #416 (Jesse): only an arrived jump keeps the
+        // Energy Cells — abort / timeout / failure / lost
+        // vehicle refunds them in full, so cancelling never
+        // eats cells.
+        bool refundedCell = false;
+        if (energyCellsCharged > 0)
+        {
+            int refund = energyCellsCharged;
+            energyCellsCharged = 0;
+            if (reason != JumpEnd.Arrived
+                && EconomyManager.Instance != null)
+            {
+                EconomyManager.Instance.AddCargo(
+                    CommodityId.EnergyCells, refund);
+                refundedCell = true;
+            }
+        }
         if (HUD.IsCreated)
         {
             switch (reason)
@@ -2647,10 +2788,12 @@ public class KahdorJump : MonoBehaviour
                     HUD.Instance.ShowMessage("Arrived — " + target.Name, 3f);
                     break;
                 case JumpEnd.Timeout:
-                    HUD.Instance.ShowMessage("Kahdor jump failed — portal closed", 3f);
+                    HUD.Instance.ShowMessage("Kahdor jump failed — portal closed"
+                        + (refundedCell ? " (Energy Cells refunded)" : ""), 3f);
                     break;
                 case JumpEnd.Cancelled:
-                    HUD.Instance.ShowMessage("Kahdor jump cancelled", 2f);
+                    HUD.Instance.ShowMessage("Kahdor jump cancelled"
+                        + (refundedCell ? " (Energy Cells refunded)" : ""), 2f);
                     break;
                 case JumpEnd.LostVehicle:
                     break;

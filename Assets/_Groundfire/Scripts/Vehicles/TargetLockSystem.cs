@@ -3074,6 +3074,8 @@ namespace Groundfire
         /// gate that leaves the player's current zone (the ground
         /// gate on the ground side, the return gate in space).</summary>
         public const string JumpgateDestinationName = "Jumpgate";
+        // Build #416 (Jesse): planet gate to space renamed Space Gate.
+        public const string SpaceGateDestinationName = "Space Gate";
 
         /// <summary>2026-12-04 (build #90, Jesse): the Stunt
         /// Area gate as a destination — the purple ring in the
@@ -3845,7 +3847,7 @@ namespace Groundfire
             bool inSpace = JumpGateSystem.IsInSpace;
             bool undergroundHere = MineGateway.IsUnderground
                 && GameManager.CurrentWorld == WorldId.Terran;
-            if (!undergroundHere)
+            if (!undergroundHere && GameManager.CurrentWorld != WorldId.VoidBoss)
             {
                 GameManager kahdorGameManager = GameManager.Instance;
                 Vector3 kahdorMyPos = kahdorGameManager != null
@@ -3854,7 +3856,7 @@ namespace Groundfire
                     : Vector3.zero;
                 InsertDestinationByDistance(list, new AutopilotDestination
                 {
-                    Name = JumpgateDestinationName + " — "
+                    Name = (inSpace ? "Return Jumpgate" : SpaceGateDestinationName) + " — "
                         + GalaxyTravel.DisplayName(GameManager.CurrentWorld),
                     Position = inSpace
                         ? JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
@@ -3943,7 +3945,25 @@ namespace Groundfire
                 // the Khador Drive must reach every space gate).
                 // The STATION rows above stay behind the built
                 // check — they read live GarageZones.
-                AddKahdorJumpgateRow(list, otherWorld, true);
+                if (otherWorld == WorldId.VoidBoss)
+                {
+                    // Build #416: Khador-only system — station
+                    // row always offered (100 cells), no gate row.
+                    list.Add(new AutopilotDestination
+                    {
+                        Name = "Void Boss Station — 100 Energy Cells",
+                        Position = StationMaterials.StationDockPositionFor(WorldId.VoidBoss),
+                        IsJumpgate = false,
+                        IsInterWorldGate = false,
+                        Kind = StationKind.Space,
+                        World = WorldId.VoidBoss,
+                        IsMineExit = false
+                    });
+                }
+                else
+                {
+                    AddKahdorJumpgateRow(list, otherWorld, true);
+                }
                 // The inter-world gate itself, other world's
                 // end: arrive 40 m short of it, facing it
                 // (see KahdorJump.TeleportToDestination) — the
@@ -4135,7 +4155,7 @@ namespace Groundfire
         /// </summary>
         private static bool IsWorldBuilt(WorldId world)
         {
-            if (world == WorldId.Terran)
+            if (world == WorldId.Terran || world == WorldId.VoidBoss)
             {
                 return true;
             }
@@ -6113,6 +6133,13 @@ namespace Groundfire
 
         public void BeginGalaxyTravel(WorldId target)
         {
+            if (target == WorldId.VoidBoss
+                || GameManager.CurrentWorld == WorldId.VoidBoss)
+            {
+                if (HUD.IsCreated)
+                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 100 Energy Cells each way", 3.5f);
+                return;
+            }
             if (!GalaxyTripGuardsPass(target))
             {
                 return;
@@ -6300,6 +6327,13 @@ namespace Groundfire
         /// </summary>
         public void BeginGateTrip(WorldId target)
         {
+            if (target == WorldId.VoidBoss
+                || GameManager.CurrentWorld == WorldId.VoidBoss)
+            {
+                if (HUD.IsCreated)
+                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 100 Energy Cells each way", 3.5f);
+                return;
+            }
             if (!GalaxyTripGuardsPass(target))
             {
                 return;
@@ -7044,10 +7078,13 @@ namespace Groundfire
             AutopilotDestination dest = new AutopilotDestination
             {
                 Name = GalaxyTravel.DisplayName(target),
-                Position = GalaxyTravel.SpawnPadFor(target),
+                Position = target == WorldId.VoidBoss
+                    ? StationMaterials.StationDockPositionFor(WorldId.VoidBoss)
+                    : GalaxyTravel.SpawnPadFor(target),
                 IsJumpgate = false,
                 IsInterWorldGate = false,
-                Kind = StationKind.Ground,
+                Kind = target == WorldId.VoidBoss
+                    ? StationKind.Space : StationKind.Ground,
                 World = target,
                 IsMineExit = false
             };

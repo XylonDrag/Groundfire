@@ -176,6 +176,92 @@ namespace Groundfire
 
         public bool IsShown { get; private set; }
 
+        // Build #416 (Jesse 2026-12-19): NPCs must not fly inside
+        // the hangar while the user is docked — only outside it.
+        // The shown hangar registers itself here so every NPC's
+        // Update can keep itself out of the interior box (see
+        // KeepOutsideHangar). Null whenever no hangar is shown.
+        private static HangarView s_shown;
+
+        /// <summary>
+        /// Build #416 (Jesse): if <paramref name="npc"/> is inside
+        /// the shown hangar's interior, move it to just outside the
+        /// nearest face. The box is hangar-local and covers every
+        /// shell (GLB shelter interior x +/-15.3, z -28.9..17, arch
+        /// 11.53 tall; space shells to x +/-27.6, z +/-18.8) with
+        /// margin, expanded around the centre for an oversize
+        /// featured ship, plus the NPC's own half-length clearance
+        /// so no part of its hull crosses the wall. Ground NPCs
+        /// (allowVertical false) are only pushed horizontally —
+        /// never under the floor or onto the roof; flyers may also
+        /// exit over the top. Called at the end of each NPC's own
+        /// Update, before the frame renders, so an NPC is never
+        /// drawn inside; steering next frame slides it along the
+        /// outside wall, visible through the doorway. No-op when
+        /// no hangar is shown.
+        /// </summary>
+        public static void KeepOutsideHangar(Transform npc,
+            bool allowVertical)
+        {
+            HangarView hangar = s_shown;
+            if (hangar == null || !hangar.IsShown
+                || hangar.hangarRoot == null || npc == null)
+            {
+                return;
+            }
+            float clearance = 4f;
+            BoxCollider box = npc.GetComponent<BoxCollider>();
+            if (box != null && box.size.z > 0.5f)
+            {
+                clearance = Mathf.Clamp(
+                    box.size.z * npc.lossyScale.z * 0.5f + 1f,
+                    2f, 14f);
+            }
+            Vector3 centre = new Vector3(0f, 6f, -6f);
+            Vector3 half = new Vector3(32f, 12f, 28f);
+            if (hangar.shownVehicle != null)
+            {
+                float featuredHalf = VehicleLength(
+                    hangar.shownVehicle) * 0.5f + 8f;
+                if (featuredHalf > half.x)
+                {
+                    half = new Vector3(featuredHalf, featuredHalf,
+                        featuredHalf);
+                }
+            }
+            Vector3 local = hangar.hangarRoot.transform
+                .InverseTransformPoint(npc.position);
+            Vector3 rel = local - centre;
+            Vector3 limit = half + Vector3.one * clearance;
+            if (Mathf.Abs(rel.x) >= limit.x
+                || Mathf.Abs(rel.y) >= limit.y
+                || Mathf.Abs(rel.z) >= limit.z)
+            {
+                return; // already outside the hangar
+            }
+            // Nearest face wins. The bottom face is never used
+            // (nothing is pushed under the floor); the top face
+            // only for flyers.
+            float dx = limit.x - Mathf.Abs(rel.x);
+            float dz = limit.z - Mathf.Abs(rel.z);
+            float dy = allowVertical
+                ? limit.y - rel.y : float.MaxValue;
+            if (dx <= dz && dx <= dy)
+            {
+                rel.x = rel.x >= 0f ? limit.x : -limit.x;
+            }
+            else if (dz <= dy)
+            {
+                rel.z = rel.z >= 0f ? limit.z : -limit.z;
+            }
+            else
+            {
+                rel.y = limit.y;
+            }
+            npc.position = hangar.hangarRoot.transform
+                .TransformPoint(centre + rel);
+        }
+
         /// <summary>
         /// 2026-11-29 jump gate (Jesse: same hangar GLB for every
         /// garage, but the view outside must reflect the environment
@@ -719,6 +805,7 @@ namespace Groundfire
             // reports success, so OpenGarage still clears the dim.
             if (IsShown)
             {
+                s_shown = this;
                 // Build #359: a repeat Show (double-open) still
                 // re-resolves the shell — if the first open raced
                 // the environment poller and picked the garage
@@ -846,6 +933,7 @@ namespace Groundfire
                 spinCanvasGO.SetActive(true);
             }
             IsShown = true;
+            s_shown = this;
             RefreshParkedShips();
             SnapCameraToVehicle();
             return true;
@@ -955,6 +1043,10 @@ namespace Groundfire
                 return;
             }
             IsShown = false;
+            if (s_shown == this)
+            {
+                s_shown = null;
+            }
             // 2026-11-30 preview: drop the preview model and show
             // the live vehicle again before the chase camera takes
             // over (IsShown is already false, so this skips the
@@ -1925,7 +2017,7 @@ namespace Groundfire
                 // 2026-12-05 (build #151 — Void homeworld): pink
                 // in a Void hangar (VoidPinkAccent, build #147).
                 bool vossk = GameManager.CurrentWorld == WorldId.Vossk;
-                bool voidWorld = GameManager.CurrentWorld == WorldId.Void;
+                bool voidWorld = GameManager.CurrentWorld == WorldId.Void || GameManager.CurrentWorld == WorldId.VoidBoss;
                 spinButtonImage.color = spinAutoActive
                     ? (voidWorld ? new Color(0.75f, 0.13f, 0.50f, 1f) : vossk ? new Color(0.05f, 0.55f, 0.25f, 1f) : new Color(0.05f, 0.45f, 0.55f, 1f))
                     : (voidWorld ? new Color(0.57f, 0.15f, 0.39f, 1f) : vossk ? new Color(0.08f, 0.38f, 0.20f, 1f) : new Color(0.08f, 0.30f, 0.38f, 1f));
@@ -3020,7 +3112,7 @@ namespace Groundfire
                     hangarPartMaterialsSol[solWorld].Add(
                         BuildHangarMaterial(part.Material, part.Name, solWorld));
                 }
-                renderer.sharedMaterial = GameManager.CurrentWorld == WorldId.Void ? voidMat
+                renderer.sharedMaterial = (GameManager.CurrentWorld == WorldId.Void || GameManager.CurrentWorld == WorldId.VoidBoss) ? voidMat
                     : GameManager.CurrentWorld == WorldId.Vossk ? vosskMat : terranMat;
                 // The sun lights the interior through the walls (no
                 // shadow casting), so the hangar never goes dark; the
@@ -3208,7 +3300,7 @@ namespace Groundfire
                 fillTint = WorldTheme.ThemeColor(fillTint, WorldId.Vossk);
                 rimTint = WorldTheme.ThemeColor(rimTint, WorldId.Vossk);
             }
-            else if (GameManager.CurrentWorld == WorldId.Void)
+            else if (GameManager.CurrentWorld == WorldId.Void || GameManager.CurrentWorld == WorldId.VoidBoss)
             {
                 keyTint = WorldTheme.ThemeColor(keyTint, WorldId.Void);
                 fillTint = WorldTheme.ThemeColor(fillTint, WorldId.Void);

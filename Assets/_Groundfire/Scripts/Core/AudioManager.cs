@@ -1406,7 +1406,10 @@ namespace Groundfire
             }
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
-            AudioClip clip = manager.gof2BlasterClip;
+            // Build #416 (Jesse): default primary fire is the
+            // GoF2 laser clip — more laser than the blaster.
+            AudioClip clip = manager.gof2LaserClip != null
+                ? manager.gof2LaserClip : manager.gof2BlasterClip;
             if (clip == null)
             {
                 manager.EnsureSfx();
@@ -1443,6 +1446,77 @@ namespace Groundfire
             if (clip != null)
             {
                 manager.PlaySfx((enemyFire ? SoundCategory.EnemyFire : autoFire ? SoundCategory.AutoFire : SoundCategory.PrimaryFire), clip, Mathf.Clamp01(volume));
+            }
+        }
+
+        private float lastEnemyFireTime = -1f;
+
+        /// <summary>Build #416 (Jesse 2026-12-19: "I'm not
+        /// hearing any enemy fire sounds"): one enemy shot.
+        /// The NpcAI / RaiderAI / Void Boss firing paths drew
+        /// tracer + flash with no audio at all — this is their
+        /// sound: the actual GoF2 bank laser clip (GoF1 ships
+        /// the SC laser the GoF1 primaries already map to,
+        /// Deep/submarine the Deep harpoon, GoF3 the GoF2 laser
+        /// — no GoF3 audio is extracted on disk, flag), on the
+        /// ENEMY FIRE category slider, distance-attenuated
+        /// from the camera (0.6 full within 80 m, silent past
+        /// 700 m) and rate-limited so a burst or a squad does
+        /// not stack into a wall of clips. Never on the menu.</summary>
+        public static void PlayEnemyFire(VehicleId vehicle,
+            Vector3 muzzlePos)
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            if (Time.time - manager.lastEnemyFireTime < 0.04f)
+            {
+                return;
+            }
+            Camera cam = Camera.main;
+            float volume = 0.6f;
+            if (cam != null)
+            {
+                float dist = Vector3.Distance(
+                    muzzlePos, cam.transform.position);
+                if (dist >= 700f)
+                {
+                    return;
+                }
+                if (dist > 80f)
+                {
+                    volume = 0.6f * (1f - (dist - 80f) / 620f);
+                }
+            }
+            manager.lastEnemyFireTime = Time.time;
+            manager.EnsureWeaponSfx();
+            int id = (int)vehicle;
+            AudioClip clip;
+            if ((id >= 204 && id <= 214) || (id >= 334 && id <= 353))
+            {
+                clip = manager.deepHarpoonClip; // Deep / submarine
+            }
+            else if ((id >= 81 && id <= 97) || id == 217 || id == 218)
+            {
+                clip = manager.scLaserClip; // GoF1
+            }
+            else
+            {
+                // GoF2 (22-80), GoF3 (125-203, no GoF3 bank on
+                // disk), and everything else: GoF2 laser.
+                clip = manager.gof2LaserClip != null
+                    ? manager.gof2LaserClip : manager.gof2BlasterClip;
+            }
+            if (clip == null)
+            {
+                manager.EnsureSfx();
+                clip = manager.fireClip;
+            }
+            if (clip != null)
+            {
+                manager.PlaySfx(SoundCategory.EnemyFire, clip, volume);
             }
         }
 
@@ -1632,7 +1706,10 @@ namespace Groundfire
         {
             if (def == null)
             {
-                return gof2BlasterClip;
+                // Build #416 (Jesse): stock/default primary =
+                // GoF2 laser, not the blaster.
+                return gof2LaserClip != null
+                    ? gof2LaserClip : gof2BlasterClip;
             }
             // 2026-12-05 (Jesse, build #127): the sound matches
             // EACH weapon as in its original game — the per-class
@@ -1717,7 +1794,10 @@ namespace Groundfire
             {
                 return gof2LaserClip;
             }
-            return gof2BlasterClip;
+            // Build #416 (Jesse): unmatched primary defaults to
+            // the laser clip too (more laser).
+            return gof2LaserClip != null
+                ? gof2LaserClip : gof2BlasterClip;
         }
 
         /// <summary>Mapping table — which real clip a secondary
@@ -1782,6 +1862,14 @@ namespace Groundfire
 
         public static void PlayExplosion()
         {
+            PlayExplosion(0.9f);
+        }
+
+        /// <summary>Build #416 (Jesse): explosion at a chosen
+        /// volume — the destruction sequence's secondary blasts
+        /// are quieter than the final one.</summary>
+        public static void PlayExplosion(float volume)
+        {
             if (MenuShowing())
             {
                 return;
@@ -1790,7 +1878,7 @@ namespace Groundfire
             manager.EnsureSfx();
             if (manager.explosionClip != null)
             {
-                manager.PlaySfx(SoundCategory.Explosions, manager.explosionClip, 0.9f);
+                manager.PlaySfx(SoundCategory.Explosions, manager.explosionClip, Mathf.Clamp01(volume));
             }
         }
 

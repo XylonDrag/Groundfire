@@ -622,7 +622,7 @@ namespace Groundfire
                         WorldData.TownPos(TerranMineTowns[i]), TownColor, playerPos);
                 }
             }
-            AddContact("Jump Gate",
+            AddContact("Space Gate",
                 JumpGateSystem.GroundGatePositionFor(world), GateColor, playerPos);
             AddContact("Return Gate",
                 JumpGateSystem.ReturnGatePositionFor(world), GateColor, playerPos);
@@ -724,7 +724,7 @@ namespace Groundfire
                 AddContact("World Gate",
                     worldGates[i], GateColor, playerPos);
             }
-            AddContact("Jump Gate",
+            AddContact("Space Gate",
                 JumpGateSystem.GroundGatePositionFor(world), GateColor, playerPos);
 
             TownId[] towns = WorldData.GroundTownsFor(world);

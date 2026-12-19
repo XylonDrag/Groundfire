@@ -322,6 +322,11 @@ namespace Groundfire
         private bool weaponFittedOnly = false;
         private EquipmentCategory? selectedEquipmentCategory = null;
         private bool equipmentFittedOnly = false;
+        // Build #416 (Jesse): purpose categories — Space /
+        // Underwater / Ground / All-purpose chips, category-page
+        // entries and section headers reflect the purpose labels.
+        private ItemPurpose? selectedWeaponPurpose = null;
+        private ItemPurpose? selectedEquipmentPurpose = null;
         private CommodityData.TradeCategory? selectedTradingCategory = null;
 
         // Build #360 (Jesse): Owned / For Sale filter on the
@@ -527,6 +532,8 @@ namespace Groundfire
             weaponFittedOnly = false;
             selectedEquipmentCategory = null;
             equipmentFittedOnly = false;
+            selectedWeaponPurpose = null;
+            selectedEquipmentPurpose = null;
             selectedTradingCategory = null;
             // Build #360 (Jesse): same reset for the Owned / For
             // Sale filters — every garage visit starts at All.
@@ -759,13 +766,14 @@ namespace Groundfire
         /// </summary>
         private void SetOutsideVehiclesHidden(bool hidden)
         {
+            // Build #416 (Jesse): NPCs are NOT hidden while docked
+            // any more — they are seen flying/driving OUTSIDE the
+            // hangar, and HangarView.KeepOutsideHangar keeps them
+            // out of the interior. NpcSpawner's call stays for the
+            // wingman dock/launch only. Raiders, moon NPCs and
+            // space traffic likewise stay visible outside.
+            // Creatures are not NPCs and stay hidden as before.
             NpcSpawner.SetGarageHiddenAll(hidden);
-            if (RaiderSpawner.Instance != null)
-            {
-                RaiderSpawner.Instance.SetGarageHidden(hidden);
-            }
-            MoonNpcSpawner.SetGarageHiddenAll(hidden);
-            SpaceTraffic.SetGarageHiddenAll(hidden);
             SpaceCreatures.SetGarageHiddenAll(hidden);
             CreatureSpawner.SetGarageHiddenAll(hidden);
         }
@@ -1394,20 +1402,20 @@ namespace Groundfire
                         ? gm.EffectiveVehicleData().DisplayName : "Current vehicle";
                     string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
                     string equipKey = EquipmentLoadoutStore.KeyForCurrentVehicle();
-                    int turrets = (WeaponLoadoutStore.FittedTurret(weaponKey, 1) != null ? 1 : 0)
-                        + (WeaponLoadoutStore.FittedTurret(weaponKey, 2) != null ? 1 : 0);
+                    int turrets = WeaponLoadoutStore.FittedTurretCount(weaponKey);
+                    SlotProfile shipProfile = VehicleSlots.ForKey(weaponKey);
                     categoryPageEntries.Add(MakeCategoryEntry("Overview", vehicleName, null));
                     categoryPageEntries.Add(MakeCategoryEntry("Primary weapons",
                         WeaponLoadoutStore.FittedPrimaryCount(weaponKey) + " / "
-                            + WeaponLoadoutStore.MaxPrimarySlots + " slots fitted", null));
+                            + shipProfile.Primary + " slots fitted", null));
                     categoryPageEntries.Add(MakeCategoryEntry("Secondary weapons",
                         WeaponLoadoutStore.FittedSecondaryCount(weaponKey) + " / "
-                            + WeaponLoadoutStore.MaxSecondarySlots + " slots fitted", null));
+                            + shipProfile.Secondary + " slots fitted", null));
                     categoryPageEntries.Add(MakeCategoryEntry("Turrets",
-                        turrets + " / " + WeaponLoadoutStore.MaxTurretSlots + " slots fitted", null));
+                        turrets + " / " + shipProfile.Turret + " slots fitted", null));
                     categoryPageEntries.Add(MakeCategoryEntry("Equipment",
                         EquipmentLoadoutStore.FittedIds(equipKey).Count + " / "
-                            + EquipmentLoadoutStore.MaxEquipmentSlots + " slots fitted", null));
+                            + shipProfile.Equipment + " slots fitted", null));
                     // Build #410 / v402 (Jesse: "Cargo should be in
                     // this list"): hold contents alongside weapons
                     // and equipment in Ship/Vehicle categories.
@@ -1483,12 +1491,12 @@ namespace Groundfire
                     string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
                     int fittedCount = WeaponLoadoutStore.FittedPrimaryCount(weaponKey)
                         + WeaponLoadoutStore.FittedSecondaryCount(weaponKey)
-                        + (WeaponLoadoutStore.FittedTurret(weaponKey, 1) != null ? 1 : 0)
-                        + (WeaponLoadoutStore.FittedTurret(weaponKey, 2) != null ? 1 : 0);
+                        + WeaponLoadoutStore.FittedTurretCount(weaponKey);
                     categoryPageEntries.Add(MakeCategoryEntry("All",
                         total + " weapons", delegate
                         {
                             selectedWeaponRole = null;
+                            selectedWeaponPurpose = null;
                             weaponFittedOnly = false;
                         }));
                     categoryPageIndex = 0;
@@ -1498,9 +1506,30 @@ namespace Groundfire
                             fittedCount + " fitted slots", delegate
                             {
                                 selectedWeaponRole = null;
+                                selectedWeaponPurpose = null;
                                 weaponFittedOnly = true;
                             }));
                         if (weaponFittedOnly)
+                        {
+                            categoryPageIndex = categoryPageEntries.Count - 1;
+                        }
+                    }
+                    // Build #416: purpose categories first.
+                    int[] purposeCounts = WeaponPurposeCounts(true);
+                    for (int p = 0; p < ItemPurposes.All.Length; p++)
+                    {
+                        if (purposeCounts[p] == 0) continue;
+                        ItemPurpose purpose = ItemPurposes.All[p];
+                        categoryPageEntries.Add(MakeCategoryEntry(
+                            ItemPurposes.Label(purpose).ToUpperInvariant(),
+                            purposeCounts[p] + " weapons", delegate
+                            {
+                                selectedWeaponPurpose = purpose;
+                                selectedWeaponRole = null;
+                                weaponFittedOnly = false;
+                            }));
+                        if (!weaponFittedOnly && selectedWeaponPurpose.HasValue
+                            && selectedWeaponPurpose.Value == purpose)
                         {
                             categoryPageIndex = categoryPageEntries.Count - 1;
                         }
@@ -1513,6 +1542,7 @@ namespace Groundfire
                             counts[r] + " weapons", delegate
                             {
                                 selectedWeaponRole = role;
+                                selectedWeaponPurpose = null;
                                 weaponFittedOnly = false;
                             }));
                         if (!weaponFittedOnly && selectedWeaponRole.HasValue
@@ -1552,19 +1582,42 @@ namespace Groundfire
                         total + " equipment items", delegate
                         {
                             selectedEquipmentCategory = null;
+                            selectedEquipmentPurpose = null;
                             equipmentFittedOnly = false;
                         }));
                     categoryPageIndex = 0;
                     if (fittedCount > 0)
                     {
                         categoryPageEntries.Add(MakeCategoryEntry("FITTED",
-                            fittedCount + " / " + EquipmentLoadoutStore.MaxEquipmentSlots
+                            fittedCount + " / "
+                                + VehicleSlots.ForCurrent().Equipment
                                 + " slots fitted", delegate
                             {
                                 selectedEquipmentCategory = null;
+                                selectedEquipmentPurpose = null;
                                 equipmentFittedOnly = true;
                             }));
                         if (equipmentFittedOnly)
+                        {
+                            categoryPageIndex = categoryPageEntries.Count - 1;
+                        }
+                    }
+                    int[] purposeCounts = EquipmentPurposeCounts(true);
+                    for (int p = 0; p < ItemPurposes.All.Length; p++)
+                    {
+                        if (purposeCounts[p] == 0) continue;
+                        ItemPurpose purpose = ItemPurposes.All[p];
+                        categoryPageEntries.Add(MakeCategoryEntry(
+                            ItemPurposes.Label(purpose).ToUpperInvariant(),
+                            purposeCounts[p] + " items", delegate
+                            {
+                                selectedEquipmentPurpose = purpose;
+                                selectedEquipmentCategory = null;
+                                equipmentFittedOnly = false;
+                            }));
+                        if (!equipmentFittedOnly
+                            && selectedEquipmentPurpose.HasValue
+                            && selectedEquipmentPurpose.Value == purpose)
                         {
                             categoryPageIndex = categoryPageEntries.Count - 1;
                         }
@@ -1577,6 +1630,7 @@ namespace Groundfire
                             counts[category] + " items", delegate
                             {
                                 selectedEquipmentCategory = category;
+                                selectedEquipmentPurpose = null;
                                 equipmentFittedOnly = false;
                             }));
                         if (!equipmentFittedOnly && selectedEquipmentCategory.HasValue
@@ -1960,6 +2014,12 @@ namespace Groundfire
                 {
                     continue;
                 }
+                if (selectedEquipmentPurpose.HasValue
+                    && ItemPurposes.ForEquipment(def)
+                        != selectedEquipmentPurpose.Value)
+                {
+                    continue;
+                }
                 allCount++;
                 if (EquipmentLoadoutStore.OwnedCount(def.Id) > 0)
                 {
@@ -1991,6 +2051,12 @@ namespace Groundfire
                     continue;
                 }
                 if (selectedWeaponRole.HasValue && def.Role != selectedWeaponRole.Value)
+                {
+                    continue;
+                }
+                if (selectedWeaponPurpose.HasValue
+                    && ItemPurposes.ForWeapon(def)
+                        != selectedWeaponPurpose.Value)
                 {
                     continue;
                 }
@@ -2657,6 +2723,11 @@ namespace Groundfire
             {
                 return "Role: FITTED";
             }
+            if (selectedWeaponPurpose.HasValue)
+            {
+                return "Purpose: "
+                    + ItemPurposes.Label(selectedWeaponPurpose.Value);
+            }
             if (!selectedWeaponRole.HasValue)
             {
                 return "Role: All";
@@ -2674,6 +2745,11 @@ namespace Groundfire
             if (equipmentFittedOnly)
             {
                 return "Category: FITTED";
+            }
+            if (selectedEquipmentPurpose.HasValue)
+            {
+                return "Purpose: "
+                    + ItemPurposes.Label(selectedEquipmentPurpose.Value);
             }
             if (selectedEquipmentCategory.HasValue)
             {
@@ -3237,6 +3313,48 @@ namespace Groundfire
             RefreshFilterRowLabels();
         }
 
+        // Build #416 (Jesse): purpose counts for the category
+        // entries and chips — same origin/stock gates as the
+        // lists they filter, ownership included on request.
+        private int[] WeaponPurposeCounts(bool withOwnership)
+        {
+            int[] counts = new int[ItemPurposes.All.Length];
+            foreach (WeaponDef def in WeaponCatalogue.All)
+            {
+                if (!ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
+                    || !GarageStock.IsWeaponStocked(def, currentTown,
+                        WeaponLoadoutStore.OwnedCount(def.Id) > 0)
+                    || (withOwnership && !PassesBuyableOwnership(
+                        WeaponLoadoutStore.OwnedCount(def.Id) > 0,
+                        weaponOwnershipFilter)))
+                {
+                    continue;
+                }
+                counts[(int)ItemPurposes.ForWeapon(def)]++;
+            }
+            return counts;
+        }
+
+        private int[] EquipmentPurposeCounts(bool withOwnership)
+        {
+            int[] counts = new int[ItemPurposes.All.Length];
+            for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.All[i];
+                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def))
+                    || !GarageStock.IsEquipmentStocked(def, currentTown,
+                        EquipmentLoadoutStore.OwnedCount(def.Id) > 0)
+                    || (withOwnership && !PassesBuyableOwnership(
+                        EquipmentLoadoutStore.OwnedCount(def.Id) > 0,
+                        equipmentOwnershipFilter)))
+                {
+                    continue;
+                }
+                counts[(int)ItemPurposes.ForEquipment(def)]++;
+            }
+            return counts;
+        }
+
         private void RefreshWeaponSubcats()
         {
             if (weaponsSubcatContent == null)
@@ -3270,8 +3388,13 @@ namespace Groundfire
             string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
             int fittedCount = WeaponLoadoutStore.FittedPrimaryCount(weaponKey)
                 + WeaponLoadoutStore.FittedSecondaryCount(weaponKey)
-                + (WeaponLoadoutStore.FittedTurret(weaponKey, 1) != null ? 1 : 0)
-                + (WeaponLoadoutStore.FittedTurret(weaponKey, 2) != null ? 1 : 0);
+                + WeaponLoadoutStore.FittedTurretCount(weaponKey);
+            int[] purposeCounts = WeaponPurposeCounts(false);
+            if (selectedWeaponPurpose.HasValue
+                && purposeCounts[(int)selectedWeaponPurpose.Value] == 0)
+            {
+                selectedWeaponPurpose = null;
+            }
             // A selection that no longer exists under this filter
             // (or an empty FITTED) resets to All.
             if (weaponFittedOnly && fittedCount == 0)
@@ -3286,12 +3409,25 @@ namespace Groundfire
                     selectedWeaponRole = null;
                 }
             }
-            AddSubcatChip(weaponsSubcatContent, "All", !weaponFittedOnly && !selectedWeaponRole.HasValue,
+            AddSubcatChip(weaponsSubcatContent, "All",
+                !weaponFittedOnly && !selectedWeaponRole.HasValue
+                    && !selectedWeaponPurpose.HasValue,
                 delegate { SetWeaponSubcategory(null, false); });
             if (fittedCount > 0)
             {
                 AddSubcatChip(weaponsSubcatContent, "FITTED (" + fittedCount + ")", weaponFittedOnly,
                     delegate { SetWeaponSubcategory(null, true); });
+            }
+            for (int p = 0; p < ItemPurposes.All.Length; p++)
+            {
+                if (purposeCounts[p] == 0) continue;
+                ItemPurpose capturedPurpose = ItemPurposes.All[p];
+                AddSubcatChip(weaponsSubcatContent,
+                    ItemPurposes.Label(capturedPurpose).ToUpperInvariant()
+                        + " (" + purposeCounts[p] + ")",
+                    !weaponFittedOnly && selectedWeaponPurpose.HasValue
+                        && selectedWeaponPurpose.Value == capturedPurpose,
+                    delegate { SetWeaponPurpose(capturedPurpose); });
             }
             for (int r = 0; r < roles.Length; r++)
             {
@@ -3309,7 +3445,26 @@ namespace Groundfire
         private void SetWeaponSubcategory(WeaponRole? role, bool fittedOnly)
         {
             selectedWeaponRole = role;
+            selectedWeaponPurpose = null;
             weaponFittedOnly = fittedOnly;
+            RefreshSubcatBars();
+            RefreshTab();
+        }
+
+        private void SetWeaponPurpose(ItemPurpose purpose)
+        {
+            selectedWeaponPurpose = purpose;
+            selectedWeaponRole = null;
+            weaponFittedOnly = false;
+            RefreshSubcatBars();
+            RefreshTab();
+        }
+
+        private void SetEquipmentPurpose(ItemPurpose purpose)
+        {
+            selectedEquipmentPurpose = purpose;
+            selectedEquipmentCategory = null;
+            equipmentFittedOnly = false;
             RefreshSubcatBars();
             RefreshTab();
         }
@@ -3354,13 +3509,31 @@ namespace Groundfire
             {
                 selectedEquipmentCategory = null;
             }
+            int[] purposeCounts = EquipmentPurposeCounts(false);
+            if (selectedEquipmentPurpose.HasValue
+                && purposeCounts[(int)selectedEquipmentPurpose.Value] == 0)
+            {
+                selectedEquipmentPurpose = null;
+            }
             AddSubcatChip(equipmentSubcatContent, "All",
-                !equipmentFittedOnly && !selectedEquipmentCategory.HasValue,
+                !equipmentFittedOnly && !selectedEquipmentCategory.HasValue
+                    && !selectedEquipmentPurpose.HasValue,
                 delegate { SetEquipmentSubcategory(null, false); });
             if (fitted.Count > 0)
             {
                 AddSubcatChip(equipmentSubcatContent, "FITTED (" + fitted.Count + ")", equipmentFittedOnly,
                     delegate { SetEquipmentSubcategory(null, true); });
+            }
+            for (int p = 0; p < ItemPurposes.All.Length; p++)
+            {
+                if (purposeCounts[p] == 0) continue;
+                ItemPurpose capturedPurpose = ItemPurposes.All[p];
+                AddSubcatChip(equipmentSubcatContent,
+                    ItemPurposes.Label(capturedPurpose).ToUpperInvariant()
+                        + " (" + purposeCounts[p] + ")",
+                    !equipmentFittedOnly && selectedEquipmentPurpose.HasValue
+                        && selectedEquipmentPurpose.Value == capturedPurpose,
+                    delegate { SetEquipmentPurpose(capturedPurpose); });
             }
             for (int i = 0; i < order.Count; i++)
             {
@@ -3377,6 +3550,7 @@ namespace Groundfire
         private void SetEquipmentSubcategory(EquipmentCategory? category, bool fittedOnly)
         {
             selectedEquipmentCategory = category;
+            selectedEquipmentPurpose = null;
             equipmentFittedOnly = fittedOnly;
             RefreshSubcatBars();
             RefreshTab();
@@ -3854,9 +4028,8 @@ namespace Groundfire
 
             int fittedPrimaries = WeaponLoadoutStore.FittedPrimaryCount(weaponKey);
             int fittedSecondaries = WeaponLoadoutStore.FittedSecondaryCount(weaponKey);
-            int fittedTurrets = 0;
-            if (WeaponLoadoutStore.FittedTurret(weaponKey, 1) != null) fittedTurrets++;
-            if (WeaponLoadoutStore.FittedTurret(weaponKey, 2) != null) fittedTurrets++;
+            int fittedTurrets = WeaponLoadoutStore.FittedTurretCount(weaponKey);
+            SlotProfile profile = VehicleSlots.ForKey(weaponKey);
             List<string> fittedEquipment = EquipmentLoadoutStore.FittedIds(equipKey);
             string stats = "Top speed " + eff.TopSpeed.ToString("F1") + " m/s (base " + baseData.TopSpeed.ToString("F1") + ")"
                 + "   Accel " + baseData.Accel.ToString("F1")
@@ -3870,33 +4043,33 @@ namespace Groundfire
             {
                 stats += "   Armour pool " + eff.ArmourPoolMax;
             }
-            stats += "\nCargo hold " + eff.CargoCapacity + " (base " + VehicleData.BaseCargoCapacity + ")";
+            stats += "\nCargo hold " + eff.CargoCapacity + " t (base " + profile.Cargo + " t)";
             if (isCurrentSelection && EconomyManager.Instance != null)
             {
                 stats += "   Commodities in hold: " + EconomyManager.Instance.CargoUsed + " / " + EconomyManager.Instance.CargoCapacity;
             }
             stats += "\nStock weapon: " + baseData.WeaponName + "   Dmg " + baseData.WeaponDamage + "   Rate " + baseData.WeaponFireRate.ToString("F2") + "/s"
-                + "\nSlots: Primaries " + fittedPrimaries + "/" + WeaponLoadoutStore.MaxPrimarySlots
-                + "   Secondaries " + fittedSecondaries + "/" + WeaponLoadoutStore.MaxSecondarySlots
-                + "   Turrets " + fittedTurrets + "/" + WeaponLoadoutStore.MaxTurretSlots
-                + "   Equipment " + fittedEquipment.Count + "/" + EquipmentLoadoutStore.MaxEquipmentSlots;
+                + "\nSlots: Primaries " + fittedPrimaries + "/" + profile.Primary
+                + "   Secondaries " + fittedSecondaries + "/" + profile.Secondary
+                + "   Turrets " + fittedTurrets + "/" + profile.Turret
+                + "   Equipment " + fittedEquipment.Count + "/" + profile.Equipment;
             AddInfoRow(stats);
 
             AddInfoRow("— FITTED WEAPONS —");
-            for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
+            for (int slot = 0; slot < System.Math.Max(profile.Primary, fittedPrimaries); slot++)
             {
                 AddStatsFittedWeaponRow(weaponKey, WeaponRole.Primary, slot, baseData);
             }
-            for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
+            for (int slot = 0; slot < System.Math.Max(profile.Secondary, fittedSecondaries); slot++)
             {
                 AddStatsFittedWeaponRow(weaponKey, WeaponRole.Secondary, slot, baseData);
             }
-            for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
+            for (int slot = 1; slot <= System.Math.Max(profile.Turret, fittedTurrets); slot++)
             {
                 AddStatsFittedWeaponRow(weaponKey, WeaponRole.Turret, slot, baseData);
             }
 
-            AddInfoRow("— FITTED EQUIPMENT (" + fittedEquipment.Count + "/" + EquipmentLoadoutStore.MaxEquipmentSlots + ") —");
+            AddInfoRow("— FITTED EQUIPMENT (" + fittedEquipment.Count + "/" + profile.Equipment + ") —");
             if (fittedEquipment.Count == 0)
             {
                 AddInfoRow("Nothing fitted.");
@@ -4010,7 +4183,7 @@ namespace Groundfire
                 {
                     qtyText = " ×" + WeaponLoadoutStore.FittedSecondaryCopies(key, fitted.Id);
                 }
-                stats = slotLabel + ": " + fitted.Name + qtyText + "  ·  " + ItemOrigin.ForWeapon(fitted)
+                stats = slotLabel + ": " + fitted.Name + qtyText + "  ·  " + ItemOrigin.ForWeapon(fitted) + "  ·  " + ItemPurposes.WeaponLabel(fitted)
                     + "\nDmg " + fitted.Damage + "   Rate " + fitted.FireRate.ToString("F2") + "/s";
             }
             else if (role == WeaponRole.Primary && slot == 0)
@@ -4066,7 +4239,7 @@ namespace Groundfire
             {
                 spareCopies = 1;
             }
-            string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def)
+            string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def) + "  ·  " + ItemPurposes.WeaponLabel(def)
                 + "\nDmg " + def.Damage + "   Rate " + def.FireRate.ToString("F2") + "/s"
                 + "\nIn cargo ×" + spareCopies
                 + " (owned ×" + WeaponLoadoutStore.OwnedCount(def.Id) + ")";
@@ -4084,16 +4257,18 @@ namespace Groundfire
             if (def.Role == WeaponRole.Turret)
             {
                 WeaponDef fitDef = def;
-                Button fit1Button = CreateButton(rowGO.transform, "FIT 1", 22, buttonNormal,
-                    delegate { FitWeaponForKey(fitDef, 1, key); });
+                int turretCap = VehicleSlots.ForKey(key).Turret;
+                Button fit1Button = CreateButton(rowGO.transform,
+                    turretCap == 2 ? "FIT 1" : "FIT", 22, buttonNormal,
+                    delegate { FitWeaponForKey(fitDef, turretCap == 2 ? 1 : 0, key); });
                 AddFixedSize(fit1Button.gameObject, 110f, 64f);
-                fit1Button.interactable = WeaponLoadoutStore.FittedTurret(key, 1) == null
-                    || WeaponLoadoutStore.FittedTurret(key, 1).Id != fitDef.Id;
+                fit1Button.interactable = TurretFitLive(def, key,
+                    turretCap == 2 ? 1 : 0);
                 Button fit2Button = CreateButton(rowGO.transform, "FIT 2", 22, buttonNormal,
                     delegate { FitWeaponForKey(fitDef, 2, key); });
                 AddFixedSize(fit2Button.gameObject, 110f, 64f);
-                fit2Button.interactable = WeaponLoadoutStore.FittedTurret(key, 2) == null
-                    || WeaponLoadoutStore.FittedTurret(key, 2).Id != fitDef.Id;
+                fit2Button.interactable = TurretFitLive(def, key, 2);
+                fit2Button.gameObject.SetActive(turretCap == 2);
             }
             else
             {
@@ -4106,8 +4281,8 @@ namespace Groundfire
                 // is fitted (IsCargoWeaponHidden), so this gate only
                 // ever sees unfitted weapons.
                 fitButton.interactable = def.Role == WeaponRole.Primary
-                    ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
-                    : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots;
+                    ? WeaponLoadoutStore.FittedPrimaryCount(key) < VehicleSlots.ForKey(key).Primary
+                    : WeaponLoadoutStore.FittedSecondaryCount(key) < VehicleSlots.ForKey(key).Secondary;
             }
         }
 
@@ -4133,7 +4308,7 @@ namespace Groundfire
             {
                 spareCount = 1;
             }
-            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def)
+            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def) + "  ·  " + ItemPurposes.EquipmentLabel(def)
                 + ": " + EquipmentEffectSummary(def);
             if (!string.IsNullOrEmpty(def.Notes))
             {
@@ -4216,11 +4391,13 @@ namespace Groundfire
             }
 
             string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+            SlotProfile shipProfile = VehicleSlots.ForKey(weaponKey);
             if (categoryPageIndex == 1)
             {
             AddSectionRow("Primary weapons");
             bool anyPrimary = false;
-            for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
+            for (int slot = 0; slot < System.Math.Max(shipProfile.Primary,
+                WeaponLoadoutStore.FittedPrimaryCount(weaponKey)); slot++)
             {
                 if (slot == 0 || WeaponLoadoutStore.FittedPrimary(weaponKey, slot) != null)
                 {
@@ -4234,7 +4411,8 @@ namespace Groundfire
             {
             AddSectionRow("Secondary weapons");
             bool anySecondary = false;
-            for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
+            for (int slot = 0; slot < System.Math.Max(shipProfile.Secondary,
+                WeaponLoadoutStore.FittedSecondaryCount(weaponKey)); slot++)
             {
                 if (slot == 0 || WeaponLoadoutStore.FittedSecondary(weaponKey, slot) != null)
                 {
@@ -4248,7 +4426,8 @@ namespace Groundfire
             {
             AddSectionRow("Turrets");
             bool anyTurret = false;
-            for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
+            for (int slot = 1; slot <= System.Math.Max(shipProfile.Turret,
+                WeaponLoadoutStore.FittedTurretCount(weaponKey)); slot++)
             {
                 if (WeaponLoadoutStore.FittedTurret(weaponKey, slot) != null)
                 {
@@ -4348,7 +4527,11 @@ namespace Groundfire
                 + " Nivelian/Midorian, ...). Allied and Friendly"
                 + " factions defend you; Hostile factions attack"
                 + " on sight. A fitted Signature stops that faction"
-                + " attacking you.");
+                + " attacking you. To restore a faction's status,"
+                + " destroy its enemies (+4 per kill while it is"
+                + " below neutral), or occasionally a diplomat"
+                + " agent in a hangar lounge will take a bribe to"
+                + " make it neutral again.");
             for (int fi = 0; fi < FactionData.FactionCount; fi++)
             {
                 FactionId faction = (FactionId)fi;
@@ -4530,6 +4713,7 @@ namespace Groundfire
                 VehicleId.CloudCutter,
                 // 2026-12-19 build #415: Oscar Mayer Wienermobile, 25,000 cr proposed — regular/faction garages only (GarageStock gate).
                 VehicleId.OscarMayerWienermobile,
+                VehicleId.VoidDragonBossShip,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
@@ -4868,6 +5052,11 @@ namespace Groundfire
             if (owned)
             {
                 stats += isCurrent ? "\nCURRENT VEHICLE" : "\nOwned";
+                TownId? dockedTown = DockedTownOf(vehicleId);
+                if (!isCurrent && dockedTown.HasValue)
+                {
+                    stats += " — docked at " + DisplayTownName(dockedTown.Value);
+                }
             }
             else
             {
@@ -4978,6 +5167,11 @@ namespace Groundfire
             if (owned)
             {
                 stats += isCurrent ? "\nCURRENT VEHICLE" : "\nOwned";
+                TownId? dockedTown = DockedTownOfMod(def);
+                if (!isCurrent && dockedTown.HasValue)
+                {
+                    stats += " — docked at " + DisplayTownName(dockedTown.Value);
+                }
             }
             else
             {
@@ -5488,19 +5682,34 @@ namespace Groundfire
             AddItemOriginCompactFilterRow();
             AddPurchaseQuantityRow();
             AddInfoRow(GarageStock.DescribeItems(currentTown));
+            SlotProfile profile = VehicleSlots.ForKey(key);
             AddInfoRow("Weapons for " + gameManager.EffectiveVehicleData().DisplayName
-                + " · Slots: 10 primary, 4 secondary, 2 turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo.");
+                + " · Slots: " + profile.Primary + " primary, "
+                + profile.Secondary + " secondary, " + profile.Turret
+                + " turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo.");
 
             // 2026-12-02 (Jesse, build #33): a role subcategory
             // shows only that role's fitted slots. Build #271:
             // FITTED shows only the fitted weapons — empty slots
             // (and the stock-gun fallback) are skipped, across
             // all three roles.
+            // Build #416: rows follow this vehicle's caps
+            // (grandfathered fitted items past the cap still show).
+            int primaryRows = System.Math.Max(profile.Primary,
+                WeaponLoadoutStore.FittedPrimaryCount(key));
+            int secondaryRows = System.Math.Max(profile.Secondary,
+                WeaponLoadoutStore.FittedSecondaryCount(key));
+            int turretRows = System.Math.Max(profile.Turret,
+                WeaponLoadoutStore.FittedTurretCount(key));
             if (!selectedWeaponRole.HasValue || selectedWeaponRole.Value == WeaponRole.Primary)
             {
-                for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
+                for (int slot = 0; slot < primaryRows; slot++)
                 {
-                    if (weaponFittedOnly && WeaponLoadoutStore.FittedPrimary(key, slot) == null)
+                    WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(key, slot);
+                    if ((weaponFittedOnly || selectedWeaponPurpose.HasValue)
+                        && (fitted == null || (selectedWeaponPurpose.HasValue
+                            && ItemPurposes.ForWeapon(fitted)
+                                != selectedWeaponPurpose.Value)))
                     {
                         continue;
                     }
@@ -5509,9 +5718,13 @@ namespace Groundfire
             }
             if (!selectedWeaponRole.HasValue || selectedWeaponRole.Value == WeaponRole.Secondary)
             {
-                for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
+                for (int slot = 0; slot < secondaryRows; slot++)
                 {
-                    if (weaponFittedOnly && WeaponLoadoutStore.FittedSecondary(key, slot) == null)
+                    WeaponDef fitted = WeaponLoadoutStore.FittedSecondary(key, slot);
+                    if ((weaponFittedOnly || selectedWeaponPurpose.HasValue)
+                        && (fitted == null || (selectedWeaponPurpose.HasValue
+                            && ItemPurposes.ForWeapon(fitted)
+                                != selectedWeaponPurpose.Value)))
                     {
                         continue;
                     }
@@ -5520,9 +5733,13 @@ namespace Groundfire
             }
             if (!selectedWeaponRole.HasValue || selectedWeaponRole.Value == WeaponRole.Turret)
             {
-                for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
+                for (int slot = 1; slot <= turretRows; slot++)
                 {
-                    if (weaponFittedOnly && WeaponLoadoutStore.FittedTurret(key, slot) == null)
+                    WeaponDef fitted = WeaponLoadoutStore.FittedTurret(key, slot);
+                    if ((weaponFittedOnly || selectedWeaponPurpose.HasValue)
+                        && (fitted == null || (selectedWeaponPurpose.HasValue
+                            && ItemPurposes.ForWeapon(fitted)
+                                != selectedWeaponPurpose.Value)))
                     {
                         continue;
                     }
@@ -5543,12 +5760,23 @@ namespace Groundfire
             // Equipment tab's early return after its fitted block.
             if (!weaponFittedOnly)
             {
-                catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Primary,
-                    "— PRIMARY GUNS (fire from the primary hardpoints) —", key, gameManager);
-                catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Secondary,
-                    "— SECONDARIES (missiles lock on; rockets fly straight; mines drop behind the ship; Shock Blast needs no lock) —", key, gameManager);
-                catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Turret,
-                    "— TURRETS (auto-fire at hostile NPCs within 3000 m; two slots per vehicle) —", key, gameManager);
+                // Build #416: sections grouped by purpose, then role.
+                for (int p = 0; p < ItemPurposes.All.Length; p++)
+                {
+                    ItemPurpose purpose = ItemPurposes.All[p];
+                    if (selectedWeaponPurpose.HasValue
+                        && selectedWeaponPurpose.Value != purpose)
+                    {
+                        continue;
+                    }
+                    string tag = ItemPurposes.Label(purpose).ToUpperInvariant();
+                    catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Primary,
+                        "— " + tag + " · PRIMARY GUNS —", key, gameManager, purpose);
+                    catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Secondary,
+                        "— " + tag + " · SECONDARIES —", key, gameManager, purpose);
+                    catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Turret,
+                        "— " + tag + " · TURRETS —", key, gameManager, purpose);
+                }
             }
             Debug.Log("[GarageUI] Weapons tab built: " + catalogueRows
                 + " catalogue rows (origin filter " + weaponsFilter
@@ -5568,12 +5796,12 @@ namespace Groundfire
         /// <summary>One catalogue role section, guarded (build #127):
         /// a single bad row must never blank the other two sections.
         /// Returns the rows the section added (header + weapon rows).</summary>
-        private int AddWeaponRoleSectionSafe(WeaponRole role, string header, string key, GameManager gameManager)
+        private int AddWeaponRoleSectionSafe(WeaponRole role, string header, string key, GameManager gameManager, ItemPurpose? purpose = null)
         {
             int before = contentRoot != null ? contentRoot.childCount : 0;
             try
             {
-                AddWeaponRoleSection(role, header, key, gameManager);
+                AddWeaponRoleSection(role, header, key, gameManager, purpose);
             }
             catch (System.Exception ex)
             {
@@ -5589,7 +5817,7 @@ namespace Groundfire
         /// the role passes the current origin filter — under the Deep
         /// filter the turret section is empty (Deep has no turrets) and
         /// is hidden instead of showing a bare header.</summary>
-        private void AddWeaponRoleSection(WeaponRole role, string header, string key, GameManager gameManager)
+        private void AddWeaponRoleSection(WeaponRole role, string header, string key, GameManager gameManager, ItemPurpose? purpose = null)
         {
             // 2026-12-02 (Jesse, build #33): role subcategory filter.
             if (selectedWeaponRole.HasValue && role != selectedWeaponRole.Value)
@@ -5601,6 +5829,8 @@ namespace Groundfire
             {
                 if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
                     && GarageStock.IsWeaponStocked(def, currentTown, WeaponLoadoutStore.OwnedCount(def.Id) > 0)
+                    && (!purpose.HasValue
+                        || ItemPurposes.ForWeapon(def) == purpose.Value)
                     && PassesBuyableOwnership(
                         WeaponLoadoutStore.OwnedCount(def.Id) > 0,
                         weaponOwnershipFilter))
@@ -5670,7 +5900,7 @@ namespace Groundfire
                 {
                     qtyText = " ×" + WeaponLoadoutStore.FittedSecondaryCopies(key, fitted.Id);
                 }
-                stats = slotLabel + ": " + fitted.Name + qtyText + "  ·  " + ItemOrigin.ForWeapon(fitted)
+                stats = slotLabel + ": " + fitted.Name + qtyText + "  ·  " + ItemOrigin.ForWeapon(fitted) + "  ·  " + ItemPurposes.WeaponLabel(fitted)
                     + "\nDmg " + fitted.Damage + "   Rate " + fitted.FireRate.ToString("F2") + "/s";
             }
             else if (role == WeaponRole.Primary && slot == 0)
@@ -5732,7 +5962,7 @@ namespace Groundfire
             // game the weapon data came from (ItemOrigin.cs: gof2_ /
             // gof1_ / deep_ id prefix). Turrets are WeaponDefs too, so
             // they are tagged by the same weapon origin.
-            string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def)
+            string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def) + "  ·  " + ItemPurposes.WeaponLabel(def)
                 + "\nDmg " + def.Damage + "   Rate " + def.FireRate.ToString("F2") + "/s";
             if (!string.IsNullOrEmpty(def.Notes))
             {
@@ -5772,10 +6002,10 @@ namespace Groundfire
             if (def.Role == WeaponRole.Primary)
             {
                 return WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id) <= 0
-                    && WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots;
+                    && WeaponLoadoutStore.FittedPrimaryCount(key) < VehicleSlots.ForKey(key).Primary;
             }
             return WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id) <= 0
-                && WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots;
+                && WeaponLoadoutStore.FittedSecondaryCount(key) < VehicleSlots.ForKey(key).Secondary;
         }
 
         /// <summary>2026-12-07 (Jesse, build #238): the FIT 1 /
@@ -5786,6 +6016,23 @@ namespace Groundfire
         private bool TurretFitLive(WeaponDef def, string key, int slot)
         {
             if (def == null || WeaponLoadoutStore.OwnedCount(def.Id) <= 0)
+            {
+                return false;
+            }
+            int cap = VehicleSlots.ForKey(key).Turret;
+            if (slot <= 0)
+            {
+                // Build #416: next-free-slot FIT (cap other than 2).
+                for (int s = 1; s <= cap; s++)
+                {
+                    if (WeaponLoadoutStore.FittedTurret(key, s) == null)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (slot > cap)
             {
                 return false;
             }
@@ -5863,14 +6110,18 @@ namespace Groundfire
             if (def.Role == WeaponRole.Turret)
             {
                 WeaponDef fitDef = def;
-                fit1Button = CreateButton(rowGO.transform, "FIT 1", 22, buttonNormal,
-                    delegate { FitWeapon(fitDef, 1); });
+                int turretCap = VehicleSlots.ForKey(key).Turret;
+                fit1Button = CreateButton(rowGO.transform,
+                    turretCap == 2 ? "FIT 1" : "FIT", 22, buttonNormal,
+                    delegate { FitWeapon(fitDef, turretCap == 2 ? 1 : 0); });
                 AddFixedSize(fit1Button.gameObject, 110f, 64f);
-                fit1Button.interactable = TurretFitLive(def, key, 1);
+                fit1Button.interactable = TurretFitLive(def, key,
+                    turretCap == 2 ? 1 : 0);
                 fit2Button = CreateButton(rowGO.transform, "FIT 2", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 2); });
                 AddFixedSize(fit2Button.gameObject, 110f, 64f);
                 fit2Button.interactable = TurretFitLive(def, key, 2);
+                fit2Button.gameObject.SetActive(turretCap == 2);
             }
             else
             {
@@ -5926,7 +6177,7 @@ namespace Groundfire
             if (def.Role == WeaponRole.Turret)
             {
                 int fittedTurrets = WeaponLoadoutStore.FittedTurretCopies(key, def.Id);
-                return fittedTurrets >= 2
+                return fittedTurrets >= VehicleSlots.ForKey(key).Turret
                     && WeaponLoadoutStore.OwnedCount(def.Id) <= fittedTurrets;
             }
             if (def.Role == WeaponRole.Primary)
@@ -5948,10 +6199,7 @@ namespace Groundfire
             {
                 return WeaponLoadoutStore.FittedSecondaries(key).Contains(def.Id);
             }
-            WeaponDef slot1 = WeaponLoadoutStore.FittedTurret(key, 1);
-            WeaponDef slot2 = WeaponLoadoutStore.FittedTurret(key, 2);
-            return (slot1 != null && slot1.Id == def.Id)
-                || (slot2 != null && slot2.Id == def.Id);
+            return WeaponLoadoutStore.FittedTurretCopies(key, def.Id) > 0;
         }
 
         /// <summary>2026-12-07 (Jesse, build #238): the weapon buy
@@ -6003,20 +6251,21 @@ namespace Groundfire
                     fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id);
                 }
             }
-            else if (WeaponLoadoutStore.FittedTurret(key, 1) == null)
-            {
-                WeaponLoadoutStore.FitTurret(key, 1, def.Id);
-            }
-            else if (WeaponLoadoutStore.FittedTurret(key, 2) == null)
-            {
-                WeaponLoadoutStore.FitTurret(key, 2, def.Id);
-            }
             else
             {
-                // Build #357 (Jesse): both turret slots full —
-                // the bought copy goes to cargo (owned, unfitted)
-                // instead of replacing slot 1.
+                // Build #416: first free turret slot of this
+                // vehicle (boss: every turret); none free = cargo.
                 fittedNow = false;
+                int turretCap = VehicleSlots.ForKey(key).Turret;
+                for (int slot = 1; slot <= turretCap; slot++)
+                {
+                    if (WeaponLoadoutStore.FittedTurret(key, slot) == null)
+                    {
+                        WeaponLoadoutStore.FitTurret(key, slot, def.Id);
+                        fittedNow = true;
+                        break;
+                    }
+                }
             }
             return true;
         }
@@ -6085,15 +6334,15 @@ namespace Groundfire
             }
             else if (def.Role == WeaponRole.Primary)
             {
-                ShowMessage("Bought " + def.Name + " — primary slots are full (10/10). It's in your cargo — unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — primary slots are full (" + VehicleSlots.ForCurrent().Primary + "/" + VehicleSlots.ForCurrent().Primary + "). It's in your cargo — unequip one to fit it.");
             }
             else if (def.Role == WeaponRole.Secondary)
             {
-                ShowMessage("Bought " + def.Name + " — secondary slots are full (4/4). It's in your cargo — unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — secondary slots are full (" + VehicleSlots.ForCurrent().Secondary + "/" + VehicleSlots.ForCurrent().Secondary + "). It's in your cargo — unequip one to fit it.");
             }
             else
             {
-                ShowMessage("Bought " + def.Name + " — turret slots are full (2/2). It's in your cargo — unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — turret slots are full (" + VehicleSlots.ForCurrent().Turret + "/" + VehicleSlots.ForCurrent().Turret + "). It's in your cargo — unequip one to fit it.");
             }
         }
 
@@ -6185,15 +6434,15 @@ namespace Groundfire
                 }
                 else if (def.Role == WeaponRole.Primary)
                 {
-                    ShowMessage("Bought " + def.Name + " — primary slots are full (10/10). It's in your cargo — unequip one to fit it.");
+                    ShowMessage("Bought " + def.Name + " — primary slots are full (" + VehicleSlots.ForCurrent().Primary + "/" + VehicleSlots.ForCurrent().Primary + "). It's in your cargo — unequip one to fit it.");
                 }
                 else if (def.Role == WeaponRole.Secondary)
                 {
-                    ShowMessage("Bought " + def.Name + " — secondary slots are full (4/4). It's in your cargo — unequip one to fit it.");
+                    ShowMessage("Bought " + def.Name + " — secondary slots are full (" + VehicleSlots.ForCurrent().Secondary + "/" + VehicleSlots.ForCurrent().Secondary + "). It's in your cargo — unequip one to fit it.");
                 }
                 else
                 {
-                    ShowMessage("Bought " + def.Name + " — turret slots are full (2/2). It's in your cargo — unequip one to fit it.");
+                    ShowMessage("Bought " + def.Name + " — turret slots are full (" + VehicleSlots.ForCurrent().Turret + "/" + VehicleSlots.ForCurrent().Turret + "). It's in your cargo — unequip one to fit it.");
                 }
                 return;
             }
@@ -6270,9 +6519,25 @@ namespace Groundfire
             {
                 fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id);
             }
-            else
+            else if (turretSlot > 0)
             {
                 WeaponLoadoutStore.FitTurret(key, turretSlot, def.Id);
+                fittedNow = WeaponLoadoutStore.FittedTurret(key, turretSlot) != null
+                    && WeaponLoadoutStore.FittedTurret(key, turretSlot).Id == def.Id;
+            }
+            else
+            {
+                fittedNow = false;
+                int turretCap = VehicleSlots.ForKey(key).Turret;
+                for (int slot = 1; slot <= turretCap; slot++)
+                {
+                    if (WeaponLoadoutStore.FittedTurret(key, slot) == null)
+                    {
+                        WeaponLoadoutStore.FitTurret(key, slot, def.Id);
+                        fittedNow = true;
+                        break;
+                    }
+                }
             }
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
@@ -6286,11 +6551,15 @@ namespace Groundfire
             }
             else if (def.Role == WeaponRole.Primary)
             {
-                ShowMessage("Primary slots are full (10/10) — unequip one first.");
+                ShowMessage("Primary slots are full (" + VehicleSlots.ForKey(key).Primary + "/" + VehicleSlots.ForKey(key).Primary + ") — unequip one first.");
+            }
+            else if (def.Role == WeaponRole.Secondary)
+            {
+                ShowMessage("Secondary slots are full (" + VehicleSlots.ForKey(key).Secondary + "/" + VehicleSlots.ForKey(key).Secondary + ") — unequip one first.");
             }
             else
             {
-                ShowMessage("Secondary slots are full (4/4) — unequip one first.");
+                ShowMessage("Turret slots are full (" + VehicleSlots.ForKey(key).Turret + "/" + VehicleSlots.ForKey(key).Turret + ") — unequip one first.");
             }
         }
 
@@ -7481,7 +7750,8 @@ namespace Groundfire
             {
                 AddInfoRow(GarageStock.DescribeItems(currentTown));
                 AddInfoRow("Equipment for " + gameManager.EffectiveVehicleData().DisplayName
-                    + " · Fitted " + fitted.Count + " / " + EquipmentLoadoutStore.MaxEquipmentSlots
+                    + " · Fitted " + fitted.Count + " / "
+                    + VehicleSlots.ForKey(key).Equipment
                     + " slots. Buying fits at once; overflow goes to cargo.");
                 if (fitted.Count == 0)
                 {
@@ -7490,7 +7760,9 @@ namespace Groundfire
                 for (int i = 0; i < fitted.Count; i++)
                 {
                     EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                    if (def != null)
+                    if (def != null && (!selectedEquipmentPurpose.HasValue
+                        || ItemPurposes.ForEquipment(def)
+                            == selectedEquipmentPurpose.Value))
                     {
                         AddFittedEquipmentRow(key, def);
                     }
@@ -7501,7 +7773,9 @@ namespace Groundfire
                 }
             }
 
-            int lastCategory = -1;
+            // Build #416: catalogue grouped by purpose, then
+            // category (headers read "SPACE · Shield" etc.).
+            List<EquipmentDef> shownEquipment = new List<EquipmentDef>();
             int catalogueRows = 0;
             for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
             {
@@ -7520,6 +7794,12 @@ namespace Groundfire
                 {
                     continue;
                 }
+                if (selectedEquipmentPurpose.HasValue
+                    && ItemPurposes.ForEquipment(def)
+                        != selectedEquipmentPurpose.Value)
+                {
+                    continue;
+                }
                 // Build #360 (Jesse): Owned / For Sale filter —
                 // Owned is fitted + in cargo (OwnedCount).
                 if (!PassesBuyableOwnership(
@@ -7528,10 +7808,29 @@ namespace Groundfire
                 {
                     continue;
                 }
-                if ((int)def.Category != lastCategory)
+                shownEquipment.Add(def);
+            }
+            shownEquipment.Sort(delegate (EquipmentDef a, EquipmentDef b)
+            {
+                int byPurpose = ((int)ItemPurposes.ForEquipment(a))
+                    .CompareTo((int)ItemPurposes.ForEquipment(b));
+                if (byPurpose != 0) return byPurpose;
+                int byCategory = ((int)a.Category).CompareTo((int)b.Category);
+                if (byCategory != 0) return byCategory;
+                return string.CompareOrdinal(a.Id, b.Id);
+            });
+            string lastHeader = null;
+            for (int i = 0; i < shownEquipment.Count; i++)
+            {
+                EquipmentDef def = shownEquipment[i];
+                string header = "— "
+                    + ItemPurposes.Label(ItemPurposes.ForEquipment(def))
+                        .ToUpperInvariant()
+                    + " · " + EquipmentCategoryLabel(def.Category) + " —";
+                if (header != lastHeader)
                 {
-                    lastCategory = (int)def.Category;
-                    AddInfoRow("— " + EquipmentCategoryLabel(def.Category) + " —");
+                    lastHeader = header;
+                    AddInfoRow(header);
                 }
                 AddEquipmentCatalogueRow(def, key, gameManager);
                 catalogueRows++;
@@ -7548,7 +7847,7 @@ namespace Groundfire
         {
             // 2026-11-30 (Jesse): origin tag on the fitted row too
             // (ItemOrigin.cs — same tag as the catalogue row).
-            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def)
+            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def) + "  ·  " + ItemPurposes.EquipmentLabel(def)
                 + ": " + EquipmentEffectSummary(def)
                 + "\n" + def.Notes;
             GameObject rowGO = AddRow(96f);
@@ -7592,7 +7891,7 @@ namespace Groundfire
             // 2026-11-30 (Jesse): origin tag on the name line — the
             // game the equipment data came from (ItemOrigin.cs: gof2_ /
             // gof1_ / deep_ id prefix).
-            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def)
+            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def) + "  ·  " + ItemPurposes.EquipmentLabel(def)
                 + ": " + EquipmentEffectSummary(def);
             if (!string.IsNullOrEmpty(def.Notes))
             {
@@ -7720,7 +8019,7 @@ namespace Groundfire
             }
             if (def.Category == EquipmentCategory.KhadorDrive)
             {
-                return "Powers the KAHDOR jump button";
+                return "Powers KAHDOR jumps — Energy Cells by distance (1 per 100,000 m, min 1; sold at every hangar)";
             }
             // Build #415 (Jesse): GoF2 equipment now functional.
             switch (def.Category)
@@ -7893,7 +8192,7 @@ namespace Groundfire
             }
             else
             {
-                ShowMessage("Bought " + def.Name + " — equipment slots are full (20/20). It's in your cargo — fit it from the Equip tab after unequipping something.");
+                ShowMessage("Bought " + def.Name + " — equipment slots are full (" + VehicleSlots.ForCurrent().Equipment + "/" + VehicleSlots.ForCurrent().Equipment + "). It's in your cargo — fit it from the Equip tab after unequipping something.");
             }
         }
 
@@ -7982,7 +8281,7 @@ namespace Groundfire
                 }
                 else
                 {
-                    ShowMessage("Bought " + def.Name + " — equipment slots are full (20/20). It's in your cargo — fit it from the Equip tab after unequipping something.");
+                    ShowMessage("Bought " + def.Name + " — equipment slots are full (" + VehicleSlots.ForCurrent().Equipment + "/" + VehicleSlots.ForCurrent().Equipment + "). It's in your cargo — fit it from the Equip tab after unequipping something.");
                 }
                 return;
             }
@@ -8062,7 +8361,7 @@ namespace Groundfire
             }
             else
             {
-                ShowMessage("Equipment slots are full (20/20) — unequip one first.");
+                ShowMessage("Equipment slots are full (" + VehicleSlots.ForKey(key).Equipment + "/" + VehicleSlots.ForKey(key).Equipment + ") — unequip one first.");
             }
         }
 
@@ -8683,6 +8982,82 @@ namespace Groundfire
             RefreshTabPreservingScroll();
         }
 
+        // Build #416 (Jesse): docking fee + docked location.
+        // Leaving your vehicle docked at a station/garage you do
+        // not own, to fly a different one, costs a docking fee —
+        // every switch, including switching back (the vehicle you
+        // leave that time is docked there instead). Your own
+        // Kaamo Club is free. The left vehicle REMAINS docked
+        // there: its location is saved, shown on its hangar row,
+        // and it can only be switched to / sold at that
+        // station/garage — it never disappears or teleports.
+        // Fee amount is Jewel's call: 100 cr (the respawn fee);
+        // short credits pay what is available, never blocking
+        // the switch.
+        private const int DockingFee = 100;
+
+        private TownId? DockedTownOf(VehicleId id)
+        {
+            VehicleSaveData entry = OwnedEntry(id);
+            return entry != null && entry.dockedTownPlusOne > 0
+                ? (TownId)(entry.dockedTownPlusOne - 1) : (TownId?)null;
+        }
+
+        private TownId? DockedTownOfMod(ModVehicleDef def)
+        {
+            int value = ModManager.DockedTownPlusOne(def.Id);
+            return value > 0 ? (TownId)(value - 1) : (TownId?)null;
+        }
+
+        private bool RefuseIfDockedElsewhere(string name, TownId? docked)
+        {
+            if (docked.HasValue && docked.Value != currentTown)
+            {
+                ShowMessage("Your " + name + " is docked at "
+                    + DisplayTownName(docked.Value)
+                    + " — it stays there. Travel there to switch to it.");
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Docks the vehicle being left at this
+        /// station/garage and charges the fee when it is not
+        /// owned. Returns the message suffix.</summary>
+        private string DockCurrentVehicleHere()
+        {
+            GameManager gameManager = GameManager.Instance;
+            string leftName;
+            if (!string.IsNullOrEmpty(ModManager.SelectedModId))
+            {
+                ModVehicleDef def = ModManager.FindDef(ModManager.SelectedModId);
+                leftName = def != null ? def.DisplayName : "vehicle";
+                ModManager.SetDockedTownPlusOne(
+                    ModManager.SelectedModId, (int)currentTown + 1);
+            }
+            else
+            {
+                leftName = VehicleData.Get(gameManager.CurrentVehicle).DisplayName;
+                VehicleSaveData entry = OwnedEntry(gameManager.CurrentVehicle);
+                if (entry != null)
+                {
+                    entry.dockedTownPlusOne = (int)currentTown + 1;
+                }
+            }
+            if (AtKaamoStorageAccess)
+            {
+                return " Your " + leftName + " stays docked at your "
+                    + "Kaamo Club — no docking fee, it's your station.";
+            }
+            int fee = (int)System.Math.Min(DockingFee, gameManager.Credits);
+            if (fee > 0)
+            {
+                gameManager.SpendCredits(fee);
+            }
+            return " Docking fee " + fee + " cr — your " + leftName
+                + " stays docked at " + DisplayTownName(currentTown) + ".";
+        }
+
         // 2026-12-08 (build #261): internal so the lounge's
         // special-ship offer buys through the garage's own path.
         internal void BuyVehicle(VehicleId id)
@@ -8710,11 +9085,13 @@ namespace Groundfire
                 ShowMessage("Not enough credits for the " + data.DisplayName + ".");
                 return;
             }
+            string dockNote = DockCurrentVehicleHere();
             // A fresh vehicle starts with no upgrades.
             gameManager.OwnedVehicles.Add(new VehicleSaveData { id = id, engineLv = 0, armorLv = 0, cargoLv = 0 });
             gameManager.SetCurrentVehicle(id);
+            gameManager.AutosaveGame();
             ClearHangarPreview();
-            ShowMessage("Bought the " + data.DisplayName + ".");
+            ShowMessage("Bought the " + data.DisplayName + "." + dockNote);
             RefreshHeader();
             RefreshTabPreservingScroll();
         }
@@ -8723,6 +9100,11 @@ namespace Groundfire
         {
             GameManager gameManager = GameManager.Instance;
             if (gameManager == null || !IsOwned(id))
+            {
+                return;
+            }
+            if (RefuseIfDockedElsewhere(
+                VehicleData.Get(id).DisplayName, DockedTownOf(id)))
             {
                 return;
             }
@@ -8741,9 +9123,16 @@ namespace Groundfire
                     return;
                 }
             }
+            string dockNote = DockCurrentVehicleHere();
+            VehicleSaveData targetEntry = OwnedEntry(id);
+            if (targetEntry != null)
+            {
+                targetEntry.dockedTownPlusOne = 0;
+            }
             gameManager.SetCurrentVehicle(id);
+            gameManager.AutosaveGame();
             ClearHangarPreview();
-            ShowMessage("Switched to the " + VehicleData.Get(id).DisplayName + ".");
+            ShowMessage("Switched to the " + VehicleData.Get(id).DisplayName + "." + dockNote);
             RefreshHeader();
             RefreshTabPreservingScroll();
         }
@@ -8762,6 +9151,11 @@ namespace Groundfire
             if (OwnedBuiltInCount() <= 1)
             {
                 ShowMessage("Cannot sell your only vehicle.");
+                return;
+            }
+            if (RefuseIfDockedElsewhere(
+                VehicleData.Get(id).DisplayName, DockedTownOf(id)))
+            {
                 return;
             }
             bool toStorage = AtKaamoStorageAccess;
@@ -8830,10 +9224,13 @@ namespace Groundfire
                 ShowMessage("Not enough credits for the " + def.DisplayName + ".");
                 return;
             }
+            string dockNote = DockCurrentVehicleHere();
             ModManager.MarkOwned(def.Id);
+            ModManager.SetDockedTownPlusOne(def.Id, 0);
             gameManager.SetCurrentModVehicle(def.Id);
+            gameManager.AutosaveGame();
             ClearHangarPreview();
-            ShowMessage("Bought the " + def.DisplayName + ".");
+            ShowMessage("Bought the " + def.DisplayName + "." + dockNote);
             RefreshHeader();
             RefreshTabPreservingScroll();
         }
@@ -8845,6 +9242,10 @@ namespace Groundfire
             {
                 return;
             }
+            if (RefuseIfDockedElsewhere(def.DisplayName, DockedTownOfMod(def)))
+            {
+                return;
+            }
             EconomyManager economy = EconomyManager.Instance;
             if (economy != null && economy.CargoUsed > def.CargoCapacity)
             {
@@ -8852,9 +9253,12 @@ namespace Groundfire
                     + def.DisplayName + " (" + def.CargoCapacity + "). Sell cargo first.");
                 return;
             }
+            string dockNote = DockCurrentVehicleHere();
+            ModManager.SetDockedTownPlusOne(def.Id, 0);
             gameManager.SetCurrentModVehicle(def.Id);
+            gameManager.AutosaveGame();
             ClearHangarPreview();
-            ShowMessage("Switched to the " + def.DisplayName + ".");
+            ShowMessage("Switched to the " + def.DisplayName + "." + dockNote);
             RefreshHeader();
             RefreshTabPreservingScroll();
         }
@@ -8869,6 +9273,10 @@ namespace Groundfire
             if (TotalOwnedVehicles() <= 1)
             {
                 ShowMessage("Cannot sell your only vehicle.");
+                return;
+            }
+            if (RefuseIfDockedElsewhere(def.DisplayName, DockedTownOfMod(def)))
+            {
                 return;
             }
             bool toStorage = AtKaamoStorageAccess;
@@ -9133,6 +9541,17 @@ namespace Groundfire
             if (gameManager == null || gameManager.OwnedVehicles == null)
             {
                 return null;
+            }
+            // Build #416: prefer a vehicle that is here (not left
+            // docked at another station/garage).
+            for (int i = 0; i < gameManager.OwnedVehicles.Count; i++)
+            {
+                VehicleSaveData entry = gameManager.OwnedVehicles[i];
+                if (entry != null && (entry.dockedTownPlusOne <= 0
+                    || entry.dockedTownPlusOne - 1 == (int)currentTown))
+                {
+                    return entry;
+                }
             }
             for (int i = 0; i < gameManager.OwnedVehicles.Count; i++)
             {

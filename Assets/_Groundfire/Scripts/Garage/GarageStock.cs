@@ -43,6 +43,8 @@ namespace Groundfire
 
         public static string Describe(TownId town)
         {
+            if (town == TownId.VoidBossStation)
+                return "Stock here: EVERYTHING — every vehicle, weapon, equipment item and commodity in the game.";
             switch (KindForTown(town))
             {
                 case StockKind.Terran:
@@ -95,7 +97,8 @@ namespace Groundfire
                 || id == VehicleId.Gof2VoidX
                 || id == VehicleId.ShadowShip
                 || id == VehicleId.ShadowVessel
-                || id == VehicleId.ShadowScout;
+                || id == VehicleId.ShadowScout
+                || id == VehicleId.VoidDragonBossShip;
         }
 
         public static bool IsDuneVehicle(VehicleId id)
@@ -145,6 +148,7 @@ namespace Groundfire
         public static bool IsStocked(VehicleId id, TownId town,
             bool ownedOrCurrent)
         {
+            if (town == TownId.VoidBossStation) return true;
             if (ownedOrCurrent || id == VehicleId.CloudCutter) return true;
             StockKind kind = KindForTown(town);
             // Oscar Mayer Wienermobile (Jesse 2026-12-19):
@@ -233,7 +237,7 @@ namespace Groundfire
         public static bool IsItemStocked(string id, string name,
             TownId town, bool owned)
         {
-            if (owned) return true;
+            if (owned || town == TownId.VoidBossStation) return true;
             StockKind kind = KindForTown(town);
             int salt = StringSalt(id) ^ 0x51ab;
             switch (kind)
@@ -252,7 +256,8 @@ namespace Groundfire
         public static bool IsWeaponStocked(WeaponDef def, TownId town,
             bool owned)
         {
-            return def != null && !def.NotBuyable
+            return def != null
+                && (town == TownId.VoidBossStation || !def.NotBuyable)
                 && IsItemStocked(def.Id, def.Name, town, owned);
         }
 
@@ -266,12 +271,19 @@ namespace Groundfire
         public static bool IsCommodityStocked(CommodityId commodity,
             TownId town, bool owned)
         {
+            // Build #416 (Jesse: Khador Drive requires Energy
+            // Cells like GoF2): cells are the drive's fuel, so
+            // every garage/station stocks them (Jewel's call) —
+            // random stock must never strand the drive.
+            if (commodity == CommodityId.EnergyCells) return true;
             return IsItemStocked("commodity_" + (int)commodity,
                 CommodityData.DisplayName(commodity), town, owned);
         }
 
         public static string DescribeItems(TownId town)
         {
+            if (town == TownId.VoidBossStation)
+                return "Stock here: EVERYTHING — every weapon, equipment item and commodity in the game.";
             switch (KindForTown(town))
             {
                 case StockKind.Terran:
@@ -291,7 +303,7 @@ namespace Groundfire
             bool ownedOrCurrent)
         {
             if (def == null) return false;
-            if (ownedOrCurrent) return true;
+            if (ownedOrCurrent || town == TownId.VoidBossStation) return true;
             StockKind kind = KindForTown(town);
             // Mods carry no faction data: they join the miscellany /
             // random mixture, never the Void/Dune/underwater-only lists.

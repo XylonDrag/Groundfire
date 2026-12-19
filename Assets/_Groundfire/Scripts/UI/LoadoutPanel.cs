@@ -284,7 +284,8 @@ namespace Groundfire
                 : vehicleName;
 
             // FITTED section.
-            AddSectionHeader("FITTED — " + fitted.Count + "/" + EquipmentLoadoutStore.MaxEquipmentSlots);
+            AddSectionHeader("FITTED — " + fitted.Count + "/"
+                + VehicleSlots.ForKey(key).Equipment);
             if (fitted.Count == 0)
             {
                 AddEmptyRow("Nothing fitted.");

@@ -5528,6 +5528,26 @@ namespace Groundfire
                 throttle = 0f;
                 brake = true;
             }
+            // Build #416 (Jesse): while the user flies the
+            // Liberator, the ship flies DEFENSIVE maneuvers
+            // itself — a hard weave at cruise throttle with a
+            // barrel roll every few seconds (flying only;
+            // on the ground/water it weaves at cruise). The
+            // stick is on the missile, not the ship. When
+            // the Liberator is destroyed this stops and the
+            // user is back in control. Weave/roll rates are
+            // Jewel's calls.
+            else if (IsPlayerVehicle && !useExternalInput
+                && Missile.GuidingLiberator)
+            {
+                steer = Mathf.Sin(Time.time * 1.6f) * 0.9f;
+                throttle = 0.65f;
+                brake = false;
+                if (Mathf.Repeat(Time.time, 4f) < dt)
+                {
+                    TryStartBarrelRoll();
+                }
+            }
 
             // v5: FLY toggle (edge, player only, not while input is blocked).
             if (IsPlayerVehicle && !inputBlocked && InputProvider.FlyPressed)

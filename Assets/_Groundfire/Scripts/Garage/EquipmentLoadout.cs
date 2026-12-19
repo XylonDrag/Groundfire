@@ -40,7 +40,10 @@ namespace Groundfire
         /// changing the category rule — and a same-category
         /// replacement never grows the list, so it is always allowed
         /// even at the cap.</summary>
-        public const int MaxEquipmentSlots = 20;
+        // Build #416 (Jesse): storage maximum only — per-vehicle
+        // caps come from VehicleSlots (boss: every equipment
+        // item, category rule lifted via EquipAll).
+        public const int MaxEquipmentSlots = 512;
 
         private static readonly List<string> owned = new List<string>();
         private static readonly Dictionary<string, List<string>> fittedByKey =
@@ -171,9 +174,13 @@ namespace Groundfire
                 return false;
             }
             List<string> fitted = FittedIds(key);
-            if (fitted.Count < MaxEquipmentSlots)
+            if (fitted.Count < VehicleSlots.ForKey(key).Equipment)
             {
                 return true;
+            }
+            if (VehicleSlots.ForKey(key).EquipAll)
+            {
+                return false;
             }
             if (def.Category == EquipmentCategory.Compressor
                 || def.Category == EquipmentCategory.Cabin)
@@ -233,7 +240,8 @@ namespace Groundfire
                 fitted = new List<string>();
                 fittedByKey[key] = fitted;
             }
-            if (def.Category != EquipmentCategory.Compressor
+            if (!VehicleSlots.ForKey(key).EquipAll
+                && def.Category != EquipmentCategory.Compressor
                 && def.Category != EquipmentCategory.Cabin)
             {
                 for (int i = fitted.Count - 1; i >= 0; i--)
@@ -303,8 +311,17 @@ namespace Groundfire
                 }
                 TryFitWithoutReplacing(newKey, id);
             }
+            // Build #416: the boss ship equips EVERYTHING owned.
+            if (VehicleSlots.ForKey(newKey).EquipAll)
+            {
+                for (int i = 0; i < owned.Count; i++)
+                {
+                    TryFitWithoutReplacing(newKey, owned[i]);
+                }
+                return;
+            }
             // (2) Fill the slots left with the highest-tier owned items.
-            if (FittedIds(newKey).Count >= MaxEquipmentSlots)
+            if (FittedIds(newKey).Count >= VehicleSlots.ForKey(newKey).Equipment)
             {
                 return;
             }
@@ -314,7 +331,7 @@ namespace Groundfire
             {
                 EquipmentCategory category = categories[c];
                 List<string> nowFitted = FittedIds(newKey);
-                if (nowFitted.Count >= MaxEquipmentSlots)
+                if (nowFitted.Count >= VehicleSlots.ForKey(newKey).Equipment)
                 {
                     return;
                 }
@@ -383,7 +400,7 @@ namespace Groundfire
                     {
                         break;
                     }
-                    if (FittedIds(newKey).Count >= MaxEquipmentSlots)
+                    if (FittedIds(newKey).Count >= VehicleSlots.ForKey(newKey).Equipment)
                     {
                         return;
                     }
@@ -409,11 +426,12 @@ namespace Groundfire
             {
                 return false;
             }
-            if (fitted.Count >= MaxEquipmentSlots)
+            if (fitted.Count >= VehicleSlots.ForKey(key).Equipment)
             {
                 return false;
             }
-            if (def.Category != EquipmentCategory.Compressor
+            if (!VehicleSlots.ForKey(key).EquipAll
+                && def.Category != EquipmentCategory.Compressor
                 && def.Category != EquipmentCategory.Cabin)
             {
                 for (int i = 0; i < fitted.Count; i++)
@@ -573,6 +591,50 @@ namespace Groundfire
                             // the same id may be fitted more than
                             // once, so duplicates are kept (old
                             // saves never carry them).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
+                            // Build #416: grandfathered — every
+                            // saved fitted item loads, even past
+                            // the vehicle's new smaller cap
+                            // (storage maximum only).
                             if (!string.IsNullOrEmpty(id)
                                 && fitted.Count < MaxEquipmentSlots)
                             {

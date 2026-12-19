@@ -560,6 +560,7 @@ namespace Groundfire
             // as built-in vehicles above: only the Cloud Cutter is kept).
             ModManager.ClearSelection();
             ModManager.OwnedModIds.Clear();
+            ModManager.RestoreDockedLocations(null);
             // Garage weapons: only the starter's default survives
             // (the Cloud Cutter's free Hammerhead D1 turret,
             // re-created on first access — see WeaponLoadoutStore).
@@ -763,6 +764,7 @@ namespace Groundfire
             // never null, but old code paths may not have scanned yet).
             data.selectedModVehicle = ModManager.SelectedModId;
             data.ownedModVehicles = new List<string>(ModManager.OwnedModIds);
+            data.modDockedLocations = ModManager.ExportDockedLocations();
             // Garage weapons: owned ids + per-vehicle fitted loadouts.
             WeaponLoadoutStore.WriteToSave(data);
             // Garage equipment: owned ids + per-vehicle fitted loadouts.
@@ -1137,6 +1139,7 @@ namespace Groundfire
             // is gone, SpawnPlayerVehicle falls back to CurrentVehicle.
             ModManager.Scan();
             ModManager.RestoreFromSave(data.selectedModVehicle, data.ownedModVehicles);
+            ModManager.RestoreDockedLocations(data.modDockedLocations);
             // Garage weapons: restore owned ids + fitted loadouts
             // BEFORE the spawn, so the fresh player vehicle builds
             // with the right turrets (the turret system reads the
@@ -1283,8 +1286,36 @@ namespace Groundfire
         // Only call site: VehicleHealth.ApplyDamage, player vehicle.
         public void RespawnPlayer()
         {
-            // v6: the player vehicle blew up — explosion SFX.
-            AudioManager.PlayExplosion();
+            // Build #416 (Jesse): realistic destruction — the
+            // player's vehicle catches fire, secondary explosions
+            // go off, then the big final explosion hides it. The
+            // reload/respawn waits out the burn + a short linger
+            // so the final blast is seen. If a load brought the
+            // player back during the beat, the vanish callback
+            // and the coroutines below all stand down.
+            float burnSeconds = 2.0f;
+            if (PlayerVehicle != null)
+            {
+                Transform wreck = PlayerVehicle.transform;
+                burnSeconds = DestructionFX.Play(wreck, true, () =>
+                {
+                    VehicleHealth h =
+                        wreck.GetComponent<VehicleHealth>();
+                    if (h != null && h.Destroyed)
+                    {
+                        Renderer[] rs =
+                            wreck.GetComponentsInChildren<Renderer>();
+                        for (int i = 0; i < rs.Length; i++)
+                        {
+                            rs[i].enabled = false;
+                        }
+                    }
+                });
+            }
+            else
+            {
+                AudioManager.PlayExplosion();
+            }
             if (SaveSystem.HasAutosave())
             {
                 // Brief destroyed beat (the wreck sits, input already
@@ -1296,8 +1327,29 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("Vehicle destroyed — loading autosave…", 2f);
                 }
-                StartCoroutine(ReloadAutosaveAfterBeat());
+                StartCoroutine(
+                    ReloadAutosaveAfterBeat(burnSeconds + 0.7f));
                 return;
+            }
+            StartCoroutine(
+                RespawnAtNearestGarageAfterBeat(burnSeconds + 0.7f));
+        }
+
+        /// <summary>Build #416: the no-autosave fallback waits
+        /// out the destruction sequence before respawning (it used
+        /// to replace the vehicle the same frame it blew up).
+        /// Guard: a load during the beat that brought the player
+        /// back cancels the respawn.</summary>
+        private IEnumerator RespawnAtNearestGarageAfterBeat(
+            float beatSeconds)
+        {
+            yield return new WaitForSeconds(beatSeconds);
+            VehicleHealth health = PlayerVehicle != null
+                ? PlayerVehicle.GetComponent<VehicleHealth>()
+                : null;
+            if (health != null && !health.Destroyed)
+            {
+                yield break;
             }
             RespawnAtNearestGarage();
         }
@@ -1314,9 +1366,10 @@ namespace Groundfire
         /// is skipped. If the autosave fails to load, falls back to
         /// the nearest-garage respawn so death never soft-locks.
         /// </summary>
-        private IEnumerator ReloadAutosaveAfterBeat()
+        private IEnumerator ReloadAutosaveAfterBeat(
+            float beatSeconds = 1.5f)
         {
-            yield return new WaitForSeconds(1.5f);
+            yield return new WaitForSeconds(beatSeconds);
             VehicleHealth health = PlayerVehicle != null
                 ? PlayerVehicle.GetComponent<VehicleHealth>()
                 : null;

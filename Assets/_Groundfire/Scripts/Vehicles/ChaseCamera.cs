@@ -258,6 +258,10 @@ namespace Groundfire
         // 0→1 while an air maneuver runs and back to 0 after
         // (0.35 s each way) — see LateUpdate.
         private float maneuverCamBlend;
+        // Build #416 (Jesse): Liberator camera follow +
+        // fast return to the ship when it is destroyed.
+        private bool wasGuidingLiberator;
+        private float cameraReturnBoostUntil;
         // Build #389 (Jesse v380 video: ID4 fills the screen,
         // camera inside the hull): chase framing scales with
         // the vehicle's bounding radius. The fixed 9 m far
@@ -442,6 +446,37 @@ namespace Groundfire
             if (dt <= 0f)
             {
                 return;
+            }
+
+            // Build #416 (Jesse): Liberator guidance — the
+            // camera follows the missile rigidly (at GoF2
+            // missile speed any lerp trails metres behind):
+            // 8 m behind it, 2.4 m above its up, looking
+            // ahead along its flight direction, GoF2-style.
+            // When the missile is destroyed the normal chase
+            // branch below resumes with a boosted return
+            // rate, so the camera comes back to the ship.
+            Missile guided = Missile.GuidedMissile;
+            if (guided != null)
+            {
+                wasGuidingLiberator = true;
+                Vector3 mPos = guided.transform.position;
+                Vector3 mDir = guided.FlightDirection;
+                Vector3 mUp = guided.FlightUp;
+                transform.position = mPos - mDir * 8f + mUp * 2.4f;
+                transform.LookAt(mPos + mDir * 18f, mUp);
+                cam.nearClipPlane = 0.5f;
+                cam.farClipPlane = Mathf.Max(
+                    JumpGateSystem.IsInSpace ? 6000f : 2200f,
+                    HullFramingScale() * 22f);
+                return;
+            }
+            if (wasGuidingLiberator)
+            {
+                wasGuidingLiberator = false;
+                cameraReturnBoostUntil = Time.time + 1.2f;
+                camOffsetInitialised = false;
+                lookInitialised = false;
             }
 
             // 2026-12-03 (build #82 — Jesse: the camera should
@@ -820,6 +855,7 @@ namespace Groundfire
                 // when the orbit angle had moved (Jesse 2026-12-14).
                 float posRate = pan360SpaceCentre ? Pan360SpacePositionRate
                     : FreeLookEnabled ? 20f
+                    : Time.time < cameraReturnBoostUntil ? 14f
                     : worldRollBlend > 0f ? 20f : 6f;
                 float posK = 1f - Mathf.Exp(-posRate * dt);
                 if (!camOffsetInitialised)

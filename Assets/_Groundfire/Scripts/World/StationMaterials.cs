@@ -67,7 +67,7 @@ namespace Groundfire
 
         public static float StationScaleFor(WorldId world)
         {
-            return world == WorldId.Void ? StationScale * VoidStationScaleMultiplier : StationScale;
+            return world == WorldId.Void || world == WorldId.VoidBoss ? StationScale * VoidStationScaleMultiplier : StationScale;
         }
 
         // Build #403 / v395 (Jesse, Io Ombak phone test):
@@ -87,7 +87,7 @@ namespace Groundfire
 
         public static float DockZoneRadiusFor(WorldId world)
         {
-            return world == WorldId.Void
+            return world == WorldId.Void || world == WorldId.VoidBoss
                 ? WorldData.GarageRadius * VoidStationScaleMultiplier
                 : SpaceStationDockRadius;
         }
@@ -224,7 +224,7 @@ namespace Groundfire
             {
                 return StationMeshResourceFor(DuneStationSourceWorldFor(world));
             }
-            if (world == WorldId.Void) return "VoidStation";
+            if (world == WorldId.Void || world == WorldId.VoidBoss) return "VoidStation";
             if (world == WorldId.Vossk || world == WorldId.Vossk2) return "VosskStation";
             if (world == WorldId.Mars) return "MarsStation";
             if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return "NivelianStation";
