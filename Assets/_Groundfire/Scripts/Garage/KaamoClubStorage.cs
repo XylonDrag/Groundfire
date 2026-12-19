@@ -72,6 +72,21 @@ namespace Groundfire
         private static readonly List<string> s_modVehicles = new List<string>();
         private static bool s_saveSubscribed;
 
+        /// <summary>Build #413 (Jesse 2026-12-18): a new game
+        /// starts with empty Kaamo storage — the club is pirates
+        /// present and not owned, so nothing from a previous game
+        /// may sit in its storage (it also kept StorageAccessGranted
+        /// true via HasAnyStoredItems). Existing saves untouched.</summary>
+        public static void ResetForNewGame()
+        {
+            EnsureSubscribed();
+            s_equipment.Clear();
+            s_weapons.Clear();
+            s_vehicles.Clear();
+            s_commodities.Clear();
+            s_modVehicles.Clear();
+        }
+
         public static void EnsureSubscribed()
         {
             if (s_saveSubscribed)

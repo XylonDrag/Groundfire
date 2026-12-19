@@ -593,10 +593,29 @@ namespace Groundfire
         /// stays stored and stays accessible (StorageAccessGranted
         /// via EverOwned). State persists through the save hooks
         /// above (kaamoClubOwned / kaamoClubEverOwned /
-        /// kaamoOutpostsDestroyed).</summary>
+        /// kaamoOutpostsDestroyed).
+        ///
+        /// Build #413 (Jesse 2026-12-18): the toggle can no longer
+        /// claim the club for free — toggling from pirates-present
+        /// to OWNED is refused until the user has destroyed the
+        /// pirate outposts there (all five). Toggling back to
+        /// pirates present stays free, as before.</summary>
         public static void SetClubOwned(bool owned)
         {
             Ensure();
+            if (owned && !s_owned && OutpostsRemaining > 0)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "KAAMO CLUB — Destroy the pirate outposts first ("
+                        + OutpostsRemaining + " of " + OutpostCount
+                        + " remaining) before the club can be yours.", 4f);
+                }
+                Debug.Log("[KaamoPirateOutposts] Toggle to OWNED refused: "
+                    + OutpostsRemaining + " outpost(s) still standing.");
+                return;
+            }
             if (owned)
             {
                 s_owned = true;
@@ -634,6 +653,30 @@ namespace Groundfire
             }
             Debug.Log("[KaamoPirateOutposts] Hangar toggle -> "
                 + (owned ? "OWNED" : "PIRATES PRESENT") + ".");
+        }
+
+        /// <summary>Build #413 (Jesse 2026-12-18): a new game
+        /// starts with the Kaamo Club NOT owned — pirates present,
+        /// all five outposts standing, never-owned (so docking is
+        /// locked and storage locked, exactly as a first visit).
+        /// Without this, StartNewGame kept the previous game's
+        /// statics in memory and wrote them into the new save —
+        /// the same carry-over class as the paint/wingman resets.
+        /// Existing saves are untouched: loading still restores
+        /// whatever that save holds.</summary>
+        public static void ResetForNewGame()
+        {
+            Ensure();
+            s_owned = false;
+            s_everOwned = false;
+            s_destroyedIndices.Clear();
+            ClearLiveOutpostsAndPirates();
+            if (s_instance != null)
+            {
+                s_instance.spawned = false;
+                s_instance.wasInKaamoSpace = false;
+                s_instance.stationPollTimer = 0f;
+            }
         }
 
         private static void ClearLiveOutpostsAndPirates()

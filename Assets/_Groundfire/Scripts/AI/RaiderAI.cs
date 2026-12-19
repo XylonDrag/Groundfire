@@ -169,6 +169,9 @@ namespace Groundfire
         private const float WorldHalfSize = 980f;
         private const float GroundSampleStep = 1f;
 
+        // Build #413 (Jesse 2026-12-18): the bounty paid for
+        // destroying an outlaw — shown in the toast on every
+        // kill (see Die). Amount unchanged.
         private const int KillRewardCredits = 150;
         private const float ScrapDropChance = 0.25f;
         private const int ScrapDropMin = 2;
@@ -1048,16 +1051,25 @@ namespace Groundfire
                 gameManager.AddCredits(KillRewardCredits);
             }
 
-            GrantScrapDrop();
+            string scrapNote = GrantScrapDrop();
 
             // Build #409 (Jesse 2026-12-18): carried cargo drop,
             // same rule as NpcAI.Die (NpcCargoDrop).
             NpcCargoDrop.SpawnAt(transform.position);
 
+            // Build #413 (Jesse 2026-12-18): credits for
+            // destroying a hostile outlaw continue, and every
+            // kill displays the bounty received, amount
+            // included. The scrap-salvage note rides the same
+            // toast (it used to show first and be replaced
+            // unseen by the kill toast).
             HUD hud = HUD.Instance;
             if (hud != null)
             {
-                hud.ShowMessage("+150 cr — Raider destroyed", 3f);
+                hud.ShowMessage(
+                    "BOUNTY RECEIVED +" + KillRewardCredits
+                    + " cr \u2014 outlaw destroyed" + scrapNote,
+                    scrapNote.Length > 0 ? 4f : 3f);
             }
 
             RaiderSpawner spawner = RaiderSpawner.Instance;
@@ -1089,36 +1101,35 @@ namespace Groundfire
             Destroy(gameObject);
         }
 
-        private void GrantScrapDrop()
+        // Build #413: returns a note for the bounty toast
+        // (empty when no salvage) instead of showing its own
+        // toast, which the kill toast always replaced unseen.
+        // Salvage itself is unchanged.
+        private string GrantScrapDrop()
         {
             if (UnityEngine.Random.value >= ScrapDropChance)
             {
-                return;
+                return string.Empty;
             }
 
             int qty = UnityEngine.Random.Range(ScrapDropMin, ScrapDropMax + 1);
             EconomyManager economy = EconomyManager.Instance;
             GameManager gameManager = GameManager.Instance;
-            HUD hud = HUD.Instance;
 
             // AddCargo returns void (section 10), so capacity is pre-checked
             // here via CargoUsed / CargoCapacity.
             if (economy != null && economy.CargoUsed + qty <= economy.CargoCapacity)
             {
                 economy.AddCargo(CommodityId.Scrap, qty);
-                if (hud != null)
-                {
-                    hud.ShowMessage("Salvaged " + qty + " Scrap Metal", 3f);
-                }
+                return " + salvaged " + qty + " Scrap Metal";
             }
-            else if (gameManager != null)
+            if (gameManager != null)
             {
                 gameManager.AddCredits(ScrapFallbackCredits);
-                if (hud != null)
-                {
-                    hud.ShowMessage("Cargo full — salvaged +20 cr instead", 3f);
-                }
+                return " + salvaged +" + ScrapFallbackCredits
+                    + " cr (cargo full)";
             }
+            return string.Empty;
         }
 
         private void Despawn()

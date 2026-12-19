@@ -1470,6 +1470,7 @@ namespace Groundfire
                         foreach (WeaponDef def in WeaponCatalogue.ByRole(roles[r]))
                         {
                             if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
+                                && GarageStock.IsWeaponStocked(def, currentTown, WeaponLoadoutStore.OwnedCount(def.Id) > 0)
                                 && PassesBuyableOwnership(
                                     WeaponLoadoutStore.OwnedCount(def.Id) > 0,
                                     weaponOwnershipFilter))
@@ -1532,6 +1533,7 @@ namespace Groundfire
                     {
                         EquipmentDef def = EquipmentCatalogue.All[i];
                         if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def))
+                            || !GarageStock.IsEquipmentStocked(def, currentTown, EquipmentLoadoutStore.OwnedCount(def.Id) > 0)
                             || !PassesBuyableOwnership(
                                 EquipmentLoadoutStore.OwnedCount(def.Id) > 0,
                                 equipmentOwnershipFilter))
@@ -1598,6 +1600,9 @@ namespace Groundfire
                         if (CommodityData.BasePrice(commodity) <= 0
                             || !ItemOrigin.Passes(tradingFilter,
                                 ItemOrigin.ForCommodity(commodity))
+                            || !GarageStock.IsCommodityStocked(commodity,
+                                currentTown, EconomyManager.Instance != null
+                                    && EconomyManager.Instance.GetCargo(commodity) > 0)
                             || !PassesBuyableOwnership(
                                 EconomyManager.Instance != null
                                     && EconomyManager.Instance.GetCargo(commodity) > 0,
@@ -1908,7 +1913,9 @@ namespace Groundfire
                 CommodityId commodity = (CommodityId)c;
                 if (CommodityData.BasePrice(commodity) <= 0
                     || !ItemOrigin.Passes(tradingFilter,
-                        ItemOrigin.ForCommodity(commodity)))
+                        ItemOrigin.ForCommodity(commodity))
+                    || !GarageStock.IsCommodityStocked(commodity, currentTown,
+                        economy != null && economy.GetCargo(commodity) > 0))
                 {
                     continue;
                 }
@@ -1943,7 +1950,8 @@ namespace Groundfire
             for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.All[i];
-                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def))
+                    || !GarageStock.IsEquipmentStocked(def, currentTown, EquipmentLoadoutStore.OwnedCount(def.Id) > 0))
                 {
                     continue;
                 }
@@ -1977,7 +1985,8 @@ namespace Groundfire
             int ownedCount = 0;
             foreach (WeaponDef def in WeaponCatalogue.All)
             {
-                if (!ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def)))
+                if (!ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
+                    || !GarageStock.IsWeaponStocked(def, currentTown, WeaponLoadoutStore.OwnedCount(def.Id) > 0))
                 {
                     continue;
                 }
@@ -3242,7 +3251,8 @@ namespace Groundfire
             {
                 foreach (WeaponDef def in WeaponCatalogue.ByRole(roles[r]))
                 {
-                    if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def)))
+                    if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
+                        && GarageStock.IsWeaponStocked(def, currentTown, WeaponLoadoutStore.OwnedCount(def.Id) > 0))
                     {
                         counts[r]++;
                     }
@@ -3318,7 +3328,8 @@ namespace Groundfire
             for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.All[i];
-                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def))
+                    || !GarageStock.IsEquipmentStocked(def, currentTown, EquipmentLoadoutStore.OwnedCount(def.Id) > 0))
                 {
                     continue;
                 }
@@ -3388,7 +3399,10 @@ namespace Groundfire
                 {
                     continue;
                 }
-                if (!ItemOrigin.Passes(tradingFilter, ItemOrigin.ForCommodity(commodity)))
+                if (!ItemOrigin.Passes(tradingFilter, ItemOrigin.ForCommodity(commodity))
+                    || !GarageStock.IsCommodityStocked(commodity, currentTown,
+                        EconomyManager.Instance != null
+                            && EconomyManager.Instance.GetCargo(commodity) > 0))
                 {
                     continue;
                 }
@@ -5444,6 +5458,7 @@ namespace Groundfire
             AddWeaponOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
             AddPurchaseQuantityRow();
+            AddInfoRow(GarageStock.DescribeItems(currentTown));
             AddInfoRow("Weapons for " + gameManager.EffectiveVehicleData().DisplayName
                 + " · Slots: 10 primary, 4 secondary, 2 turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo.");
 
@@ -5556,6 +5571,7 @@ namespace Groundfire
             foreach (WeaponDef def in WeaponCatalogue.ByRole(role))
             {
                 if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
+                    && GarageStock.IsWeaponStocked(def, currentTown, WeaponLoadoutStore.OwnedCount(def.Id) > 0)
                     && PassesBuyableOwnership(
                         WeaponLoadoutStore.OwnedCount(def.Id) > 0,
                         weaponOwnershipFilter))
@@ -7434,6 +7450,7 @@ namespace Groundfire
             // single header still fires from the loop below).
             if (!selectedEquipmentCategory.HasValue)
             {
+                AddInfoRow(GarageStock.DescribeItems(currentTown));
                 AddInfoRow("Equipment for " + gameManager.EffectiveVehicleData().DisplayName
                     + " · Fitted " + fitted.Count + " / " + EquipmentLoadoutStore.MaxEquipmentSlots
                     + " slots. Buying fits at once; overflow goes to cargo.");
@@ -7464,7 +7481,8 @@ namespace Groundfire
                 // item leaves no row and no category header (the header
                 // below only fires for the first SHOWN item of a
                 // category, so a category with no shown items vanishes).
-                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def))
+                    || !GarageStock.IsEquipmentStocked(def, currentTown, EquipmentLoadoutStore.OwnedCount(def.Id) > 0))
                 {
                     continue;
                 }
@@ -8170,6 +8188,7 @@ namespace Groundfire
             }
             AddCommodityOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
+            AddInfoRow(GarageStock.DescribeItems(currentTown));
             AddInfoRow("Prices here in " + DisplayTownName(currentTown) + ". Tap a commodity, pick a quantity below, then BUY or SELL.");
             int commodityRows = 0;
             for (int c = 0; c < CommodityData.CommodityCount; c++)
@@ -8183,7 +8202,9 @@ namespace Groundfire
                 }
                 // 2026-11-30 (Jesse): origin filter — a filtered-out
                 // commodity gets no row.
-                if (!ItemOrigin.Passes(tradingFilter, ItemOrigin.ForCommodity(commodity)))
+                if (!ItemOrigin.Passes(tradingFilter, ItemOrigin.ForCommodity(commodity))
+                    || !GarageStock.IsCommodityStocked(commodity, currentTown,
+                        economy.GetCargo(commodity) > 0))
                 {
                     continue;
                 }

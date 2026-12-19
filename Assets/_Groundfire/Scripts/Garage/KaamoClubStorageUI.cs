@@ -337,7 +337,7 @@ namespace Groundfire
             {
                 subtitleText.text = KaamoPirateOutposts.StorageAccessGranted
                     ? "Stored items stay here until you take them back. Taking back is free."
-                    : "Clear the pirate outposts — or toggle to Owned — to unlock storage.";
+                    : "Destroy the pirate outposts to unlock storage.";
             }
             if (toggleStateText != null)
             {
@@ -347,9 +347,18 @@ namespace Groundfire
             }
             if (toggleButtonText != null)
             {
+                // Build #413 (Jesse): no toggling to Owned until
+                // the pirate outposts there are destroyed — the
+                // button says what is left instead of promising a
+                // claim it would refuse.
                 toggleButtonText.text = owned
                     ? "Toggle: Pirates Present"
-                    : "Toggle: Owned";
+                    : KaamoPirateOutposts.OutpostsRemaining > 0
+                        ? "Destroy Outposts First ("
+                            + KaamoPirateOutposts.OutpostsRemaining
+                            + " of " + KaamoPirateOutposts.OutpostCount
+                            + " left)"
+                        : "Toggle: Owned";
             }
         }
 

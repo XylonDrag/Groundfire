@@ -630,20 +630,11 @@ namespace Groundfire
         };
         private static readonly float[] ParkedBayLocalYaw = new float[] { 14f, -14f, -10f, 10f };
 
-        /// <summary>Filler bays when the player owns fewer than 4
-        /// other parkable vehicles: stock garage vehicles, in a
-        /// fixed order so the hangar reads the same every visit.</summary>
-        private static readonly VehicleId[] ParkedFillerIds = new VehicleId[]
-        {
-            VehicleId.Duster, VehicleId.Bulwark, VehicleId.Mammoth, VehicleId.DeLorean,
-        };
-
-        /// <summary>Filler bays at the underwater station: the Deep
-        /// submarines, not land vehicles.</summary>
-        private static readonly VehicleId[] ParkedFillerSubIds = new VehicleId[]
-        {
-            VehicleId.SubIno, VehicleId.SubOkeanos, VehicleId.SubTriops, VehicleId.SubDagon,
-        };
+        // Build #413 (Jesse 2026-12-18): no fixed filler ships.
+        // The parked bays display ships actually stocked at THIS
+        // hangar (ChooseParkedIds), seeded per hangar, so every
+        // hangar shows a different set — the old Duster / Bulwark
+        // / Mammoth / DeLorean row appeared in every garage.
 
         private readonly List<GameObject> parkedRoots = new List<GameObject>();
 
@@ -2499,54 +2490,79 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Which ships park, in bay order: the player's other owned
-        /// vehicles first, then garage-vehicle fillers until the
-        /// bays are full. Owned submarines only park at the
-        /// underwater station (a sub hull in the Dusthaven garage
-        /// would read as a bug); owned land vehicles park anywhere.
-        /// Fillers follow the location too — subs at the water
-        /// station, land vehicles everywhere else. excludeId is the
-        /// vehicle currently previewed as featured: it must never
-        /// also appear in a bay while it is centre stage.
+        /// Which ships park, in bay order (build #413, Jesse
+        /// 2026-12-18): ONLY ships actually stocked for sale at
+        /// this hangar — GarageStock.IsStocked for this town with
+        /// ownedOrCurrent false, so the owned / current / Cloud
+        /// Cutter always-listed exceptions never park here (the
+        /// Cloud Cutter would otherwise sit in every hangar).
+        /// Candidates are ranked by a stable hash of (town,
+        /// vehicle) and the top ParkedBayCount park, so each
+        /// hangar displays its own different set, the same set on
+        /// every visit to that hangar. Faction hangars display
+        /// their faction's ships (plus their stocked miscellany),
+        /// Void only Void ships, Dune only Dune vehicles (a pool
+        /// of two, so two bays fill there), underwater stations
+        /// only underwater vehicles. The featured vehicle and the
+        /// previewed vehicle never also appear in a bay.
         /// </summary>
         private static List<VehicleId> ChooseParkedIds(VehicleId featured, VehicleId? excludeId)
         {
-            List<VehicleId> result = new List<VehicleId>();
-            if (GameManager.Instance != null && GameManager.Instance.OwnedVehicles != null)
+            TownId town = GarageUI.Instance != null
+                ? GarageUI.Instance.CurrentGarageTown
+                : GameManager.Instance != null
+                    ? GameManager.Instance.CurrentTown
+                    : TownId.Dusthaven;
+            List<VehicleId> candidates = new List<VehicleId>();
+            foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
             {
-                foreach (VehicleSaveData entry in GameManager.Instance.OwnedVehicles)
-                {
-                    if (entry == null || entry.id == featured || entry.id == excludeId)
-                    {
-                        continue;
-                    }
-                    if (!IsParkable(entry.id) || result.Contains(entry.id))
-                    {
-                        continue;
-                    }
-                    result.Add(entry.id);
-                    if (result.Count >= ParkedBayCount)
-                    {
-                        return result;
-                    }
-                }
-            }
-            VehicleId[] fillers = CurrentEnvironment == HangarEnvironment.Underwater
-                ? ParkedFillerSubIds
-                : ParkedFillerIds;
-            foreach (VehicleId id in fillers)
-            {
-                if (result.Count >= ParkedBayCount)
-                {
-                    break;
-                }
-                if (id == featured || id == excludeId || result.Contains(id) || !IsParkable(id))
+                if (id == featured || id == excludeId
+                    || id == VehicleId.CloudCutter)
                 {
                     continue;
                 }
-                result.Add(id);
+                if (!GarageStock.IsStocked(id, town, false))
+                {
+                    continue;
+                }
+                if (!IsParkable(id))
+                {
+                    continue;
+                }
+                candidates.Add(id);
             }
-            return result;
+            candidates.Sort(delegate(VehicleId a, VehicleId b)
+            {
+                int byRank = DisplayRank(town, a).CompareTo(DisplayRank(town, b));
+                return byRank != 0 ? byRank : ((int)a).CompareTo((int)b);
+            });
+            if (candidates.Count > ParkedBayCount)
+            {
+                candidates.RemoveRange(ParkedBayCount,
+                    candidates.Count - ParkedBayCount);
+            }
+            return candidates;
+        }
+
+        /// <summary>Stable per-hangar display rank: the same
+        /// (town, vehicle) always ranks the same, so a hangar's
+        /// displayed set is fixed across visits while differing
+        /// hangar to hangar. Strong mix (splitmix-style) so
+        /// neighbouring towns do not pick neighbouring ships.</summary>
+        private static int DisplayRank(TownId town, VehicleId id)
+        {
+            unchecked
+            {
+                int h = (int)town * unchecked((int)0x9E3779B1)
+                    ^ (int)id * unchecked((int)0x85EBCA6B)
+                    ^ unchecked((int)0x27D4EB2F);
+                h ^= h >> 15;
+                h *= unchecked((int)0x2C1B3C6D);
+                h ^= h >> 12;
+                h *= unchecked((int)0x297A2D39);
+                h ^= h >> 15;
+                return h & 0x7fffffff;
+            }
         }
 
         private static bool IsParkable(VehicleId id)

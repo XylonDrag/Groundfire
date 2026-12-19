@@ -563,6 +563,13 @@ namespace Groundfire
             // carry-over and the #262 wingman carry-over fixed by
             // the resets above.
             MineGateway.ClearUnderground();
+            // Kaamo Club (build #413, Jesse 2026-12-18): a new
+            // game starts with the club NOT owned — pirates
+            // present, all five outposts standing, storage empty.
+            // Without this the previous game's Kaamo statics
+            // carried into the new game (and its save).
+            KaamoPirateOutposts.ResetForNewGame();
+            KaamoClubStorage.ResetForNewGame();
             SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
             // A new game starts at the spawn with no dock yet — seed
             // the autosave here so a death before the first dock

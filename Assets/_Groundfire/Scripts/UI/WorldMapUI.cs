@@ -157,6 +157,47 @@ namespace Groundfire
         private float markerTimer;
         private float worldCheckTimer;
 
+        // Build #413 (Jesse: WORLD MAP froze the game on a new
+        // game): towns grouped by world, built once. A rebuild
+        // used to scan all 13,051 TownIds (Enum.GetValues
+        // boxing + the WorldOf range chain) on every open.
+        private static Dictionary<WorldId, List<TownId>> townsByWorld;
+
+        private static List<TownId> TownsOf(WorldId world)
+        {
+            if (townsByWorld == null)
+            {
+                townsByWorld = new Dictionary<WorldId, List<TownId>>();
+                int count = System.Enum.GetValues(typeof(TownId)).Length;
+                for (int t = 0; t < count; t++)
+                {
+                    TownId town = (TownId)t;
+                    WorldId w = WorldData.WorldOf(town);
+                    List<TownId> list;
+                    if (!townsByWorld.TryGetValue(w, out list))
+                    {
+                        list = new List<TownId>();
+                        townsByWorld[w] = list;
+                    }
+                    list.Add(town);
+                }
+            }
+            List<TownId> result;
+            return townsByWorld.TryGetValue(world, out result)
+                ? result : new List<TownId>();
+        }
+
+        // Build #413: label width without Text.preferredWidth
+        // (that forces a text-layout pass per label while the
+        // map is opening). Arial at these sizes averages
+        // ~0.58 em per glyph; de-overlap only needs an
+        // approximation, and the tap hit area tolerates it.
+        private static float EstimateLabelWidth(string text, int fontSize)
+        {
+            int len = text != null ? text.Length : 0;
+            return Mathf.Max(24f, len * fontSize * 0.58f + 6f);
+        }
+
         private struct LabelEntry
         {
             public Text label;
@@ -184,6 +225,10 @@ namespace Groundfire
             // 2026-12-04 (build 83): tap diagnostic — a logcat
             // line proves the tap reached the map.
             Debug.Log("[WorldMapUI] Open");
+            if (IsOpen)
+            {
+                return true;
+            }
             if (mapRoot == null)
             {
                 try
@@ -283,11 +328,13 @@ namespace Groundfire
 
         private WorldId CurrentPlayerWorld()
         {
-            GameManager gm = GameManager.Instance;
-            if (gm != null && gm.PlayerVehicle != null)
-            {
-                return WorldData.WorldForX(gm.PlayerVehicle.transform.position.x);
-            }
+            // Build #413: CurrentWorld is authoritative (every
+            // travel funnel assigns it, and the floating origin
+            // keys off it). Deriving the world from render-space
+            // x could disagree during an origin shift / new-game
+            // spawn and retrigger a full RebuildDots every
+            // 0.5 s — destroy + recreate ~70 UI objects forever,
+            // which reads as a frozen game.
             return GameManager.CurrentWorld;
         }
 
@@ -776,13 +823,12 @@ namespace Groundfire
             // worlds.
             // 2026-12-14 (build #384): twelfth time — Earth towns
             // 759-786 had no dots. Enum-derived, never stale again.
-            for (int t = 0; t < System.Enum.GetValues(typeof(TownId)).Length; t++)
+            // Build #413: only this world's towns (cached) —
+            // never the full 13,051-town scan again.
+            List<TownId> shownTowns = TownsOf(shownWorld);
+            for (int t = 0; t < shownTowns.Count; t++)
             {
-                TownId town = (TownId)t;
-                if (WorldData.WorldOf(town) != shownWorld)
-                {
-                    continue;
-                }
+                TownId town = shownTowns[t];
                 // 2026-12-07 (build #202 — Jesse: no mine in
                 // Vossk or Void): skip those worlds' mine towns —
                 // there is no mine entrance, tunnel or garage at
@@ -1258,7 +1304,7 @@ namespace Groundfire
             labelRect.anchorMin = new Vector2(0.5f, 0.5f);
             labelRect.anchorMax = new Vector2(0.5f, 0.5f);
             labelRect.pivot = new Vector2(0f, 0.5f);
-            float width = label.preferredWidth + 6f;
+            float width = EstimateLabelWidth(name, LabelFontSize);
             labelRect.sizeDelta = new Vector2(width, LabelHeight);
             bool onLeft = p.x > mapPixelW * 0.2f;
             labelRect.pivot = onLeft ? new Vector2(1f, 0.5f) : new Vector2(0f, 0.5f);
@@ -1328,7 +1374,7 @@ namespace Groundfire
             labelRect.anchorMin = new Vector2(0.5f, 0.5f);
             labelRect.anchorMax = new Vector2(0.5f, 0.5f);
             labelRect.pivot = new Vector2(0.5f, 0.5f);
-            labelRect.sizeDelta = new Vector2(label.preferredWidth + 6f, LabelHeight);
+            labelRect.sizeDelta = new Vector2(EstimateLabelWidth(text, LabelFontSize), LabelHeight);
             labelRect.anchoredPosition = p;
             dotObjects.Add(label.gameObject);
 
@@ -1780,18 +1826,35 @@ namespace Groundfire
             float inset = 14f;
             p.x = Mathf.Clamp(p.x, -mapPixelW * 0.5f + inset, mapPixelW * 0.5f - inset);
             p.y = Mathf.Clamp(p.y, -mapPixelH * 0.5f + inset, mapPixelH * 0.5f - inset);
-            playerArrowRect.anchoredPosition = p;
+            if ((playerArrowRect.anchoredPosition - p).sqrMagnitude > 0.01f)
+            {
+                playerArrowRect.anchoredPosition = p;
+            }
             // Yaw 0 faces +z (north, up on the map); yaw 90 faces
             // +x (east, right). The arrow glyph points up at
             // rotation 0, so rotate it by −yaw.
             float yaw = t.eulerAngles.y;
             playerArrowRect.localEulerAngles = new Vector3(0f, 0f, -yaw);
             playerArrowText.color = onMap ? Color.white : OffMapColor;
-            playerArrowText.gameObject.SetActive(true);
+            if (!playerArrowText.gameObject.activeSelf)
+            {
+                playerArrowText.gameObject.SetActive(true);
+            }
             RectTransform youRect = playerYouText.rectTransform;
-            youRect.anchoredPosition = new Vector2(p.x, p.y - 22f);
-            playerYouText.text = onMap ? "YOU" : "YOU — OFF MAP";
-            playerYouText.gameObject.SetActive(true);
+            Vector2 youPos = new Vector2(p.x, p.y - 22f);
+            if ((youRect.anchoredPosition - youPos).sqrMagnitude > 0.01f)
+            {
+                youRect.anchoredPosition = youPos;
+            }
+            string youText = onMap ? "YOU" : "YOU — OFF MAP";
+            if (playerYouText.text != youText)
+            {
+                playerYouText.text = youText;
+            }
+            if (!playerYouText.gameObject.activeSelf)
+            {
+                playerYouText.gameObject.SetActive(true);
+            }
         }
 
         private void RefreshMarkers(bool force)
@@ -1836,8 +1899,14 @@ namespace Groundfire
             if (destMarkerText != null)
             {
                 bool showDest = destPos.HasValue;
-                destMarkerText.gameObject.SetActive(showDest);
-                destLabelText.gameObject.SetActive(showDest);
+                if (destMarkerText.gameObject.activeSelf != showDest)
+                {
+                    destMarkerText.gameObject.SetActive(showDest);
+                }
+                if (destLabelText.gameObject.activeSelf != showDest)
+                {
+                    destLabelText.gameObject.SetActive(showDest);
+                }
                 if (showDest)
                 {
                     destMarkerText.rectTransform.anchoredPosition =
@@ -1848,7 +1917,7 @@ namespace Groundfire
                         lastDestLabel = text;
                         destLabelText.text = text;
                         destLabelText.rectTransform.sizeDelta =
-                            new Vector2(destLabelText.preferredWidth + 6f, LabelHeight);
+                            new Vector2(EstimateLabelWidth(text, LabelFontSize), LabelHeight);
                     }
                     destLabelText.rectTransform.anchoredPosition =
                         MapTransform(destPos.Value) + new Vector2(16f, 0f);
@@ -1857,8 +1926,14 @@ namespace Groundfire
             if (missionMarkerText != null)
             {
                 bool showMission = missionPos.HasValue;
-                missionMarkerText.gameObject.SetActive(showMission);
-                missionLabelText.gameObject.SetActive(showMission);
+                if (missionMarkerText.gameObject.activeSelf != showMission)
+                {
+                    missionMarkerText.gameObject.SetActive(showMission);
+                }
+                if (missionLabelText.gameObject.activeSelf != showMission)
+                {
+                    missionLabelText.gameObject.SetActive(showMission);
+                }
                 if (showMission)
                 {
                     missionMarkerText.rectTransform.anchoredPosition =
@@ -1869,7 +1944,7 @@ namespace Groundfire
                         lastMissionLabel = text;
                         missionLabelText.text = text;
                         missionLabelText.rectTransform.sizeDelta =
-                            new Vector2(missionLabelText.preferredWidth + 6f, LabelHeight);
+                            new Vector2(EstimateLabelWidth(text, LabelFontSize), LabelHeight);
                     }
                     missionLabelText.rectTransform.anchoredPosition =
                         MapTransform(missionPos.Value) + new Vector2(16f, 0f);

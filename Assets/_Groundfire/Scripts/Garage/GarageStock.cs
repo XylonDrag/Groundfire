@@ -166,6 +166,114 @@ namespace Groundfire
             }
         }
 
+
+        // ---- Build #413 item stock (Jesse 2026-12-18) ----
+        // "All garages and stations should have random weapons
+        // equipment and commodities. With the exception of faction
+        // worlds they should carry primarily their own."
+        // Items carry no faction field in the catalogues, so each
+        // item has a faction AFFINITY: explicit where the data
+        // names one (Signature: X equipment, GoF1 Vossk weapons,
+        // system-named drinks/goods, Void crystals/essence),
+        // otherwise a stable hash split across the four factions
+        // (Jewel's call, flagged). A faction garage stocks ALL of
+        // its own-affinity items plus a random miscellany of the
+        // rest (~65-70% own); every other garage/station (incl.
+        // Void, Dune, underwater -- the vehicle-only rules do not
+        // extend to items) stocks a random ~40% selection. Same
+        // stable per-town hash as vehicles: same station, same
+        // stock every visit, different station to station.
+        // Owned/fitted/in-cargo items are ALWAYS listed, so stock
+        // can never strand fitting or selling what you hold.
+        public static StockKind ItemAffinity(string id, string name)
+        {
+            string n = name ?? "";
+            if (n.Contains("Signature: Terran")) return StockKind.Terran;
+            if (n.Contains("Signature: Vossk")) return StockKind.Vossk;
+            if (n.Contains("Signature: Nivelian")) return StockKind.Nivelian;
+            if (n.Contains("Signature: Midorian")) return StockKind.Midorian;
+            if (n.Contains("Vossk") || n.Contains("V'ikka")
+                || n.Contains("S'kloptorr") || n.Contains("Y'mirr")
+                || n.Contains("Oom'bak") || n.Contains("K'ontrr")
+                || n.Contains("Ni'mrrod")) return StockKind.Vossk;
+            if (n.Contains("Suteo") || n.Contains("Behén")
+                || n.Contains("Weymire") || n.Contains("Nesla"))
+                return StockKind.Nivelian;
+            if (n.Contains("Eanya") || n.Contains("Mido"))
+                return StockKind.Midorian;
+            if (n.Contains("Pan Whiskey") || n.Contains("Wolf-Reiser")
+                || n.Contains("Aquila") || n.Contains("Buntta")
+                || n.Contains("Union") || n.Contains("Vulpes")
+                || n.Contains("Magnetar") || n.Contains("Prospero")
+                || n.Contains("Pescal") || n.Contains("Augmenta"))
+                return StockKind.Terran;
+            if (n.Contains("Void Crystal") || n.Contains("Void Essence"))
+                return StockKind.Void;
+            int roll = Roll(0, StringSalt(id) ^ 0x2c1b);
+            if (roll < 220) return StockKind.Terran;
+            if (roll < 440) return StockKind.Vossk;
+            if (roll < 660) return StockKind.Nivelian;
+            if (roll < 880) return StockKind.Midorian;
+            return StockKind.Other;
+        }
+
+        public static bool IsItemStocked(string id, string name,
+            TownId town, bool owned)
+        {
+            if (owned) return true;
+            StockKind kind = KindForTown(town);
+            int salt = StringSalt(id) ^ 0x51ab;
+            switch (kind)
+            {
+                case StockKind.Terran:
+                case StockKind.Vossk:
+                case StockKind.Nivelian:
+                case StockKind.Midorian:
+                    if (ItemAffinity(id, name) == kind) return true;
+                    return Roll(town, salt) < 120;
+                default:
+                    return Roll(town, salt) < 400;
+            }
+        }
+
+        public static bool IsWeaponStocked(WeaponDef def, TownId town,
+            bool owned)
+        {
+            return def != null && !def.NotBuyable
+                && IsItemStocked(def.Id, def.Name, town, owned);
+        }
+
+        public static bool IsEquipmentStocked(EquipmentDef def,
+            TownId town, bool owned)
+        {
+            return def != null
+                && IsItemStocked(def.Id, def.Name, town, owned);
+        }
+
+        public static bool IsCommodityStocked(CommodityId commodity,
+            TownId town, bool owned)
+        {
+            return IsItemStocked("commodity_" + (int)commodity,
+                CommodityData.DisplayName(commodity), town, owned);
+        }
+
+        public static string DescribeItems(TownId town)
+        {
+            switch (KindForTown(town))
+            {
+                case StockKind.Terran:
+                    return "Stock here: primarily Terran weapons, equipment and commodities, plus a random miscellany. Owned items always listed.";
+                case StockKind.Vossk:
+                    return "Stock here: primarily Vossk weapons, equipment and commodities, plus a random miscellany. Owned items always listed.";
+                case StockKind.Nivelian:
+                    return "Stock here: primarily Nivelian weapons, equipment and commodities, plus a random miscellany. Owned items always listed.";
+                case StockKind.Midorian:
+                    return "Stock here: primarily Midorian weapons, equipment and commodities, plus a random miscellany. Owned items always listed.";
+                default:
+                    return "Stock here: a random selection of weapons, equipment and commodities. Owned items always listed.";
+            }
+        }
+
         public static bool IsModStocked(ModVehicleDef def, TownId town,
             bool ownedOrCurrent)
         {
