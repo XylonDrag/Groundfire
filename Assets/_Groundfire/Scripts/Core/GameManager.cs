@@ -70,11 +70,31 @@ namespace Groundfire
         // save load all switch the theme the same way. Setting
         // the same world again is a no-op.
         private static WorldId currentWorld = WorldId.Terran;
+
+        // Build #414 (Jesse 2026-12-18): visited worlds for the
+        // Galaxy Map — every world this save has been to, marked
+        // in the CurrentWorld setter below (every travel funnel
+        // assigns CurrentWorld, so gate / Khador / Galaxy Map /
+        // approach / load / respawn arrivals all record).
+        // Per-save: BuildSaveData writes it, ApplySaveData
+        // replaces it, StartNewGame resets it to the start.
+        private static readonly HashSet<int> visitedWorldIds =
+            new HashSet<int>();
+
+        public static bool HasVisited(WorldId world)
+        {
+            return visitedWorldIds.Contains((int)world);
+        }
+
         public static WorldId CurrentWorld
         {
             get { return currentWorld; }
             set
             {
+                // Mark before the no-op return: arriving where
+                // you already are (new-game start, load into the
+                // same world) still counts as visited.
+                visitedWorldIds.Add((int)value);
                 if (currentWorld == value)
                 {
                     return;
@@ -570,6 +590,12 @@ namespace Groundfire
             // carried into the new game (and its save).
             KaamoPirateOutposts.ResetForNewGame();
             KaamoClubStorage.ResetForNewGame();
+            // Build #414: visited worlds reset with the new
+            // game — only the Terran start counts (the setter
+            // above may have been a no-op from a Terran save,
+            // and the previous game's set must not carry over).
+            visitedWorldIds.Clear();
+            visitedWorldIds.Add((int)WorldId.Terran);
             SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
             // A new game starts at the spawn with no dock yet — seed
             // the autosave here so a death before the first dock
@@ -723,6 +749,12 @@ namespace Groundfire
             data.currentVehicle = CurrentVehicle;
             data.currentTown = CurrentTown;
             data.currentWorld = CurrentWorld;
+            // Build #414: visited worlds, sorted for a stable
+            // save file. The current world is always in the set
+            // (the setter marks it), so a save never loads with
+            // its own world unvisited.
+            data.visitedWorlds = new List<int>(visitedWorldIds);
+            data.visitedWorlds.Sort();
             data.playtimeSeconds = PlaytimeSeconds;
             // 2026-11-29 (save slots): stamp the save time so the
             // slot-select screen can show when each slot was saved.
@@ -827,6 +859,19 @@ namespace Groundfire
             // (data.fuel is still saved, format unchanged.)
             savedFuel = VehicleController.FuelCapacity;
             CurrentTown = data.currentTown;
+            // Build #414: visited worlds come from THIS save —
+            // replace the set before CurrentWorld is assigned
+            // below (its setter then marks the saved world).
+            // Old saves have no list: empty set, current world
+            // marked by the setter, nothing else claimed.
+            visitedWorldIds.Clear();
+            if (data.visitedWorlds != null)
+            {
+                foreach (int id in data.visitedWorlds)
+                {
+                    visitedWorldIds.Add(id);
+                }
+            }
             // 2026-12-02 (build 16 world layer): restore the saved
             // world BEFORE the OnApplySaveData event fires — the
             // space/mine restores read it to decide whether their

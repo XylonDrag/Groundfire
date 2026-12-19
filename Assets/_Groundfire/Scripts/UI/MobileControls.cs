@@ -764,12 +764,16 @@ namespace Groundfire
         // the sonar scope box (HUD.cs, dive-only panel); tap again
         // brings it back. Same pattern as RADAR (toggle / persist
         // / hideable). The static flag mirrors it so HUD can gate
-        // the sonar panel on it. Both buttons stay visible so
-        // either box can always be brought back.
+        // the sonar panel on it. RADAR stays visible so its box
+        // can always be brought back; SONAR is underwater-only
+        // (build #414, Jesse 2026-12-18 — see the Update poll).
         private const string SonarHiddenPrefKey = "Groundfire.SonarHidden";
         public static bool SonarHidden { get; private set; }
         private Button sonarButton;
         private Text sonarLabel;
+        // Build #414: change-detection for the underwater-only
+        // SONAR button poll (same pattern as diveButtonsVisible).
+        private bool sonarButtonVisible;
         // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving a
         // hangar turns the toggle off for 10 s so the garage does
         // not re-open at once while the vehicle still stands in
@@ -2191,6 +2195,29 @@ namespace Groundfire
                         DiveHeld = false;
                         AscendHeld = false;
                     }
+                }
+            }
+            // 2026-12-18 (build #414 — Jesse): SHOW/HIDE SONAR is
+            // underwater-only — the scope it toggles is dive-only
+            // (HUD.IsSonarVisible), so the button follows the same
+            // gate (diving, not in space) and hides on land, in
+            // the sky and in space. Same poll pattern as DIVE /
+            // ASCEND above: NOT in hideableButtons, the poll gates
+            // it with !ButtonsHidden so HIDE BUTTONS can never
+            // fight the change-detection flag. The persisted
+            // SonarHidden state is untouched — dive again and the
+            // button (and scope) return as the player left them.
+            if (sonarButton != null)
+            {
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                bool showSonar = vehicle != null && vehicle.IsDiving
+                    && !JumpGateSystem.IsInSpace && !ButtonsHidden;
+                if (showSonar != sonarButtonVisible
+                    || sonarButton.gameObject.activeSelf != showSonar)
+                {
+                    sonarButtonVisible = showSonar;
+                    sonarButton.gameObject.SetActive(showSonar);
                 }
             }
             // 2026-12-11 (build #337 — Jesse): flight pair —
@@ -6957,10 +6984,10 @@ namespace Groundfire
             // with the short label so the first fit lands on the
             // round 84x80 floor, then sized to the wider label
             // ("SHOW SONAR") so the swap never clips — the same
-            // two-step shape as HIDE BUTTONS. The button itself
-            // stays visible so the sonar can always be brought
-            // back; it hides with HIDE BUTTONS like every other
-            // gameplay button (see hideableButtons below).
+            // two-step shape as HIDE BUTTONS. Build #414 (Jesse
+            // 2026-12-18): the button is underwater-only — created
+            // hidden, shown by the Update poll while diving (NOT
+            // in hideableButtons; the poll gates HIDE BUTTONS).
             sonarButton = CreateTapButton("SonarButton", "SONAR", 64f);
             RectTransform sonarRect = sonarButton.GetComponent<RectTransform>();
             sonarRect.anchorMin = new Vector2(0f, 0f);
@@ -6981,6 +7008,9 @@ namespace Groundfire
             FitButtonToLabel(sonarButton.gameObject, 140f, ButtonLabelPad);
             sonarButton.onClick.AddListener(OnSonarTapped);
             UpdateSonarLabel();
+            // Build #414: underwater-only — start hidden; the
+            // Update poll shows it on the first diving frame.
+            sonarButton.gameObject.SetActive(false);
 
             // 2026-12-08 (build #262, Jesse): WINGMEN — tap button
             // that opens the wingman command popup (the five GoF2
@@ -7289,12 +7319,12 @@ namespace Groundfire
             // HIDE BUTTONS toggle. Its label state is independent
             // and is untouched by the hide.
             hideableButtons.Add(hideLabelsButton.gameObject);
-            // 2026-12-05 (build #163, Jesse): the RADAR + SONAR
-            // toggles hide with the rest, like HIDE LABELS —
-            // their radar / sonar state is independent and is
-            // untouched by the hide.
+            // 2026-12-05 (build #163, Jesse): the RADAR toggle
+            // hides with the rest, like HIDE LABELS — its radar
+            // state is independent and untouched by the hide.
+            // Build #414: SONAR is NOT here — underwater-only,
+            // owned by the Update poll (see above).
             hideableButtons.Add(radarButton.gameObject);
-            hideableButtons.Add(sonarButton.gameObject);
             // Apply the restored choice (Awake) so a restart opens
             // in the state the player left.
             ApplyButtonsHidden();
@@ -9180,6 +9210,29 @@ namespace Groundfire
             return -1;
         }
 
+        // Build #414 (Jesse 2026-12-18): visited planets /
+        // systems on the Galaxy Map. A system counts visited
+        // when any of its worlds has been visited; the counts
+        // feed the category links and the detail header.
+        private static int GalaxySystemVisitedWorlds(int index)
+        {
+            int visited = 0;
+            WorldId[] worlds = GalaxySystems[index].Worlds;
+            for (int i = 0; i < worlds.Length; i++)
+            {
+                if (GameManager.HasVisited(worlds[i]))
+                {
+                    visited++;
+                }
+            }
+            return visited;
+        }
+
+        private static bool GalaxySystemVisited(int index)
+        {
+            return GalaxySystemVisitedWorlds(index) > 0;
+        }
+
         // Build #403 (Jesse, 2026-12-18): Galaxy Map pages by
         // CATEGORY — "set it up by category. Like Galaxy on
         // Fire 2 systems, Dune system etc." Eight pages, every
@@ -9835,7 +9888,7 @@ namespace Groundfire
                 legendRect.anchorMin = new Vector2(0.5f, 0.5f);
                 legendRect.anchorMax = new Vector2(0.5f, 0.5f);
                 legendRect.pivot = new Vector2(0.5f, 0.5f);
-                legendRect.sizeDelta = new Vector2(560f, 296f);
+                legendRect.sizeDelta = new Vector2(560f, 330f); // build #414: room for the VISITED line
                 legendRect.anchoredPosition = Vector2.zero;
                 string[] legendLines = new string[]
                 {
@@ -9843,6 +9896,7 @@ namespace Groundfire
                     "Gold diamond — selected / mission system",
                     "Gold ring + diamond on a planet in space — that planet has the jumpgate",
                     "Gold halo — YOU ARE HERE",
+                    "Green VISITED — planet / system already visited (dim = not yet)",
                     "Gold marker — next story mission",
                     "Silver marker — next freelance mission",
                     "< PREV / NEXT > — switch category pages",
@@ -9855,7 +9909,7 @@ namespace Groundfire
                     lineRect.anchorMin = new Vector2(0f, 1f);
                     lineRect.anchorMax = new Vector2(1f, 1f);
                     lineRect.pivot = new Vector2(0f, 1f);
-                    lineRect.anchoredPosition = new Vector2(14f, -14f - i * 34f);
+                    lineRect.anchoredPosition = new Vector2(14f, -14f - i * 32f); // build #414: 9 lines
                     lineRect.sizeDelta = new Vector2(-28f, 30f);
                     lineText.alignment = TextAnchor.MiddleLeft;
                 }
@@ -10276,10 +10330,21 @@ namespace Groundfire
                     bool here = p == currentPage
                         || System.Array.IndexOf(
                             category.Systems, currentSystem) >= 0;
+                    // Build #414: visited-system count per
+                    // category, on the link's second line.
+                    int visitedSystems = 0;
+                    foreach (int sys in category.Systems)
+                    {
+                        if (GalaxySystemVisited(sys))
+                        {
+                            visitedSystems++;
+                        }
+                    }
                     string label = category.Title + "\n"
                         + category.Systems.Length
                         + (category.Systems.Length == 1
                             ? " system" : " systems")
+                        + "  •  " + visitedSystems + " visited"
                         + (here
                             ? "  •  YOU ARE HERE" : "");
                     Button link = CreateGalaxyMapTextButton(
@@ -10556,7 +10621,11 @@ namespace Groundfire
             }
             if (galaxyInfoCountText != null)
             {
-                galaxyInfoCountText.text = system.MemberLabel;
+                // Build #414: how much of this system has been
+                // visited, beside the planet count.
+                galaxyInfoCountText.text = system.MemberLabel
+                    + "  •  " + GalaxySystemVisitedWorlds(systemIndex)
+                    + "/" + system.Worlds.Length + " visited";
             }
             Vector2 sunPos = systemIndex == 1 ? // Astere (v370 reorder)
                  new Vector2(0f, 10f) : Vector2.zero;
@@ -10945,6 +11014,14 @@ namespace Groundfire
         {
             GalaxySystemInfo system = GalaxySystems[index];
             bool isCurrent = index == currentSystem;
+            // Build #414: visited systems keep full accent +
+            // VISITED label; unvisited dim to half accent.
+            bool visited = GalaxySystemVisited(index);
+            Color accent = visited || isCurrent
+                ? system.AccentColor
+                : new Color(system.AccentColor.r * 0.5f,
+                    system.AccentColor.g * 0.5f,
+                    system.AccentColor.b * 0.5f, 1f);
             GameObject pointObj = new GameObject("GalaxySystemPoint_" + system.Name.Replace(" ", ""));
             pointObj.transform.SetParent(galaxyMapContent, false);
             // Tap target: a generous invisible square over the
@@ -10999,7 +11076,7 @@ namespace Groundfire
             discObj.transform.SetParent(pointObj.transform, false);
             Image discImage = discObj.AddComponent<Image>();
             discImage.sprite = GoF2RoundButtonStyle.Centre;
-            discImage.color = system.AccentColor;
+            discImage.color = accent; // build #414: dim if unvisited
             discImage.raycastTarget = false;
             RectTransform discRect = discObj.GetComponent<RectTransform>();
             discRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -11020,7 +11097,7 @@ namespace Groundfire
             // Name under the disc; member count under that;
             // "YOU ARE HERE" under that on the current system.
             Text nameText = CreateLabel(pointObj.transform, system.Name, 17);
-            nameText.color = system.AccentColor;
+            nameText.color = accent; // build #414: dim if unvisited
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -11048,6 +11125,19 @@ namespace Groundfire
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
                 hereRect.sizeDelta = new Vector2(200f, 14f);
                 hereRect.anchoredPosition = new Vector2(0f, -42f);
+            }
+            else if (visited)
+            {
+                // Build #414: VISITED in the YOU ARE HERE slot.
+                Text visitedText = CreateLabel(pointObj.transform, "VISITED", 12);
+                visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
+                visitedText.alignment = TextAnchor.MiddleCenter;
+                RectTransform visitedRect = visitedText.rectTransform;
+                visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
+                visitedRect.anchorMax = new Vector2(0.5f, 0.5f);
+                visitedRect.pivot = new Vector2(0.5f, 0.5f);
+                visitedRect.sizeDelta = new Vector2(200f, 14f);
+                visitedRect.anchoredPosition = new Vector2(0f, -42f);
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last system).
@@ -11085,6 +11175,14 @@ namespace Groundfire
             // a plain world match (Earth Terran, Mars, and the
             // seven new worlds alike).
             bool isCurrent = planet.World == current; // build #383: plain world match (Earth separate from Eden Prime)
+            // Build #414: visited planets full accent + VISITED
+            // label; unvisited dim to half accent.
+            bool visited = GameManager.HasVisited(planet.World);
+            Color accent = visited || isCurrent
+                ? planet.AccentColor
+                : new Color(planet.AccentColor.r * 0.5f,
+                    planet.AccentColor.g * 0.5f,
+                    planet.AccentColor.b * 0.5f, 1f);
             GameObject pointObj = new GameObject("GalaxySolPoint_" + index);
             pointObj.transform.SetParent(galaxyMapContent, false);
             Image hitImage = pointObj.AddComponent<Image>();
@@ -11129,7 +11227,7 @@ namespace Groundfire
             discObj.transform.SetParent(pointObj.transform, false);
             Image discImage = discObj.AddComponent<Image>();
             discImage.sprite = GoF2RoundButtonStyle.Centre;
-            discImage.color = planet.AccentColor;
+            discImage.color = accent; // build #414: dim if unvisited
             discImage.raycastTarget = false;
             RectTransform discRect = discObj.GetComponent<RectTransform>();
             discRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -11139,7 +11237,7 @@ namespace Groundfire
             discRect.anchoredPosition = new Vector2(0f, 28f);
             Text nameText = CreateLabel(pointObj.transform, planet.Name,
                 planet.Name.Length > 18 ? 13 : 18);
-            nameText.color = planet.AccentColor;
+            nameText.color = accent; // build #414: dim if unvisited
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -11158,6 +11256,19 @@ namespace Groundfire
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
                 hereRect.sizeDelta = new Vector2(170f, 20f);
                 hereRect.anchoredPosition = new Vector2(0f, -52f);
+            }
+            else if (visited)
+            {
+                // Build #414: VISITED in the YOU ARE HERE slot.
+                Text visitedText = CreateLabel(pointObj.transform, "VISITED", 13);
+                visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
+                visitedText.alignment = TextAnchor.MiddleCenter;
+                RectTransform visitedRect = visitedText.rectTransform;
+                visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
+                visitedRect.anchorMax = new Vector2(0.5f, 0.5f);
+                visitedRect.pivot = new Vector2(0.5f, 0.5f);
+                visitedRect.sizeDelta = new Vector2(170f, 20f);
+                visitedRect.anchoredPosition = new Vector2(0f, -52f);
             }
             int captured = index;
             DestRowTapHandler tapHandler = pointObj.AddComponent<DestRowTapHandler>();
@@ -11189,7 +11300,14 @@ namespace Groundfire
         private void AddGalaxyWorldPoint(WorldId world, Vector2 pos, WorldId current, bool compact = false)
         {
             bool isCurrent = world == current; // build #383: plain world match
-            Color accent = GalaxyMapWorldAccent(world);
+            // Build #414: visited worlds full accent + VISITED
+            // label; unvisited dim to half accent.
+            bool visited = GameManager.HasVisited(world);
+            Color fullAccent = GalaxyMapWorldAccent(world);
+            Color accent = visited || isCurrent
+                ? fullAccent
+                : new Color(fullAccent.r * 0.5f, fullAccent.g * 0.5f,
+                    fullAccent.b * 0.5f, 1f);
             GameObject pointObj = new GameObject("GalaxyPoint_" + world);
             pointObj.transform.SetParent(galaxyMapContent, false);
             Image hitImage = pointObj.AddComponent<Image>();
@@ -11275,6 +11393,19 @@ namespace Groundfire
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
                 hereRect.sizeDelta = compact ? new Vector2(146f, 18f) : new Vector2(170f, 20f);
                 hereRect.anchoredPosition = new Vector2(0f, compact ? -36f : -52f);
+            }
+            else if (visited)
+            {
+                // Build #414: VISITED in the YOU ARE HERE slot.
+                Text visitedText = CreateLabel(pointObj.transform, "VISITED", compact ? 11 : 13);
+                visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
+                visitedText.alignment = TextAnchor.MiddleCenter;
+                RectTransform visitedRect = visitedText.rectTransform;
+                visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
+                visitedRect.anchorMax = new Vector2(0.5f, 0.5f);
+                visitedRect.pivot = new Vector2(0.5f, 0.5f);
+                visitedRect.sizeDelta = compact ? new Vector2(146f, 18f) : new Vector2(170f, 20f);
+                visitedRect.anchoredPosition = new Vector2(0f, compact ? -36f : -52f);
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last homeworld).

@@ -408,5 +408,14 @@ namespace Groundfire
         // Build #349: mod ships sold at the owned Kaamo Club move
         // to storage by mod id (take-back is free, like all storage).
         public List<string> kaamoStoredModVehicles = new List<string>();
+
+        // Galaxy Map visited worlds (build #414, Jesse
+        // 2026-12-18): (int)WorldId of every world the player
+        // has been to in this save, so the Galaxy Map can mark
+        // visited planets/systems. Written/read by GameManager.
+        // Additive — old saves have no entry, JsonUtility leaves
+        // the empty list, and only the save's current world is
+        // marked on load. Save version is NOT bumped.
+        public List<int> visitedWorlds = new List<int>();
     }
 }
