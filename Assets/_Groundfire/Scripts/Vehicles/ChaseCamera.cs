@@ -163,6 +163,14 @@ namespace Groundfire
         // camera's angle above the horizontal; distance is the orbit
         // radius, clamped to the existing near/far limits.
         public bool FreeLookEnabled { get; private set; }
+
+        // Build #417 (Jesse): REAR view — look behind the ship.
+        // An overlay on the current mode, not a mode itself:
+        // the camera sits ahead of the ship looking back past
+        // it; turning it off (the FRONT tap) restores exactly
+        // the front view that was active. CAM / LOOK / 360 pan
+        // turn it off first, like free-look.
+        public bool RearViewEnabled { get; private set; }
         public const float FreeLookMinPitch = 5f;
         public const float FreeLookMaxPitch = 80f;
         // 2026-11-29 (Jesse): while flying, the camera may drop below
@@ -261,7 +269,23 @@ namespace Groundfire
         // Build #416 (Jesse): Liberator camera follow +
         // fast return to the ship when it is destroyed.
         private bool wasGuidingLiberator;
+        // Build #417 (Jesse): the user's ship stays viewable
+        // while guiding the Liberator — a picture-in-picture
+        // inset camera frames the ship (the main camera rides
+        // the missile and the ship leaves that frame behind
+        // it). Inset rect x 470..710, y 180..315 in the
+        // 1280x720 reference layout: clear of every HUD button
+        // (VORTEX right, REFUSE/FISH left edges 718/720,
+        // stunt mains x 737+, drive panel top 160).
+        private Camera liberatorShipCam;
         private float cameraReturnBoostUntil;
+        // Build #417 (Jesse): boost hyperspace — blend 0..1
+        // while boosting; widens FOV past the normal scope,
+        // pulls the external camera back and streams streak
+        // lines behind the ship. Boost out: eases to normal.
+        private float boostBlend;
+        private LineRenderer[] boostLines;
+        private Material boostLineMaterial;
         // Build #389 (Jesse v380 video: ID4 fills the screen,
         // camera inside the hull): chase framing scales with
         // the vehicle's bounding radius. The fixed 9 m far
@@ -459,7 +483,16 @@ namespace Groundfire
             Missile guided = Missile.GuidedMissile;
             if (guided != null)
             {
+                if (!wasGuidingLiberator)
+                {
+                    // Build #417: whole ship in the inset, even
+                    // launched from cockpit mode (which hides
+                    // hull renderers) — normal visibility
+                    // re-applies when guidance ends.
+                    RestoreOwnShipRenderers();
+                }
                 wasGuidingLiberator = true;
+                UpdateLiberatorShipInset();
                 Vector3 mPos = guided.transform.position;
                 Vector3 mDir = guided.FlightDirection;
                 Vector3 mUp = guided.FlightUp;
@@ -474,10 +507,22 @@ namespace Groundfire
             if (wasGuidingLiberator)
             {
                 wasGuidingLiberator = false;
+                if (liberatorShipCam != null)
+                {
+                    liberatorShipCam.enabled = false;
+                }
                 cameraReturnBoostUntil = Time.time + 1.2f;
                 camOffsetInitialised = false;
                 lookInitialised = false;
             }
+
+            // Build #417 (Jesse): boost hyperspace blend.
+            bool boostingNow = targetVehicle != null
+                && targetVehicle.IsBoosting && !IsGarageOpen();
+            boostBlend = Mathf.MoveTowards(boostBlend,
+                boostingNow ? 1f : 0f,
+                dt / (boostingNow ? 0.45f : 0.6f));
+            UpdateBoostHyperspaceLines();
 
             // 2026-12-03 (build #82 — Jesse: the camera should
             // maneuver with the ship during each roll): while an
@@ -499,6 +544,7 @@ namespace Groundfire
             // loop keeps the camera level behind the heading
             // (HeadingForward anchors below).
             bool maneuverCam = targetVehicle != null && !FreeLookEnabled
+                && !RearViewEnabled
                 && (targetVehicle.IsBarrelRolling || targetVehicle.IsAirManeuverRunning);
             maneuverCamBlend = Mathf.MoveTowards(maneuverCamBlend,
                 maneuverCam ? 1f : 0f, dt / 0.35f);
@@ -518,6 +564,7 @@ namespace Groundfire
             // world rotates around it. Space flight behaviour
             // itself is v376 (stick loop 45°/s, ALT pair).
             bool pitchLoopCam = targetVehicle != null && !FreeLookEnabled
+                && !RearViewEnabled
                 && targetVehicle.IsPitchLooping && !pan360Active;
             // Build #390 (382, GoF2 reference): in manual space
             // flight the camera is ALWAYS locked behind the ship
@@ -527,6 +574,7 @@ namespace Groundfire
             // it, release keeps the new heading with no camera
             // swing back to a world-level frame.
             bool gof2SpaceCam = targetVehicle != null && !FreeLookEnabled
+                && !RearViewEnabled
                 && targetVehicle.IsManualAttitudeFlight && !pan360Active;
             bool worldRollCam = ((maneuverCam && JumpGateSystem.IsInSpace)
                 || pitchLoopCam || gof2SpaceCam) && !pan360Active;
@@ -640,6 +688,53 @@ namespace Groundfire
                     float spaceLookLead = dt * (1f - spaceLookK) / spaceLookK;
                     desiredLook += targetVehicle.Velocity * spaceLookLead;
                 }
+            }
+            else if (RearViewEnabled)
+            {
+                // Build #417 (Jesse): REAR view — the camera sits
+                // AHEAD of the ship at the current mode's framing
+                // distance/height (cockpit has no external
+                // framing, so it uses ChaseFar) and looks back
+                // past the ship, so what is behind the ship
+                // fills the view. The shared smoothing below
+                // swings the camera around the ship on toggle.
+                float rearDistance;
+                float rearHeight;
+                if (IsVeryFar)
+                {
+                    rearDistance = VeryFarDistance * hullScale;
+                    rearHeight = VeryFarHeight * hullScale;
+                }
+                else if (IsHighRear)
+                {
+                    rearDistance = HighRearDistance * hullScale;
+                    rearHeight = HighRearHeight * hullScale;
+                }
+                else if (IsCockpit)
+                {
+                    rearDistance = FarDistance * hullScale;
+                    rearHeight = FarHeight * hullScale;
+                }
+                else
+                {
+                    rearDistance = CurrentDistance;
+                    rearHeight = CurrentHeight;
+                }
+                ApplyZoom(ref rearDistance, ref rearHeight);
+                Vector3 rearForward = RearViewForward();
+                desiredPos = target.position
+                    + rearForward * rearDistance
+                    + rollUp * rearHeight;
+                if (!JumpGateSystem.IsInSpace)
+                {
+                    float rearGroundY = CameraGroundHeight(
+                        desiredPos.x, desiredPos.z);
+                    desiredPos.y = Mathf.Max(desiredPos.y,
+                        rearGroundY + 1.2f);
+                }
+                desiredLook = target.position
+                    + rollUp * LookHeight()
+                    - rearForward * (4f * hullScale);
             }
             else if (IsCockpit)
             {
@@ -805,7 +900,18 @@ namespace Groundfire
             // (camera ~-496.5), so the clamp only ever bites while
             // flying. Cockpit is exempt: the camera sits at the
             // seat, inside the hull.
-            if (!IsCockpit && MineGateway.IsUnderground)
+            // Build #417 (Jesse): boosting pulls the external
+            // camera back beyond its normal scope; boost out
+            // the blend returns it to normal. Cockpit,
+            // free-look and the 360 pan keep their framing.
+            if (boostBlend > 0.001f && !FreeLookEnabled
+                && !pan360Active && (!IsCockpit || RearViewEnabled))
+            {
+                desiredPos = target.position
+                    + (desiredPos - target.position)
+                    * (1f + 0.35f * boostBlend);
+            }
+            if ((!IsCockpit || RearViewEnabled) && MineGateway.IsUnderground)
             {
                 desiredPos.y = Mathf.Min(desiredPos.y, UndergroundMine.CeilingY - 1f);
             }
@@ -837,8 +943,9 @@ namespace Groundfire
             // overrides cockpit, so it keeps its own smoothing, as
             // do chase / high-rear / free-look). A first-person
             // camera has no trailing to smooth.
-            bool cockpitSnap = (IsCockpit && !pan360Active)
-                || worldRollBlend >= 1f;
+            bool cockpitSnap = ((IsCockpit && !pan360Active
+                    && !RearViewEnabled)
+                || worldRollBlend >= 1f) && !RearViewEnabled;
             if (cockpitSnap)
             {
                 transform.position = desiredPos;
@@ -897,11 +1004,12 @@ namespace Groundfire
             // after the maneuver, so the camera never sticks
             // rolled.
             Vector3 camUp = Vector3.up;
-            if (worldRollBlend > 0f && !FreeLookEnabled && !pan360Active)
+            if (worldRollBlend > 0f && !FreeLookEnabled && !pan360Active
+                && !RearViewEnabled)
             {
                 camUp = rollUp;
             }
-            else if (maneuverCamBlend > 0f)
+            else if (maneuverCamBlend > 0f && !RearViewEnabled)
             {
                 float upBlend = maneuverCamBlend;
                 if (Vector3.Dot(Vector3.up, frameUp) < -0.999f)
@@ -942,7 +1050,8 @@ namespace Groundfire
                 // sit metres from the ship, so near 2.5 at normal
                 // framing is safe and roughly doubles precision;
                 // cockpit unchanged.
-                cam.nearClipPlane = IsCockpit && !pan360Active ? 0.1f
+                cam.nearClipPlane = IsCockpit && !pan360Active
+                    && !RearViewEnabled ? 0.1f
                     : Mathf.Clamp(camDist * 0.05f, 3.5f, 100f);
                 if (RenderSettings.fog && !JumpGateSystem.IsInSpace
                     && !MineGateway.IsUnderground && camDist > 40f)
@@ -979,8 +1088,71 @@ namespace Groundfire
             cam.farClipPlane = Mathf.Max(
                 JumpGateSystem.IsInSpace ? 6000f : 2200f,
                 HullFramingScale() * 22f);
-            float targetFov = Mathf.Lerp(60f, 72f, speedRatio);
+            float targetFov = Mathf.Lerp(60f, 72f, speedRatio)
+                + 18f * boostBlend;
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-4f * dt));
+        }
+
+        /// <summary>
+        /// Build #417 (Jesse): Liberator ship inset — while the
+        /// user guides the missile, a small second camera shows
+        /// their ship from behind/above (chase framing, hull
+        /// scaled) so the ship and its defensive maneuvers stay
+        /// viewable the whole flight. Created once, enabled only
+        /// while guiding; no shadows or post-processing on the
+        /// inset, short far plane. The HUD canvas (overlay)
+        /// draws above it, and its rect clears every button.
+        /// </summary>
+        private void UpdateLiberatorShipInset()
+        {
+            if (target == null)
+            {
+                return;
+            }
+            if (liberatorShipCam == null)
+            {
+                GameObject insetObj = new GameObject(
+                    "LiberatorShipInsetCamera");
+                liberatorShipCam = insetObj.AddComponent<Camera>();
+                liberatorShipCam.depth = cam.depth + 1f;
+                liberatorShipCam.clearFlags =
+                    CameraClearFlags.SolidColor;
+                liberatorShipCam.backgroundColor =
+                    new Color(0.02f, 0.03f, 0.06f, 1f);
+                liberatorShipCam.rect = new Rect(
+                    470f / 1280f, 180f / 720f,
+                    240f / 1280f, 135f / 720f);
+                liberatorShipCam.fieldOfView = 55f;
+                liberatorShipCam.nearClipPlane = 0.5f;
+                var urpData = insetObj.GetComponent<
+                    UnityEngine.Rendering.Universal
+                        .UniversalAdditionalCameraData>();
+                if (urpData == null)
+                {
+                    urpData = insetObj.AddComponent<
+                        UnityEngine.Rendering.Universal
+                            .UniversalAdditionalCameraData>();
+                }
+                urpData.renderShadows = false;
+                urpData.renderPostProcessing = false;
+            }
+            liberatorShipCam.enabled = true;
+            liberatorShipCam.farClipPlane = Mathf.Max(600f,
+                HullFramingScale() * 60f);
+            Vector3 fwd = targetVehicle != null
+                ? targetVehicle.HeadingForward : target.forward;
+            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 up = targetVehicle != null
+                ? targetVehicle.CameraFrameUp : target.up;
+            if (Mathf.Abs(Vector3.Dot(fwd, up)) > 0.95f)
+                up = Vector3.up;
+            float hull = HullFramingScale();
+            liberatorShipCam.transform.position = target.position
+                - fwd * (FarDistance * hull)
+                + up * (FarHeight * hull);
+            liberatorShipCam.transform.LookAt(
+                target.position + up * LookHeight(), up);
         }
 
         /// <summary>
@@ -996,8 +1168,87 @@ namespace Groundfire
         /// 2026-12-02 (Jesse, screenshot 223): VeryFar appended
         /// after HighRear — the existing order is untouched.
         /// </summary>
+        // Build #417 (Jesse): hyperspace streak lines behind
+        // the ship while boosting. 48 lines in an annulus
+        // around the hull (ship frame, scaled by hull
+        // framing), each cycling fore -> aft so they stream
+        // past the ship and behind it; alpha follows the
+        // boost blend and they hide at blend 0 (camera back
+        // to normal). Deterministic per-line offsets.
+        private void UpdateBoostHyperspaceLines()
+        {
+            if (boostBlend <= 0.001f || target == null)
+            {
+                if (boostLines != null)
+                {
+                    for (int i = 0; i < boostLines.Length; i++)
+                    {
+                        if (boostLines[i] != null)
+                            boostLines[i].enabled = false;
+                    }
+                }
+                return;
+            }
+            if (boostLines == null)
+            {
+                boostLineMaterial = new Material(
+                    Shader.Find("Sprites/Default"));
+                boostLines = new LineRenderer[48];
+                for (int i = 0; i < boostLines.Length; i++)
+                {
+                    GameObject go = new GameObject(
+                        "BoostHyperspaceLine" + i);
+                    LineRenderer lr = go.AddComponent<LineRenderer>();
+                    lr.material = boostLineMaterial;
+                    lr.positionCount = 2;
+                    lr.useWorldSpace = true;
+                    lr.shadowCastingMode =
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+                    lr.receiveShadows = false;
+                    boostLines[i] = lr;
+                }
+            }
+            float hull = HullFramingScale();
+            Vector3 fwd = targetVehicle != null
+                ? targetVehicle.NoseForward : target.forward;
+            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 up = target.up;
+            if (Mathf.Abs(Vector3.Dot(fwd, up)) > 0.95f)
+                up = Vector3.up;
+            Vector3 right = Vector3.Cross(up, fwd).normalized;
+            up = Vector3.Cross(fwd, right);
+            Color col = new Color(0.65f, 0.85f, 1f,
+                0.75f * boostBlend);
+            for (int i = 0; i < boostLines.Length; i++)
+            {
+                float a = i * 2.39996f; // golden-angle spread
+                float radius = hull * (2.2f
+                    + 4.8f * ((i * 37 % 17) / 16f));
+                Vector3 side = right * (Mathf.Cos(a) * radius)
+                    + up * (Mathf.Sin(a) * radius);
+                float phase = Mathf.Repeat(
+                    Time.time * 1.6f + i * 0.61803f, 1f);
+                float z = Mathf.Lerp(14f, -34f, phase) * hull;
+                float len = (6f + 10f * boostBlend) * hull;
+                Vector3 head = target.position + side + fwd * z;
+                LineRenderer lr = boostLines[i];
+                lr.enabled = true;
+                lr.startWidth = 0.035f * hull;
+                lr.endWidth = 0.01f * hull;
+                lr.startColor = col;
+                lr.endColor = new Color(col.r, col.g, col.b, 0f);
+                lr.SetPosition(0, head);
+                lr.SetPosition(1, head - fwd * len);
+            }
+        }
+
         public void NextCameraMode()
         {
+            if (RearViewEnabled)
+            {
+                SetRearView(false);
+            }
             if (FreeLookEnabled)
             {
                 SetFreeLook(false);
@@ -1036,6 +1287,10 @@ namespace Groundfire
         /// </summary>
         public void SetHighRearView()
         {
+            if (RearViewEnabled)
+            {
+                SetRearView(false);
+            }
             if (FreeLookEnabled)
             {
                 SetFreeLook(false);
@@ -1044,6 +1299,62 @@ namespace Groundfire
             IsVeryFar = false;
             IsHighRear = true;
             distanceIndex = 0;
+        }
+
+        /// <summary>
+        /// Build #417 (Jesse): REAR / FRONT toggle. On: look
+        /// behind the ship (camera ahead, looking back past it;
+        /// free-look and any 360 pan turn off first so nothing
+        /// fights it). Off: back to the default front view —
+        /// the camera mode underneath was never changed, so the
+        /// exact front framing that was active returns.
+        /// </summary>
+        public void SetRearView(bool enabled)
+        {
+            if (enabled == RearViewEnabled)
+            {
+                return;
+            }
+            if (enabled)
+            {
+                if (FreeLookEnabled)
+                {
+                    SetFreeLook(false);
+                }
+                CancelPan360();
+            }
+            RearViewEnabled = enabled;
+        }
+
+        public void ToggleRearView()
+        {
+            SetRearView(!RearViewEnabled);
+        }
+
+        // Build #417: the forward the REAR camera anchors to —
+        // same anchor rules as the chase branches (manual space
+        // flight: full nose; other flight: flat heading; ground:
+        // ship forward), so the rear view stays behind-the-ship
+        // through pitch and inversion instead of flipping.
+        private Vector3 RearViewForward()
+        {
+            Vector3 forward = targetVehicle != null
+                    && targetVehicle.IsManualAttitudeFlight
+                ? targetVehicle.NoseForward
+                : targetVehicle != null && targetVehicle.IsFlying
+                ? targetVehicle.HeadingForward
+                : target.forward;
+            if (targetVehicle == null
+                || !targetVehicle.IsManualAttitudeFlight)
+            {
+                forward.y = 0f;
+            }
+            if (forward.sqrMagnitude < 0.001f)
+            {
+                forward = Vector3.forward;
+            }
+            forward.Normalize();
+            return forward;
         }
 
         /// <summary>
@@ -1060,6 +1371,10 @@ namespace Groundfire
             if (enabled == FreeLookEnabled)
             {
                 return;
+            }
+            if (enabled && RearViewEnabled)
+            {
+                SetRearView(false);
             }
             FreeLookEnabled = enabled;
             orbitTouchId = -1;
@@ -1144,6 +1459,10 @@ namespace Groundfire
         /// </summary>
         public void StartPan360(bool vertical)
         {
+            if (RearViewEnabled)
+            {
+                SetRearView(false);
+            }
             if (FreeLookEnabled)
             {
                 SetFreeLook(false);
@@ -1232,7 +1551,7 @@ namespace Groundfire
         /// </summary>
         public void AdjustZoom(float deltaMetres)
         {
-            if (IsCockpit)
+            if (IsCockpit && !RearViewEnabled)
             {
                 return;
             }
@@ -1274,6 +1593,10 @@ namespace Groundfire
         /// </summary>
         private float BaseChaseDistance()
         {
+            if (RearViewEnabled && IsCockpit)
+            {
+                return FarDistance * HullFramingScale();
+            }
             if (IsVeryFar)
             {
                 return VeryFarDistance * HullFramingScale();
@@ -1455,7 +1778,7 @@ namespace Groundfire
             // a pan runs — the pan is an external orbit even from
             // the cockpit seat, and an invisible vehicle would
             // make the orbit show empty sky.
-            bool wantHidden = IsCockpit && !pan360Active && !IsGarageOpen() && !PhotoMode.IsPhotoModeActive;
+            bool wantHidden = IsCockpit && !pan360Active && !RearViewEnabled && !IsGarageOpen() && !PhotoMode.IsPhotoModeActive;
             if (wantHidden == ownShipHidden && hiddenByCockpit != null)
             {
                 return;

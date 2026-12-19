@@ -268,12 +268,19 @@ namespace Groundfire
         // when the vehicle has its own. Persisted like the other
         // audio settings above.
         private const string MusicSourceKey = "Groundfire.MusicSource";
+        // 2026-12-19 (Jesse, build #417): enemy fire sound
+        // on/off toggle in Options (Page 2 SOUND). Default ON;
+        // OFF silences every enemy shot while keeping the
+        // ENEMY FIRE slider value for when it is turned back on.
+        private const string EnemyFireEnabledKey =
+            "Groundfire.EnemyFireEnabled";
 
         private float musicVolumeUser = 1f;
         private float sfxVolumeUser = 1f;
         private bool musicMuted;
         private bool sfxMuted;
         private bool musicSourceGameDefault;
+        private bool enemyFireEnabled = true;
 
         /// <summary>Options menu: music volume 0..1 (default 1).
         /// Persisted; applies live through MusicFactor.</summary>
@@ -358,6 +365,26 @@ namespace Groundfire
                 if (instance != null)
                 {
                     instance.musicSourceGameDefault = value;
+                }
+            }
+        }
+
+        /// <summary>Options Page 2 SOUND (2026-12-19, Jesse,
+        /// build #417): enemy fire sound on/off. Default ON.
+        /// OFF silences NPC / raider / boss shots (every
+        /// EnemyFire-category path); the ENEMY FIRE slider
+        /// value is kept, so ON restores it. Persisted;
+        /// applies live to the next shot.</summary>
+        public static bool EnemyFireEnabled
+        {
+            get { return instance != null ? instance.enemyFireEnabled : PlayerPrefs.GetInt(EnemyFireEnabledKey, 1) == 1; }
+            set
+            {
+                PlayerPrefs.SetInt(EnemyFireEnabledKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+                if (instance != null)
+                {
+                    instance.enemyFireEnabled = value;
                 }
             }
         }
@@ -480,6 +507,14 @@ namespace Groundfire
 
         private float CategoryFactor(SoundCategory category)
         {
+            // Build #417: the enemy-fire toggle is a hard gate
+            // under the slider — OFF means no enemy shot is
+            // audible on any categorized path.
+            if (category == SoundCategory.EnemyFire
+                && !enemyFireEnabled)
+            {
+                return 0f;
+            }
             int i = (int)category;
             return i >= 0 && i < soundCategoryVolumes.Length
                 ? soundCategoryVolumes[i] : 1f;
@@ -1063,6 +1098,7 @@ namespace Groundfire
             // 2026-12-06 (Jesse, build #177): music source choice —
             // default 0 = vehicle music (today's behaviour).
             musicSourceGameDefault = PlayerPrefs.GetInt(MusicSourceKey, 0) == 1;
+            enemyFireEnabled = PlayerPrefs.GetInt(EnemyFireEnabledKey, 1) == 1;
             // 2026-12-18 (Jesse, build #402): Page 2 category
             // volumes — absent keys default to 1 (full), so an
             // existing save hears exactly what it heard before.
@@ -1430,6 +1466,10 @@ namespace Groundfire
         public static void PlayPrimaryFire(WeaponDef def, float volume,
             bool autoFire = false, bool enemyFire = false)
         {
+            if (enemyFire && !EnemyFireEnabled)
+            {
+                return;
+            }
             if (MenuShowing())
             {
                 return;
@@ -1466,6 +1506,10 @@ namespace Groundfire
         public static void PlayEnemyFire(VehicleId vehicle,
             Vector3 muzzlePos)
         {
+            if (!EnemyFireEnabled)
+            {
+                return;
+            }
             if (MenuShowing())
             {
                 return;

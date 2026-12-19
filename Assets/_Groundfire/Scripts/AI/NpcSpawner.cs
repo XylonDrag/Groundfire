@@ -7147,9 +7147,12 @@ namespace Groundfire
             // without a killer handle.
             if (npc.IsPolice)
             {
-                FactionStanding.Add(FactionId.MidorianConfederation,
-                    FactionStanding.PoliceDestroyedMidorianDelta);
-                FactionStanding.Add(FactionId.NivelianRepublic, 2);
+                // Build #417 (Jesse): police are Midorian
+                // faction NPCs — same incremental swing as
+                // any faction NPC: Midorian -10 points toward
+                // 0%, rival Nivelian +10 toward 100%, per kill.
+                FactionStanding.ApplyKillStanding(
+                    FactionId.MidorianConfederation, false);
             }
             else if (npc.IsRaider)
             {

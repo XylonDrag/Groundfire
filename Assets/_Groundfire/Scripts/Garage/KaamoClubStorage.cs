@@ -45,11 +45,91 @@ namespace Groundfire
     /// </summary>
     public static class KaamoClubStorage
     {
-        public static List<string> StoredEquipment { get { return s_equipment; } }
-        public static List<string> StoredWeapons { get { return s_weapons; } }
-        public static List<VehicleSaveData> StoredVehicles { get { return s_vehicles; } }
-        public static List<CargoEntry> StoredCommodities { get { return s_commodities; } }
-        public static List<string> StoredModVehicles { get { return s_modVehicles; } }
+        // Build #417 (Jesse): storage at ANY station/garage.
+        // The lists below resolve to the CURRENT garage town's
+        // storage; the Kaamo Club's own lists are the legacy
+        // s_* lists (kaamoStored* save fields, unchanged), every
+        // other town gets its own StationLists persisted in
+        // SaveData.stationStorage. Stored items stay at the
+        // station where they were stored until taken back there.
+        private class StationLists
+        {
+            public readonly List<string> Equipment = new List<string>();
+            public readonly List<string> Weapons = new List<string>();
+            public readonly List<VehicleSaveData> Vehicles = new List<VehicleSaveData>();
+            public readonly List<CargoEntry> Commodities = new List<CargoEntry>();
+            public readonly List<string> ModVehicles = new List<string>();
+            public bool IsEmpty
+            {
+                get
+                {
+                    return Equipment.Count == 0 && Weapons.Count == 0
+                        && Vehicles.Count == 0 && Commodities.Count == 0
+                        && ModVehicles.Count == 0;
+                }
+            }
+        }
+
+        private static readonly Dictionary<int, StationLists> s_stations =
+            new Dictionary<int, StationLists>();
+        private static TownId s_lastTown = TownId.KaamoJackpot;
+
+        public static void SetCurrentTown(TownId town)
+        {
+            s_lastTown = town;
+        }
+
+        public static TownId CurrentTown
+        {
+            get
+            {
+                return GarageUI.GarageOpen && GarageUI.Instance != null
+                    ? GarageUI.Instance.CurrentGarageTown : s_lastTown;
+            }
+        }
+
+        public static bool AtKaamoClubTown
+        {
+            get { return CurrentTown == TownId.KaamoJackpot; }
+        }
+
+        private static StationLists ListsFor(TownId town)
+        {
+            StationLists lists;
+            if (!s_stations.TryGetValue((int)town, out lists))
+            {
+                lists = new StationLists();
+                s_stations[(int)town] = lists;
+            }
+            return lists;
+        }
+
+        private static List<string> EquipmentList
+        {
+            get { return AtKaamoClubTown ? s_equipment : ListsFor(CurrentTown).Equipment; }
+        }
+        private static List<string> WeaponList
+        {
+            get { return AtKaamoClubTown ? s_weapons : ListsFor(CurrentTown).Weapons; }
+        }
+        private static List<VehicleSaveData> VehicleList
+        {
+            get { return AtKaamoClubTown ? s_vehicles : ListsFor(CurrentTown).Vehicles; }
+        }
+        private static List<CargoEntry> CommodityList
+        {
+            get { return AtKaamoClubTown ? s_commodities : ListsFor(CurrentTown).Commodities; }
+        }
+        private static List<string> ModVehicleList
+        {
+            get { return AtKaamoClubTown ? s_modVehicles : ListsFor(CurrentTown).ModVehicles; }
+        }
+
+        public static List<string> StoredEquipment { get { return EquipmentList; } }
+        public static List<string> StoredWeapons { get { return WeaponList; } }
+        public static List<VehicleSaveData> StoredVehicles { get { return VehicleList; } }
+        public static List<CargoEntry> StoredCommodities { get { return CommodityList; } }
+        public static List<string> StoredModVehicles { get { return ModVehicleList; } }
 
         /// <summary>Build #362: anything at all in storage. Used
         /// by KaamoPirateOutposts.StorageAccessGranted so stored
@@ -85,6 +165,7 @@ namespace Groundfire
             s_vehicles.Clear();
             s_commodities.Clear();
             s_modVehicles.Clear();
+            s_stations.Clear();
         }
 
         public static void EnsureSubscribed()
@@ -109,6 +190,20 @@ namespace Groundfire
             data.kaamoStoredVehicles = new List<VehicleSaveData>(s_vehicles);
             data.kaamoStoredCommodities = new List<CargoEntry>(s_commodities);
             data.kaamoStoredModVehicles = new List<string>(s_modVehicles);
+            data.stationStorage = new List<StationStorageSaveData>();
+            foreach (KeyValuePair<int, StationLists> pair in s_stations)
+            {
+                if (pair.Value.IsEmpty) continue;
+                data.stationStorage.Add(new StationStorageSaveData
+                {
+                    town = pair.Key,
+                    equipment = new List<string>(pair.Value.Equipment),
+                    weapons = new List<string>(pair.Value.Weapons),
+                    vehicles = new List<VehicleSaveData>(pair.Value.Vehicles),
+                    commodities = new List<CargoEntry>(pair.Value.Commodities),
+                    modVehicles = new List<string>(pair.Value.ModVehicles),
+                });
+            }
         }
 
         private static void OnApplySaveData(SaveData data)
@@ -142,6 +237,21 @@ namespace Groundfire
             {
                 s_modVehicles.AddRange(data.kaamoStoredModVehicles);
             }
+            s_stations.Clear();
+            if (data.stationStorage != null)
+            {
+                for (int i = 0; i < data.stationStorage.Count; i++)
+                {
+                    StationStorageSaveData entry = data.stationStorage[i];
+                    if (entry == null) continue;
+                    StationLists lists = ListsFor((TownId)entry.town);
+                    if (entry.equipment != null) lists.Equipment.AddRange(entry.equipment);
+                    if (entry.weapons != null) lists.Weapons.AddRange(entry.weapons);
+                    if (entry.vehicles != null) lists.Vehicles.AddRange(entry.vehicles);
+                    if (entry.commodities != null) lists.Commodities.AddRange(entry.commodities);
+                    if (entry.modVehicles != null) lists.ModVehicles.AddRange(entry.modVehicles);
+                }
+            }
         }
 
         // ---- fitted-anywhere guards (a fitted item stays with its vehicle) ----
@@ -165,12 +275,9 @@ namespace Groundfire
                 for (int i = 0; i < gm.OwnedVehicles.Count; i++)
                 {
                     if (gm.OwnedVehicles[i] == null) continue;
-                    List<string> fitted = EquipmentLoadoutStore.FittedIds(
-                        EquipmentLoadoutStore.KeyFor(gm.OwnedVehicles[i].id));
-                    for (int j = 0; j < fitted.Count; j++)
-                    {
-                        if (fitted[j] == equipmentId) count++;
-                    }
+                    count += FittedEquipmentCountForKey(
+                        EquipmentLoadoutStore.KeyFor(gm.OwnedVehicles[i].id),
+                        equipmentId);
                 }
             }
             List<string> modIds = ModManager.OwnedModIds;
@@ -178,15 +285,34 @@ namespace Groundfire
             {
                 for (int i = 0; i < modIds.Count; i++)
                 {
-                    List<string> fitted = EquipmentLoadoutStore.FittedIds(
-                        EquipmentLoadoutStore.KeyForMod(modIds[i]));
-                    for (int j = 0; j < fitted.Count; j++)
-                    {
-                        if (fitted[j] == equipmentId) count++;
-                    }
+                    count += FittedEquipmentCountForKey(
+                        EquipmentLoadoutStore.KeyForMod(modIds[i]),
+                        equipmentId);
                 }
             }
             return count;
+        }
+
+        private static int FittedEquipmentCountForKey(string key,
+            string equipmentId)
+        {
+            // Build #417: fitted in Space, Ground and
+            // Underwater sets — one copy fitted in every set
+            // counts once per vehicle (the largest single-set
+            // count), preserving the spare-copy rule.
+            int best = 0;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                List<string> fitted = EquipmentLoadoutStore.FittedIds(
+                    key, SlotEnvironments.All[e]);
+                int n = 0;
+                for (int j = 0; j < fitted.Count; j++)
+                {
+                    if (fitted[j] == equipmentId) n++;
+                }
+                if (n > best) best = n;
+            }
+            return best;
         }
 
         public static int SpareEquipmentCount(string equipmentId)
@@ -230,9 +356,18 @@ namespace Groundfire
 
         private static int FittedWeaponCountForKey(string key, string weaponId)
         {
-            return WeaponLoadoutStore.FittedPrimaryCopies(key, weaponId)
-                + WeaponLoadoutStore.FittedSecondaryCopies(key, weaponId)
-                + WeaponLoadoutStore.FittedTurretCopies(key, weaponId);
+            // Build #417: largest single-set count per vehicle
+            // (Space / Ground / Underwater), as equipment above.
+            int best = 0;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                int n = WeaponLoadoutStore.FittedPrimaryCopies(key, weaponId, env)
+                    + WeaponLoadoutStore.FittedSecondaryCopies(key, weaponId, env)
+                    + WeaponLoadoutStore.FittedTurretCopies(key, weaponId, env);
+                if (n > best) best = n;
+            }
+            return best;
         }
 
         public static int SpareWeaponCount(string weaponId)
@@ -259,13 +394,13 @@ namespace Groundfire
                 return false;
             }
             EquipmentLoadoutStore.OwnedIds.Remove(equipmentId);
-            s_equipment.Add(equipmentId);
+            EquipmentList.Add(equipmentId);
             return true;
         }
 
         public static bool TakeEquipment(string equipmentId)
         {
-            if (!s_equipment.Contains(equipmentId))
+            if (!EquipmentList.Contains(equipmentId))
             {
                 return false;
             }
@@ -273,7 +408,7 @@ namespace Groundfire
             // it, or taking back while another copy is owned would
             // silently lose the stored copy.
             EquipmentLoadoutStore.Own(equipmentId);
-            s_equipment.Remove(equipmentId);
+            EquipmentList.Remove(equipmentId);
             return true;
         }
 
@@ -292,18 +427,18 @@ namespace Groundfire
                 return false;
             }
             WeaponLoadoutStore.OwnedIds.Remove(weaponId);
-            s_weapons.Add(weaponId);
+            WeaponList.Add(weaponId);
             return true;
         }
 
         public static bool TakeWeapon(string weaponId)
         {
-            if (!s_weapons.Contains(weaponId))
+            if (!WeaponList.Contains(weaponId))
             {
                 return false;
             }
             WeaponLoadoutStore.Own(weaponId);
-            s_weapons.Remove(weaponId);
+            WeaponList.Remove(weaponId);
             return true;
         }
 
@@ -337,7 +472,7 @@ namespace Groundfire
             {
                 if (gm.OwnedVehicles[i].id == vehicleId)
                 {
-                    s_vehicles.Add(gm.OwnedVehicles[i]);
+                    VehicleList.Add(gm.OwnedVehicles[i]);
                     gm.OwnedVehicles.RemoveAt(i);
                     return true;
                 }
@@ -352,9 +487,9 @@ namespace Groundfire
             {
                 return false;
             }
-            for (int i = 0; i < s_vehicles.Count; i++)
+            for (int i = 0; i < VehicleList.Count; i++)
             {
-                if (s_vehicles[i].id == vehicleId)
+                if (VehicleList[i].id == vehicleId)
                 {
                     for (int j = 0; j < gm.OwnedVehicles.Count; j++)
                     {
@@ -363,8 +498,8 @@ namespace Groundfire
                             return false;
                         }
                     }
-                    gm.OwnedVehicles.Add(s_vehicles[i]);
-                    s_vehicles.RemoveAt(i);
+                    gm.OwnedVehicles.Add(VehicleList[i]);
+                    VehicleList.RemoveAt(i);
                     return true;
                 }
             }
@@ -398,15 +533,15 @@ namespace Groundfire
                 return false;
             }
             economy.AddCargo(commodity, -qty);
-            for (int i = 0; i < s_commodities.Count; i++)
+            for (int i = 0; i < CommodityList.Count; i++)
             {
-                if (s_commodities[i].commodity == commodity)
+                if (CommodityList[i].commodity == commodity)
                 {
-                    s_commodities[i].qty += qty;
+                    CommodityList[i].qty += qty;
                     return true;
                 }
             }
-            s_commodities.Add(new CargoEntry { commodity = commodity, qty = qty });
+            CommodityList.Add(new CargoEntry { commodity = commodity, qty = qty });
             return true;
         }
 
@@ -420,17 +555,17 @@ namespace Groundfire
             {
                 return false;
             }
-            for (int i = 0; i < s_commodities.Count; i++)
+            for (int i = 0; i < CommodityList.Count; i++)
             {
-                if (s_commodities[i].commodity == commodity)
+                if (CommodityList[i].commodity == commodity)
                 {
-                    int qty = s_commodities[i].qty;
+                    int qty = CommodityList[i].qty;
                     if (economy.CargoUsed + qty > economy.CargoCapacity)
                     {
                         return false;
                     }
                     economy.AddCargo(commodity, qty);
-                    s_commodities.RemoveAt(i);
+                    CommodityList.RemoveAt(i);
                     return true;
                 }
             }
@@ -455,15 +590,15 @@ namespace Groundfire
                 return false;
             }
             economy.AddCargo(commodity, -qty);
-            for (int i = 0; i < s_commodities.Count; i++)
+            for (int i = 0; i < CommodityList.Count; i++)
             {
-                if (s_commodities[i].commodity == commodity)
+                if (CommodityList[i].commodity == commodity)
                 {
-                    s_commodities[i].qty += qty;
+                    CommodityList[i].qty += qty;
                     return true;
                 }
             }
-            s_commodities.Add(new CargoEntry { commodity = commodity, qty = qty });
+            CommodityList.Add(new CargoEntry { commodity = commodity, qty = qty });
             return true;
         }
 
@@ -482,7 +617,7 @@ namespace Groundfire
             {
                 if (gm.OwnedVehicles[i] != null && gm.OwnedVehicles[i].id == vehicleId)
                 {
-                    s_vehicles.Add(gm.OwnedVehicles[i]);
+                    VehicleList.Add(gm.OwnedVehicles[i]);
                     gm.OwnedVehicles.RemoveAt(i);
                     return true;
                 }
@@ -499,7 +634,7 @@ namespace Groundfire
                 return false;
             }
             ModManager.MarkNotOwned(modId);
-            s_modVehicles.Add(modId);
+            ModVehicleList.Add(modId);
             return true;
         }
 
@@ -522,12 +657,12 @@ namespace Groundfire
         /// duplication), same rule as built-in ships.</summary>
         public static bool TakeModVehicle(string modId)
         {
-            if (!s_modVehicles.Contains(modId) || ModManager.IsOwned(modId))
+            if (!ModVehicleList.Contains(modId) || ModManager.IsOwned(modId))
             {
                 return false;
             }
             ModManager.MarkOwned(modId);
-            s_modVehicles.Remove(modId);
+            ModVehicleList.Remove(modId);
             return true;
         }
 
@@ -536,6 +671,87 @@ namespace Groundfire
             ModVehicleDef def = ModManager.FindDef(modId);
             return def != null && !string.IsNullOrEmpty(def.DisplayName)
                 ? def.DisplayName : modId;
+        }
+
+        // ---- multiple quantities (build #417, Jesse) ----
+        // Each moves up to the requested copies and returns how
+        // many actually moved (spare/stored/cargo limits apply);
+        // the UI reports the remainder, cargo-full included.
+
+        public static int StoredCount(List<string> stored, string id)
+        {
+            int count = 0;
+            if (stored != null)
+            {
+                for (int i = 0; i < stored.Count; i++)
+                {
+                    if (stored[i] == id) count++;
+                }
+            }
+            return count;
+        }
+
+        public static int StoreEquipmentQuantity(string equipmentId, int qty)
+        {
+            int moved = 0;
+            while (moved < qty && StoreEquipment(equipmentId)) moved++;
+            return moved;
+        }
+
+        public static int TakeEquipmentQuantity(string equipmentId, int qty)
+        {
+            int moved = 0;
+            while (moved < qty && TakeEquipment(equipmentId)) moved++;
+            return moved;
+        }
+
+        public static int StoreWeaponQuantity(string weaponId, int qty)
+        {
+            int moved = 0;
+            while (moved < qty && StoreWeapon(weaponId)) moved++;
+            return moved;
+        }
+
+        public static int TakeWeaponQuantity(string weaponId, int qty)
+        {
+            int moved = 0;
+            while (moved < qty && TakeWeapon(weaponId)) moved++;
+            return moved;
+        }
+
+        /// <summary>Store up to qty of a carried commodity
+        /// (merged into the stored stack). Returns moved.</summary>
+        public static int StoreCommodityQuantity(CommodityId commodity, int qty)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null || qty <= 0) return 0;
+            int moved = System.Math.Min(qty, economy.GetCargo(commodity));
+            if (moved <= 0) return 0;
+            return StoreSoldCommodity(commodity, moved) ? moved : 0;
+        }
+
+        /// <summary>Take up to qty of a stored commodity back,
+        /// limited by free cargo room — a partial take moves
+        /// what fits and leaves the rest stored (the UI shows
+        /// the cargo-full message for the remainder).</summary>
+        public static int TakeCommodityQuantity(CommodityId commodity, int qty)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null || qty <= 0) return 0;
+            for (int i = 0; i < CommodityList.Count; i++)
+            {
+                if (CommodityList[i].commodity != commodity) continue;
+                int room = System.Math.Max(0,
+                    economy.CargoCapacity - economy.CargoUsed);
+                int moved = System.Math.Min(qty,
+                    System.Math.Min(CommodityList[i].qty, room));
+                if (moved <= 0) return 0;
+                economy.AddCargo(commodity, moved);
+                CommodityList[i].qty -= moved;
+                if (CommodityList[i].qty <= 0) CommodityList.RemoveAt(i);
+                return moved;
+            }
+            return 0;
         }
 
         // ---- display names ----

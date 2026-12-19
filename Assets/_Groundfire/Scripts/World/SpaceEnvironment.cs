@@ -533,6 +533,12 @@ namespace Groundfire
         private System.Collections.Generic.Dictionary<Material, Material> backdropStarMats =
             new System.Collections.Generic.Dictionary<Material, Material>();
         private Camera cachedNebulaCam;
+        // Build #417 (Jesse): relevant 4K wrap background per
+        // space area (Resources/SpaceBackgrounds/<theme>),
+        // cached by theme — see SpaceBackgroundThemeFor.
+        private System.Collections.Generic.Dictionary<string, Texture2D>
+            spaceBackgroundCache =
+            new System.Collections.Generic.Dictionary<string, Texture2D>();
         // Build #416 (Jesse): Ginoya supernova sun — his yellow-
         // sun image as a backdrop billboard + ember field, only
         // in Ginoya space (see UpdateGinoyaSupernova).
@@ -3396,14 +3402,18 @@ namespace Groundfire
             // planet/station/accent colours are untouched.
             else if (Gof2Data.IsGinoyaWorld(world))
             {
-                // Build #416 (Jesse): space on fire around his
-                // supernova sun image — palette pushed hotter
-                // (ember floor, flame mid, yellow-white knots).
-                p.floorCol = new Color(0.16f, 0.03f, 0.01f);
-                p.baseCol = new Color(0.48f, 0.11f, 0.02f);
-                p.mid = new Color(0.78f, 0.26f, 0.04f);
-                p.bright = new Color(1.00f, 0.52f, 0.10f);
-                p.hot = new Color(1.00f, 0.85f, 0.38f);
+                // Build #417 (Jesse, Ginoya video): realistic
+                // dark space, not bright orange — the #416
+                // values were sRGB-bright numbers used as
+                // linear colour and displayed as flat mustard.
+                // Near-black ember floor, dark red-brown base,
+                // flame only in the brightest knots. (Fallback
+                // palette; the 4K Ginoya wrap is the backdrop.)
+                p.floorCol = new Color(0.004f, 0.002f, 0.002f);
+                p.baseCol = new Color(0.020f, 0.006f, 0.003f);
+                p.mid = new Color(0.060f, 0.016f, 0.006f);
+                p.bright = new Color(0.200f, 0.060f, 0.016f);
+                p.hot = new Color(0.650f, 0.300f, 0.100f);
             }
             // 2026-12-15 (build #390 / v382 — Dune system):
             // accent-derived ramp, same five-stop shape as the
@@ -3493,6 +3503,92 @@ namespace Groundfire
             return tex;
         }
 
+        /// <summary>Build #417 (Jesse): the relevant 4K wrap
+        /// background theme for a space area — every area gets
+        /// an image, never a solid colour. Ginoya/Void/Void
+        /// Boss/Kaamo/Dune/Deep/Neox/GoF1/Alliances/Sol/Mars
+        /// by world or appended range, GoF2 areas by their
+        /// system faction, home worlds by faction, else
+        /// Generic.</summary>
+        private static string SpaceBackgroundThemeFor(WorldId world)
+        {
+            int id = (int)world;
+            if (Gof2Data.IsGinoyaWorld(world)) return "Ginoya";
+            if (world == WorldId.VoidBoss) return "VoidBoss";
+            if (world == WorldId.Void) return "Void";
+            if (world == WorldId.Kaamo) return "Kaamo";
+            if (id >= 28 && id <= 51) return "Dune";
+            if (world == WorldId.Water || (id >= 462 && id <= 465))
+                return "Deep";
+            if (world == WorldId.AlliancesVoidCluster) return "Void";
+            if (id >= 454 && id <= 461) return "Alliances";
+            if (id >= 211 && id <= 453) return "Gof1";
+            if (id >= 186 && id <= 210) return "Neox";
+            if (id >= 52 && id <= 185)
+            {
+                string faction = Gof2Data.FactionFor(world);
+                if (faction.Contains("pirate")) return "Pirate";
+                if (faction.StartsWith("Vossk")) return "Vossk";
+                if (faction.StartsWith("Nivelian")) return "Nivelian";
+                if (faction.StartsWith("Mido")) return "Midorian";
+                if (faction.StartsWith("Terran")) return "Terran";
+                return "Generic";
+            }
+            switch (world)
+            {
+                case WorldId.Terran:
+                case WorldId.Earth: return "Terran";
+                case WorldId.Vossk:
+                case WorldId.Vossk2:
+                case WorldId.Occular: return "Vossk";
+                case WorldId.Nivelian:
+                case WorldId.Nivelian2: return "Nivelian";
+                case WorldId.Midorian:
+                case WorldId.Midorian2:
+                case WorldId.Leonid: return "Midorian";
+                case WorldId.Pirate:
+                case WorldId.Pirate2: return "Pirate";
+                case WorldId.Mars: return "Mars";
+                case WorldId.Mercury:
+                case WorldId.Venus:
+                case WorldId.Jupiter:
+                case WorldId.Saturn:
+                case WorldId.Uranus:
+                case WorldId.Neptune:
+                case WorldId.Pluto: return "Sol";
+                case WorldId.Octopod: return "Deep";
+                case WorldId.Grey: return "Grey";
+                case WorldId.Bobolian: return "Alliances";
+                case WorldId.Ceti: return "Dune";
+                case WorldId.OldOnes: return "VoidBoss";
+                default: return "Generic";
+            }
+        }
+
+        /// <summary>Build #417: the theme's 3840x1920 wrap
+        /// texture (seamless in u), cached; the procedural
+        /// nebula is only a missing-asset fallback.</summary>
+        private Texture2D SpaceBackgroundFor(WorldId world)
+        {
+            string theme = SpaceBackgroundThemeFor(world);
+            Texture2D tex;
+            if (spaceBackgroundCache.TryGetValue(theme, out tex))
+            {
+                return tex;
+            }
+            tex = Resources.Load<Texture2D>(
+                "SpaceBackgrounds/" + theme);
+            if (tex == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] 4K space "
+                    + "background missing for " + theme
+                    + "; procedural nebula fallback.");
+                tex = BuildNebulaTexture(world);
+            }
+            spaceBackgroundCache[theme] = tex;
+            return tex;
+        }
+
         private void BuildNebulaShell(WorldId world)
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
@@ -3528,7 +3624,13 @@ namespace Groundfire
             // day/night cycle — it is frozen while in space).
             Material mat = new Material(shader);
             mat.SetColor("_BaseColor", Color.white);
-            mat.SetTexture("_BaseMap", BuildNebulaTexture(world));
+            // Build #417 (Jesse): relevant 4K wrap image for
+            // this space area, rotated by a per-world offset
+            // so same-theme areas do not look identical.
+            mat.SetTexture("_BaseMap", SpaceBackgroundFor(world));
+            float bgOffset = ((int)world * 0.6180339887f) % 1f;
+            mat.SetTextureOffset("_BaseMap",
+                new Vector2(bgOffset, 0f));
             mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
             mat.SetInt("_ZWrite", 0);
             // Build #391 follow-up: ZTest Always — the shell is
@@ -3940,6 +4042,12 @@ namespace Groundfire
         // disc). Called for every world, neighbours or not.
         private void EnsureHomePlanetBody(WorldId host)
         {
+            // Build #417 (Jesse): the Void Boss system has NO
+            // planet — never invent a home-planet body for it
+            // (a descent to it loaded generated terrain under
+            // the system, ALT 2 m over land that must not
+            // exist).
+            if (host == WorldId.VoidBoss) return;
             for (int i = 0; i < neighborBodies.Count; i++)
             {
                 if (neighborBodies[i].IsHomePlanet
@@ -4012,6 +4120,9 @@ namespace Groundfire
                 return false;
             }
             WorldId current = GameManager.CurrentWorld;
+            // Build #417 (Jesse): no planet below the Void
+            // Boss system — descent never starts there.
+            if (current == WorldId.VoidBoss) return false;
             NeighborBody home = instance.HomePlanetBody(current);
             if (home == null)
             {
@@ -4029,6 +4140,9 @@ namespace Groundfire
 
         private void BuildNeighborPlanets(WorldId host)
         {
+            // Build #417 (Jesse): no planet, no neighbour
+            // discs in the Void Boss system.
+            if (host == WorldId.VoidBoss) return;
             EnsureHomePlanetBody(host);
             if (neighborHostsBuilt.Contains(host))
             {
@@ -5675,7 +5789,7 @@ namespace Groundfire
                 cachedNebulaCam.backgroundColor = current == WorldId.Mars
                     ? new Color(0.10f, 0.04f, 0.02f)
                     : Gof2Data.IsGinoyaWorld(current)
-                    ? new Color(0.14f, 0.03f, 0.01f)
+                    ? new Color(0.020f, 0.008f, 0.006f)
                     : new Color(0.01f, 0.03f, 0.07f);
                 if (RenderSettings.skybox != null)
                 {
@@ -5766,14 +5880,14 @@ namespace Groundfire
                     Quaternion.LookRotation(-GinoyaSupernovaDir);
                 float pulse = 1f + 0.02f * Mathf.Sin(Time.time * 0.7f);
                 ginoyaSupernovaSun.localScale =
-                    new Vector3(1650f * pulse, 928f * pulse, 1f);
+                    new Vector3(1250f * pulse, 703f * pulse, 1f);
             }
             if (ginoyaEmberMat != null)
             {
                 float flicker = 0.75f + 0.25f * Mathf.Sin(Time.time * 2.3f)
                     * Mathf.Sin(Time.time * 0.9f + 1.7f);
                 ginoyaEmberMat.SetColor("_BaseColor",
-                    new Color(1f, 0.55f, 0.16f, 0.85f * flicker));
+                    new Color(1f, 0.55f, 0.16f, 0.45f * flicker));
             }
         }
 
@@ -5877,7 +5991,7 @@ namespace Groundfire
             emf.sharedMesh = emberMesh;
             MeshRenderer emr = embers.AddComponent<MeshRenderer>();
             ginoyaEmberMat = JumpGateSystem.MakeTransparentUnlit(
-                new Color(1f, 0.55f, 0.16f, 0.85f));
+                new Color(1f, 0.55f, 0.16f, 0.45f));
             if (ginoyaEmberMat != null)
             {
                 ginoyaEmberMat.SetInt("_Cull",

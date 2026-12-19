@@ -1371,9 +1371,9 @@ namespace Groundfire
             }
             else if (id == VehicleId.VoidDragonBossShip)
             {
-                frontZ = 45f;
-                // Build #416: Void Dragon Boss Ship supplied by Jesse, credited Jesse. Nose/head +Z, forked tail -Z, 41.2 W x 38.9 H x 90 L m.
-                rearExhaust = BuildDownloadedVehicle377(root, hp, "VoidDragonBossShip", "VoidDragonBossShip", 0.045125f, 19.45f, 41.2f, 38.9f, 90f, exhaustSettings, 1.2f);
+                frontZ = 225f;
+                // Build #416: Void Dragon Boss Ship supplied by Jesse, credited Jesse. Nose/head +Z, forked tail -Z. Build #417 (Jesse): scale 5x — 206 W x 194.5 H x 450 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "VoidDragonBossShip", "VoidDragonBossShip", 0.225625f, 97.25f, 206f, 194.5f, 450f, exhaustSettings, 6.0f);
             }
             else if (id == VehicleId.Batpod)
             {

@@ -383,13 +383,16 @@ namespace Groundfire
             }
         }
 
-        /// <summary>Kill-standing deltas (build #415): destroying
-        /// a neutral/provoked vehicle of a faction, vs a hostile
-        /// raider of it. Rival gains the full swing, other enemies
-        /// a point — destroy enough Terrans and the Vossk ally
-        /// with you while the Terrans turn hostile (Jesse).</summary>
-        public const int NeutralKillVictimDelta = -4;
-        public const int NeutralKillRivalDelta = 4;
+        /// <summary>Kill-standing deltas (build #415/#417,
+        /// Jesse): destroying a faction NPC moves that faction
+        /// 10% toward 0% and its rival 10% toward 100%,
+        /// incremental per kill. Standing -100..+100 is shown
+        /// as percent (neutral 0 = 50%), so 10 points of
+        /// percent = 20 standing. Other enemies gain a point
+        /// — destroy enough Terrans and the Vossk ally with
+        /// you while the Terrans turn hostile.</summary>
+        public const int NeutralKillVictimDelta = -20;
+        public const int NeutralKillRivalDelta = 20;
         public const int NeutralKillEnemyDelta = 1;
 
         /// <summary>

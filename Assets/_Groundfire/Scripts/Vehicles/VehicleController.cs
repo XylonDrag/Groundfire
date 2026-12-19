@@ -1676,10 +1676,57 @@ namespace Groundfire
             Speed = 0f;
             Velocity = Vector3.zero;
             airJumpVy = 0f;
+            dockStopActive = false;
             if (autopilotActive)
             {
                 DisengageAutopilot();
             }
+        }
+
+        // 2026-12-19 (Jesse, build #417): the dock stop. Docking
+        // used to only brake (garage-open input blocking), so
+        // residual speed carried the ship forward past the pad
+        // position the hangar was placed on while it decelerated
+        // (~45 m from 60 m/s at BrakeDecel). StopAtDockPosition
+        // hard-stops every motion source at the dock point and
+        // captures it; while the garage is open, Update re-pins
+        // the ship to that exact position at the end of the
+        // frame, so it always stops there and never goes past
+        // it — no residual speed, maneuver/dodge slide, stall
+        // descent or ground/air/dive settling can move it.
+        // Released by CloseGarage (ReleaseDockStop); the undock
+        // rules (parked + 50% sliders) are unchanged.
+        private Vector3 dockStopPosition;
+        private bool dockStopActive;
+
+        public void StopAtDockPosition()
+        {
+            dockStopPosition = transform.position;
+            dockStopActive = true;
+            Speed = 0f;
+            Velocity = Vector3.zero;
+            airJumpVy = 0f;
+            CancelStall();
+            if (maneuverTimer > 0f)
+            {
+                EndManeuver();
+            }
+            maneuverLateralSpeed = 0f;
+            dodgeTimer = 0f;
+            barrelRollTimer = 0f;
+            barrelRollAngle = 0f;
+            if (autopilotActive)
+            {
+                DisengageAutopilot();
+            }
+        }
+
+        /// <summary>Build #417: LEAVE releases the dock pin.
+        /// Speed stays parked (CloseGarage's StopForDockedRestore
+        /// + 50% undock sliders own the departure).</summary>
+        public void ReleaseDockStop()
+        {
+            dockStopActive = false;
         }
 
         /// <summary>v5: FLY toggle (player only). Tap to rise to the hover
@@ -7726,6 +7773,25 @@ namespace Groundfire
                 {
                     HUD.Instance.SetAltitudeStatus(null);
                 }
+            }
+
+            // 2026-12-19 (Jesse, build #417): dock pin — while
+            // the garage is open the ship stays exactly at the
+            // dock position, never past it. Enforced at the END
+            // of Update, after every movement/settling/clamp
+            // write this frame. A vehicle switched to inside the
+            // garage has no pin yet: it captures its respawn
+            // spot (the same spot) on its first garage frame.
+            if (IsPlayerVehicle && GarageUI.Instance != null
+                && GarageUI.Instance.IsOpen)
+            {
+                if (!dockStopActive)
+                {
+                    StopAtDockPosition();
+                }
+                transform.position = dockStopPosition;
+                Speed = 0f;
+                Velocity = Vector3.zero;
             }
 
             // 2026-11-29 (Jesse): fuel never runs out — there is no

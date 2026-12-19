@@ -67,7 +67,10 @@ namespace Groundfire
     /// the Page 1 SOUND master slider / mute. Sliders are
     /// silent — no preview sounds, so the main menu stays free
     /// of gameplay SFX (paging buttons keep the usual UI click).
-    /// RESET ALL 100% restores every category.
+    /// RESET ALL 100% restores every category. Build #417
+    /// (Jesse 2026-12-19): an ENEMY FIRE SOUND ON / OFF toggle
+    /// button sits in the free cell under the right slider
+    /// column — OFF silences enemy shots, slider value kept.
     ///
     /// Control scheme (2026-12-02, build #49, Jesse): a picker
     /// with one preset per source game — Groundfire (today's
@@ -158,6 +161,10 @@ namespace Groundfire
         private GameObject soundPageObj;
         private Slider[] soundSliders;
         private Text[] soundValueTexts;
+        // 2026-12-19 (Jesse, build #417): enemy fire sound
+        // on/off toggle on Page 2 SOUND.
+        private Button enemyFireToggleButton;
+        private Text enemyFireToggleLabel;
 
         private void Awake()
         {
@@ -264,6 +271,13 @@ namespace Groundfire
             }
         }
 
+        private void OnEnemyFireToggleClicked()
+        {
+            AudioManager.EnemyFireEnabled =
+                !AudioManager.EnemyFireEnabled;
+            RefreshSoundPage();
+        }
+
         private void OnResetSoundClicked()
         {
             for (int i = 0; i < AudioManager.SoundCategoryCount; i++)
@@ -271,11 +285,19 @@ namespace Groundfire
                 AudioManager.SetSoundVolume(
                     (AudioManager.SoundCategory)i, 1f);
             }
+            AudioManager.EnemyFireEnabled = true;
             RefreshSoundPage();
         }
 
         private void RefreshSoundPage()
         {
+            if (enemyFireToggleLabel != null)
+            {
+                enemyFireToggleLabel.text = "ENEMY FIRE SOUND: "
+                    + (AudioManager.EnemyFireEnabled ? "ON" : "OFF");
+            }
+            SetToggleButton(enemyFireToggleButton,
+                AudioManager.EnemyFireEnabled);
             if (soundSliders == null)
             {
                 return;
@@ -802,6 +824,20 @@ namespace Groundfire
                         OnSoundSliderChanged(categoryIndex, value);
                     });
             }
+
+            // 2026-12-19 (Jesse, build #417): enemy fire sound
+            // ON / OFF toggle in the free cell under the right
+            // slider column (right column has eight sliders,
+            // ending y 556; left ends y 616; bottom row y 628)
+            // — disjoint from every slider and button.
+            enemyFireToggleButton = CreateButton(
+                soundPageObj.transform, "ENEMY FIRE SOUND: ON", 16);
+            PlaceTop(enemyFireToggleButton.GetComponent<RectTransform>(),
+                248f, 464f, 564f, 612f);
+            enemyFireToggleLabel =
+                enemyFireToggleButton.GetComponentInChildren<Text>();
+            enemyFireToggleButton.onClick.AddListener(
+                OnEnemyFireToggleClicked);
 
             // 2026-12-18 (Jesse, build #404): < PAGE 1 in line
             // with the other buttons — bottom row thirds (the

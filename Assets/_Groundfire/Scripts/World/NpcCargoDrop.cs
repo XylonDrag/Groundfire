@@ -303,12 +303,27 @@ namespace Groundfire
         private void OnDestroy()
         {
             active.Remove(this);
+            AsteroidMining.ReleaseTractorPull(this);
         }
 
         private void Update()
         {
             if (resolved)
             {
+                return;
+            }
+            // Build #417 (Jesse): no tractor beam functional
+            // inside the hangar (CargoDropHangarGate) — while
+            // docked the drop is not locked, pulled or rayed,
+            // its pull slot is released and its life pauses;
+            // it resumes when the player leaves.
+            if (GarageUI.GarageOpen)
+            {
+                AsteroidMining.ReleaseTractorPull(this);
+                if (ray != null)
+                {
+                    ray.enabled = false;
+                }
                 return;
             }
             float dt = Time.deltaTime;
@@ -367,12 +382,22 @@ namespace Groundfire
                 {
                     retryTimer -= dt;
                 }
+                // Build #417 (Jesse): items at a time by
+                // beam type, max three beams, shared with
+                // asteroid fragments.
                 homing = lockTimer <= 0f && retryTimer <= 0f
-                    && InBeamArc(ship, beamId);
+                    && InBeamArc(ship, beamId)
+                    && AsteroidMining.TryClaimTractorPull(this,
+                        beamId);
+                if (!homing)
+                {
+                    AsteroidMining.ReleaseTractorPull(this);
+                }
             }
             else
             {
                 beamId = null;
+                AsteroidMining.ReleaseTractorPull(this);
             }
 
             if (homing)

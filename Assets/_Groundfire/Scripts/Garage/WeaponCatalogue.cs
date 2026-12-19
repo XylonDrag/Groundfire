@@ -576,7 +576,7 @@ namespace Groundfire
             new WeaponDef("deep_012", 12, "Barracuda", WeaponRole.Secondary, 20, 1.50f, 16176, 14375, 4300, 1430f, "Deep torpedo — guided, fire-and-forget; raw Deep charge 4300 ms, 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs; Deep speed 5 (slow); missile speed/lifetime fall back to Edo values (Deep stores none)"),
             new WeaponDef("deep_013", 13, "Piranha", WeaponRole.Secondary, 30, 1.50f, 37786, 36875, 4000, 1330f, "Deep torpedo — improved warhead, considerable speed; raw Deep charge 4000 ms; Deep speed 9"),
             new WeaponDef("deep_014", 14, "Serpent", WeaponRole.Secondary, 50, 1.50f, 66838, 62500, 6800, 2260f, "Deep torpedo — high-explosive warhead, enormous velocity; raw Deep charge 6800 ms; Deep speed 12"),
-            new WeaponDef("deep_042", 42, "Eclipse", WeaponRole.Primary, 40, 1.08f, 0, 0, 930, 500f, "Deep station gun — STORY-ONLY, NOT SOLD in Deep (price 0–0 in equipment.txt); bought on the black market from Fenko after killing bounty hunter Raoul. In Groundfire it is a quest reward, NOT a shop item (NotBuyable) — GarageUI must skip it in the shop list", notBuyable: true),
+            new WeaponDef("deep_042", 42, "Eclipse", WeaponRole.Primary, 40, 1.08f, 50000, 0, 930, 500f, "Deep station gun — STORY-ONLY, NOT SOLD in Deep (price 0–0 in equipment.txt); bought on the black market from Fenko after killing bounty hunter Raoul. In Groundfire it is a quest reward, NOT a shop item (NotBuyable) — GarageUI must skip it in the shop list", notBuyable: true),
         };
 
         private static Dictionary<string, WeaponDef> byId;

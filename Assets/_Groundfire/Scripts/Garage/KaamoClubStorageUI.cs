@@ -49,6 +49,39 @@ namespace Groundfire
         private Text toggleButtonText;
         private bool categoryListOpen = true;
         private int categoryPageIndex;
+        // Build #417 (Jesse): hangar subcategories inside each
+        // storage category, plus a quantity selector driving
+        // every TAKE / STORE button.
+        private bool subcategoryListOpen;
+        private int subcategoryPageIndex;
+        private string selectedSubcategoryKey = "all";
+        private string selectedSubcategoryLabel = "All";
+        private int qtyMode = 1; // 1, 5, 10, or -1 = MAX
+        private GameObject toggleGO;
+        private Text statusText;
+        private readonly List<Button> qtyButtons = new List<Button>();
+
+        private class SubcategoryEntry
+        {
+            public string label;
+            public string detail;
+            public string key;
+        }
+
+        // Display order (Jesse): Ships, Weapons, Equipment,
+        // Commodities — Stored group first, then Store group.
+        // Values are the internal section indices the detail
+        // builder dispatches on (0 stored equip, 1 stored
+        // weapons, 2 stored ships, 3 stored commodities,
+        // 4 store equip, 5 store weapons, 6 store ships,
+        // 7 store commodities).
+        private static readonly int[] CategoryOrder =
+            new int[] { 2, 1, 0, 3, 6, 5, 4, 7 };
+
+        private int InternalCategory
+        {
+            get { return CategoryOrder[categoryPageIndex]; }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -100,15 +133,13 @@ namespace Groundfire
             // Build #362: the panel (toggle + storage) belongs to
             // the Kaamo Club hangar in BOTH states; it only closes
             // when the garage leaves the club.
-            bool atKaamoClub = GarageUI.GarageOpen
-                && GarageUI.Instance != null && GameManager.Instance != null
-                && GameManager.CurrentWorld == WorldId.Kaamo
-                && GarageUI.Instance.CurrentGarageTown == TownId.KaamoJackpot;
             if (storageButtonGO != null && storageButtonGO.activeSelf != showButton)
             {
                 storageButtonGO.SetActive(showButton);
             }
-            if (!atKaamoClub && panelGO != null && panelGO.activeSelf)
+            // Build #417: storage at any station/garage — the
+            // panel closes when the garage does.
+            if (!GarageUI.GarageOpen && panelGO != null && panelGO.activeSelf)
             {
                 panelGO.SetActive(false);
             }
@@ -192,7 +223,7 @@ namespace Groundfire
             // there). Current state on the left, toggle button on
             // the right. Stored items stay stored and accessible
             // in both states once the club has been owned.
-            GameObject toggleGO = new GameObject("KaamoStateToggle", typeof(RectTransform));
+            toggleGO = new GameObject("KaamoStateToggle", typeof(RectTransform));
             toggleGO.transform.SetParent(panel.transform, false);
             HorizontalLayoutGroup toggleLayout = toggleGO.AddComponent<HorizontalLayoutGroup>();
             toggleLayout.spacing = 10f;
@@ -250,6 +281,36 @@ namespace Groundfire
             LayoutElement forwardSize = forwardGO.AddComponent<LayoutElement>();
             forwardSize.minWidth = 170f;
             forwardSize.minHeight = 52f;
+
+            // Build #417 (Jesse): quantity selector for every
+            // TAKE / STORE button (x1 / x5 / x10 / MAX, the
+            // hangar purchase quantities) + a status line for
+            // moved / cargo-full messages inside the panel.
+            GameObject qtyGO = new GameObject("QuantityRow", typeof(RectTransform));
+            qtyGO.transform.SetParent(panel.transform, false);
+            HorizontalLayoutGroup qtyLayout = qtyGO.AddComponent<HorizontalLayoutGroup>();
+            qtyLayout.spacing = 8f;
+            qtyLayout.childControlWidth = true;
+            qtyLayout.childControlHeight = true;
+            qtyLayout.childForceExpandWidth = true;
+            qtyLayout.childForceExpandHeight = true;
+            LayoutElement qtySize = qtyGO.AddComponent<LayoutElement>();
+            qtySize.minHeight = 52f;
+            int[] qtyModes = new int[] { 1, 5, 10, -1 };
+            string[] qtyLabels = new string[] { "Qty x1", "x5", "x10", "MAX" };
+            for (int i = 0; i < qtyModes.Length; i++)
+            {
+                int mode = qtyModes[i];
+                GameObject qtyButtonGO = CreateButton(qtyGO.transform, qtyLabels[i], 20,
+                    new Color(0.045f, 0.14f, 0.29f, 0.98f), Color.white,
+                    delegate { SetQtyMode(mode); });
+                qtyButtons.Add(qtyButtonGO.GetComponent<Button>());
+            }
+            GameObject statusGO = CreateLabel(panel.transform, "", 18,
+                new Color(1.0f, 0.85f, 0.30f));
+            statusText = statusGO.GetComponent<Text>();
+            LayoutElement statusSize = statusGO.AddComponent<LayoutElement>();
+            statusSize.minHeight = 28f;
 
             // Scrollable row list.
             GameObject scrollGO = new GameObject("Scroll", typeof(RectTransform));
@@ -326,6 +387,21 @@ namespace Groundfire
 
         private void RefreshToggleRow()
         {
+            bool atKaamo = KaamoClubStorage.AtKaamoClubTown;
+            if (toggleGO != null) toggleGO.SetActive(atKaamo);
+            if (!atKaamo)
+            {
+                string station = GarageUI.Instance != null
+                    ? GarageUI.Instance.CurrentStationDisplayName()
+                    : KaamoClubStorage.CurrentTown.ToString();
+                if (titleText != null) titleText.text = "STORAGE — " + station;
+                if (subtitleText != null)
+                {
+                    subtitleText.text = "Stored items stay at this station "
+                        + "until you take them back. Taking back is free.";
+                }
+                return;
+            }
             bool owned = KaamoPirateOutposts.IsOwned;
             if (titleText != null)
             {
@@ -365,7 +441,12 @@ namespace Groundfire
         private void OpenPanel()
         {
             categoryListOpen = true;
+            subcategoryListOpen = false;
             categoryPageIndex = 0;
+            subcategoryPageIndex = 0;
+            selectedSubcategoryKey = "all";
+            selectedSubcategoryLabel = "All";
+            SetStorageMessage("");
             // Activate first so layout runs on a live hierarchy,
             // then build rows and pin the list to the top.
             if (panelGO != null)
@@ -391,9 +472,9 @@ namespace Groundfire
         {
             return new string[]
             {
-                "Stored — Equipment", "Stored — Weapons", "Stored — Ships",
+                "Stored — Ships", "Stored — Weapons", "Stored — Equipment",
                 "Stored — Commodities",
-                "Store — Equipment", "Store — Weapons", "Store — Ships",
+                "Store — Ships", "Store — Weapons", "Store — Equipment",
                 "Store — Commodities"
             };
         }
@@ -431,9 +512,9 @@ namespace Groundfire
             return count;
         }
 
-        private string CategoryDetail(int index)
+        private string CategoryDetail(int displayIndex)
         {
-            switch (index)
+            switch (CategoryOrder[displayIndex])
             {
                 case 0: return DistinctCount(KaamoClubStorage.StoredEquipment) + " stored · TAKE";
                 case 1: return DistinctCount(KaamoClubStorage.StoredWeapons) + " stored · TAKE";
@@ -474,16 +555,34 @@ namespace Groundfire
         {
             if (categoryPageTitle == null) return;
             string[] labels = CategoryLabels();
-            categoryPageTitle.text = categoryListOpen
-                ? "Storage — Categories"
-                : "Storage · " + labels[categoryPageIndex]
-                    + " (" + (categoryPageIndex + 1) + "/" + labels.Length + ")";
+            if (categoryListOpen)
+            {
+                categoryPageTitle.text = "Storage — Categories";
+            }
+            else if (subcategoryListOpen)
+            {
+                categoryPageTitle.text = "Storage · " + labels[categoryPageIndex]
+                    + " — Categories";
+            }
+            else
+            {
+                List<SubcategoryEntry> entries = SubcategoryEntries();
+                categoryPageTitle.text = "Storage · " + labels[categoryPageIndex]
+                    + " · " + selectedSubcategoryLabel
+                    + " (" + (subcategoryPageIndex + 1) + "/" + entries.Count + ")";
+            }
         }
 
         private void OnCategoryPageBack()
         {
-            if (!categoryListOpen)
+            if (!categoryListOpen && !subcategoryListOpen)
             {
+                subcategoryListOpen = true;
+                RebuildRows();
+            }
+            else if (subcategoryListOpen)
+            {
+                subcategoryListOpen = false;
                 categoryListOpen = true;
                 RebuildRows();
             }
@@ -498,16 +597,38 @@ namespace Groundfire
             if (categoryListOpen)
             {
                 categoryListOpen = false;
+                subcategoryListOpen = true;
+                subcategoryPageIndex = 0;
+            }
+            else if (subcategoryListOpen)
+            {
+                OpenSubcategory(subcategoryPageIndex);
+                return;
             }
             else
             {
-                // Forward wraps: last category -> first category.
-                categoryPageIndex = (categoryPageIndex + 1) % CategoryLabels().Length;
+                // Forward wraps through the subcategories.
+                List<SubcategoryEntry> entries = SubcategoryEntries();
+                OpenSubcategory((subcategoryPageIndex + 1) % entries.Count);
+                return;
             }
             RebuildRows();
         }
 
-        private void AddCategoryRow(int index, string label, string detail)
+        private void OpenSubcategory(int index)
+        {
+            List<SubcategoryEntry> entries = SubcategoryEntries();
+            if (entries.Count == 0) return;
+            subcategoryPageIndex = Mathf.Clamp(index, 0, entries.Count - 1);
+            selectedSubcategoryKey = entries[subcategoryPageIndex].key;
+            selectedSubcategoryLabel = entries[subcategoryPageIndex].label;
+            subcategoryListOpen = false;
+            categoryListOpen = false;
+            RebuildRows();
+        }
+
+        private void AddCategoryRow(int index, string label, string detail,
+            Action onOpen = null)
         {
             GameObject rowGO = new GameObject("CategoryRow", typeof(RectTransform));
             rowGO.transform.SetParent(contentRoot, false);
@@ -528,8 +649,17 @@ namespace Groundfire
             rowButton.targetGraphic = rowImage;
             rowButton.onClick.AddListener(delegate
             {
+                if (onOpen != null)
+                {
+                    onOpen();
+                    return;
+                }
                 categoryPageIndex = index;
                 categoryListOpen = false;
+                subcategoryListOpen = true;
+                subcategoryPageIndex = 0;
+                selectedSubcategoryKey = "all";
+                selectedSubcategoryLabel = "All";
                 RebuildRows();
             });
             GameObject nameGO = CreateLabel(rowGO.transform, label + "\n" + detail,
@@ -543,6 +673,462 @@ namespace Groundfire
             LayoutElement openSize = openGO.AddComponent<LayoutElement>();
             openSize.minWidth = 120f;
             openSize.minHeight = 56f;
+        }
+
+
+        // ---- hangar subcategories (build #417, Jesse) ----
+        // Same subcategories as the regular hangar category
+        // pages, counted over what is stored / storable here.
+
+        private List<string> DistinctIds(List<string> ids)
+        {
+            List<string> seen = new List<string>();
+            if (ids != null)
+            {
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (!seen.Contains(ids[i])) seen.Add(ids[i]);
+                }
+            }
+            return seen;
+        }
+
+        private List<string> SpareIds(bool equipment)
+        {
+            List<string> owned = equipment
+                ? EquipmentLoadoutStore.OwnedIds : WeaponLoadoutStore.OwnedIds;
+            List<string> result = new List<string>();
+            foreach (string id in DistinctIds(owned))
+            {
+                int spare = equipment
+                    ? KaamoClubStorage.SpareEquipmentCount(id)
+                    : KaamoClubStorage.SpareWeaponCount(id);
+                if (spare > 0) result.Add(id);
+            }
+            return result;
+        }
+
+        private void AddSubcategory(List<SubcategoryEntry> entries,
+            string label, int count, string unit, string key)
+        {
+            if (count <= 0 && key != "all") return;
+            entries.Add(new SubcategoryEntry
+            {
+                label = label,
+                detail = count + " " + unit,
+                key = key,
+            });
+        }
+
+        private List<SubcategoryEntry> SubcategoryEntries()
+        {
+            List<SubcategoryEntry> entries = new List<SubcategoryEntry>();
+            int internalIndex = InternalCategory;
+            bool store = internalIndex >= 4;
+            int kind = internalIndex % 4; // 0 equip, 1 weapons, 2 ships, 3 commodities
+            if (kind == 2)
+            {
+                List<VehicleId> ships = new List<VehicleId>();
+                List<string> mods = new List<string>();
+                if (!store)
+                {
+                    for (int i = 0; i < KaamoClubStorage.StoredVehicles.Count; i++)
+                        ships.Add(KaamoClubStorage.StoredVehicles[i].id);
+                    mods.AddRange(KaamoClubStorage.StoredModVehicles);
+                }
+                else
+                {
+                    GameManager gm = GameManager.Instance;
+                    if (gm != null && gm.OwnedVehicles != null)
+                    {
+                        for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                            if (gm.OwnedVehicles[i] != null) ships.Add(gm.OwnedVehicles[i].id);
+                    }
+                    if (ModManager.OwnedModIds != null) mods.AddRange(ModManager.OwnedModIds);
+                }
+                AddSubcategory(entries, "All", ships.Count + mods.Count,
+                    "ships", "all");
+                foreach (VehicleOrigin.OriginCategory category
+                    in VehicleOrigin.FilterCategories)
+                {
+                    if (category == VehicleOrigin.OriginCategory.All) continue;
+                    int count = 0;
+                    for (int i = 0; i < ships.Count; i++)
+                        if (VehicleOrigin.IsInCategory(ships[i], category)) count++;
+                    for (int i = 0; i < mods.Count; i++)
+                        if (VehicleOrigin.IsInCategoryForMod(
+                            ModManager.FindDef(mods[i]), category)) count++;
+                    AddSubcategory(entries, VehicleOrigin.Label(category),
+                        count, "ships", "origin:" + category);
+                }
+            }
+            else if (kind == 1 || kind == 0)
+            {
+                bool equipment = kind == 0;
+                List<string> ids = store ? SpareIds(equipment)
+                    : DistinctIds(equipment
+                        ? KaamoClubStorage.StoredEquipment
+                        : KaamoClubStorage.StoredWeapons);
+                AddSubcategory(entries, "All", ids.Count,
+                    equipment ? "items" : "weapons", "all");
+                // Build #417 (Jesse): PRIMARY / SECONDARY / TURRETS first for stored/store
+                // weapons, right after All.
+                if (!equipment)
+                {
+                    WeaponRole[] roles = new WeaponRole[]
+                    {
+                        WeaponRole.Primary, WeaponRole.Secondary, WeaponRole.Turret
+                    };
+                    string[] roleLabels = new string[]
+                    {
+                        "PRIMARY", "SECONDARY", "TURRETS"
+                    };
+                    for (int r = 0; r < roles.Length; r++)
+                    {
+                        int count = 0;
+                        for (int i = 0; i < ids.Count; i++)
+                        {
+                            WeaponDef def = WeaponCatalogue.Find(ids[i]);
+                            if (def != null && def.Role == roles[r]) count++;
+                        }
+                        AddSubcategory(entries, roleLabels[r], count,
+                            "weapons", "role:" + roles[r]);
+                    }
+                }
+                foreach (ItemPurpose purpose in ItemPurposes.All)
+                {
+                    int count = 0;
+                    for (int i = 0; i < ids.Count; i++)
+                    {
+                        ItemPurpose itemPurpose = equipment
+                            ? ItemPurposes.ForEquipment(EquipmentCatalogue.Find(ids[i]))
+                            : ItemPurposes.ForWeapon(WeaponCatalogue.Find(ids[i]));
+                        if (itemPurpose == purpose) count++;
+                    }
+                    AddSubcategory(entries,
+                        ItemPurposes.Label(purpose).ToUpperInvariant(), count,
+                        equipment ? "items" : "weapons", "purpose:" + purpose);
+                }
+                if (equipment)
+                {
+                    List<EquipmentCategory> order = new List<EquipmentCategory>();
+                    for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+                    {
+                        if (!order.Contains(EquipmentCatalogue.All[i].Category))
+                            order.Add(EquipmentCatalogue.All[i].Category);
+                    }
+                    foreach (EquipmentCategory category in order)
+                    {
+                        int count = 0;
+                        for (int i = 0; i < ids.Count; i++)
+                        {
+                            EquipmentDef def = EquipmentCatalogue.Find(ids[i]);
+                            if (def != null && def.Category == category) count++;
+                        }
+                        AddSubcategory(entries,
+                            GarageUI.EquipmentCategoryLabel(category), count,
+                            "items", "equipcat:" + category);
+                    }
+                }
+            }
+            else
+            {
+                List<CommodityId> commodities = new List<CommodityId>();
+                if (!store)
+                {
+                    for (int i = 0; i < KaamoClubStorage.StoredCommodities.Count; i++)
+                        commodities.Add(KaamoClubStorage.StoredCommodities[i].commodity);
+                }
+                else
+                {
+                    foreach (CommodityId commodity
+                        in Enum.GetValues(typeof(CommodityId)))
+                    {
+                        if (KaamoClubStorage.CanStoreCommodity(commodity))
+                            commodities.Add(commodity);
+                    }
+                }
+                AddSubcategory(entries, "All", commodities.Count,
+                    "commodities", "all");
+                foreach (CommodityData.TradeCategory category
+                    in Enum.GetValues(typeof(CommodityData.TradeCategory)))
+                {
+                    int count = 0;
+                    for (int i = 0; i < commodities.Count; i++)
+                        if (CommodityData.CategoryOf(commodities[i]) == category)
+                            count++;
+                    AddSubcategory(entries,
+                        CommodityData.TradeCategoryLabel(category), count,
+                        "commodities", "trade:" + category);
+                }
+            }
+            return entries;
+        }
+
+        private bool ShipMatches(VehicleId id)
+        {
+            if (selectedSubcategoryKey == "all") return true;
+            VehicleOrigin.OriginCategory category;
+            return selectedSubcategoryKey.StartsWith("origin:")
+                && Enum.TryParse(selectedSubcategoryKey.Substring(7), out category)
+                && VehicleOrigin.IsInCategory(id, category);
+        }
+
+        private bool ModShipMatches(string modId)
+        {
+            if (selectedSubcategoryKey == "all") return true;
+            VehicleOrigin.OriginCategory category;
+            return selectedSubcategoryKey.StartsWith("origin:")
+                && Enum.TryParse(selectedSubcategoryKey.Substring(7), out category)
+                && VehicleOrigin.IsInCategoryForMod(ModManager.FindDef(modId), category);
+        }
+
+        private bool ItemMatches(string id, bool equipment)
+        {
+            if (selectedSubcategoryKey == "all") return true;
+            if (selectedSubcategoryKey.StartsWith("purpose:"))
+            {
+                ItemPurpose purpose;
+                if (!Enum.TryParse(selectedSubcategoryKey.Substring(8), out purpose))
+                    return false;
+                return (equipment
+                    ? ItemPurposes.ForEquipment(EquipmentCatalogue.Find(id))
+                    : ItemPurposes.ForWeapon(WeaponCatalogue.Find(id))) == purpose;
+            }
+            if (!equipment && selectedSubcategoryKey.StartsWith("role:"))
+            {
+                WeaponRole role;
+                WeaponDef def = WeaponCatalogue.Find(id);
+                return def != null
+                    && Enum.TryParse(selectedSubcategoryKey.Substring(5), out role)
+                    && def.Role == role;
+            }
+            if (equipment && selectedSubcategoryKey.StartsWith("equipcat:"))
+            {
+                EquipmentCategory category;
+                EquipmentDef def = EquipmentCatalogue.Find(id);
+                return def != null
+                    && Enum.TryParse(selectedSubcategoryKey.Substring(9), out category)
+                    && def.Category == category;
+            }
+            return false;
+        }
+
+        private bool CommodityMatches(CommodityId commodity)
+        {
+            if (selectedSubcategoryKey == "all") return true;
+            CommodityData.TradeCategory category;
+            return selectedSubcategoryKey.StartsWith("trade:")
+                && Enum.TryParse(selectedSubcategoryKey.Substring(6), out category)
+                && CommodityData.CategoryOf(commodity) == category;
+        }
+
+        // ---- quantity / take all / store all (build #417) ----
+
+        private void SetQtyMode(int mode)
+        {
+            qtyMode = mode;
+            RefreshQtyButtons();
+            RebuildRows(true);
+        }
+
+        private void RefreshQtyButtons()
+        {
+            int[] modes = new int[] { 1, 5, 10, -1 };
+            for (int i = 0; i < qtyButtons.Count && i < modes.Length; i++)
+            {
+                Image image = qtyButtons[i].GetComponent<Image>();
+                if (image != null)
+                {
+                    image.color = modes[i] == qtyMode
+                        ? new Color(0.62f, 0.42f, 0.10f, 1f)
+                        : new Color(0.045f, 0.14f, 0.29f, 0.98f);
+                }
+            }
+        }
+
+        private int QtyFor(int available)
+        {
+            if (available <= 0) return 0;
+            return qtyMode < 0 ? available : Mathf.Min(qtyMode, available);
+        }
+
+        private string QtyLabel(string verb, int qty)
+        {
+            return qty > 1 ? verb + " x" + qty : verb;
+        }
+
+        private void SetStorageMessage(string message)
+        {
+            if (statusText != null) statusText.text = message;
+        }
+
+        private string CargoFullMessage(int moved, int requested, string name)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            string hold = economy != null
+                ? " (" + economy.CargoUsed + " / " + economy.CargoCapacity + " t)"
+                : "";
+            return "Cargo full" + hold + " — took " + moved + " of "
+                + requested + "x " + name + "; the rest stays stored.";
+        }
+
+        private void AddAllRow()
+        {
+            bool store = InternalCategory >= 4;
+            string label = (store ? "STORE ALL" : "TAKE ALL")
+                + (selectedSubcategoryKey == "all"
+                    ? "" : " — " + selectedSubcategoryLabel);
+            GameObject rowGO = new GameObject("AllRow", typeof(RectTransform));
+            rowGO.transform.SetParent(contentRoot, false);
+            HorizontalLayoutGroup rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.spacing = 10f;
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = true;
+            rowLayout.childForceExpandHeight = true;
+            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+            rowSize.minHeight = 56f;
+            GameObject buttonGO = CreateButton(rowGO.transform, label, 21,
+                new Color(0.62f, 0.42f, 0.10f, 1f), Color.white,
+                delegate { OnTakeStoreAll(); });
+            LayoutElement buttonSize = buttonGO.AddComponent<LayoutElement>();
+            buttonSize.minHeight = 52f;
+            buttonSize.flexibleWidth = 1f;
+        }
+
+        private int TotalOwnedVehicleCount()
+        {
+            int count = 0;
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.OwnedVehicles != null)
+            {
+                for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                    if (gm.OwnedVehicles[i] != null) count++;
+            }
+            if (ModManager.OwnedModIds != null) count += ModManager.OwnedModIds.Count;
+            return count;
+        }
+
+        private void OnTakeStoreAll()
+        {
+            int internalIndex = InternalCategory;
+            bool store = internalIndex >= 4;
+            int kind = internalIndex % 4;
+            int moved = 0;
+            string note = "";
+            if (kind == 2 && !store)
+            {
+                List<VehicleId> ships = new List<VehicleId>();
+                for (int i = 0; i < KaamoClubStorage.StoredVehicles.Count; i++)
+                    if (ShipMatches(KaamoClubStorage.StoredVehicles[i].id))
+                        ships.Add(KaamoClubStorage.StoredVehicles[i].id);
+                for (int i = 0; i < ships.Count; i++)
+                    if (KaamoClubStorage.TakeVehicle(ships[i])) moved++;
+                List<string> mods = new List<string>();
+                for (int i = 0; i < KaamoClubStorage.StoredModVehicles.Count; i++)
+                    if (ModShipMatches(KaamoClubStorage.StoredModVehicles[i]))
+                        mods.Add(KaamoClubStorage.StoredModVehicles[i]);
+                for (int i = 0; i < mods.Count; i++)
+                    if (KaamoClubStorage.TakeModVehicle(mods[i])) moved++;
+            }
+            else if (kind == 2 && store)
+            {
+                GameManager gm = GameManager.Instance;
+                List<VehicleId> ships = new List<VehicleId>();
+                if (gm != null && gm.OwnedVehicles != null)
+                {
+                    for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                    {
+                        if (gm.OwnedVehicles[i] != null
+                            && ShipMatches(gm.OwnedVehicles[i].id)
+                            && gm.OwnedVehicles[i].id != gm.CurrentVehicle)
+                            ships.Add(gm.OwnedVehicles[i].id);
+                    }
+                }
+                for (int i = 0; i < ships.Count && TotalOwnedVehicleCount() > 1; i++)
+                    if (KaamoClubStorage.StoreVehicle(ships[i])) moved++;
+                List<string> mods = new List<string>();
+                if (ModManager.OwnedModIds != null)
+                {
+                    for (int i = 0; i < ModManager.OwnedModIds.Count; i++)
+                    {
+                        string modId = ModManager.OwnedModIds[i];
+                        if (ModShipMatches(modId)
+                            && ModManager.SelectedModId != modId)
+                            mods.Add(modId);
+                    }
+                }
+                for (int i = 0; i < mods.Count && TotalOwnedVehicleCount() > 1; i++)
+                    if (KaamoClubStorage.StoreModVehicle(mods[i])) moved++;
+                // Current vehicle last, only if another remains.
+                if (gm != null && TotalOwnedVehicleCount() > 1)
+                {
+                    if (!string.IsNullOrEmpty(ModManager.SelectedModId)
+                        && ModShipMatches(ModManager.SelectedModId))
+                    {
+                        StoreModVehicleFromDialog(ModManager.SelectedModId, false);
+                        moved++;
+                    }
+                    else if (string.IsNullOrEmpty(ModManager.SelectedModId)
+                        && ShipMatches(gm.CurrentVehicle))
+                    {
+                        StoreVehicleFromDialog(gm.CurrentVehicle, false);
+                        moved++;
+                    }
+                }
+                if (TotalOwnedVehicleCount() <= 1)
+                    note = " Your last vehicle stays with you.";
+            }
+            else if (kind == 0 || kind == 1)
+            {
+                bool equipment = kind == 0;
+                List<string> ids = store ? SpareIds(equipment)
+                    : DistinctIds(equipment
+                        ? KaamoClubStorage.StoredEquipment
+                        : KaamoClubStorage.StoredWeapons);
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (!ItemMatches(ids[i], equipment)) continue;
+                    moved += store
+                        ? (equipment
+                            ? KaamoClubStorage.StoreEquipmentQuantity(ids[i], int.MaxValue)
+                            : KaamoClubStorage.StoreWeaponQuantity(ids[i], int.MaxValue))
+                        : (equipment
+                            ? KaamoClubStorage.TakeEquipmentQuantity(ids[i], int.MaxValue)
+                            : KaamoClubStorage.TakeWeaponQuantity(ids[i], int.MaxValue));
+                }
+            }
+            else if (!store)
+            {
+                List<CargoEntry> entries =
+                    new List<CargoEntry>(KaamoClubStorage.StoredCommodities);
+                int wanted = 0;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    if (!CommodityMatches(entries[i].commodity)) continue;
+                    wanted += entries[i].qty;
+                    moved += KaamoClubStorage.TakeCommodityQuantity(
+                        entries[i].commodity, entries[i].qty);
+                }
+                if (moved < wanted)
+                {
+                    note = " " + CargoFullMessage(moved, wanted, "commodities");
+                }
+            }
+            else
+            {
+                foreach (CommodityId commodity
+                    in Enum.GetValues(typeof(CommodityId)))
+                {
+                    if (!CommodityMatches(commodity)) continue;
+                    moved += KaamoClubStorage.StoreCommodityQuantity(
+                        commodity, int.MaxValue);
+                }
+            }
+            SetStorageMessage((store ? "Stored " : "Took ") + moved
+                + " item(s)." + note);
+            RefreshAfterChange();
         }
 
         private void RebuildRows(bool preserveScroll = false)
@@ -565,7 +1151,9 @@ namespace Groundfire
 
             RefreshCategoryPageTitle();
             RefreshToggleRow();
-            if (!KaamoPirateOutposts.StorageAccessGranted)
+            RefreshQtyButtons();
+            if (KaamoClubStorage.AtKaamoClubTown
+                && !KaamoPirateOutposts.StorageAccessGranted)
             {
                 // Build #362: never owned and nothing stored — the
                 // toggle above is the way in; storage unlocks on
@@ -581,67 +1169,89 @@ namespace Groundfire
                     AddCategoryRow(i, labels[i], CategoryDetail(i));
                 }
             }
+            else if (subcategoryListOpen)
+            {
+                List<SubcategoryEntry> entries = SubcategoryEntries();
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    int index = i;
+                    AddCategoryRow(i, entries[i].label, entries[i].detail,
+                        delegate { OpenSubcategory(index); });
+                }
+            }
             else
             {
+            AddAllRow();
             // One stored/storable section per category page.
             // Build #353: stored equipment/weapons aggregate by id
             // with a copy count (one TAKE moves one copy); STORE
             // rows list each id once with its spare-copy count.
-            if (categoryPageIndex == 0)
+            if (InternalCategory == 0)
             {
             AddSection("STORED \u2014 EQUIPMENT");
             AddStoredIdRows(KaamoClubStorage.StoredEquipment, true);
             }
-            if (categoryPageIndex == 1)
+            if (InternalCategory == 1)
             {
             AddSection("STORED \u2014 WEAPONS");
             AddStoredIdRows(KaamoClubStorage.StoredWeapons, false);
             }
-            if (categoryPageIndex == 2)
+            if (InternalCategory == 2)
             {
             AddSection("STORED \u2014 SHIPS");
             for (int i = 0; i < KaamoClubStorage.StoredVehicles.Count; i++)
             {
                 VehicleSaveData entry = KaamoClubStorage.StoredVehicles[i];
+                if (!ShipMatches(entry.id)) continue;
                 AddRow(KaamoClubStorage.VehicleDisplayName(entry.id), "TAKE",
-                    delegate { KaamoClubStorage.TakeVehicle(entry.id); RefreshAfterChange(); });
+                    delegate { KaamoClubStorage.TakeVehicle(entry.id); RefreshAfterChange(); },
+                    VehicleIcons.ForVehicle(entry.id));
             }
             for (int i = 0; i < KaamoClubStorage.StoredModVehicles.Count; i++)
             {
                 string modId = KaamoClubStorage.StoredModVehicles[i];
+                if (!ModShipMatches(modId)) continue;
                 AddRow(KaamoClubStorage.ModVehicleDisplayName(modId), "TAKE",
-                    delegate { KaamoClubStorage.TakeModVehicle(modId); RefreshAfterChange(); });
+                    delegate { KaamoClubStorage.TakeModVehicle(modId); RefreshAfterChange(); },
+                    VehicleIcons.ForMod(ModManager.FindDef(modId)));
             }
             }
-            if (categoryPageIndex == 3)
+            if (InternalCategory == 3)
             {
             AddSection("STORED \u2014 COMMODITIES");
             for (int i = 0; i < KaamoClubStorage.StoredCommodities.Count; i++)
             {
                 CargoEntry entry = KaamoClubStorage.StoredCommodities[i];
-                AddRow(CommodityData.DisplayName(entry.commodity) + " x" + entry.qty, "TAKE",
+                if (!CommodityMatches(entry.commodity)) continue;
+                int takeQty = QtyFor(entry.qty);
+                AddRow(CommodityData.DisplayName(entry.commodity) + " x" + entry.qty,
+                    QtyLabel("TAKE", takeQty),
                     delegate
                     {
-                        if (!KaamoClubStorage.TakeCommodity(entry.commodity) && HUD.IsCreated)
-                        {
-                            HUD.Instance.ShowMessage("Not enough cargo room to take that back.", 3f);
-                        }
+                        int moved = KaamoClubStorage.TakeCommodityQuantity(
+                            entry.commodity, takeQty);
+                        SetStorageMessage(moved < takeQty
+                            ? CargoFullMessage(moved, takeQty,
+                                CommodityData.DisplayName(entry.commodity))
+                            : "Took " + moved + "x "
+                                + CommodityData.DisplayName(entry.commodity) + ".");
                         RefreshAfterChange();
-                    });
+                    },
+                    ItemIcons.ForCommodity(entry.commodity));
             }
 
             }
-            if (categoryPageIndex == 4)
+            if (InternalCategory == 4)
             {
             AddSection("STORE \u2014 EQUIPMENT (spare copies, free)");
             AddStoreIdRows(EquipmentLoadoutStore.OwnedIds, true);
             }
-            if (categoryPageIndex == 5)
+            if (InternalCategory == 5)
             {
             AddSection("STORE \u2014 WEAPONS (spare copies, free)");
             AddStoreIdRows(WeaponLoadoutStore.OwnedIds, false);
             }
-            if (categoryPageIndex == 6)
+            if (InternalCategory == 6)
             {
             AddSection("STORE \u2014 SHIPS (free; fitted gear stays fitted)");
             GameManager gm = GameManager.Instance;
@@ -654,12 +1264,14 @@ namespace Groundfire
                         continue;
                     }
                     VehicleId vehicleId = gm.OwnedVehicles[i].id;
+                    if (!ShipMatches(vehicleId)) continue;
                     bool isCurrent = gm.CurrentVehicle == vehicleId
                         && string.IsNullOrEmpty(ModManager.SelectedModId);
                     string label = KaamoClubStorage.VehicleDisplayName(vehicleId)
                         + (isCurrent ? " (current)" : "");
                     AddRow(label, "STORE",
-                        delegate { StoreVehicleFromDialog(vehicleId); });
+                        delegate { StoreVehicleFromDialog(vehicleId); },
+                        VehicleIcons.ForVehicle(vehicleId));
                 }
                 List<string> ownedMods = ModManager.OwnedModIds;
                 if (ownedMods != null)
@@ -667,17 +1279,19 @@ namespace Groundfire
                     for (int i = 0; i < ownedMods.Count; i++)
                     {
                         string modId = ownedMods[i];
+                        if (!ModShipMatches(modId)) continue;
                         string label = KaamoClubStorage.ModVehicleDisplayName(modId)
                             + (ModManager.SelectedModId == modId ? " (current)" : "");
                         AddRow(label, "STORE",
-                            delegate { StoreModVehicleFromDialog(modId); });
+                            delegate { StoreModVehicleFromDialog(modId); },
+                            VehicleIcons.ForMod(ModManager.FindDef(modId)));
                     }
                 }
             }
             }
-            if (categoryPageIndex == 7)
+            if (InternalCategory == 7)
             {
-            AddSection("STORE \u2014 COMMODITIES (whole stack, free)");
+            AddSection("STORE \u2014 COMMODITIES (free)");
             EconomyManager economy = EconomyManager.Instance;
             if (economy != null)
             {
@@ -687,14 +1301,26 @@ namespace Groundfire
                     {
                         continue;
                     }
+                    if (!CommodityMatches(commodity)) continue;
                     int qty = economy.GetCargo(commodity);
-                    AddRow(CommodityData.DisplayName(commodity) + " x" + qty, "STORE",
-                        delegate { KaamoClubStorage.StoreCommodity(commodity); RefreshAfterChange(); });
+                    int storeQty = QtyFor(qty);
+                    AddRow(CommodityData.DisplayName(commodity) + " x" + qty,
+                        QtyLabel("STORE", storeQty),
+                        delegate
+                        {
+                            int moved = KaamoClubStorage.StoreCommodityQuantity(
+                                commodity, storeQty);
+                            SetStorageMessage("Stored " + moved + "x "
+                                + CommodityData.DisplayName(commodity) + ".");
+                            RefreshAfterChange();
+                        },
+                        ItemIcons.ForCommodity(commodity));
                 }
             }
 
             }
-            if (!categoryListOpen && contentRoot.childCount <= 1)
+            if (!categoryListOpen && !subcategoryListOpen
+                && contentRoot.childCount <= 2)
             {
                 AddRow("Nothing in this category.", null, null);
             }
@@ -745,6 +1371,7 @@ namespace Groundfire
                 {
                     if (stored[j] == id) copies++;
                 }
+                if (!ItemMatches(id, equipment)) continue;
                 string name = equipment
                     ? KaamoClubStorage.EquipmentDisplayName(id)
                     : KaamoClubStorage.WeaponDisplayName(id);
@@ -752,12 +1379,15 @@ namespace Groundfire
                 {
                     name += " x" + copies;
                 }
-                AddRow(name, "TAKE", delegate
+                int takeQty = QtyFor(copies);
+                AddRow(name, QtyLabel("TAKE", takeQty), delegate
                 {
-                    if (equipment) KaamoClubStorage.TakeEquipment(id);
-                    else KaamoClubStorage.TakeWeapon(id);
+                    int moved = equipment
+                        ? KaamoClubStorage.TakeEquipmentQuantity(id, takeQty)
+                        : KaamoClubStorage.TakeWeaponQuantity(id, takeQty);
+                    SetStorageMessage("Took " + moved + "x " + name + ".");
                     RefreshAfterChange();
-                });
+                }, StorageItemIcon(id, equipment));
             }
         }
 
@@ -783,6 +1413,7 @@ namespace Groundfire
                 {
                     continue;
                 }
+                if (!ItemMatches(id, equipment)) continue;
                 string name = equipment
                     ? KaamoClubStorage.EquipmentDisplayName(id)
                     : KaamoClubStorage.WeaponDisplayName(id);
@@ -790,12 +1421,15 @@ namespace Groundfire
                 {
                     name += " (spare x" + spare + ")";
                 }
-                AddRow(name, "STORE", delegate
+                int storeQty = QtyFor(spare);
+                AddRow(name, QtyLabel("STORE", storeQty), delegate
                 {
-                    if (equipment) KaamoClubStorage.StoreEquipment(id);
-                    else KaamoClubStorage.StoreWeapon(id);
+                    int moved = equipment
+                        ? KaamoClubStorage.StoreEquipmentQuantity(id, storeQty)
+                        : KaamoClubStorage.StoreWeaponQuantity(id, storeQty);
+                    SetStorageMessage("Stored " + moved + "x " + name + ".");
                     RefreshAfterChange();
-                });
+                }, StorageItemIcon(id, equipment));
             }
         }
 
@@ -806,7 +1440,8 @@ namespace Groundfire
         // the player's ONLY vehicle. Fitted equipment/weapons stay
         // fitted to the stored vehicle (loadout is keyed by
         // vehicle id and returns with it on TAKE).
-        private void StoreVehicleFromDialog(VehicleId vehicleId)
+        private void StoreVehicleFromDialog(VehicleId vehicleId,
+            bool refresh = true)
         {
             GameManager gm = GameManager.Instance;
             if (gm == null || gm.OwnedVehicles == null)
@@ -844,10 +1479,11 @@ namespace Groundfire
             {
                 return;
             }
-            RefreshAfterChange();
+            if (refresh) RefreshAfterChange();
         }
 
-        private void StoreModVehicleFromDialog(string modId)
+        private void StoreModVehicleFromDialog(string modId,
+            bool refresh = true)
         {
             GameManager gm = GameManager.Instance;
             if (gm == null || !KaamoClubStorage.CanStoreModVehicle(modId))
@@ -887,7 +1523,7 @@ namespace Groundfire
             {
                 return;
             }
-            RefreshAfterChange();
+            if (refresh) RefreshAfterChange();
         }
 
         private void AddSection(string title)
@@ -897,7 +1533,42 @@ namespace Groundfire
             size.minHeight = 30f;
         }
 
-        private void AddRow(string name, string buttonLabel, Action onTap)
+        // 2026-12-19 (Jesse, build #417): the appropriate icon
+        // for a stored/storable equipment or weapon id — the
+        // same icon its hangar row shows (actual GoF1/GoF2
+        // icons where staged, role/placeholder chip otherwise).
+        private static Sprite StorageItemIcon(string id, bool equipment)
+        {
+            return equipment
+                ? ItemIcons.ForEquipment(id)
+                : ItemIcons.ForWeapon(WeaponCatalogue.Find(id));
+        }
+
+        // Build #417: 44 px icon chip for the 48 px storage rows
+        // (the hangar chip is 88 px on 110 px rows).
+        private static void AddStorageIcon(Transform parent, Sprite sprite)
+        {
+            GameObject iconGO = new GameObject("Icon", typeof(RectTransform));
+            iconGO.transform.SetParent(parent, false);
+            Image image = iconGO.AddComponent<Image>();
+            if (sprite != null)
+            {
+                image.sprite = sprite;
+                image.preserveAspect = true;
+            }
+            else
+            {
+                image.color = new Color(0.16f, 0.16f, 0.19f, 1f);
+            }
+            LayoutElement size = iconGO.AddComponent<LayoutElement>();
+            size.minWidth = 44f;
+            size.minHeight = 44f;
+            size.flexibleWidth = 0f;
+            size.flexibleHeight = 0f;
+        }
+
+        private void AddRow(string name, string buttonLabel, Action onTap,
+            Sprite icon = null)
         {
             GameObject rowGO = new GameObject("Row", typeof(RectTransform));
             rowGO.transform.SetParent(contentRoot, false);
@@ -910,6 +1581,11 @@ namespace Groundfire
             LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
             rowSize.minHeight = 48f;
 
+            if (icon != null)
+            {
+                AddStorageIcon(rowGO.transform, icon);
+            }
+
             GameObject nameGO = CreateLabel(rowGO.transform, name, 20, Color.white);
             LayoutElement nameSize = nameGO.AddComponent<LayoutElement>();
             nameSize.flexibleWidth = 1f;
@@ -920,7 +1596,7 @@ namespace Groundfire
                 GameObject buttonGO = CreateButton(rowGO.transform, buttonLabel, 20,
                     new Color(0.045f, 0.14f, 0.29f, 0.98f), Color.white, onTap);
                 LayoutElement buttonSize = buttonGO.AddComponent<LayoutElement>();
-                buttonSize.minWidth = 110f;
+                buttonSize.minWidth = 150f;
                 buttonSize.minHeight = 48f;
             }
         }

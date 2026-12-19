@@ -26,6 +26,11 @@ namespace Groundfire
         // Build #416 (Jesse): the Emergency System bubble
         // lasts 60 seconds only, GoF2-style (was until dock).
         public const float EmergencyBubbleSeconds = 60f; // Jesse
+        // Build #417 (Jesse): three beams at a time — repair
+        // and transfusion beams share this one budget (was
+        // 3 + 3 = 6 together). No beams in the hangar: Update
+        // returns on GarageOpen before any beam ticks.
+        public const int MaxBeamsAtOnce = 3;
 
         private static EquipmentSystems instance;
         public static EquipmentSystems Instance
@@ -56,6 +61,14 @@ namespace Groundfire
         private bool emergencyBubbleActive;
         private float emergencyBubbleRemaining;
         private GameObject bubbleObject;
+        // Build #417 (Jesse): GoF2 bubble look — hex-energy
+        // outer shell + faint inner shell, spawn flash,
+        // expiry flicker. Age drives the spawn expansion.
+        private Material bubbleOuterMaterial;
+        private Material bubbleInnerMaterial;
+        private Transform bubbleOuterShell;
+        private Transform bubbleInnerShell;
+        private float emergencyBubbleAge;
         public static bool EmergencyBubbleActive
         {
             get { return instance != null && instance.emergencyBubbleActive; }
@@ -70,6 +83,10 @@ namespace Groundfire
         }
 
         private float scanTimer;
+        // Build #417 (Jesse): last active slot environment
+        // (Space / Ground / Underwater), for the change tick.
+        private SlotEnvironment lastSlotEnv = SlotEnvironment.Ground;
+        private bool slotEnvInitialized;
         private readonly List<LineRenderer> beamPool =
             new List<LineRenderer>();
         private readonly Dictionary<Transform, GameObject> sparks =
@@ -207,32 +224,116 @@ namespace Groundfire
             instance.emergencyBubbleActive = true;
             instance.emergencyBubbleRemaining =
                 EmergencyBubbleSeconds;
+            instance.emergencyBubbleAge = 0f;
             instance.BuildBubble();
             Toast("EMERGENCY SYSTEM — shield bubble active "
                 + "for 60 seconds. Dock somewhere to repair!");
             return true;
         }
 
+        // Build #417 (Jesse): GoF2 emergency bubble look —
+        // bright cyan hexagonal energy cells flowing over a
+        // faint blue volume, close around the hull. Two
+        // transparent shells (outer hex texture scrolling,
+        // inner faint shell for depth); the old single flat
+        // ellipsoid was not even set transparent.
         private void BuildBubble()
         {
             if (bubbleObject != null)
             {
                 Destroy(bubbleObject);
             }
-            bubbleObject = GameObject.CreatePrimitive(
-                PrimitiveType.Sphere);
-            bubbleObject.name = "EmergencyBubble";
-            Object.Destroy(bubbleObject.GetComponent<Collider>());
-            Shader shader = RaiderAI.FindEffectShader();
-            if (shader != null)
+            bubbleObject = new GameObject("EmergencyBubble");
+            bubbleOuterShell = BuildBubbleShell(
+                "EmergencyBubbleOuter", 1f, out bubbleOuterMaterial);
+            bubbleInnerShell = BuildBubbleShell(
+                "EmergencyBubbleInner", 0.96f, out bubbleInnerMaterial);
+            if (bubbleOuterMaterial != null)
             {
-                Material mat = new Material(shader);
-                RaiderAI.SetFlatColor(mat,
-                    new Color(0.15f, 0.45f, 1f, 0.35f));
-                bubbleObject.GetComponent<MeshRenderer>()
-                    .sharedMaterial = mat;
+                bubbleOuterMaterial.SetTexture(
+                    "_BaseMap", BubbleHexTexture());
+                RaiderAI.SetFlatColor(bubbleOuterMaterial,
+                    new Color(0.35f, 0.85f, 1f, 0.85f));
+            }
+            if (bubbleInnerMaterial != null)
+            {
+                RaiderAI.SetFlatColor(bubbleInnerMaterial,
+                    new Color(0.10f, 0.45f, 1f, 0.16f));
             }
             bubbleObject.SetActive(false);
+        }
+
+        private Transform BuildBubbleShell(
+            string name, float scale, out Material material)
+        {
+            GameObject shell = GameObject.CreatePrimitive(
+                PrimitiveType.Sphere);
+            shell.name = name;
+            Object.Destroy(shell.GetComponent<Collider>());
+            shell.transform.SetParent(bubbleObject.transform, false);
+            shell.transform.localScale = Vector3.one * scale;
+            material = JumpGateSystem.MakeTransparentUnlit(
+                Color.white);
+            MeshRenderer renderer =
+                shell.GetComponent<MeshRenderer>();
+            if (material != null)
+            {
+                renderer.sharedMaterial = material;
+            }
+            renderer.shadowCastingMode =
+                UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return shell.transform;
+        }
+
+        // Procedural hex-cell energy texture, seamless in U
+        // (16 cells around), bright cell borders over a faint
+        // fill with soft vertical energy bands. Generated
+        // once and cached.
+        private static Texture2D bubbleHexTexture;
+        private static Texture2D BubbleHexTexture()
+        {
+            if (bubbleHexTexture != null)
+            {
+                return bubbleHexTexture;
+            }
+            const int w = 512;
+            const int h = 256;
+            Texture2D tex = new Texture2D(w, h,
+                TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            float cellW = w / 16f;
+            float cellH = cellW * 0.866f;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    // Hex grid distance (pointy-top axial).
+                    float px = x / cellW;
+                    float py = y / cellH;
+                    float row = Mathf.Floor(py);
+                    float offset = ((int)row % 2 == 0) ? 0f : 0.5f;
+                    float cx = Mathf.Floor(px + offset) - offset + 0.5f;
+                    float cy = row + 0.5f;
+                    float dx = Mathf.Abs(px - cx) * cellW;
+                    float dy = Mathf.Abs(py - cy) * cellH;
+                    float edge = Mathf.Max(dx * 0.866f + dy * 0.5f, dy);
+                    float border = Mathf.Clamp01(
+                        (edge - cellH * 0.40f) / (cellH * 0.10f));
+                    float band = 0.5f + 0.5f * Mathf.Sin(
+                        (x * 2f + y) * 0.04296f);
+                    float alpha = 0.10f + 0.55f * border
+                        + 0.10f * band * border;
+                    tex.SetPixel(x, y, new Color(
+                        0.55f + 0.45f * border,
+                        0.90f,
+                        1f,
+                        Mathf.Clamp01(alpha)));
+                }
+            }
+            tex.Apply();
+            bubbleHexTexture = tex;
+            return tex;
         }
 
         private void TickBubble()
@@ -294,19 +395,103 @@ namespace Groundfire
                     + Vector3.one * 0.7f;
                 centre = ship.TransformPoint(box.center);
             }
+            // GoF2 look (build #417): pop-up expansion with
+            // an alpha flash, flowing hex cells, and a flicker
+            // in the last 5 seconds before expiry.
+            if (Time.timeScale > 0f)
+            {
+                emergencyBubbleAge += Time.unscaledDeltaTime;
+            }
+            float spawn = Mathf.Clamp01(emergencyBubbleAge / 0.35f);
+            float spawnScale = 0.55f + 0.45f
+                * (1f - (1f - spawn) * (1f - spawn));
+            float flash = 1f + 1.6f * (1f - spawn);
+            float flicker = 1f;
+            if (emergencyBubbleRemaining < 5f)
+            {
+                flicker = 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(
+                    Time.unscaledTime * 14f));
+            }
             float pulse = 1f + 0.03f * Mathf.Sin(
                 Time.unscaledTime * 4f);
             bubbleObject.transform.position = centre;
             bubbleObject.transform.rotation = ship.rotation;
             bubbleObject.transform.localScale =
-                diameter * pulse;
+                diameter * pulse * spawnScale;
+            if (bubbleOuterMaterial != null)
+            {
+                bubbleOuterMaterial.SetTextureOffset("_BaseMap",
+                    new Vector2(
+                        Time.unscaledTime * 0.03f,
+                        Time.unscaledTime * 0.012f));
+                RaiderAI.SetFlatColor(bubbleOuterMaterial,
+                    new Color(0.35f, 0.85f, 1f,
+                        Mathf.Clamp01(0.85f * flash * flicker)));
+            }
+            if (bubbleInnerMaterial != null)
+            {
+                RaiderAI.SetFlatColor(bubbleInnerMaterial,
+                    new Color(0.10f, 0.45f, 1f,
+                        Mathf.Clamp01(0.16f * flash * flicker)));
+            }
+            if (bubbleOuterShell != null)
+            {
+                bubbleOuterShell.localRotation =
+                    Quaternion.Euler(0f,
+                        Time.unscaledTime * 6f, 0f);
+            }
+            if (bubbleInnerShell != null)
+            {
+                bubbleInnerShell.localRotation =
+                    Quaternion.Euler(0f,
+                        -Time.unscaledTime * 4f, 0f);
+            }
             bubbleObject.SetActive(true);
         }
 
         // ---------- per-frame systems ----------
 
+
+        /// <summary>Build #417 (Jesse): when the ship crosses
+        /// between Space, Ground and Underwater, the matching
+        /// slot set becomes active — bump the loadout versions
+        /// (turret visuals / missile cycle re-read), re-apply
+        /// the live vehicle's equipped stats (hull pools,
+        /// cargo capacity, turn, engine), and name the set.
+        /// Cargo contents stay aboard even past a smaller
+        /// capacity (grandfathered; nothing new fits until
+        /// the hold is under the cap).</summary>
+        private void TickSlotEnvironment()
+        {
+            SlotEnvironment env = SlotEnvironments.Current;
+            if (!slotEnvInitialized)
+            {
+                slotEnvInitialized = true;
+                lastSlotEnv = env;
+                return;
+            }
+            if (env == lastSlotEnv)
+            {
+                return;
+            }
+            lastSlotEnv = env;
+            WeaponLoadoutStore.NotifyEnvironmentChanged();
+            EquipmentLoadoutStore.NotifyEnvironmentChanged();
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                gm.PlayerVehicle.SetData(gm.EffectiveVehicleData());
+            }
+            if (!GarageUI.GarageOpen)
+            {
+                Toast(SlotEnvironments.Label(env)
+                    + " slots active.");
+            }
+        }
+
         private void Update()
         {
+            TickSlotEnvironment();
             TickRhoda();
             TickBubble();
             GameManager gm = GameManager.Instance;
@@ -315,7 +500,11 @@ namespace Groundfire
             if (player == null || GarageUI.GarageOpen
                 || Time.timeScale <= 0f)
             {
+                // No relevant beams functional inside the
+                // hangar (Jesse): repair/drain pool AND the PE
+                // gas-mining beam all go dark while docked.
                 HideBeams(0);
+                HideMiningBeam();
                 SetRadiationHud(null);
                 return;
             }
@@ -324,12 +513,22 @@ namespace Groundfire
             if (health == null || health.Destroyed)
             {
                 HideBeams(0);
+                HideMiningBeam();
                 SetRadiationHud(null);
                 return;
             }
             float dt = Time.deltaTime;
-            TickRepairBot(health, dt);
-            TickPhoenix(health, dt);
+            // Build #417 (Jesse, Ginoya video): while supernova
+            // radiation is damaging the ship, in-flight repair
+            // pauses — Ketar 4-10 HP/s, Phoenix recharge and
+            // hull regen each out-healed the 2 HP/s drain and
+            // clamped at max every frame, so SHIELD/HULL never
+            // visibly moved. The drain now actually sticks.
+            if (!SupernovaRadiationDamagingNow())
+            {
+                TickRepairBot(health, dt);
+                TickPhoenix(health, dt);
+            }
             TickHazards(player, health, dt);
             int beams = 0;
             beams = TickNirai(player, beams, dt);
@@ -390,7 +589,16 @@ namespace Groundfire
                 ? def.EffectValue : 1500f;
             float efficiency = def.EffectValue2 > 0f
                 ? def.EffectValue2 / 100f : 0.6f;
-            int maxTargets = def.Id == "gof2_208" ? 3 : 1;
+            // Build #417 (Jesse): repair beams repair at most
+            // 3 wingmen/allies at a time (SPP-C1 was 1), inside
+            // the shared MaxBeamsAtOnce budget.
+            const int MaxRepairTargets = 3;
+            int maxTargets = System.Math.Min(MaxRepairTargets,
+                MaxBeamsAtOnce - beams);
+            if (maxTargets <= 0)
+            {
+                return beams;
+            }
             List<NpcAI> wingmen = WingmanManager.GetLiveWingmen();
             int healed = 0;
             for (int i = 0; i < wingmen.Count
@@ -422,6 +630,45 @@ namespace Groundfire
                     new Color(0.3f, 1f, 0.45f));
                 healed++;
             }
+            // Build #417 (Jesse): allies too — allied NPCs
+            // (faction defends the player, not hostile/police)
+            // fill any of the 3 slots wingmen did not use.
+            if (healed < maxTargets)
+            {
+                List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+                for (int i = 0; i < npcs.Count
+                        && healed < maxTargets; i++)
+                {
+                    NpcAI ally = npcs[i];
+                    if (ally == null || ally.IsWingman
+                        || ally.IsHostile || ally.IsPolice
+                        || ally.CurrentState == NpcState.Dead
+                        || !FactionData.DefendsPlayer(
+                            FactionStanding.Get(ally.Faction)))
+                    {
+                        continue;
+                    }
+                    VehicleHealth ah =
+                        ally.GetComponent<VehicleHealth>();
+                    if (ah == null || ah.Destroyed
+                        || ah.Health >= ah.MaxHealth)
+                    {
+                        continue;
+                    }
+                    if (Vector3.Distance(player.transform.position,
+                            ally.transform.position) > range)
+                    {
+                        continue;
+                    }
+                    ah.Heal(20f * efficiency * dt);
+                    ah.AddArmour(20f * efficiency * dt);
+                    ShowBeam(beams++, player.transform.position
+                        + Vector3.up * 1f,
+                        ally.transform.position + Vector3.up * 1f,
+                        new Color(0.3f, 1f, 0.45f));
+                    healed++;
+                }
+            }
             return beams;
         }
 
@@ -442,7 +689,18 @@ namespace Groundfire
                 ? def.EffectValue : 2000f;
             float efficiency = def.EffectValue2 > 0f
                 ? def.EffectValue2 / 100f : 0.5f;
-            int maxTargets = def.Id == "gof2_223" ? 3 : 1;
+            // Build #417 (Jesse): Crimson Drain and Pandora
+            // Leech both drain at most 3 hostiles at a time
+            // (Crimson was 1; NPCs + raiders combined), inside
+            // the shared MaxBeamsAtOnce budget — repair beams
+            // already up count against the same three.
+            const int MaxTransfusionTargets = 3;
+            int maxTargets = System.Math.Min(
+                MaxTransfusionTargets, MaxBeamsAtOnce - beams);
+            if (maxTargets <= 0)
+            {
+                return beams;
+            }
             float drainRate = 16f * efficiency;
             int drained = 0;
 
@@ -529,10 +787,12 @@ namespace Groundfire
         // space area, GoF2-style — invisible without a Spectral
         // Filter; any filter reveals them; an Ion Lambda
         // detonated in the gas ionizes it and a PE turret
-        // mines it into cargo (build #416). Gamma radiation zones in
-        // some space areas damage the ship; Gamma Shield I/II
-        // block 40%/60% (GoF2 values). Cloud count/yield/rate
-        // and radiation DPS are Groundfire choices (flagged).
+        // mines it into cargo (build #416). The gamma radiation
+        // zone exists only in the Ginoya system and is never
+        // drawn (build #417, Jesse — it was a giant green sphere
+        // in ~1/3 of space areas); Gamma Shield I/II block
+        // 40%/60% (GoF2 values). Cloud count/yield/rate and
+        // radiation DPS are Groundfire choices (flagged).
 
         private class PlasmaCloud
         {
@@ -557,7 +817,6 @@ namespace Groundfire
 
         private readonly List<PlasmaCloud> plasmaClouds =
             new List<PlasmaCloud>();
-        private GameObject gammaZoneObject;
         private Vector3 gammaZonePos;
         private bool gammaZonePresent;
         private WorldId hazardWorld;
@@ -740,6 +999,19 @@ namespace Groundfire
             return best;
         }
 
+        /// <summary>Build #417 (Jesse): true while Ginoya
+        /// supernova radiation is damaging the player — in
+        /// Ginoya space with NO Gamma Shield I/II fitted (a
+        /// fitted Gamma Shield fully protects from the
+        /// supernova). VehicleHealth hull regen reads this
+        /// too, so no repair source out-heals the drain.</summary>
+        public static bool SupernovaRadiationDamagingNow()
+        {
+            return JumpGateSystem.IsInSpace
+                && Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld)
+                && EquipmentEffects.GammaBlockPct() <= 0f;
+        }
+
         private void TickHazards(VehicleController player,
             VehicleHealth health, float dt)
         {
@@ -752,7 +1024,7 @@ namespace Groundfire
                 wasInSpace = false;
                 inGammaZone = false;
                 ginoyaWarned = false;
-                SetRadiationHud(null);
+                ClearSupernovaNotice();
                 return;
             }
             if (!hazardsBuilt || !wasInSpace
@@ -794,13 +1066,11 @@ namespace Groundfire
                 }
             }
             TickGasMining(player, tier, shipPos, dt);
-            // Gamma radiation zone.
+            // Gamma radiation zone (Ginoya only, never drawn —
+            // build #417, Jesse). Toast + HUD warning below are
+            // how the user knows they are in it.
             bool inside = gammaZonePresent
                 && Vector3.Distance(shipPos, gammaZonePos) < 350f;
-            if (gammaZoneObject != null)
-            {
-                gammaZoneObject.SetActive(gammaZonePresent);
-            }
             float gammaRate = 0f;
             float gammaBlock = EquipmentEffects.GammaBlockPct();
             if (inside)
@@ -810,18 +1080,23 @@ namespace Groundfire
                     Toast(gammaBlock > 0f
                         ? "GAMMA RADIATION — Gamma Shield blocking "
                             + Mathf.RoundToInt(gammaBlock) + "%."
-                        : "GAMMA RADIATION — hull taking damage! "
-                            + "A Gamma Shield would block part of it.");
+                        : "GAMMA RADIATION — shield, armour and "
+                            + "hull taking damage! A Gamma Shield "
+                            + "would block part of it.");
                 }
                 gammaRate = 6f * (1f - gammaBlock / 100f);
                 health.ApplyDamage(gammaRate * dt);
             }
             inGammaZone = inside;
-            // Ginoya supernova sun (Jesse 2026-12-19): in
-            // Ginoya space (Naneroh / Valpatro / Luur /
+            // Ginoya supernova sun (Jesse 2026-12-19, video):
+            // in Ginoya space (Naneroh / Valpatro / Luur /
             // Var Lupra / Tadram) the supernova's radiation
-            // slowly drains the hull, GoF2-like; Gamma
-            // Shield I/II block 40%/60% of it. 2 HP/s is a
+            // takes hit points from the shield, then the
+            // armour, then the hull — ApplyDamage, the one
+            // combat order (it was ApplyDamageToHull, which
+            // bypassed both pools). Only with NO Gamma Shield
+            // I/II fitted: a fitted Gamma Shield fully
+            // protects from the supernova. 2 HP/s is a
             // Groundfire rate (flagged).
             float supernovaRate = 0f;
             if (Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld))
@@ -830,21 +1105,30 @@ namespace Groundfire
                 {
                     ginoyaWarned = true;
                     Toast(gammaBlock > 0f
-                        ? "SUPERNOVA RADIATION — the Ginoya sun "
-                            + "is draining your hull; Gamma Shield "
-                            + "blocking "
-                            + Mathf.RoundToInt(gammaBlock) + "%."
+                        ? "SUPERNOVA RADIATION — your Gamma "
+                            + "Shield is protecting you from "
+                            + "the Ginoya sun."
                         : "SUPERNOVA RADIATION — the Ginoya sun "
-                            + "is slowly draining your hull! "
-                            + "A Gamma Shield would block part "
-                            + "of it.");
+                            + "is draining your shield, armour "
+                            + "and hull! Fit a Gamma Shield "
+                            + "for protection.");
                 }
-                supernovaRate = 2f * (1f - gammaBlock / 100f);
-                health.ApplyDamageToHull(supernovaRate * dt);
+                if (gammaBlock <= 0f)
+                {
+                    supernovaRate = 2f;
+                    health.ApplyDamage(supernovaRate * dt);
+                }
             }
             else
             {
                 ginoyaWarned = false;
+                // Ginoya only (Jesse): a supernova toast raised
+                // in Ginoya never lingers into another system.
+                if (HUD.IsCreated && HUD.Instance != null)
+                {
+                    HUD.Instance.ClearToastContaining(
+                        "SUPERNOVA RADIATION");
+                }
             }
             // Build #416 (Jesse): persistent top text while
             // radiation damage is being taken — shown for
@@ -871,11 +1155,37 @@ namespace Groundfire
             }
         }
 
+        // Build #417 (Jesse): the supernova radiation notice
+        // is Ginoya only — in Ginoya space, nowhere else.
+        // One gate for the entry toast and the top HUD line.
+        private static bool SupernovaNoticeAllowed()
+        {
+            return JumpGateSystem.IsInSpace
+                && Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld);
+        }
+
         private static void SetRadiationHud(string status)
         {
+            if (status != null
+                && status.IndexOf("SUPERNOVA",
+                    System.StringComparison.Ordinal) >= 0
+                && !SupernovaNoticeAllowed())
+            {
+                status = null;
+            }
             if (HUD.IsCreated && HUD.Instance != null)
             {
                 HUD.Instance.SetRadiationStatus(status);
+            }
+        }
+
+        private static void ClearSupernovaNotice()
+        {
+            SetRadiationHud(null);
+            if (HUD.IsCreated && HUD.Instance != null)
+            {
+                HUD.Instance.ClearToastContaining(
+                    "SUPERNOVA RADIATION");
             }
         }
 
@@ -1039,11 +1349,6 @@ namespace Groundfire
                 }
             }
             plasmaClouds.Clear();
-            if (gammaZoneObject != null)
-            {
-                Destroy(gammaZoneObject);
-                gammaZoneObject = null;
-            }
             hazardWorld = GameManager.CurrentWorld;
             hazardsBuilt = true;
             // Deterministic per world: same layout every visit
@@ -1071,7 +1376,6 @@ namespace Groundfire
                 new Color(0.45f, 0.95f, 0.95f, 0.18f),
             };
             int kindIndex = rng.Next(kinds.Length);
-            Shader shader = RaiderAI.FindEffectShader();
             // PlasmaCloudSpread416 (Jesse 2026-12-19): clouds
             // further spread apart — one per 60-degree sector
             // (jitter +-10 deg, neighbours always >=40 deg
@@ -1142,10 +1446,11 @@ namespace Groundfire
                     Name = names[kindIndex],
                 });
             }
-            // Gamma zone in roughly a third of space areas
-            // (always in Void), well clear of the entry point.
-            gammaZonePresent = hazardWorld == WorldId.Void
-                || rng.Next(3) == 0;
+            // Gamma zone ONLY in the Ginoya system (build #417,
+            // Jesse), well clear of the entry point, and never
+            // drawn — no sphere object is created at all.
+            gammaZonePresent =
+                Gof2Data.IsGinoyaWorld(hazardWorld);
             if (gammaZonePresent)
             {
                 float angle = (float)(rng.NextDouble()
@@ -1153,25 +1458,6 @@ namespace Groundfire
                 gammaZonePos = anchor + new Vector3(
                     Mathf.Cos(angle) * 1000f, 40f,
                     Mathf.Sin(angle) * 1000f);
-                gammaZoneObject = GameObject.CreatePrimitive(
-                    PrimitiveType.Sphere);
-                gammaZoneObject.name = "GammaRadiationZone";
-                Object.Destroy(
-                    gammaZoneObject.GetComponent<Collider>());
-                gammaZoneObject.transform.SetParent(
-                    transform, false);
-                gammaZoneObject.transform.position = gammaZonePos;
-                gammaZoneObject.transform.localScale =
-                    Vector3.one * 700f;
-                if (shader != null)
-                {
-                    Material mat = new Material(shader);
-                    RaiderAI.SetFlatColor(mat,
-                        new Color(0.55f, 1f, 0.25f, 0.10f));
-                    gammaZoneObject.GetComponent<MeshRenderer>()
-                        .sharedMaterial = mat;
-                }
-                gammaZoneObject.SetActive(false);
             }
         }
 
@@ -1183,10 +1469,6 @@ namespace Groundfire
                 {
                     plasmaClouds[i].Root.SetActive(false);
                 }
-            }
-            if (gammaZoneObject != null)
-            {
-                gammaZoneObject.SetActive(false);
             }
         }
 
@@ -1356,6 +1638,15 @@ namespace Groundfire
 
         private static void Toast(string message)
         {
+            // Ginoya only (Jesse): no supernova notice outside
+            // Ginoya space, whoever raises it.
+            if (message != null
+                && message.IndexOf("SUPERNOVA",
+                    System.StringComparison.Ordinal) >= 0
+                && !SupernovaNoticeAllowed())
+            {
+                return;
+            }
             if (HUD.IsCreated && HUD.Instance != null)
             {
                 HUD.Instance.ShowMessage(message, 4f);

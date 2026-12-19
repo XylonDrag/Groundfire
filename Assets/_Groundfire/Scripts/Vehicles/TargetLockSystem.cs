@@ -1782,6 +1782,19 @@ namespace Groundfire
                         dest.Name = "Earth Sky Station";
                         dest.Kind = StationKind.Sky;
                         break;
+                    case TownId.VoidBossStation:
+                        // Build #417 (Jesse): the Void Boss
+                        // station is a SPACE station. It had no
+                        // case, so it fell into the default
+                        // below as Kind=Ground — in space AUTO/
+                        // DEST routed it as a planet destination
+                        // (descent, no planet) and space DOCK
+                        // skipped it, so after the boss defeat
+                        // unlocked docking the station still
+                        // could not be locked or docked to.
+                        dest.Name = "Void Boss Station";
+                        dest.Kind = StationKind.Space;
+                        break;
                     default:
                         // Unknown town (a station added later): name
                         // it from the TownId — names MUST stay unique
@@ -2456,7 +2469,9 @@ namespace Groundfire
             LockedGateIsReturn = gateIsReturn;
             if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage("TARGET — Jumpgate", 1.5f);
+                HUD.Instance.ShowMessage("TARGET — "
+                    + (gateIsReturn ? "Return Jumpgate"
+                        : SpaceGateDestinationName), 1.5f);
             }
         }
 
@@ -2799,9 +2814,15 @@ namespace Groundfire
             // In space the full list cycles as before.
             if (!JumpGateSystem.IsInSpace)
             {
+                // Build #417 (Jesse): the planet's own space
+                // station stays in the cycle from the planet;
+                // moon/other space stations stay space-only.
+                Vector3 dockPos = StationMaterials.StationDockPositionFor(
+                    GameManager.CurrentWorld);
                 stations.RemoveAll(delegate (StationDestination s)
                 {
-                    return s.Kind == StationKind.Space;
+                    return s.Kind == StationKind.Space
+                        && Vector3.Distance(s.Position, dockPos) > 500f;
                 });
             }
             // 2026-12-02 (Jesse): underground, AUTO cycles only
@@ -3471,7 +3492,15 @@ namespace Groundfire
                 // same rule as the jump gate below. They return
                 // once the player is in space; the moon counts as
                 // space, so Moon Station still shows there.
-                if (!inSpace && stations[i].Kind == StationKind.Space)
+                // Build #417 (Jesse): on a planet, DEST (and
+                // Khador, which shares this list) offers travel
+                // to that planet's space station — main station
+                // only (within 500 m of the dock position);
+                // moon/other space stations stay space-only.
+                if (!inSpace && stations[i].Kind == StationKind.Space
+                    && Vector3.Distance(stations[i].Position,
+                        StationMaterials.StationDockPositionFor(
+                            GameManager.CurrentWorld)) > 500f)
                 {
                     continue;
                 }
@@ -3627,9 +3656,11 @@ namespace Groundfire
             {
                 InsertDestinationByDistance(list, new AutopilotDestination
                 {
+                    // Build #417 (Jesse): land side is the
+                    // Space Gate (was "Jumpgate — <world>").
                     Name = (JumpGateSystem.IsInSpace
                             ? "Return Jumpgate — "
-                            : JumpgateDestinationName + " — ")
+                            : SpaceGateDestinationName + " — ")
                         + GalaxyTravel.DisplayName(GameManager.CurrentWorld),
                     // 2026-12-02 (galaxy map, build 18): the return
                     // gate of THIS world's space — Terran (-1300,
@@ -3715,7 +3746,7 @@ namespace Groundfire
                     list.Add(new AutopilotDestination
                     {
                         Name = "System Jumpgate — " + GalaxyTravel.SystemFor(
-                            GameManager.CurrentWorld) + " (prev/next)",
+                            GameManager.CurrentWorld) + " (prev/next/planet)",
                         Position = JumpGateSystem.SystemGatePositionFor(
                             GameManager.CurrentWorld),
                         IsJumpgate = false,
@@ -5011,7 +5042,7 @@ namespace Groundfire
             // Build #347: the lock reads the row's label
             // ("Jumpgate — Eden Prime"), not the bare word.
             SetStationLock((startInSpace
-                    ? "Return Jumpgate — " : JumpgateDestinationName + " — ")
+                    ? "Return Jumpgate — " : SpaceGateDestinationName + " — ")
                 + GalaxyTravel.DisplayName(world), gatePos);
         }
 
@@ -6033,6 +6064,20 @@ namespace Groundfire
         // arrival the log records. None = no trip.
         private enum GalaxyTripMode { None, NormalSpace, Gates }
 
+        // 2026-12-19 (Jesse, build #417): Galaxy Map sub
+        // destination for every planet — where the trip ends:
+        // on the planet ground (old arrival), flying in its
+        // sky, in its space area, or docked at its space
+        // station. Set by the Galaxy Map prompt overloads;
+        // plain Begin calls keep PlanetGround.
+        public enum GalaxySubDestination
+        {
+            PlanetGround, PlanetSky, SpaceArea, SpaceStation
+        }
+
+        private GalaxySubDestination galaxySubDestination =
+            GalaxySubDestination.PlanetGround;
+
         private bool galaxyTripArmed;
         private WorldId galaxyTripTarget;
         private GalaxyPhase galaxyTripPhase = GalaxyPhase.None;
@@ -6115,11 +6160,10 @@ namespace Groundfire
                 }
                 return false;
             }
-            if (target == GameManager.CurrentWorld)
-            {
-                return false;
-            }
-            if (galaxyTripArmed && galaxyTripTarget == target)
+            // Build #417: same world passes — sub destination
+            // is a local trip (ground/sky/space/station).
+            if (galaxyTripArmed && galaxyTripTarget == target
+                && target != GameManager.CurrentWorld)
             {
                 if (HUD.IsCreated)
                 {
@@ -6129,6 +6173,13 @@ namespace Groundfire
                 return false;
             }
             return true;
+        }
+
+        public void BeginGalaxyTravel(WorldId target,
+            GalaxySubDestination sub)
+        {
+            galaxySubDestination = sub;
+            BeginGalaxyTravel(target);
         }
 
         public void BeginGalaxyTravel(WorldId target)
@@ -6142,6 +6193,11 @@ namespace Groundfire
             }
             if (!GalaxyTripGuardsPass(target))
             {
+                return;
+            }
+            if (target == GameManager.CurrentWorld)
+            {
+                StartLocalSubTrip(target);
                 return;
             }
             if (target == WorldId.Vossk && !VosskWorld.IsBuilt)
@@ -6325,6 +6381,13 @@ namespace Groundfire
         /// return-gate route to the pad), exactly like the
         /// corridor trip's second half.
         /// </summary>
+        public void BeginGateTrip(WorldId target,
+            GalaxySubDestination sub)
+        {
+            galaxySubDestination = sub;
+            BeginGateTrip(target);
+        }
+
         public void BeginGateTrip(WorldId target)
         {
             if (target == WorldId.VoidBoss
@@ -6336,6 +6399,12 @@ namespace Groundfire
             }
             if (!GalaxyTripGuardsPass(target))
             {
+                return;
+            }
+            if (target == GameManager.CurrentWorld)
+            {
+                // Gates to your own planet = local sub trip.
+                StartLocalSubTrip(target);
                 return;
             }
             if (!IsWorldBuilt(target))
@@ -6362,6 +6431,13 @@ namespace Groundfire
         /// homeworld row — the galaxy map's trip endpoint, the
         /// same destination the picker offers for that world.
         /// </summary>
+        public void BeginKhadorTrip(WorldId target,
+            GalaxySubDestination sub)
+        {
+            galaxySubDestination = sub;
+            BeginKhadorTrip(target);
+        }
+
         public void BeginKhadorTrip(WorldId target)
         {
             if (!GalaxyTripGuardsPass(target))
@@ -7073,21 +7149,65 @@ namespace Groundfire
         /// already built the world). No trip flag is armed —
         /// a Khador jump is a teleport, not a flown trip.
         /// </summary>
-        private void StartKhadorTrip(WorldId target)
+        /// <summary>
+        /// Build #417 (Jesse): the Khador portal endpoint for a
+        /// Galaxy Map trip — sub destination honoured, Void
+        /// Boss station only. One builder shared by
+        /// StartKhadorTrip and the MobileControls confirmation
+        /// dialog, so the Energy Cell cost quoted before YES
+        /// is the cost of the destination actually jumped to.
+        /// </summary>
+        public static AutopilotDestination KhadorDestinationFor(
+            WorldId target, GalaxySubDestination sub)
         {
-            AutopilotDestination dest = new AutopilotDestination
+            if (target == WorldId.VoidBoss)
             {
-                Name = GalaxyTravel.DisplayName(target),
-                Position = target == WorldId.VoidBoss
-                    ? StationMaterials.StationDockPositionFor(WorldId.VoidBoss)
-                    : GalaxyTravel.SpawnPadFor(target),
+                sub = GalaxySubDestination.SpaceStation;
+            }
+            Vector3 subPos;
+            StationKind subKind;
+            string subSuffix;
+            switch (sub)
+            {
+                case GalaxySubDestination.PlanetSky:
+                    subPos = GalaxyTravel.SpawnPadFor(target)
+                        + new Vector3(0f, 300f, 0f);
+                    subKind = StationKind.Sky;
+                    subSuffix = " — Sky";
+                    break;
+                case GalaxySubDestination.SpaceArea:
+                    subPos = JumpGateSystem.SpaceArrivalPositionFor(target);
+                    subKind = StationKind.Space;
+                    subSuffix = " — Space";
+                    break;
+                case GalaxySubDestination.SpaceStation:
+                    subPos = StationMaterials.StationDockPositionFor(target);
+                    subKind = StationKind.Space;
+                    subSuffix = " Station";
+                    break;
+                default:
+                    subPos = GalaxyTravel.SpawnPadFor(target);
+                    subKind = StationKind.Ground;
+                    subSuffix = "";
+                    break;
+            }
+            return new AutopilotDestination
+            {
+                Name = GalaxyTravel.DisplayName(target) + subSuffix,
+                Position = subPos,
                 IsJumpgate = false,
                 IsInterWorldGate = false,
-                Kind = target == WorldId.VoidBoss
-                    ? StationKind.Space : StationKind.Ground,
+                Kind = subKind,
                 World = target,
                 IsMineExit = false
             };
+        }
+
+        private void StartKhadorTrip(WorldId target)
+        {
+            AutopilotDestination dest =
+                KhadorDestinationFor(target, galaxySubDestination);
+            galaxySubDestination = GalaxySubDestination.PlanetGround;
             KahdorJump.Ensure();
             if (KahdorJump.Instance != null)
             {
@@ -7109,6 +7229,13 @@ namespace Groundfire
         /// mode: 0 = fly through normal space, 1 = jump
         /// gates, 2 = Khador Drive.
         /// </summary>
+        public void BeginSolPlanetTravel(int index, int mode,
+            GalaxySubDestination sub)
+        {
+            galaxySubDestination = sub;
+            BeginSolPlanetTravel(index, mode);
+        }
+
         public void BeginSolPlanetTravel(int index, int mode)
         {
             GalaxyTravel.SolPlanetInfo planet = GalaxyTravel.SolPlanets[index];
@@ -7410,6 +7537,14 @@ namespace Groundfire
                         return;
                     }
                     galaxyTripPhase = GalaxyPhase.Leg2;
+                    if (galaxySubDestination
+                        == GalaxySubDestination.SpaceArea)
+                    {
+                        // Build #417: space area is the end —
+                        // stay flying in destination space.
+                        CompleteGalaxyTrip();
+                        return;
+                    }
                     if (!EngageGalaxyLeg2())
                     {
                         // In the destination space but no pad
@@ -7437,6 +7572,11 @@ namespace Groundfire
         }
 
         private bool EngageGalaxyLeg2()
+        {
+            return EngageGalaxyLeg2Sub();
+        }
+
+        private bool EngageGalaxyLeg2Ground()
         {
             // The destination world's Dusthaven garage, from the
             // live list (the list is world-filtered, and
@@ -7505,6 +7645,113 @@ namespace Groundfire
             return false;
         }
 
+        // Build #417 (Jesse): Leg 2 by sub destination.
+        // PlanetGround keeps the pad route below (renamed
+        // call); sky/station engage their own destinations.
+        private bool EngageGalaxyLeg2Sub()
+        {
+            switch (galaxySubDestination)
+            {
+                case GalaxySubDestination.PlanetSky:
+                    return EngageGalaxySky(galaxyTripTarget);
+                case GalaxySubDestination.SpaceStation:
+                    return EngageGalaxySpaceStation(galaxyTripTarget);
+                default:
+                    return EngageGalaxyLeg2Ground();
+            }
+        }
+
+        private bool EngageGalaxySky(WorldId world)
+        {
+            StationDestination sky = new StationDestination
+            {
+                Name = GalaxyTravel.DisplayName(world) + " — Sky",
+                Kind = StationKind.Sky,
+                Position = GalaxyTravel.SpawnPadFor(world)
+                    + new Vector3(0f, 300f, 0f),
+                ArriveRadius = 25f,
+                Town = WorldData.FirstTownFor(world),
+                World = world,
+                IsTargetRange = true
+            };
+            return EngageStation(sky);
+        }
+
+        private bool EngageGalaxySpaceStation(WorldId world)
+        {
+            Vector3 dockPos =
+                StationMaterials.StationDockPositionFor(world);
+            List<StationDestination> stations = BuildStationList();
+            StationDestination best = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < stations.Count; i++)
+            {
+                if (stations[i].Kind != StationKind.Space)
+                {
+                    continue;
+                }
+                float d = Vector3.Distance(stations[i].Position, dockPos);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = stations[i];
+                }
+            }
+            if (best != null && bestDist <= 500f)
+            {
+                return EngageStation(best);
+            }
+            // No live station zone found: fly to the dock point.
+            StationDestination synthetic = new StationDestination
+            {
+                Name = GalaxyTravel.DisplayName(world) + " Station",
+                Kind = StationKind.Space,
+                Position = dockPos,
+                ArriveRadius = 25f,
+                Town = WorldData.FirstTownFor(world),
+                World = world,
+                IsTargetRange = true
+            };
+            return EngageStation(synthetic);
+        }
+
+        // Build #417: sub trip on the planet you are already
+        // on — no corridor/gate leg, engage directly.
+        private void StartLocalSubTrip(WorldId target)
+        {
+            galaxyTripTarget = target;
+            bool ok;
+            switch (galaxySubDestination)
+            {
+                case GalaxySubDestination.PlanetSky:
+                    ok = EngageGalaxySky(target);
+                    break;
+                case GalaxySubDestination.SpaceStation:
+                    ok = EngageGalaxySpaceStation(target);
+                    break;
+                case GalaxySubDestination.SpaceArea:
+                    ok = EngageStation(new StationDestination
+                    {
+                        Name = GalaxyTravel.DisplayName(target) + " — Space",
+                        Kind = StationKind.Space,
+                        Position = JumpGateSystem.SpaceArrivalPositionFor(target),
+                        ArriveRadius = 25f,
+                        Town = WorldData.FirstTownFor(target),
+                        World = target,
+                        IsTargetRange = true
+                    });
+                    break;
+                default:
+                    ok = EngageGalaxyLeg2Ground();
+                    break;
+            }
+            galaxySubDestination = GalaxySubDestination.PlanetGround;
+            if (!ok && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+            }
+        }
+
         private void CompleteGalaxyTrip()
         {
             WorldId arrived = galaxyTripTarget;
@@ -7537,10 +7784,12 @@ namespace Groundfire
                     "Welcome to the " + GalaxyTravel.DisplayName(arrived), 3f);
             }
             galaxyTripMode = GalaxyTripMode.None;
+            galaxySubDestination = GalaxySubDestination.PlanetGround;
         }
 
         private void CancelGalaxyTrip()
         {
+            galaxySubDestination = GalaxySubDestination.PlanetGround;
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
             galaxyTripMode = GalaxyTripMode.None;
@@ -7581,7 +7830,9 @@ namespace Groundfire
             {
                 float gateDist = Vector3.Distance(LockedGatePosition, transform.position);
                 HUD.Instance.SetTargetStatus(
-                    "TARGET — Jumpgate " + FormatMetres(gateDist) + " m");
+                    "TARGET — " + (LockedGateIsReturn
+                        ? "Return Jumpgate" : SpaceGateDestinationName)
+                    + " " + FormatMetres(gateDist) + " m");
             }
             else if (LockedNpc != null)
             {

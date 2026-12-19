@@ -74,6 +74,97 @@ namespace Groundfire
         private static readonly Dictionary<string, WeaponLoadout> loadouts =
             new Dictionary<string, WeaponLoadout>();
 
+        /// <summary>Build #417 (Jesse): fitted weapon sets are
+        /// stored per environment — dictionary key
+        /// "vehicle|env". Methods without an env argument act
+        /// on the ACTIVE set (SlotEnvironments.Current), so
+        /// firing, turrets and missiles follow the environment
+        /// the ship is in; the hangar passes the selected set.</summary>
+        private static string EnvKey(string key, SlotEnvironment env)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                key = VehicleId.Batmobile.ToString();
+            }
+            return key + "|" + (int)env;
+        }
+
+        public static void NotifyEnvironmentChanged()
+        {
+            Version++;
+        }
+
+        /// <summary>Build #417 (Jesse): swap the fitted weapon
+        /// sets (primary / secondary / turret) of two
+        /// environments. Refuses (nothing moves, error names
+        /// the role, count and cap) when either set exceeds
+        /// the destination cap.</summary>
+        public static bool CanSwapEnvironments(string key,
+            SlotEnvironment a, SlotEnvironment b, out string error)
+        {
+            error = null;
+            if (a == b) return true;
+            SlotProfile capA = VehicleSlots.ForKey(key, a);
+            SlotProfile capB = VehicleSlots.ForKey(key, b);
+            string[][] checks = new string[][]
+            {
+                new string[] { "primary",
+                    FittedPrimaryCount(key, a).ToString(),
+                    capB.Primary.ToString(), SlotEnvironments.Label(a),
+                    SlotEnvironments.Label(b) },
+                new string[] { "primary",
+                    FittedPrimaryCount(key, b).ToString(),
+                    capA.Primary.ToString(), SlotEnvironments.Label(b),
+                    SlotEnvironments.Label(a) },
+                new string[] { "secondary",
+                    FittedSecondaryCount(key, a).ToString(),
+                    capB.Secondary.ToString(), SlotEnvironments.Label(a),
+                    SlotEnvironments.Label(b) },
+                new string[] { "secondary",
+                    FittedSecondaryCount(key, b).ToString(),
+                    capA.Secondary.ToString(), SlotEnvironments.Label(b),
+                    SlotEnvironments.Label(a) },
+                new string[] { "turret",
+                    FittedTurretCount(key, a).ToString(),
+                    capB.Turret.ToString(), SlotEnvironments.Label(a),
+                    SlotEnvironments.Label(b) },
+                new string[] { "turret",
+                    FittedTurretCount(key, b).ToString(),
+                    capA.Turret.ToString(), SlotEnvironments.Label(b),
+                    SlotEnvironments.Label(a) },
+            };
+            for (int i = 0; i < checks.Length; i++)
+            {
+                int count = int.Parse(checks[i][1]);
+                int cap = int.Parse(checks[i][2]);
+                if (count > cap)
+                {
+                    error = checks[i][3] + " " + checks[i][0]
+                        + " slots (" + count + ") exceed the "
+                        + checks[i][4] + " cap (" + cap
+                        + ") — unequip " + (count - cap) + " first.";
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public static bool SwapEnvironments(string key,
+            SlotEnvironment a, SlotEnvironment b, out string error)
+        {
+            if (!CanSwapEnvironments(key, a, b, out error))
+            {
+                return false;
+            }
+            if (a == b) return true;
+            WeaponLoadout setA = GetLoadout(key, a);
+            WeaponLoadout setB = GetLoadout(key, b);
+            loadouts[EnvKey(key, a)] = setB;
+            loadouts[EnvKey(key, b)] = setA;
+            Version++;
+            return true;
+        }
+
         public static List<string> OwnedIds
         {
             get { return owned; }
@@ -107,12 +198,18 @@ namespace Groundfire
         /// none exists (Batmobile: turret 1 fitted, see above).</summary>
         public static WeaponLoadout GetLoadout(string key)
         {
+            return GetLoadout(key, SlotEnvironments.Current);
+        }
+
+        public static WeaponLoadout GetLoadout(string key,
+            SlotEnvironment env)
+        {
             if (string.IsNullOrEmpty(key))
             {
                 key = VehicleId.Batmobile.ToString();
             }
             WeaponLoadout loadout;
-            if (!loadouts.TryGetValue(key, out loadout))
+            if (!loadouts.TryGetValue(EnvKey(key, env), out loadout))
             {
                 loadout = new WeaponLoadout();
                 // Build #412: the free starter turret follows
@@ -122,7 +219,7 @@ namespace Groundfire
                 if ((key == VehicleId.Batmobile.ToString()
                     || key == VehicleId.Gof2Specter.ToString()
                     || key == VehicleId.CloudCutter.ToString())
-                    && VehicleSlots.ForKey(key).Turret > 0)
+                    && VehicleSlots.ForKey(key, env).Turret > 0)
                 {
                     loadout.turretSlot1 = DefaultBatmobileTurret;
                     if (!owned.Contains(DefaultBatmobileTurret))
@@ -130,7 +227,7 @@ namespace Groundfire
                         owned.Add(DefaultBatmobileTurret);
                     }
                 }
-                loadouts[key] = loadout;
+                loadouts[EnvKey(key, env)] = loadout;
             }
             return loadout;
         }
@@ -190,7 +287,13 @@ namespace Groundfire
         /// one slot holds one id + a quantity).</summary>
         public static WeaponDef FittedPrimary(string key, int slot)
         {
-            List<WeaponSlot> slots = FittedPrimarySlots(key);
+            return FittedPrimary(key, slot, SlotEnvironments.Current);
+        }
+
+        public static WeaponDef FittedPrimary(string key, int slot,
+            SlotEnvironment env)
+        {
+            List<WeaponSlot> slots = FittedPrimarySlots(key, env);
             if (slot < 0 || slot >= slots.Count)
             {
                 return null;
@@ -207,8 +310,14 @@ namespace Groundfire
         /// separate slots did. VehicleWeapon.cs is untouched.</summary>
         public static List<string> FittedPrimaries(string key)
         {
+            return FittedPrimaries(key, SlotEnvironments.Current);
+        }
+
+        public static List<string> FittedPrimaries(string key,
+            SlotEnvironment env)
+        {
             List<string> expanded = new List<string>();
-            List<WeaponSlot> slots = FittedPrimarySlots(key);
+            List<WeaponSlot> slots = FittedPrimarySlots(key, env);
             for (int i = 0; i < slots.Count; i++)
             {
                 for (int q = 0; q < slots[i].qty; q++)
@@ -223,7 +332,13 @@ namespace Groundfire
         /// null). One entry per slot: the id + its quantity.</summary>
         public static List<WeaponSlot> FittedPrimarySlots(string key)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            return FittedPrimarySlots(key, SlotEnvironments.Current);
+        }
+
+        public static List<WeaponSlot> FittedPrimarySlots(string key,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.primaries == null)
             {
                 return new List<WeaponSlot>();
@@ -236,7 +351,13 @@ namespace Groundfire
         /// one slot with quantity 3 uses 1 slot.</summary>
         public static int FittedPrimaryCount(string key)
         {
-            return FittedPrimarySlots(key).Count;
+            return FittedPrimaryCount(key, SlotEnvironments.Current);
+        }
+
+        public static int FittedPrimaryCount(string key,
+            SlotEnvironment env)
+        {
+            return FittedPrimarySlots(key, env).Count;
         }
 
         /// <summary>First fitted secondary — slot 0. The missiles
@@ -253,7 +374,13 @@ namespace Groundfire
         /// one slot holds one id + a quantity, the ammo).</summary>
         public static WeaponDef FittedSecondary(string key, int slot)
         {
-            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            return FittedSecondary(key, slot, SlotEnvironments.Current);
+        }
+
+        public static WeaponDef FittedSecondary(string key, int slot,
+            SlotEnvironment env)
+        {
+            List<WeaponSlot> slots = FittedSecondarySlots(key, env);
             if (slot < 0 || slot >= slots.Count)
             {
                 return null;
@@ -271,8 +398,14 @@ namespace Groundfire
         /// drops to 4.</summary>
         public static List<string> FittedSecondaries(string key)
         {
+            return FittedSecondaries(key, SlotEnvironments.Current);
+        }
+
+        public static List<string> FittedSecondaries(string key,
+            SlotEnvironment env)
+        {
             List<string> expanded = new List<string>();
-            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            List<WeaponSlot> slots = FittedSecondarySlots(key, env);
             for (int i = 0; i < slots.Count; i++)
             {
                 for (int q = 0; q < slots[i].qty; q++)
@@ -287,7 +420,13 @@ namespace Groundfire
         /// never null). One entry per slot: the id + its ammo.</summary>
         public static List<WeaponSlot> FittedSecondarySlots(string key)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            return FittedSecondarySlots(key, SlotEnvironments.Current);
+        }
+
+        public static List<WeaponSlot> FittedSecondarySlots(string key,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.secondaries == null)
             {
                 return new List<WeaponSlot>();
@@ -300,7 +439,13 @@ namespace Groundfire
         /// one slot with quantity 5 uses 1 slot.</summary>
         public static int FittedSecondaryCount(string key)
         {
-            return FittedSecondarySlots(key).Count;
+            return FittedSecondaryCount(key, SlotEnvironments.Current);
+        }
+
+        public static int FittedSecondaryCount(string key,
+            SlotEnvironment env)
+        {
+            return FittedSecondarySlots(key, env).Count;
         }
 
         /// <summary>Default secondary for a vehicle (build #239,
@@ -315,12 +460,18 @@ namespace Groundfire
         /// instead of pointing the cycle at a weapon that is gone.</summary>
         public static string GetDefaultSecondary(string key)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            return GetDefaultSecondary(key, SlotEnvironments.Current);
+        }
+
+        public static string GetDefaultSecondary(string key,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout == null || string.IsNullOrEmpty(loadout.defaultSecondary))
             {
                 return null;
             }
-            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            List<WeaponSlot> slots = FittedSecondarySlots(key, env);
             for (int i = 0; i < slots.Count; i++)
             {
                 if (slots[i].id == loadout.defaultSecondary)
@@ -341,11 +492,18 @@ namespace Groundfire
         /// and the HUD toggle re-reads its label.</summary>
         public static void SetDefaultSecondary(string key, string weaponId)
         {
+            SetDefaultSecondary(key, weaponId,
+                SlotEnvironments.Current);
+        }
+
+        public static void SetDefaultSecondary(string key,
+            string weaponId, SlotEnvironment env)
+        {
             if (string.IsNullOrEmpty(weaponId))
             {
                 return;
             }
-            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            List<WeaponSlot> slots = FittedSecondarySlots(key, env);
             bool fitted = false;
             for (int i = 0; i < slots.Count; i++)
             {
@@ -359,7 +517,7 @@ namespace Groundfire
             {
                 return;
             }
-            WeaponLoadout loadout = GetLoadout(key);
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.defaultSecondary == weaponId)
             {
                 return;
@@ -374,11 +532,18 @@ namespace Groundfire
         /// "FITTED ×N" from this.</summary>
         public static int FittedPrimaryCopies(string key, string weaponId)
         {
+            return FittedPrimaryCopies(key, weaponId,
+                SlotEnvironments.Current);
+        }
+
+        public static int FittedPrimaryCopies(string key,
+            string weaponId, SlotEnvironment env)
+        {
             if (string.IsNullOrEmpty(weaponId))
             {
                 return 0;
             }
-            List<WeaponSlot> slots = FittedPrimarySlots(key);
+            List<WeaponSlot> slots = FittedPrimarySlots(key, env);
             for (int i = 0; i < slots.Count; i++)
             {
                 if (slots[i].id == weaponId)
@@ -393,11 +558,18 @@ namespace Groundfire
         /// fitted secondary slot (build #236) — 0 when not fitted.</summary>
         public static int FittedSecondaryCopies(string key, string weaponId)
         {
+            return FittedSecondaryCopies(key, weaponId,
+                SlotEnvironments.Current);
+        }
+
+        public static int FittedSecondaryCopies(string key,
+            string weaponId, SlotEnvironment env)
+        {
             if (string.IsNullOrEmpty(weaponId))
             {
                 return 0;
             }
-            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            List<WeaponSlot> slots = FittedSecondarySlots(key, env);
             for (int i = 0; i < slots.Count; i++)
             {
                 if (slots[i].id == weaponId)
@@ -415,7 +587,14 @@ namespace Groundfire
         /// fits it instead (FitPrimary, which mounts all owned).</summary>
         public static bool AddPrimaryCopy(string key, string weaponId)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            return AddPrimaryCopy(key, weaponId,
+                SlotEnvironments.Current);
+        }
+
+        public static bool AddPrimaryCopy(string key,
+            string weaponId, SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.primaries == null)
             {
                 return false;
@@ -438,7 +617,14 @@ namespace Groundfire
         /// on this vehicle — the caller fits it instead.</summary>
         public static bool AddSecondaryCopy(string key, string weaponId)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            return AddSecondaryCopy(key, weaponId,
+                SlotEnvironments.Current);
+        }
+
+        public static bool AddSecondaryCopy(string key,
+            string weaponId, SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.secondaries == null)
             {
                 return false;
@@ -518,7 +704,13 @@ namespace Groundfire
 
         public static WeaponDef FittedTurret(string key, int slot)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            return FittedTurret(key, slot, SlotEnvironments.Current);
+        }
+
+        public static WeaponDef FittedTurret(string key, int slot,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (slot < 1 || slot > loadout.turrets.Count)
             {
                 return null;
@@ -529,8 +721,14 @@ namespace Groundfire
         /// <summary>Build #416: fitted turret count (any slot).</summary>
         public static int FittedTurretCount(string key)
         {
+            return FittedTurretCount(key, SlotEnvironments.Current);
+        }
+
+        public static int FittedTurretCount(string key,
+            SlotEnvironment env)
+        {
             int count = 0;
-            List<string> turrets = GetLoadout(key).turrets;
+            List<string> turrets = GetLoadout(key, env).turrets;
             for (int i = 0; i < turrets.Count; i++)
             {
                 if (!string.IsNullOrEmpty(turrets[i]))
@@ -552,7 +750,14 @@ namespace Groundfire
         /// has no slot — the caller reports it.</summary>
         public static bool FitPrimary(string key, string weaponId)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            return FitPrimary(key, weaponId,
+                SlotEnvironments.Current);
+        }
+
+        public static bool FitPrimary(string key, string weaponId,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (string.IsNullOrEmpty(weaponId))
             {
                 if (loadout.primaries == null || loadout.primaries.Count == 0)
@@ -574,7 +779,7 @@ namespace Groundfire
                     return true;
                 }
             }
-            if (loadout.primaries.Count >= VehicleSlots.ForKey(key).Primary)
+            if (loadout.primaries.Count >= VehicleSlots.ForKey(key, env).Primary)
             {
                 return false;
             }
@@ -599,7 +804,14 @@ namespace Groundfire
         /// are full and the weapon has no slot.</summary>
         public static bool FitSecondary(string key, string weaponId)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            return FitSecondary(key, weaponId,
+                SlotEnvironments.Current);
+        }
+
+        public static bool FitSecondary(string key, string weaponId,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (string.IsNullOrEmpty(weaponId))
             {
                 if (loadout.secondaries == null || loadout.secondaries.Count == 0)
@@ -625,7 +837,7 @@ namespace Groundfire
                     return true;
                 }
             }
-            if (loadout.secondaries.Count >= VehicleSlots.ForKey(key).Secondary)
+            if (loadout.secondaries.Count >= VehicleSlots.ForKey(key, env).Secondary)
             {
                 return false;
             }
@@ -642,7 +854,13 @@ namespace Groundfire
         /// <summary>Unequips the primary in one slot (0-based).</summary>
         public static void UnequipPrimary(string key, int slot)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            UnequipPrimary(key, slot, SlotEnvironments.Current);
+        }
+
+        public static void UnequipPrimary(string key, int slot,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.primaries == null || slot < 0 || slot >= loadout.primaries.Count)
             {
                 return;
@@ -654,7 +872,13 @@ namespace Groundfire
         /// <summary>Unequips the secondary in one slot (0-based).</summary>
         public static void UnequipSecondary(string key, int slot)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            UnequipSecondary(key, slot, SlotEnvironments.Current);
+        }
+
+        public static void UnequipSecondary(string key, int slot,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.secondaries == null || slot < 0 || slot >= loadout.secondaries.Count)
             {
                 return;
@@ -674,12 +898,19 @@ namespace Groundfire
         /// in both slots at once).</summary>
         public static int FittedTurretCopies(string key, string weaponId)
         {
+            return FittedTurretCopies(key, weaponId,
+                SlotEnvironments.Current);
+        }
+
+        public static int FittedTurretCopies(string key,
+            string weaponId, SlotEnvironment env)
+        {
             if (string.IsNullOrEmpty(weaponId))
             {
                 return 0;
             }
             int count = 0;
-            List<string> turrets = GetLoadout(key).turrets;
+            List<string> turrets = GetLoadout(key, env).turrets;
             for (int i = 0; i < turrets.Count; i++)
             {
                 if (turrets[i] == weaponId)
@@ -703,14 +934,20 @@ namespace Groundfire
         /// build #236.)</summary>
         public static void FitTurret(string key, int slot, string weaponId)
         {
+            FitTurret(key, slot, weaponId, SlotEnvironments.Current);
+        }
+
+        public static void FitTurret(string key, int slot,
+            string weaponId, SlotEnvironment env)
+        {
             // Build #416: turret slots are per-vehicle (boss: every
             // turret in the game). Fitting past the vehicle's cap
             // is refused silently here; the garage gates/messages.
-            if (slot < 1 || slot > VehicleSlots.ForKey(key).Turret)
+            if (slot < 1 || slot > VehicleSlots.ForKey(key, env).Turret)
             {
                 return;
             }
-            WeaponLoadout loadout = GetLoadout(key);
+            WeaponLoadout loadout = GetLoadout(key, env);
             while (loadout.turrets.Count < slot)
             {
                 loadout.turrets.Add(null);
@@ -721,7 +958,13 @@ namespace Groundfire
 
         public static void UnequipTurret(string key, int slot)
         {
-            WeaponLoadout loadout = GetLoadout(key);
+            UnequipTurret(key, slot, SlotEnvironments.Current);
+        }
+
+        public static void UnequipTurret(string key, int slot,
+            SlotEnvironment env)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
             if (slot >= 1 && slot <= loadout.turrets.Count)
             {
                 loadout.turrets[slot - 1] = null;
@@ -756,6 +999,17 @@ namespace Groundfire
         /// can equip everything.</summary>
         public static void AutoEquipOnSwitch(string oldKey, string newKey)
         {
+            // Build #417: every environment set auto-equips.
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                AutoEquipOnSwitchEnv(oldKey, newKey,
+                    SlotEnvironments.All[e]);
+            }
+        }
+
+        private static void AutoEquipOnSwitchEnv(string oldKey,
+            string newKey, SlotEnvironment env)
+        {
             if (string.IsNullOrEmpty(oldKey) || string.IsNullOrEmpty(newKey)
                 || oldKey == newKey)
             {
@@ -765,69 +1019,71 @@ namespace Groundfire
             // FitPrimary / FitSecondary only ever append into a
             // free slot (false when full), so the new vehicle's own
             // fitted weapons are never displaced.
-            List<string> lastPrimaries = FittedPrimaries(oldKey);
+            List<string> lastPrimaries = FittedPrimaries(oldKey, env);
             for (int i = 0; i < lastPrimaries.Count; i++)
             {
                 if (IsOwned(lastPrimaries[i]))
                 {
-                    FitPrimary(newKey, lastPrimaries[i]);
+                    FitPrimary(newKey, lastPrimaries[i], env);
                 }
             }
-            List<string> lastSecondaries = FittedSecondaries(oldKey);
+            List<string> lastSecondaries = FittedSecondaries(oldKey, env);
             for (int i = 0; i < lastSecondaries.Count; i++)
             {
                 if (IsOwned(lastSecondaries[i]))
                 {
-                    FitSecondary(newKey, lastSecondaries[i]);
+                    FitSecondary(newKey, lastSecondaries[i], env);
                 }
             }
             // FitTurret REPLACES, so turrets go through the
             // non-replacing helper below.
-            List<string> oldTurrets = GetLoadout(oldKey).turrets;
+            List<string> oldTurrets = GetLoadout(oldKey, env).turrets;
             for (int i = 0; i < oldTurrets.Count; i++)
             {
                 if (!string.IsNullOrEmpty(oldTurrets[i])
                     && IsOwned(oldTurrets[i]))
                 {
-                    TryFitTurretWithoutReplacing(newKey, oldTurrets[i]);
+                    TryFitTurretWithoutReplacing(newKey, oldTurrets[i], env);
                 }
             }
             // (2) Fill the slots left with the highest-tier owned
             // weapons of each role.
-            FillRoleFromOwned(newKey, WeaponRole.Primary);
-            FillRoleFromOwned(newKey, WeaponRole.Secondary);
-            FillRoleFromOwned(newKey, WeaponRole.Turret);
+            FillRoleFromOwned(newKey, WeaponRole.Primary, env);
+            FillRoleFromOwned(newKey, WeaponRole.Secondary, env);
+            FillRoleFromOwned(newKey, WeaponRole.Turret, env);
         }
 
         /// <summary>Fits an owned turret without replacing anything:
         /// skips it when it is already fitted or both slots are
         /// full. Used by the switch auto-equip, where the new
         /// vehicle's fitted turrets are never displaced.</summary>
-        private static bool TryFitTurretWithoutReplacing(string key, string weaponId)
+        private static bool TryFitTurretWithoutReplacing(string key,
+            string weaponId, SlotEnvironment env)
         {
             if (string.IsNullOrEmpty(weaponId))
             {
                 return false;
             }
-            if (FittedTurretCopies(key, weaponId) > 0)
+            if (FittedTurretCopies(key, weaponId, env) > 0)
             {
                 return false;
             }
-            int cap = VehicleSlots.ForKey(key).Turret;
+            int cap = VehicleSlots.ForKey(key, env).Turret;
             for (int slot = 1; slot <= cap; slot++)
             {
-                if (FittedTurret(key, slot) == null)
+                if (FittedTurret(key, slot, env) == null)
                 {
-                    FitTurret(key, slot, weaponId);
+                    FitTurret(key, slot, weaponId, env);
                     return true;
                 }
             }
             return false;
         }
 
-        private static void FillRoleFromOwned(string key, WeaponRole role)
+        private static void FillRoleFromOwned(string key,
+            WeaponRole role, SlotEnvironment env)
         {
-            SlotProfile profile = VehicleSlots.ForKey(key);
+            SlotProfile profile = VehicleSlots.ForKey(key, env);
             int capacity = role == WeaponRole.Primary ? profile.Primary
                 : role == WeaponRole.Secondary ? profile.Secondary
                 : profile.Turret;
@@ -844,42 +1100,43 @@ namespace Groundfire
             candidates.Sort(CompareTier);
             for (int i = 0; i < candidates.Count; i++)
             {
-                if (FittedCount(key, role) >= capacity)
+                if (FittedCount(key, role, env) >= capacity)
                 {
                     return;
                 }
                 if (role == WeaponRole.Primary)
                 {
-                    if (!FittedPrimaries(key).Contains(candidates[i].Id))
+                    if (!FittedPrimaries(key, env).Contains(candidates[i].Id))
                     {
-                        FitPrimary(key, candidates[i].Id);
+                        FitPrimary(key, candidates[i].Id, env);
                     }
                 }
                 else if (role == WeaponRole.Secondary)
                 {
-                    if (!FittedSecondaries(key).Contains(candidates[i].Id))
+                    if (!FittedSecondaries(key, env).Contains(candidates[i].Id))
                     {
-                        FitSecondary(key, candidates[i].Id);
+                        FitSecondary(key, candidates[i].Id, env);
                     }
                 }
                 else
                 {
-                    TryFitTurretWithoutReplacing(key, candidates[i].Id);
+                    TryFitTurretWithoutReplacing(key, candidates[i].Id, env);
                 }
             }
         }
 
-        private static int FittedCount(string key, WeaponRole role)
+        private static int FittedCount(string key, WeaponRole role,
+            SlotEnvironment env)
         {
             if (role == WeaponRole.Primary)
             {
-                return FittedPrimaryCount(key);
+                return FittedPrimaryCount(key, env);
             }
             if (role == WeaponRole.Secondary)
             {
-                return FittedSecondaryCount(key);
+                return FittedSecondaryCount(key, env);
             }
-            return FittedTurretCount(key);
+            return FittedTurretCount(key, env);
         }
 
         /// <summary>"Highest tier" within one role, best first:
@@ -951,71 +1208,108 @@ namespace Groundfire
                     {
                         continue;
                     }
-                    WeaponLoadout loadout = new WeaponLoadout();
-                    // 2026-11-30 (slot caps): primaries/secondaries are
-                    // lists now (10/4). Old saves carry only the single
-                    // primary/secondary — they migrate into slot 0.
-                    // Build #236 (slot-quantity model): the save
-                    // still carries the EXPANDED list (one entry per
-                    // copy), and the load collapses it into slots —
-                    // one slot per id, quantity = occurrences, in
-                    // first-occurrence order. A #232 save with the
-                    // same id in three slots loads as one slot with
-                    // quantity 3; an old single-weapon save loads
-                    // as one slot with quantity 1.
-                    if (saved.primaries != null && saved.primaries.Count > 0)
+                    // Build #417 (Jesse): per-environment sets.
+                    // New saves carry hasEnvSets + three list
+                    // groups; old saves migrate their single
+                    // loadout into ALL THREE sets (deep copies —
+                    // secondary ammo then drains per set, the
+                    // owned stockpile stays shared). Fitted
+                    // items past a smaller set cap load anyway
+                    // (grandfathered).
+                    for (int e = 0; e < SlotEnvironments.All.Length; e++)
                     {
-                        for (int j = 0; j < saved.primaries.Count; j++)
+                        SlotEnvironment env = SlotEnvironments.All[e];
+                        WeaponLoadout loadout;
+                        if (!saved.hasEnvSets)
                         {
-                            string id = saved.primaries[j];
-                            if (string.IsNullOrEmpty(id))
-                            {
-                                continue;
-                            }
-                            AddLoadedCopy(loadout.primaries, id, MaxPrimarySlots);
+                            loadout = ParseSavedLoadout(
+                                saved.primaries, saved.secondaries,
+                                saved.turrets, saved.defaultSecondary,
+                                saved.primary, saved.secondary);
                         }
-                    }
-                    else if (!string.IsNullOrEmpty(saved.primary))
-                    {
-                        loadout.primaries.Add(new WeaponSlot(saved.primary, 1));
-                    }
-                    if (saved.secondaries != null && saved.secondaries.Count > 0)
-                    {
-                        for (int j = 0; j < saved.secondaries.Count; j++)
+                        else if (env == SlotEnvironment.Space)
                         {
-                            string id = saved.secondaries[j];
-                            if (string.IsNullOrEmpty(id))
-                            {
-                                continue;
-                            }
-                            AddLoadedCopy(loadout.secondaries, id, MaxSecondarySlots);
+                            loadout = ParseSavedLoadout(
+                                saved.primariesSpace,
+                                saved.secondariesSpace,
+                                saved.turretsSpace,
+                                saved.defaultSecondarySpace, null, null);
                         }
-                    }
-                    else if (!string.IsNullOrEmpty(saved.secondary))
-                    {
-                        loadout.secondaries.Add(new WeaponSlot(saved.secondary, 1));
-                    }
-                    // Build #416: every saved turret loads
-                    // (grandfathered past a smaller new cap).
-                    if (saved.turrets != null)
-                    {
-                        for (int j = 0; j < saved.turrets.Count
-                            && j < MaxTurretSlots; j++)
+                        else if (env == SlotEnvironment.Ground)
                         {
-                            loadout.turrets.Add(saved.turrets[j]);
+                            loadout = ParseSavedLoadout(
+                                saved.primariesGround,
+                                saved.secondariesGround,
+                                saved.turretsGround,
+                                saved.defaultSecondaryGround, null, null);
                         }
+                        else
+                        {
+                            loadout = ParseSavedLoadout(
+                                saved.primariesUnderwater,
+                                saved.secondariesUnderwater,
+                                saved.turretsUnderwater,
+                                saved.defaultSecondaryUnderwater,
+                                null, null);
+                        }
+                        loadouts[EnvKey(saved.vehicleKey, env)] = loadout;
                     }
-                    // Build #239: the per-vehicle default secondary
-                    // (stored id). Null on old saves (no field) —
-                    // no migration needed: GetDefaultSecondary
-                    // falls back to the first fitted secondary, and
-                    // a stored id that is no longer fitted is
-                    // ignored the same way.
-                    loadout.defaultSecondary = saved.defaultSecondary;
-                    loadouts[saved.vehicleKey] = loadout;
                 }
             }
             Version++;
+        }
+
+        /// <summary>One saved set -> runtime loadout (the
+        /// pre-#417 LoadFromSave body): expanded lists collapse
+        /// into slot quantities; legacy single fields migrate
+        /// into slot 0; every saved turret loads.</summary>
+        private static WeaponLoadout ParseSavedLoadout(
+            List<string> primaries, List<string> secondaries,
+            List<string> turrets, string defaultSecondary,
+            string legacyPrimary, string legacySecondary)
+        {
+            WeaponLoadout loadout = new WeaponLoadout();
+            if (primaries != null && primaries.Count > 0)
+            {
+                for (int j = 0; j < primaries.Count; j++)
+                {
+                    if (!string.IsNullOrEmpty(primaries[j]))
+                    {
+                        AddLoadedCopy(loadout.primaries,
+                            primaries[j], MaxPrimarySlots);
+                    }
+                }
+            }
+            else if (!string.IsNullOrEmpty(legacyPrimary))
+            {
+                loadout.primaries.Add(new WeaponSlot(legacyPrimary, 1));
+            }
+            if (secondaries != null && secondaries.Count > 0)
+            {
+                for (int j = 0; j < secondaries.Count; j++)
+                {
+                    if (!string.IsNullOrEmpty(secondaries[j]))
+                    {
+                        AddLoadedCopy(loadout.secondaries,
+                            secondaries[j], MaxSecondarySlots);
+                    }
+                }
+            }
+            else if (!string.IsNullOrEmpty(legacySecondary))
+            {
+                loadout.secondaries.Add(
+                    new WeaponSlot(legacySecondary, 1));
+            }
+            if (turrets != null)
+            {
+                for (int j = 0; j < turrets.Count
+                    && j < MaxTurretSlots; j++)
+                {
+                    loadout.turrets.Add(turrets[j]);
+                }
+            }
+            loadout.defaultSecondary = defaultSecondary;
+            return loadout;
         }
 
         /// <summary>Collapse helper for LoadFromSave (build #236):
@@ -1048,33 +1342,54 @@ namespace Groundfire
             }
             data.ownedWeaponIds = new List<string>(owned);
             data.weaponLoadouts = new List<WeaponLoadoutSave>();
+            List<string> vehicleKeys = new List<string>();
             foreach (KeyValuePair<string, WeaponLoadout> pair in loadouts)
             {
-                WeaponLoadout loadout = pair.Value;
-                if (loadout == null)
+                string vehicleKey = pair.Key;
+                int bar = vehicleKey.LastIndexOf('|');
+                if (bar > 0) vehicleKey = vehicleKey.Substring(0, bar);
+                if (!vehicleKeys.Contains(vehicleKey))
                 {
-                    continue;
+                    vehicleKeys.Add(vehicleKey);
                 }
+            }
+            for (int i = 0; i < vehicleKeys.Count; i++)
+            {
+                string key = vehicleKeys[i];
                 WeaponLoadoutSave saved = new WeaponLoadoutSave();
-                saved.vehicleKey = pair.Key;
-                // Build #236: the save keeps the EXPANDED shape
-                // (one entry per copy) — the slots are expanded
-                // back out, so old readers and old saves still
-                // round-trip. A slot with quantity 3 writes three
-                // entries.
-                saved.primaries = ExpandSlots(loadout.primaries);
-                saved.secondaries = ExpandSlots(loadout.secondaries);
-                // Legacy single fields carry slot 0 (old saves read
-                // these; see LoadFromSave).
-                saved.primary = saved.primaries.Count > 0 ? saved.primaries[0] : null;
-                saved.secondary = saved.secondaries.Count > 0 ? saved.secondaries[0] : null;
-                saved.turrets = new List<string>(loadout.turrets);
+                saved.vehicleKey = key;
+                saved.hasEnvSets = true;
+                WeaponLoadout space = GetLoadout(key, SlotEnvironment.Space);
+                WeaponLoadout ground = GetLoadout(key, SlotEnvironment.Ground);
+                WeaponLoadout under =
+                    GetLoadout(key, SlotEnvironment.Underwater);
+                saved.primariesSpace = ExpandSlots(space.primaries);
+                saved.primariesGround = ExpandSlots(ground.primaries);
+                saved.primariesUnderwater = ExpandSlots(under.primaries);
+                saved.secondariesSpace = ExpandSlots(space.secondaries);
+                saved.secondariesGround = ExpandSlots(ground.secondaries);
+                saved.secondariesUnderwater =
+                    ExpandSlots(under.secondaries);
+                saved.turretsSpace = new List<string>(space.turrets);
+                saved.turretsGround = new List<string>(ground.turrets);
+                saved.turretsUnderwater = new List<string>(under.turrets);
+                saved.defaultSecondarySpace = space.defaultSecondary;
+                saved.defaultSecondaryGround = ground.defaultSecondary;
+                saved.defaultSecondaryUnderwater = under.defaultSecondary;
+                // Legacy fields: the active set, for old readers.
+                WeaponLoadout active = GetLoadout(key);
+                saved.primaries = ExpandSlots(active.primaries);
+                saved.secondaries = ExpandSlots(active.secondaries);
+                saved.primary = saved.primaries.Count > 0
+                    ? saved.primaries[0] : null;
+                saved.secondary = saved.secondaries.Count > 0
+                    ? saved.secondaries[0] : null;
+                saved.turrets = new List<string>(active.turrets);
                 while (saved.turrets.Count < 2)
                 {
                     saved.turrets.Add(null);
                 }
-                // Build #239: the per-vehicle default secondary.
-                saved.defaultSecondary = loadout.defaultSecondary;
+                saved.defaultSecondary = active.defaultSecondary;
                 data.weaponLoadouts.Add(saved);
             }
         }

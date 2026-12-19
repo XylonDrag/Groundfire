@@ -82,12 +82,15 @@ namespace Groundfire
         /// A key with no entry means "nothing fitted".</summary>
         public static List<string> FittedIds(string key)
         {
-            if (string.IsNullOrEmpty(key))
-            {
-                key = VehicleId.Batmobile.ToString();
-            }
+            return FittedIds(key, SlotEnvironments.Current);
+        }
+
+        public static List<string> FittedIds(string key,
+            SlotEnvironment env)
+        {
             List<string> fitted;
-            if (!fittedByKey.TryGetValue(key, out fitted) || fitted == null)
+            if (!fittedByKey.TryGetValue(EnvKey(key, env), out fitted)
+                || fitted == null)
             {
                 return new List<string>();
             }
@@ -98,8 +101,15 @@ namespace Groundfire
         /// more for the stacking categories).</summary>
         public static List<EquipmentDef> FittedOfCategory(string key, EquipmentCategory category)
         {
+            return FittedOfCategory(key, category,
+                SlotEnvironments.Current);
+        }
+
+        public static List<EquipmentDef> FittedOfCategory(string key,
+            EquipmentCategory category, SlotEnvironment env)
+        {
             List<EquipmentDef> result = new List<EquipmentDef>();
-            List<string> fitted = FittedIds(key);
+            List<string> fitted = FittedIds(key, env);
             for (int i = 0; i < fitted.Count; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
@@ -113,7 +123,15 @@ namespace Groundfire
 
         public static bool IsFitted(string key, string equipmentId)
         {
-            return !string.IsNullOrEmpty(equipmentId) && FittedIds(key).Contains(equipmentId);
+            return IsFitted(key, equipmentId,
+                SlotEnvironments.Current);
+        }
+
+        public static bool IsFitted(string key, string equipmentId,
+            SlotEnvironment env)
+        {
+            return !string.IsNullOrEmpty(equipmentId)
+                && FittedIds(key, env).Contains(equipmentId);
         }
 
         public static bool IsOwned(string equipmentId)
@@ -168,17 +186,24 @@ namespace Groundfire
         /// stacking Compressor / Cabin at the cap is blocked.</summary>
         public static bool CanFit(string key, string equipmentId)
         {
+            return CanFit(key, equipmentId,
+                SlotEnvironments.Current);
+        }
+
+        public static bool CanFit(string key, string equipmentId,
+            SlotEnvironment env)
+        {
             EquipmentDef def = EquipmentCatalogue.Find(equipmentId);
             if (def == null)
             {
                 return false;
             }
-            List<string> fitted = FittedIds(key);
-            if (fitted.Count < VehicleSlots.ForKey(key).Equipment)
+            List<string> fitted = FittedIds(key, env);
+            if (fitted.Count < VehicleSlots.ForKey(key, env).Equipment)
             {
                 return true;
             }
-            if (VehicleSlots.ForKey(key).EquipAll)
+            if (VehicleSlots.ForKey(key, env).EquipAll)
             {
                 return false;
             }
@@ -221,6 +246,12 @@ namespace Groundfire
         /// cap.</summary>
         public static bool Fit(string key, string equipmentId)
         {
+            return Fit(key, equipmentId, SlotEnvironments.Current);
+        }
+
+        public static bool Fit(string key, string equipmentId,
+            SlotEnvironment env)
+        {
             EquipmentDef def = EquipmentCatalogue.Find(equipmentId);
             if (def == null)
             {
@@ -230,17 +261,18 @@ namespace Groundfire
             {
                 key = VehicleId.Batmobile.ToString();
             }
-            if (!CanFit(key, equipmentId))
+            if (!CanFit(key, equipmentId, env))
             {
                 return false;
             }
             List<string> fitted;
-            if (!fittedByKey.TryGetValue(key, out fitted) || fitted == null)
+            if (!fittedByKey.TryGetValue(EnvKey(key, env), out fitted)
+                || fitted == null)
             {
                 fitted = new List<string>();
-                fittedByKey[key] = fitted;
+                fittedByKey[EnvKey(key, env)] = fitted;
             }
-            if (!VehicleSlots.ForKey(key).EquipAll
+            if (!VehicleSlots.ForKey(key, env).EquipAll
                 && def.Category != EquipmentCategory.Compressor
                 && def.Category != EquipmentCategory.Cabin)
             {
@@ -295,13 +327,25 @@ namespace Groundfire
         /// only its single best owned item.</summary>
         public static void AutoEquipOnSwitch(string oldKey, string newKey)
         {
+            // Build #417: every environment set auto-equips —
+            // Space, Ground and Underwater alike.
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                AutoEquipOnSwitchEnv(oldKey, newKey,
+                    SlotEnvironments.All[e]);
+            }
+        }
+
+        private static void AutoEquipOnSwitchEnv(string oldKey,
+            string newKey, SlotEnvironment env)
+        {
             if (string.IsNullOrEmpty(oldKey) || string.IsNullOrEmpty(newKey)
                 || oldKey == newKey)
             {
                 return;
             }
             // (1) The last vehicle's loadout first, in slot order.
-            List<string> lastLoadout = FittedIds(oldKey);
+            List<string> lastLoadout = FittedIds(oldKey, env);
             for (int i = 0; i < lastLoadout.Count; i++)
             {
                 string id = lastLoadout[i];
@@ -309,19 +353,19 @@ namespace Groundfire
                 {
                     continue;
                 }
-                TryFitWithoutReplacing(newKey, id);
+                TryFitWithoutReplacing(newKey, id, env);
             }
             // Build #416: the boss ship equips EVERYTHING owned.
-            if (VehicleSlots.ForKey(newKey).EquipAll)
+            if (VehicleSlots.ForKey(newKey, env).EquipAll)
             {
                 for (int i = 0; i < owned.Count; i++)
                 {
-                    TryFitWithoutReplacing(newKey, owned[i]);
+                    TryFitWithoutReplacing(newKey, owned[i], env);
                 }
                 return;
             }
             // (2) Fill the slots left with the highest-tier owned items.
-            if (FittedIds(newKey).Count >= VehicleSlots.ForKey(newKey).Equipment)
+            if (FittedIds(newKey, env).Count >= VehicleSlots.ForKey(newKey, env).Equipment)
             {
                 return;
             }
@@ -330,8 +374,8 @@ namespace Groundfire
             for (int c = 0; c < categories.Length; c++)
             {
                 EquipmentCategory category = categories[c];
-                List<string> nowFitted = FittedIds(newKey);
-                if (nowFitted.Count >= VehicleSlots.ForKey(newKey).Equipment)
+                List<string> nowFitted = FittedIds(newKey, env);
+                if (nowFitted.Count >= VehicleSlots.ForKey(newKey, env).Equipment)
                 {
                     return;
                 }
@@ -396,11 +440,11 @@ namespace Groundfire
                     {
                         break;
                     }
-                    if (!TryFitWithoutReplacing(newKey, candidates[i].Id))
+                    if (!TryFitWithoutReplacing(newKey, candidates[i].Id, env))
                     {
                         break;
                     }
-                    if (FittedIds(newKey).Count >= VehicleSlots.ForKey(newKey).Equipment)
+                    if (FittedIds(newKey, env).Count >= VehicleSlots.ForKey(newKey, env).Equipment)
                     {
                         return;
                     }
@@ -414,23 +458,24 @@ namespace Groundfire
         /// category is already filled on the vehicle. Used by the
         /// switch auto-equip, where the new vehicle's fitted items
         /// are never displaced.</summary>
-        private static bool TryFitWithoutReplacing(string key, string equipmentId)
+        private static bool TryFitWithoutReplacing(string key,
+            string equipmentId, SlotEnvironment env)
         {
             EquipmentDef def = EquipmentCatalogue.Find(equipmentId);
             if (def == null)
             {
                 return false;
             }
-            List<string> fitted = FittedIds(key);
+            List<string> fitted = FittedIds(key, env);
             if (fitted.Contains(equipmentId))
             {
                 return false;
             }
-            if (fitted.Count >= VehicleSlots.ForKey(key).Equipment)
+            if (fitted.Count >= VehicleSlots.ForKey(key, env).Equipment)
             {
                 return false;
             }
-            if (!VehicleSlots.ForKey(key).EquipAll
+            if (!VehicleSlots.ForKey(key, env).EquipAll
                 && def.Category != EquipmentCategory.Compressor
                 && def.Category != EquipmentCategory.Cabin)
             {
@@ -443,7 +488,7 @@ namespace Groundfire
                     }
                 }
             }
-            return Fit(key, equipmentId);
+            return Fit(key, equipmentId, env);
         }
 
         /// <summary>"Highest tier" within one category, best first:
@@ -510,7 +555,8 @@ namespace Groundfire
         {
             List<string> fitted;
             if (string.IsNullOrEmpty(key)
-                || !fittedByKey.TryGetValue(key, out fitted)
+                || !fittedByKey.TryGetValue(
+                    EnvKey(key, SlotEnvironments.Current), out fitted)
                 || fitted == null || !fitted.Remove(equipmentId))
             {
                 return false;
@@ -522,12 +568,19 @@ namespace Groundfire
 
         public static void Unequip(string key, string equipmentId)
         {
+            Unequip(key, equipmentId, SlotEnvironments.Current);
+        }
+
+        public static void Unequip(string key, string equipmentId,
+            SlotEnvironment env)
+        {
             if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(equipmentId))
             {
                 return;
             }
             List<string> fitted;
-            if (!fittedByKey.TryGetValue(key, out fitted) || fitted == null)
+            if (!fittedByKey.TryGetValue(EnvKey(key, env), out fitted)
+                || fitted == null)
             {
                 return;
             }
@@ -535,6 +588,77 @@ namespace Groundfire
             {
                 Version++;
             }
+        }
+
+        /// <summary>Build #417 (Jesse): fitted sets are stored
+        /// per environment — dictionary key "vehicle|env".
+        /// Methods without an env argument act on the ACTIVE
+        /// set (SlotEnvironments.Current), so effects, buttons
+        /// and the in-flight panel follow the environment the
+        /// ship is in; the hangar passes the selected set.</summary>
+        private static string EnvKey(string key, SlotEnvironment env)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                key = VehicleId.Batmobile.ToString();
+            }
+            return key + "|" + (int)env;
+        }
+
+        /// <summary>Environment changed under the ship: bump
+        /// Version so watchers re-read the now-active set.</summary>
+        public static void NotifyEnvironmentChanged()
+        {
+            Version++;
+        }
+
+        /// <summary>Build #417 (Jesse): swap the fitted
+        /// equipment sets of two environments. Refuses (nothing
+        /// moves, error names the count and cap) when either
+        /// set exceeds the destination set's cap — grandfathered
+        /// over-cap sets must be trimmed first.</summary>
+        public static bool CanSwapEnvironments(string key,
+            SlotEnvironment a, SlotEnvironment b, out string error)
+        {
+            error = null;
+            if (a == b) return true;
+            int countA = FittedIds(key, a).Count;
+            int countB = FittedIds(key, b).Count;
+            int capA = VehicleSlots.ForKey(key, a).Equipment;
+            int capB = VehicleSlots.ForKey(key, b).Equipment;
+            if (countA > capB)
+            {
+                error = SlotEnvironments.Label(a) + " equipment ("
+                    + countA + ") exceeds the "
+                    + SlotEnvironments.Label(b) + " cap (" + capB
+                    + ") — unequip " + (countA - capB) + " first.";
+                return false;
+            }
+            if (countB > capA)
+            {
+                error = SlotEnvironments.Label(b) + " equipment ("
+                    + countB + ") exceeds the "
+                    + SlotEnvironments.Label(a) + " cap (" + capA
+                    + ") — unequip " + (countB - capA) + " first.";
+                return false;
+            }
+            return true;
+        }
+
+        public static bool SwapEnvironments(string key,
+            SlotEnvironment a, SlotEnvironment b, out string error)
+        {
+            if (!CanSwapEnvironments(key, a, b, out error))
+            {
+                return false;
+            }
+            if (a == b) return true;
+            List<string> setA = FittedIds(key, a);
+            List<string> setB = FittedIds(key, b);
+            fittedByKey[EnvKey(key, a)] = setB;
+            fittedByKey[EnvKey(key, b)] = setA;
+            Version++;
+            return true;
         }
 
         /// <summary>New Game: nothing owned, nothing fitted.</summary>
@@ -578,71 +702,38 @@ namespace Groundfire
                     {
                         continue;
                     }
-                    List<string> fitted = new List<string>();
-                    if (saved.fitted != null)
+                    // Build #417 (Jesse): per-environment sets.
+                    // New saves carry hasEnvSets + three lists;
+                    // old saves migrate their single fitted list
+                    // into ALL THREE sets, so nothing fitted is
+                    // lost in any environment. Every saved item
+                    // loads even past a smaller set cap
+                    // (grandfathered, storage maximum only).
+                    for (int e = 0; e < SlotEnvironments.All.Length; e++)
                     {
-                        for (int j = 0; j < saved.fitted.Count; j++)
+                        SlotEnvironment env = SlotEnvironments.All[e];
+                        List<string> source = !saved.hasEnvSets
+                            ? saved.fitted
+                            : env == SlotEnvironment.Space
+                                ? saved.fittedSpace
+                                : env == SlotEnvironment.Ground
+                                    ? saved.fittedGround
+                                    : saved.fittedUnderwater;
+                        List<string> fitted = new List<string>();
+                        if (source != null)
                         {
-                            string id = saved.fitted[j];
-                            // 2026-11-30 (slot caps): a save can never
-                            // legitimately hold more than 20 fitted
-                            // items; truncate defensively (keep the
-                            // first 20, in slot order). Build #236:
-                            // the same id may be fitted more than
-                            // once, so duplicates are kept (old
-                            // saves never carry them).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            // Build #416: grandfathered — every
-                            // saved fitted item loads, even past
-                            // the vehicle's new smaller cap
-                            // (storage maximum only).
-                            if (!string.IsNullOrEmpty(id)
-                                && fitted.Count < MaxEquipmentSlots)
+                            for (int k = 0; k < source.Count; k++)
                             {
-                                fitted.Add(id);
+                                string id = source[k];
+                                if (!string.IsNullOrEmpty(id)
+                                    && fitted.Count < MaxEquipmentSlots)
+                                {
+                                    fitted.Add(id);
+                                }
                             }
                         }
+                        fittedByKey[EnvKey(saved.vehicleKey, env)] = fitted;
                     }
-                    fittedByKey[saved.vehicleKey] = fitted;
                 }
             }
             Version++;
@@ -656,15 +747,29 @@ namespace Groundfire
             }
             data.ownedEquipmentIds = new List<string>(owned);
             data.equipmentLoadouts = new List<EquipmentLoadoutSave>();
+            List<string> vehicleKeys = new List<string>();
             foreach (KeyValuePair<string, List<string>> pair in fittedByKey)
             {
-                if (pair.Value == null || pair.Value.Count == 0)
+                string vehicleKey = pair.Key;
+                int bar = vehicleKey.LastIndexOf('|');
+                if (bar > 0) vehicleKey = vehicleKey.Substring(0, bar);
+                if (!vehicleKeys.Contains(vehicleKey))
                 {
-                    continue;
+                    vehicleKeys.Add(vehicleKey);
                 }
+            }
+            for (int i = 0; i < vehicleKeys.Count; i++)
+            {
+                string key = vehicleKeys[i];
                 EquipmentLoadoutSave saved = new EquipmentLoadoutSave();
-                saved.vehicleKey = pair.Key;
-                saved.fitted = new List<string>(pair.Value);
+                saved.vehicleKey = key;
+                saved.hasEnvSets = true;
+                saved.fittedSpace = FittedIds(key, SlotEnvironment.Space);
+                saved.fittedGround = FittedIds(key, SlotEnvironment.Ground);
+                saved.fittedUnderwater =
+                    FittedIds(key, SlotEnvironment.Underwater);
+                // Legacy field: the active set, for old readers.
+                saved.fitted = FittedIds(key);
                 data.equipmentLoadouts.Add(saved);
             }
         }

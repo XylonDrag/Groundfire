@@ -130,6 +130,11 @@ namespace Groundfire
         // at the top, written by EquipmentSystems while gamma /
         // supernova radiation is damaging the ship.
         private Text radiationText;
+        // Build #417 (Jesse): Void Boss HP bar, shown for the
+        // whole battle while the boss is alive (UpdateBossHp).
+        private GameObject bossHpPanel;
+        private Text bossHpText;
+        private Image bossHpFill;
         private Text altText;
         private Text targetText;
         // 2026-12-08 (build #275, Jesse): hooked-fish distance,
@@ -181,6 +186,19 @@ namespace Groundfire
         private System.Func<bool> systemGatePrev;
         private System.Func<bool> systemGateNext;
         private System.Action systemGateCancel;
+        // Build #417 (Jesse): nearby-planet section of the
+        // system-gate prompt — other member planets of the
+        // current system, 8 per page (4x2), < > paging.
+        private const int SystemGatePlanetsPerPage = 8;
+        private Button[] systemGatePlanetButtons;
+        private Text[] systemGatePlanetLabels;
+        private Text systemGatePlanetHeader;
+        private Button systemGatePlanetPrevPage;
+        private Button systemGatePlanetNextPage;
+        private WorldId[] systemGatePlanets;
+        private string[] systemGatePlanetNames;
+        private int systemGatePlanetPage;
+        private System.Func<WorldId, bool> systemGatePlanetTravel;
         public bool IsSystemGatePromptOpen
         {
             get
@@ -453,6 +471,7 @@ namespace Groundfire
             }
 
             UpdateCompass();
+            UpdateBossHp();
             UpdateCrosshair();
             UpdateStationMarkers();
             UpdateMissionMarkers();
@@ -2000,6 +2019,22 @@ namespace Groundfire
             toastTimer = Mathf.Max(0.5f, seconds);
         }
 
+        /// <summary>Build #417 (Jesse): hide the toast now if
+        /// it contains the given text — the supernova radiation
+        /// notice is Ginoya only and must not linger on screen
+        /// after leaving Ginoya space.</summary>
+        public void ClearToastContaining(string text)
+        {
+            if (toastText != null && toastText.gameObject.activeSelf
+                && toastText.text != null
+                && toastText.text.IndexOf(text,
+                    System.StringComparison.Ordinal) >= 0)
+            {
+                toastTimer = 0f;
+                toastText.gameObject.SetActive(false);
+            }
+        }
+
         /// <summary>2026-12-08 (build #304, Jesse): the Void radio-call
         /// overlay — the Void agent portrait (left) and the purple Void
         /// glyph text (right), floating directly on the game view with
@@ -2095,10 +2130,14 @@ namespace Groundfire
         /// <summary>Build #403 (Jesse): system jumpgate prompt —
         /// PREVIOUS SYSTEM / NEXT SYSTEM / CANCEL, stacked
         /// separated buttons in a modal box (dim blocks flight
-        /// buttons under it; no button covers another).</summary>
+        /// buttons under it; no button covers another).
+        /// Build #417 (Jesse): plus a nearby planet in the same
+        /// system — every other member planet of the current
+        /// system, tap to jump to its space area.</summary>
         public bool ShowSystemGatePrompt(
             int prevIndex, int currentIndex, int nextIndex,
             System.Func<bool> onPrev, System.Func<bool> onNext,
+            System.Func<WorldId, bool> onPlanet,
             System.Action onCancel)
         {
             if (IsSystemGatePromptOpen)
@@ -2115,6 +2154,7 @@ namespace Groundfire
             }
             systemGatePrev = onPrev;
             systemGateNext = onNext;
+            systemGatePlanetTravel = onPlanet;
             systemGateCancel = onCancel;
             GalaxyTravel.SystemInfo prevSys =
                 GalaxyTravel.Systems[prevIndex];
@@ -2143,6 +2183,31 @@ namespace Groundfire
             systemGatePrevDot.color = prevSys.AccentColor;
             systemGateCurrentDot.color = currentSys.AccentColor;
             systemGateNextDot.color = nextSys.AccentColor;
+            // Build #417: nearby planets = the current system's
+            // other members (not NeighborPlanetsFor's cross-
+            // system union — this gate stays in-system).
+            System.Collections.Generic.List<WorldId> planets =
+                new System.Collections.Generic.List<WorldId>();
+            System.Collections.Generic.List<string> planetNames =
+                new System.Collections.Generic.List<string>();
+            for (int i = 0; i < currentSys.Members.Length; i++)
+            {
+                if (currentSys.Members[i] == GameManager.CurrentWorld)
+                {
+                    continue;
+                }
+                planets.Add(currentSys.Members[i]);
+                string memberName = i < currentSys.MemberNames.Length
+                    ? currentSys.MemberNames[i]
+                    : currentSys.Members[i].ToString();
+                int bracket = memberName.IndexOf(" [");
+                planetNames.Add(bracket > 0
+                    ? memberName.Substring(0, bracket) : memberName);
+            }
+            systemGatePlanets = planets.ToArray();
+            systemGatePlanetNames = planetNames.ToArray();
+            systemGatePlanetPage = 0;
+            RefreshSystemGatePlanets();
             systemGateCanvasObj.SetActive(true);
             return true;
         }
@@ -2151,6 +2216,9 @@ namespace Groundfire
         {
             systemGatePrev = null;
             systemGateNext = null;
+            systemGatePlanetTravel = null;
+            systemGatePlanets = null;
+            systemGatePlanetNames = null;
             systemGateCancel = null;
             if (systemGateCanvasObj != null)
             {
@@ -2190,12 +2258,17 @@ namespace Groundfire
             boxRect.anchorMax = new Vector2(0.5f, 0.5f);
             boxRect.pivot = new Vector2(0.5f, 0.5f);
             boxRect.anchoredPosition = Vector2.zero;
-            boxRect.sizeDelta = new Vector2(920f, 580f);
+            // Build #417: 580 -> 680 tall for the nearby-planet
+            // section; every row re-spaced, all rects disjoint
+            // (title y305, nodes y160 h150, system buttons y35
+            // h76, planet header y-34, planet grid y-92/-156
+            // h56, cancel y-248 h76).
+            boxRect.sizeDelta = new Vector2(920f, 680f);
             Text title = CreateText(boxObj.transform, "SystemGateTitle",
-                "Space Gate", 32, AccentColor, TextAnchor.MiddleCenter);
+                "System Jumpgate", 32, AccentColor, TextAnchor.MiddleCenter);
             title.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
             title.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            title.rectTransform.anchoredPosition = new Vector2(0f, 255f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, 305f);
             title.rectTransform.sizeDelta = new Vector2(572f, 44f);
             // Build #403 mini-map (Jesse): previous / current /
             // next systems on a line, current marked between;
@@ -2209,12 +2282,12 @@ namespace Groundfire
             lineRect.anchorMin = new Vector2(0.5f, 0.5f);
             lineRect.anchorMax = new Vector2(0.5f, 0.5f);
             lineRect.pivot = new Vector2(0.5f, 0.5f);
-            lineRect.anchoredPosition = new Vector2(0f, 150f);
+            lineRect.anchoredPosition = new Vector2(0f, 205f);
             lineRect.sizeDelta = new Vector2(610f, 6f);
             Button prevNode = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGatePrevNode", "PREVIOUS",
                 new Color(0.08f, 0.16f, 0.30f, 1f), 0f);
-            PlaceSystemGateButton(prevNode, -305f, 115f, 250f, 160f,
+            PlaceSystemGateButton(prevNode, -305f, 160f, 250f, 150f,
                 out systemGatePrevNodeLabel);
             systemGatePrevDot = CreateSystemGateDot(
                 prevNode.transform, "SystemGatePrevDot");
@@ -2233,8 +2306,8 @@ namespace Groundfire
             currentRect.anchorMin = new Vector2(0.5f, 0.5f);
             currentRect.anchorMax = new Vector2(0.5f, 0.5f);
             currentRect.pivot = new Vector2(0.5f, 0.5f);
-            currentRect.anchoredPosition = new Vector2(0f, 115f);
-            currentRect.sizeDelta = new Vector2(220f, 160f);
+            currentRect.anchoredPosition = new Vector2(0f, 160f);
+            currentRect.sizeDelta = new Vector2(220f, 150f);
             systemGateCurrentNodeLabel = CreateText(
                 currentObj.transform, "Label", "YOU ARE HERE", 24,
                 Color.white, TextAnchor.MiddleCenter);
@@ -2251,7 +2324,7 @@ namespace Groundfire
             Button nextNode = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGateNextNode", "NEXT",
                 new Color(0.08f, 0.24f, 0.12f, 1f), 0f);
-            PlaceSystemGateButton(nextNode, 305f, 115f, 250f, 160f,
+            PlaceSystemGateButton(nextNode, 305f, 160f, 250f, 150f,
                 out systemGateNextNodeLabel);
             systemGateNextDot = CreateSystemGateDot(
                 nextNode.transform, "SystemGateNextDot");
@@ -2265,7 +2338,7 @@ namespace Groundfire
             Button prev = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGatePrev", "PREVIOUS SYSTEM",
                 new Color(0.10f, 0.30f, 0.55f, 1f), 0f);
-            PlaceSystemGateButton(prev, -215f, -45f, 400f, 84f,
+            PlaceSystemGateButton(prev, -215f, 35f, 400f, 76f,
                 out systemGatePrevLabel);
             prev.onClick.AddListener(() =>
             {
@@ -2277,7 +2350,7 @@ namespace Groundfire
             Button next = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGateNext", "NEXT SYSTEM",
                 new Color(0.12f, 0.45f, 0.20f, 1f), 0f);
-            PlaceSystemGateButton(next, 215f, -45f, 400f, 84f,
+            PlaceSystemGateButton(next, 215f, 35f, 400f, 76f,
                 out systemGateNextLabel);
             next.onClick.AddListener(() =>
             {
@@ -2286,11 +2359,85 @@ namespace Groundfire
                     HideSystemGatePrompt();
                 }
             });
+            // Build #417 (Jesse): nearby planet in this system.
+            systemGatePlanetHeader = CreateText(boxObj.transform,
+                "SystemGatePlanetHeader",
+                "NEARBY PLANET IN THIS SYSTEM", 24,
+                AccentColor, TextAnchor.MiddleCenter);
+            systemGatePlanetHeader.rectTransform.anchorMin =
+                new Vector2(0.5f, 0.5f);
+            systemGatePlanetHeader.rectTransform.anchorMax =
+                new Vector2(0.5f, 0.5f);
+            systemGatePlanetHeader.rectTransform.anchoredPosition =
+                new Vector2(0f, -34f);
+            systemGatePlanetHeader.rectTransform.sizeDelta =
+                new Vector2(640f, 40f);
+            Text pageLabel;
+            systemGatePlanetPrevPage = CreateSkyCeilingButton(
+                boxObj.transform, "SystemGatePlanetPrevPage", "<",
+                new Color(0.14f, 0.18f, 0.28f, 1f), 0f);
+            PlaceSystemGateButton(systemGatePlanetPrevPage,
+                -395f, -34f, 90f, 44f, out pageLabel);
+            systemGatePlanetPrevPage.onClick.AddListener(() =>
+            {
+                if (systemGatePlanetPage > 0)
+                {
+                    systemGatePlanetPage--;
+                    RefreshSystemGatePlanets();
+                }
+            });
+            systemGatePlanetNextPage = CreateSkyCeilingButton(
+                boxObj.transform, "SystemGatePlanetNextPage", ">",
+                new Color(0.14f, 0.18f, 0.28f, 1f), 0f);
+            PlaceSystemGateButton(systemGatePlanetNextPage,
+                395f, -34f, 90f, 44f, out pageLabel);
+            systemGatePlanetNextPage.onClick.AddListener(() =>
+            {
+                int pages = systemGatePlanets == null ? 1
+                    : (systemGatePlanets.Length
+                        + SystemGatePlanetsPerPage - 1)
+                        / SystemGatePlanetsPerPage;
+                if (systemGatePlanetPage < pages - 1)
+                {
+                    systemGatePlanetPage++;
+                    RefreshSystemGatePlanets();
+                }
+            });
+            systemGatePlanetButtons =
+                new Button[SystemGatePlanetsPerPage];
+            systemGatePlanetLabels =
+                new Text[SystemGatePlanetsPerPage];
+            for (int i = 0; i < SystemGatePlanetsPerPage; i++)
+            {
+                int slot = i;
+                Button planet = CreateSkyCeilingButton(boxObj.transform,
+                    "SystemGatePlanet" + i, "Planet",
+                    new Color(0.10f, 0.22f, 0.34f, 1f), 0f);
+                PlaceSystemGateButton(planet,
+                    -330f + (i % 4) * 220f,
+                    i < 4 ? -92f : -156f, 200f, 56f,
+                    out systemGatePlanetLabels[i]);
+                systemGatePlanetLabels[i].fontSize = 20;
+                systemGatePlanetButtons[i] = planet;
+                planet.onClick.AddListener(() =>
+                {
+                    int index = systemGatePlanetPage
+                        * SystemGatePlanetsPerPage + slot;
+                    if (systemGatePlanets != null
+                        && index < systemGatePlanets.Length
+                        && systemGatePlanetTravel != null
+                        && systemGatePlanetTravel(
+                            systemGatePlanets[index]))
+                    {
+                        HideSystemGatePrompt();
+                    }
+                });
+            }
             Button cancel = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGateCancel", "CANCEL",
                 new Color(0.45f, 0.16f, 0.12f, 1f), 0f);
             Text cancelLabel;
-            PlaceSystemGateButton(cancel, 0f, -150f, 520f, 84f,
+            PlaceSystemGateButton(cancel, 0f, -248f, 520f, 76f,
                 out cancelLabel);
             cancel.onClick.AddListener(() =>
             {
@@ -2301,6 +2448,55 @@ namespace Groundfire
                     onCancel();
                 }
             });
+        }
+
+        // Build #417: fill the nearby-planet grid for the
+        // current page; unused slots and unneeded page buttons
+        // hide (never overlap — hidden buttons take no taps).
+        private void RefreshSystemGatePlanets()
+        {
+            int count = systemGatePlanets == null
+                ? 0 : systemGatePlanets.Length;
+            int pages = count == 0 ? 1
+                : (count + SystemGatePlanetsPerPage - 1)
+                    / SystemGatePlanetsPerPage;
+            if (systemGatePlanetPage >= pages)
+            {
+                systemGatePlanetPage = pages - 1;
+            }
+            if (systemGatePlanetHeader != null)
+            {
+                systemGatePlanetHeader.text = count == 0
+                    ? "NEARBY PLANET — none in this system"
+                    : "NEARBY PLANET IN THIS SYSTEM"
+                        + (pages > 1
+                            ? "  (" + (systemGatePlanetPage + 1)
+                                + "/" + pages + ")"
+                            : "");
+            }
+            if (systemGatePlanetPrevPage != null)
+            {
+                systemGatePlanetPrevPage.gameObject.SetActive(
+                    pages > 1 && systemGatePlanetPage > 0);
+                systemGatePlanetNextPage.gameObject.SetActive(
+                    pages > 1 && systemGatePlanetPage < pages - 1);
+            }
+            if (systemGatePlanetButtons == null)
+            {
+                return;
+            }
+            for (int i = 0; i < systemGatePlanetButtons.Length; i++)
+            {
+                int index = systemGatePlanetPage
+                    * SystemGatePlanetsPerPage + i;
+                bool show = index < count;
+                systemGatePlanetButtons[i].gameObject.SetActive(show);
+                if (show)
+                {
+                    systemGatePlanetLabels[i].text =
+                        systemGatePlanetNames[index];
+                }
+            }
         }
 
         private static void PlaceSystemGateButton(
@@ -2630,6 +2826,42 @@ namespace Groundfire
             radiationOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
             radiationOutline.effectDistance = new Vector2(2f, -2f);
             radiationText.gameObject.SetActive(false);
+
+            // Build #417 (Jesse: Void boss HP visible on screen
+            // during the battle): persistent boss HP panel,
+            // top-centre at (0,-278) 540x52 — y 390-442 in the
+            // 1280x720 reference: 2 px above the crosshair top
+            // (388), 12 px below the target line (bottom 454),
+            // 18 px clear of ASCEND (right edge 352), clear of
+            // TURRET / USE / TASK on the right. It shares the
+            // crush/radiation band, which cannot show in the
+            // Void Boss space battle (crush is underwater,
+            // radiation is Ginoya/gamma zones). Display-only:
+            // CreatePanel/CreateText leave raycastTarget off,
+            // and the fill bar does too. Hidden until
+            // UpdateBossHp finds a live boss.
+            bossHpPanel = CreatePanel(canvasObj.transform,
+                "BossHpPanel", PanelColor);
+            RectTransform bossHpRect =
+                bossHpPanel.GetComponent<RectTransform>();
+            bossHpRect.anchorMin = new Vector2(0.5f, 1f);
+            bossHpRect.anchorMax = new Vector2(0.5f, 1f);
+            bossHpRect.pivot = new Vector2(0.5f, 1f);
+            bossHpRect.anchoredPosition = new Vector2(0f, -278f);
+            bossHpRect.sizeDelta = new Vector2(540f, 52f);
+            bossHpText = CreateText(bossHpPanel.transform,
+                "BossHpText", string.Empty, 20,
+                new Color(1f, 0.45f, 0.75f, 1f),
+                TextAnchor.MiddleCenter);
+            AnchorTextFull(bossHpText, 8f, -2f, -8f, -26f);
+            Outline bossHpOutline =
+                bossHpText.gameObject.AddComponent<Outline>();
+            bossHpOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            bossHpOutline.effectDistance = new Vector2(2f, -2f);
+            bossHpFill = CreateBar(bossHpPanel.transform,
+                "BossHpBar", new Color(1f, 0.30f, 0.65f, 1f),
+                22f, 6f);
+            bossHpPanel.SetActive(false);
                 return;
             }
             crushText.text = status;
@@ -2664,6 +2896,56 @@ namespace Groundfire
                 radiationText.text = status;
             }
             radiationText.gameObject.SetActive(true);
+        }
+
+        /// <summary>
+        /// Build #417 (Jesse: Void boss HP visible on screen
+        /// during the battle): every frame, while the Void
+        /// Dragon Boss is alive, show its current / max HP and
+        /// percentage over a pink fill bar. Reads the live
+        /// boss VehicleHealth directly (pools are zeroed on
+        /// the boss, so Health is the whole 1,000,000 HP).
+        /// Hidden the moment there is no live boss — defeated,
+        /// destroyed, despawned on leaving, or never spawned.
+        /// The garage deactivates the HUD canvas, so it never
+        /// shows docked either.
+        /// </summary>
+        private void UpdateBossHp()
+        {
+            if (bossHpPanel == null)
+            {
+                return;
+            }
+            NpcAI boss = VoidBoss.LiveBoss;
+            VehicleHealth health = boss != null
+                ? boss.GetComponent<VehicleHealth>() : null;
+            if (boss == null || VoidBoss.Defeated
+                || health == null || health.Destroyed
+                || health.Health <= 0f)
+            {
+                if (bossHpPanel.activeSelf)
+                {
+                    bossHpPanel.SetActive(false);
+                }
+                return;
+            }
+            float max = VoidBoss.BossMaxHealth;
+            float current = Mathf.Clamp(health.Health, 0f, max);
+            float fraction = max > 0f ? current / max : 0f;
+            string label = "VOID DRAGON BOSS — "
+                + Mathf.CeilToInt(current).ToString("N0")
+                + " / " + Mathf.RoundToInt(max).ToString("N0")
+                + " HP (" + Mathf.RoundToInt(fraction * 100f)
+                + "%)";
+            if (bossHpText.text != label)
+            {
+                bossHpText.text = label;
+            }
+            bossHpFill.fillAmount = fraction;
+            if (!bossHpPanel.activeSelf)
+            {
+                bossHpPanel.SetActive(true);
+            }
         }
 
         /// <summary>

@@ -14,6 +14,18 @@ namespace Groundfire
         public int engineLv;
         public int armorLv;
         public int cargoLv;
+        // Build #417 (Jesse): upgrade-everything levels —
+        // acceleration, turn, weapon damage, fire rate and
+        // primary/secondary/turret/equipment slot counts.
+        // Additive; old saves load 0.
+        public int accelLv;
+        public int turnLv;
+        public int damageLv;
+        public int fireRateLv;
+        public int primarySlotLv;
+        public int secondarySlotLv;
+        public int turretSlotLv;
+        public int equipmentSlotLv;
         // Build #416 (Jesse): where this vehicle is left docked
         // (TownId + 1; 0 = not docked / with the player). Additive;
         // old saves load 0. The vehicle remains there until the
@@ -28,11 +40,46 @@ namespace Groundfire
         public int townPlusOne;
     }
 
+    /// <summary>Build #417 (Jesse): upgrade levels for a mod
+    /// vehicle (built-ins carry theirs on VehicleSaveData).
+    /// Additive; old saves have no entries.</summary>
+    [Serializable]
+    public class ModUpgradeSave
+    {
+        public string modId;
+        public int engineLv;
+        public int armorLv;
+        public int cargoLv;
+        public int accelLv;
+        public int turnLv;
+        public int damageLv;
+        public int fireRateLv;
+        public int primarySlotLv;
+        public int secondarySlotLv;
+        public int turretSlotLv;
+        public int equipmentSlotLv;
+    }
+
     [Serializable]
     public class CargoEntry
     {
         public CommodityId commodity;
         public int qty;
+    }
+
+    /// <summary>Build #417 (Jesse): storage at any station /
+    /// garage — one entry per town that has anything stored
+    /// (the Kaamo Club keeps its legacy kaamoStored* lists).
+    /// Additive; old saves have no entries.</summary>
+    [Serializable]
+    public class StationStorageSaveData
+    {
+        public int town;
+        public List<string> equipment = new List<string>();
+        public List<string> weapons = new List<string>();
+        public List<VehicleSaveData> vehicles = new List<VehicleSaveData>();
+        public List<CargoEntry> commodities = new List<CargoEntry>();
+        public List<string> modVehicles = new List<string>();
     }
 
     [Serializable]
@@ -80,6 +127,26 @@ namespace Groundfire
         // Null / empty = none set (old saves have none) — the
         // cycle falls back to the first fitted secondary.
         public string defaultSecondary;
+        // Build #417 (Jesse): separate Space / Ground /
+        // Underwater slot sets. hasEnvSets marks a save written
+        // with the per-environment lists below; old saves have
+        // it false and their single loadout above migrates into
+        // all three sets on load. The legacy fields above carry
+        // the active set, so old builds still read something
+        // sane. Additive; save version not bumped.
+        public bool hasEnvSets;
+        public List<string> primariesSpace = new List<string>();
+        public List<string> primariesGround = new List<string>();
+        public List<string> primariesUnderwater = new List<string>();
+        public List<string> secondariesSpace = new List<string>();
+        public List<string> secondariesGround = new List<string>();
+        public List<string> secondariesUnderwater = new List<string>();
+        public List<string> turretsSpace = new List<string>();
+        public List<string> turretsGround = new List<string>();
+        public List<string> turretsUnderwater = new List<string>();
+        public string defaultSecondarySpace;
+        public string defaultSecondaryGround;
+        public string defaultSecondaryUnderwater;
     }
 
     /// <summary>
@@ -95,6 +162,15 @@ namespace Groundfire
     {
         public string vehicleKey;
         public List<string> fitted = new List<string>();
+        // Build #417 (Jesse): separate Space / Ground /
+        // Underwater equipment sets — see WeaponLoadoutSave.
+        // fitted above carries the active set for old readers;
+        // old saves (hasEnvSets false) migrate fitted into all
+        // three sets on load. Additive, no version bump.
+        public bool hasEnvSets;
+        public List<string> fittedSpace = new List<string>();
+        public List<string> fittedGround = new List<string>();
+        public List<string> fittedUnderwater = new List<string>();
     }
 
     /// <summary>
@@ -429,6 +505,14 @@ namespace Groundfire
         // Build #349: mod ships sold at the owned Kaamo Club move
         // to storage by mod id (take-back is free, like all storage).
         public List<string> kaamoStoredModVehicles = new List<string>();
+        // Build #417 (Jesse): per-town station storage for every
+        // station/garage except the Kaamo Club (legacy lists
+        // above). Additive, save version not bumped.
+        public List<StationStorageSaveData> stationStorage =
+            new List<StationStorageSaveData>();
+        // Build #417 (Jesse): mod vehicle upgrade levels.
+        public List<ModUpgradeSave> modUpgrades =
+            new List<ModUpgradeSave>();
 
         // Galaxy Map visited worlds (build #414, Jesse
         // 2026-12-18): (int)WorldId of every world the player

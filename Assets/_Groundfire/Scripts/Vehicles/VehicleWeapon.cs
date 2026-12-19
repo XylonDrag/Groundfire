@@ -307,6 +307,17 @@ namespace Groundfire
         // shot only.
         private readonly float[] primarySlotCooldowns =
             new float[WeaponLoadoutStore.MaxPrimarySlots]; // storage max
+        // Build #417 (Jesse): three beams at a time — at most
+        // this many continuous-beam (M6 IsBeam) primaries are
+        // up at once. beamTracerTimers tracks each pool
+        // pair's beam hold; beamSlotCursor rotates which
+        // fitted beam weapons get the three slots so extras
+        // cycle in instead of starving. Pulsed bolts are not
+        // beams and are unchanged.
+        public const int MaxBeamWeaponsAtOnce = 3;
+        private readonly float[] beamTracerTimers =
+            new float[TracerPoolSize];
+        private int beamSlotCursor;
         private float cooldownTimer;
         private readonly RaycastHit[] hitBuffer = new RaycastHit[8];
 
@@ -437,6 +448,10 @@ namespace Groundfire
             // flickers for 0.08 s. Pairs share nothing any more.
             for (int i = 0; i < TracerPoolSize; i++)
             {
+                if (beamTracerTimers[i] > 0f)
+                {
+                    beamTracerTimers[i] -= dt;
+                }
                 if (tracerPoolTimers[i] > 0f)
                 {
                     tracerPoolTimers[i] -= dt;
@@ -680,6 +695,14 @@ namespace Groundfire
         /// </summary>
         private void Shoot(Vector3 rayOrigin, Vector3 rayDir)
         {
+            // Build #417 (Jesse): no relevant beams functional
+            // inside the hangar — the player's guns (beam
+            // primaries included) never fire while docked,
+            // whatever path asked. NPCs outside still fire.
+            if (IsPlayerControlled && GarageUI.GarageOpen)
+            {
+                return;
+            }
             if (!IsPlayerControlled)
             {
                 ShootSingle(rayOrigin, rayDir, 0);
@@ -693,9 +716,26 @@ namespace Groundfire
                 return;
             }
             bool anyFired = false;
-            for (int slot = 0; slot < fittedIds.Count
-                && slot < primarySlotCooldowns.Length; slot++)
+            // Build #417 (Jesse): three beams at a time. Count
+            // beam tracers still up; beam weapons beyond the
+            // budget hold fire (cooldown untouched) and the
+            // rotating start slot lets them cycle in on later
+            // pulls. Non-beam primaries fire as before.
+            int beamBudget = MaxBeamWeaponsAtOnce;
+            for (int i = 0; i < beamTracerTimers.Length; i++)
             {
+                if (beamTracerTimers[i] > 0f)
+                {
+                    beamBudget--;
+                }
+            }
+            int slotCount = System.Math.Min(fittedIds.Count,
+                primarySlotCooldowns.Length);
+            int startSlot = slotCount > 0
+                ? beamSlotCursor % slotCount : 0;
+            for (int n = 0; n < slotCount; n++)
+            {
+                int slot = (startSlot + n) % slotCount;
                 if (primarySlotCooldowns[slot] > 0f)
                 {
                     continue;
@@ -705,9 +745,18 @@ namespace Groundfire
                 {
                     continue;
                 }
+                if (def.IsBeam && beamBudget <= 0)
+                {
+                    continue;
+                }
                 float rate = def.FireRate * EquipmentEffects.GunFireRateMultiplier();
                 primarySlotCooldowns[slot] = rate > 0f ? 1f / rate : 1f;
                 ShootWeaponShot(def, rayOrigin, rayDir, slot * 2);
+                if (def.IsBeam)
+                {
+                    beamBudget--;
+                    beamSlotCursor = slot + 1;
+                }
                 anyFired = true;
             }
             if (anyFired)
@@ -934,6 +983,11 @@ namespace Groundfire
             }
             tr.enabled = true;
             tracerPoolTimers[poolIndex] = holdTime;
+            // Build #417: a hold longer than the bolt flicker
+            // is a continuous beam — count it against the
+            // three-beams budget until it drops.
+            beamTracerTimers[poolIndex] = holdTime > TracerLifetime
+                ? holdTime : 0f;
         }
 
         /// <summary>Flash one muzzle quad from the pool (build

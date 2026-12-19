@@ -136,8 +136,8 @@ namespace Groundfire
             6450,   // Implants
             370,   // Explosives
             1200,   // Documents
-            0,   // Secure Container
-            0,   // Secure Cabin
+            2500,   // Secure Container (build #417: everything priced)
+            5000,   // Secure Cabin (build #417: everything priced)
             130,   // Chemicals
             150,   // Plastics
             875,   // Nanotech

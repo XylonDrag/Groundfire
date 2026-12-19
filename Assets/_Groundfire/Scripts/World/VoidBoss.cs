@@ -10,7 +10,7 @@ namespace Groundfire
     /// Dragon Boss Ship (Jesse's model, credited Jesse / Made by
     /// Jesse). The station cannot be docked until the boss is
     /// defeated; after that it stocks everything. The boss has
-    /// exactly 30,000 hit points, is agile and very fast, and
+    /// exactly 1,000,000 hit points, is agile and very fast, and
     /// fires very destructive pink lasers from its two eyes, its
     /// tail and two guns below its head. It must be destroyed in
     /// one single battle: leaving the system (only possible by
@@ -21,8 +21,12 @@ namespace Groundfire
     /// </summary>
     public class VoidBoss : MonoBehaviour
     {
-        public const float BossMaxHealth = 30000f;
+        public const float BossMaxHealth = 1000000f;
         public const int KhadorCellCost = 100;
+        // Build #417 (Jesse): 10 respawning Void hostiles
+        // guard the boss system alongside the boss.
+        public const int HostileCount = 10;
+        public const float HostileRespawnDelay = 20f;
 
         private static VoidBoss s_instance;
         private static bool s_defeated;
@@ -49,12 +53,22 @@ namespace Groundfire
         public static NpcAI LiveBoss { get { return s_liveBoss; } }
 
         private bool wasInSystem;
+        private readonly List<NpcAI> hostiles =
+            new List<NpcAI>();
+        private readonly List<float> hostileRespawnTimers =
+            new List<float>();
         private float volleyTimer;
         private readonly List<PendingBeam> pending =
             new List<PendingBeam>();
         private readonly List<BeamFx> beams = new List<BeamFx>();
         private int beamCursor;
         private float strafePhase;
+        // Build #417 (Jesse): three beams at a time — each
+        // volley fires this many of the five emitters,
+        // rotating the start emitter so eyes, head guns and
+        // tail all fire over successive volleys.
+        public const int MaxBossBeamsAtOnce = 3;
+        private int emitterCursor;
 
         private struct PendingBeam
         {
@@ -70,15 +84,16 @@ namespace Groundfire
         }
 
         // Laser anchors in boss-local metres (nose +Z), measured
-        // from the converted model at its 90 m boss length:
+        // from the converted model at its 450 m boss length
+        // (build #417 Jesse: scale 5x, anchors x5):
         // two eyes, two guns below the jaw, tail fork centre.
         private static readonly Vector3[] Emitters =
         {
-            new Vector3(6.68f, -7.90f, 36.11f),   // right eye
-            new Vector3(-6.68f, -7.90f, 36.11f),  // left eye
-            new Vector3(4.51f, -18.05f, 37.01f),  // gun below head R
-            new Vector3(-4.51f, -18.05f, 37.01f), // gun below head L
-            new Vector3(0f, -6.05f, -43.78f),     // tail
+            new Vector3(33.4f, -39.5f, 180.55f),   // right eye
+            new Vector3(-33.4f, -39.5f, 180.55f),  // left eye
+            new Vector3(22.55f, -90.25f, 185.05f),  // gun below head R
+            new Vector3(-22.55f, -90.25f, 185.05f), // gun below head L
+            new Vector3(0f, -30.25f, -218.9f),     // tail
         };
 
         [RuntimeInitializeOnLoadMethod(
@@ -132,6 +147,7 @@ namespace Groundfire
             s_gateBuilt = data.voidBossGateBuilt;
             s_gateWorld = (WorldId)data.voidBossGateWorld;
             DespawnBoss();
+            if (s_instance != null) s_instance.DespawnHostiles();
             DestroyGateRings();
             if (s_instance != null) s_instance.wasInSystem = false;
         }
@@ -239,7 +255,7 @@ namespace Groundfire
                 part.transform.localRotation = Quaternion.Euler(
                     0f, side > 0 ? 90f : -90f, 0f);
                 part.transform.localScale =
-                    Vector3.one * 0.42f;
+                    Vector3.one * 0.084f; // #417: hull 5x, gate visual same
                 Collider[] colliders =
                     part.GetComponentsInChildren<Collider>();
                 for (int i = 0; i < colliders.Length; i++)
@@ -267,27 +283,42 @@ namespace Groundfire
             if (inSystem && !wasInSystem)
             {
                 SpaceEnvironment.EnsureVoidBoss();
+                // Build #417 (Jesse): fill the 10 Void
+                // hostiles, staggered so ten hull builds
+                // never land on one frame.
+                hostileRespawnTimers.Clear();
+                for (int i = 0; i < HostileCount - hostiles.Count; i++)
+                {
+                    hostileRespawnTimers.Add(i * 0.3f);
+                }
                 if (!s_defeated && s_liveBoss == null)
                 {
                     SpawnBoss();
                     if (HUD.IsCreated)
                     {
                         HUD.Instance.ShowMessage(
-                            "VOID DRAGON BOSS — 30,000 HP. Destroy "
+                            "VOID DRAGON BOSS — 1,000,000 HP. Destroy "
                             + "it in one battle to unlock the "
                             + "station!", 6f);
                     }
                 }
             }
-            else if (!inSystem && wasInSystem && !s_defeated)
+            else if (!inSystem && wasInSystem)
             {
-                // One single battle (Jesse): leaving before the
-                // kill resets the boss to full health.
-                DespawnBoss();
-                pending.Clear();
+                // The hostiles despawn on leaving either way;
+                // the boss resets only before the kill.
+                DespawnHostiles();
+                if (!s_defeated)
+                {
+                    // One single battle (Jesse): leaving before
+                    // the kill resets the boss to full health.
+                    DespawnBoss();
+                    pending.Clear();
+                }
             }
             wasInSystem = inSystem;
             EnsureGateRings();
+            if (inSystem) UpdateHostiles(Time.deltaTime);
             if (!inSystem || s_liveBoss == null) return;
             DriveBoss(Time.deltaTime);
             FireLasers(Time.deltaTime);
@@ -295,11 +326,108 @@ namespace Groundfire
             UpdateBeams();
         }
 
+        // Build #417 (Jesse): the 10 respawning Void
+        // hostiles. Standard Void space-hostile recipe
+        // (NpcSpawner.SpawnSpaceNpc's Void branch): weighted
+        // Void ship pick, HullForNpcVehicle hull,
+        // HostileDamageFraction of the player's max HP,
+        // Voids faction, hostile on sight, space NPC. A
+        // killed hostile respawns after HostileRespawnDelay
+        // (the standard 20 s NPC respawn) at a fresh point
+        // around the station, at least 250 m from the
+        // player so one never pops in on top of them. They
+        // guard the system before AND after the boss falls.
+        private void UpdateHostiles(float dt)
+        {
+            for (int i = hostiles.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = hostiles[i];
+                if (npc == null
+                    || npc.CurrentState == NpcState.Dead)
+                {
+                    hostiles.RemoveAt(i);
+                    hostileRespawnTimers.Add(HostileRespawnDelay);
+                }
+            }
+            for (int i = hostileRespawnTimers.Count - 1; i >= 0; i--)
+            {
+                hostileRespawnTimers[i] -= dt;
+                if (hostileRespawnTimers[i] <= 0f)
+                {
+                    hostileRespawnTimers.RemoveAt(i);
+                    if (hostiles.Count < HostileCount)
+                    {
+                        SpawnHostile();
+                    }
+                }
+            }
+        }
+
+        private void SpawnHostile()
+        {
+            VehicleId id = NpcSpawner.PickVoidShipId();
+            GameObject go = VehicleBuilder.BuildVehicle(id, false);
+            if (go == null) return;
+            Vector3 station =
+                JumpGateSystem.StationPositionFor(WorldId.VoidBoss);
+            Vector3 playerPos = Vector3.zero;
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                playerPos = gm.PlayerVehicle.transform.position;
+            }
+            Vector3 spawn = station;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                float angle = Random.value * 6.283f;
+                float radius = Random.Range(500f, 900f);
+                spawn = station + new Vector3(
+                    Mathf.Cos(angle) * radius,
+                    Random.Range(-120f, 120f),
+                    Mathf.Sin(angle) * radius);
+                if (Vector3.Distance(spawn, playerPos) >= 250f)
+                {
+                    break;
+                }
+            }
+            go.transform.position = spawn;
+            go.transform.rotation = Quaternion.Euler(
+                0f, Random.Range(0f, 360f), 0f);
+            NpcAI npc = go.GetComponent<NpcAI>();
+            if (npc == null) npc = go.AddComponent<NpcAI>();
+            float playerMaxHealth = gm != null
+                && gm.PlayerVehicle != null
+                && gm.PlayerVehicle.Data != null
+                ? Mathf.Max(1f, gm.PlayerVehicle.Data.MaxHealth)
+                : 100f;
+            npc.Setup(spawn, true, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * playerMaxHealth);
+            npc.SetFaction(FactionId.Voids);
+            npc.MarkSpaceNpc();
+            npc.ApplyDarkGlow(WorldId.VoidBoss);
+            npc.StartHostileOnSight();
+            hostiles.Add(npc);
+        }
+
+        private void DespawnHostiles()
+        {
+            for (int i = 0; i < hostiles.Count; i++)
+            {
+                if (hostiles[i] != null)
+                {
+                    Destroy(hostiles[i].gameObject);
+                }
+            }
+            hostiles.Clear();
+            hostileRespawnTimers.Clear();
+        }
+
         private void SpawnBoss()
         {
             Vector3 station =
                 JumpGateSystem.StationPositionFor(WorldId.VoidBoss);
-            Vector3 spawn = station + new Vector3(420f, 80f, 0f);
+            Vector3 spawn = station + new Vector3(900f, 80f, 0f); // #417 450 m hull
             GameObject go = VehicleBuilder.BuildVehicle(
                 VehicleId.VoidDragonBossShip, false);
             go.transform.position = spawn;
@@ -312,7 +440,7 @@ namespace Groundfire
             npc.MarkVoidBoss();
             npc.MarkSpaceNpc();
             npc.StartHostileOnSight();
-            // Exactly 30,000 HP total: no shield/armour pools on
+            // Exactly 1,000,000 HP total: no shield/armour pools on
             // top of the hull.
             VehicleHealth health = go.GetComponent<VehicleHealth>();
             if (health != null) health.SetPools(0f, 0f, true);
@@ -337,28 +465,28 @@ namespace Groundfire
             float dist = toPlayer.magnitude;
             Vector3 side = Vector3.Cross(Vector3.up,
                 toPlayer.normalized);
-            // Desired point: sweep past the player at ~140 m,
-            // weaving side to side and up/down.
+            // Desired point: sweep past the player clear of
+            // the 450 m hull (build #417 5x), weaving.
             Vector3 anchor = playerPos
-                + side * Mathf.Sin(strafePhase) * 150f
-                + Vector3.up * (Mathf.Cos(strafePhase * 1.7f) * 45f);
-            Vector3 desired = dist > 260f
+                + side * Mathf.Sin(strafePhase) * 320f
+                + Vector3.up * (Mathf.Cos(strafePhase * 1.7f) * 90f);
+            Vector3 desired = dist > 520f
                 ? playerPos : anchor;
             // Leash: never stray far from the station.
-            if (Vector3.Distance(boss.position, station) > 750f)
+            if (Vector3.Distance(boss.position, station) > 1200f)
             {
                 desired = station + Vector3.up * 60f;
             }
             Vector3 dir = desired - boss.position;
             if (dir.sqrMagnitude < 1f) return;
             dir.Normalize();
-            float speed = dist > 320f ? 118f : 92f;
+            float speed = dist > 640f ? 118f : 92f;
             Quaternion look = Quaternion.LookRotation(dir);
             boss.rotation = Quaternion.Slerp(boss.rotation, look,
                 Mathf.Clamp01(dt * 1.9f));
             boss.position += boss.forward * speed * dt;
             Vector3 p = boss.position;
-            p.y = Mathf.Clamp(p.y, 85f, 470f);
+            p.y = Mathf.Clamp(p.y, 140f, 620f); // #417 194.5 m tall hull
             boss.position = p;
         }
 
@@ -367,9 +495,14 @@ namespace Groundfire
         // dodgeable: the hit resolves on arrival at the aim
         // point, so a hard manoeuvre shakes it off. Damage and
         // cadence are Jewel's calls: 4% of player max hull per
-        // beam, one 5-beam volley every ~1.6 s inside 340 m.
+        // beam, one volley every ~1.6 s inside 340 m — three
+        // beams at a time (Jesse, build #417), rotating which
+        // three of the five emitters fire.
         private void FireLasers(float dt)
         {
+            // Build #417 (Jesse): no relevant beams functional
+            // inside the hangar.
+            if (GarageUI.GarageOpen) return;
             GameManager gm = GameManager.Instance;
             if (gm == null || gm.PlayerVehicle == null) return;
             volleyTimer -= dt;
@@ -377,7 +510,7 @@ namespace Groundfire
             Transform boss = s_liveBoss.transform;
             Vector3 playerPos = gm.PlayerVehicle.transform.position;
             float dist = Vector3.Distance(boss.position, playerPos);
-            if (dist > 340f)
+            if (dist > 700f) // #417 450 m hull
             {
                 volleyTimer = 0.3f;
                 return;
@@ -394,19 +527,24 @@ namespace Groundfire
             float playerMax = gm.PlayerVehicle.Data != null
                 ? gm.PlayerVehicle.Data.MaxHealth : 1000f;
             float damage = Mathf.Max(35f, playerMax * 0.04f);
-            for (int i = 0; i < Emitters.Length; i++)
+            int beamCount = System.Math.Min(MaxBossBeamsAtOnce,
+                Emitters.Length);
+            for (int n = 0; n < beamCount; n++)
             {
+                int i = (emitterCursor + n) % Emitters.Length;
                 Vector3 muzzle = boss.TransformPoint(Emitters[i]);
                 Vector3 aim = playerPos + playerVel * travel
                     + Random.insideUnitSphere * 3.5f;
                 ShowBeam(muzzle, aim);
                 pending.Add(new PendingBeam
                 {
-                    atTime = Time.time + travel + i * 0.05f,
+                    atTime = Time.time + travel + n * 0.05f,
                     aimPoint = aim,
                     damage = damage,
                 });
             }
+            emitterCursor = (emitterCursor + beamCount)
+                % Emitters.Length;
         }
 
         private void ResolvePending()

@@ -2325,7 +2325,7 @@ namespace Groundfire
                     return new VehicleData(VehicleId.OscarMayerWienermobile, "Oscar Mayer Wienermobile",
                         25000, 38f, 22f, 1.2f, 1100f, 20, "Heavy MG", 10f, 5f);
                 case VehicleId.VoidDragonBossShip:
-                    // Build #416: stats PROPOSED (Jewel's calls) — Void Dragon Boss Ship, Jesse's model, 90 m, very fast and agile. Player hull 5000 (the boss NPC itself is 30,000 HP via NpcAI Setup).
+                    // Build #416: stats PROPOSED (Jewel's calls) — Void Dragon Boss Ship, Jesse's model, 450 m (build #417 Jesse: 5x), very fast and agile. Player hull 5000 (the boss NPC itself is 1,000,000 HP via NpcAI Setup).
                     return new VehicleData(VehicleId.VoidDragonBossShip, "Void Dragon Boss Ship",
                         2500000, 118f, 60f, 2.0f, 5000f, 200, "Void Laser", 60f, 5f);
                 case VehicleId.Batpod:
@@ -2445,12 +2445,21 @@ namespace Groundfire
                 return copy;
             }
 
-            int engineLv = Mathf.Clamp(save.engineLv, 0, 3);
-            int armorLv = Mathf.Clamp(save.armorLv, 0, 3);
-            int cargoLv = Mathf.Clamp(save.cargoLv, 0, 3);
+            // Build #417 (Jesse): upgrade everything, max
+            // level 10 stats, cargo +1,000 t/level to 100,000 t.
+            int engineLv = Mathf.Clamp(save.engineLv, 0, 10);
+            int armorLv = Mathf.Clamp(save.armorLv, 0, 10);
+            int cargoLv = Mathf.Clamp(save.cargoLv, 0, 100);
             copy.TopSpeed = TopSpeed * (1f + 0.12f * engineLv);
             copy.MaxHealth = MaxHealth * (1f + 0.25f * armorLv);
-            copy.CargoCapacity = CargoCapacity + 4 * cargoLv;
+            copy.Accel = Accel * (1f + 0.12f * Mathf.Clamp(save.accelLv, 0, 10));
+            copy.TurnRate = TurnRate * (1f + 0.10f * Mathf.Clamp(save.turnLv, 0, 10));
+            copy.WeaponDamage = WeaponDamage
+                * (1f + 0.15f * Mathf.Clamp(save.damageLv, 0, 10));
+            copy.WeaponFireRate = WeaponFireRate
+                * (1f + 0.10f * Mathf.Clamp(save.fireRateLv, 0, 10));
+            copy.CargoCapacity = Mathf.Min(100000,
+                CargoCapacity + 1000 * cargoLv);
             return copy;
         }
 
@@ -2481,6 +2490,38 @@ namespace Groundfire
         /// fire rate), which read EquipmentEffects live. NPCs never call
         /// this — every call site is the player's vehicle (built-in or mod).
         /// </summary>
+        /// <summary>Build #417 (Jesse): a mod vehicle's bought
+        /// upgrade levels baked into its stats, same rates as
+        /// built-ins (WithUpgrades).</summary>
+        public VehicleData WithModUpgrades(string modId)
+        {
+            ModUpgradeSave save = VehicleUpgradeLevels.ForMod(modId);
+            if (save == null)
+            {
+                return this;
+            }
+            VehicleData copy = new VehicleData(Id, DisplayName, Price,
+                TopSpeed, Accel, TurnRate, MaxHealth, CargoCapacity,
+                WeaponName, WeaponDamage, WeaponFireRate);
+            copy.ShieldPoolMax = ShieldPoolMax;
+            copy.ArmourPoolMax = ArmourPoolMax;
+            copy.TopSpeed = TopSpeed
+                * (1f + 0.12f * Mathf.Clamp(save.engineLv, 0, 10));
+            copy.MaxHealth = MaxHealth
+                * (1f + 0.25f * Mathf.Clamp(save.armorLv, 0, 10));
+            copy.Accel = Accel
+                * (1f + 0.12f * Mathf.Clamp(save.accelLv, 0, 10));
+            copy.TurnRate = TurnRate
+                * (1f + 0.10f * Mathf.Clamp(save.turnLv, 0, 10));
+            copy.WeaponDamage = WeaponDamage
+                * (1f + 0.15f * Mathf.Clamp(save.damageLv, 0, 10));
+            copy.WeaponFireRate = WeaponFireRate
+                * (1f + 0.10f * Mathf.Clamp(save.fireRateLv, 0, 10));
+            copy.CargoCapacity = Mathf.Min(100000,
+                CargoCapacity + 1000 * Mathf.Clamp(save.cargoLv, 0, 100));
+            return copy;
+        }
+
         public VehicleData WithEquipment(string vehicleKey)
         {
             VehicleData copy = new VehicleData(Id, DisplayName, Price,

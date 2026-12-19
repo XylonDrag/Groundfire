@@ -1091,12 +1091,39 @@ namespace Groundfire
                     prev, current, next,
                     () => StartSystemGateJump(prev),
                     () => StartSystemGateJump(next),
+                    // Build #417 (Jesse): also travel to a
+                    // nearby planet in the same system.
+                    destination => StartSystemGatePlanetJump(destination),
                     () => { jumpCooldownUntil = Time.time + 5f; }))
             {
                 // No HUD / prompt already up: stay put, cooldown
                 // armed so the ring does not retrigger instantly.
                 jumpCooldownUntil = Time.time + 5f;
             }
+        }
+
+        // Build #417 (Jesse): system jumpgate -> a nearby
+        // planet in the SAME system. Same arrival as a
+        // prev/next system jump (that planet's space-arrival
+        // point, clear of its station and every ring); no
+        // Energy Cells, like all gate travel. Refuses a
+        // destination outside the current system, the current
+        // planet itself, or while a jump is already running —
+        // the prompt stays up on a refusal.
+        private bool StartSystemGatePlanetJump(WorldId destination)
+        {
+            if (jumpInProgress
+                || destination == GameManager.CurrentWorld
+                || GalaxyTravel.SystemIndexFor(destination)
+                    != GalaxyTravel.SystemIndexFor(
+                        GameManager.CurrentWorld))
+            {
+                return false;
+            }
+            planetTravelArrival = true;
+            jumpCooldownUntil = Time.time + 5f;
+            StartCoroutine(InterWorldJumpRoutine(destination));
+            return true;
         }
 
         private bool StartSystemGateJump(int systemIndex)

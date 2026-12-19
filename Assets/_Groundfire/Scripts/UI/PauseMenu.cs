@@ -384,8 +384,9 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-11-30 (item 8): rebuilds the faction standing block
-        /// ("FACTION STANDING" + one line per faction: name, signed
-        /// standing, status band). Called from Show() so the numbers
+        /// ("FACTION STANDING" + one line per faction: name,
+        /// standing percent — neutral is 50%, the middle —
+        /// status band). Called from Show() so the numbers
         /// are current every time the menu opens; standings only
         /// change while playing, never while paused.
         /// </summary>
@@ -403,12 +404,12 @@ namespace Groundfire
                 int value = FactionStanding.Get(faction);
                 sb.Append(FactionData.FactionName(faction));
                 sb.Append(": ");
-                if (value >= 0)
-                {
-                    sb.Append("+");
-                }
-                sb.Append(value);
-                sb.Append("  ");
+                // Build #417 (Jesse): percent with neutral in
+                // the middle at 50% (-100 = 0%, 0 = 50%,
+                // +100 = 100%) — same scale as the hangar
+                // Faction Status bars.
+                sb.Append(Mathf.RoundToInt((value + 100) / 2f));
+                sb.Append("%  ");
                 sb.Append(FactionData.StatusName(FactionData.StatusOf(value)));
                 if (i < FactionData.FactionCount - 1)
                 {

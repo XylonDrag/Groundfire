@@ -1,3 +1,9 @@
+using System;
+using System.Collections.Generic;
+
+using System;
+using System.Collections.Generic;
+
 namespace Groundfire
 {
     /// <summary>
@@ -45,24 +51,28 @@ namespace Groundfire
         {
             if (town == TownId.VoidBossStation)
                 return "Stock here: EVERYTHING — every vehicle, weapon, equipment item and commodity in the game.";
+            if (town == TownId.KaamoJackpot)
+                return "Stock here: Kaamo Club — every vehicle for sale. Owned vehicles always listed.";
+            if (town == TownId.KaamoJackpot)
+                return "Stock here: Kaamo Club — every vehicle for sale. Owned vehicles always listed.";
             switch (KindForTown(town))
             {
                 case StockKind.Terran:
-                    return "Stock here: primarily Terran ships, plus a random miscellany. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — primarily Terran ships, plus a random miscellany. Owned vehicles always listed.";
                 case StockKind.Vossk:
-                    return "Stock here: primarily Vossk ships, plus a random miscellany. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — primarily Vossk ships, plus a random miscellany. Owned vehicles always listed.";
                 case StockKind.Nivelian:
-                    return "Stock here: primarily Nivelian ships, plus a random miscellany. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — primarily Nivelian ships, plus a random miscellany. Owned vehicles always listed.";
                 case StockKind.Midorian:
-                    return "Stock here: primarily Midorian ships, plus a random miscellany. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — primarily Midorian ships, plus a random miscellany. Owned vehicles always listed.";
                 case StockKind.Void:
-                    return "Stock here: Void ships only. Owned vehicles always listed.";
+                    return "Stock here: Void ships only, up to 15 for sale. Owned vehicles always listed.";
                 case StockKind.Dune:
-                    return "Stock here: Dune vehicles only. Owned vehicles always listed.";
+                    return "Stock here: Dune vehicles only, up to 15 for sale. Owned vehicles always listed.";
                 case StockKind.Underwater:
-                    return "Stock here: underwater vehicles only. Owned vehicles always listed.";
+                    return "Stock here: underwater vehicles only, up to 15 for sale. Owned vehicles always listed.";
                 default:
-                    return "Stock here: a random mixture of vehicles. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — a random mixture. Owned vehicles always listed.";
             }
         }
 
@@ -145,20 +155,60 @@ namespace Groundfire
             }
         }
 
-        public static bool IsStocked(VehicleId id, TownId town,
-            bool ownedOrCurrent)
+        // ---- Build #417: only 15 vehicles for sale (Jesse
+        // 2026-12-19, Rustport screenshot For Sale (385)) ----
+        // Every hangar except the Void Boss hangar and the
+        // Kaamo Club hangar stocks at most 15 unowned vehicles.
+        // The selection is a stable per-town ranking of the
+        // eligible pool (build #412 faction rules), built-ins
+        // and mods together, so the same hangar shows the same
+        // 15 on every visit; buying one lets the next ranked
+        // vehicle take its place. Owned/current vehicles are
+        // always listed on top of the 15 — they are not for
+        // sale. The Cloud Cutter ranks first when unowned, so
+        // the starter stays buyable everywhere (as before).
+        public const int MaxForSaleVehicles = 15;
+
+        public static bool UnlimitedVehicleStock(TownId town)
         {
-            if (town == TownId.VoidBossStation) return true;
-            if (ownedOrCurrent || id == VehicleId.CloudCutter) return true;
+            return town == TownId.VoidBossStation
+                || town == TownId.KaamoJackpot;
+        }
+
+        private static bool IsOwnedBuiltin(VehicleId id)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.OwnedVehicles == null) return false;
+            for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+            {
+                if (gm.OwnedVehicles[i] != null
+                    && gm.OwnedVehicles[i].id == id)
+                    return true;
+            }
+            return false;
+        }
+
+        // Eligible for this town's for-sale pool at all (the
+        // build #412 rules, without the old miscellany roll —
+        // the 15-ranking below replaces it). Tier 0 = the
+        // town's own faction (or every eligible vehicle at a
+        // non-faction garage), tier 1 = miscellany.
+        private static bool EligibleForSale(VehicleId id, TownId town,
+            out int tier)
+        {
+            tier = 0;
+            if (id == VehicleId.CloudCutter) return true;
             StockKind kind = KindForTown(town);
             // Oscar Mayer Wienermobile (Jesse 2026-12-19):
             // regular and faction garages only — not Void,
-            // Dune or water garages (their only-own rules
-            // stand). Owned/current handled above.
+            // Dune or water garages (their only-own rules stand).
             if (id == VehicleId.OscarMayerWienermobile)
+            {
+                tier = 1;
                 return kind != StockKind.Void
                     && kind != StockKind.Dune
                     && kind != StockKind.Underwater;
+            }
             StockKind faction = FactionOf(id);
             // Water vehicles stock ONLY at water stations, and
             // water stations stock only water vehicles (Jesse).
@@ -170,12 +220,157 @@ namespace Groundfire
                 case StockKind.Dune: return faction == StockKind.Dune;
                 case StockKind.Underwater:
                     return faction == StockKind.Underwater;
-                case StockKind.Other:
-                    return Roll(town, (int)id) < 220;
+                case StockKind.Other: return true;
                 default:
-                    if (faction == kind) return true;
-                    return Roll(town, (int)id) < MiscPerMille(kind);
+                    tier = faction == kind ? 0 : 1;
+                    return true;
             }
+        }
+
+        private static bool ModEligibleForSale(ModVehicleDef def,
+            TownId town, out int tier)
+        {
+            tier = 0;
+            if (def == null) return false;
+            StockKind kind = KindForTown(town);
+            // Mods carry no faction data: miscellany at faction
+            // garages, the random mixture elsewhere, never the
+            // Void/Dune/underwater-only lists.
+            switch (kind)
+            {
+                case StockKind.Void:
+                case StockKind.Dune:
+                case StockKind.Underwater:
+                    return false;
+                case StockKind.Other:
+                    return true;
+                default:
+                    tier = 1;
+                    return true;
+            }
+        }
+
+        private class SaleCandidate
+        {
+            public VehicleId Id;
+            public string ModId; // null = built-in
+            public int Tier;
+            public int Roll;
+        }
+
+        private static TownId s_saleTown;
+        private static string s_saleKey;
+        private static HashSet<VehicleId> s_saleBuiltins;
+        private static HashSet<string> s_saleMods;
+
+        // The town's for-sale selection (<= 15), cached against
+        // the owned sets so buy/sell re-ranks at once.
+        private static void EnsureSaleSelection(TownId town)
+        {
+            string key = "";
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.OwnedVehicles != null)
+            {
+                for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                {
+                    if (gm.OwnedVehicles[i] != null)
+                        key += (int)gm.OwnedVehicles[i].id + ",";
+                }
+            }
+            key += "|";
+            for (int i = 0; i < ModManager.Mods.Count; i++)
+            {
+                ModVehicleDef def = ModManager.Mods[i];
+                if (def != null)
+                    key += def.Id + (ModManager.IsOwned(def.Id) ? "*" : "") + ",";
+            }
+            if (s_saleBuiltins != null && s_saleTown == town
+                && s_saleKey == key)
+                return;
+            s_saleTown = town;
+            s_saleKey = key;
+            s_saleBuiltins = new HashSet<VehicleId>();
+            s_saleMods = new HashSet<string>();
+            List<SaleCandidate> pool = new List<SaleCandidate>();
+            foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
+            {
+                if (IsOwnedBuiltin(id)) continue;
+                int tier;
+                if (!EligibleForSale(id, town, out tier)) continue;
+                pool.Add(new SaleCandidate
+                {
+                    Id = id,
+                    ModId = null,
+                    Tier = id == VehicleId.CloudCutter ? -1 : tier,
+                    Roll = Roll(town, (int)id)
+                });
+            }
+            for (int i = 0; i < ModManager.Mods.Count; i++)
+            {
+                ModVehicleDef def = ModManager.Mods[i];
+                if (def == null || ModManager.IsOwned(def.Id)) continue;
+                int tier;
+                if (!ModEligibleForSale(def, town, out tier)) continue;
+                pool.Add(new SaleCandidate
+                {
+                    Id = VehicleId.CloudCutter,
+                    ModId = def.Id,
+                    Tier = tier,
+                    Roll = Roll(town, StringSalt(def.Id))
+                });
+            }
+            pool.Sort(delegate (SaleCandidate a, SaleCandidate b)
+            {
+                if (a.Roll != b.Roll) return a.Roll - b.Roll;
+                string an = a.ModId ?? a.Id.ToString();
+                string bn = b.ModId ?? b.Id.ToString();
+                return string.CompareOrdinal(an, bn);
+            });
+            // Faction garages: up to 11 own + up to 4 miscellany
+            // (the old ~70/30 split, Jewel's call), then fill
+            // any shortfall from either tier in rank order.
+            StockKind kind = KindForTown(town);
+            bool factionGarage = kind == StockKind.Terran
+                || kind == StockKind.Vossk
+                || kind == StockKind.Nivelian
+                || kind == StockKind.Midorian;
+            int ownQuota = factionGarage ? 11 : MaxForSaleVehicles;
+            int miscQuota = factionGarage ? 4 : 0;
+            int own = 0, misc = 0, taken = 0;
+            for (int pass = 0; pass < 2 && taken < MaxForSaleVehicles; pass++)
+            {
+                for (int i = 0; i < pool.Count
+                    && taken < MaxForSaleVehicles; i++)
+                {
+                    SaleCandidate c = pool[i];
+                    bool already = c.ModId != null
+                        ? s_saleMods.Contains(c.ModId)
+                        : s_saleBuiltins.Contains(c.Id);
+                    if (already) continue;
+                    if (pass == 0)
+                    {
+                        if (c.Tier <= 0 && own >= ownQuota) continue;
+                        if (c.Tier > 0 && misc >= miscQuota) continue;
+                    }
+                    if (c.ModId != null) s_saleMods.Add(c.ModId);
+                    else s_saleBuiltins.Add(c.Id);
+                    if (c.Tier <= 0) own++; else misc++;
+                    taken++;
+                }
+            }
+        }
+
+        public static bool IsStocked(VehicleId id, TownId town,
+            bool ownedOrCurrent)
+        {
+            if (UnlimitedVehicleStock(town)) return true;
+            // Owned vehicles always list (not for sale). The
+            // ownedOrCurrent flag alone is not enough: a
+            // previewed/featured unowned vehicle must be one
+            // of the 15 or it would list as a 16th for sale.
+            if (IsOwnedBuiltin(id)) return true;
+            EnsureSaleSelection(town);
+            return s_saleBuiltins.Contains(id);
         }
 
 
@@ -303,22 +498,12 @@ namespace Groundfire
             bool ownedOrCurrent)
         {
             if (def == null) return false;
-            if (ownedOrCurrent || town == TownId.VoidBossStation) return true;
-            StockKind kind = KindForTown(town);
-            // Mods carry no faction data: they join the miscellany /
-            // random mixture, never the Void/Dune/underwater-only lists.
-            switch (kind)
-            {
-                case StockKind.Void:
-                case StockKind.Dune:
-                case StockKind.Underwater:
-                    return false;
-                case StockKind.Other:
-                    return Roll(town, StringSalt(def.Id)) < 220;
-                default:
-                    return Roll(town, StringSalt(def.Id))
-                        < MiscPerMille(kind);
-            }
+            if (UnlimitedVehicleStock(town)) return true;
+            // Owned mods always list; an unowned mod must be
+            // one of the town's 15 for sale (build #417).
+            if (ModManager.IsOwned(def.Id)) return true;
+            EnsureSaleSelection(town);
+            return s_saleMods.Contains(def.Id);
         }
     }
 }

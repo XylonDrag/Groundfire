@@ -358,7 +358,7 @@ namespace Groundfire
             ModVehicleDef modDef = ModManager.SelectedDef;
             if (modDef != null)
             {
-                return modDef.ToVehicleData()
+                return modDef.ToVehicleData().WithModUpgrades(modDef.Id)
                     .WithEquipment(EquipmentLoadoutStore.KeyForCurrentVehicle());
             }
             return VehicleData.Get(CurrentVehicle).WithUpgrades(OwnedEntryFor(CurrentVehicle))
@@ -591,6 +591,19 @@ namespace Groundfire
             // carried into the new game (and its save).
             KaamoPirateOutposts.ResetForNewGame();
             KaamoClubStorage.ResetForNewGame();
+            // Build #417 (Jesse): auto turret starts OFF on a
+            // new game until the user taps TURRET — a session
+            // toggle left on in the previous game must not
+            // carry over.
+            VehicleTurretSystem.TurretEnabled = false;
+            // Build #417 (Jesse): a new game starts neutral
+            // with every faction (middle of the bar, 50%).
+            // Reset here, not only in StoryManager.PlayIntro,
+            // so no new-game path can carry the previous
+            // game's standings over; PlayIntro's reset stays
+            // and is idempotent. Before SeedAutosave below,
+            // so the seeded autosave is neutral too.
+            FactionStanding.ResetAll();
             // Build #414: visited worlds reset with the new
             // game — only the Terran start counts (the setter
             // above may have been a no-op from a Terran save,
@@ -854,6 +867,9 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #417 (Jesse): auto turret starts OFF on a
+            // loaded game until the user taps TURRET.
+            VehicleTurretSystem.TurretEnabled = false;
             Credits = data.credits;
             Reputation = data.reputation;
             // 2026-11-29 (Jesse): fuel never runs out — an old save's

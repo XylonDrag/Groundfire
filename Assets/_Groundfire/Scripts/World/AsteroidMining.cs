@@ -420,6 +420,17 @@ namespace Groundfire
         /// IS recovered, so the lesson would be wrong.</summary>
         public void Collapse(bool byDamage, bool byPlayer)
         {
+            Collapse(byDamage, byPlayer, false);
+        }
+
+        // Build #417 (Jesse): asteroids are not tractor
+        // pulled unless destroyed or mined. minedOut is true
+        // only from FinishDepleted (drilled to depletion);
+        // a stability collapse is neither destroyed-by-damage
+        // nor mined, so its pieces are never pulled.
+        public void Collapse(bool byDamage, bool byPlayer,
+            bool minedOut)
+        {
             if (!IsIntact || IsCollapsing)
             {
                 return;
@@ -429,7 +440,7 @@ namespace Groundfire
             DestroyedByDamage = byDamage;
             collapseTimer = CollapseDuration;
             collapseStartScale = transform.localScale;
-            SpawnFragments(byDamage);
+            SpawnFragments(byDamage, minedOut);
             if (sphereCollider != null)
             {
                 sphereCollider.enabled = false;
@@ -456,7 +467,7 @@ namespace Groundfire
         /// does NOT apply here: the pieces hold whatever ore is
         /// still in the rock, drilled or not. The class-A core is
         /// never in the pieces (drill-only).</summary>
-        private void SpawnFragments(bool byDamage)
+        private void SpawnFragments(bool byDamage, bool minedOut)
         {
             MeshFilter mf = GetComponent<MeshFilter>();
             Mesh mesh = mf != null ? mf.sharedMesh : null;
@@ -467,17 +478,28 @@ namespace Groundfire
                 return;
             }
             int pieceCount = Random.Range(5, 7);
-            bool beam = byDamage && AsteroidMining.TractorBeamFitted();
+            // Build #417 (Jesse): tractor pull only when the
+            // asteroid was destroyed (by damage) or mined out.
+            // An intact rock is never pulled; stability-
+            // collapse pieces drift with their ore lost.
+            bool pullAllowed = byDamage || minedOut;
+            bool beam = pullAllowed
+                && AsteroidMining.TractorBeamFitted();
             EquipmentDef beamDef = beam
                 ? AsteroidMining.FittedTractorBeam() : null;
             string beamId = beamDef != null ? beamDef.Id : null;
-            int collectable = beam ? Mathf.FloorToInt(OreRemaining) : 0;
+            // Mined-out ore already entered cargo at depletion,
+            // so its pieces are pulled empty (no double count);
+            // only a damage-shatter puts remaining ore in them.
+            int collectable = byDamage && beam
+                ? Mathf.FloorToInt(OreRemaining) : 0;
             GameManager gm = GameManager.Instance;
             bool playerNear = gm != null && gm.PlayerVehicle != null
                 && Vector3.Distance(transform.position,
                     gm.PlayerVehicle.transform.position)
                     <= AsteroidFragment.CollectRange;
-            ShatterBatch batch = (beam && collectable > 0 && playerNear)
+            ShatterBatch batch = (beam && playerNear
+                    && (collectable > 0 || minedOut))
                 ? new ShatterBatch(Ore, pieceCount) : null;
             int baseShare = batch != null ? collectable / pieceCount : 0;
             int remainder = batch != null ? collectable % pieceCount : 0;
@@ -487,7 +509,7 @@ namespace Groundfire
                     ? baseShare + (i < remainder ? 1 : 0) : 0;
                 AsteroidFragment.Spawn(mesh, mat,
                     transform.position, baseScale, share, Ore, batch,
-                    beamId);
+                    beamId, pullAllowed && batch != null);
             }
         }
 
@@ -594,9 +616,16 @@ namespace Groundfire
         public int OreTons { get; private set; }
         public ShatterBatch Batch { get; private set; }
 
+        /// <summary>Build #417 (Jesse): true only for pieces
+        /// of an asteroid that was destroyed or mined out.
+        /// Homing, beam lock and the tractor ray all require
+        /// it — nothing else is ever tractor pulled.</summary>
+        public bool TractorPullAllowed { get; private set; }
+
         public static AsteroidFragment Spawn(Mesh mesh, Material material,
             Vector3 centre, Vector3 parentScale, int oreTons,
-            CommodityId ore, ShatterBatch batch, string beamId)
+            CommodityId ore, ShatterBatch batch, string beamId,
+            bool tractorPullAllowed)
         {
             GameObject go = new GameObject("AsteroidFragment");
             go.transform.position = centre
@@ -617,6 +646,7 @@ namespace Groundfire
             frag.Ore = ore;
             frag.OreTons = oreTons;
             frag.Batch = batch;
+            frag.TractorPullAllowed = tractorPullAllowed;
             // Build #194: the beam profile is snapshotted here,
             // from the beam fitted when the rock shattered.
             frag.lockTimer =
@@ -634,6 +664,18 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #417 (Jesse): no tractor beam functional
+            // inside the hangar (TractorBeamHangarGate) — while docked there is no
+            // lock, no homing and no ray, the pull slot is
+            // released, and the piece's life pauses so it
+            // neither collects nor expires in the hangar.
+            // It resumes when the player leaves.
+            if (GarageUI.GarageOpen)
+            {
+                AsteroidMining.ReleaseTractorPull(this);
+                UpdateRay(false);
+                return;
+            }
             life -= Time.deltaTime;
             GameManager gm = GameManager.Instance;
             Transform ship = gm != null && gm.PlayerVehicle != null
@@ -645,16 +687,36 @@ namespace Groundfire
             // The lock ticks whenever a batch exists (a beam is
             // fitted and the player was in reach at the shatter),
             // even while the fragment is out of the beam's arc.
-            bool locking = Batch != null && lockTimer > 0f;
+            bool locking = TractorPullAllowed && Batch != null
+                && lockTimer > 0f;
             if (locking)
             {
                 lockTimer -= Time.deltaTime;
             }
-            bool homing = Batch != null && ship != null
+            bool inReach = TractorPullAllowed && Batch != null
+                && ship != null
                 && lockTimer <= 0f
                 && InBeamArc(ship)
                 && Vector3.Distance(transform.position, ship.position)
                     <= CollectRange;
+            // Build #417 (Jesse): items at a time by beam
+            // type, max three beams — claim a shared pull
+            // slot before homing; queued pieces drift and
+            // their life pauses so a full pool cannot expire
+            // them uncollected.
+            bool homing = inReach
+                && AsteroidMining.TryClaimTractorPull(this,
+                    AsteroidMining.FittedTractorBeam() != null
+                        ? AsteroidMining.FittedTractorBeam().Id
+                        : null);
+            if (!homing)
+            {
+                AsteroidMining.ReleaseTractorPull(this);
+                if (inReach)
+                {
+                    life += Time.deltaTime;
+                }
+            }
             if (homing)
             {
                 Vector3 toShip = ship.position - transform.position;
@@ -779,6 +841,7 @@ namespace Groundfire
         private void Collect()
         {
             resolved = true;
+            AsteroidMining.ReleaseTractorPull(this);
             int added = 0;
             int lost = 0;
             EconomyManager economy = EconomyManager.Instance;
@@ -810,6 +873,7 @@ namespace Groundfire
         private void Expire()
         {
             resolved = true;
+            AsteroidMining.ReleaseTractorPull(this);
             if (Batch != null)
             {
                 Batch.Resolve(0, 0, OreTons);
@@ -1097,6 +1161,61 @@ namespace Groundfire
         public static bool TractorBeamFitted()
         {
             return FittedTractorBeam() != null;
+        }
+
+        /// <summary>Build #417 (Jesse): how many items the
+        /// equipped tractor beam type pulls at a time —
+        /// AB-1 Retractor 1, AB-2 Glue Gun 2, AB-3 Kingfisher
+        /// 3, AB-4 Octopus 3 (Jesse: three beams at a time;
+        /// Octopus was 5). Unknown / null id is 1.</summary>
+        public static int TractorBeamMaxItems(string beamId)
+        {
+            switch (beamId)
+            {
+                case "gof2_068": return 1; // AB-1 Retractor
+                case "gof2_069": return 2; // AB-2 Glue Gun
+                case "gof2_070": return 3; // AB-3 Kingfisher
+                case "gof2_194": return 3; // AB-4 Octopus (max 3 beams)
+                default: return 1;
+            }
+        }
+
+        // Build #417 (Jesse): one shared pull pool — asteroid
+        // fragments and NPC cargo drops together never exceed
+        // the equipped beam's items-at-a-time capacity. An
+        // item claims a slot before homing and releases it on
+        // collect / expire / leaving arc or range; the rest
+        // queue and start as slots free.
+        private static readonly System.Collections.Generic.HashSet<object>
+            tractorPullsInFlight =
+                new System.Collections.Generic.HashSet<object>();
+
+        public static bool TryClaimTractorPull(object item,
+            string beamId)
+        {
+            if (item == null)
+            {
+                return false;
+            }
+            if (tractorPullsInFlight.Contains(item))
+            {
+                return true;
+            }
+            if (tractorPullsInFlight.Count
+                >= TractorBeamMaxItems(beamId))
+            {
+                return false;
+            }
+            tractorPullsInFlight.Add(item);
+            return true;
+        }
+
+        public static void ReleaseTractorPull(object item)
+        {
+            if (item != null)
+            {
+                tractorPullsInFlight.Remove(item);
+            }
         }
 
         /// <summary>Build #193: the tractor beam ray's colour
@@ -1507,7 +1626,9 @@ namespace Groundfire
             bankedOre = 0f;
             drillingTarget = null;
             SetBeam(false);
-            target.Collapse(false, false);
+            // Build #417 (Jesse): mined out — its pieces may
+            // be tractor pulled (empty; ore is in cargo).
+            target.Collapse(false, false, true);
         }
 
         /// <summary>Ends an operation with the banked ore kept
@@ -1573,11 +1694,12 @@ namespace Groundfire
                 CommodityId coreId = CoreForOre(rock.Ore);
                 if (free <= 0)
                 {
-                    // Hold full: the banked ore stays behind, the
-                    // core still comes aboard in place of 1 t of it.
+                    // Hold full: the banked ore and the core stay
+                    // behind. (Build #417: the core used to come
+                    // aboard over capacity — cargo never exceeds
+                    // the hold now.)
                     oreLost = wanted;
-                    coreAdded = 1;
-                    economy.AddCargo(coreId, 1);
+                    coreAdded = 0;
                     return;
                 }
                 oreAdded = Mathf.Min(wanted, free - 1);

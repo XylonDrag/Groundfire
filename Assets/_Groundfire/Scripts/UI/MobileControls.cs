@@ -610,6 +610,15 @@ namespace Groundfire
             new List<DestRowTapHandler>();
         private bool kahdorPickerFromGarage;
         private bool kahdorPickerParentedToGarage;
+        // Build #417 (Jesse): Khador confirmation dialog —
+        // shown before any Khador jump (picker row or Galaxy
+        // Map), quoting the Energy Cell cost, YES travels,
+        // NO dismisses only the dialog. Built once, reparented
+        // to whichever canvas the opener sits on (touch or
+        // garage), always last sibling so it draws on top.
+        private GameObject khadorConfirmObj;
+        private Text khadorConfirmText;
+        private System.Action khadorConfirmYes;
         // 2026-12-02 (Jesse): galaxy map (build 19) — a plain
         // child of the touch canvas like the KAHDOR picker
         // (build 85 revert — see BuildDestPicker; DEST has its
@@ -657,6 +666,14 @@ namespace Groundfire
         // prompt is for (-1 = a plain world prompt), and the
         // tapped Sol planet (orange highlight in the detail).
         private int galaxyTravelPromptSolPlanet = -1;
+        // 2026-12-19 (Jesse, build #417): Galaxy Map sub
+        // destination for every planet — Planet Ground /
+        // Planet Sky / Space Area / Space Station, picked in
+        // the travel prompt above the travel modes. Default
+        // Planet Ground (the old arrival).
+        private TargetLockSystem.GalaxySubDestination galaxySubDestination =
+            TargetLockSystem.GalaxySubDestination.PlanetGround;
+        private readonly Button[] galaxySubDestinationButtons = new Button[4];
         private int galaxySelectedSolPlanet = -1;
         private Button galaxyCloseButton;
         private Button galaxyBackTopButton;
@@ -1493,7 +1510,9 @@ namespace Groundfire
         // (GyroSteer / CalibrateGyroNow) are NOT touched here —
         // build #50 owns that path.
         private Button rearButton;
+        private Text rearLabel;
         private bool rearButtonVisible;
+        private bool rearButtonActive;
         private RectTransform rightStickRingRect;
         private RectTransform rightStickKnobRect;
         private bool rightStickRollArmed = true;
@@ -2124,18 +2143,32 @@ namespace Groundfire
                     autoFireButton.gameObject.SetActive(showAutoFire);
                 }
             }
-            // 2026-12-02 (build #49): REAR — GoF2 only, plus
-            // !ButtonsHidden (same poll-gate convention as ROLL /
-            // DIVE; not in hideableButtons, so the hide loop can
-            // never fight it).
+            // Build #417 (Jesse): REAR / FRONT — every scheme
+            // now (was GoF2-only HighRear jump), poll-gated with
+            // !ButtonsHidden and hidden in the hangar, same
+            // convention as VORTEX / DETONATE (not in
+            // hideableButtons, so the hide loop can never fight
+            // it). Label + colour follow the camera state, so a
+            // CAM / LOOK / pan tap that clears the rear view
+            // flips the button back to REAR without a tap.
             if (rearButton != null)
             {
-                bool showRear = CurrentControlScheme == ControlScheme.GalaxyOnFire2 && !ButtonsHidden;
+                bool showRear = !ButtonsHidden && !GarageUI.GarageOpen;
                 if (showRear != rearButtonVisible
                     || rearButton.gameObject.activeSelf != showRear)
                 {
                     rearButtonVisible = showRear;
                     rearButton.gameObject.SetActive(showRear);
+                }
+                if (cachedCamera == null)
+                {
+                    cachedCamera = FindFirstObjectByType<ChaseCamera>();
+                }
+                bool rearOn = cachedCamera != null
+                    && cachedCamera.RearViewEnabled;
+                if (rearOn != rearButtonActive)
+                {
+                    UpdateRearButton(rearOn);
                 }
             }
             // 2026-12-01 (Jesse): TURRET — the button must stay
@@ -5462,9 +5495,10 @@ namespace Groundfire
             return name.Substring(0, bestSplit) + "\n" + name.Substring(bestSplit + 1);
         }
 
-        // 2026-12-02 (build #49): REAR tap — jump the camera to
-        // the HighRear view (GoF2's rear-view button, attached to
-        // FIRE). CAM still cycles; this only ever goes to rear.
+        // Build #417 (Jesse): REAR / FRONT tap — REAR looks
+        // behind the ship; the same button then reads FRONT
+        // and tapping it returns to the default front view
+        // (the camera mode underneath never changed).
         private void OnRearTapped()
         {
             AudioManager.PlayClick();
@@ -5474,8 +5508,38 @@ namespace Groundfire
             }
             if (cachedCamera != null)
             {
-                cachedCamera.SetHighRearView();
+                cachedCamera.ToggleRearView();
+                UpdateRearButton(cachedCamera.RearViewEnabled);
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        cachedCamera.RearViewEnabled
+                            ? "Rear view — looking behind"
+                            : "Front view", 1.5f);
+                }
             }
+        }
+
+        private void UpdateRearButton(bool active)
+        {
+            rearButtonActive = active;
+            if (rearButton == null)
+            {
+                return;
+            }
+            if (rearLabel != null)
+            {
+                rearLabel.text = active ? "FRONT" : "REAR";
+            }
+            Color color = active ? LookActiveColor : LookIdleColor;
+            Image image = rearButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = rearButton.colors;
+            colors.normalColor = color;
+            rearButton.colors = colors;
         }
 
         /// <summary>2026-12-02 (build #49): GoF3's second stick.
@@ -6276,20 +6340,36 @@ namespace Groundfire
             // 84). Cap: BRAKE may grow to 86 px wide.
             FitButtonToLabel(brakeObj, 86f, ButtonLabelPad);
 
-            // 2026-12-02 (build #49): REAR — GoF2's rear-view
-            // button, attached to FIRE (it takes BRAKE's home
-            // spot; BRAKE moves to the left column in the GoF2
-            // preset). Tap = jump the camera to HighRear. Hidden
-            // by default — the Update poll shows it only in the
-            // GoF2 preset (NOT in hideableButtons, so the hide loop
-            // can never fight it).
+            // Build #417 (Jesse): REAR / FRONT — rear camera
+            // view toggle in every scheme (the old GoF2-only
+            // button sat on BRAKE's home spot and only jumped to
+            // HighRear; BRAKE's GoF2 left-column move stays, so
+            // that scheme's layout is unchanged apart from this
+            // button's new home). Centre (746,562), 84x80: right
+            // of SONAR (right edge 664.7), 10 px below AUTODOCK
+            // (bottom 612, build #417), clear of the tracker
+            // panel (x 828)
+            // and PAY above REFUSE below. Tap REAR = look
+            // behind the ship; the button then reads FRONT and
+            // tapping it returns to the default front view.
+            // Poll-owned visibility (NOT in hideableButtons).
             rearButton = CreateTapButton("RearButton", "REAR", 84f);
             RectTransform rearRect = rearButton.GetComponent<RectTransform>();
-            rearRect.anchorMin = new Vector2(1f, 0f);
-            rearRect.anchorMax = new Vector2(1f, 0f);
-            rearRect.anchoredPosition = new Vector2(-(safeRight + 248f), safeBottom + 50f);
+            rearRect.anchorMin = new Vector2(0f, 0f);
+            rearRect.anchorMax = new Vector2(0f, 0f);
+            rearRect.sizeDelta = new Vector2(84f, 80f);
+            rearRect.anchoredPosition =
+                new Vector2(safeLeft + 746f, safeBottom + 562f);
+            rearLabel = rearButton.GetComponentInChildren<Text>();
+            if (rearLabel != null)
+            {
+                rearLabel.fontSize = 14;
+            }
+            FitButtonToLabel(rearButton.gameObject, 84f,
+                StripLabelPad);
+            SetRimColor(rearButton.gameObject, RimTealBright);
             rearButton.onClick.AddListener(OnRearTapped);
-            rearButton.gameObject.SetActive(false);
+            UpdateRearButton(false);
 
             // 2026-11-30 (Jesse): STOP — tap toggle button, ~80 px,
             // left of BRAKE in the same bottom-right row (x right
@@ -6449,26 +6529,29 @@ namespace Groundfire
             SetRimColor(pirateRefuseButton.gameObject, RimRed);
             pirateRefuseButton.gameObject.SetActive(false);
 
-            // 2026-11-30 (Jesse): AUTODOCK — tap toggle, 80x64,
-            // directly above SELF-DESTRUCT in the same bottom-right
-            // column (x right 222–318, y 198–278 from the bottom):
-            // 10 px of clear space above SELF-DESTRUCT's top edge
-            // (+188), clear of MISSILE (x right 128–208), the FLY
-            // column (x right 16–80) and the speed slider (x right
-            // 330–370). Tap = toggle auto-dock on/off (blue while
-            // on, dark while off, same as AUTO). Lives on this
-            // canvas, so it hides with the rest of the controls in
-            // the garage / pause / photo mode / main menu.
+            // 2026-11-30 (Jesse): AUTODOCK — tap toggle, 80x64.
+            // Build #417 (Jesse: DETONATE left of AUTO FIRE): the
+            // y-246 row was packed AUTODOCK / BOOST / AUTO FIRE
+            // with no free 96 px slot for DETONATE, so BOOST
+            // shifted into AUTODOCK's old spot (1029,246) and
+            // AUTODOCK moved to DETONATE's old top-centre spot
+            // (640,652) — Jewel's call: a rarely tapped toggle.
+            // 10 px above SONAR's top (602), 16 px clear of REAR
+            // (left edge 704), clear of WORLD MAP (837) and the
+            // tracker panel (x 828). Tap = toggle auto-dock
+            // on/off (blue while on, dark while off, same as
+            // AUTO). Lives on this canvas, so it hides with the
+            // rest of the controls in the garage / pause / photo
+            // mode / main menu.
             autoDockButton = CreateTapButton("AutoDockButton", "AUTODOCK", 64f);
             RectTransform autoDockRect = autoDockButton.GetComponent<RectTransform>();
-            autoDockRect.anchorMin = new Vector2(1f, 0f);
-            autoDockRect.anchorMax = new Vector2(1f, 0f);
-            // Same 80 px width as STOP / SELF-DESTRUCT below it
-            // (x right 228–308), 64 px tall (y 275–339).
+            autoDockRect.anchorMin = new Vector2(0f, 0f);
+            autoDockRect.anchorMax = new Vector2(0f, 0f);
             autoDockRect.sizeDelta = new Vector2(80f, 64f);
             // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
             GoF2RoundButtonStyle.SetStrip(autoDockButton.gameObject);
-            autoDockRect.anchoredPosition = new Vector2(-(safeRight + 253f), safeBottom + 246f);
+            autoDockRect.anchoredPosition =
+                new Vector2(safeLeft + 640f, safeBottom + 652f);
             Text autoDockLabel = autoDockButton.GetComponentInChildren<Text>();
             if (autoDockLabel != null)
             {
@@ -6486,9 +6569,10 @@ namespace Groundfire
 
             // 2026-12-04 (build #97, Jesse): row B — centre (1044, 338).
             // 2026-12-01 (Jesse): STEALTH — tap button, 80x64,
-            // directly above AUTODOCK in the same bottom-right
-            // column (x right 228–312, y 288–368 from the bottom):
-            // 10 px of clear space above AUTODOCK's top edge
+            // in the bottom-right column (x right 228–312,
+            // y 288–368 from the bottom; AUTODOCK left this
+            // column in build #417 — BOOST sits below now):
+            // 10 px of clear space above BOOST's top edge
             // (+278), 100 px clear of the tracker panel's bottom
             // edge (+468), clear of MISSILE / ROLL (x right
             // 128–208) and of the speed slider (x right 330–370).
@@ -6545,21 +6629,23 @@ namespace Groundfire
             vortexButton.onClick.AddListener(OnVortexTapped);
             vortexButton.gameObject.SetActive(false);
 
-            // Build #416 (Jesse): DETONATE — 96x80 at
-            // top-centre (640,652), the old VORTEX spot:
-            // 10 px above SONAR's top (602), clear of
-            // WORLD MAP (left edge 837) and the tracker
-            // panel (x 828). Visible only while a Liberator
-            // or Ion Lambda is in flight (Update poll).
+            // Build #416 (Jesse): DETONATE — 96x80. Build #417
+            // (Jesse: "Put the detonate button to the left of
+            // auto fire instead"): centre (1130,246), immediately
+            // left of AUTO FIRE (1234,246; 10.8 px gap), BOOST
+            // shifted left to (1029,246) and AUTODOCK took the
+            // old top-centre spot — the row was packed, no
+            // button covers another. Visible only while a
+            // Liberator or Ion Lambda is in flight (Update poll).
             detonateButton = CreateTapButton("DetonateButton",
                 "DETONATE", 80f);
             RectTransform detonateRect =
                 detonateButton.GetComponent<RectTransform>();
-            detonateRect.anchorMin = new Vector2(0f, 0f);
-            detonateRect.anchorMax = new Vector2(0f, 0f);
+            detonateRect.anchorMin = new Vector2(1f, 0f);
+            detonateRect.anchorMax = new Vector2(1f, 0f);
             detonateRect.sizeDelta = new Vector2(96f, 80f);
             detonateRect.anchoredPosition =
-                new Vector2(safeLeft + 640f, safeBottom + 652f);
+                new Vector2(-(safeRight + 150f), safeBottom + 246f);
             Text detonateLabel =
                 detonateButton.GetComponentInChildren<Text>();
             if (detonateLabel != null)
@@ -6672,12 +6758,18 @@ namespace Groundfire
             // overlap of x 30–80 / y 198–245. It now sits above BRAKE
             // (x right 128–208), clear of the whole FLY column and of
             // FIRE/BRAKE below it (30 px gap to BRAKE's top edge).
+            // Build #417 (Jesse: DETONATE left of AUTO FIRE):
+            // BOOST shifted left one slot to centre (1029,246),
+            // AUTODOCK's old spot, so DETONATE (1130,246) sits
+            // immediately left of AUTO FIRE; the boost bar
+            // follows BOOST. 12 px clear of SELF-DESTRUCT below
+            // and STEALTH above, 36 px clear of the speed slider.
             GameObject boostObj = CreateHoldButton("BoostButton", "BOOST", 80f,
                 new Color(0.45f, 0.25f, 0.75f, 0.85f), 20);
             RectTransform boostRect = boostObj.GetComponent<RectTransform>();
             boostRect.anchorMin = new Vector2(1f, 0f);
             boostRect.anchorMax = new Vector2(1f, 0f);
-            boostRect.anchoredPosition = new Vector2(-(safeRight + 152f), safeBottom + 246f);
+            boostRect.anchoredPosition = new Vector2(-(safeRight + 251f), safeBottom + 246f);
             HoldButtonHandler boostHold = boostObj.AddComponent<HoldButtonHandler>();
             boostHold.onHoldChanged = OnBoostChanged;
             boostButtonImage = boostObj.GetComponent<Image>();
@@ -6685,7 +6777,8 @@ namespace Groundfire
 
             // 2026-12-04 (build #97, Jesse): row B — centre (1139.5, 338).
             // 2026-11-29: MISSILE — tap button, ~80 px, directly above
-            // BOOST in the same column (x right 128–208, y 265–345
+            // DETONATE in the same column (x right 102–198 since
+            // build #417; BOOST shifted left), y 265–345
             // from the bottom). Clear of the FLY column (x right
             // 16–80) and of the tracker panel (top-right), same
             // reasoning as the BOOST v6 move. One tap = one homing
@@ -6782,7 +6875,7 @@ namespace Groundfire
             boostBarRect.anchorMin = new Vector2(1f, 0f);
             boostBarRect.anchorMax = new Vector2(1f, 0f);
             boostBarRect.pivot = new Vector2(0.5f, 0.5f);
-            boostBarRect.anchoredPosition = new Vector2(-(safeRight + 152f), safeBottom + 194f);
+            boostBarRect.anchoredPosition = new Vector2(-(safeRight + 251f), safeBottom + 194f);
             boostBarRect.sizeDelta = new Vector2(80f, 10f);
             GameObject boostFillObj = new GameObject("BoostBarFill");
             boostFillObj.transform.SetParent(boostBarObj.transform, false);
@@ -8842,6 +8935,160 @@ namespace Groundfire
             scroll.onValueChanged.AddListener(
                 delegate { RefreshKahdorRows(false); });
             kahdorPickerObj.SetActive(false);
+            BuildKhadorConfirm();
+        }
+
+        // Build #417 (Jesse): the Khador confirmation dialog —
+        // dim blocker (tap outside = NO), centred 560x340
+        // panel, destination + Energy Cell cost + cells
+        // aboard, YES / NO side by side, disjoint. Same
+        // chrome language as the Galaxy travel prompt.
+        private void BuildKhadorConfirm()
+        {
+            if (khadorConfirmObj != null || canvasObj == null)
+            {
+                return;
+            }
+            khadorConfirmObj = new GameObject("KhadorConfirm");
+            khadorConfirmObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform rootRect =
+                khadorConfirmObj.AddComponent<RectTransform>();
+            rootRect.anchorMin = Vector2.zero;
+            rootRect.anchorMax = Vector2.one;
+            rootRect.offsetMin = Vector2.zero;
+            rootRect.offsetMax = Vector2.zero;
+
+            GameObject blockerObj = new GameObject("KhadorConfirmBlocker");
+            blockerObj.transform.SetParent(khadorConfirmObj.transform, false);
+            Image blockerImage = blockerObj.AddComponent<Image>();
+            blockerImage.color = new Color(0f, 0f, 0f, 0.55f);
+            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+            blockerRect.anchorMin = Vector2.zero;
+            blockerRect.anchorMax = Vector2.one;
+            blockerRect.offsetMin = Vector2.zero;
+            blockerRect.offsetMax = Vector2.zero;
+            Button blockerButton = blockerObj.AddComponent<Button>();
+            blockerButton.onClick.AddListener(OnKhadorConfirmNo);
+
+            GameObject panelObj = new GameObject("KhadorConfirmPanel");
+            panelObj.transform.SetParent(khadorConfirmObj.transform, false);
+            Image panelImage = panelObj.AddComponent<Image>();
+            panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.97f);
+            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(560f, 340f);
+            panelRect.anchoredPosition = Vector2.zero;
+
+            Text titleText = CreateLabel(panelObj.transform,
+                "KHADOR DRIVE", 24);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -16f);
+            titleRect.sizeDelta = new Vector2(0f, 38f);
+            titleText.alignment = TextAnchor.MiddleCenter;
+
+            khadorConfirmText = CreateLabel(panelObj.transform, "", 21);
+            RectTransform bodyRect = khadorConfirmText.rectTransform;
+            bodyRect.anchorMin = new Vector2(0f, 1f);
+            bodyRect.anchorMax = new Vector2(1f, 1f);
+            bodyRect.pivot = new Vector2(0.5f, 1f);
+            bodyRect.anchoredPosition = new Vector2(0f, -66f);
+            bodyRect.sizeDelta = new Vector2(-48f, 168f);
+            khadorConfirmText.alignment = TextAnchor.UpperCenter;
+
+            Button yesButton = CreateGalaxyMapTextButton(
+                panelObj.transform, "KhadorConfirmYes", "YES", 22,
+                new Vector2(200f, 64f));
+            RectTransform yesRect = yesButton.GetComponent<RectTransform>();
+            yesRect.anchorMin = new Vector2(0.5f, 0f);
+            yesRect.anchorMax = new Vector2(0.5f, 0f);
+            yesRect.pivot = new Vector2(0.5f, 0f);
+            yesRect.anchoredPosition = new Vector2(-115f, 24f);
+            yesButton.onClick.AddListener(OnKhadorConfirmYes);
+
+            Button noButton = CreateGalaxyMapTextButton(
+                panelObj.transform, "KhadorConfirmNo", "NO", 22,
+                new Vector2(200f, 64f));
+            RectTransform noRect = noButton.GetComponent<RectTransform>();
+            noRect.anchorMin = new Vector2(0.5f, 0f);
+            noRect.anchorMax = new Vector2(0.5f, 0f);
+            noRect.pivot = new Vector2(0.5f, 0f);
+            noRect.anchoredPosition = new Vector2(115f, 24f);
+            noButton.onClick.AddListener(OnKhadorConfirmNo);
+
+            khadorConfirmObj.SetActive(false);
+        }
+
+        // Build #417 (Jesse): ask before a Khador jump —
+        // destination, exact Energy Cell cost and cells
+        // aboard. YES runs onYes (the old proceed path); NO
+        // dismisses only this dialog, so the picker/map
+        // underneath stays open and a docked user stays
+        // docked. If the dialog could not be built, fall
+        // back to travelling as before rather than dead-ending
+        // the drive.
+        private void ShowKhadorConfirm(Transform parent,
+            string destinationName, int cellCost,
+            System.Action onYes)
+        {
+            if (khadorConfirmObj == null)
+            {
+                try { BuildKhadorConfirm(); }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] BuildKhadorConfirm failed: "
+                        + e.GetType().Name + ": " + e.Message);
+                }
+            }
+            if (khadorConfirmObj == null || khadorConfirmText == null)
+            {
+                onYes();
+                return;
+            }
+            khadorConfirmYes = onYes;
+            khadorConfirmText.text =
+                "Travel to " + destinationName + "?\n\n"
+                + "This will cost " + cellCost + " Energy Cell"
+                + (cellCost == 1 ? "" : "s") + ".\n"
+                + "You have " + KahdorJump.EnergyCellCount()
+                + " Energy Cells aboard.\n\n"
+                + "Are you sure you want to travel?";
+            if (parent != null)
+            {
+                khadorConfirmObj.transform.SetParent(parent, false);
+            }
+            khadorConfirmObj.transform.SetAsLastSibling();
+            khadorConfirmObj.SetActive(true);
+        }
+
+        private void HideKhadorConfirm()
+        {
+            khadorConfirmYes = null;
+            if (khadorConfirmObj != null)
+            {
+                khadorConfirmObj.SetActive(false);
+            }
+        }
+
+        private void OnKhadorConfirmYes()
+        {
+            AudioManager.PlayClick();
+            System.Action onYes = khadorConfirmYes;
+            HideKhadorConfirm();
+            if (onYes != null)
+            {
+                onYes();
+            }
+        }
+
+        private void OnKhadorConfirmNo()
+        {
+            AudioManager.PlayClick();
+            HideKhadorConfirm();
         }
 
         // KAHDOR tap: toggle the picker (same tap pattern as
@@ -9061,6 +9308,7 @@ namespace Groundfire
 
         private void CloseKahdorPicker()
         {
+            HideKhadorConfirm();
             // Build #367: a cancel (X / blocker tap) clears the
             // from-garage flag too — closing without choosing
             // stays docked, and the next HUD KAHDOR row tap must
@@ -9673,6 +9921,10 @@ namespace Groundfire
         {
             if (world == WorldId.Mars) return "Martian Home";
             if (world == WorldId.Void) return "Void Home Planet";
+            // Build #417 (Jesse): Void Boss map label is
+            // "Void Outpost" — it fell through to the
+            // "Terran Outpost" default before.
+            if (world == WorldId.VoidBoss) return "Void Outpost";
             if (world == WorldId.Vossk) return "Vossk Outpost";
             if (world == WorldId.Nivelian) return "Nivelian Outpost";
             if (world == WorldId.Midorian) return "Midorian Outpost";
@@ -10201,7 +10453,7 @@ namespace Groundfire
                 promptPanelRect.anchorMin = new Vector2(0.5f, 0.5f);
                 promptPanelRect.anchorMax = new Vector2(0.5f, 0.5f);
                 promptPanelRect.pivot = new Vector2(0.5f, 0.5f);
-                promptPanelRect.sizeDelta = new Vector2(520f, 340f);
+                promptPanelRect.sizeDelta = new Vector2(560f, 500f);
                 promptPanelRect.anchoredPosition = Vector2.zero;
 
                 galaxyTravelPromptTitle = CreateLabel(promptPanelObj.transform, "Travel to…?", 22);
@@ -10213,13 +10465,52 @@ namespace Groundfire
                 promptTitleRect.sizeDelta = new Vector2(0f, 36f);
                 galaxyTravelPromptTitle.alignment = TextAnchor.MiddleCenter;
 
+                // Build #417 (Jesse): sub-destination grid —
+                // where on/above the tapped planet the trip
+                // ends. Selected cell gold, others dark.
+                Text subLabel = CreateLabel(promptPanelObj.transform,
+                    "Destination:", 16);
+                RectTransform subLabelRect = subLabel.rectTransform;
+                subLabelRect.anchorMin = new Vector2(0f, 1f);
+                subLabelRect.anchorMax = new Vector2(1f, 1f);
+                subLabelRect.pivot = new Vector2(0.5f, 1f);
+                subLabelRect.anchoredPosition = new Vector2(0f, -50f);
+                subLabelRect.sizeDelta = new Vector2(0f, 28f);
+                subLabel.alignment = TextAnchor.MiddleCenter;
+                string[] subNames =
+                {
+                    "Planet — Ground", "Planet — Sky",
+                    "Space Area", "Space Station"
+                };
+                for (int i = 0; i < 4; i++)
+                {
+                    int capturedSub = i;
+                    Button subButton = CreateGalaxyMapTextButton(
+                        promptPanelObj.transform,
+                        "GalaxySubDestination" + i, subNames[i], 17,
+                        new Vector2(252f, 52f));
+                    RectTransform subRect =
+                        subButton.GetComponent<RectTransform>();
+                    subRect.anchorMin = new Vector2(0.5f, 1f);
+                    subRect.anchorMax = new Vector2(0.5f, 1f);
+                    subRect.pivot = new Vector2(0.5f, 1f);
+                    subRect.anchoredPosition = new Vector2(
+                        i % 2 == 0 ? -130f : 130f,
+                        i < 2 ? -84f : -144f);
+                    subButton.onClick.AddListener(delegate
+                    {
+                        OnGalaxySubDestinationTapped(capturedSub);
+                    });
+                    galaxySubDestinationButtons[i] = subButton;
+                }
+
                 Button normalSpaceButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
                     "GalaxyTravelNormalSpace", "Fly through normal space", 18, new Vector2(440f, 56f));
                 RectTransform normalSpaceRect = normalSpaceButton.GetComponent<RectTransform>();
                 normalSpaceRect.anchorMin = new Vector2(0.5f, 1f);
                 normalSpaceRect.anchorMax = new Vector2(0.5f, 1f);
                 normalSpaceRect.pivot = new Vector2(0.5f, 1f);
-                normalSpaceRect.anchoredPosition = new Vector2(0f, -60f);
+                normalSpaceRect.anchoredPosition = new Vector2(0f, -212f);
                 normalSpaceButton.onClick.AddListener(OnGalaxyTravelNormalSpace);
 
                 Button gatesButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
@@ -10228,7 +10519,7 @@ namespace Groundfire
                 gatesRect.anchorMin = new Vector2(0.5f, 1f);
                 gatesRect.anchorMax = new Vector2(0.5f, 1f);
                 gatesRect.pivot = new Vector2(0.5f, 1f);
-                gatesRect.anchoredPosition = new Vector2(0f, -128f);
+                gatesRect.anchoredPosition = new Vector2(0f, -280f);
                 gatesButton.onClick.AddListener(OnGalaxyTravelGates);
 
                 Button khadorButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
@@ -10237,7 +10528,7 @@ namespace Groundfire
                 khadorRect.anchorMin = new Vector2(0.5f, 1f);
                 khadorRect.anchorMax = new Vector2(0.5f, 1f);
                 khadorRect.pivot = new Vector2(0.5f, 1f);
-                khadorRect.anchoredPosition = new Vector2(0f, -196f);
+                khadorRect.anchoredPosition = new Vector2(0f, -348f);
                 khadorButton.onClick.AddListener(OnGalaxyTravelKhador);
 
                 Button noThanksButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
@@ -10246,7 +10537,7 @@ namespace Groundfire
                 noThanksRect.anchorMin = new Vector2(0.5f, 1f);
                 noThanksRect.anchorMax = new Vector2(0.5f, 1f);
                 noThanksRect.pivot = new Vector2(0.5f, 1f);
-                noThanksRect.anchoredPosition = new Vector2(0f, -264f);
+                noThanksRect.anchoredPosition = new Vector2(0f, -416f);
                 noThanksButton.onClick.AddListener(OnGalaxyTravelNoThanks);
 
                 galaxyTravelPrompt.SetActive(false);
@@ -10442,6 +10733,7 @@ namespace Groundfire
             // explicit for every close path (garage / pause /
             // photo mode close the map directly).
             HideGalaxyTravelPrompt();
+            HideKhadorConfirm();
             if (galaxyMapPicker != null)
             {
                 galaxyMapPicker.SetActive(false);
@@ -11481,11 +11773,6 @@ namespace Groundfire
             // tapping the planet the player is on closes the
             // map; any other planet opens the travel prompt
             // for its own world (fly / gates / Khador).
-            if (planet.World == GameManager.CurrentWorld)
-            {
-                CloseGalaxyMap();
-                return;
-            }
             RebuildGalaxyMapPoints();
             ShowGalaxyTravelPrompt(planet.World, index);
         }
@@ -11635,11 +11922,9 @@ namespace Groundfire
         {
             AudioManager.PlayClick();
             galaxySelectedWorld = (int)world;
-            if (world == GameManager.CurrentWorld)
-            {
-                CloseGalaxyMap();
-                return;
-            }
+            // Build #417 (Jesse): current planet opens the
+            // prompt too — sub destination (ground/sky/space/
+            // station) is a local trip from here.
             RebuildGalaxyMapPoints();
             ShowGalaxyTravelPrompt(world);
         }
@@ -11659,6 +11944,13 @@ namespace Groundfire
         {
             galaxyTravelPromptWorld = world;
             galaxyTravelPromptSolPlanet = solPlanet;
+            // Build #417: default Planet Ground; Void Boss has
+            // no planet, so default its station and disable
+            // the planet cells in Refresh below.
+            galaxySubDestination = world == WorldId.VoidBoss
+                ? TargetLockSystem.GalaxySubDestination.SpaceStation
+                : TargetLockSystem.GalaxySubDestination.PlanetGround;
+            RefreshGalaxySubDestinationButtons();
             if (galaxyTravelPromptTitle != null)
             {
                 // 2026-12-12 (build #375): a Sol planet prompt
@@ -11685,11 +11977,11 @@ namespace Groundfire
                 {
                     if (solPlanet >= 0)
                     {
-                        lockSystem.BeginSolPlanetTravel(solPlanet, 0);
+                        lockSystem.BeginSolPlanetTravel(solPlanet, 0, galaxySubDestination);
                     }
                     else
                     {
-                        lockSystem.BeginGalaxyTravel(world);
+                        lockSystem.BeginGalaxyTravel(world, galaxySubDestination);
                     }
                 }
                 return;
@@ -11707,6 +11999,36 @@ namespace Groundfire
             if (galaxyTravelPrompt != null)
             {
                 galaxyTravelPrompt.SetActive(false);
+            }
+        }
+
+        // Build #417 (Jesse): sub-destination pick in the
+        // travel prompt. Gold = selected.
+        private void OnGalaxySubDestinationTapped(int sub)
+        {
+            AudioManager.PlayClick();
+            galaxySubDestination =
+                (TargetLockSystem.GalaxySubDestination)sub;
+            RefreshGalaxySubDestinationButtons();
+        }
+
+        private void RefreshGalaxySubDestinationButtons()
+        {
+            bool noPlanet = galaxyTravelPromptWorld == WorldId.VoidBoss;
+            for (int i = 0; i < galaxySubDestinationButtons.Length; i++)
+            {
+                Button b = galaxySubDestinationButtons[i];
+                if (b == null)
+                {
+                    continue;
+                }
+                b.interactable = !(noPlanet && i < 2);
+                ColorBlock colors = b.colors;
+                colors.normalColor =
+                    i == (int)galaxySubDestination
+                        ? new Color(0.85f, 0.55f, 0.10f, 0.95f)
+                        : new Color(0.12f, 0.14f, 0.18f, 0.90f);
+                b.colors = colors;
             }
         }
 
@@ -11764,11 +12086,11 @@ namespace Groundfire
             {
                 if (galaxyTravelPromptSolPlanet >= 0)
                 {
-                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 0);
+                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 0, galaxySubDestination);
                 }
                 else
                 {
-                    lockSystem.BeginGalaxyTravel(world);
+                    lockSystem.BeginGalaxyTravel(world, galaxySubDestination);
                 }
             }
         }
@@ -11795,11 +12117,11 @@ namespace Groundfire
             {
                 if (galaxyTravelPromptSolPlanet >= 0)
                 {
-                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 1);
+                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 1, galaxySubDestination);
                 }
                 else
                 {
-                    lockSystem.BeginGateTrip(world);
+                    lockSystem.BeginGateTrip(world, galaxySubDestination);
                 }
             }
         }
@@ -11812,11 +12134,41 @@ namespace Groundfire
                 && GameManager.CurrentWorld == WorldId.VoidBoss
                 && world != WorldId.VoidBoss)
             {
+                // Gate-build choice: not Khador travel, no
+                // Energy Cells — no confirmation.
                 HideGalaxyTravelPrompt();
                 CloseGalaxyMap();
                 VoidBoss.BuildGateTo(world);
                 return;
             }
+            // Build #417 (Jesse): confirm the Energy Cell cost
+            // before the map closes or a garage is left — NO
+            // leaves the prompt/map open. Not enough cells
+            // refuses in place, like the picker row.
+            TargetLockSystem.GalaxySubDestination sub =
+                galaxySubDestination;
+            int solPlanet = galaxyTravelPromptSolPlanet;
+            TargetLockSystem.AutopilotDestination dest =
+                TargetLockSystem.KhadorDestinationFor(world, sub);
+            if (!KahdorJump.HasEnergyCellsFor(dest))
+            {
+                KahdorJump.ShowNoEnergyCells(dest);
+                return;
+            }
+            ShowKhadorConfirm(
+                galaxyMapPicker != null
+                    ? galaxyMapPicker.transform.parent : null,
+                dest.Name,
+                KahdorJump.EnergyCellCostFor(dest),
+                delegate
+                {
+                    ProceedGalaxyTravelKhador(world, sub, solPlanet);
+                });
+        }
+
+        private void ProceedGalaxyTravelKhador(WorldId world,
+            TargetLockSystem.GalaxySubDestination sub, int solPlanet)
+        {
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
             LeaveGarageForTravel();
@@ -11824,13 +12176,13 @@ namespace Groundfire
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
             {
-                if (galaxyTravelPromptSolPlanet >= 0)
+                if (solPlanet >= 0)
                 {
-                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 2);
+                    lockSystem.BeginSolPlanetTravel(solPlanet, 2, sub);
                 }
                 else
                 {
-                    lockSystem.BeginKhadorTrip(world);
+                    lockSystem.BeginKhadorTrip(world, sub);
                 }
             }
         }
@@ -12041,6 +12393,24 @@ namespace Groundfire
                 KahdorJump.ShowNoEnergyCells(dest);
                 return;
             }
+            // Build #417 (Jesse): confirm the Energy Cell cost
+            // before the picker closes or a garage is left —
+            // NO leaves everything exactly as it was.
+            TargetLockSystem.AutopilotDestination capturedDest = dest;
+            ShowKhadorConfirm(
+                kahdorPickerObj != null
+                    ? kahdorPickerObj.transform.parent : null,
+                dest.Name
+                    + (dest.World != GameManager.CurrentWorld
+                        ? " — " + GalaxyTravel.DisplayName(dest.World)
+                        : ""),
+                KahdorJump.EnergyCellCostFor(dest),
+                delegate { ProceedKahdorRowTapped(capturedDest); });
+        }
+
+        private void ProceedKahdorRowTapped(
+            TargetLockSystem.AutopilotDestination dest)
+        {
             bool fromGarage = kahdorPickerFromGarage;
             CloseKahdorPicker();
             FireHeld = false;

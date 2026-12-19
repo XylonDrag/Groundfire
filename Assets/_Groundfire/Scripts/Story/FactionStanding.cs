@@ -108,37 +108,24 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Build #415 (Jesse 2026-12-19): standing for destroying
-        /// a vehicle of `victim`. Neutral/provoked: victim -4,
-        /// its rival +4, its other enemies +1 — destroy enough
-        /// Terrans and the Vossk become your allies while the
-        /// Terrans turn hostile (and vice versa; same
-        /// Nivelian/Midorian). Hostile raider: victim -2, enemies
-        /// +1, Midorian +2 total (the frontier-defence reward).
+        /// Build #415/#417 (Jesse 2026-12-19): standing for
+        /// destroying a vehicle of `victim` — GoF2 tolerance,
+        /// incremental per kill, not immediate. Every faction
+        /// NPC destroyed (neutral, provoked, or hostile
+        /// raider) moves the victim faction 10% toward 0%
+        /// and its rival 10% toward 100% — 10% per NPC kill
+        /// (-20 / +20 standing); other enemies +1.
+        /// From neutral (50%): 3 kills makes the victim
+        /// Hostile (20%) and the rival Allied (80%), 5 kills
+        /// reaches 0% / 100%. Add clamps at both ends, so tolerance
+        /// never flips in one kill. Destroy enough Terrans
+        /// and the Vossk ally with you while the Terrans turn
+        /// hostile (and vice versa; same Nivelian/Midorian).
         /// </summary>
         public static void ApplyKillStanding(FactionId victim,
             bool hostileRaider)
         {
             EnsureSubscribed();
-            if (hostileRaider)
-            {
-                Add(victim, FactionData.HostileKillVictimDelta);
-                FactionId[] enemies = FactionData.EnemiesOf(victim);
-                for (int i = 0; i < enemies.Length; i++)
-                {
-                    AddRestoration(enemies[i], enemies[i]
-                        == FactionId.MidorianConfederation
-                        ? RaiderDestroyedMidorianDelta
-                        : FactionData.HostileKillEnemyDelta);
-                }
-                if (System.Array.IndexOf(enemies,
-                        FactionId.MidorianConfederation) < 0)
-                {
-                    AddRestoration(FactionId.MidorianConfederation,
-                        RaiderDestroyedMidorianDelta);
-                }
-                return;
-            }
             Add(victim, FactionData.NeutralKillVictimDelta);
             FactionId rival = FactionData.RivalOf(victim);
             AddRestoration(rival, FactionData.NeutralKillRivalDelta);
@@ -150,6 +137,16 @@ namespace Groundfire
                     AddRestoration(foes[i],
                         FactionData.NeutralKillEnemyDelta);
                 }
+            }
+            if (hostileRaider
+                && rival != FactionId.MidorianConfederation
+                && System.Array.IndexOf(foes,
+                    FactionId.MidorianConfederation) < 0)
+            {
+                // Frontier-defence reward kept for raiders
+                // whose enemies do not include Midorian.
+                AddRestoration(FactionId.MidorianConfederation,
+                    RaiderDestroyedMidorianDelta);
             }
         }
 

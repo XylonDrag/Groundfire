@@ -106,6 +106,15 @@ namespace Groundfire
         /// turret engages as soon as a hostile exists.</summary>
         public const float TurretRange = 3000f;
 
+        /// <summary>Build #417 (Jesse: "Turret fire max
+        /// 100m"): hard cap on turret engagement range,
+        /// whatever the fitted turret's GoF2 range says. Every
+        /// target kind (locked NPC, hostiles, raiders, Kaamo
+        /// outposts, mining asteroids) goes through
+        /// TurretRangeFor, so this one cap covers all turret
+        /// fire. Catalogue ranges stay as the GoF2 data.</summary>
+        public const float TurretFireMaxRange = 100f;
+
         // 2026-12-02 (Jesse): turret fire is only audible near the
         // player. NPC turrets fight NPCs out to 6600 m, and the old
         // flat-volume shot sounded exactly as loud from 6 km away
@@ -132,10 +141,11 @@ namespace Groundfire
                 WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, turret.Slot);
                 if (def != null && def.Range > 0f && !IsPlasmaCollector(def))
                 {
-                    return def.Range;
+                    // Build #417 (Jesse): turret fire max 100 m.
+                    return Mathf.Min(def.Range, TurretFireMaxRange);
                 }
             }
-            return TurretRange;
+            return Mathf.Min(TurretRange, TurretFireMaxRange);
         }
 
         private static bool IsPlasmaCollector(WeaponDef def)
@@ -150,17 +160,29 @@ namespace Groundfire
         /// <summary>2026-12-01 (Jesse): TURRET on/off toggle — the
         /// player can silence the fitted turret(s) from the touch
         /// button (MobileControls) or the T key in the editor
-        /// (InputProvider). On by default: turrets fire exactly as
-        /// before. Off: no acquire/track/fire at all (timers still
+        /// (InputProvider). Build #417 (Jesse): OFF on initial
+        /// load — new game and loaded game both start with the
+        /// auto turret off until the user taps TURRET
+        /// (GameManager.StartNewGame / ApplySaveData reset it).
+        /// Off: no acquire/track/fire at all (timers still
         /// tick so a tracer/flash never sticks, same as the hangar
         /// gate below). Session toggle, not persisted — same as
         /// AUTO FIRE. This system is attached only to the PLAYER
         /// vehicle (VehicleBuilder, isPlayer = true), so the toggle
         /// can never silence an NPC: NPCs never get one.</summary>
-        public static bool TurretEnabled = true;
+        public static bool TurretEnabled = false;
 
         private const float TracerLifetime = 0.08f;
         private const float FlashLifetime = 0.05f;
+        // Build #417 (Jesse): three beams at a time — at most
+        // this many turret tracers are active at once. Extra
+        // ready turrets wait with cooldown untouched; the
+        // update order rotates (turretCursor) so none starves.
+        // No turret beams in the hangar: UpdateTurret already
+        // gates acquire/track/fire on the garage being open.
+        public const int MaxTurretBeamsAtOnce = 3;
+        private int turretBeamBudget;
+        private int turretCursor;
 
         /// <summary>Turret mounts (root-space hardpoints), set by
         /// VehicleBuilder. Always length 2.</summary>
@@ -206,10 +228,25 @@ namespace Groundfire
             }
             float dt = Time.deltaTime;
             UpdateCloakVisibility();
+            // Build #417 (Jesse): three turret beams at a
+            // time — tracers still up from earlier frames
+            // count against this frame's budget.
+            turretBeamBudget = MaxTurretBeamsAtOnce;
             for (int i = 0; i < turrets.Count; i++)
             {
-                UpdateTurret(turrets[i], dt);
+                if (turrets[i].TracerTimer > 0f)
+                {
+                    turretBeamBudget--;
+                }
             }
+            int start = turrets.Count > 0
+                ? turretCursor % turrets.Count : 0;
+            for (int n = 0; n < turrets.Count; n++)
+            {
+                UpdateTurret(turrets[(start + n) % turrets.Count],
+                    dt);
+            }
+            turretCursor++;
         }
 
         /// <summary>Rebuilds the turret visuals from the live
@@ -694,6 +731,14 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #417 (Jesse): three beams at a time — a
+            // ready turret beyond the budget waits (cooldown
+            // untouched) for a tracer slot to free.
+            if (turretBeamBudget <= 0)
+            {
+                return;
+            }
+            turretBeamBudget--;
             Fire(turret, target);
         }
 

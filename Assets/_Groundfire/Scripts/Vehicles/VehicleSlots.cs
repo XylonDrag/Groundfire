@@ -46,33 +46,289 @@ namespace Groundfire
         }
     }
 
+
+    /// <summary>Build #417 (Jesse, 2026-12-19): separate slot
+    /// sets per ship by environment, labelled Space / Ground /
+    /// Underwater in the UI (ground = land — planet surface and
+    /// sky; sea = underwater). Primary, secondary, turret,
+    /// equipment and cargo caps are separate AND varied per set:
+    /// the vehicle's native environment keeps its v408 varied
+    /// slots exactly (GoF1/2/3/Deep original values, judgment
+    /// for the rest, cargo literal tons) and the other two sets
+    /// scale down by vehicle type (75% / 50%, Jewel's calls —
+    /// turrets floor, the rest ceil, a 0 base stays 0). The Void
+    /// Dragon Boss Ship equips everything in every set. Paid slot
+    /// upgrades are one shared level per slot type: +1 slot (or
+    /// +1,000 t cargo) in Space, Ground AND Underwater alike,
+    /// priced and downgradable, up to the catalogue ceilings
+    /// (primary 67, secondary 37, turret 10, equipment 122,
+    /// cargo 100,000 t) in each set.</summary>
+    public enum SlotEnvironment
+    {
+        Space = 0,
+        Ground = 1,
+        Underwater = 2
+    }
+
+    public static class SlotEnvironments
+    {
+        public static readonly SlotEnvironment[] All =
+        {
+            SlotEnvironment.Space, SlotEnvironment.Ground,
+            SlotEnvironment.Underwater
+        };
+
+        public static string Label(SlotEnvironment env)
+        {
+            switch (env)
+            {
+                case SlotEnvironment.Ground: return "Ground";
+                case SlotEnvironment.Underwater: return "Underwater";
+                default: return "Space";
+            }
+        }
+
+        /// <summary>The set that applies right now: Space in a
+        /// space area, Underwater while diving / on the water,
+        /// Ground everywhere else (driving, planet sky, mines,
+        /// docked on a planet). Docked at a space station reads
+        /// Space; at an underwater station, Underwater.</summary>
+        public static SlotEnvironment Current
+        {
+            get
+            {
+                if (JumpGateSystem.IsInSpace)
+                {
+                    return SlotEnvironment.Space;
+                }
+                GameManager gm = GameManager.Instance;
+                VehicleController player = gm != null
+                    ? gm.PlayerVehicle : null;
+                if (player != null && (player.IsDiving
+                    || player.IsOnWaterSurface()))
+                {
+                    return SlotEnvironment.Underwater;
+                }
+                return SlotEnvironment.Ground;
+            }
+        }
+    }
+
     public static class VehicleSlots
     {
-        public static SlotProfile For(VehicleId id)
+        /// <summary>Native environment by vehicle type: Deep /
+        /// submarine roster = Underwater, Crash Drive 2 + cars /
+        /// trucks / vans = Ground, GoF1/2/3 / Space Commander /
+        /// Alliances / Babylon 5 / everything else = Space.</summary>
+        public static SlotEnvironment NativeEnvironment(VehicleId id)
+        {
+            if (VehicleOrigin.IsSubmarine(id))
+            {
+                return SlotEnvironment.Underwater;
+            }
+            switch (VehicleOrigin.CategoryFor(id))
+            {
+                case VehicleOrigin.OriginCategory.CrashDrive2:
+                    return SlotEnvironment.Ground;
+                case VehicleOrigin.OriginCategory.GoF2:
+                case VehicleOrigin.OriginCategory.GoF1:
+                case VehicleOrigin.OriginCategory.SpaceCommander:
+                case VehicleOrigin.OriginCategory.GoF3Manticore:
+                case VehicleOrigin.OriginCategory.GoFAlliances:
+                case VehicleOrigin.OriginCategory.Deep:
+                    return id == VehicleId.SeaQuest
+                        ? SlotEnvironment.Underwater
+                        : SlotEnvironment.Space;
+            }
+            if (VehicleOrigin.IsBabylon5Vehicle(id))
+            {
+                return SlotEnvironment.Space;
+            }
+            switch (id)
+            {
+                case VehicleId.Duster:
+                case VehicleId.Bulwark:
+                case VehicleId.Mammoth:
+                case VehicleId.DeLorean:
+                case VehicleId.Batmobile:
+                case VehicleId.Nemesis:
+                case VehicleId.TerzoMillennio:
+                case VehicleId.MercHovercar:
+                case VehicleId.CyberpunkHovercar:
+                case VehicleId.FlyingCar:
+                case VehicleId.SciFiCar:
+                case VehicleId.TronCitizenCar:
+                case VehicleId.RetroCar:
+                case VehicleId.FutureCar:
+                case VehicleId.Whaler:
+                case VehicleId.CyberpunkCar:
+                case VehicleId.Corvette:
+                case VehicleId.MuscleCar:
+                case VehicleId.PoliceCar:
+                case VehicleId.CyberpunkCar2:
+                case VehicleId.MagicSchoolBus:
+                case VehicleId.MagicSchoolBusNormal:
+                case VehicleId.MoonRover:
+                case VehicleId.MoonHauler:
+                case VehicleId.Tumbler:
+                case VehicleId.Batpod:
+                case VehicleId.TumblerRigged:
+                case VehicleId.TumblerTracks:
+                case VehicleId.TumblerCanon:
+                case VehicleId.RoboCopCar:
+                case VehicleId.Ornithopter:
+                case VehicleId.Ecto1:
+                case VehicleId.Cybertruck:
+                case VehicleId.MysteryMachine:
+                case VehicleId.JurassicJeep:
+                case VehicleId.JurassicExplorer:
+                case VehicleId.HummerH2Limo:
+                case VehicleId.HummerH2:
+                case VehicleId.CybertruckVariant:
+                case VehicleId.GadgetMobile1:
+                case VehicleId.GadgetMobile2:
+                case VehicleId.DuneHarvester:
+                case VehicleId.N8FlyingCar:
+                case VehicleId.MenInBlackFlyingCar:
+                case VehicleId.TmntTurtleVan:
+                case VehicleId.OptimusPrimeG1:
+                case VehicleId.OptimusPrimeMovie:
+                case VehicleId.BumblebeeClassicCamaro:
+                case VehicleId.BumblebeeModernCamaro:
+                case VehicleId.KnightRiderKitt:
+                case VehicleId.GreenHornetCar:
+                case VehicleId.MadMaxInterceptor:
+                case VehicleId.GeneralLee:
+                case VehicleId.MuttCuttsVan:
+                case VehicleId.LightningMcQueen:
+                case VehicleId.OscarMayerWienermobile:
+                    return SlotEnvironment.Ground;
+                default:
+                    return SlotEnvironment.Space;
+            }
+        }
+
+        private static float EnvFactor(SlotEnvironment native,
+            SlotEnvironment env)
+        {
+            if (native == env) return 1f;
+            // 75% in the nearer set, 50% in the far set
+            // (Jewel's calls): space ships keep most slots on
+            // the Ground, half Underwater; ground vehicles keep
+            // most in Space, half Underwater; submarines keep
+            // most in Space, half on the Ground.
+            if (native == SlotEnvironment.Space)
+                return env == SlotEnvironment.Ground ? 0.75f : 0.5f;
+            if (native == SlotEnvironment.Ground)
+                return env == SlotEnvironment.Space ? 0.75f : 0.5f;
+            return env == SlotEnvironment.Space ? 0.75f : 0.5f;
+        }
+
+        private static int ScaleSlots(int baseCount, float factor,
+            bool turret)
+        {
+            if (baseCount <= 0 || factor >= 1f) return baseCount;
+            float scaled = baseCount * factor;
+            int result = turret
+                ? (int)System.Math.Floor(scaled)
+                : (int)System.Math.Ceiling(scaled);
+            return System.Math.Max(0, result);
+        }
+
+        private static SlotProfile ScaleProfile(SlotProfile baseProfile,
+            SlotEnvironment native, SlotEnvironment env)
+        {
+            float factor = EnvFactor(native, env);
+            if (factor >= 1f) return baseProfile;
+            SlotProfile p = new SlotProfile(
+                ScaleSlots(baseProfile.Primary, factor, false),
+                ScaleSlots(baseProfile.Secondary, factor, false),
+                ScaleSlots(baseProfile.Turret, factor, true),
+                ScaleSlots(baseProfile.Equipment, factor, false),
+                System.Math.Max(1, (int)System.Math.Ceiling(
+                    baseProfile.Cargo * factor)));
+            p.EquipAll = baseProfile.EquipAll;
+            return p;
+        }
+
+        private static SlotProfile BossProfile()
+        {
+            SlotProfile boss = new SlotProfile(
+                WeaponCatalogue.ByRole(WeaponRole.Primary).Count,
+                WeaponCatalogue.ByRole(WeaponRole.Secondary).Count,
+                WeaponCatalogue.ByRole(WeaponRole.Turret).Count,
+                EquipmentCatalogue.All.Length,
+                100000);
+            boss.EquipAll = true;
+            return boss;
+        }
+
+        /// <summary>Base caps (no paid upgrades) for one
+        /// environment set.</summary>
+        public static SlotProfile BaseFor(VehicleId id,
+            SlotEnvironment env)
         {
             if (id == VehicleId.VoidDragonBossShip)
             {
-                SlotProfile boss = new SlotProfile(
-                    WeaponCatalogue.ByRole(WeaponRole.Primary).Count,
-                    WeaponCatalogue.ByRole(WeaponRole.Secondary).Count,
-                    WeaponCatalogue.ByRole(WeaponRole.Turret).Count,
-                    EquipmentCatalogue.All.Length,
-                    100000);
-                boss.EquipAll = true;
-                return boss;
+                return BossProfile();
             }
             SlotProfile profile;
-            if (Table.TryGetValue(id, out profile))
+            if (!Table.TryGetValue(id, out profile))
+            {
+                profile = new SlotProfile(2, 2, 0, 6, 40);
+            }
+            return ScaleProfile(profile, NativeEnvironment(id), env);
+        }
+
+        public static SlotProfile For(VehicleId id,
+            SlotEnvironment env)
+        {
+            SlotProfile profile = BaseFor(id, env);
+            if (id == VehicleId.VoidDragonBossShip)
             {
                 return profile;
             }
-            return new SlotProfile(2, 2, 0, 6, 40);
+            // Build #417 (Jesse): paid slot upgrades — one
+            // shared level per slot type raises Space, Ground
+            // and Underwater alike, up to the full catalogues
+            // in each set (primary 67, secondary 37, turret 10,
+            // equipment 122; at 122 EquipAll lifts the
+            // one-per-category rule in that set). Cargo levels
+            // add in VehicleData.WithUpgrades (+1,000 t each
+            // set, 100,000 t ceiling).
+            VehicleSaveData entry = VehicleUpgradeLevels.OwnedEntry(id);
+            if (entry != null)
+            {
+                profile.Primary = System.Math.Min(
+                    WeaponCatalogue.ByRole(WeaponRole.Primary).Count,
+                    profile.Primary + System.Math.Max(0, entry.primarySlotLv));
+                profile.Secondary = System.Math.Min(
+                    WeaponCatalogue.ByRole(WeaponRole.Secondary).Count,
+                    profile.Secondary + System.Math.Max(0, entry.secondarySlotLv));
+                profile.Turret = System.Math.Min(
+                    WeaponCatalogue.ByRole(WeaponRole.Turret).Count,
+                    profile.Turret + System.Math.Max(0, entry.turretSlotLv));
+                profile.Equipment = System.Math.Min(
+                    EquipmentCatalogue.All.Length,
+                    profile.Equipment + System.Math.Max(0, entry.equipmentSlotLv));
+                if (profile.Equipment >= EquipmentCatalogue.All.Length)
+                {
+                    profile.EquipAll = true;
+                }
+            }
+            return profile;
         }
 
-        /// <summary>Profile for a loadout key: a VehicleId name, or
-        /// "mod:&lt;id&gt;" for a mod vehicle (mod.json slot fields
-        /// when present, else its hardpoint counts / judgment).</summary>
-        public static SlotProfile ForKey(string key)
+        /// <summary>Caps for the ACTIVE environment set.</summary>
+        public static SlotProfile For(VehicleId id)
+        {
+            return For(id, SlotEnvironments.Current);
+        }
+
+        /// <summary>Profile for a loadout key in one set: a
+        /// VehicleId name, or "mod:&lt;id&gt;" for a mod vehicle.</summary>
+        public static SlotProfile ForKey(string key,
+            SlotEnvironment env)
         {
             if (!string.IsNullOrEmpty(key)
                 && key.StartsWith("mod:", StringComparison.Ordinal))
@@ -80,17 +336,46 @@ namespace Groundfire
                 ModVehicleDef def = ModManager.FindDef(key.Substring(4));
                 if (def != null)
                 {
-                    return ForMod(def);
+                    return ForMod(def, env);
                 }
-                return new SlotProfile(2, 2, 1, 8, 60);
+                return ScaleProfile(new SlotProfile(2, 2, 1, 8, 60),
+                    SlotEnvironment.Space, env);
             }
             VehicleId id;
             if (!string.IsNullOrEmpty(key)
                 && Enum.TryParse(key, out id))
             {
-                return For(id);
+                return For(id, env);
             }
-            return For(VehicleId.Batmobile);
+            return For(VehicleId.Batmobile, env);
+        }
+
+        public static SlotProfile ForKey(string key)
+        {
+            return ForKey(key, SlotEnvironments.Current);
+        }
+
+        public static SlotProfile BaseForKey(string key,
+            SlotEnvironment env)
+        {
+            if (!string.IsNullOrEmpty(key)
+                && key.StartsWith("mod:", StringComparison.Ordinal))
+            {
+                ModVehicleDef def = ModManager.FindDef(key.Substring(4));
+                if (def != null)
+                {
+                    return BaseForMod(def, env);
+                }
+                return ScaleProfile(new SlotProfile(2, 2, 1, 8, 60),
+                    SlotEnvironment.Space, env);
+            }
+            VehicleId id;
+            if (!string.IsNullOrEmpty(key)
+                && Enum.TryParse(key, out id))
+            {
+                return BaseFor(id, env);
+            }
+            return BaseFor(VehicleId.Batmobile, env);
         }
 
         public static SlotProfile ForCurrent()
@@ -98,11 +383,17 @@ namespace Groundfire
             return ForKey(WeaponLoadoutStore.KeyForCurrentVehicle());
         }
 
-        public static SlotProfile ForMod(ModVehicleDef def)
+        /// <summary>Mod base caps: mod.json slot fields when
+        /// present, else hardpoint counts / judgment. Mods have
+        /// no native-environment field, so Space is native
+        /// (Ground 75%, Underwater 50% — Jewel's call).</summary>
+        public static SlotProfile BaseForMod(ModVehicleDef def,
+            SlotEnvironment env)
         {
             if (def == null)
             {
-                return new SlotProfile(2, 2, 1, 8, 60);
+                return ScaleProfile(new SlotProfile(2, 2, 1, 8, 60),
+                    SlotEnvironment.Space, env);
             }
             int primary = def.PrimarySlots > 0 ? def.PrimarySlots
                 : def.PrimaryMounts != null && def.PrimaryMounts.Length > 0
@@ -115,8 +406,44 @@ namespace Groundfire
                     ? Math.Min(2, def.TurretMounts.Length) : 1;
             int equipment = def.EquipmentSlots > 0 ? def.EquipmentSlots : 8;
             int cargo = def.CargoCapacity > 0 ? def.CargoCapacity : 60;
-            return new SlotProfile(primary, secondary, turret,
-                equipment, cargo);
+            return ScaleProfile(
+                new SlotProfile(primary, secondary, turret, equipment, cargo),
+                SlotEnvironment.Space, env);
+        }
+
+        public static SlotProfile ForMod(ModVehicleDef def,
+            SlotEnvironment env)
+        {
+            SlotProfile profile = BaseForMod(def, env);
+            if (def == null) return profile;
+            // Build #417: mod slot upgrades, same shared levels
+            // and ceilings as built-ins, every set alike.
+            ModUpgradeSave levels = VehicleUpgradeLevels.ForMod(def.Id);
+            if (levels != null)
+            {
+                profile.Primary = System.Math.Min(
+                    WeaponCatalogue.ByRole(WeaponRole.Primary).Count,
+                    profile.Primary + System.Math.Max(0, levels.primarySlotLv));
+                profile.Secondary = System.Math.Min(
+                    WeaponCatalogue.ByRole(WeaponRole.Secondary).Count,
+                    profile.Secondary + System.Math.Max(0, levels.secondarySlotLv));
+                profile.Turret = System.Math.Min(
+                    WeaponCatalogue.ByRole(WeaponRole.Turret).Count,
+                    profile.Turret + System.Math.Max(0, levels.turretSlotLv));
+                profile.Equipment = System.Math.Min(
+                    EquipmentCatalogue.All.Length,
+                    profile.Equipment + System.Math.Max(0, levels.equipmentSlotLv));
+            }
+            if (profile.Equipment >= EquipmentCatalogue.All.Length)
+            {
+                profile.EquipAll = true;
+            }
+            return profile;
+        }
+
+        public static SlotProfile ForMod(ModVehicleDef def)
+        {
+            return ForMod(def, SlotEnvironments.Current);
         }
 
         public static string Describe(SlotProfile p)
@@ -125,6 +452,21 @@ namespace Groundfire
                 + " secondary, " + p.Turret + " turret, "
                 + p.Equipment + " equipment, " + p.Cargo + " t cargo"
                 + (p.EquipAll ? " (equips everything)" : "");
+        }
+
+        /// <summary>All three sets, one line each, labelled
+        /// Space / Ground / Underwater.</summary>
+        public static string DescribeAll(string key)
+        {
+            string text = "";
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[i];
+                if (i > 0) text += "\n";
+                text += SlotEnvironments.Label(env) + ": "
+                    + Describe(ForKey(key, env));
+            }
+            return text;
         }
 
         private static readonly Dictionary<VehicleId, SlotProfile> Table =
@@ -517,5 +859,79 @@ namespace Groundfire
             { VehicleId.OscarMayerWienermobile, new SlotProfile(1, 1, 0, 6, 40) }, // Oscar Mayer Wienermobile judgment
         };
     }
-}
 
+    /// <summary>Build #417 (Jesse): upgrade levels lookup —
+    /// built-ins read their VehicleSaveData entry; mods read
+    /// the additive SaveData.modUpgrades list, kept here and
+    /// written/read via GameManager's save events (the
+    /// KaamoClubStorage pattern).</summary>
+    public static class VehicleUpgradeLevels
+    {
+        private static readonly Dictionary<string, ModUpgradeSave> s_mods =
+            new Dictionary<string, ModUpgradeSave>();
+        private static bool s_subscribed;
+
+        public static VehicleSaveData OwnedEntry(VehicleId id)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.OwnedVehicles == null) return null;
+            for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+            {
+                if (gm.OwnedVehicles[i] != null
+                    && gm.OwnedVehicles[i].id == id)
+                {
+                    return gm.OwnedVehicles[i];
+                }
+            }
+            return null;
+        }
+
+        public static ModUpgradeSave ForMod(string modId)
+        {
+            EnsureSubscribed();
+            if (string.IsNullOrEmpty(modId)) return null;
+            ModUpgradeSave entry;
+            return s_mods.TryGetValue(modId, out entry) ? entry : null;
+        }
+
+        public static ModUpgradeSave ForModOrCreate(string modId)
+        {
+            EnsureSubscribed();
+            ModUpgradeSave entry = ForMod(modId);
+            if (entry == null)
+            {
+                entry = new ModUpgradeSave { modId = modId };
+                s_mods[modId] = entry;
+            }
+            return entry;
+        }
+
+        public static void EnsureSubscribed()
+        {
+            if (s_subscribed) return;
+            s_subscribed = true;
+            GameManager.OnBuildSaveData += OnBuildSaveData;
+            GameManager.OnApplySaveData += OnApplySaveData;
+        }
+
+        private static void OnBuildSaveData(SaveData data)
+        {
+            if (data == null) return;
+            data.modUpgrades = new List<ModUpgradeSave>(s_mods.Values);
+        }
+
+        private static void OnApplySaveData(SaveData data)
+        {
+            s_mods.Clear();
+            if (data == null || data.modUpgrades == null) return;
+            for (int i = 0; i < data.modUpgrades.Count; i++)
+            {
+                ModUpgradeSave entry = data.modUpgrades[i];
+                if (entry != null && !string.IsNullOrEmpty(entry.modId))
+                {
+                    s_mods[entry.modId] = entry;
+                }
+            }
+        }
+    }
+}

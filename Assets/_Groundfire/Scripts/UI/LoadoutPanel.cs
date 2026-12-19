@@ -279,12 +279,18 @@ namespace Groundfire
                 ? gameManager.EffectiveVehicleData().DisplayName
                 : "Vehicle";
             EconomyManager economy = EconomyManager.Instance;
-            subtitleText.text = economy != null
-                ? vehicleName + " — Cargo " + economy.CargoUsed + "/" + economy.CargoCapacity
-                : vehicleName;
+            subtitleText.text = vehicleName + " — "
+                + SlotEnvironments.Label(SlotEnvironments.Current)
+                + " slots"
+                + (economy != null
+                    ? " · Cargo " + economy.CargoUsed + "/"
+                        + economy.CargoCapacity
+                    : "");
 
             // FITTED section.
-            AddSectionHeader("FITTED — " + fitted.Count + "/"
+            AddSectionHeader("FITTED — "
+                + SlotEnvironments.Label(SlotEnvironments.Current)
+                + " " + fitted.Count + "/"
                 + VehicleSlots.ForKey(key).Equipment);
             if (fitted.Count == 0)
             {
@@ -459,7 +465,8 @@ namespace Groundfire
             RebuildRows();
             ShowToast(fittedNow
                 ? "Fitted " + def.Name + "."
-                : "Equipment slots are full (20/20) — unequip one first.");
+                : SlotEnvironments.Label(SlotEnvironments.Current)
+                    + " equipment slots are full — unequip one first.");
         }
 
         private void OnUnequipClicked(string equipmentId)

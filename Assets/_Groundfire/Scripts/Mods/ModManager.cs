@@ -216,7 +216,9 @@ namespace Groundfire
                 WeaponFireRate);
             // Build #416: the mod's own cargo (the constructor
             // takes the built-in profile for the placeholder id).
-            data.CargoCapacity = CargoCapacity;
+            // Build #417: scaled to the active Space / Ground /
+            // Underwater set (mods are Space-native).
+            data.CargoCapacity = VehicleSlots.ForMod(this).Cargo;
             return data;
         }
     }

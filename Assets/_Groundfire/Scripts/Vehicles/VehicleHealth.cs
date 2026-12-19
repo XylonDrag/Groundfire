@@ -130,6 +130,15 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #417 (Jesse, Ginoya video): hull regen
+            // pauses while supernova radiation is damaging
+            // the ship, like the repair bot / Phoenix recharge
+            // in EquipmentSystems — otherwise it out-heals the
+            // 2 HP/s drain and the hull never visibly drops.
+            if (EquipmentSystems.SupernovaRadiationDamagingNow())
+            {
+                return;
+            }
             float regen = EquipmentEffects.HullRegenPerSec();
             if (regen <= 0f || Health >= MaxHealth)
             {

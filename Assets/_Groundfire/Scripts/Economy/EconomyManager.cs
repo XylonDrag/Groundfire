@@ -201,16 +201,45 @@ namespace Groundfire
         /// Add (delta &gt; 0) or remove (delta &lt; 0) cargo. Holdings are
         /// clamped at zero; removing more than held just empties the stack.
         /// This is a mutation path alongside Buy/Sell (used by raider drops
-        /// and mission delivery consumption).
+        /// and mission delivery consumption). Build #417 (Jesse,
+        /// cargo 225/60t screenshot): a positive add is clamped
+        /// to the free room, so no caller can push the hold over
+        /// capacity — callers pre-checked, but the asteroid core
+        /// and the Khador refund did not. Returns the amount
+        /// actually added (negative for a removal). Existing
+        /// overfull cargo (save load, capacity shrink) is kept,
+        /// never deleted here; GarageUI blocks leaving the
+        /// hangar until it is sold/stored below full.
         /// </summary>
-        public void AddCargo(CommodityId commodity, int delta)
+        public int AddCargo(CommodityId commodity, int delta)
         {
             if (delta == 0)
             {
-                return;
+                return 0;
+            }
+            if (delta > 0)
+            {
+                int room = CargoCapacity - CargoUsed;
+                if (room < 0) room = 0;
+                if (delta > room) delta = room;
+                if (delta == 0) return 0;
             }
             int next = Mathf.Max(0, GetCargo(commodity) + delta);
+            int applied = next - GetCargo(commodity);
             cargo[commodity] = next;
+            return applied;
+        }
+
+        /// <summary>Build #417: tons over capacity (0 when the
+        /// hold fits). Overfull happens when capacity shrinks
+        /// under existing cargo or a save loads overfull.</summary>
+        public int CargoOverfullBy
+        {
+            get
+            {
+                int over = CargoUsed - CargoCapacity;
+                return over > 0 ? over : 0;
+            }
         }
 
         public int CargoUsed
