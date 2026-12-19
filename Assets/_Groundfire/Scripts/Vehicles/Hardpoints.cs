@@ -776,6 +776,16 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.70f, 0.35f, -3.25f), new Vector3(-0.70f, 0.35f, -3.25f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.35f, -3.42f), new Vector3(-0.70f, 0.35f, -3.42f) },
                     };
+                case VehicleId.CloudCutter:
+                    // 2026-12-18 build #412: computed defaults (source GLB has no hardpoints) from converted bounds 4.78 W x 1.60 H x 6.85 L m, y from ground: primaries on the front wing roots, secondaries toward the wingtips, turrets on the canopy spine, engines/exhaust at the twin rear ports.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.55f, 0.85f, 1.90f), new Vector3(-1.55f, 0.85f, 1.90f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(2.20f, 0.95f, -0.40f), new Vector3(-2.20f, 0.95f, -0.40f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 1.62f, 0.20f), new Vector3(0f, 1.35f, -1.90f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.55f, 0.55f, -3.30f), new Vector3(-0.55f, 0.55f, -3.30f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.55f, 0.55f, -3.45f), new Vector3(-0.55f, 0.55f, -3.45f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

@@ -108,14 +108,63 @@ namespace Groundfire
                 ? GameManager.Instance.PlayerVehicle : null);
         }
 
+        // Build #411 (Jesse 2026-12-18): dock from any side of
+        // a ground hangar. The shelter is 30.6 x 45.9 m, set
+        // back 12 m, so its back wall lands 27.3 m behind the
+        // pad centre and its back corners 31.3 m out -- both
+        // OUTSIDE the towns' 25 m zone. A ship that came in
+        // behind the hangar and got close to the wall was
+        // never inside the zone: no prompt, no auto-dock, and
+        // the DOCK in-place / autopilot capture radius (this
+        // same EffectiveRadiusFor) could not be reached
+        // through the shelter either. Ground drive-to garages
+        // therefore get a proximity floor that clears the
+        // whole footprint with room to spare: close to the
+        // hangar at any area -- front, sides, back, corners --
+        // is inside dock reach. Space / sky / water / mine
+        // zones keep their own radii exactly.
+        public const float GroundHangarDockRadiusMetres = 45f;
+
+        // IsDriveToGarage allocates (GroundTownsFor builds an
+        // array) and EffectiveRadiusFor runs per zone per
+        // frame in the distance-entry check, so the answer is
+        // cached against the town it was computed for.
+        private TownId driveToGarageCachedTown;
+        private bool driveToGarageCached;
+        private bool driveToGarageCacheValid;
+
+        private bool IsGroundHangarZone
+        {
+            get
+            {
+                if (!driveToGarageCacheValid
+                    || driveToGarageCachedTown != town)
+                {
+                    driveToGarageCachedTown = town;
+                    driveToGarageCached = IsDriveToGarage;
+                    driveToGarageCacheValid = true;
+                }
+                return driveToGarageCached;
+            }
+        }
+
         /// <summary>Build #398: this zone's dock reach for a
         /// vehicle -- prompt, INTERACT, auto-dock, DOCK
         /// in-place, autopilot capture and the collision
         /// safe-zone all share it, so a large hull docks at the
-        /// same hull-edge distance a small one does.</summary>
+        /// same hull-edge distance a small one does. Build
+        /// #411: ground hangars floor at
+        /// GroundHangarDockRadiusMetres so any side of the
+        /// shelter is in reach (see above).</summary>
         public float EffectiveRadiusFor(VehicleController controller)
         {
-            return Radius + DockAllowanceFor(controller);
+            float radius = Radius;
+            if (IsGroundHangarZone
+                && radius < GroundHangarDockRadiusMetres)
+            {
+                radius = GroundHangarDockRadiusMetres;
+            }
+            return radius + DockAllowanceFor(controller);
         }
 
         // 2026-12-03 (build #81, Jesse): "When the user docks at

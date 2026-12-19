@@ -110,11 +110,13 @@ namespace Groundfire
             if (!loadouts.TryGetValue(key, out loadout))
             {
                 loadout = new WeaponLoadout();
-                // Build #391 / v383: the free starter turret
-                // follows the starter — the GoF2 Specter now
-                // (the Batmobile keeps the default it always had).
+                // Build #412: the free starter turret follows
+                // the starter — the Cloud Cutter now (the
+                // Batmobile and Specter keep the default they
+                // always had).
                 if (key == VehicleId.Batmobile.ToString()
-                    || key == VehicleId.Gof2Specter.ToString())
+                    || key == VehicleId.Gof2Specter.ToString()
+                    || key == VehicleId.CloudCutter.ToString())
                 {
                     loadout.turretSlot1 = DefaultBatmobileTurret;
                     if (!owned.Contains(DefaultBatmobileTurret))

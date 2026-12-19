@@ -1357,6 +1357,12 @@ namespace Groundfire
                 // 2026-12-17 build #401 (v393): Lightning McQueen supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to his reference (bright red, Rust-eze hood/spoiler, 95 doors/roof readable both sides in scene space, lightning bolt, eyes, smile, Lightyear tyres red rims). Nose +Z, twin exhaust pipes under the rear — flame diameter 0.25 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "LightningMcQueen", "LightningMcQueen", 0.00343454f, 1.106f, 3.42f, 2.21f, 6.85f, exhaustSettings, 0.25f);
             }
+            else if (id == VehicleId.CloudCutter)
+            {
+                frontZ = 3.425f;
+                // 2026-12-18 build #412: Cloud Cutter supplied by Jesse (no author in GLB metadata), credited Jesse; his Spectre flying-car design. Nose +Z (headlights), rear wing + taillight strip -Z, twin rear exhausts — flame diameter 0.35 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "CloudCutter", "CloudCutter", 0.00343454f, 0.802f, 4.78f, 1.60f, 6.85f, exhaustSettings, 0.35f);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

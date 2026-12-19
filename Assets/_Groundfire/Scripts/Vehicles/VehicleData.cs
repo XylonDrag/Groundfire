@@ -2314,6 +2314,10 @@ namespace Groundfire
                     // 2026-12-17 build #401 (v393): stats PROPOSED (Jewel's calls) — Lightning McQueen, 6.85 m min-scale rule, Piston Cup racer.
                     return new VehicleData(VehicleId.LightningMcQueen, "Lightning McQueen",
                         65000, 68f, 48f, 1.8f, 750f, 4, "Heavy MG", 16f, 6f);
+                case VehicleId.CloudCutter:
+                    // 2026-12-18 build #412: stats PROPOSED (Jewel's calls) — Cloud Cutter, Jesse's Spectre flying car, 6.85 m min-scale rule, fast starter.
+                    return new VehicleData(VehicleId.CloudCutter, "Cloud Cutter",
+                        45000, 58f, 40f, 1.8f, 900f, 8, "Heavy MG", 14f, 6f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

@@ -1289,6 +1289,10 @@ namespace Groundfire
                 {
                     continue;
                 }
+                if (!GarageStock.IsStocked(id, currentTown, owned.Contains(id)))
+                {
+                    continue;
+                }
                 for (int i = 0; i < categories.Length; i++)
                 {
                     if (categories[i] == VehicleOrigin.OriginCategory.All
@@ -1303,6 +1307,11 @@ namespace Groundfire
                 ModVehicleDef def = ModManager.Mods[i];
                 if (def == null || !VehicleOrigin.PassesOwnership(
                         ModManager.IsOwned(def.Id), selectedOwnershipFilter))
+                {
+                    continue;
+                }
+                if (!GarageStock.IsModStocked(def, currentTown,
+                        ModManager.IsOwned(def.Id)))
                 {
                     continue;
                 }
@@ -4353,6 +4362,8 @@ namespace Groundfire
             // passes it too (an owned featured card never pins under
             // For Sale, and vice versa).
             AddOwnershipCompactFilterRow();
+            // Build #412 (Jesse): faction stock at this garage.
+            AddInfoRow(GarageStock.Describe(currentTown));
             VehicleId featuredId;
             ModVehicleDef featuredMod;
             SelectedVehicle(out featuredId, out featuredMod);
@@ -4474,6 +4485,8 @@ namespace Groundfire
                 VehicleId.MuttCuttsVan,
                 // 2026-12-17 build #401 (v393): Lightning McQueen, 65,000 cr proposed — one uniform roster in every garage.
                 VehicleId.LightningMcQueen,
+                // 2026-12-18 build #412: Cloud Cutter, 45,000 cr proposed — one uniform roster in every garage; also the new-game starter.
+                VehicleId.CloudCutter,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
@@ -4621,7 +4634,10 @@ namespace Groundfire
                     // returns true for all ids (kept: the uniform
                     // roster gate lives here if a future vehicle is
                     // ever restricted again).
-                    if (!VehicleData.IsStockedAt(order[i], currentTown))
+                    // Build #412 (Jesse): faction stock -- owned,
+                    // current and Cloud Cutter always listed.
+                    if (!GarageStock.IsStocked(order[i], currentTown,
+                            IsOwned(order[i]) || order[i] == featuredId))
                         continue;
                     // 2026-11-30 (Jesse): origin filter — only the
                     // selected origin lists (All shows everything).
@@ -4677,6 +4693,11 @@ namespace Groundfire
                     Debug.LogWarning("[GarageUI] Skipping null mod entry at index " + i + ".");
                     continue;
                 }
+                // Build #412 (Jesse): faction stock for mods.
+                if (!GarageStock.IsModStocked(def, currentTown,
+                        ModManager.IsOwned(def.Id)
+                        || (featuredMod != null && def.Id == featuredMod.Id)))
+                    continue;
                 // 2026-11-30 (Jesse): origin filter — mods are their
                 // own category (VehicleOrigin.IsInCategoryForMod), so
                 // they only list under All, Imported mods, or — for a

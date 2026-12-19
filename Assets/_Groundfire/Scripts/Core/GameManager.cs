@@ -139,16 +139,16 @@ namespace Groundfire
             // Mods: scan once at startup so the Mods folder exists and
             // any installed mod vehicles are known before first use.
             ModManager.Scan();
-            // 2026-12-15 (build #391 / v383, Jesse): the starter is
-            // the GoF2 Specter (ship 44, "Spectre"), owned from the
-            // start; the 1989 Batmobile is a garage-shop vehicle
-            // now. New-game default only — loaded saves keep
-            // whatever vehicle they own (ApplySaveData untouched).
-            CurrentVehicle = VehicleId.Gof2Specter;
+            // 2026-12-18 (build #412, Jesse): the starter is the
+            // Cloud Cutter, his Spectre flying-car design, owned
+            // from the start. New-game default only — loaded
+            // saves keep whatever vehicle they own
+            // (ApplySaveData untouched).
+            CurrentVehicle = VehicleId.CloudCutter;
             CurrentTown = TownId.Dusthaven;
             CurrentWorld = WorldId.Terran;
             OwnedVehicles = new List<VehicleSaveData>();
-            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Gof2Specter, engineLv = 0, armorLv = 0, cargoLv = 0 });
+            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.CloudCutter, engineLv = 0, armorLv = 0, cargoLv = 0 });
         }
 
         // UI under the New Input System needs an EventSystem with an
@@ -528,21 +528,21 @@ namespace Groundfire
             Reputation = StartingReputation;
             PlaytimeSeconds = 0f;
             savedFuel = StartingFuel;
-            // Build #391 / v383 (Jesse): new game starts in the
-            // GoF2 Specter, not the Batmobile. Existing saves are
-            // never rewritten by this — only StartNewGame/Awake.
-            CurrentVehicle = VehicleId.Gof2Specter;
+            // Build #412 (Jesse): new game starts in the Cloud
+            // Cutter. Existing saves are never rewritten by
+            // this — only StartNewGame/Awake.
+            CurrentVehicle = VehicleId.CloudCutter;
             CurrentTown = TownId.Dusthaven;
             CurrentWorld = WorldId.Terran;
             OwnedVehicles = new List<VehicleSaveData>();
-            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Gof2Specter, engineLv = 0, armorLv = 0, cargoLv = 0 });
+            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.CloudCutter, engineLv = 0, armorLv = 0, cargoLv = 0 });
             // New Game also resets mod ownership/selection (same rule
-            // as built-in vehicles above: only the Specter is kept).
+            // as built-in vehicles above: only the Cloud Cutter is kept).
             ModManager.ClearSelection();
             ModManager.OwnedModIds.Clear();
             // Garage weapons: only the starter's default survives
-            // (the Specter's free Hammerhead D1 turret, re-created
-            // on first access — see WeaponLoadoutStore).
+            // (the Cloud Cutter's free Hammerhead D1 turret,
+            // re-created on first access — see WeaponLoadoutStore).
             WeaponLoadoutStore.ResetForNewGame();
             // Garage equipment: nothing owned, nothing fitted on a
             // new game (see EquipmentLoadoutStore).

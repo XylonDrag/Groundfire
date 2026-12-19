@@ -486,7 +486,9 @@ namespace Groundfire
         // 2026-12-17 build #401 (v393): Mutt Cutts Van — supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to Jesse's reference, front wheels straightened.
         MuttCuttsVan = 383,
         // 2026-12-17 build #401 (v393): Lightning McQueen — supplied by Jesse (no author in GLB metadata), credited Jesse; retextured to Jesse's reference (Rust-eze, 95, lightning bolt, eyes, smile).
-        LightningMcQueen = 384 }
+        LightningMcQueen = 384,
+        // 2026-12-18 build #412: Cloud Cutter — Jesse's Spectre flying-car design turned into a 3D model by Jesse (no author in GLB metadata), credited Jesse; starting vehicle for new games.
+        CloudCutter = 385 }
 
     public static class WorldData
     {

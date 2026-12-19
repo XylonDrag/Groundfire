@@ -250,6 +250,7 @@ namespace Groundfire
                 case VehicleId.GeneralLee: return 6.85f;
                 case VehicleId.MuttCuttsVan: return 6.85f;
                 case VehicleId.LightningMcQueen: return 6.85f;
+                case VehicleId.CloudCutter: return 6.85f;
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;
                 case VehicleId.TumblerTracks: return 4.62f;
