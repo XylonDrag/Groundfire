@@ -1,0 +1,482 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// NPC cargo drops (build #409 / v401, Jesse 2026-12-18):
+    /// "Every npc should carry 1 to 50 tons of a random item,
+    /// weapon, equipment, or commodity. If the user destroys
+    /// the npc the cargo the npc was carrying should float in
+    /// the location where the npc was, if the user has a
+    /// tractor beam installed then the tractor beam will pull
+    /// the cargo to the user's ship and then it will be added
+    /// to the user's cargo. If the user does not have a
+    /// tractor beam equipped, then the cargo will just float
+    /// there and will only float for 5 minutes before it
+    /// disappears or if the user leaves the area beyond 1,000
+    /// meters then the cargo will disappear."
+    ///
+    /// Rules as built:
+    ///   - Contents rolled at death (the NPC "carried" it):
+    ///     1-50 t, one random commodity (qty = tons), weapon
+    ///     (1 copy, mass = tons) or equipment (1 copy, mass =
+    ///     tons), equal thirds. Mission-only goods are excluded
+    ///     (price-0 commodities Secure Container / Secure Cabin,
+    ///     NotBuyable weapons, price-0 equipment).
+    ///   - The crate floats at the death position, labelled
+    ///     with icon + "NN t Name", in every environment
+    ///     (ground / sky / space / underwater — it is a plain
+    ///     render-space object, no world gating).
+    ///   - Tractor beam fitted: the fitted beam's own profile
+    ///     applies (AsteroidMining lock time / arc / homing
+    ///     speed / ray colour+width, builds #193/#194) and the
+    ///     crate homes to the ship; on arrival the contents go
+    ///     into cargo (commodity) or the owned store
+    ///     (weapon / equipment copy).
+    ///   - Capacity: a commodity drop adds what fits; the
+    ///     remainder stays floating in the crate (label
+    ///     updates, timer keeps running) and the beam retries
+    ///     once space frees up. A weapon / equipment drop is
+    ///     indivisible: if its tonnage does not fit the free
+    ///     cargo space it stays floating whole. Toasts say so.
+    ///   - No tractor beam: no collection (Jesse's rule as
+    ///     stated) — the crate just floats, labelled, for
+    ///     5 minutes, and disappears early if the player moves
+    ///     beyond 1,000 m from it. The 1,000 m rule applies
+    ///     with a beam fitted too (leaving the area abandons
+    ///     the drop), as does the 5-minute lifetime.
+    ///   - Callers: NpcAI.Die and RaiderAI.Die (every NPC
+    ///     kind — traffic, police, raiders, moon, water,
+    ///     drive-only). Excluded: the player's wingmen and
+    ///     practice-range dummies (not cargo carriers), and
+    ///     despawns (only destruction drops cargo).
+    /// </summary>
+    public class NpcCargoDrop : MonoBehaviour
+    {
+        public const int MinTons = 1;
+        public const int MaxTons = 50;
+        public const float LifeSeconds = 300f;      // 5 minutes
+        public const float AbandonRangeM = 1000f;   // beyond = gone
+        private const float CollectRadiusM = 8f;
+        private const float RetrySeconds = 3f;
+
+        public enum DropKind { Commodity, Weapon, Equipment }
+
+        public DropKind Kind { get; private set; }
+        public int Tons { get; private set; }
+        public string DisplayName { get; private set; }
+
+        private CommodityId commodity;
+        private string itemId;
+        private float life = LifeSeconds;
+        private float lockTimer;
+        private float retryTimer;
+        private Vector3 velocity;
+        private bool resolved;
+        private TextMesh label;
+        private Transform billboard;
+        private LineRenderer ray;
+        private string beamId;
+
+        private static readonly List<NpcCargoDrop> active =
+            new List<NpcCargoDrop>();
+        public static int ActiveCount { get { return active.Count; } }
+
+        /// <summary>Roll a destroyed NPC's cargo and float it at
+        /// the death position. Called from NpcAI.Die /
+        /// RaiderAI.Die only.</summary>
+        public static NpcCargoDrop SpawnAt(Vector3 position)
+        {
+            int tons = Random.Range(MinTons, MaxTons + 1);
+            DropKind kind = (DropKind)Random.Range(0, 3);
+            CommodityId commodityId = CommodityId.Scrap;
+            string id = null;
+            string name = null;
+            Sprite icon = null;
+            Color tint;
+
+            if (kind == DropKind.Commodity)
+            {
+                // Re-roll past mission-only price-0 goods.
+                for (int tries = 0; tries < 20; tries++)
+                {
+                    commodityId = (CommodityId)Random.Range(
+                        0, CommodityData.CommodityCount);
+                    if (CommodityData.BasePrice(commodityId) > 0)
+                    {
+                        break;
+                    }
+                }
+                if (CommodityData.BasePrice(commodityId) <= 0)
+                {
+                    commodityId = CommodityId.Scrap;
+                }
+                name = CommodityData.DisplayName(commodityId);
+                icon = ItemIcons.ForCommodity(commodityId);
+                tint = new Color(0.35f, 0.95f, 0.55f);
+            }
+            else if (kind == DropKind.Weapon)
+            {
+                WeaponDef def = null;
+                for (int tries = 0; tries < 20; tries++)
+                {
+                    def = WeaponCatalogue.All[
+                        Random.Range(0, WeaponCatalogue.All.Length)];
+                    if (def != null && !def.NotBuyable && def.Price > 0)
+                    {
+                        break;
+                    }
+                    def = null;
+                }
+                if (def == null)
+                {
+                    return SpawnCommodityFallback(position, tons);
+                }
+                id = def.Id;
+                name = def.Name;
+                icon = ItemIcons.ForWeapon(def);
+                tint = new Color(1.0f, 0.62f, 0.15f);
+            }
+            else
+            {
+                EquipmentDef def = null;
+                for (int tries = 0; tries < 20; tries++)
+                {
+                    def = EquipmentCatalogue.All[
+                        Random.Range(0, EquipmentCatalogue.All.Length)];
+                    if (def != null && def.Price > 0)
+                    {
+                        break;
+                    }
+                    def = null;
+                }
+                if (def == null)
+                {
+                    return SpawnCommodityFallback(position, tons);
+                }
+                id = def.Id;
+                name = def.Name;
+                icon = ItemIcons.ForEquipment(def.Id);
+                tint = new Color(0.65f, 0.55f, 1.0f);
+            }
+
+            return Build(position, kind, tons, commodityId, id,
+                name, icon, tint);
+        }
+
+        private static NpcCargoDrop SpawnCommodityFallback(
+            Vector3 position, int tons)
+        {
+            return Build(position, DropKind.Commodity, tons,
+                CommodityId.Scrap, null,
+                CommodityData.DisplayName(CommodityId.Scrap),
+                ItemIcons.ForCommodity(CommodityId.Scrap),
+                new Color(0.35f, 0.95f, 0.55f));
+        }
+
+        private static NpcCargoDrop Build(Vector3 position,
+            DropKind kind, int tons, CommodityId commodityId,
+            string id, string name, Sprite icon, Color tint)
+        {
+            GameObject root = new GameObject("NpcCargoDrop");
+            root.transform.position = position;
+
+            // Crate: tinted cube, no collider (visual only —
+            // shots and the ship pass through; collection is
+            // the tractor beam's job).
+            GameObject crate = GameObject.CreatePrimitive(
+                PrimitiveType.Cube);
+            crate.name = "CargoCrate";
+            crate.transform.SetParent(root.transform, false);
+            crate.transform.localScale = Vector3.one * 2.2f;
+            Object.Destroy(crate.GetComponent<Collider>());
+            Material mat = AsteroidMining.CreateBeamMaterial(tint);
+            if (mat != null)
+            {
+                crate.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            }
+
+            NpcCargoDrop drop = root.AddComponent<NpcCargoDrop>();
+            drop.Kind = kind;
+            drop.Tons = tons;
+            drop.commodity = commodityId;
+            drop.itemId = id;
+            drop.DisplayName = name;
+            drop.velocity = Random.onUnitSphere * 1.5f;
+
+            // Billboard group: item icon + label, upright to the
+            // camera at any roll (same rule as neighbour labels).
+            GameObject bb = new GameObject("CargoBillboard");
+            bb.transform.SetParent(root.transform, false);
+            bb.transform.localPosition = new Vector3(0f, 3.2f, 0f);
+            drop.billboard = bb.transform;
+
+            if (icon != null)
+            {
+                GameObject iconObj = new GameObject("CargoIcon");
+                iconObj.transform.SetParent(bb.transform, false);
+                iconObj.transform.localPosition =
+                    new Vector3(0f, 1.6f, 0f);
+                SpriteRenderer sr =
+                    iconObj.AddComponent<SpriteRenderer>();
+                sr.sprite = icon;
+                float h = icon.bounds.size.y;
+                float s = h > 0.001f ? 2.4f / h : 1f;
+                iconObj.transform.localScale = Vector3.one * s;
+            }
+
+            GameObject labelObj = new GameObject("CargoLabel");
+            labelObj.transform.SetParent(bb.transform, false);
+            // TextMesh reads from its -Z side: +Z away from the
+            // camera (the gate-sign / neighbour-label rule).
+            labelObj.transform.localRotation =
+                Quaternion.Euler(0f, 180f, 0f);
+            drop.label = labelObj.AddComponent<TextMesh>();
+            drop.label.font =
+                Resources.GetBuiltinResource<Font>("Arial.ttf");
+            drop.label.fontSize = 48;
+            drop.label.characterSize = 0.22f;
+            drop.label.anchor = TextAnchor.MiddleCenter;
+            drop.label.alignment = TextAlignment.Center;
+            drop.label.color = tint;
+            drop.RefreshLabel();
+
+            active.Add(drop);
+            return drop;
+        }
+
+        private void RefreshLabel()
+        {
+            if (label != null)
+            {
+                label.text = Tons + " t " + DisplayName;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            active.Remove(this);
+        }
+
+        private void Update()
+        {
+            if (resolved)
+            {
+                return;
+            }
+            float dt = Time.deltaTime;
+            life -= dt;
+            if (life <= 0f)
+            {
+                Expire("Cargo drop lost — " + Tons + " t "
+                    + DisplayName + " drifted away.");
+                return;
+            }
+
+            GameManager gm = GameManager.Instance;
+            Transform ship = gm != null && gm.PlayerVehicle != null
+                ? gm.PlayerVehicle.transform : null;
+            if (ship == null)
+            {
+                return;
+            }
+            float dist = Vector3.Distance(transform.position,
+                ship.position);
+            if (dist > AbandonRangeM)
+            {
+                Expire(null); // left the area: silently gone
+                return;
+            }
+
+            // Billboard upright to camera; label grows a little
+            // with distance so it stays readable, capped.
+            Camera cam = Camera.main;
+            if (cam != null && billboard != null)
+            {
+                billboard.rotation = Quaternion.LookRotation(
+                    billboard.position - cam.transform.position,
+                    cam.transform.up);
+                float s = Mathf.Clamp(dist / 120f, 1f, 4f);
+                billboard.localScale = Vector3.one * s;
+            }
+
+            EquipmentDef beam = AsteroidMining.FittedTractorBeam();
+            bool homing = false;
+            if (beam != null)
+            {
+                if (beam.Id != beamId)
+                {
+                    // Beam (re)fitted while the drop floats:
+                    // its lock starts from the fitting.
+                    beamId = beam.Id;
+                    lockTimer =
+                        AsteroidMining.TractorBeamLockSeconds(beamId);
+                }
+                if (lockTimer > 0f)
+                {
+                    lockTimer -= dt;
+                }
+                if (retryTimer > 0f)
+                {
+                    retryTimer -= dt;
+                }
+                homing = lockTimer <= 0f && retryTimer <= 0f
+                    && InBeamArc(ship, beamId);
+            }
+            else
+            {
+                beamId = null;
+            }
+
+            if (homing)
+            {
+                if (dist <= CollectRadiusM)
+                {
+                    Collect();
+                    return;
+                }
+                float factor =
+                    AsteroidMining.TractorBeamHomingSpeedFactor(beamId);
+                Vector3 desired = (ship.position - transform.position)
+                    .normalized
+                    * Mathf.Min(120f, 25f + dist * 0.6f) * factor;
+                velocity = Vector3.MoveTowards(velocity, desired,
+                    60f * factor * dt);
+            }
+            else
+            {
+                // Float: gentle drift, damped so it stays near
+                // the death spot.
+                velocity = Vector3.MoveTowards(velocity,
+                    Vector3.zero, 1.5f * dt);
+            }
+            transform.position += velocity * dt;
+            transform.Rotate(Vector3.up, 30f * dt, Space.Self);
+            UpdateRay(homing || (beam != null && lockTimer > 0f),
+                ship);
+        }
+
+        private bool InBeamArc(Transform ship, string id)
+        {
+            float half = AsteroidMining.TractorBeamArcHalfAngleDeg(id);
+            if (half >= 180f)
+            {
+                return true;
+            }
+            Vector3 toDrop = transform.position - ship.position;
+            if (toDrop.sqrMagnitude < 0.01f)
+            {
+                return true;
+            }
+            return Vector3.Angle(ship.forward, toDrop) <= half;
+        }
+
+        private void UpdateRay(bool rayOn, Transform ship)
+        {
+            if (!rayOn)
+            {
+                if (ray != null)
+                {
+                    ray.enabled = false;
+                }
+                return;
+            }
+            if (ray == null)
+            {
+                GameObject rayObj = new GameObject("CargoTractorRay");
+                rayObj.transform.SetParent(transform, false);
+                ray = rayObj.AddComponent<LineRenderer>();
+                ray.positionCount = 2;
+                ray.useWorldSpace = true;
+                ray.material = AsteroidMining.CreateBeamMaterial(
+                    AsteroidMining.TractorBeamRayColor(beamId));
+            }
+            float width = AsteroidMining.TractorBeamRayWidth(beamId);
+            ray.startWidth = width;
+            ray.endWidth = width;
+            ray.enabled = true;
+            ray.SetPosition(0, ship.position);
+            ray.SetPosition(1, transform.position);
+        }
+
+        private void Collect()
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            int free = economy != null
+                ? Mathf.Max(0,
+                    economy.CargoCapacity - economy.CargoUsed)
+                : 0;
+
+            if (Kind == DropKind.Commodity)
+            {
+                int added = Mathf.Min(Tons, free);
+                if (added > 0 && economy != null)
+                {
+                    economy.AddCargo(commodity, added);
+                    Tons -= added;
+                }
+                if (Tons <= 0)
+                {
+                    Toast("Tractor beam recovered +" + added + " t "
+                        + DisplayName + ".");
+                    resolved = true;
+                    Destroy(gameObject);
+                    return;
+                }
+                RefreshLabel();
+                retryTimer = RetrySeconds;
+                velocity = Vector3.zero;
+                Toast(added > 0
+                    ? "Cargo full — +" + added + " t " + DisplayName
+                        + " taken, " + Tons + " t still floating."
+                    : "Cargo full — " + Tons + " t " + DisplayName
+                        + " left floating.");
+                return;
+            }
+
+            // Weapon / equipment: one indivisible copy whose
+            // tonnage must fit the free cargo space; it then
+            // lives in the owned store (garage), not the hold.
+            if (Tons > free)
+            {
+                retryTimer = RetrySeconds;
+                velocity = Vector3.zero;
+                Toast("Cargo full — " + Tons + " t " + DisplayName
+                    + " left floating.");
+                return;
+            }
+            bool owned = Kind == DropKind.Weapon
+                ? WeaponLoadoutStore.Own(itemId)
+                : EquipmentLoadoutStore.Own(itemId);
+            if (!owned)
+            {
+                retryTimer = RetrySeconds;
+                return;
+            }
+            Toast("Tractor beam recovered " + DisplayName
+                + " (" + Tons + " t) — in your garage.");
+            resolved = true;
+            Destroy(gameObject);
+        }
+
+        private void Expire(string toast)
+        {
+            resolved = true;
+            if (!string.IsNullOrEmpty(toast))
+            {
+                Toast(toast);
+            }
+            Destroy(gameObject);
+        }
+
+        private static void Toast(string message)
+        {
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.ShowMessage(message, 4f);
+            }
+        }
+    }
+}

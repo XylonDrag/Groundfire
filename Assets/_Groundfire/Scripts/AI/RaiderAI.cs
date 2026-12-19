@@ -1050,6 +1050,10 @@ namespace Groundfire
 
             GrantScrapDrop();
 
+            // Build #409 (Jesse 2026-12-18): carried cargo drop,
+            // same rule as NpcAI.Die (NpcCargoDrop).
+            NpcCargoDrop.SpawnAt(transform.position);
+
             HUD hud = HUD.Instance;
             if (hud != null)
             {

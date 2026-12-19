@@ -1243,28 +1243,11 @@ public class KahdorJump : MonoBehaviour
             }
             else if (GalaxyTravel.IsInCorridor(shipPos))
             {
-                spaceMinX = GalaxyTravel.TransitClampMinX;
-                // 2026-12-08 (build #260): the widest span now
-                // ends at the Old Ones clamp (Mars was the
-                // easternmost world before the seven new worlds).
-                // 2026-12-08 (build #264): the widest span now
-                // ends at the Kaamo clamp (Old Ones was the
-                // easternmost world before Kaamo).
-                // 2026-12-08 (build #266): the widest span now
-                // ends at the Water clamp (Kaamo was the
-                // easternmost world before Water).
-                // 2026-12-09 (build #307): the widest span now
-                // ends at the Pirate2 clamp (Water was the
-                // easternmost world before the four duplicates).
-                // 2026-12-12 (build #377 — Sol planet worlds):
-                // the widest span now ends at the Pluto clamp
-                // (Pirate2 was the easternmost world before the
-                // seven planets).
-                // 2026-12-13 (build #383): widest span ends at
-                // the Earth clamp (Earth easternmost now).
-                // 2026-12-15 (build #390 / v382 — Dune system):
-                // widest span ends at the Sikun clamp now.
-                spaceMaxX = GalaxyTravel.TransitClampMaxXExtraLast; // build #403: Rupture easternmost
+                // Build #409: flanking-boxes span, mirroring
+                // VehicleController (the old Terran..last-world
+                // widest span is gone).
+                GalaxyTravel.CorridorClampSpanForPosition(
+                    shipPos, out spaceMinX, out spaceMaxX);
             }
             else
             {

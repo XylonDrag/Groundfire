@@ -5393,6 +5393,17 @@ namespace Groundfire
             RaiderExplosionFX.Spawn(transform.position + Vector3.up * 1f);
             AudioManager.PlayExplosion();
 
+            // Build #409 (Jesse 2026-12-18): every NPC carries
+            // 1-50 t of a random commodity / weapon / equipment;
+            // destroying it floats the cargo at the death spot
+            // for the tractor beam (NpcCargoDrop: 5 min lifetime,
+            // gone beyond 1,000 m). The player's wingmen and
+            // practice-range dummies carry nothing.
+            if (!IsWingman && !IsPracticeTarget)
+            {
+                NpcCargoDrop.SpawnAt(transform.position);
+            }
+
             // No credits, no scrap, no mission credit, no toast about
             // the kill: Jesse asked for no rewards for killing NPCs.
             // 2026-11-30 (moon NPCs): a moon rover reports to

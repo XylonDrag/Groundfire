@@ -1360,6 +1360,30 @@ namespace Groundfire
             return false;
         }
 
+        /// <summary>Build #409 (Jesse: going to space from other
+        /// planets kept switching to Mars space): the clamp span
+        /// for a ship sitting in a corridor with no trip active —
+        /// the two space boxes flanking THAT corridor, from the
+        /// ship's logical X. Corridor k (between world k and
+        /// k+1) runs k*20000-550 .. k*20000+17450 logical; the
+        /// span covers both boxes, k*20000-2550 ..
+        /// (k+1)*20000-550, in render space. The old fixed
+        /// Terran..Mars widest span rendered far west of any
+        /// post-Mars world after the #407 floating origin, so
+        /// the clamp snapped the ship into Mars' box and the
+        /// reconcile adopted Mars. Terran corridor: -2550..
+        /// 19450 logical, byte-identical to the old span.</summary>
+        public static void CorridorClampSpanForPosition(
+            Vector3 pos, out float minX, out float maxX)
+        {
+            float logicalX = pos.x + WorldData.OriginX;
+            int k = Mathf.FloorToInt((logicalX + 550f) / 20000f);
+            if (k < 0) k = 0;
+            if (k > 464) k = 464;
+            minX = k * 20000f - 2550f - WorldData.OriginX;
+            maxX = (k + 1) * 20000f - 550f - WorldData.OriginX;
+        }
+
         /// <summary>Is this position in the corridor for one
         /// pair — the deep-space gap between `from` and `to`?
         /// The pair-aware form of IsInCorridor, for callers that

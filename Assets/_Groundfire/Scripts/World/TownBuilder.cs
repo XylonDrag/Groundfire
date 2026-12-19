@@ -77,6 +77,127 @@ namespace Groundfire
             return WorldTheme.PirateRedAccent;
         }
 
+
+        // Build #409 (Jesse: Terran buildings on many planets):
+        // faction town-building palette. Terran/Earth/Dune/Void
+        // keep their existing branches; every other world gets
+        // its faction colours, never Terran blue glass + white
+        // frame. Accent = planet-accent palette for categories
+        // without a single faction (GoF2 Terran-faction planets,
+        // Neox, GoF1, Alliances, DEEP, Sol, alien homeworlds).
+        private static string FactionBuildingKind(WorldId world)
+        {
+            if (world == WorldId.Kaamo) return "Kaamo";
+            if (WorldData.IsGof2World(world))
+            {
+                switch (Gof2Data.StationKindFor(world))
+                {
+                    case Gof2Data.StationKind.Vossk: return "Vossk";
+                    case Gof2Data.StationKind.Nivelian: return "Nivelian";
+                    case Gof2Data.StationKind.Midorian: return "Midorian";
+                    default: return "Accent";
+                }
+            }
+            if (WorldData.IsExtraWorld(world))
+            {
+                if (ExtraData.IsPirateWorld(world)) return "Midorian";
+                switch (ExtraData.StationKindFor(world))
+                {
+                    case Gof2Data.StationKind.Vossk: return "Vossk";
+                    case Gof2Data.StationKind.Nivelian: return "Nivelian";
+                    default: return "Accent";
+                }
+            }
+            if (WorldData.IsNeoxWorld(world))
+            {
+                string k = NeoxData.NpcKindFor(world);
+                if (k == "Pirate") return "Midorian";
+                if (k == "Vossk") return "Vossk";
+                return "Accent";
+            }
+            if (world == WorldId.Vossk || world == WorldId.Vossk2) return "Vossk";
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return "Nivelian";
+            if (world == WorldId.Midorian || world == WorldId.Midorian2
+                || world == WorldId.Pirate || world == WorldId.Pirate2) return "Midorian";
+            return "Accent";
+        }
+
+        private static Color FactionAccentColor(WorldId world)
+        {
+            if (WorldData.IsGenericPlanetWorld(world))
+                return WorldTheme.DuneAccent(world);
+            if (IsNewWorld(world)) return NewWorldAccent(world);
+            if (world == WorldId.Mars) return WorldTheme.MarsRustAccent;
+            return new Color(0.45f, 0.65f, 0.85f);
+        }
+
+        private static bool TryFactionBuildingMaterial(
+            WorldId world, string role, out Material mat)
+        {
+            mat = null;
+            if (world == WorldId.Terran || world == WorldId.Earth
+                || world == WorldId.Void || WorldData.IsDuneWorld(world))
+            {
+                return false; // existing branches own these
+            }
+            string kind = FactionBuildingKind(world);
+            Color glass, light, frame, neon, window;
+            if (kind == "Vossk")
+            {
+                glass = new Color(0.10f, 0.34f, 0.20f);
+                light = new Color(0.16f, 0.46f, 0.28f);
+                frame = new Color(0.55f, 0.72f, 0.58f);
+                neon = WorldTheme.VosskGreenAccent;
+                window = new Color(0.65f, 1.0f, 0.30f);
+            }
+            else if (kind == "Nivelian")
+            {
+                glass = new Color(0.14f, 0.22f, 0.48f);
+                light = new Color(0.20f, 0.34f, 0.62f);
+                frame = new Color(0.62f, 0.78f, 0.88f);
+                neon = new Color(0.25f, 0.75f, 1.0f);
+                window = new Color(0.75f, 0.92f, 1.0f);
+            }
+            else if (kind == "Midorian")
+            {
+                glass = new Color(0.38f, 0.22f, 0.12f);
+                light = new Color(0.50f, 0.32f, 0.18f);
+                frame = new Color(0.72f, 0.55f, 0.38f);
+                neon = new Color(1.0f, 0.42f, 0.12f);
+                window = new Color(1.0f, 0.62f, 0.25f);
+            }
+            else if (kind == "Kaamo")
+            {
+                // Casino: black-plum glass, gold frame/neon, red windows.
+                glass = new Color(0.16f, 0.08f, 0.10f);
+                light = new Color(0.26f, 0.13f, 0.14f);
+                frame = new Color(0.72f, 0.52f, 0.20f);
+                neon = new Color(1.0f, 0.78f, 0.25f);
+                window = new Color(1.0f, 0.30f, 0.22f);
+            }
+            else
+            {
+                Color accent = FactionAccentColor(world);
+                glass = Color.Lerp(new Color(0.12f, 0.14f, 0.18f), accent, 0.45f);
+                light = Color.Lerp(new Color(0.18f, 0.20f, 0.24f), accent, 0.60f);
+                frame = Color.Lerp(new Color(0.55f, 0.55f, 0.55f), accent, 0.35f);
+                neon = accent;
+                window = Color.Lerp(accent, new Color(1.0f, 0.72f, 0.35f), 0.45f);
+            }
+            if (role == "glass") mat = Get(glass, 0.25f, 0.8f);
+            else if (role == "light") mat = Get(light, 0.25f, 0.8f);
+            else if (role == "frame") mat = Get(frame, 0.15f, 0.55f);
+            else if (role == "neon") mat = GetEmissive(neon);
+            else if (role == "window") mat = GetEmissive(window);
+            else if (role == "mullion")
+                mat = Get(Color.Lerp(glass, Color.black, 0.55f), 0.1f, 0.4f);
+            else if (role == "brick")
+                mat = Get(Color.Lerp(frame, glass, 0.45f), 0f, 0.6f);
+            else if (role == "terrace")
+                mat = Get(Color.Lerp(glass, new Color(0.14f, 0.42f, 0.18f), 0.4f), 0f, 0.6f);
+            return mat != null;
+        }
+
         public static Material Get(Color color, float metallic = 0f, float smoothness = 0.5f)
         {
             string key = color.r.ToString("F2") + "," + color.g.ToString("F2") + "," + color.b.ToString("F2")
@@ -223,6 +344,17 @@ namespace Groundfire
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material GlassBlueFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "glass", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.76f, 0.62f, 0.42f), 0f, 0.25f); // sandstone
+            }
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.05f, 0.04f, 0.12f), 0.25f, 0.8f);
@@ -251,6 +383,17 @@ namespace Groundfire
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material GlassBlueLightFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "light", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.85f, 0.72f, 0.52f), 0f, 0.25f); // pale sandstone
+            }
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.09f, 0.06f, 0.17f), 0.25f, 0.8f);
@@ -280,6 +423,17 @@ namespace Groundfire
         // 2026-12-06 (build #173): the glow was cyan in #161.
         public static Material WarmWindowFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "window", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return GetEmissive(new Color(1.0f, 0.62f, 0.25f)); // amber windows
+            }
             if (world == WorldId.Void)
             {
                 return GetEmissive(WorldTheme.VoidPinkGlow);
@@ -313,6 +467,17 @@ namespace Groundfire
         // 2026-12-06 (build #173): the glow was cyan in #161.
         public static Material WarmWindowGoldFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "window", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return GetEmissive(new Color(1.0f, 0.72f, 0.30f));
+            }
             if (world == WorldId.Void)
             {
                 return GetEmissive(WorldTheme.VoidPinkDeep);
@@ -342,6 +507,17 @@ namespace Groundfire
         // 2026-12-06 (build #173): the glow was cyan in #161.
         public static Material WarmWindowRoseFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "window", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return GetEmissive(new Color(1.0f, 0.50f, 0.28f));
+            }
             if (world == WorldId.Void)
             {
                 return GetEmissive(WorldTheme.VoidPinkPale);
@@ -373,6 +549,17 @@ namespace Groundfire
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material MullionDarkFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "mullion", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.35f, 0.26f, 0.18f), 0f, 0.3f); // dark timber/stone
+            }
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.03f, 0.02f, 0.06f), 0.1f, 0.4f);
@@ -456,6 +643,17 @@ namespace Groundfire
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material FrameWhiteFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "frame", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.88f, 0.78f, 0.60f), 0f, 0.3f); // sandstone trim
+            }
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.10f, 0.09f, 0.14f), 0.15f, 0.55f);
@@ -480,6 +678,17 @@ namespace Groundfire
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material ArchSilverFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "frame", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.80f, 0.68f, 0.48f), 0f, 0.3f);
+            }
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.12f, 0.10f, 0.16f), 0.35f, 0.7f);
@@ -505,6 +714,17 @@ namespace Groundfire
         // 2026-12-06 (build #173): the glow was cyan in #161.
         public static Material NeonBlueFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "neon", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return GetEmissive(new Color(1.0f, 0.62f, 0.25f)); // amber, no blue neon
+            }
             if (world == WorldId.Void)
             {
                 return GetEmissive(WorldTheme.VoidPinkGlow);
@@ -562,6 +782,17 @@ namespace Groundfire
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material TerraceGreenFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "terrace", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.55f, 0.52f, 0.30f), 0f, 0.4f); // dry scrub
+            }
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.05f, 0.04f, 0.10f), 0f, 0.6f);
@@ -595,6 +826,17 @@ namespace Groundfire
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material TowerBrickFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "brick", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.68f, 0.52f, 0.36f), 0f, 0.3f); // sandstone block
+            }
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.10f, 0.07f, 0.13f), 0f, 0.6f);
@@ -623,6 +865,17 @@ namespace Groundfire
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material TowerTreeTrunkFor(WorldId world)
         {
+            Material factionMat;
+            if (TryFactionBuildingMaterial(world, "mullion", out factionMat))
+            {
+                return factionMat;
+            }
+            // Build #409 (Jesse: Terran buildings on Dune):
+            // Dune-system towns are sandstone only.
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.45f, 0.34f, 0.22f), 0f, 0.3f);
+            }
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.06f, 0.05f, 0.08f), 0f, 0.6f);
@@ -683,6 +936,10 @@ namespace Groundfire
             new Material[WorldData.GenericWorldCount];
         public static Material PolyTowerFor(WorldId world)
         {
+            if (WorldData.IsDuneWorld(world))
+            {
+                return Get(new Color(0.76f, 0.62f, 0.42f), 0f, 0.25f);
+            }
             if (WorldData.IsGenericPlanetWorld(world))
             {
                 int duneIndex = WorldData.GenericIndex(world);
@@ -5969,7 +6226,10 @@ namespace Groundfire
             // city (see LoadBuildingModels — any missing mesh falls the
             // whole city back, never a half-modelled one).
             ModelLists modelLists = new ModelLists();
-            bool useModels = LoadBuildingModels();
+            // #409: Apartment/Office/Poly are Terran buildings —
+            // Terran/Earth only; other worlds procedural faction towers.
+            bool useModels = (world == WorldId.Terran || world == WorldId.Earth)
+                && LoadBuildingModels();
             // 2026-12-05 build 124: the GoF2 Vossk station meshes.
             // False if ANY part is missing — the Vossk towns then
             // keep the Terran building models (graceful fallback);
@@ -5985,9 +6245,10 @@ namespace Groundfire
             // models, no park trees); Kaamo keeps procedural
             // (club mesh never reused as housing).
             string factionStation = StationMaterials.StationMeshResourceFor(world);
-            bool useStationModels = LoadStationModels(factionStation)
-                && world != WorldId.Terran && world != WorldId.Earth
-                && world != WorldId.Kaamo && !WorldData.IsDuneWorld(world);
+            // #409: the station mesh is the space station, never
+            // town housing — as a ring it made every town a grey
+            // crystal-spire forest (Kaamo/G'ukkion screenshots).
+            bool useStationModels = false;
             // 2026-12-13 (v373 piece A): Jesse's Terran buildings
             // replace the Terran ring models + Eden Prime infill
             // boxes. Terran only: Earth and Eden Prime are the same
@@ -6047,7 +6308,7 @@ namespace Groundfire
             // tower + crown tiers still live in the glassByTaper
             // meshes above, so "CityGlassBlue" keeps its ~120 m hero
             // height for the headless verify script.
-            if (useModels)
+            if (useModels && (world == WorldId.Terran || world == WorldId.Earth)) // #409 Terran only
             {
                 PropMeshUtil.CreateCombined("CityApartmentGlass" + nameSuffix, parent,
                     apartmentGlassMesh, modelLists.Glass[0, 0], WorldMaterials.GlassBlueFor(world), true);
@@ -6082,7 +6343,7 @@ namespace Groundfire
             // collision, density, positions and sizes are exactly
             // the v372 ones — only the visible building changes.
             // Lists are empty in every other world (no-ops).
-            if (useTerranBuildings)
+            if (useTerranBuildings && !WorldData.IsDuneWorld(world)) // #409
             {
                 // Build #383: manual normalised combine with
                 // pinned bounds + visible-box fallback (see
@@ -6116,7 +6377,7 @@ namespace Groundfire
             // In Terran, or when the station meshes failed to load,
             // the Vossk station lists are empty and these no-op —
             // the Terran combined meshes above are untouched.
-            if (useStationModels)
+            if (useStationModels && !WorldData.IsDuneWorld(world)) // #409
             {
                 PropMeshUtil.CreateCombined("FactionStationBase" + nameSuffix, parent,
                     vosskStationBaseMesh, modelLists.VosskStationBase, StationMaterials.StationBaseFor(factionStation), true);

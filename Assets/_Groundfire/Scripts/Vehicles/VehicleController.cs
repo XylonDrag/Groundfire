@@ -7408,8 +7408,12 @@ namespace Groundfire
                 }
                 else if (GalaxyTravel.IsInCorridor(pos))
                 {
-                    spaceMinX = GalaxyTravel.TransitClampMinX;
-                    spaceMaxX = GalaxyTravel.TransitClampMaxXMars;
+                    // Build #409 (Jesse: space kept switching to
+                    // Mars): the span is the two boxes flanking
+                    // this corridor — the old fixed Terran..Mars
+                    // span snapped post-Mars ships into Mars' box.
+                    GalaxyTravel.CorridorClampSpanForPosition(
+                        pos, out spaceMinX, out spaceMaxX);
                 }
                 else
                 {
