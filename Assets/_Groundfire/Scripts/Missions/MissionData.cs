@@ -1304,10 +1304,10 @@ namespace Groundfire
             {
                 switch (storyStep)
                 {
-                    case 1: return "First Run";
-                    case 2: return "Ambushed";
-                    case 3: return "The Informant";
-                    case 4: return "Smuggler's Trail";
+                    case 1: return "First Run — Every Planet Calling";
+                    case 2: return "Ambushed Under a Torn Sky";
+                    case 3: return "The Informant — Wormhole Cadence";
+                    case 4: return "Smuggler's Trail — Guns for the Convoy";
                     case 5: return "Siege of Iron Flats";
                     case 6: return "The Last Convoy";
                     default: return "Story Mission";
@@ -1347,15 +1347,15 @@ namespace Groundfire
                 switch (storyStep)
                 {
                     case 1: return "Carry " + qty + " " + CommodityName(commodity) + " from "
-                        + TownName(from) + " to " + TownName(to) + " for the Terran convoy. Mara is counting on you.";
-                    case 2: return "Destroy " + qty + " Rustjackal pirate raiders near the " + TownName(to) + " road.";
-                    case 3: return "Scan the old relay and recover the raider frequency list for Kess, the Grey informant.";
+                        + TownName(from) + " to " + TownName(to) + " for the Iron Convoy. Void incursions are falling on home planets and every planet is calling for help — Mara is counting on you, Keith.";
+                    case 2: return "Destroy " + qty + " Rustjackal pirate raiders near the " + TownName(to) + " road. Vex is using the Void incursions as cover — answer the town's call for help.";
+                    case 3: return "Scan the old relay and recover the raider frequency list for Kess, the Grey informant — it may carry the wormhole cadence behind the Void incursions.";
                     case 4: return "Carry " + qty + " " + CommodityName(commodity) + " from "
-                        + TownName(from) + " to " + TownName(to) + " — Deep Science escort guns, brokered by Orrux. No questions asked.";
-                    case 5: return "Destroy " + qty + " raiders attacking " + TownName(to) + " — Vex's Black Guard-backed assault.";
+                        + TownName(from) + " to " + TownName(to) + " — Deep Science escort guns, brokered by Orrux, so the convoy can shoot back at raiders and Void alike. No questions asked.";
+                    case 5: return "Destroy " + qty + " raiders attacking " + TownName(to) + " — Vex's Black Guard-backed assault, timed with the Void terror falling on home planets.";
                     case 6: return "Carry " + qty + " " + CommodityName(commodity) + " from "
                         + TownName(from) + " to " + TownName(to)
-                        + ", then deal with Vex when he ambushes you on the road — the Voids ride with him.";
+                        + ", then deal with Vex when he ambushes you on the road — the Voids ride with him, and their wormholes open wherever he points.";
                     default: return "Story mission.";
                 }
             }

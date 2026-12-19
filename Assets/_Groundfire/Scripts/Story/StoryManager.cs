@@ -3,7 +3,11 @@ using UnityEngine;
 namespace Groundfire
 {
     /// <summary>
-    /// Story manager (W4, DESIGN.md §6 + §10). The 6-mission chain reusing
+    /// Story manager (W4, DESIGN.md §6 + §10). Build #422 (Jesse):
+    /// every storyline mission updated to the new storyline — Void
+    /// incursions on home planets, every planet calling for help,
+    /// the dragon apocalypse; every dialogue line is voiced
+    /// (DialogueUI). The 6-mission chain reusing
     /// MissionManager templates: Keith T. Maxwell (the user, same
     /// as Galaxy on Fire 2 — renamed from Rook, build #418),
     /// the Iron Convoy, the Rustjackals,
@@ -240,10 +244,10 @@ namespace Groundfire
             FactionStanding.ResetAll();
             string[] lines = new string[]
             {
-                "Keith T. Maxwell. Good — you're here. I'm Mara, I run the Dusthaven hangar — Midorian Confederation's last fuel stop out here.",
-                "Five years since the supernova mission, and Carla lets you out of the house? She must know you're never really retired. You're on loan to the frontier, Keith. The Iron Convoy is our lifeline — water and parts between the three towns. And the Rustjackals keep hitting it.",
-                "Their leader calls himself Vex. Runs with the pirate gangs out of the Neox Sector — Gr'Gath style. The council is hiring couriers to fight back, and your name came up.",
-                "First job's simple: four Food Rations to Iron Flats. Don't get shot. Welcome to the Dustlands, Keith.",
+                "Keith T. Maxwell. Good — you're here. I'm Mara, I run the Dusthaven hangar — the Midorian Confederation's last fuel stop out here, and right now every planet in the known universe is calling for help.",
+                "Five years since the supernova mission, five years married to Carla, and the Void terror that first came through the wormholes is coming back — not just in space this time. Their incursions are falling on people's home planets, ground, air and space, whatever it takes to wipe out every single planet.",
+                "The Iron Convoy is our lifeline — water, rations and parts between the three towns — and the Rustjackals keep hitting it while the Voids tear holes in our sky. Their leader calls himself Vex, and he's riding the chaos.",
+                "First job's simple, and it matters: four Food Rations to Iron Flats, before the next incursion cuts the road. Don't get shot. Welcome back to the war, Keith.",
             };
             if (DialogueUI.Instance != null)
             {
@@ -266,10 +270,10 @@ namespace Groundfire
             }
             string[] lines = new string[]
             {
-                "The convoy made it to Rustport. Every last crate. You did that, Keith.",
-                "Vex is running — not dead, just driven off. The Void rift collapsed when their raiders broke, and the Manticore Mercenaries arrived in time to collect the bounty on him.",
-                "Captain Sable sends her regards — her Leonid gunner and the Cyborg twins both say you're hired any time. The council paid your bonus: 1,000 credits.",
-                "A Bobolian patron in Rustport is buying the hangar a round, and the Ceti and Occular traders are already arguing over salvage rights. As for the Old Ones cache Kess's relay pointed at… that's another story.",
+                "The convoy made it to Rustport. Every last crate, through raiders and a Void incursion. You did that, Keith.",
+                "Vex is running — not dead, just driven off. But the wormholes are still opening over home planets, and every distress call in the galaxy is saying the same thing: the dragon ship is coming.",
+                "The council paid your bonus: 1,000 credits. Captain Sable and the Manticore Mercenaries send their regards — they know as well as I do that no fleet can stop what the Void built in secret.",
+                "Carla called while you were out. She said to tell you: come home safe, then go save everybody else. Every planet is calling your name, Keith.",
                 "— To be continued… —",
             };
             if (DialogueUI.Instance != null)
@@ -293,9 +297,9 @@ namespace Groundfire
             {
                 DialogueUI.Instance.ShowDialogue("VEX", new string[]
                 {
-                    "Ha! One of mine down, courier? The Rustjackals own these roads.",
-                    "The Gr'Gath taught us everything we know. Keep driving, Maxwell. I'll be waiting.",
-                }, null);
+                "Ha! One of mine down, courier? The Rustjackals own these roads — what's left of them after your Void friends drop out of the sky.",
+                "Keep driving, Maxwell. When the dragon comes for every planet in the universe, I'll be the one still standing. I'll be waiting.",
+            }, null);
             }
         }
 
@@ -315,9 +319,9 @@ namespace Groundfire
             {
                 DialogueUI.Instance.ShowDialogue("VEX", new string[]
                 {
-                    "The Last Convoy, Maxwell? Cute name. Shame it'll be your last run.",
-                    "That cargo is mine now — and the Voids are riding with me. Their wormholes open wherever I point. Come and take it back — if you can.",
-                }, null);
+                "The Last Convoy, Maxwell? Cute name. Shame it'll be your last run — the Voids are riding with me now.",
+                "Their wormholes open wherever I point, and that cargo is mine. Ground, air, space — come and take it back, if you can.",
+            }, null);
             }
         }
 
@@ -338,37 +342,37 @@ namespace Groundfire
                 case 2:
                     DialogueUI.Instance.ShowDialogue("MARA", new string[]
                     {
-                        "Ambush on the Iron Flats road — three raiders, and they knew you were coming.",
-                        "Vex is testing you. Pirates, the lot of them — Rustjackals, flying Gr'Gath colors. Send them back in pieces.",
-                    }, null);
+                "Ambush on the Iron Flats road — three raiders, and they knew you were coming. With Void incursions hitting home planets, Vex thinks nobody will answer a distress call out here.",
+                "Prove him wrong. Pirates, the lot of them — Rustjackals, flying Gr'Gath colors. Send them back in pieces.",
+            }, null);
                     break;
                 case 3:
                     DialogueUI.Instance.ShowDialogue("MARA", new string[]
                     {
-                        "There's an old relay out in the dust, south-west. Scan it — a Grey informant named Kess says the raiders left a frequency list on it.",
-                        "Greys hear everything in the lounges. That list tells us where their camp is. Don't get spotted.",
-                    }, null);
+                "There's an old relay out in the dust, south-west. Scan it — a Grey informant named Kess says the raiders left a frequency list on it, and it may carry the wormhole pattern the incursions are using.",
+                "Greys hear everything in the lounges. That list tells us where their camp is, and maybe where the next hole in the sky opens. Don't get spotted.",
+            }, null);
                     break;
                 case 4:
                     DialogueUI.Instance.ShowDialogue("MARA", new string[]
                     {
-                        "Six Machine Parts to Rustport. No questions asked — they're Deep Science escort guns for the convoy, arranged by an Octopod broker named Orrux.",
-                        "Keep your head down and your cargo covered. Deep Science gear draws eyes — and not the friendly kind.",
-                    }, null);
+                "Six Machine Parts to Rustport. No questions asked — they're Deep Science escort guns for the convoy, arranged by an Octopod broker named Orrux. If the Voids come for the towns, the convoy has to be able to shoot back.",
+                "Keep your head down and your cargo covered. Deep Science gear draws eyes — and not the friendly kind.",
+            }, null);
                     break;
                 case 5:
                     DialogueUI.Instance.ShowDialogue("VEX", new string[]
                     {
-                        "Iron Flats thinks it can hide behind you, courier? I'm coming for the whole town.",
-                        "Five of my best are already on the road — and the Black Guard's dark-matter guns are riding with them. Let's see how long you last.",
-                    }, null);
+                "Iron Flats thinks it can hide behind you, courier? I'm coming for the whole town, and the sky itself is on my side now.",
+                "Five of my best are already on the road — and the Black Guard's dark-matter guns are riding with them. Let's see how long you last when the wormhole opens.",
+            }, null);
                     break;
                 case 6:
                     DialogueUI.Instance.ShowDialogue("MARA", new string[]
                     {
-                        "Last run, Keith. Eight Med Kits, Dusthaven to Rustport — the convoy rolls behind you.",
-                        "Vex won't let this one go easy. Whatever happens on that road… finish it.",
-                    }, null);
+                "Last run, Keith. Eight Med Kits, Dusthaven to Rustport — the convoy rolls behind you, and every town on the road is calling for help at once.",
+                "Vex won't let this one go easy, and neither will the Voids. Whatever happens on that road… finish it.",
+            }, null);
                     break;
                 default:
                     break;
@@ -397,37 +401,37 @@ namespace Groundfire
                 case 1:
                     return new string[]
                     {
-                        "First run, done clean. Iron Flats got its rations — the convoy crews are already talking about you.",
-                        "The Midorian council noticed too. Keep this up and the frontier owes you more than thanks.",
-                        "But the road back won't be quiet. Stay sharp, Keith.",
-                    };
+                "First run, done clean. Iron Flats got its rations — the convoy crews are already talking about you, and so is every hangar that heard the distress calls.",
+                "The Midorian council noticed too. Keep this up and the frontier owes you more than thanks.",
+                "But the road back won't be quiet. Raiders below, wormholes above. Stay sharp, Keith.",
+            };
                 case 2:
                     return new string[]
                     {
-                        "Three raiders down. Vex heard about it — he's furious, which means you're doing it right.",
-                        "The pirate gangs won't forget it either. Now: that relay. I need to know where they're camped.",
-                    };
+                "Three raiders down. Vex heard about it — he's furious, which means you're doing it right.",
+                "The pirate gangs won't forget it either. Now: that relay. I need to know where they're camped, and what they know about the incursions.",
+            };
                 case 3:
                     return new string[]
                     {
-                        "Frequency list, decrypted. The Rustjackal camp is out past the relay — and they're moving parts through Iron Flats.",
-                        "One more thing, courier: buried in their chatter, a Black Guard channel. Covert Nivelian splinter group, dark-matter guns. Whatever Vex is planning, they are backing it.",
-                        "Deep Science will want this data. Tell Mara I said hello — and that my fee just went up.",
-                    };
+                "Frequency list, decrypted. The Rustjackal camp is out past the relay — and buried in their chatter, a wormhole cadence. The incursions are not random, courier. Something is aiming them at home planets.",
+                "One more thing: a Black Guard channel, covert Nivelian splinter group, dark-matter guns. Whatever Vex is planning, they are backing it — and the Voids are letting them.",
+                "Deep Science will want this data. Tell Mara I said hello — and that my fee just went up.",
+            };
                 case 4:
                     return new string[]
                     {
-                        "Parts delivered, no questions asked. The escort guns are armed — the convoy finally has teeth.",
-                        "Deep Science builds fine weapons, courier. If the Federation ever stops paying you, my brokerage pays better. Remember the name Orrux.",
-                        "Vex knows the convoy is armed now. He's moving on Iron Flats itself.",
-                    };
+                "Parts delivered, no questions asked. The escort guns are armed — the convoy finally has teeth, against raiders and Void alike.",
+                "Deep Science builds fine weapons, courier. If the Federation ever stops paying you, my brokerage pays better. Remember the name Orrux.",
+                "Vex knows the convoy is armed now. He's moving on Iron Flats itself — watch the sky over that town.",
+            };
                 case 5:
                     return new string[]
                     {
-                        "Iron Flats is still standing because of you. Five raiders, and the town didn't lose a single soul.",
-                        "The Nivelian Republic's envoy sent word — the Black Guard are rogues, disavowed. The Republic doesn't back Vex, whatever his guns say.",
-                        "One run left. The Last Convoy. Make it count.",
-                    };
+                "Iron Flats is still standing because of you. Five raiders, a town that didn't lose a single soul, and a sky that stayed closed — this time.",
+                "The Nivelian Republic's envoy sent word — the Black Guard are rogues, disavowed. The Republic doesn't back Vex, whatever his guns say. Every faction is too busy answering its own planets' calls for help.",
+                "One run left. The Last Convoy. Make it count, Keith.",
+            };
                 default:
                     return null;
             }

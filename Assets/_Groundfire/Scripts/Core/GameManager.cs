@@ -284,6 +284,10 @@ namespace Groundfire
             // targets on first Update and respawns each one a few
             // seconds after it is destroyed.
             TargetRange.Ensure();
+            // Build #422 (Jesse): random Void incursions on every
+            // planet — wormhole, announcement, hostile Void ships
+            // attacking the ground. Owns its Update poll.
+            VoidIncursion.Ensure();
             if (MobileControls.Instance != null)
             {
                 MobileControls.Instance.SetVisible(InputProvider.UsingTouch);

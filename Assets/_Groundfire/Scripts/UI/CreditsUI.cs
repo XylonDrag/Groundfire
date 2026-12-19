@@ -140,6 +140,14 @@ namespace Groundfire
             new CreditEntry("THE GAME",
                 "Story narration", "Paloma (British female voice)", "Non-commercial fan project", "",
                 "Keith T. Maxwell bio and the entire Groundfire story, read aloud by Paloma from the main-menu STORY section PLAY button"),
+            // Build #422 (Jesse): AI voices for every mission
+            // dialogue line + the Void incursion planetary
+            // announcement.
+            new CreditEntry("THE GAME",
+                "Mission dialogue + planetary announcement voices",
+                "AI voices (Mara, Vex, Kess, Orrux, pirates, announcer)",
+                "Non-commercial fan project", "",
+                "Every storyline mission dialogue line is read aloud by an appropriate AI voice per speaker, and a planetary announcement voice warns of each Void incursion"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),

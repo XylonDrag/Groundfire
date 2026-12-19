@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Security.Cryptography;
+using System.Text;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -20,6 +22,15 @@ namespace Groundfire
     /// consumes InputProvider.InteractPressed while showing so a tap that
     /// advances dialogue does not also trigger a garage entry.
     /// ShowDialogue queues if a dialogue is already playing.
+    ///
+    /// Build #422 (Jesse): every mission dialogue line is VOICED —
+    /// an appropriate AI voice per speaker (Mara, Vex, Kess, Orrux,
+    /// pirates), pre-recorded per exact line into
+    /// Resources/Audio/Dialogue/&lt;speaker&gt;_&lt;sha256-12&gt;.mp3.
+    /// The line's voice plays as the line appears; tapping to
+    /// advance stops it. Music ducks very low under the voice
+    /// (AudioManager narration duck, build #419) and returns after.
+    /// A line with no clip (future text) simply shows unvoiced.
     /// </summary>
     public class DialogueUI : MonoBehaviour
     {
@@ -66,6 +77,10 @@ namespace Groundfire
         private bool lineTyping;
         private Coroutine typewriterCoroutine;
 
+        private AudioSource voiceSource;
+        private readonly Dictionary<string, AudioClip> voiceCache =
+            new Dictionary<string, AudioClip>();
+
         private GameObject canvasObj;
         private GameObject panelObj;
         private Text speakerText;
@@ -80,6 +95,11 @@ namespace Groundfire
                 return;
             }
             instance = this;
+            voiceSource = gameObject.AddComponent<AudioSource>();
+            voiceSource.playOnAwake = false;
+            voiceSource.loop = false;
+            voiceSource.volume = 0.95f;
+            voiceSource.priority = 0;
             BuildUI();
             SetVisible(false);
         }
@@ -136,6 +156,7 @@ namespace Groundfire
                 FinishLineInstantly();
                 return;
             }
+            StopLineVoice();
             lineIndex += 1;
             if (lineIndex >= current.lines.Length)
             {
@@ -166,6 +187,7 @@ namespace Groundfire
         private void ShowLine(int index)
         {
             fullLine = current.lines[index];
+            PlayLineVoice(current.speaker, fullLine);
             shownChars = 0;
             lineTyping = true;
             bodyText.text = string.Empty;
@@ -201,8 +223,69 @@ namespace Groundfire
             lineTyping = false;
         }
 
+        // Build #422: per-line AI voice. Clip name is the speaker
+        // plus the first 12 hex chars of the line's SHA-256, so the
+        // generated clips and this lookup can never drift apart.
+        public static string VoiceClipName(string speaker, string line)
+        {
+            string who = (speaker ?? string.Empty).Trim().ToLowerInvariant()
+                .Replace(" ", "_");
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(
+                    Encoding.UTF8.GetBytes(line ?? string.Empty));
+                StringBuilder sb = new StringBuilder(who);
+                sb.Append('_');
+                for (int i = 0; i < 6; i++)
+                {
+                    sb.Append(hash[i].ToString("x2"));
+                }
+                return sb.ToString();
+            }
+        }
+
+        private void PlayLineVoice(string speaker, string line)
+        {
+            StopLineVoice();
+            string name = VoiceClipName(speaker, line);
+            AudioClip clip;
+            if (!voiceCache.TryGetValue(name, out clip))
+            {
+                clip = Resources.Load<AudioClip>("Audio/Dialogue/" + name);
+                if (clip == null
+                    && (speaker ?? string.Empty).Trim()
+                        .Equals("PIRATES", StringComparison.OrdinalIgnoreCase)
+                    && line != null && line.Contains("tribute of 5%"))
+                {
+                    // The tribute amount is dynamic; the recorded
+                    // line speaks the percentage, the panel shows
+                    // the exact credits.
+                    clip = Resources.Load<AudioClip>(
+                        "Audio/Dialogue/pirates_tribute");
+                }
+                voiceCache[name] = clip;
+            }
+            if (clip != null && voiceSource != null)
+            {
+                AudioManager.SetNarrationMusicDuck(true);
+                voiceSource.clip = clip;
+                voiceSource.time = 0f;
+                voiceSource.Play();
+            }
+        }
+
+        private void StopLineVoice()
+        {
+            if (voiceSource != null && voiceSource.isPlaying)
+            {
+                voiceSource.Stop();
+            }
+        }
+
         private void FinishDialogue()
         {
+            StopLineVoice();
+            AudioManager.SetNarrationMusicDuck(false);
             if (typewriterCoroutine != null)
             {
                 StopCoroutine(typewriterCoroutine);

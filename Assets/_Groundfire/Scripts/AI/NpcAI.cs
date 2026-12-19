@@ -811,6 +811,37 @@ namespace Groundfire
         public bool IsMoonNpc { get; private set; }
         public bool IsHostile { get { return wasHostile || IsPolice; } }
 
+        // Build #422 (Jesse): every NPC on Giedi Prime is hostile —
+        // Harkonnen space brooks no neutrals. Set on first Update
+        // for any ambient NPC owned by the Giedi Prime spawner
+        // (wingmen, practice dummies and police excluded); a
+        // faction Signature does not suppress it.
+        public bool IsGiediHostile { get; private set; }
+
+        // Build #422: killed by a Void incursion ground strike —
+        // no police call, no faction-standing cost for the player.
+        public bool KilledByVoidIncursion { get; private set; }
+        private bool voidIncursionDamageInProgress;
+
+        /// <summary>Build #422: Void incursion strafing damage.
+        /// Bypasses the player-provoke rule (the Void shot them,
+        /// not Keith) and marks a lethal hit as an incursion kill.</summary>
+        public void ApplyVoidIncursionDamage(float amount)
+        {
+            if (isDead || health == null || amount <= 0f)
+            {
+                return;
+            }
+            if (health.Health - amount <= 0f)
+            {
+                KilledByVoidIncursion = true;
+            }
+            voidIncursionDamageInProgress = true;
+            health.ApplyDamage(amount);
+            voidIncursionDamageInProgress = false;
+            SyncHealth();
+        }
+
         // 2026-12-08 (build #262 — GoF2-style wingmen): wingman mode.
         // A wingman is the player's own squad, not ambient traffic: it
         // flies in Formation around the player (UpdateWingman), never
@@ -894,7 +925,7 @@ namespace Groundfire
         /// is equipped — it must not attack the player.</summary>
         private bool SignatureSuppressesMe()
         {
-            return !IsWingman && !IsVoidBoss
+            return !IsWingman && !IsVoidBoss && !IsGiediHostile
                 && EquipmentEffects.SignatureSuppresses(Faction);
         }
         /// <summary>
@@ -1705,7 +1736,7 @@ namespace Groundfire
             // health pools (the player CAN destroy their own
             // wingman); the standing cost lands in Die, as for a
             // neutral.
-            if (IsWingman || IsVoidBoss)
+            if (IsWingman || IsVoidBoss || voidIncursionDamageInProgress)
             {
                 SyncHealth();
                 return;
@@ -2210,6 +2241,17 @@ namespace Groundfire
 
         private void Update()
         {
+            if (!IsGiediHostile && !IsWingman && !IsPracticeTarget
+                && !IsPolice && !IsMoonNpc && !isDead
+                && OwningSpawner != null
+                && OwningSpawner.World == WorldId.GiediPrime)
+            {
+                IsGiediHostile = true;
+                if (!wasHostile)
+                {
+                    StartHostileOnSight();
+                }
+            }
             float dt = Time.deltaTime;
             if (isDead || dt <= 0f)
             {
@@ -5641,7 +5683,7 @@ namespace Groundfire
                     // police (an already-hostile one does not: that was
                     // self-defence). The spawner applies the police-car
                     // exemption and the one-response-at-a-time rule.
-                    if (!IsPolice && !wasHostile)
+                    if (!IsPolice && !wasHostile && !KilledByVoidIncursion)
                     {
                         spawner.OnNeutralNpcDestroyed(this);
                     }

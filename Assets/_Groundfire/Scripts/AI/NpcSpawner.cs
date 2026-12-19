@@ -77,6 +77,68 @@ namespace Groundfire
             return s_instances.TryGetValue(world, out found) ? found : null;
         }
 
+        /// <summary>Build #422: generic per-world spawner ensure
+        /// (Void incursions can fall on any planet, including one
+        /// whose population spawner was never created).</summary>
+        public static NpcSpawner EnsureFor(WorldId world)
+        {
+            NpcSpawner existing = InstanceFor(world);
+            if (existing != null)
+            {
+                return existing;
+            }
+            s_createWorld = world;
+            GameObject go = new GameObject("NpcSpawner" + world);
+            go.AddComponent<NpcSpawner>();
+            return InstanceFor(world);
+        }
+
+        /// <summary>Build #422 (Jesse): one Void incursion ship —
+        /// a real Void hull (PickVoidShipId), flying, hostile from
+        /// spawn, emerging at the wormhole point. Counts in the
+        /// owning world's population like any raider.</summary>
+        public GameObject SpawnVoidIncursionNpc(Vector3 spawnPosition)
+        {
+            VehicleId id = PickVoidShipId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Void incursion build failed for "
+                    + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+            npcObject.name = "VoidIncursion_" + id.ToString();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+            npcAI.Setup(spawnPosition, true, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * PlayerMaxHealth());
+            npcAI.ApplyDarkGlow(World);
+            npcAI.SetFaction(FactionId.Voids);
+            npcAI.OwningSpawner = this;
+            npcAI.StartHostile();
+            activeNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
+            return npcObject;
+        }
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
         // population per world. Awake runs synchronously inside
         // AddComponent, so EnsureVossk stages the world in
@@ -7145,7 +7207,12 @@ namespace Groundfire
             // allied NPC (item 7) shifts standing exactly like a
             // player kill, because the death is reported here
             // without a killer handle.
-            if (npc.IsPolice)
+            if (npc.KilledByVoidIncursion)
+            {
+                // Build #422: the Void killed them, not Keith —
+                // no standing shift either way.
+            }
+            else if (npc.IsPolice)
             {
                 // Build #417 (Jesse): police are Midorian
                 // faction NPCs — same incremental swing as

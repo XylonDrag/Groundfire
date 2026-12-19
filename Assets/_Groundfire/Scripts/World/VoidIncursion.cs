@@ -1,0 +1,464 @@
+// Groundfire — Void incursions (build #422, Jesse): "add random
+// incursions on every planet by void NPCs flying through the air,
+// attacking everything on the ground. A wormhole should open up when
+// the Void incursion begins on a planet and then an on-screen
+// message should tell what's going on, and an audio voice telling
+// what's going on, like a planetary announcement."
+//
+// One controller, ensured from GameManager.Start. While the player
+// is on a planet surface/sky (not space, not underground, not
+// docked), a random timer runs: first incursion 75–150 s after
+// arriving on a planet, then every 4–7 minutes (Jewel's calls).
+// The wormhole opens in the sky near the player (spinning purple
+// rings + dark core + light), the HUD message + announcement voice
+// fire, and 5 hostile Void ships emerge staggered, then strafe
+// everything on the ground: ground NPCs take real damage (no
+// provoke/standing cost — the Void shot them), towns and the
+// player on the ground are strafed with tracers/impacts, and the
+// ships' own hostile AI hunts Keith in the air as usual.
+// Excluded: Void Boss system (no planet). Every other planet —
+// Dune, water, Void itself included — can be hit.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public class VoidIncursion : MonoBehaviour
+    {
+        public const float FirstMinSeconds = 75f;
+        public const float FirstMaxSeconds = 150f;
+        public const float RepeatMinSeconds = 240f;
+        public const float RepeatMaxSeconds = 420f;
+        public const int ShipCount = 5;
+        public const float WormholeOpenSeconds = 2.5f;
+        public const float ShipStaggerSeconds = 0.7f;
+        public const float StrafeIntervalSeconds = 1.1f;
+        public const float GroundNpcDamage = 120f;
+
+        private static VoidIncursion instance;
+
+        public static void Ensure()
+        {
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("VoidIncursion");
+            instance = go.AddComponent<VoidIncursion>();
+        }
+
+        private WorldId lastWorld;
+        private bool wasOnPlanet;
+        private float nextIncursionAt = -1f;
+        private float incursionStartAt = -1f;
+        private int shipsSpawned;
+        private Vector3 wormholePos;
+        private WorldId incursionWorld;
+        private readonly List<NpcAI> ships = new List<NpcAI>();
+        private float nextStrafeAt;
+        private int strafeIndex;
+
+        private GameObject wormholeObj;
+        private readonly List<LineRenderer> rings = new List<LineRenderer>();
+        private Light wormholeLight;
+        private AudioSource announceSource;
+        private readonly List<AudioClip> announceClips = new List<AudioClip>();
+        private int lastAnnounce = -1;
+        private readonly List<LineRenderer> tracers = new List<LineRenderer>();
+        private readonly List<float> tracerUntil = new List<float>();
+
+        private void Awake()
+        {
+            announceSource = gameObject.AddComponent<AudioSource>();
+            announceSource.playOnAwake = false;
+            announceSource.loop = false;
+            announceSource.volume = 0.95f;
+            announceSource.priority = 0;
+            for (int i = 1; i <= 3; i++)
+            {
+                AudioClip clip = Resources.Load<AudioClip>(
+                    "Audio/Incursion/announce_" + i);
+                if (clip != null)
+                {
+                    announceClips.Add(clip);
+                }
+            }
+            BuildWormhole();
+            lastWorld = GameManager.CurrentWorld;
+        }
+
+        private bool OnPlanet()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                return false;
+            }
+            if (GameManager.CurrentWorld == WorldId.VoidBoss)
+            {
+                return false;
+            }
+            if (JumpGateSystem.IsInSpace || MineGateway.IsUnderground)
+            {
+                return false;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private void Update()
+        {
+            float now = Time.time;
+            bool onPlanet = OnPlanet();
+            if (onPlanet && (!wasOnPlanet
+                || GameManager.CurrentWorld != lastWorld))
+            {
+                // Arrived on a (new) planet: fresh random timer.
+                nextIncursionAt = now + Random.Range(
+                    FirstMinSeconds, FirstMaxSeconds);
+            }
+            wasOnPlanet = onPlanet;
+            lastWorld = GameManager.CurrentWorld;
+
+            UpdateWormhole(now);
+            UpdateTracers(now);
+            UpdateStrafe(now);
+
+            if (!onPlanet || incursionStartAt >= 0f)
+            {
+                return;
+            }
+            if (nextIncursionAt > 0f && now >= nextIncursionAt)
+            {
+                BeginIncursion(now);
+            }
+        }
+
+        private void BeginIncursion(float now)
+        {
+            GameManager gm = GameManager.Instance;
+            Vector3 player = gm.PlayerVehicle.transform.position;
+            float angle = Random.Range(0f, Mathf.PI * 2f);
+            float dist = Random.Range(220f, 320f);
+            float x = player.x + Mathf.Cos(angle) * dist;
+            float z = player.z + Mathf.Sin(angle) * dist;
+            float groundY = TerrainGenerator.SampleHeight(x, z);
+            wormholePos = new Vector3(x, groundY + 95f, z);
+            incursionWorld = GameManager.CurrentWorld;
+            incursionStartAt = now;
+            shipsSpawned = 0;
+            ships.Clear();
+            nextStrafeAt = now + WormholeOpenSeconds + 1f;
+            nextIncursionAt = now + Random.Range(
+                RepeatMinSeconds, RepeatMaxSeconds);
+
+            if (wormholeObj != null)
+            {
+                wormholeObj.transform.position = wormholePos;
+                wormholeObj.SetActive(true);
+            }
+
+            string planet = GalaxyTravel.DisplayName(incursionWorld);
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage(
+                    "VOID INCURSION — a wormhole has opened over "
+                    + planet + "! Void ships are attacking the ground!",
+                    7f);
+            }
+            PlayAnnouncement();
+        }
+
+        private void PlayAnnouncement()
+        {
+            if (announceClips.Count == 0 || announceSource == null)
+            {
+                return;
+            }
+            int pick = Random.Range(0, announceClips.Count);
+            if (announceClips.Count > 1 && pick == lastAnnounce)
+            {
+                pick = (pick + 1) % announceClips.Count;
+            }
+            lastAnnounce = pick;
+            AudioManager.SetNarrationMusicDuck(true);
+            announceSource.clip = announceClips[pick];
+            announceSource.time = 0f;
+            announceSource.Play();
+        }
+
+        private void UpdateWormhole(float now)
+        {
+            if (incursionStartAt < 0f)
+            {
+                return;
+            }
+            float t = now - incursionStartAt;
+            // Ships emerge staggered while the hole is open.
+            while (shipsSpawned < ShipCount
+                && t >= 0.6f + shipsSpawned * ShipStaggerSeconds)
+            {
+                SpawnShip(shipsSpawned);
+                shipsSpawned++;
+            }
+            float open = Mathf.Clamp01(t / WormholeOpenSeconds);
+            float close = t > 9f
+                ? Mathf.Clamp01(1f - (t - 9f) / 2f) : 1f;
+            float scale = Mathf.Max(0.01f, open * close);
+            if (wormholeObj != null)
+            {
+                wormholeObj.transform.localScale =
+                    Vector3.one * scale;
+                wormholeObj.transform.Rotate(
+                    0f, 0f, 55f * Time.deltaTime);
+                if (wormholeLight != null)
+                {
+                    wormholeLight.intensity = 900f * scale;
+                }
+                if (close <= 0f)
+                {
+                    wormholeObj.SetActive(false);
+                }
+            }
+            // Incursion ends when every ship is dead/gone and the
+            // hole has closed; the repeat timer already runs.
+            ships.RemoveAll(s => s == null
+                || s.CurrentState == NpcState.Dead);
+            if (shipsSpawned >= ShipCount && ships.Count == 0
+                && t > 11f)
+            {
+                incursionStartAt = -1f;
+                if (wormholeObj != null)
+                {
+                    wormholeObj.SetActive(false);
+                }
+                if (announceSource == null || !announceSource.isPlaying)
+                {
+                    AudioManager.SetNarrationMusicDuck(false);
+                }
+            }
+            if (announceSource != null && !announceSource.isPlaying
+                && !DialogueUI.IsDialogueOpen)
+            {
+                AudioManager.SetNarrationMusicDuck(false);
+            }
+        }
+
+        private void SpawnShip(int index)
+        {
+            NpcSpawner spawner = NpcSpawner.EnsureFor(incursionWorld);
+            if (spawner == null)
+            {
+                return;
+            }
+            Vector3 offset = new Vector3(
+                Random.Range(-18f, 18f), Random.Range(-8f, 8f),
+                Random.Range(-18f, 18f));
+            GameObject obj = spawner.SpawnVoidIncursionNpc(
+                wormholePos + offset);
+            if (obj != null)
+            {
+                NpcAI ai = obj.GetComponent<NpcAI>();
+                if (ai != null)
+                {
+                    ships.Add(ai);
+                }
+            }
+        }
+
+        // Ground strafing: each live incursion ship periodically
+        // fires on the nearest ground NPC (real damage), else the
+        // nearest town ground point / the player on the ground
+        // (tracer + impact; the ships' hostile AI already damages
+        // Keith through its normal attack passes).
+        private void UpdateStrafe(float now)
+        {
+            if (incursionStartAt < 0f || ships.Count == 0
+                || now < nextStrafeAt)
+            {
+                return;
+            }
+            nextStrafeAt = now + StrafeIntervalSeconds;
+            ships.RemoveAll(s => s == null
+                || s.CurrentState == NpcState.Dead);
+            if (ships.Count == 0)
+            {
+                return;
+            }
+            strafeIndex = (strafeIndex + 1) % ships.Count;
+            NpcAI ship = ships[strafeIndex];
+            if (ship == null)
+            {
+                return;
+            }
+            Vector3 from = ship.transform.position;
+            NpcAI victim = NearestGroundNpc(from);
+            Vector3 target;
+            if (victim != null)
+            {
+                target = victim.transform.position + Vector3.up * 1.5f;
+                victim.ApplyVoidIncursionDamage(GroundNpcDamage);
+            }
+            else
+            {
+                GameManager gm = GameManager.Instance;
+                target = gm != null && gm.PlayerVehicle != null
+                    ? gm.PlayerVehicle.transform.position
+                    : wormholePos + Vector3.down * 90f;
+                target.y = TerrainGenerator.SampleHeight(
+                    target.x, target.z) + 1f;
+            }
+            FireTracer(from, target, now);
+        }
+
+        private NpcAI NearestGroundNpc(Vector3 from)
+        {
+            NpcAI best = null;
+            float bestSq = 420f * 420f;
+            List<NpcAI> live = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < live.Count; i++)
+            {
+                NpcAI npc = live[i];
+                if (npc == null || npc.IsFlyer || npc.IsWater
+                    || npc.IsWingman || npc.IsPolice
+                    || npc.Faction == FactionId.Voids
+                    || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                float sq = (npc.transform.position - from).sqrMagnitude;
+                if (sq < bestSq)
+                {
+                    bestSq = sq;
+                    best = npc;
+                }
+            }
+            return best;
+        }
+
+        private void FireTracer(Vector3 from, Vector3 to, float now)
+        {
+            LineRenderer line = null;
+            for (int i = 0; i < tracers.Count; i++)
+            {
+                if (!tracers[i].enabled)
+                {
+                    line = tracers[i];
+                    tracerUntil[i] = now + 0.16f;
+                    break;
+                }
+            }
+            if (line == null)
+            {
+                GameObject go = new GameObject("VoidIncursionTracer");
+                go.transform.SetParent(transform, false);
+                line = go.AddComponent<LineRenderer>();
+                line.positionCount = 2;
+                line.startWidth = 0.35f;
+                line.endWidth = 0.18f;
+                line.useWorldSpace = true;
+                Shader shader = Shader.Find(
+                    "Universal Render Pipeline/Unlit");
+                if (shader != null)
+                {
+                    Material mat = new Material(shader);
+                    mat.SetColor("_BaseColor",
+                        new Color(0.85f, 0.35f, 1f));
+                    line.material = mat;
+                }
+                tracers.Add(line);
+                tracerUntil.Add(now + 0.16f);
+            }
+            line.SetPosition(0, from);
+            line.SetPosition(1, to);
+            line.enabled = true;
+        }
+
+        private void UpdateTracers(float now)
+        {
+            for (int i = 0; i < tracers.Count; i++)
+            {
+                if (tracers[i].enabled && now >= tracerUntil[i])
+                {
+                    tracers[i].enabled = false;
+                }
+            }
+        }
+
+        private void BuildWormhole()
+        {
+            wormholeObj = new GameObject("VoidWormhole");
+            wormholeObj.transform.SetParent(transform, false);
+            Shader shader = Shader.Find(
+                "Universal Render Pipeline/Unlit");
+            // Dark core disc.
+            GameObject core = GameObject.CreatePrimitive(
+                PrimitiveType.Sphere);
+            core.name = "WormholeCore";
+            core.transform.SetParent(wormholeObj.transform, false);
+            core.transform.localScale = new Vector3(46f, 46f, 6f);
+            Collider col = core.GetComponent<Collider>();
+            if (col != null)
+            {
+                Destroy(col);
+            }
+            Renderer coreRenderer = core.GetComponent<Renderer>();
+            if (shader != null && coreRenderer != null)
+            {
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor",
+                    new Color(0.05f, 0.0f, 0.12f));
+                coreRenderer.material = mat;
+                coreRenderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
+                coreRenderer.receiveShadows = false;
+            }
+            // Spinning purple/pink rings.
+            Color[] colors = new Color[]
+            {
+                new Color(0.72f, 0.30f, 1f),
+                new Color(1f, 0.45f, 0.95f),
+                new Color(0.45f, 0.75f, 1f),
+            };
+            for (int r = 0; r < 3; r++)
+            {
+                GameObject ringObj = new GameObject("WormholeRing" + r);
+                ringObj.transform.SetParent(wormholeObj.transform, false);
+                LineRenderer ring = ringObj.AddComponent<LineRenderer>();
+                int points = 48;
+                ring.positionCount = points;
+                ring.loop = true;
+                ring.useWorldSpace = false;
+                ring.startWidth = 2.2f - r * 0.5f;
+                ring.endWidth = ring.startWidth;
+                float radius = 26f + r * 9f;
+                for (int i = 0; i < points; i++)
+                {
+                    float a = i / (float)points * Mathf.PI * 2f;
+                    ring.SetPosition(i, new Vector3(
+                        Mathf.Cos(a) * radius,
+                        Mathf.Sin(a) * radius, r * 1.5f));
+                }
+                if (shader != null)
+                {
+                    Material mat = new Material(shader);
+                    mat.SetColor("_BaseColor", colors[r]);
+                    ring.material = mat;
+                }
+                rings.Add(ring);
+            }
+            GameObject lightObj = new GameObject("WormholeLight");
+            lightObj.transform.SetParent(wormholeObj.transform, false);
+            wormholeLight = lightObj.AddComponent<Light>();
+            wormholeLight.type = LightType.Point;
+            wormholeLight.color = new Color(0.72f, 0.30f, 1f);
+            wormholeLight.range = 420f;
+            wormholeLight.intensity = 0f;
+            wormholeLight.shadows = LightShadows.None;
+            wormholeObj.SetActive(false);
+        }
+    }
+}
