@@ -5,13 +5,17 @@ namespace Groundfire
 {
     /// <summary>
     /// Story section (build #418, v410; chronology build #419,
-    /// v411; Jesse 2026-12-19): opened from the main menu STORY
+    /// v411; Dune system build #420, v412 staged; Jesse
+    /// 2026-12-19): opened from the main menu STORY
     /// button. Keith T. Maxwell's bio and the entire story in
     /// chronological order — Galaxy on Fire 1, the thirty-five
     /// year jump into Galaxy on Fire 2 and the supernova
     /// mission, Alliances in the Shroud Nebula, Galaxy on Fire 3
     /// Manticore in Neox, five years married to Carla, the
-    /// Dustlands adventure, and the Void Boss dragon secretly
+    /// recently discovered Dune system and Arrakis (revealed
+    /// by the Ginoya supernova and the collapse of the Void
+    /// wormholes; little is known about it), the Dustlands
+    /// adventure, and the Void Boss dragon secretly
     /// constructed to destroy every system known to man — only
     /// Keith can defeat it and stop the apocalypse. Scrollable
     /// panel in the CreditsUI pattern
@@ -80,6 +84,11 @@ namespace Groundfire
                 new StoryChunk(true, "FIVE YEARS LATER"),
                 new StoryChunk(false, "That was five years ago. Keith and Carla married soon after he returned from the supernova, and for five years they have built a life together in a galaxy at peace — or as close to peace as this galaxy ever gets. The factions still squabble over the Shroud. Pirates still prowl Neox and the trade lanes. And out on the frontier, in a hard land called the Dustlands, ordinary people still need somebody willing to fly the dangerous runs."),
                 new StoryChunk(false, "So when the call came from Dusthaven — a Midorian frontier town whose lifeline, the Iron Convoy, was being bled dry by raiders calling themselves the Rustjackals — Keith did what Keith has always done. He kissed Carla goodbye, promised he'd be careful, and went. Carla, who knows him better than anyone, just smiled. Careful was never really his style."),
+                new StoryChunk(true, "THE DUNE SYSTEM — A RECENT DISCOVERY"),
+                new StoryChunk(false, "There is one more mystery Keith carries with him, and it began with the supernova. When Keith flew into the fire at Ginoya and the Void wormholes collapsed, the dying star sent a pulse of energy rolling across the galaxy — and far beyond every charted route, something answered. Survey stations picked up a whole system where the maps had always shown empty dark: world after world, more than twenty of them, hidden until that moment behind the distortion the Void had left in space. Nobody knows whether the Void were hiding it, guarding it, or simply had not found it themselves. The system was only recently discovered, and little is known about it."),
+                new StoryChunk(false, "The first long-range transmissions gave the galaxy a name for it: the Dune system. Its best-known world is Arrakis, a desert planet of endless dunes with no ocean at all, where the sand itself seems to move — because beneath it swim colossal sandworms, creatures so large that pilots who have seen one up close go quiet when they try to describe it. Other names have come back from the first scouts — Caladan, Giedi Prime, Ix, Kaitain, Salusa Secundus — worlds ruled, so the messages claim, by great Houses who have never heard of the Terran Federation, the Vossk Empire, or Keith T. Maxwell. Whether those Houses are one people or many rivals, friends or enemies, nobody in the known galaxy can yet say."),
+                new StoryChunk(false, "That is what makes the Dune system unlike anywhere Keith has ever flown. The Shroud Nebula was a frontier the factions raced to claim, and Neox was a sector the Manticore already patrolled, but Dune was not empty space waiting for a flag. It was a civilisation that had grown up entirely apart, with its own worlds, its own rulers and its own dangers, and the charts are still mostly blank. Every faction wants to be the first to make contact, and every faction is afraid of what the others might find there. A route in now exists, and pilots brave or foolish enough can reach Arrakis — but what waits beyond the first dunes, and why the Void distortion hid the system for so long, remains a question nobody can answer."),
+                new StoryChunk(false, "Carla has a theory, of course. She thinks the Void knew exactly what was hidden out there, and that whatever they were building in secret, the Dune system was meant to be part of it — a prize, a fortress, or a first target. Keith hopes she is wrong. But when a whole system appears out of nowhere in the years after a supernova, a pilot does not ignore it. One day, when the Dustlands call is answered, Keith intends to see Arrakis with his own eyes."),
                 new StoryChunk(true, "THE NEW ADVENTURE"),
                 new StoryChunk(false, "In the Dustlands, Keith flies and drives for Mara, who runs the Dusthaven hangar. Food for Iron Flats. A road ambush by the Rustjackals and their leader, Vex. A buried relay, a Grey informant named Kess, and a frequency list that points to the raiders' camp. Machine parts for Rustport, arranged by an Octopod broker named Orrux. An attack on Iron Flats itself. And one last run — the Last Convoy, eight med kits from Dusthaven to Rustport, with Vex waiting on the road and the Void riding with him."),
                 new StoryChunk(false, "But the Dustlands are only the beginning. Beyond them lies the whole galaxy Keith saved: Terran and Vossk homeworlds, the Nivelian Republic and the Midorian Confederation, the Shroud Nebula, the Neox Sector, the pirate systems, the Kaamo Club, the deep oceans, the desert world of Arrakis, and hundreds of systems besides — every one of them open to him, every hangar with work for a pilot of his reputation. Factions will remember what Keith does: help them, and they will stand with him; cross them, and their rivals will welcome him instead."),
