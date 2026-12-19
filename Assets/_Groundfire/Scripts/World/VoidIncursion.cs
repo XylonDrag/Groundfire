@@ -18,6 +18,17 @@
 // ships' own hostile AI hunts Keith in the air as usual.
 // Excluded: Void Boss system (no planet). Every other planet —
 // Dune, water, Void itself included — can be hit.
+//
+// Build #425 (Jesse): incursions must not start until the user
+// starts a new game or loads an existing game — the planet-wide
+// alert must never play on the main menu screen before a game is
+// even loaded. The menu backdrop has a live player vehicle parked
+// on Terran, so OnPlanet alone was true behind the menu and the
+// timer/announcement ran there. GameInProgress() gates the whole
+// controller on the main menu being hidden; while it shows, the
+// timer is held reset, any live incursion is cancelled (wormhole
+// hidden, announcement stopped, music un-ducked), and the first
+// 75-150 s timer only starts once play actually begins.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -87,8 +98,23 @@ namespace Groundfire
             lastWorld = GameManager.CurrentWorld;
         }
 
+        // A game is actually being played only once the main menu
+        // has been hidden by New Game / Load / Continue. Before
+        // the menu is even created (first frames) this is false,
+        // so nothing can fire early; a lazily created menu
+        // mid-game never shows, so play is never blocked.
+        private static bool GameInProgress()
+        {
+            return MainMenuUI.IsCreated
+                && !MainMenuUI.Instance.IsShowing;
+        }
+
         private bool OnPlanet()
         {
+            if (!GameInProgress())
+            {
+                return false;
+            }
             GameManager gm = GameManager.Instance;
             if (gm == null || gm.PlayerVehicle == null)
             {
@@ -112,6 +138,36 @@ namespace Groundfire
         private void Update()
         {
             float now = Time.time;
+            if (!GameInProgress())
+            {
+                // Main menu: no timer, no wormhole, no alert.
+                // Resetting wasOnPlanet means the first-incursion
+                // timer starts fresh (75-150 s) only after the
+                // user starts a new game or loads one.
+                wasOnPlanet = false;
+                nextIncursionAt = -1f;
+                if (incursionStartAt >= 0f)
+                {
+                    incursionStartAt = -1f;
+                    ships.Clear();
+                    if (wormholeObj != null)
+                    {
+                        wormholeObj.SetActive(false);
+                    }
+                }
+                if (announceSource != null && announceSource.isPlaying)
+                {
+                    announceSource.Stop();
+                    // Un-duck only the announcement's duck — story
+                    // narration on the menu keeps its low music.
+                    if (!DialogueUI.IsDialogueOpen)
+                    {
+                        AudioManager.SetNarrationMusicDuck(false);
+                    }
+                }
+                UpdateTracers(now);
+                return;
+            }
             bool onPlanet = OnPlanet();
             if (onPlanet && (!wasOnPlanet
                 || GameManager.CurrentWorld != lastWorld))
@@ -139,6 +195,10 @@ namespace Groundfire
 
         private void BeginIncursion(float now)
         {
+            if (!GameInProgress())
+            {
+                return;
+            }
             GameManager gm = GameManager.Instance;
             Vector3 player = gm.PlayerVehicle.transform.position;
             float angle = Random.Range(0f, Mathf.PI * 2f);
@@ -174,6 +234,10 @@ namespace Groundfire
 
         private void PlayAnnouncement()
         {
+            if (!GameInProgress())
+            {
+                return;
+            }
             if (announceClips.Count == 0 || announceSource == null)
             {
                 return;
