@@ -6,7 +6,8 @@ namespace Groundfire
     /// <summary>
     /// Story section (build #418, v410; chronology build #419,
     /// v411; Dune system build #420, v412; chronology
-    /// correction build #421, v413 staged; Jesse 2026-12-19):
+    /// correction build #421, v413; Dune pulse timing
+    /// build #423, v415; Jesse 2026-12-19):
     /// opened from the main menu STORY button. Keith
     /// T. Maxwell's bio and the entire story in chronological
     /// order — Galaxy on Fire 1, the thirty-five year jump
@@ -17,9 +18,11 @@ namespace Groundfire
     /// Dustlands call, Alliances in the Shroud Nebula and
     /// Manticore in Neox as meanwhile events of those same
     /// five years, the recently discovered Dune system and
-    /// Arrakis (revealed by the reversed supernova and the
-    /// earlier collapse of the Void wormholes; little is
-    /// known about it), the Dustlands adventure, and the Void
+    /// Arrakis (revealed when the reversed-supernova
+    /// pulse, travelling at light speed, reached the
+    /// Void distortion years later — which is why Dune
+    /// was only found after Manticore; little is known
+    /// about it), the Dustlands adventure, and the Void
     /// Boss dragon secretly constructed to destroy every
     /// system known to man — only Keith can defeat it and
     /// stop the apocalypse. Scrollable
@@ -105,6 +108,7 @@ namespace Groundfire
                 new StoryChunk(false, "His name is still spoken in Neox like a legend, and the stories do not agree. Some reports claim Keith went missing out there, piloting a ship called the Bloodstar, his fate unknown. The truth is simpler, and better: the missing-Keith reports are rumours, and rumours are all they ever were. Keith came home to Carla."),
                 new StoryChunk(true, "THE DUNE SYSTEM — A RECENT DISCOVERY"),
                 new StoryChunk(false, "There is one more mystery Keith carries with him, and it began with the supernova. When the Ginoya supernova reversed and imploded — on top of the earlier collapse of the Void wormholes — the two together sent a pulse of energy rolling across the galaxy, and far beyond every charted route, something answered. Survey stations picked up a whole system where the maps had shown empty dark: more than twenty worlds, hidden until that moment behind the distortion the Void had left in space. Nobody knows whether the Void were hiding it, guarding it, or had not found it themselves. The system was only recently discovered, and little is known about it."),
+                new StoryChunk(false, "Why did nobody find it sooner? Because even that pulse could not outrun light itself. The reversed supernova did not unveil the whole galaxy in a single instant: its energy rolled outward at the speed of light, no faster, and the Void distortion hiding the Dune system lay far beyond every charted route, years of light-travel from Ginoya. So the pulse was still crossing the dark while Keith and Carla married, while the factions raced into the Shroud, and while the Manticore hunted pirates through Neox. Only after those events — roughly five years after Ginoya — did the pulse finally reach the distortion and tear it apart. That is why Dune is only being found now, after Manticore, and not in the days after the supernova: the unveiling itself had to make the journey, and light takes its time."),
                 new StoryChunk(false, "The first long-range transmissions gave the galaxy a name for it: the Dune system. Its best-known world is Arrakis, a desert planet of endless dunes with no ocean at all, where beneath the sand swim colossal sandworms, creatures so large that pilots who have seen one up close go quiet when they try to describe it. Other names have come back from the first scouts — Caladan, Giedi Prime, Ix, Kaitain, Salusa Secundus — worlds ruled, so the messages claim, by great Houses who have never heard of the Terran Federation, the Vossk Empire, or Keith T. Maxwell. Whether those Houses are friends or enemies, nobody in the known galaxy can yet say."),
                 new StoryChunk(false, "That is what makes the Dune system unlike anywhere Keith has ever flown. The Shroud is a frontier the factions are still racing to claim, and Neox is a sector the Manticore already patrols, but Dune was not empty space waiting for a flag. It was a civilisation that had grown up entirely apart, with its own worlds, rulers and dangers, and the charts are still mostly blank. Every faction wants to be first to make contact, and every faction fears what the others might find. A route in now exists, and pilots brave or foolish enough can reach Arrakis — but what waits beyond the first dunes remains a question nobody can answer."),
                 new StoryChunk(false, "Carla has a theory, of course. She thinks the Void knew exactly what was hidden out there, and that whatever they were building in secret, the Dune system was meant to be part of it — a prize, a fortress, or a first target. Keith hopes she is wrong. One day, when the Dustlands call is answered, he intends to see Arrakis with his own eyes."),
