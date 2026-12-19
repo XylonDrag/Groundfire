@@ -756,7 +756,8 @@ namespace Groundfire
             }
 
             FireProjectiles(rayOrigin, rayDir, damage, CurrentRange,
-                CurrentProjectilesPerShot, holdTime, tracerBase);
+                CurrentProjectilesPerShot, holdTime, tracerBase,
+                IsPlayerControlled ? FittedPrimaryDef() : null);
         }
 
         /// <summary>
@@ -776,7 +777,8 @@ namespace Groundfire
             AudioManager.PlayPrimaryFire(def, 1f,
                 MobileControls.AutoFireOn);
             FireProjectiles(rayOrigin, rayDir, damage, def.Range,
-                Mathf.Max(1, def.ProjectilesPerShot), holdTime, tracerBase);
+                Mathf.Max(1, def.ProjectilesPerShot), holdTime, tracerBase,
+                def);
         }
 
         /// <summary>
@@ -791,7 +793,7 @@ namespace Groundfire
         /// </summary>
         private void FireProjectiles(Vector3 rayOrigin, Vector3 rayDir,
             float damage, float range, int projectiles, float holdTime,
-            int tracerBase)
+            int tracerBase, WeaponDef def = null)
         {
             Vector3 muzzlePos = Muzzle != null ? Muzzle.position : transform.position;
             // 2026-12-05 (Jesse, build #127): twin-shot primaries
@@ -839,7 +841,20 @@ namespace Groundfire
                     VehicleHealth victim = nearestHit.collider.GetComponentInParent<VehicleHealth>();
                     if (victim != null && victim != ownHealth)
                     {
-                        victim.ApplyDamage(applied);
+                        // Build #415 (Jesse): EMP/Ion primaries
+                        // disable for 30 s with sparks; damage
+                        // drains shield/armour pools only.
+                        if (def != null && def.IsEmpIon
+                            && IsPlayerControlled)
+                        {
+                            victim.ApplyEmpIonDamage(applied);
+                            EquipmentSystems.ApplyEmpDisable(
+                                victim.gameObject);
+                        }
+                        else
+                        {
+                            victim.ApplyDamage(applied);
+                        }
                     }
                     // 2026-12-02 (Jesse): asteroids are shootable — a
                     // rock in the way takes the shot instead of whatever

@@ -808,6 +808,36 @@ namespace Groundfire
         {
             empParalyzeTimer = Mathf.Max(empParalyzeTimer, seconds);
         }
+
+        /// <summary>Build #415: seconds of EMP/Ion disable
+        /// left (sparks + frozen). Player EMP/Ion weapons
+        /// disable for 30 s (Jesse).</summary>
+        public float EmpDisabledRemaining
+        {
+            get { return empParalyzeTimer; }
+        }
+
+        // Build #415: carried cargo, rolled once — scanner
+        // reveals it, death drops it.
+        private NpcCargoDrop.CargoLoad carriedCargo;
+        private bool cargoRolled;
+        public string ScannerCargoText()
+        {
+            if (!cargoRolled)
+            {
+                carriedCargo = NpcCargoDrop.RollCargo();
+                cargoRolled = true;
+            }
+            return carriedCargo.Describe();
+        }
+
+        /// <summary>Build #415: this NPC's faction Signature
+        /// is equipped — it must not attack the player.</summary>
+        private bool SignatureSuppressesMe()
+        {
+            return !IsWingman
+                && EquipmentEffects.SignatureSuppresses(Faction);
+        }
         /// <summary>
         /// 2026-12-04 (build #112): the hostile this NPC is
         /// currently defending the player against (Defend state),
@@ -1611,6 +1641,14 @@ namespace Groundfire
                 return;
             }
 
+            // Build #415: signature-equipped faction NPCs do
+            // not turn hostile when hit either.
+            if (SignatureSuppressesMe())
+            {
+                SyncHealth();
+                return;
+            }
+
             // Police and pre-hostile raiders arrive hostile: hits only damage them.
             // 2026-12-02 (build #46): practice targets too — a dummy
             // never provokes, never turns hostile, never heals to a
@@ -1801,6 +1839,10 @@ namespace Groundfire
         /// </summary>
         private bool CheckFactionHostility()
         {
+            if (SignatureSuppressesMe())
+            {
+                return false;
+            }
             if (IsMoonNpc || IsPolice || IsHostile)
             {
                 return false;
@@ -2171,6 +2213,15 @@ namespace Groundfire
                 return;
             }
 
+            // Build #415: equipped faction Signature — this
+            // NPC does not attack the player.
+            if (SignatureSuppressesMe()
+                && (CurrentState == NpcState.Chase
+                    || CurrentState == NpcState.Attack))
+            {
+                CurrentState = NpcState.Wander;
+            }
+
             switch (CurrentState)
             {
                 case NpcState.Wander:
@@ -2202,7 +2253,8 @@ namespace Groundfire
                     // ends and the player is still in range. Silent
                     // resume: no second toast, no re-heal —
                     // BecomeHostile already ran when it was provoked.
-                    if (wasHostile && playerController != null
+                    if (wasHostile && !SignatureSuppressesMe()
+                        && playerController != null
                         && !playerController.IsCloaked
                         && playerTransform != null
                         && playerDistance <= AttackRange)
@@ -5401,7 +5453,12 @@ namespace Groundfire
             // practice-range dummies carry nothing.
             if (!IsWingman && !IsPracticeTarget)
             {
-                NpcCargoDrop.SpawnAt(transform.position);
+                if (!cargoRolled)
+                {
+                    carriedCargo = NpcCargoDrop.RollCargo();
+                    cargoRolled = true;
+                }
+                NpcCargoDrop.SpawnAt(transform.position, carriedCargo);
             }
 
             // No credits, no scrap, no mission credit, no toast about

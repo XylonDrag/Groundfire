@@ -4337,6 +4337,33 @@ namespace Groundfire
             }
             AddInfoRow("Owned vehicles: " + TotalOwnedVehicles()
                 + "\nWingmen: " + ReadWingmanRoster().Count);
+            // Build #415 (Jesse 2026-12-19): ally/enemy faction
+            // status, GoF2-style — every faction, its band and
+            // standing bar. Allied/Friendly defend you; Hostile
+            // attacks on sight; a fitted Signature stops that
+            // faction attacking.
+            AddSectionRow("Faction Status");
+            AddInfoRow("Destroying a faction's vehicles lowers its"
+                + " standing and raises its rival's (Terran/Vossk,"
+                + " Nivelian/Midorian, ...). Allied and Friendly"
+                + " factions defend you; Hostile factions attack"
+                + " on sight. A fitted Signature stops that faction"
+                + " attacking you.");
+            for (int fi = 0; fi < FactionData.FactionCount; fi++)
+            {
+                FactionId faction = (FactionId)fi;
+                int standing = FactionStanding.Get(faction);
+                int filled = Mathf.Clamp(
+                    Mathf.RoundToInt((standing + 100) / 10f), 0, 20);
+                string bar = new string('\u2588', filled)
+                    + new string('\u2591', 20 - filled);
+                AddInfoRow(FactionData.FactionName(faction)
+                    + " — " + FactionData.StatusName(
+                        FactionData.StatusOf(standing))
+                    + " (" + standing + ")\n" + bar
+                    + "\nRival: " + FactionData.FactionShortName(
+                        FactionData.RivalOf(faction)));
+            }
             if (KaamoPirateOutposts.IsOwned)
             {
                 AddInfoRow("Kaamo Club: yours — storage available at the club.");
@@ -4501,6 +4528,8 @@ namespace Groundfire
                 VehicleId.LightningMcQueen,
                 // 2026-12-18 build #412: Cloud Cutter, 45,000 cr proposed — one uniform roster in every garage; also the new-game starter.
                 VehicleId.CloudCutter,
+                // 2026-12-19 build #415: Oscar Mayer Wienermobile, 25,000 cr proposed — regular/faction garages only (GarageStock gate).
+                VehicleId.OscarMayerWienermobile,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
@@ -7692,6 +7721,41 @@ namespace Groundfire
             if (def.Category == EquipmentCategory.KhadorDrive)
             {
                 return "Powers the KAHDOR jump button";
+            }
+            // Build #415 (Jesse): GoF2 equipment now functional.
+            switch (def.Category)
+            {
+                case EquipmentCategory.RepairBot:
+                    return "+" + def.EffectValue
+                        + " hull/armour HP/s";
+                case EquipmentCategory.Cabin:
+                    return "+" + def.EffectValue
+                        + " passenger capacity";
+                case EquipmentCategory.TimeExtender:
+                    return "VORTEX: 50% speed for 60 s";
+                case EquipmentCategory.EmergencySystem:
+                    return "Bubble until docked (single use)";
+                case EquipmentCategory.Signature:
+                    return def.Name.Substring(11)
+                        + " NPCs will not attack you";
+                case EquipmentCategory.RepairBeam:
+                    return "Repairs wingmen (" + def.EffectValue
+                        + " m, " + def.EffectValue2 + "%)";
+                case EquipmentCategory.TransfusionBeam:
+                    return "Drains enemies, repairs hull ("
+                        + def.EffectValue + " m, "
+                        + def.EffectValue2 + "%)";
+                case EquipmentCategory.ShieldInjector:
+                    return "Slowly recharges shield";
+                case EquipmentCategory.SpectralFilter:
+                    return def.EffectValue >= 3f
+                        ? "Plasma clouds + hull info + radar"
+                        : def.EffectValue >= 2f
+                            ? "Reveals plasma clouds + hull info"
+                            : "Reveals plasma clouds";
+                case EquipmentCategory.GammaShield:
+                    return "Blocks " + def.EffectValue
+                        + "% gamma radiation";
             }
             if (def.Kind == EquipmentEffectKind.HullRepair)
             {

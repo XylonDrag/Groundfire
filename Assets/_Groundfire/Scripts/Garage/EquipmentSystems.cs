@@ -1,0 +1,988 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Build #415 / v407 (Jesse 2026-12-19): the GoF2 equipment
+    /// systems that were buyable but inert — Ketar repair bots,
+    /// cabins (passenger capacity), Rhoda Vortex time-slow,
+    /// Emergency System bubble, faction Signatures (incl. the
+    /// new Signature: Void), Nirai repair beams, Crimson Drain /
+    /// Pandora Leech transfusion beams, Phoenix SIS shield
+    /// recharge, scanner cargo reveal support and EMP/Ion
+    /// disable sparks. One self-bootstrapping runtime component
+    /// (the CrushDepth / WingmanManager pattern — no scene edit)
+    /// ticks the player-only effects and owns the beam / bubble /
+    /// spark visuals. Rates GoF2 never published are Groundfire
+    /// choices, flagged in the catalogue notes.
+    /// </summary>
+    public class EquipmentSystems : MonoBehaviour
+    {
+        public const float RhodaDurationSeconds = 60f;   // Jesse
+        public const float RhodaTimeScale = 0.5f;        // Jesse
+        public const float RhodaRechargeSeconds = 30f;   // GoF2
+        public const float EmpDisableSeconds = 30f;      // Jesse
+
+        private static EquipmentSystems instance;
+        public static EquipmentSystems Instance
+        {
+            get { return instance; }
+        }
+
+        // Rhoda Vortex state (unscaled timers: 60 real seconds at
+        // 50% game speed, then normal speed resumes).
+        private float rhodaRemaining;
+        private float rhodaRecharge;
+        public static bool RhodaActive
+        {
+            get { return instance != null && instance.rhodaRemaining > 0f; }
+        }
+        public static float RhodaRemaining
+        {
+            get { return instance != null ? instance.rhodaRemaining : 0f; }
+        }
+        public static float RhodaRechargeRemaining
+        {
+            get { return instance != null ? instance.rhodaRecharge : 0f; }
+        }
+
+        // Emergency System bubble: active from the lethal hit
+        // until the player docks (garage opens).
+        private bool emergencyBubbleActive;
+        private GameObject bubbleObject;
+        public static bool EmergencyBubbleActive
+        {
+            get { return instance != null && instance.emergencyBubbleActive; }
+        }
+
+        private float scanTimer;
+        private readonly List<LineRenderer> beamPool =
+            new List<LineRenderer>();
+        private readonly Dictionary<Transform, GameObject> sparks =
+            new Dictionary<Transform, GameObject>();
+        private readonly List<Transform> sparkKeys =
+            new List<Transform>();
+
+        [RuntimeInitializeOnLoadMethod(
+            RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Bootstrap()
+        {
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("EquipmentSystems");
+            DontDestroyOnLoad(go);
+            instance = go.AddComponent<EquipmentSystems>();
+        }
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this)
+            {
+                instance = null;
+            }
+            if (rhodaRemaining > 0f && Time.timeScale == RhodaTimeScale)
+            {
+                Time.timeScale = 1f;
+            }
+        }
+
+        // ---------- Rhoda Vortex ----------
+
+        /// <summary>VORTEX button tap (MobileControls): fitted
+        /// Rhoda Vortex slows the game to 50% for 60 seconds,
+        /// then normal speed resumes; 30 s recharge (GoF2).</summary>
+        public static bool TryActivateRhoda()
+        {
+            if (instance == null)
+            {
+                Bootstrap();
+            }
+            if (instance == null || instance.rhodaRemaining > 0f
+                || instance.rhodaRecharge > 0f
+                || !EquipmentEffects.HasFittedCategory(
+                    EquipmentCategory.TimeExtender))
+            {
+                return false;
+            }
+            instance.rhodaRemaining = RhodaDurationSeconds;
+            if (Time.timeScale > 0f)
+            {
+                Time.timeScale = RhodaTimeScale;
+            }
+            Toast("RHODA VORTEX — time slowed to 50% for 60 s.");
+            return true;
+        }
+
+        private void TickRhoda()
+        {
+            float dt = Time.unscaledDeltaTime;
+            if (rhodaRemaining > 0f)
+            {
+                rhodaRemaining -= dt;
+                if (rhodaRemaining <= 0f)
+                {
+                    rhodaRemaining = 0f;
+                    rhodaRecharge = RhodaRechargeSeconds;
+                    if (Time.timeScale == RhodaTimeScale)
+                    {
+                        Time.timeScale = 1f;
+                    }
+                    Toast("RHODA VORTEX ended — normal speed.");
+                }
+                else if (Time.timeScale == 1f)
+                {
+                    // Pause / photo mode set 0 and restore 1 on
+                    // close; re-apply the slow while it runs.
+                    Time.timeScale = RhodaTimeScale;
+                }
+            }
+            else if (rhodaRecharge > 0f)
+            {
+                rhodaRecharge -= dt;
+                if (rhodaRecharge < 0f)
+                {
+                    rhodaRecharge = 0f;
+                }
+            }
+        }
+
+        // ---------- Emergency System ----------
+
+        /// <summary>Called by VehicleHealth when a hit would
+        /// deplete the player's hull: a fitted Emergency System
+        /// is consumed (single use, GoF2) and a blue bubble
+        /// protects the vehicle from all damage until docking.
+        /// True = death prevented, hull floored by the caller.</summary>
+        public static bool TryTriggerEmergencyBubble()
+        {
+            if (instance == null)
+            {
+                Bootstrap();
+            }
+            if (instance == null || instance.emergencyBubbleActive)
+            {
+                return instance != null
+                    && instance.emergencyBubbleActive;
+            }
+            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            List<EquipmentDef> fitted =
+                EquipmentLoadoutStore.FittedOfCategory(
+                    key, EquipmentCategory.EmergencySystem);
+            if (fitted.Count == 0)
+            {
+                return false;
+            }
+            EquipmentLoadoutStore.ConsumeFitted(key, fitted[0].Id);
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.PersistEquipment();
+            }
+            instance.emergencyBubbleActive = true;
+            instance.BuildBubble();
+            Toast("EMERGENCY SYSTEM — shield bubble active. "
+                + "Dock somewhere to repair!");
+            return true;
+        }
+
+        private void BuildBubble()
+        {
+            if (bubbleObject != null)
+            {
+                Destroy(bubbleObject);
+            }
+            bubbleObject = GameObject.CreatePrimitive(
+                PrimitiveType.Sphere);
+            bubbleObject.name = "EmergencyBubble";
+            Object.Destroy(bubbleObject.GetComponent<Collider>());
+            Shader shader = RaiderAI.FindEffectShader();
+            if (shader != null)
+            {
+                Material mat = new Material(shader);
+                RaiderAI.SetFlatColor(mat,
+                    new Color(0.15f, 0.45f, 1f, 0.35f));
+                bubbleObject.GetComponent<MeshRenderer>()
+                    .sharedMaterial = mat;
+            }
+            bubbleObject.SetActive(false);
+        }
+
+        private void TickBubble()
+        {
+            if (!emergencyBubbleActive)
+            {
+                return;
+            }
+            // Docked: the bubble drops (Jesse: protects until
+            // the user is able to dock somewhere).
+            if (GarageUI.GarageOpen)
+            {
+                emergencyBubbleActive = false;
+                if (bubbleObject != null)
+                {
+                    bubbleObject.SetActive(false);
+                }
+                Toast("Emergency bubble discharged — docked.");
+                return;
+            }
+            GameManager gm = GameManager.Instance;
+            Transform ship = gm != null && gm.PlayerVehicle != null
+                ? gm.PlayerVehicle.transform : null;
+            if (ship == null || bubbleObject == null)
+            {
+                return;
+            }
+            float radius = 6f;
+            BoxCollider box = ship.GetComponent<BoxCollider>();
+            if (box != null)
+            {
+                radius = Mathf.Max(box.size.x, box.size.y,
+                    box.size.z) * 0.85f + 2f;
+            }
+            bubbleObject.transform.position = ship.position
+                + Vector3.up * 1f;
+            float pulse = 1f + 0.05f * Mathf.Sin(
+                Time.unscaledTime * 4f);
+            bubbleObject.transform.localScale =
+                Vector3.one * radius * 2f * pulse;
+            bubbleObject.SetActive(true);
+        }
+
+        // ---------- per-frame systems ----------
+
+        private void Update()
+        {
+            TickRhoda();
+            TickBubble();
+            GameManager gm = GameManager.Instance;
+            VehicleController player = gm != null
+                ? gm.PlayerVehicle : null;
+            if (player == null || GarageUI.GarageOpen
+                || Time.timeScale <= 0f)
+            {
+                HideBeams(0);
+                return;
+            }
+            VehicleHealth health =
+                player.GetComponent<VehicleHealth>();
+            if (health == null || health.Destroyed)
+            {
+                HideBeams(0);
+                return;
+            }
+            float dt = Time.deltaTime;
+            TickRepairBot(health, dt);
+            TickPhoenix(health, dt);
+            TickHazards(player, health, dt);
+            int beams = 0;
+            beams = TickNirai(player, beams, dt);
+            beams = TickTransfusion(player, health, beams, dt);
+            HideBeams(beams);
+
+            scanTimer -= dt;
+            if (scanTimer <= 0f)
+            {
+                scanTimer = 0.2f;
+                RefreshSparks();
+            }
+            UpdateSparks();
+        }
+
+        /// <summary>Ketar Repair Bot / II: auto-repairs hull and
+        /// armour in flight, as in GoF2. Rates are Groundfire
+        /// choices (GoF2 publishes none): 4 / 10 HP/s.</summary>
+        private void TickRepairBot(VehicleHealth health, float dt)
+        {
+            float rate = EquipmentEffects.RepairBotRatePerSec();
+            if (rate <= 0f)
+            {
+                return;
+            }
+            health.Heal(rate * dt);
+            health.AddArmour(rate * dt);
+        }
+
+        /// <summary>Phoenix SIS: slowly recharges the shield
+        /// pool while fitted (Jesse; GoF2's Blue Plasma cost is
+        /// not charged — flagged in the catalogue note).</summary>
+        private void TickPhoenix(VehicleHealth health, float dt)
+        {
+            if (!EquipmentEffects.HasFittedCategory(
+                    EquipmentCategory.ShieldInjector)
+                || health.ShieldPoolMax <= 0f)
+            {
+                return;
+            }
+            float rate = Mathf.Max(5f, health.ShieldPoolMax * 0.01f);
+            health.AddShield(rate * dt);
+        }
+
+        /// <summary>Nirai SPP repair beams: auto-repair damaged
+        /// wingmen in range (GoF2 range / efficiency / target
+        /// count from the catalogue). Beam visual per wingman.</summary>
+        private int TickNirai(VehicleController player,
+            int beams, float dt)
+        {
+            EquipmentDef def = EquipmentEffects.FittedOfCategory(
+                EquipmentCategory.RepairBeam);
+            if (def == null)
+            {
+                return beams;
+            }
+            float range = def.EffectValue > 0f
+                ? def.EffectValue : 1500f;
+            float efficiency = def.EffectValue2 > 0f
+                ? def.EffectValue2 / 100f : 0.6f;
+            int maxTargets = def.Id == "gof2_208" ? 3 : 1;
+            List<NpcAI> wingmen = WingmanManager.GetLiveWingmen();
+            int healed = 0;
+            for (int i = 0; i < wingmen.Count
+                    && healed < maxTargets; i++)
+            {
+                NpcAI wingman = wingmen[i];
+                if (wingman == null
+                    || wingman.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                VehicleHealth wh =
+                    wingman.GetComponent<VehicleHealth>();
+                if (wh == null || wh.Destroyed
+                    || wh.Health >= wh.MaxHealth)
+                {
+                    continue;
+                }
+                if (Vector3.Distance(player.transform.position,
+                        wingman.transform.position) > range)
+                {
+                    continue;
+                }
+                wh.Heal(20f * efficiency * dt);
+                wh.AddArmour(20f * efficiency * dt);
+                ShowBeam(beams++, player.transform.position
+                    + Vector3.up * 1f,
+                    wingman.transform.position + Vector3.up * 1f,
+                    new Color(0.3f, 1f, 0.45f));
+                healed++;
+            }
+            return beams;
+        }
+
+        /// <summary>Crimson Drain / Pandora Leech: drain hostile
+        /// enemies in range and repair the user's hull with what
+        /// is drained (Jesse; GoF2 drains into the shield — the
+        /// shield pool is topped up too when the hull is full).</summary>
+        private int TickTransfusion(VehicleController player,
+            VehicleHealth health, int beams, float dt)
+        {
+            EquipmentDef def = EquipmentEffects.FittedOfCategory(
+                EquipmentCategory.TransfusionBeam);
+            if (def == null)
+            {
+                return beams;
+            }
+            float range = def.EffectValue > 0f
+                ? def.EffectValue : 2000f;
+            float efficiency = def.EffectValue2 > 0f
+                ? def.EffectValue2 / 100f : 0.5f;
+            int maxTargets = def.Id == "gof2_223" ? 3 : 1;
+            float drainRate = 16f * efficiency;
+            int drained = 0;
+
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count
+                    && drained < maxTargets; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc == null || npc.IsWingman || !npc.IsHostile
+                    || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                if (Vector3.Distance(player.transform.position,
+                        npc.transform.position) > range)
+                {
+                    continue;
+                }
+                VehicleHealth nh =
+                    npc.GetComponent<VehicleHealth>();
+                if (nh == null || nh.Destroyed)
+                {
+                    continue;
+                }
+                DrainOne(nh, health, drainRate * dt);
+                ShowBeam(beams++, player.transform.position
+                    + Vector3.up * 1f,
+                    npc.transform.position + Vector3.up * 1f,
+                    new Color(1f, 0.15f, 0.25f));
+                drained++;
+            }
+            if (drained < maxTargets
+                && RaiderSpawner.Instance != null)
+            {
+                List<RaiderAI> raiders =
+                    RaiderSpawner.Instance.GetLiveRaiders();
+                for (int i = 0; i < raiders.Count
+                        && drained < maxTargets; i++)
+                {
+                    RaiderAI raider = raiders[i];
+                    if (raider == null
+                        || raider.CurrentState == RaiderState.Dead)
+                    {
+                        continue;
+                    }
+                    if (Vector3.Distance(player.transform.position,
+                            raider.transform.position) > range)
+                    {
+                        continue;
+                    }
+                    VehicleHealth rh =
+                        raider.GetComponent<VehicleHealth>();
+                    if (rh == null || rh.Destroyed)
+                    {
+                        continue;
+                    }
+                    DrainOne(rh, health, drainRate * dt);
+                    ShowBeam(beams++, player.transform.position
+                        + Vector3.up * 1f,
+                        raider.transform.position + Vector3.up * 1f,
+                        new Color(1f, 0.15f, 0.25f));
+                    drained++;
+                }
+            }
+            return beams;
+        }
+
+        private static void DrainOne(VehicleHealth enemy,
+            VehicleHealth playerHealth, float amount)
+        {
+            enemy.ApplyDamage(amount);
+            float before = playerHealth.Health;
+            playerHealth.Heal(amount);
+            float overflow = amount - (playerHealth.Health - before);
+            if (overflow > 0f)
+            {
+                playerHealth.AddShield(overflow);
+            }
+        }
+
+
+        // ---------- plasma clouds + gamma radiation ----------
+        // Build #415 (Jesse 2026-12-19): plasma clouds in EVERY
+        // space area, GoF2-style — invisible without a Spectral
+        // Filter; any filter reveals them and flying through
+        // collects plasma into cargo. Gamma radiation zones in
+        // some space areas damage the ship; Gamma Shield I/II
+        // block 40%/60% (GoF2 values). Cloud count/yield/rate
+        // and radiation DPS are Groundfire choices (flagged).
+
+        private class PlasmaCloud
+        {
+            public GameObject Root;
+            public Vector3 Pos;
+            public float Yield;
+            public float MaxYield;
+            public float Respawn;
+            public CommodityId Commodity;
+            public string Name;
+        }
+
+        private readonly List<PlasmaCloud> plasmaClouds =
+            new List<PlasmaCloud>();
+        private GameObject gammaZoneObject;
+        private Vector3 gammaZonePos;
+        private bool gammaZonePresent;
+        private WorldId hazardWorld;
+        private bool hazardsBuilt;
+        private bool wasInSpace;
+        private bool inGammaZone;
+        private bool ginoyaWarned;
+        private float collectAccum;
+        private float cargoFullToastTimer;
+
+        private static readonly List<Vector3> radarContacts =
+            new List<Vector3>();
+
+        /// <summary>Live plasma-cloud positions for the Omega
+        /// radar plot (RadarScope.CollectSpace).</summary>
+        public static List<Vector3> PlasmaRadarContacts()
+        {
+            radarContacts.Clear();
+            if (instance != null)
+            {
+                for (int i = 0; i < instance.plasmaClouds.Count; i++)
+                {
+                    PlasmaCloud cloud = instance.plasmaClouds[i];
+                    if (cloud.Yield > 0f)
+                    {
+                        radarContacts.Add(cloud.Pos);
+                    }
+                }
+            }
+            return radarContacts;
+        }
+
+        private void TickHazards(VehicleController player,
+            VehicleHealth health, float dt)
+        {
+            if (!JumpGateSystem.IsInSpace)
+            {
+                if (wasInSpace)
+                {
+                    HideHazards();
+                }
+                wasInSpace = false;
+                inGammaZone = false;
+                ginoyaWarned = false;
+                return;
+            }
+            if (!hazardsBuilt || !wasInSpace
+                || hazardWorld != GameManager.CurrentWorld)
+            {
+                BuildHazards(player.transform.position);
+            }
+            wasInSpace = true;
+            int tier = EquipmentEffects.SpectralTier();
+            Vector3 shipPos = player.transform.position;
+            for (int i = 0; i < plasmaClouds.Count; i++)
+            {
+                PlasmaCloud cloud = plasmaClouds[i];
+                if (cloud.Yield <= 0f)
+                {
+                    cloud.Respawn -= dt;
+                    if (cloud.Respawn <= 0f)
+                    {
+                        cloud.Yield = cloud.MaxYield;
+                    }
+                }
+                bool visible = tier > 0 && cloud.Yield > 0f;
+                if (cloud.Root != null)
+                {
+                    cloud.Root.SetActive(visible);
+                    if (visible)
+                    {
+                        float frac = cloud.Yield / cloud.MaxYield;
+                        float pulse = 1f + 0.08f * Mathf.Sin(
+                            Time.time * 1.7f + i * 1.3f);
+                        cloud.Root.transform.localScale =
+                            Vector3.one * (0.45f + 0.55f * frac)
+                            * pulse;
+                    }
+                }
+                if (visible && Vector3.Distance(shipPos, cloud.Pos)
+                        < 85f)
+                {
+                    CollectPlasma(cloud, dt);
+                }
+            }
+            // Gamma radiation zone.
+            bool inside = gammaZonePresent
+                && Vector3.Distance(shipPos, gammaZonePos) < 350f;
+            if (gammaZoneObject != null)
+            {
+                gammaZoneObject.SetActive(gammaZonePresent);
+            }
+            if (inside)
+            {
+                float block = EquipmentEffects.GammaBlockPct();
+                if (!inGammaZone)
+                {
+                    Toast(block > 0f
+                        ? "GAMMA RADIATION — Gamma Shield blocking "
+                            + Mathf.RoundToInt(block) + "%."
+                        : "GAMMA RADIATION — hull taking damage! "
+                            + "A Gamma Shield would block part of it.");
+                }
+                health.ApplyDamage(6f * (1f - block / 100f) * dt);
+            }
+            inGammaZone = inside;
+            // Ginoya supernova sun (Jesse 2026-12-19): in
+            // Ginoya space (Naneroh / Valpatro / Luur /
+            // Var Lupra / Tadram) the supernova's radiation
+            // slowly drains the hull, GoF2-like; Gamma
+            // Shield I/II block 40%/60% of it. 2 HP/s is a
+            // Groundfire rate (flagged).
+            if (Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld))
+            {
+                float block = EquipmentEffects.GammaBlockPct();
+                if (!ginoyaWarned)
+                {
+                    ginoyaWarned = true;
+                    Toast(block > 0f
+                        ? "SUPERNOVA RADIATION — the Ginoya sun "
+                            + "is draining your hull; Gamma Shield "
+                            + "blocking "
+                            + Mathf.RoundToInt(block) + "%."
+                        : "SUPERNOVA RADIATION — the Ginoya sun "
+                            + "is slowly draining your hull! "
+                            + "A Gamma Shield would block part "
+                            + "of it.");
+                }
+                health.ApplyDamageToHull(
+                    2f * (1f - block / 100f) * dt);
+            }
+            else
+            {
+                ginoyaWarned = false;
+            }
+        }
+
+        private void CollectPlasma(PlasmaCloud cloud, float dt)
+        {
+            collectAccum += dt * 2f; // 2 t/s (Groundfire rate)
+            cargoFullToastTimer -= dt;
+            while (collectAccum >= 1f && cloud.Yield >= 1f)
+            {
+                EconomyManager economy = EconomyManager.Instance;
+                int free = economy != null ? Mathf.Max(0,
+                    economy.CargoCapacity - economy.CargoUsed) : 0;
+                if (free <= 0 || economy == null)
+                {
+                    if (cargoFullToastTimer <= 0f)
+                    {
+                        cargoFullToastTimer = 6f;
+                        Toast("Cargo full — plasma cloud left "
+                            + "uncollected.");
+                    }
+                    collectAccum = 0f;
+                    return;
+                }
+                economy.AddCargo(cloud.Commodity, 1);
+                cloud.Yield -= 1f;
+                collectAccum -= 1f;
+                Toast("Collecting " + cloud.Name + " +1 t ("
+                    + Mathf.RoundToInt(cloud.Yield)
+                    + " t left in cloud).");
+                if (cloud.Yield < 1f)
+                {
+                    cloud.Yield = 0f;
+                    cloud.Respawn = 180f;
+                    Toast(cloud.Name + " cloud depleted.");
+                }
+            }
+        }
+
+        private void BuildHazards(Vector3 anchor)
+        {
+            for (int i = 0; i < plasmaClouds.Count; i++)
+            {
+                if (plasmaClouds[i].Root != null)
+                {
+                    Destroy(plasmaClouds[i].Root);
+                }
+            }
+            plasmaClouds.Clear();
+            if (gammaZoneObject != null)
+            {
+                Destroy(gammaZoneObject);
+                gammaZoneObject = null;
+            }
+            hazardWorld = GameManager.CurrentWorld;
+            hazardsBuilt = true;
+            // Deterministic per world: same layout every visit
+            // to this space area, anchored around the entry
+            // point so clouds are always reachable.
+            System.Random rng = new System.Random(
+                (int)hazardWorld * 7919 + 415);
+            CommodityId[] kinds = new CommodityId[]
+            {
+                CommodityId.BluePlasma, CommodityId.PurplePlasma,
+                CommodityId.GreenPlasma, CommodityId.RedPlasma,
+                CommodityId.ChromoPlasma,
+            };
+            string[] names = new string[]
+            {
+                "Blue Plasma", "Purple Plasma", "Green Plasma",
+                "Red Plasma", "Chromo Plasma",
+            };
+            Color[] colors = new Color[]
+            {
+                new Color(0.25f, 0.55f, 1f, 0.40f),
+                new Color(0.65f, 0.30f, 1f, 0.40f),
+                new Color(0.25f, 1f, 0.45f, 0.40f),
+                new Color(1f, 0.30f, 0.25f, 0.40f),
+                new Color(0.45f, 0.95f, 0.95f, 0.40f),
+            };
+            int kindIndex = rng.Next(kinds.Length);
+            Shader shader = RaiderAI.FindEffectShader();
+            for (int i = 0; i < 6; i++)
+            {
+                float angle = (float)(rng.NextDouble()
+                    * System.Math.PI * 2.0);
+                float radius = 500f + (float)rng.NextDouble()
+                    * 1100f;
+                Vector3 pos = anchor + new Vector3(
+                    Mathf.Cos(angle) * radius,
+                    (float)rng.NextDouble() * 240f - 80f,
+                    Mathf.Sin(angle) * radius);
+                GameObject root = new GameObject("PlasmaCloud");
+                root.transform.SetParent(transform, false);
+                root.transform.position = pos;
+                for (int j = 0; j < 5; j++)
+                {
+                    GameObject puff = GameObject.CreatePrimitive(
+                        PrimitiveType.Sphere);
+                    puff.name = "PlasmaPuff";
+                    Object.Destroy(puff.GetComponent<Collider>());
+                    puff.transform.SetParent(root.transform, false);
+                    puff.transform.localPosition = new Vector3(
+                        (float)rng.NextDouble() * 70f - 35f,
+                        (float)rng.NextDouble() * 36f - 18f,
+                        (float)rng.NextDouble() * 70f - 35f);
+                    float size = 55f
+                        + (float)rng.NextDouble() * 55f;
+                    puff.transform.localScale =
+                        Vector3.one * size;
+                    if (shader != null)
+                    {
+                        Material mat = new Material(shader);
+                        RaiderAI.SetFlatColor(mat,
+                            colors[kindIndex]);
+                        puff.GetComponent<MeshRenderer>()
+                            .sharedMaterial = mat;
+                    }
+                }
+                root.SetActive(false);
+                plasmaClouds.Add(new PlasmaCloud
+                {
+                    Root = root,
+                    Pos = pos,
+                    Yield = 30f,
+                    MaxYield = 30f,
+                    Commodity = kinds[kindIndex],
+                    Name = names[kindIndex],
+                });
+            }
+            // Gamma zone in roughly a third of space areas
+            // (always in Void), well clear of the entry point.
+            gammaZonePresent = hazardWorld == WorldId.Void
+                || rng.Next(3) == 0;
+            if (gammaZonePresent)
+            {
+                float angle = (float)(rng.NextDouble()
+                    * System.Math.PI * 2.0);
+                gammaZonePos = anchor + new Vector3(
+                    Mathf.Cos(angle) * 1000f, 40f,
+                    Mathf.Sin(angle) * 1000f);
+                gammaZoneObject = GameObject.CreatePrimitive(
+                    PrimitiveType.Sphere);
+                gammaZoneObject.name = "GammaRadiationZone";
+                Object.Destroy(
+                    gammaZoneObject.GetComponent<Collider>());
+                gammaZoneObject.transform.SetParent(
+                    transform, false);
+                gammaZoneObject.transform.position = gammaZonePos;
+                gammaZoneObject.transform.localScale =
+                    Vector3.one * 700f;
+                if (shader != null)
+                {
+                    Material mat = new Material(shader);
+                    RaiderAI.SetFlatColor(mat,
+                        new Color(0.55f, 1f, 0.25f, 0.10f));
+                    gammaZoneObject.GetComponent<MeshRenderer>()
+                        .sharedMaterial = mat;
+                }
+                gammaZoneObject.SetActive(false);
+            }
+        }
+
+        private void HideHazards()
+        {
+            for (int i = 0; i < plasmaClouds.Count; i++)
+            {
+                if (plasmaClouds[i].Root != null)
+                {
+                    plasmaClouds[i].Root.SetActive(false);
+                }
+            }
+            if (gammaZoneObject != null)
+            {
+                gammaZoneObject.SetActive(false);
+            }
+        }
+
+        // ---------- beams ----------
+
+        private void ShowBeam(int index, Vector3 from, Vector3 to,
+            Color color)
+        {
+            while (beamPool.Count <= index)
+            {
+                GameObject go = new GameObject("EquipmentBeam");
+                go.transform.SetParent(transform, false);
+                LineRenderer line = go.AddComponent<LineRenderer>();
+                line.positionCount = 2;
+                line.useWorldSpace = true;
+                line.startWidth = 0.18f;
+                line.endWidth = 0.18f;
+                Shader shader = RaiderAI.FindEffectShader();
+                if (shader != null)
+                {
+                    line.material = new Material(shader);
+                }
+                beamPool.Add(line);
+            }
+            LineRenderer beam = beamPool[index];
+            beam.enabled = true;
+            if (beam.material != null)
+            {
+                RaiderAI.SetFlatColor(beam.material, color);
+            }
+            beam.SetPosition(0, from);
+            beam.SetPosition(1, to);
+        }
+
+        private void HideBeams(int fromIndex)
+        {
+            for (int i = fromIndex; i < beamPool.Count; i++)
+            {
+                if (beamPool[i] != null)
+                {
+                    beamPool[i].enabled = false;
+                }
+            }
+        }
+
+        // ---------- EMP / Ion sparks ----------
+
+        private void RefreshSparks()
+        {
+            HashSet<Transform> disabled = new HashSet<Transform>();
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                if (npcs[i] != null && npcs[i].EmpDisabledRemaining > 0f
+                    && npcs[i].CurrentState != NpcState.Dead)
+                {
+                    disabled.Add(npcs[i].transform);
+                }
+            }
+            if (RaiderSpawner.Instance != null)
+            {
+                List<RaiderAI> raiders =
+                    RaiderSpawner.Instance.GetLiveRaiders();
+                for (int i = 0; i < raiders.Count; i++)
+                {
+                    if (raiders[i] != null
+                        && raiders[i].EmpDisabledRemaining > 0f
+                        && raiders[i].CurrentState != RaiderState.Dead)
+                    {
+                        disabled.Add(raiders[i].transform);
+                    }
+                }
+            }
+            sparkKeys.Clear();
+            sparkKeys.AddRange(sparks.Keys);
+            for (int i = 0; i < sparkKeys.Count; i++)
+            {
+                Transform key = sparkKeys[i];
+                if (key == null || !disabled.Contains(key))
+                {
+                    if (sparks[key] != null)
+                    {
+                        Destroy(sparks[key]);
+                    }
+                    sparks.Remove(key);
+                }
+            }
+            foreach (Transform target in disabled)
+            {
+                if (!sparks.ContainsKey(target))
+                {
+                    sparks[target] = BuildSparks(target);
+                }
+            }
+        }
+
+        private GameObject BuildSparks(Transform target)
+        {
+            GameObject root = new GameObject("EmpSparks");
+            root.transform.SetParent(target, false);
+            Shader shader = RaiderAI.FindEffectShader();
+            for (int i = 0; i < 6; i++)
+            {
+                GameObject go = new GameObject("Spark");
+                go.transform.SetParent(root.transform, false);
+                LineRenderer line = go.AddComponent<LineRenderer>();
+                line.positionCount = 3;
+                line.useWorldSpace = false;
+                line.startWidth = 0.09f;
+                line.endWidth = 0.03f;
+                if (shader != null)
+                {
+                    Material mat = new Material(shader);
+                    RaiderAI.SetFlatColor(mat,
+                        new Color(0.55f, 0.85f, 1f));
+                    line.material = mat;
+                }
+            }
+            return root;
+        }
+
+        private void UpdateSparks()
+        {
+            foreach (KeyValuePair<Transform, GameObject> pair in sparks)
+            {
+                if (pair.Value == null)
+                {
+                    continue;
+                }
+                LineRenderer[] lines =
+                    pair.Value.GetComponentsInChildren<LineRenderer>();
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Vector3 a = Random.insideUnitSphere * 2.2f
+                        + Vector3.up * 1f;
+                    Vector3 b = Random.insideUnitSphere * 2.2f
+                        + Vector3.up * 1f;
+                    lines[i].SetPosition(0, a);
+                    lines[i].SetPosition(1, (a + b) * 0.5f
+                        + Random.insideUnitSphere * 0.8f);
+                    lines[i].SetPosition(2, b);
+                }
+            }
+        }
+
+        /// <summary>EMP/Ion hit: disable the vehicle for
+        /// 30 s (Jesse) — frozen, sparks (RefreshSparks).</summary>
+        public static void ApplyEmpDisable(GameObject vehicle)
+        {
+            if (vehicle == null)
+            {
+                return;
+            }
+            NpcAI npc = vehicle.GetComponentInParent<NpcAI>();
+            if (npc != null)
+            {
+                npc.ApplyEmpParalyze(EmpDisableSeconds);
+                return;
+            }
+            RaiderAI raider =
+                vehicle.GetComponentInParent<RaiderAI>();
+            if (raider != null)
+            {
+                raider.ApplyEmpDisable(EmpDisableSeconds);
+            }
+        }
+
+        private static void Toast(string message)
+        {
+            if (HUD.IsCreated && HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage(message, 4f);
+            }
+        }
+    }
+}

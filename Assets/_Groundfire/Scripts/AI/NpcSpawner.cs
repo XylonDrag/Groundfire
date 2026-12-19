@@ -2013,6 +2013,94 @@ namespace Groundfire
         // "all NPCs of the world turn hostile" rule. FLAG:
         // when FactionData gains the seven minor-race
         // factions, point this helper at them instead.
+
+        // Build #415 (Jesse 2026-12-19): the faction NPCs of a
+        // world fly — every system in game (GoF1 kinds, GoF2
+        // factions, GoF3 Neox, Alliances, Deep, Kaamo, Dune,
+        // minor-race homeworlds), so ally/enemy standing and
+        // Signatures work everywhere, not just the homeworlds.
+        private FactionId FactionForWorld()
+        {
+            WorldId world = World;
+            if (world == WorldId.Void) return FactionId.Voids;
+            if (world == WorldId.Vossk || world == WorldId.Vossk2)
+                return FactionId.VosskEmpire;
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2)
+                return FactionId.NivelianRepublic;
+            if (world == WorldId.Midorian || world == WorldId.Midorian2
+                || IsMidoSystemWorld(world))
+                return FactionId.MidorianConfederation;
+            if (world == WorldId.Pirate || world == WorldId.Pirate2
+                || IsPirateTributeWorld(world))
+                return FactionId.Pirates;
+            if (world == WorldId.Kaamo) return FactionId.KaamoClub;
+            if (WorldData.IsDuneWorld(world))
+                return FactionId.Dune;
+            switch (world)
+            {
+                case WorldId.Leonid: return FactionId.Leonid;
+                case WorldId.Grey: return FactionId.Grey;
+                case WorldId.Octopod: return FactionId.Octopod;
+                case WorldId.Bobolian: return FactionId.Bobolian;
+                case WorldId.Ceti: return FactionId.Ceti;
+                case WorldId.Occular: return FactionId.Occular;
+                case WorldId.OldOnes: return FactionId.OldOnes;
+            }
+            if (WorldData.IsGof2World(world))
+            {
+                switch (Gof2Data.FactionFor(world))
+                {
+                    case "Terran Federation":
+                        return FactionId.TerranFederation;
+                    case "Vossk Empire": return FactionId.VosskEmpire;
+                    case "Nivelian Republic":
+                        return FactionId.NivelianRepublic;
+                    case "Mido Confederation":
+                    case "Mido Confederation (pirate-run)":
+                        return FactionId.MidorianConfederation;
+                    default:
+                        return FactionData.PickRandomMajorFaction();
+                }
+            }
+            if (WorldData.IsNeoxWorld(world))
+            {
+                switch (NeoxData.NpcKindFor(world))
+                {
+                    case "Terran": return FactionId.TerranFederation;
+                    case "Vossk": return FactionId.VosskEmpire;
+                    case "Grey": return FactionId.Grey;
+                    case "Pirate": return FactionId.Pirates;
+                    default: return FactionId.Neox;
+                }
+            }
+            if (WorldData.IsExtraWorld(world))
+            {
+                int xi = WorldData.ExtraIndex(world);
+                if (xi >= 251)
+                {
+                    // Deep (Jewel's assignment): colonist, rebel,
+                    // pirate and Aquarian worlds.
+                    if (xi == 251) return FactionId.DeepColonists;
+                    if (xi == 252) return FactionId.DeepRebels;
+                    if (xi == 253) return FactionId.Pirates;
+                    return FactionId.Aquarians;
+                }
+                if (xi >= 243) return FactionId.Alliances;
+                switch (ExtraData.NpcKindFor(world))
+                {
+                    case "Terran": return FactionId.TerranFederation;
+                    case "Vossk": return FactionId.VosskEmpire;
+                    case "Nivelian":
+                        return FactionId.NivelianRepublic;
+                    case "Grey": return FactionId.Grey;
+                    case "Pirate": return FactionId.Pirates;
+                    default:
+                        return FactionData.PickRandomMajorFaction();
+                }
+            }
+            return FactionData.PickRandomMajorFaction();
+        }
+
         private static FactionId FactionForNewWorld()
         {
             return FactionData.PickRandomMajorFaction();
@@ -2686,17 +2774,7 @@ namespace Groundfire
                 NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth);
             npcAI.ApplyDarkGlow(World);
-            npcAI.SetFaction(World == WorldId.Void
-                ? FactionId.Voids
-                : World == WorldId.Vossk || World == WorldId.Vossk2
-                    ? FactionId.VosskEmpire
-                    : World == WorldId.Nivelian || World == WorldId.Nivelian2
-                        ? FactionId.NivelianRepublic
-                        : World == WorldId.Midorian || World == WorldId.Midorian2
-                            ? FactionId.MidorianConfederation
-                            : IsPirateTributeWorld(World)
-                                ? FactionId.Pirates
-                                : FactionData.PickRandomMajorFaction());
+            npcAI.SetFaction(FactionForWorld());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
@@ -4381,19 +4459,7 @@ namespace Groundfire
             // (earthFaction) — never re-rolled here.
             npcAI.SetFaction(earthFlyer
                 ? earthFaction
-                : World == WorldId.Void
-                ? FactionId.Voids
-                : World == WorldId.Vossk || World == WorldId.Vossk2
-                    ? FactionId.VosskEmpire
-                    : World == WorldId.Nivelian || World == WorldId.Nivelian2
-                        ? FactionId.NivelianRepublic
-                        : World == WorldId.Midorian || World == WorldId.Midorian2
-                            ? FactionId.MidorianConfederation
-                            : IsPirateTributeWorld(World)
-                                ? FactionId.Pirates
-                                : IsNewWorld(World)
-                                    ? FactionForNewWorld()
-                                    : FactionData.PickRandomMajorFaction());
+                : FactionForWorld());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
@@ -4826,19 +4892,7 @@ namespace Groundfire
             // eration / Pirates) and start hostile only while
             // their world's retaliation / bribe-hostile flag is
             // set (RetaliationActiveForWorld).
-            npcAI.SetFaction(World == WorldId.Void
-                ? FactionId.Voids
-                : World == WorldId.Vossk || World == WorldId.Vossk2
-                    ? FactionId.VosskEmpire
-                    : World == WorldId.Nivelian || World == WorldId.Nivelian2
-                        ? FactionId.NivelianRepublic
-                        : World == WorldId.Midorian || World == WorldId.Midorian2
-                            ? FactionId.MidorianConfederation
-                            : IsPirateTributeWorld(World)
-                                ? FactionId.Pirates
-                                : IsNewWorld(World)
-                                    ? FactionForNewWorld()
-                                    : FactionData.PickRandomMajorFaction());
+            npcAI.SetFaction(FactionForWorld());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
@@ -5061,7 +5115,7 @@ namespace Groundfire
             {
                 faction = FactionId.NivelianRepublic;
             }
-            else if (World == WorldId.Midorian || World == WorldId.Midorian2)
+            else if (World == WorldId.Midorian || World == WorldId.Midorian2 || IsMidoSystemWorld(World))
             {
                 faction = FactionId.MidorianConfederation;
             }
@@ -5075,7 +5129,7 @@ namespace Groundfire
             }
             else if (IsMixtureWorld(World))
             {
-                faction = FactionForNewWorld();
+                faction = FactionForWorld();
             }
             else
             {
@@ -5228,7 +5282,7 @@ namespace Groundfire
             {
                 id = PickNivelianShipId();
             }
-            else if (World == WorldId.Midorian || World == WorldId.Midorian2)
+            else if (World == WorldId.Midorian || World == WorldId.Midorian2 || IsMidoSystemWorld(World))
             {
                 id = PickMidorianShipId();
             }
@@ -5311,7 +5365,7 @@ namespace Groundfire
             // fresh space spawn starts hostile only while its
             // world's retaliation / bribe-hostile flag is set
             // (RetaliationActiveForWorld — same as SpawnOne).
-            npcAI.SetFaction(World == WorldId.Vossk || World == WorldId.Vossk2 ? FactionId.VosskEmpire : (World == WorldId.Terran || World == WorldId.Earth) ? earthFaction : World == WorldId.Nivelian || World == WorldId.Nivelian2 ? FactionId.NivelianRepublic : World == WorldId.Midorian || World == WorldId.Midorian2 ? FactionId.MidorianConfederation : IsPirateTributeWorld(World) ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
+            npcAI.SetFaction((World == WorldId.Terran || World == WorldId.Earth) ? earthFaction : FactionForWorld());
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
@@ -5885,6 +5939,10 @@ namespace Groundfire
                 case WorldId.Kaamo: return PickMixtureShipId();
                 case WorldId.Water: return PickMixtureShipId();
                 default:
+                    if (IsMidoSystemWorld(World))
+                    {
+                        return kind == ProximityKind.Drive ? PickGroundVehicleId() : PickMidorianShipId();
+                    }
                     if (IsMixtureWorld(World))
                     {
                         return PickMixtureShipId();
@@ -5895,34 +5953,7 @@ namespace Groundfire
 
         private FactionId ProximityFactionForWorld()
         {
-            switch (World)
-            {
-                case WorldId.Void: return FactionId.Voids;
-                case WorldId.Vossk: return FactionId.VosskEmpire;
-                case WorldId.Vossk2: return FactionId.VosskEmpire;
-                case WorldId.Nivelian: return FactionId.NivelianRepublic;
-                case WorldId.Nivelian2: return FactionId.NivelianRepublic;
-                case WorldId.Midorian: return FactionId.MidorianConfederation;
-                case WorldId.Midorian2: return FactionId.MidorianConfederation;
-                case WorldId.Pirate: return FactionId.Pirates;
-                case WorldId.Pirate2: return FactionId.Pirates;
-                default:
-                    // Build #403 / v395 (Jesse): proximity NPCs on
-                    // GoF2 / Neox pirate planets fly Pirates too.
-                    if (IsPirateTributeWorld(World))
-                    {
-                        return FactionId.Pirates;
-                    }
-                    // 2026-12-08 (build #260): the seven new
-                    // worlds fly the placeholder faction (see
-                    // FactionForNewWorld) until FactionData gains
-                    // the minor-race factions.
-                    if (IsNewWorld(World))
-                    {
-                        return FactionForNewWorld();
-                    }
-                    return FactionData.PickRandomMajorFaction();
-            }
+            return FactionForWorld();
         }
 
         /// <summary>
@@ -6076,7 +6107,7 @@ namespace Groundfire
                 TriggerNivelianRetaliation();
                 return;
             }
-            if (World == WorldId.Midorian || World == WorldId.Midorian2)
+            if (World == WorldId.Midorian || World == WorldId.Midorian2 || IsMidoSystemWorld(World))
             {
                 TriggerMidorianRetaliation();
                 return;
@@ -6450,7 +6481,8 @@ namespace Groundfire
         // Pirate2 tribute rule (build #257/#269) applies to
         // every Galaxy on Fire 2/3 pirate planet too. GoF2:
         // the Var pirate stations Var Lupra (Ginoya), Var
-        // Hastra (Mido) and Var Destro (Loma), plus Quineros
+        // Destro (Loma), plus Quineros (Var Hastra in Mido
+        // was removed in build #415 — Mido is not pirate)
         // (Jesse: "Quineros in Loma. That's the one I couldn't
         // remember") and Sao Perula -- Loma is the pirate-run
         // system in Gof2Data. Neox: every location whose
@@ -6460,11 +6492,23 @@ namespace Groundfire
         // Same state machine per spawner instance: offer on
         // entry, PAY/REFUSE in 60 s, refuse/shoot/kill turns
         // the whole world hostile, clears on leaving.
+        // Build #415 (Jesse, 2026-12-19): the Mido system
+        // should not be pirate. Its five worlds fly the
+        // Midorian Confederation (faction, ships, marshals),
+        // never Pirates, and Var Hastra takes no tribute.
+        public static bool IsMidoSystemWorld(WorldId world)
+        {
+            return world == WorldId.DeuterIV
+                || world == WorldId.YrdalGedal
+                || world == WorldId.Heinsten
+                || world == WorldId.VarHastra
+                || world == WorldId.Kernstal;
+        }
+
         public static bool IsPirateTributeWorld(WorldId world)
         {
             if (world == WorldId.Pirate || world == WorldId.Pirate2
                 || world == WorldId.VarLupra
-                || world == WorldId.VarHastra
                 || world == WorldId.VarDestro
                 || world == WorldId.Quineros
                 || world == WorldId.SaoPerula)
@@ -7123,27 +7167,18 @@ namespace Groundfire
             {
                 FactionStanding.Add(FactionId.MidorianConfederation,
                     FactionStanding.PoliceDestroyedMidorianDelta);
+                FactionStanding.Add(FactionId.NivelianRepublic, 2);
             }
             else if (npc.IsRaider)
             {
-                FactionStanding.Add(npc.Faction,
-                    FactionData.HostileKillVictimDelta);
-                FactionStanding.Add(FactionId.MidorianConfederation,
-                    FactionStanding.RaiderDestroyedMidorianDelta);
-                FactionId[] enemies = FactionData.EnemiesOf(npc.Faction);
-                for (int i = 0; i < enemies.Length; i++)
-                {
-                    if (enemies[i] != FactionId.MidorianConfederation)
-                    {
-                        FactionStanding.Add(enemies[i],
-                            FactionData.HostileKillEnemyDelta);
-                    }
-                }
+                FactionStanding.ApplyKillStanding(npc.Faction, true);
             }
-            else if (!npc.IsHostile && !PlayerIsDrivingPoliceCar())
+            else if (!PlayerIsDrivingPoliceCar())
             {
-                FactionStanding.Add(npc.Faction,
-                    FactionStanding.NeutralDestroyedDelta);
+                // Build #415 (Jesse): neutral AND provoked kills
+                // count — destroying a faction's vehicles turns
+                // it hostile and its rival allied (GoF2-style).
+                FactionStanding.ApplyKillStanding(npc.Faction, false);
             }
 
             if (!npc.IsPolice && !npc.IsKaamoQuestPirate)

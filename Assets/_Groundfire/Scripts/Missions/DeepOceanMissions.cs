@@ -1012,10 +1012,17 @@ namespace Groundfire
                     // requirements." Scan at the destination pad:
                     // arrive and hold 3 s while the passenger
                     // transfers (no arrival flag in the save shape).
+                    int passengers = rng.Next(1, 7);
                     template = MakeScan(id, town, dest, WorldData.TownPos(dest),
-                        500, "Passenger: ferry a passenger to " + MissionText.TownName(dest),
-                        "Convey a passenger from here to " + MissionText.TownName(dest)
-                        + ". Dock at the station pad and hold position while the passenger transfers.");
+                        500, "Passenger: ferry " + passengers
+                            + (passengers == 1 ? " passenger" : " passengers")
+                            + " to " + MissionText.TownName(dest),
+                        "Convey " + passengers
+                        + (passengers == 1 ? " passenger" : " passengers")
+                        + " from here to " + MissionText.TownName(dest)
+                        + ". Requires cabin capacity for " + passengers
+                        + ". Dock at the station pad and hold position while the passengers transfer.");
+                    template.passengers = passengers;
                     break;
 
                 case DeepType.DefendFishes:

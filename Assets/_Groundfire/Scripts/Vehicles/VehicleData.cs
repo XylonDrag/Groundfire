@@ -2318,6 +2318,10 @@ namespace Groundfire
                     // 2026-12-18 build #412: stats PROPOSED (Jewel's calls) — Cloud Cutter, Jesse's Spectre flying car, 6.85 m min-scale rule, fast starter.
                     return new VehicleData(VehicleId.CloudCutter, "Cloud Cutter",
                         45000, 58f, 40f, 1.8f, 900f, 8, "Heavy MG", 14f, 6f);
+                case VehicleId.OscarMayerWienermobile:
+                    // 2026-12-19 build #415: stats PROPOSED (Jewel's calls) — Oscar Mayer Wienermobile, 8.23 m (real ~27 ft), slow and sturdy.
+                    return new VehicleData(VehicleId.OscarMayerWienermobile, "Oscar Mayer Wienermobile",
+                        25000, 38f, 22f, 1.2f, 1100f, 20, "Heavy MG", 10f, 5f);
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod — Sketchfab
                     // "Batpod - Batman" by unleasharun (CC-BY-4.0).

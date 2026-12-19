@@ -125,6 +125,21 @@ namespace Groundfire
         /// every other weapon.</summary>
         public bool IsBeam;
 
+        /// <summary>Build #415 (Jesse): EMP / Ion weapon —
+        /// disables the target for 30 s with electric sparks,
+        /// damage drains shield/armour pools only.</summary>
+        public bool IsEmpIon
+        {
+            get
+            {
+                return Name != null
+                    && (Name.IndexOf("EMP",
+                            System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || Name.StartsWith("Ion Lambda",
+                            System.StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
         public WeaponDef(string id, int gof2Index, string name, WeaponRole role,
             float damage, float fireRate, int price, int gof2MinPrice, int gof2Load,
             float range, string notes = null,

@@ -29,7 +29,27 @@ namespace Groundfire
         Voids,
         BlackGuard,
         DeepScience,
-        ManticoreMercenaries
+        ManticoreMercenaries,
+        // Build #415 (Jesse 2026-12-19): appended factions for the
+        // other systems in game — GoF3 Neox, Deep, Alliances,
+        // Kaamo, Dune and the minor-race homeworlds. Appended only,
+        // so saved factionStanding lists keep their meaning (old
+        // saves pad the new entries with 0 = neutral).
+        Neox,
+        DeepColonists,
+        DeepRebels,
+        Aquarians,
+        Alliances,
+        KaamoClub,
+        Dune,
+        Leonid,
+        Grey,
+        Octopod,
+        Bobolian,
+        Cyborgs,
+        Ceti,
+        Occular,
+        OldOnes
     }
 
     public enum SpeciesId
@@ -61,7 +81,7 @@ namespace Groundfire
     /// </summary>
     public static class FactionData
     {
-        public const int FactionCount = 9;
+        public const int FactionCount = 24;
         public const int SpeciesCount = 12;
 
         public static string FactionName(FactionId faction)
@@ -77,6 +97,21 @@ namespace Groundfire
                 case FactionId.BlackGuard: return "Black Guard";
                 case FactionId.DeepScience: return "Deep Science";
                 case FactionId.ManticoreMercenaries: return "Manticore Mercenaries";
+                case FactionId.Neox: return "Neox Sector";
+                case FactionId.DeepColonists: return "Deep Colonists";
+                case FactionId.DeepRebels: return "Deep Rebels";
+                case FactionId.Aquarians: return "Aquarians";
+                case FactionId.Alliances: return "Alliances";
+                case FactionId.KaamoClub: return "Kaamo Club";
+                case FactionId.Dune: return "Dune Houses";
+                case FactionId.Leonid: return "Leonid";
+                case FactionId.Grey: return "Grey";
+                case FactionId.Octopod: return "Octopod";
+                case FactionId.Bobolian: return "Bobolian";
+                case FactionId.Cyborgs: return "Cyborgs";
+                case FactionId.Ceti: return "Ceti";
+                case FactionId.Occular: return "Occular";
+                case FactionId.OldOnes: return "Old Ones";
                 default: return faction.ToString();
             }
         }
@@ -95,6 +130,21 @@ namespace Groundfire
                 case FactionId.BlackGuard: return "Black Guard";
                 case FactionId.DeepScience: return "Deep Science";
                 case FactionId.ManticoreMercenaries: return "Manticore";
+                case FactionId.Neox: return "Neox";
+                case FactionId.DeepColonists: return "Colonist";
+                case FactionId.DeepRebels: return "Rebel";
+                case FactionId.Aquarians: return "Aquarian";
+                case FactionId.Alliances: return "Alliance";
+                case FactionId.KaamoClub: return "Kaamo";
+                case FactionId.Dune: return "Dune";
+                case FactionId.Leonid: return "Leonid";
+                case FactionId.Grey: return "Grey";
+                case FactionId.Octopod: return "Octopod";
+                case FactionId.Bobolian: return "Bobolian";
+                case FactionId.Cyborgs: return "Cyborg";
+                case FactionId.Ceti: return "Ceti";
+                case FactionId.Occular: return "Occular";
+                case FactionId.OldOnes: return "Old One";
                 default: return faction.ToString();
             }
         }
@@ -111,6 +161,7 @@ namespace Groundfire
                 case FactionId.Pirates:
                 case FactionId.Voids:
                 case FactionId.BlackGuard:
+                case FactionId.DeepRebels:
                     return FactionKind.Hostile;
                 default:
                     return FactionKind.Specialized;
@@ -244,21 +295,102 @@ namespace Groundfire
                 case FactionId.VosskEmpire:
                     return new FactionId[] { FactionId.TerranFederation, FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
                 case FactionId.NivelianRepublic:
-                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                    return new FactionId[] { FactionId.MidorianConfederation, FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
                 case FactionId.MidorianConfederation:
-                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                    return new FactionId[] { FactionId.NivelianRepublic, FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
                 case FactionId.Pirates:
+                    return new FactionId[] { FactionId.TerranFederation, FactionId.VosskEmpire, FactionId.NivelianRepublic, FactionId.MidorianConfederation, FactionId.DeepScience, FactionId.ManticoreMercenaries, FactionId.Neox, FactionId.DeepColonists, FactionId.DeepRebels, FactionId.Aquarians, FactionId.Alliances, FactionId.KaamoClub, FactionId.Dune };
                 case FactionId.Voids:
+                    return new FactionId[] { FactionId.TerranFederation, FactionId.VosskEmpire, FactionId.NivelianRepublic, FactionId.MidorianConfederation, FactionId.DeepScience, FactionId.ManticoreMercenaries, FactionId.Alliances, FactionId.Dune };
                 case FactionId.BlackGuard:
                     return new FactionId[] { FactionId.TerranFederation, FactionId.VosskEmpire, FactionId.NivelianRepublic, FactionId.MidorianConfederation, FactionId.DeepScience, FactionId.ManticoreMercenaries };
                 case FactionId.DeepScience:
                     return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
                 case FactionId.ManticoreMercenaries:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard, FactionId.Neox };
+                case FactionId.Neox:
+                    return new FactionId[] { FactionId.Pirates, FactionId.ManticoreMercenaries };
+                case FactionId.DeepColonists:
+                    return new FactionId[] { FactionId.DeepRebels, FactionId.Aquarians, FactionId.Pirates };
+                case FactionId.DeepRebels:
+                    return new FactionId[] { FactionId.DeepColonists, FactionId.Pirates };
+                case FactionId.Aquarians:
+                    return new FactionId[] { FactionId.DeepColonists, FactionId.Pirates };
+                case FactionId.Alliances:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids };
+                case FactionId.KaamoClub:
+                    return new FactionId[] { FactionId.Pirates };
+                case FactionId.Dune:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids };
+                case FactionId.Leonid:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.Grey:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.Octopod:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.Bobolian:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.Cyborgs:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.Ceti:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.Occular:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.OldOnes:
                     return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
                 default:
                     return new FactionId[0];
             }
         }
+
+        /// <summary>
+        /// Build #415 (Jesse 2026-12-19): the primary rival — the
+        /// faction that gains the most standing when you destroy
+        /// this faction's vehicles (Terran&lt;-&gt;Vossk and
+        /// Nivelian&lt;-&gt;Midorian are Jesse's pairs; Deep
+        /// Colonists&lt;-&gt;Rebels, Manticore&lt;-&gt;Neox and
+        /// Deep Science&lt;-&gt;Black Guard follow the games).
+        /// </summary>
+        public static FactionId RivalOf(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation: return FactionId.VosskEmpire;
+                case FactionId.VosskEmpire: return FactionId.TerranFederation;
+                case FactionId.NivelianRepublic: return FactionId.MidorianConfederation;
+                case FactionId.MidorianConfederation: return FactionId.NivelianRepublic;
+                case FactionId.Pirates: return FactionId.MidorianConfederation;
+                case FactionId.Voids: return FactionId.TerranFederation;
+                case FactionId.BlackGuard: return FactionId.DeepScience;
+                case FactionId.DeepScience: return FactionId.BlackGuard;
+                case FactionId.ManticoreMercenaries: return FactionId.Neox;
+                case FactionId.Neox: return FactionId.ManticoreMercenaries;
+                case FactionId.DeepColonists: return FactionId.DeepRebels;
+                case FactionId.DeepRebels: return FactionId.DeepColonists;
+                case FactionId.Aquarians: return FactionId.DeepColonists;
+                case FactionId.Alliances: return FactionId.Pirates;
+                case FactionId.KaamoClub: return FactionId.Pirates;
+                case FactionId.Dune: return FactionId.Pirates;
+                case FactionId.Leonid: return FactionId.Pirates;
+                case FactionId.Grey: return FactionId.Pirates;
+                case FactionId.Octopod: return FactionId.Pirates;
+                case FactionId.Bobolian: return FactionId.Pirates;
+                case FactionId.Cyborgs: return FactionId.Pirates;
+                case FactionId.Ceti: return FactionId.Pirates;
+                case FactionId.Occular: return FactionId.Pirates;
+                case FactionId.OldOnes: return FactionId.Pirates;
+                default: return FactionId.Pirates;
+            }
+        }
+
+        /// <summary>Kill-standing deltas (build #415): destroying
+        /// a neutral/provoked vehicle of a faction, vs a hostile
+        /// raider of it. Rival gains the full swing, other enemies
+        /// a point — destroy enough Terrans and the Vossk ally
+        /// with you while the Terrans turn hostile (Jesse).</summary>
+        public const int NeutralKillVictimDelta = -4;
+        public const int NeutralKillRivalDelta = 4;
+        public const int NeutralKillEnemyDelta = 1;
 
         /// <summary>
         /// One-paragraph identity per faction, from Jesse's list,
@@ -314,6 +446,36 @@ namespace Groundfire
                     return "A private mercenary outfit based aboard the massive carrier "
                         + "Manticore in GOF3. They hunt down the most-wanted warlords "
                         + "in the Neox Sector — including Vex.";
+                case FactionId.Neox:
+                    return "The independent systems of the Neox Sector (GoF3: Manticore) — traders, stations and gangs under no major power.";
+                case FactionId.DeepColonists:
+                    return "The Colonial Navy and settlers of the Deep (Galaxy on Fire: Deep) — humanity holding its underwater stations.";
+                case FactionId.DeepRebels:
+                    return "Rebels fighting the Colonial administration for control of the Deep stations.";
+                case FactionId.Aquarians:
+                    return "The native Aquarians of the Deep — the ocean was theirs before the colonists came.";
+                case FactionId.Alliances:
+                    return "The alliances of the Shroud Nebula (Galaxy on Fire: Alliances) — player-founded powers holding their own systems.";
+                case FactionId.KaamoClub:
+                    return "The Kaamo Club in the Shima system — casino, club and the pirates who keep trying to take it.";
+                case FactionId.Dune:
+                    return "The Great Houses of the Dune worlds — ornithopters over an endless desert.";
+                case FactionId.Leonid:
+                    return "The feline Leonid of the far side of the galaxy.";
+                case FactionId.Grey:
+                    return "The Grey — small, large-headed, and flying the Vol Noor scout.";
+                case FactionId.Octopod:
+                    return "The multi-limbed Octopod merchants and brokers.";
+                case FactionId.Bobolian:
+                    return "The heavy-set, gruff Bobolian traders.";
+                case FactionId.Cyborgs:
+                    return "Cybernetically augmented independent mercenaries.";
+                case FactionId.Ceti:
+                    return "The minor alien Ceti of the broader Galaxy on Fire lore.";
+                case FactionId.Occular:
+                    return "The rare Occular, documented in the series species database.";
+                case FactionId.OldOnes:
+                    return "The ancient precursor Old Ones of Galaxy on Fire lore.";
                 default:
                     return string.Empty;
             }
@@ -346,6 +508,36 @@ namespace Groundfire
                     return "Experimental prototypes — strange, brilliant, and barely tested.";
                 case FactionId.ManticoreMercenaries:
                     return "Mercenary war machines, carrier-born, paid to hunt warlords.";
+                case FactionId.Neox:
+                    return "Patchwork sector ships — every station its own colours.";
+                case FactionId.DeepColonists:
+                    return "Colonial submersibles and station craft.";
+                case FactionId.DeepRebels:
+                    return "Captured colonial craft in rebel colours.";
+                case FactionId.Aquarians:
+                    return "Organic deep-sea vessels.";
+                case FactionId.Alliances:
+                    return "Alliance-built ships, alliance colours.";
+                case FactionId.KaamoClub:
+                    return "Club security craft in black and gold.";
+                case FactionId.Dune:
+                    return "House ornithopters and harvesters.";
+                case FactionId.Leonid:
+                    return "Leonid hunting craft.";
+                case FactionId.Grey:
+                    return "Vol Noor scouts, shade-tinted.";
+                case FactionId.Octopod:
+                    return "Octopod trader vessels.";
+                case FactionId.Bobolian:
+                    return "Sturdy Bobolian haulers.";
+                case FactionId.Cyborgs:
+                    return "Augmented mercenary machines.";
+                case FactionId.Ceti:
+                    return "Ceti vessels.";
+                case FactionId.Occular:
+                    return "Occular vessels.";
+                case FactionId.OldOnes:
+                    return "Precursor vessels beyond understanding.";
                 default:
                     return string.Empty;
             }
@@ -368,6 +560,21 @@ namespace Groundfire
                 case FactionId.BlackGuard: return new Color(0.45f, 0.10f, 0.70f);
                 case FactionId.DeepScience: return new Color(0.10f, 0.85f, 0.75f);
                 case FactionId.ManticoreMercenaries: return new Color(1.00f, 0.80f, 0.20f);
+                case FactionId.Neox: return new Color(0.15f, 0.80f, 0.72f);
+                case FactionId.DeepColonists: return new Color(0.30f, 0.65f, 1.00f);
+                case FactionId.DeepRebels: return new Color(1.00f, 0.35f, 0.30f);
+                case FactionId.Aquarians: return new Color(0.20f, 0.90f, 0.85f);
+                case FactionId.Alliances: return new Color(0.62f, 0.40f, 0.95f);
+                case FactionId.KaamoClub: return new Color(1.00f, 0.80f, 0.25f);
+                case FactionId.Dune: return new Color(0.95f, 0.70f, 0.35f);
+                case FactionId.Leonid: return new Color(0.95f, 0.60f, 0.20f);
+                case FactionId.Grey: return new Color(0.75f, 0.80f, 0.85f);
+                case FactionId.Octopod: return new Color(0.85f, 0.45f, 0.75f);
+                case FactionId.Bobolian: return new Color(0.60f, 0.45f, 0.30f);
+                case FactionId.Cyborgs: return new Color(0.55f, 0.60f, 0.65f);
+                case FactionId.Ceti: return new Color(0.35f, 0.75f, 0.90f);
+                case FactionId.Occular: return new Color(0.90f, 0.85f, 0.40f);
+                case FactionId.OldOnes: return new Color(0.85f, 0.75f, 0.55f);
                 default: return new Color(0.10f, 0.85f, 1.00f);
             }
         }
@@ -388,6 +595,21 @@ namespace Groundfire
                 case FactionId.BlackGuard: return new Color(0.55f, 0.15f, 0.85f);
                 case FactionId.DeepScience: return new Color(0.10f, 0.85f, 0.75f);
                 case FactionId.ManticoreMercenaries: return new Color(1.00f, 0.80f, 0.20f);
+                case FactionId.Neox: return new Color(0.15f, 0.85f, 0.75f);
+                case FactionId.DeepColonists: return new Color(0.35f, 0.70f, 1.00f);
+                case FactionId.DeepRebels: return new Color(1.00f, 0.40f, 0.30f);
+                case FactionId.Aquarians: return new Color(0.20f, 0.95f, 0.85f);
+                case FactionId.Alliances: return new Color(0.65f, 0.45f, 1.00f);
+                case FactionId.KaamoClub: return new Color(1.00f, 0.85f, 0.30f);
+                case FactionId.Dune: return new Color(1.00f, 0.75f, 0.35f);
+                case FactionId.Leonid: return new Color(1.00f, 0.65f, 0.25f);
+                case FactionId.Grey: return new Color(0.80f, 0.85f, 0.90f);
+                case FactionId.Octopod: return new Color(0.90f, 0.50f, 0.80f);
+                case FactionId.Bobolian: return new Color(0.65f, 0.50f, 0.35f);
+                case FactionId.Cyborgs: return new Color(0.60f, 0.65f, 0.70f);
+                case FactionId.Ceti: return new Color(0.40f, 0.80f, 0.95f);
+                case FactionId.Occular: return new Color(0.95f, 0.90f, 0.45f);
+                case FactionId.OldOnes: return new Color(0.90f, 0.80f, 0.60f);
                 default: return new Color(1.00f, 0.75f, 0.20f);
             }
         }
@@ -412,6 +634,21 @@ namespace Groundfire
                 case FactionId.BlackGuard: return SpeciesId.Nivelians;
                 case FactionId.DeepScience: return SpeciesId.Grey;
                 case FactionId.ManticoreMercenaries: return SpeciesId.Cyborgs;
+                case FactionId.Neox: return SpeciesId.Terrans;
+                case FactionId.DeepColonists: return SpeciesId.Terrans;
+                case FactionId.DeepRebels: return SpeciesId.Terrans;
+                case FactionId.Aquarians: return SpeciesId.Octopod;
+                case FactionId.Alliances: return SpeciesId.Terrans;
+                case FactionId.KaamoClub: return SpeciesId.Terrans;
+                case FactionId.Dune: return SpeciesId.Terrans;
+                case FactionId.Leonid: return SpeciesId.Leonid;
+                case FactionId.Grey: return SpeciesId.Grey;
+                case FactionId.Octopod: return SpeciesId.Octopod;
+                case FactionId.Bobolian: return SpeciesId.Bobolian;
+                case FactionId.Cyborgs: return SpeciesId.Cyborgs;
+                case FactionId.Ceti: return SpeciesId.Ceti;
+                case FactionId.Occular: return SpeciesId.Occular;
+                case FactionId.OldOnes: return SpeciesId.OldOnes;
                 default: return SpeciesId.Terrans;
             }
         }

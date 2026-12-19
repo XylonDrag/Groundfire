@@ -482,6 +482,26 @@ namespace Groundfire
 
         /// <summary>Unequips one fitted item (by id — the stacking categories
         /// can hold several, so the kind-level remove would be wrong).</summary>
+
+        /// <summary>Build #415: consume one fitted copy (the
+        /// Emergency System is single-use, GoF2) — removes it
+        /// from the fitted list and from ownership. False when
+        /// it was not fitted.</summary>
+        public static bool ConsumeFitted(string key,
+            string equipmentId)
+        {
+            List<string> fitted;
+            if (string.IsNullOrEmpty(key)
+                || !fittedByKey.TryGetValue(key, out fitted)
+                || fitted == null || !fitted.Remove(equipmentId))
+            {
+                return false;
+            }
+            owned.Remove(equipmentId);
+            Version++;
+            return true;
+        }
+
         public static void Unequip(string key, string equipmentId)
         {
             if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(equipmentId))

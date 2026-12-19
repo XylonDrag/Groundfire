@@ -7550,8 +7550,31 @@ namespace Groundfire
             {
                 float dist = Vector3.Distance(
                     LockedNpc.transform.position, transform.position);
-                HUD.Instance.SetTargetStatus(
-                    "TARGET — " + NpcLabel(LockedNpc) + " " + FormatMetres(dist) + " m");
+                string status = "TARGET — " + NpcLabel(LockedNpc)
+                    + " " + FormatMetres(dist) + " m";
+                // Build #415 (Jesse): a fitted scanner reveals
+                // the locked NPC's cargo.
+                if (EquipmentEffects.HasScanner())
+                {
+                    status += "  CARGO — "
+                        + LockedNpc.ScannerCargoText();
+                }
+                // Build #415 (Jesse): Spectral Filter ST-X /
+                // Omega adds lock-on info — target hull %.
+                if (EquipmentEffects.SpectralTier() >= 2)
+                {
+                    VehicleHealth targetHealth = LockedNpc
+                        .GetComponent<VehicleHealth>();
+                    if (targetHealth != null
+                        && targetHealth.MaxHealth > 0f)
+                    {
+                        status += "  HULL "
+                            + Mathf.RoundToInt(100f
+                                * targetHealth.Health
+                                / targetHealth.MaxHealth) + "%";
+                    }
+                }
+                HUD.Instance.SetTargetStatus(status);
             }
             else
             {

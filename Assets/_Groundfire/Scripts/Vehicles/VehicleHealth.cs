@@ -59,6 +59,10 @@ namespace Groundfire
         /// fitted shield via VehicleData.ShieldPoolMax; 0 when no
         /// shield is fitted (all NPCs).
         /// </summary>
+        /// <summary>Build #415: self-destruct bypasses the
+        /// Emergency System bubble (intentional death).</summary>
+        public bool BypassEmergencySystem { get; set; }
+
         public float ShieldPool { get; private set; }
         public float ShieldPoolMax { get; private set; }
 
@@ -227,6 +231,38 @@ namespace Groundfire
         /// Clamshell/Corona regen in CrushDepth). No-op with no
         /// shield fitted.
         /// </summary>
+        /// <summary>Adds to the armour pool, clamped to its
+        /// max (Ketar repair bot / Nirai beam, build #415).</summary>
+        public void AddArmour(float amount)
+        {
+            if (ArmourPoolMax <= 0f || amount <= 0f || Destroyed)
+            {
+                return;
+            }
+            ArmourPool = Mathf.Min(ArmourPoolMax,
+                ArmourPool + amount);
+        }
+
+        /// <summary>EMP / Ion hit (build #415, Jesse): drains
+        /// the shield and armour pools only — EMP damage does
+        /// not eat the hull — and fires OnHit so provoke rules
+        /// see the hit. The 30 s disable is applied by the
+        /// weapon path (EquipmentSystems).</summary>
+        public void ApplyEmpIonDamage(float amount)
+        {
+            if (Destroyed || amount <= 0f
+                || IsDamageBlockedInGarage())
+            {
+                return;
+            }
+            float overflow = DrainShieldPool(amount);
+            DrainArmourPool(overflow);
+            if (OnHit != null)
+            {
+                OnHit(amount);
+            }
+        }
+
         public void AddShield(float amount)
         {
             if (ShieldPoolMax <= 0f || amount <= 0f)
@@ -294,6 +330,10 @@ namespace Groundfire
         /// </summary>
         public void ApplyDamage(float amount)
         {
+            if (IsPlayer && EquipmentSystems.EmergencyBubbleActive)
+            {
+                return;
+            }
             if (Destroyed || amount <= 0f)
             {
                 return;
@@ -326,6 +366,10 @@ namespace Groundfire
         /// </summary>
         public void ApplyDamageToHull(float amount)
         {
+            if (IsPlayer && EquipmentSystems.EmergencyBubbleActive)
+            {
+                return;
+            }
             if (Destroyed || amount <= 0f)
             {
                 return;
@@ -358,6 +402,10 @@ namespace Groundfire
         /// </summary>
         public void ApplyCollisionDamage(float amount)
         {
+            if (IsPlayer && EquipmentSystems.EmergencyBubbleActive)
+            {
+                return;
+            }
             if (Destroyed || amount <= 0f)
             {
                 return;
@@ -383,6 +431,10 @@ namespace Groundfire
         private void DamageHullSilent(float amount)
         {
             if (Destroyed || amount <= 0f)
+            {
+                return;
+            }
+            if (TryEmergencySave(amount))
             {
                 return;
             }
@@ -432,10 +484,37 @@ namespace Groundfire
             SetPools(shieldMax, armourMax, restoreFull);
         }
 
+        /// <summary>Build #415: a lethal hit on the player
+        /// triggers a fitted Emergency System — blue bubble,
+        /// hull floored at 1, no death (see EquipmentSystems).
+        /// Self-destruct bypasses it.</summary>
+        private bool TryEmergencySave(float amount)
+        {
+            if (!IsPlayer || BypassEmergencySystem
+                || Health - amount > 0f)
+            {
+                return false;
+            }
+            if (!EquipmentSystems.TryTriggerEmergencyBubble())
+            {
+                return false;
+            }
+            Health = Mathf.Max(1f, Health);
+            return true;
+        }
+
         private void DamageHull(float amount)
         {
             if (Destroyed || amount <= 0f)
             {
+                return;
+            }
+            if (TryEmergencySave(amount))
+            {
+                if (OnHit != null)
+                {
+                    OnHit(amount);
+                }
                 return;
             }
             Health -= amount;

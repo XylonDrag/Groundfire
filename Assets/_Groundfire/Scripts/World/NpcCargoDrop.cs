@@ -63,6 +63,22 @@ namespace Groundfire
 
         public enum DropKind { Commodity, Weapon, Equipment }
 
+        /// <summary>Build #415: one NPC's carried cargo, rolled
+        /// once and kept — a fitted scanner reveals exactly
+        /// this, and destroying the NPC drops exactly this.</summary>
+        public struct CargoLoad
+        {
+            public DropKind Kind;
+            public int Tons;
+            public CommodityId Commodity;
+            public string ItemId;
+            public string Name;
+            public string Describe()
+            {
+                return Tons + " t " + Name;
+            }
+        }
+
         public DropKind Kind { get; private set; }
         public int Tons { get; private set; }
         public string DisplayName { get; private set; }
@@ -83,40 +99,33 @@ namespace Groundfire
             new List<NpcCargoDrop>();
         public static int ActiveCount { get { return active.Count; } }
 
-        /// <summary>Roll a destroyed NPC's cargo and float it at
-        /// the death position. Called from NpcAI.Die /
-        /// RaiderAI.Die only.</summary>
-        public static NpcCargoDrop SpawnAt(Vector3 position)
+        /// <summary>Roll one NPC's carried cargo (1-50 t,
+        /// equal thirds commodity / weapon / equipment,
+        /// mission-only goods excluded).</summary>
+        public static CargoLoad RollCargo()
         {
-            int tons = Random.Range(MinTons, MaxTons + 1);
-            DropKind kind = (DropKind)Random.Range(0, 3);
-            CommodityId commodityId = CommodityId.Scrap;
-            string id = null;
-            string name = null;
-            Sprite icon = null;
-            Color tint;
-
-            if (kind == DropKind.Commodity)
+            CargoLoad load = new CargoLoad();
+            load.Tons = Random.Range(MinTons, MaxTons + 1);
+            load.Kind = (DropKind)Random.Range(0, 3);
+            load.Commodity = CommodityId.Scrap;
+            if (load.Kind == DropKind.Commodity)
             {
-                // Re-roll past mission-only price-0 goods.
                 for (int tries = 0; tries < 20; tries++)
                 {
-                    commodityId = (CommodityId)Random.Range(
+                    load.Commodity = (CommodityId)Random.Range(
                         0, CommodityData.CommodityCount);
-                    if (CommodityData.BasePrice(commodityId) > 0)
+                    if (CommodityData.BasePrice(load.Commodity) > 0)
                     {
                         break;
                     }
                 }
-                if (CommodityData.BasePrice(commodityId) <= 0)
+                if (CommodityData.BasePrice(load.Commodity) <= 0)
                 {
-                    commodityId = CommodityId.Scrap;
+                    load.Commodity = CommodityId.Scrap;
                 }
-                name = CommodityData.DisplayName(commodityId);
-                icon = ItemIcons.ForCommodity(commodityId);
-                tint = new Color(0.35f, 0.95f, 0.55f);
+                load.Name = CommodityData.DisplayName(load.Commodity);
             }
-            else if (kind == DropKind.Weapon)
+            else if (load.Kind == DropKind.Weapon)
             {
                 WeaponDef def = null;
                 for (int tries = 0; tries < 20; tries++)
@@ -131,12 +140,15 @@ namespace Groundfire
                 }
                 if (def == null)
                 {
-                    return SpawnCommodityFallback(position, tons);
+                    load.Kind = DropKind.Commodity;
+                    load.Name = CommodityData.DisplayName(
+                        CommodityId.Scrap);
                 }
-                id = def.Id;
-                name = def.Name;
-                icon = ItemIcons.ForWeapon(def);
-                tint = new Color(1.0f, 0.62f, 0.15f);
+                else
+                {
+                    load.ItemId = def.Id;
+                    load.Name = def.Name;
+                }
             }
             else
             {
@@ -153,16 +165,50 @@ namespace Groundfire
                 }
                 if (def == null)
                 {
-                    return SpawnCommodityFallback(position, tons);
+                    load.Kind = DropKind.Commodity;
+                    load.Name = CommodityData.DisplayName(
+                        CommodityId.Scrap);
                 }
-                id = def.Id;
-                name = def.Name;
-                icon = ItemIcons.ForEquipment(def.Id);
+                else
+                {
+                    load.ItemId = def.Id;
+                    load.Name = def.Name;
+                }
+            }
+            return load;
+        }
+
+        /// <summary>Float a destroyed NPC's carried cargo at
+        /// the death position. Called from NpcAI.Die /
+        /// RaiderAI.Die only.</summary>
+        public static NpcCargoDrop SpawnAt(Vector3 position,
+            CargoLoad load)
+        {
+            Sprite icon = null;
+            Color tint;
+            if (load.Kind == DropKind.Weapon)
+            {
+                WeaponDef def = WeaponCatalogue.Find(load.ItemId);
+                icon = def != null ? ItemIcons.ForWeapon(def) : null;
+                tint = new Color(1.0f, 0.62f, 0.15f);
+            }
+            else if (load.Kind == DropKind.Equipment)
+            {
+                icon = ItemIcons.ForEquipment(load.ItemId);
                 tint = new Color(0.65f, 0.55f, 1.0f);
             }
+            else
+            {
+                icon = ItemIcons.ForCommodity(load.Commodity);
+                tint = new Color(0.35f, 0.95f, 0.55f);
+            }
+            return Build(position, load.Kind, load.Tons,
+                load.Commodity, load.ItemId, load.Name, icon, tint);
+        }
 
-            return Build(position, kind, tons, commodityId, id,
-                name, icon, tint);
+        public static NpcCargoDrop SpawnAt(Vector3 position)
+        {
+            return SpawnAt(position, RollCargo());
         }
 
         private static NpcCargoDrop SpawnCommodityFallback(

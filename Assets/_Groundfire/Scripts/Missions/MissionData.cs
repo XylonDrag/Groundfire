@@ -35,6 +35,10 @@ namespace Groundfire
         // star). Template-only — never saved: boards regenerate per
         // visit, and the fee is settled at accept time.
         public int deposit;
+        // Build #415: passengers to ferry (passenger missions
+        // only; 0 = not a passenger mission). Accept requires
+        // fitted cabin capacity >= this.
+        public int passengers;
         public int difficulty;
         public bool isSpecial;
 

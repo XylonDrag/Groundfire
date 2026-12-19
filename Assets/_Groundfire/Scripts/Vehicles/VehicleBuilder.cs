@@ -1363,6 +1363,12 @@ namespace Groundfire
                 // 2026-12-18 build #412: Cloud Cutter supplied by Jesse (no author in GLB metadata), credited Jesse; his Spectre flying-car design. Nose +Z (headlights), rear wing + taillight strip -Z, twin rear exhausts — flame diameter 0.35 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "CloudCutter", "CloudCutter", 0.00343454f, 0.802f, 4.78f, 1.60f, 6.85f, exhaustSettings, 0.35f);
             }
+            else if (id == VehicleId.OscarMayerWienermobile)
+            {
+                frontZ = 4.115f;
+                // 2026-12-19 build #415: Oscar Mayer Wienermobile supplied by Jesse (no author in GLB metadata), credited Jesse; windows repainted smooth tinted glass with dark frames (his request). Nose +Z (windshield/cab), upturned wiener tail -Z, twin rear exhausts under the bun — flame diameter 0.30 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "OscarMayerWienermobile", "OscarMayerWienermobile", 0.00412646f, 1.781f, 3.74f, 3.56f, 8.23f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.Batpod)
             {
                 frontZ = 1.20f;

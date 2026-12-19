@@ -786,6 +786,16 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.55f, 0.55f, -3.30f), new Vector3(-0.55f, 0.55f, -3.30f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.55f, 0.55f, -3.45f), new Vector3(-0.55f, 0.55f, -3.45f) },
                     };
+                case VehicleId.OscarMayerWienermobile:
+                    // 2026-12-19 build #415: computed defaults (source GLB has no hardpoints) from converted bounds 3.74 W x 3.56 H x 8.23 L m, y from ground: primaries on the front bun flanks, secondaries on the mid flanks, turrets on the wiener roof, engines/exhaust at the twin rear bun pipes.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.55f, 1.35f, 3.00f), new Vector3(-1.55f, 1.35f, 3.00f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.85f, 1.60f, 0.20f), new Vector3(-1.85f, 1.60f, 0.20f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 3.45f, -1.20f), new Vector3(0f, 3.60f, -3.00f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.80f, 0.80f, -4.00f), new Vector3(-0.80f, 0.80f, -4.00f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.80f, 0.80f, -4.12f), new Vector3(-0.80f, 0.80f, -4.12f) },
+                    };
                 case VehicleId.Batpod:
                     // 2026-12-02 build #53: Batpod.
                     // All mounts measured from the converted OBJ

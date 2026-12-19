@@ -311,50 +311,70 @@ namespace Groundfire
             new EquipmentDef("gof2_072", 72, "Cyclotron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 80, 0, 210, 10400, "GoF2 +80% speed for 4.4 s (recharge 10 s). In Groundfire: +80% top speed while BOOST is held."),
             new EquipmentDef("gof2_073", 73, "Synchrotron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 160, 0, 410, 20300, "GoF2 +160% speed for 5.6 s (recharge 12 s). In Groundfire: +160% top speed while BOOST is held."),
             new EquipmentDef("gof2_074", 74, "Me'al", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 200, 0, 770, 38700, "GoF2 +200% speed for 6.0 s (recharge 16 s). In Groundfire: +200% top speed while BOOST is held."),
-            new EquipmentDef("gof2_075", 75, "Ketar Repair Bot", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 0, 0, 720, 36250, "GoF2 auto-repairs hull and armour in flight (repair rate is in neither the GoF2 data nor the wiki). No repair-over-time in Groundfire: no effect."),
+            new EquipmentDef("gof2_075", 75, "Ketar Repair Bot", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 4, 0, 720, 36250, "GoF2 auto-repairs hull and armour in flight. In Groundfire: +4 hull and armour HP/s while fitted (rate is a Groundfire choice — GoF2 publishes none)."),
             new EquipmentDef("gof2_076", 76, "Static Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 20, 0, 100, 1200, "GoF2 handling +20%. In Groundfire: +20% turn rate."),
             new EquipmentDef("gof2_077", 77, "Pendular Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 40, 0, 100, 2800, "GoF2 handling +40%. In Groundfire: +40% turn rate."),
             new EquipmentDef("gof2_078", 78, "D'ozzt Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 70, 0, 100, 4700, "GoF2 handling +70%. In Groundfire: +70% turn rate."),
             new EquipmentDef("gof2_079", 79, "Mp'zzzm Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 100, 0, 340, 16900, "GoF2 handling +100%. In Groundfire: +100% turn rate."),
             new EquipmentDef("gof2_080", 80, "Pulsed Plasma Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 130, 0, 580, 28800, "GoF2 handling +130%. In Groundfire: +130% turn rate."),
-            new EquipmentDef("gof2_081", 81, "Telta Quickscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 300, 0, 100, 460, "GoF2 lock time 4.0 s. In Groundfire: +300 m target-lock range (lock is instant here, so the lock-time effect becomes range — Groundfire adaptation, not a GoF2 number)."),
-            new EquipmentDef("gof2_082", 82, "Telta Ecoscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 600, 0, 160, 7900, "GoF2 lock time 3.0 s, shows cargo. In Groundfire: +600 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
-            new EquipmentDef("gof2_083", 83, "Hiroto Proscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1200, 0, 670, 33500, "GoF2 lock time 1.8 s, shows cargo. In Groundfire: +1200 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
-            new EquipmentDef("gof2_084", 84, "Hiroto Ultrascan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1800, 0, 3500, 175200, "GoF2 lock time 1.8 s, shows cargo and class-A asteroids. In Groundfire: +1800 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
+            new EquipmentDef("gof2_081", 81, "Telta Quickscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 300, 0, 100, 460, "GoF2 lock time 4.0 s. In Groundfire: +300 m target-lock range, and a locked NPC's cargo is shown (Jesse: a fitted scanner reveals locked cargo)."),
+            new EquipmentDef("gof2_082", 82, "Telta Ecoscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 600, 0, 160, 7900, "GoF2 lock time 3.0 s, shows cargo. In Groundfire: +600 m target-lock range, and a locked NPC's cargo is shown."),
+            new EquipmentDef("gof2_083", 83, "Hiroto Proscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1200, 0, 670, 33500, "GoF2 lock time 1.8 s, shows cargo. In Groundfire: +1200 m target-lock range, and a locked NPC's cargo is shown."),
+            new EquipmentDef("gof2_084", 84, "Hiroto Ultrascan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1800, 0, 3500, 175200, "GoF2 lock time 1.8 s, shows cargo and class-A asteroids. In Groundfire: +1800 m target-lock range, and a locked NPC's cargo is shown."),
             new EquipmentDef("gof2_085", 85, "Khador Drive", EquipmentCategory.KhadorDrive, EquipmentEffectKind.None, 0, 0, 12500, 624803, "GoF2 jump drive — instant travel between systems (1 Energy Cell per gate, 5 s spool-up). In Groundfire: powers the KAHDOR button — pick any destination, fly through the portal, arrive there instantly. Groundfire jump gates need no drive."),
             new EquipmentDef("gof2_086", 86, "IMT Extract 1.3", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 30, 60, 100, 480, "GoF2 mining laser — handling 30%, yield 60%. In Groundfire: mines asteroids — fly within 45 m, aim at the rock and press USE to drill; ore goes to cargo, class-A rocks hold a 1 t core."),
             new EquipmentDef("gof2_087", 87, "IMT Extract 2.7", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 50, 50, 410, 20280, "GoF2 mining laser — handling 50%, yield 50% (stock GoF2 + wiki; items_42 rebalanced it to 40/60). In Groundfire: mines asteroids — fly within 45 m, aim at the rock and press USE to drill; ore goes to cargo, class-A rocks hold a 1 t core."),
             new EquipmentDef("gof2_088", 88, "K'yuul", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 80, 40, 820, 40820, "GoF2 mining laser — handling 80%, yield 40% (stock GoF2 + wiki; items_42 rebalanced it to 50/75). In Groundfire: mines asteroids — fly within 45 m, aim at the rock and press USE to drill; ore goes to cargo, class-A rocks hold a 1 t core."),
             new EquipmentDef("gof2_089", 89, "IMT Extract 4.0X", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 60, 80, 1700, 85020, "GoF2 mining laser — handling 60% (items_42 + wiki; stock said 70%), yield 80%. In Groundfire: mines asteroids — fly within 45 m, aim at the rock and press USE to drill; ore goes to cargo, class-A rocks hold a 1 t core."),
             new EquipmentDef("gof2_090", 90, "Gunant's Drill", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 100, 100, 4410, 220426, "GoF2 mining laser — handling 100%, yield 100%. In Groundfire: mines asteroids — the only drill that extracts the full 62 t from a class-A asteroid, plus its 1 t core."),
-            new EquipmentDef("gof2_091", 91, "Small Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 100, 2600, "GoF2 +3 passengers (needed for passenger missions). No passenger missions in Groundfire: no effect."),
-            new EquipmentDef("gof2_092", 92, "Medium Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 120, 5900, "GoF2 +5 passengers. No passenger missions in Groundfire: no effect."),
-            new EquipmentDef("gof2_093", 93, "Large Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 260, 12800, "GoF2 +10 passengers. No passenger missions in Groundfire: no effect."),
+            new EquipmentDef("gof2_091", 91, "Small Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 3, 0, 100, 2600, "GoF2 +3 passengers. In Groundfire: +3 passenger capacity for passenger missions (cabins stack)."),
+            new EquipmentDef("gof2_092", 92, "Medium Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 5, 0, 120, 5900, "GoF2 +5 passengers. In Groundfire: +5 passenger capacity for passenger missions (cabins stack)."),
+            new EquipmentDef("gof2_093", 93, "Large Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 10, 0, 260, 12800, "GoF2 +10 passengers. In Groundfire: +10 passenger capacity for passenger missions (cabins stack)."),
             new EquipmentDef("gof2_094", 94, "Sight Suppressor II", EquipmentCategory.Cloak, EquipmentEffectKind.None, 20, 6.5f, 1240, 61750, "GoF2 invisibility 20 s (recharge 6.5 s, 2 Energy Cells per use). In Groundfire: tap STEALTH to turn invisible for 20 s (recharge 6.5 s); no Energy Cell cost."),
             new EquipmentDef("gof2_095", 95, "U'tool", EquipmentCategory.Cloak, EquipmentEffectKind.None, 10, 2.0f, 1900, 95000, "GoF2 invisibility 10 s (recharge 2.0 s, 1 Energy Cell per use). In Groundfire: tap STEALTH to turn invisible for 10 s (recharge 2.0 s); no Energy Cell cost."),
             new EquipmentDef("gof2_096", 96, "Yin Co. Shadow Ninja", EquipmentCategory.Cloak, EquipmentEffectKind.None, 40, 3.5f, 5460, 273204, "GoF2 invisibility 40 s (recharge 3.5 s, 5 Energy Cells per use). In Groundfire: tap STEALTH to turn invisible for 40 s (recharge 3.5 s); no Energy Cell cost."),
-            new EquipmentDef("gof2_184", 184, "Rhoda Vortex", EquipmentCategory.TimeExtender, EquipmentEffectKind.None, 0, 0, 6240, 312000, "GoF2 slows time ~50% for 15 s (recharge 30 s). No time-slow in Groundfire: no effect."),
-            new EquipmentDef("gof2_185", 185, "Emergency System", EquipmentCategory.EmergencySystem, EquipmentEffectKind.None, 0, 0, 140, 7000, "GoF2: on lethal damage, a 10 s invulnerable shield — single use, consumed (Valkyrie DLC). No invulnerability mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_184", 184, "Rhoda Vortex", EquipmentCategory.TimeExtender, EquipmentEffectKind.None, 60, 30, 6240, 312000, "GoF2 slows time ~50% (recharge 30 s). In Groundfire: tap VORTEX to slow the game to 50% speed for 60 seconds, then normal speed resumes (60 s is Jesse's duration)."),
+            new EquipmentDef("gof2_185", 185, "Emergency System", EquipmentCategory.EmergencySystem, EquipmentEffectKind.None, 0, 0, 140, 7000, "GoF2: on lethal damage, an invulnerable shield — single use, consumed. In Groundfire: when your hull would be depleted, a blue bubble protects your vehicle from enemy fire until you dock somewhere; the system is consumed."),
             new EquipmentDef("gof2_186", 186, "Nirai Overdrive", EquipmentCategory.WeaponMod, EquipmentEffectKind.WeaponMod, -10, 20, 500, 25000, "GoF2 weapon mod: fire rate +20%, damage -10% (cannot stack with Overcharge). In Groundfire: same trade on the fitted gun."),
             new EquipmentDef("gof2_187", 187, "Nirai Overcharge", EquipmentCategory.WeaponMod, EquipmentEffectKind.WeaponMod, 20, -10, 500, 25000, "GoF2 weapon mod: damage +20%, fire rate -10% (cannot stack with Overdrive). In Groundfire: same trade on the fitted gun."),
-            new EquipmentDef("gof2_188", 188, "Ketar Repair Bot II", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 0, 0, 2360, 118000, "GoF2 auto-repairs hull and armour in flight, faster than the Ketar Repair Bot (rate not in the GoF2 data or wiki). No repair-over-time in Groundfire: no effect."),
-            new EquipmentDef("gof2_189", 189, "Signature: Terran", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
-            new EquipmentDef("gof2_190", 190, "Signature: Vossk", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
-            new EquipmentDef("gof2_191", 191, "Signature: Nivelian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
-            new EquipmentDef("gof2_192", 192, "Signature: Midorian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_188", 188, "Ketar Repair Bot II", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 10, 0, 2360, 118000, "GoF2 auto-repairs hull and armour in flight, faster than the Ketar Repair Bot. In Groundfire: +10 hull and armour HP/s while fitted (rate is a Groundfire choice — GoF2 publishes none)."),
+            new EquipmentDef("gof2_189", 189, "Signature: Terran", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID. In Groundfire: while equipped, Terran NPCs will not attack you."),
+            new EquipmentDef("gof2_190", 190, "Signature: Vossk", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID. In Groundfire: while equipped, Vossk NPCs will not attack you."),
+            new EquipmentDef("gof2_191", 191, "Signature: Nivelian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID. In Groundfire: while equipped, Nivelian NPCs will not attack you."),
+            new EquipmentDef("gof2_192", 192, "Signature: Midorian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID. In Groundfire: while equipped, Midorian NPCs will not attack you."),
+            new EquipmentDef("gf_signature_pirate", 0, "Signature: Pirate", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Pirate faction ID (Jesse 2026-12-19). While equipped, Pirate NPCs will not attack you."),
+            new EquipmentDef("gf_signature_black_guard", 0, "Signature: Black Guard", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Black Guard faction ID (Jesse 2026-12-19). While equipped, Black Guard NPCs will not attack you."),
+            new EquipmentDef("gf_signature_deep_science", 0, "Signature: Deep Science", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Deep Science faction ID (Jesse 2026-12-19). While equipped, Deep Science NPCs will not attack you."),
+            new EquipmentDef("gf_signature_manticore", 0, "Signature: Manticore", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Manticore faction ID (Jesse 2026-12-19). While equipped, Manticore NPCs will not attack you."),
+            new EquipmentDef("gf_signature_neox", 0, "Signature: Neox", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Neox faction ID (Jesse 2026-12-19). While equipped, Neox NPCs will not attack you."),
+            new EquipmentDef("gf_signature_deep_colonists", 0, "Signature: Colonist", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Colonist faction ID (Jesse 2026-12-19). While equipped, Colonist NPCs will not attack you."),
+            new EquipmentDef("gf_signature_deep_rebels", 0, "Signature: Rebel", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Rebel faction ID (Jesse 2026-12-19). While equipped, Rebel NPCs will not attack you."),
+            new EquipmentDef("gf_signature_aquarians", 0, "Signature: Aquarian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Aquarian faction ID (Jesse 2026-12-19). While equipped, Aquarian NPCs will not attack you."),
+            new EquipmentDef("gf_signature_alliances", 0, "Signature: Alliance", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Alliance faction ID (Jesse 2026-12-19). While equipped, Alliance NPCs will not attack you."),
+            new EquipmentDef("gf_signature_kaamo_club", 0, "Signature: Kaamo", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Kaamo faction ID (Jesse 2026-12-19). While equipped, Kaamo NPCs will not attack you."),
+            new EquipmentDef("gf_signature_dune", 0, "Signature: Dune", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Dune faction ID (Jesse 2026-12-19). While equipped, Dune NPCs will not attack you."),
+            new EquipmentDef("gf_signature_leonid", 0, "Signature: Leonid", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Leonid faction ID (Jesse 2026-12-19). While equipped, Leonid NPCs will not attack you."),
+            new EquipmentDef("gf_signature_grey", 0, "Signature: Grey", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Grey faction ID (Jesse 2026-12-19). While equipped, Grey NPCs will not attack you."),
+            new EquipmentDef("gf_signature_octopod", 0, "Signature: Octopod", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Octopod faction ID (Jesse 2026-12-19). While equipped, Octopod NPCs will not attack you."),
+            new EquipmentDef("gf_signature_bobolian", 0, "Signature: Bobolian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Bobolian faction ID (Jesse 2026-12-19). While equipped, Bobolian NPCs will not attack you."),
+            new EquipmentDef("gf_signature_cyborgs", 0, "Signature: Cyborg", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Cyborg faction ID (Jesse 2026-12-19). While equipped, Cyborg NPCs will not attack you."),
+            new EquipmentDef("gf_signature_ceti", 0, "Signature: Ceti", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Ceti faction ID (Jesse 2026-12-19). While equipped, Ceti NPCs will not attack you."),
+            new EquipmentDef("gf_signature_occular", 0, "Signature: Occular", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Occular faction ID (Jesse 2026-12-19). While equipped, Occular NPCs will not attack you."),
+            new EquipmentDef("gf_signature_old_ones", 0, "Signature: Old One", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Old One faction ID (Jesse 2026-12-19). While equipped, Old One NPCs will not attack you."),
+            new EquipmentDef("gf_signature_void", 0, "Signature: Void", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "Groundfire-native Void faction ID (Jesse 2026-12-19). While equipped, Void NPCs will not attack you in Void space or on the Void planet."),
             new EquipmentDef("gof2_194", 194, "AB-4 \"Octopus\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 20000, 3093750, "GoF2 tractor beam — pulls loot from destroyed ships (automatic, 360-degree, instant lock). In Groundfire: collects ore from shattered asteroids into cargo — shoot a rock 3 times to shatter it into 5-6 pieces and the beam pulls the ore in. Fastest collector — no lock, pieces home at 1.5x speed, all directions. Also pulls cargo drops from destroyed NPCs (1-50 t) into your hold. Ray: violet beam while collecting ore."),
             new EquipmentDef("gof2_195", 195, "Polytron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 300, 0, 1450, 72500, "GoF2 +300% speed for 6.0 s (recharge 16 s). In Groundfire: +300% top speed while BOOST is held."),
-            new EquipmentDef("gof2_196", 196, "Spectral Filter SA-1", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 0, 0, 100, 2300, "GoF2 shows plasma clouds. No plasma clouds or radar in Groundfire: no effect."),
-            new EquipmentDef("gof2_205", 205, "Gamma Shield I", EquipmentCategory.GammaShield, EquipmentEffectKind.None, 0, 0, 500, 25000, "GoF2 blocks 40% of gamma radiation. No radiation mechanic in Groundfire: no effect."),
-            new EquipmentDef("gof2_206", 206, "Gamma Shield II", EquipmentCategory.GammaShield, EquipmentEffectKind.None, 0, 0, 10670, 533256, "GoF2 blocks 60% of gamma radiation. No radiation mechanic in Groundfire: no effect."),
-            new EquipmentDef("gof2_207", 207, "Nirai SPP-C1", EquipmentCategory.RepairBeam, EquipmentEffectKind.None, 0, 0, 120, 6200, "GoF2 auto-repairs friendly ships, wingmen and sentry guns in range (1500 m, 60%, 1 target). No friendly ships in Groundfire: no effect."),
-            new EquipmentDef("gof2_208", 208, "Nirai SPP-M50", EquipmentCategory.RepairBeam, EquipmentEffectKind.None, 0, 0, 6800, 340000, "GoF2 auto-repairs friendly ships, wingmen and sentry guns in range (6000 m, 100%, 3 targets — stock GoF2 values; items_42 buffs it). No friendly ships in Groundfire: no effect."),
-            new EquipmentDef("gof2_219", 219, "Spectral Filter ST-X", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 0, 0, 9250, 462500, "GoF2 shows plasma clouds plus lock-on info in view. No plasma clouds or radar in Groundfire: no effect."),
-            new EquipmentDef("gof2_220", 220, "Spectral Filter Omega", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 0, 0, 18330, 916500, "GoF2 shows plasma clouds plus lock-on info and radar display. No plasma clouds or radar in Groundfire: no effect."),
-            new EquipmentDef("gof2_222", 222, "Crimson Drain", EquipmentCategory.TransfusionBeam, EquipmentEffectKind.None, 0, 0, 170, 8400, "GoF2 drains energy from a target into your own shield (2000 m, 50%, 1 target). No beam mechanic in Groundfire: no effect."),
-            new EquipmentDef("gof2_223", 223, "Pandora Leech", EquipmentCategory.TransfusionBeam, EquipmentEffectKind.None, 0, 0, 10160, 508045, "GoF2 drains energy from a target into your own shield (1000 m, 100%, 3 targets). No beam mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_196", 196, "Spectral Filter SA-1", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 1, 0, 100, 2300, "GoF2 shows plasma clouds. In Groundfire: reveals the plasma clouds in every space area — fly through one to collect its plasma into cargo."),
+            new EquipmentDef("gof2_205", 205, "Gamma Shield I", EquipmentCategory.GammaShield, EquipmentEffectKind.None, 40, 0, 500, 25000, "GoF2 blocks 40% of gamma radiation. In Groundfire: blocks 40% of gamma-radiation zone damage in space."),
+            new EquipmentDef("gof2_206", 206, "Gamma Shield II", EquipmentCategory.GammaShield, EquipmentEffectKind.None, 60, 0, 10670, 533256, "GoF2 blocks 60% of gamma radiation. In Groundfire: blocks 60% of gamma-radiation zone damage in space."),
+            new EquipmentDef("gof2_207", 207, "Nirai SPP-C1", EquipmentCategory.RepairBeam, EquipmentEffectKind.None, 1500, 60, 120, 6200, "GoF2 auto-repairs friendly ships and wingmen in range (1500 m, 60%, 1 target). In Groundfire: repair beam auto-repairs your damaged wingmen in range."),
+            new EquipmentDef("gof2_208", 208, "Nirai SPP-M50", EquipmentCategory.RepairBeam, EquipmentEffectKind.None, 6000, 100, 6800, 340000, "GoF2 auto-repairs friendly ships and wingmen in range (6000 m, 100%, 3 targets). In Groundfire: repair beams auto-repair up to 3 damaged wingmen in range."),
+            new EquipmentDef("gof2_219", 219, "Spectral Filter ST-X", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 2, 0, 9250, 462500, "GoF2 shows plasma clouds plus lock-on info in view. In Groundfire: reveals/collects plasma clouds, and a locked NPC shows its hull %."),
+            new EquipmentDef("gof2_220", 220, "Spectral Filter Omega", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 3, 0, 18330, 916500, "GoF2 shows plasma clouds plus lock-on info and radar display. In Groundfire: reveals/collects plasma clouds, locked NPC hull %, and plasma clouds plotted on the radar."),
+            new EquipmentDef("gof2_222", 222, "Crimson Drain", EquipmentCategory.TransfusionBeam, EquipmentEffectKind.None, 2000, 50, 170, 8400, "GoF2 transfusion beam (2000 m, 50%, 1 target). In Groundfire: drains a hostile enemy in range and repairs your hull with what it drains."),
+            new EquipmentDef("gof2_223", 223, "Pandora Leech", EquipmentCategory.TransfusionBeam, EquipmentEffectKind.None, 1000, 100, 10160, 508045, "GoF2 transfusion beam (1000 m, 100%, 3 targets). In Groundfire: drains up to 3 hostile enemies in range and repairs your hull with what it drains."),
             new EquipmentDef("gof2_225", 225, "Particle Shield", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 380, 0, 14760, 738210, "GoF2 shield capacity 380, recharge 55 s. In Groundfire: +3800 max hull."),
-            new EquipmentDef("gof2_227", 227, "Phoenix SIS", EquipmentCategory.ShieldInjector, EquipmentEffectKind.None, 0, 0, 17630, 881346, "GoF2 auto-recharges a depleted shield (30 t Blue Plasma per activation, needs a shield fitted). No shield mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_227", 227, "Phoenix SIS", EquipmentCategory.ShieldInjector, EquipmentEffectKind.None, 0, 0, 17630, 881346, "GoF2 shield injector: auto-recharges a depleted shield (needs a shield fitted). In Groundfire: slowly recharges your shield pool while fitted; no Blue Plasma is charged."),
             // --- Galaxy on Fire 1 shields (items.txt type 5, records 6-8) ---
             // GoF1 has no other equipment: its type 6 records are commodities
             // (see CommodityData). Capacity = items.txt field 8, recharge =
@@ -710,6 +730,162 @@ namespace Groundfire
         public static bool HasLavaShield()
         {
             return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).LavaShieldFitted;
+        }
+
+
+        /// <summary>Build #415 (Jesse): any fitted item of a
+        /// category on the CURRENT vehicle.</summary>
+        public static bool HasFittedCategory(EquipmentCategory category)
+        {
+            return FittedOfCategory(category) != null;
+        }
+
+        /// <summary>First fitted def of a category on the
+        /// CURRENT vehicle, or null.</summary>
+        public static EquipmentDef FittedOfCategory(
+            EquipmentCategory category)
+        {
+            List<EquipmentDef> fitted = EquipmentLoadoutStore
+                .FittedOfCategory(
+                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                    category);
+            return fitted.Count > 0 ? fitted[0] : null;
+        }
+
+        /// <summary>Ketar repair-bot rate (hull + armour HP/s),
+        /// summed over fitted bots. EffectValue carries the
+        /// Groundfire rate (GoF2 publishes none).</summary>
+        public static float RepairBotRatePerSec()
+        {
+            float rate = 0f;
+            List<EquipmentDef> fitted = EquipmentLoadoutStore
+                .FittedOfCategory(
+                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                    EquipmentCategory.RepairBot);
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                rate += fitted[i].EffectValue;
+            }
+            return rate;
+        }
+
+        /// <summary>Passenger capacity from fitted cabins
+        /// (Small 3 / Medium 5 / Large 10, stacking — GoF2).</summary>
+        public static int PassengerCapacity()
+        {
+            int capacity = 0;
+            List<EquipmentDef> fitted = EquipmentLoadoutStore
+                .FittedOfCategory(
+                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                    EquipmentCategory.Cabin);
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                capacity += Mathf.RoundToInt(fitted[i].EffectValue);
+            }
+            return capacity;
+        }
+
+
+        /// <summary>Spectral Filter tier fitted (0 none,
+        /// 1 SA-1 clouds, 2 ST-X + lock-on hull info,
+        /// 3 Omega + radar plot). Highest fitted wins.</summary>
+        public static int SpectralTier()
+        {
+            int tier = 0;
+            List<EquipmentDef> fitted = EquipmentLoadoutStore
+                .FittedOfCategory(
+                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                    EquipmentCategory.SpectralFilter);
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                tier = Mathf.Max(tier,
+                    Mathf.RoundToInt(fitted[i].EffectValue));
+            }
+            return tier;
+        }
+
+        /// <summary>Gamma radiation blocked (%) by the fitted
+        /// Gamma Shield (I 40 / II 60 — GoF2 values).</summary>
+        public static float GammaBlockPct()
+        {
+            float pct = 0f;
+            List<EquipmentDef> fitted = EquipmentLoadoutStore
+                .FittedOfCategory(
+                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                    EquipmentCategory.GammaShield);
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                pct = Mathf.Max(pct, fitted[i].EffectValue);
+            }
+            return Mathf.Clamp(pct, 0f, 100f);
+        }
+
+        /// <summary>True while any scanner is fitted — a locked
+        /// NPC's cargo is then shown (Jesse 2026-12-19).</summary>
+        public static bool HasScanner()
+        {
+            return HasFittedCategory(EquipmentCategory.Scanner);
+        }
+
+        /// <summary>Faction whose Signature is fitted, if any.
+        /// One Signature fits at a time (category rule).</summary>
+        public static bool SignatureFaction(out FactionId faction)
+        {
+            faction = FactionId.TerranFederation;
+            EquipmentDef def = FittedOfCategory(
+                EquipmentCategory.Signature);
+            if (def == null)
+            {
+                return false;
+            }
+            switch (def.Id)
+            {
+                case "gof2_189": faction = FactionId.TerranFederation; return true;
+                case "gof2_190": faction = FactionId.VosskEmpire; return true;
+                case "gof2_191": faction = FactionId.NivelianRepublic; return true;
+                case "gof2_192": faction = FactionId.MidorianConfederation; return true;
+                case "gf_signature_pirate": faction = FactionId.Pirates; return true;
+                case "gf_signature_black_guard": faction = FactionId.BlackGuard; return true;
+                case "gf_signature_deep_science": faction = FactionId.DeepScience; return true;
+                case "gf_signature_manticore": faction = FactionId.ManticoreMercenaries; return true;
+                case "gf_signature_neox": faction = FactionId.Neox; return true;
+                case "gf_signature_deep_colonists": faction = FactionId.DeepColonists; return true;
+                case "gf_signature_deep_rebels": faction = FactionId.DeepRebels; return true;
+                case "gf_signature_aquarians": faction = FactionId.Aquarians; return true;
+                case "gf_signature_alliances": faction = FactionId.Alliances; return true;
+                case "gf_signature_kaamo_club": faction = FactionId.KaamoClub; return true;
+                case "gf_signature_dune": faction = FactionId.Dune; return true;
+                case "gf_signature_leonid": faction = FactionId.Leonid; return true;
+                case "gf_signature_grey": faction = FactionId.Grey; return true;
+                case "gf_signature_octopod": faction = FactionId.Octopod; return true;
+                case "gf_signature_bobolian": faction = FactionId.Bobolian; return true;
+                case "gf_signature_cyborgs": faction = FactionId.Cyborgs; return true;
+                case "gf_signature_ceti": faction = FactionId.Ceti; return true;
+                case "gf_signature_occular": faction = FactionId.Occular; return true;
+                case "gf_signature_old_ones": faction = FactionId.OldOnes; return true;
+                case "gf_signature_void": faction = FactionId.Voids; return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>True when NPCs of `faction` must not attack
+        /// the player because that faction's Signature is
+        /// equipped. The Void Signature only works in Void
+        /// space / on the Void planet (Jesse 2026-12-19).</summary>
+        public static bool SignatureSuppresses(FactionId faction)
+        {
+            FactionId signature;
+            if (!SignatureFaction(out signature)
+                || signature != faction)
+            {
+                return false;
+            }
+            if (faction == FactionId.Voids
+                && GameManager.CurrentWorld != WorldId.Void)
+            {
+                return false;
+            }
+            return true;
         }
 
         /// <summary>Gun damage multiplier from the fitted weapon mod for the

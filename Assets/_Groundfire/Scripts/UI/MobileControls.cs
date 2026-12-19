@@ -1769,6 +1769,11 @@ namespace Groundfire
         private Button stealthButton;
         private Text stealthLabel;
         private bool stealthButtonVisible;
+        // Build #415 (Jesse): VORTEX button — Rhoda Vortex
+        // fitted only; tap slows the game to 50% for 60 s.
+        private Button vortexButton;
+        private Text vortexLabel;
+        private bool vortexButtonVisible;
         private static readonly Color StealthIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color StealthActiveColor = new Color(0.05f, 0.65f, 0.55f, 0.90f);
         private static readonly Color StealthRechargeColor = new Color(0.25f, 0.25f, 0.28f, 0.85f);
@@ -2357,6 +2362,47 @@ namespace Groundfire
                         {
                             stealthLabel.text = "STEALTH";
                         }
+                    }
+                }
+            }
+            // Build #415 (Jesse): VORTEX — Rhoda Vortex fitted
+            // only, same poll pattern as STEALTH. Label counts
+            // the slow down, then the recharge.
+            if (vortexButton != null)
+            {
+                bool showVortex = EquipmentEffects
+                    .HasFittedCategory(
+                        EquipmentCategory.TimeExtender)
+                    && !ButtonsHidden && !GarageUI.GarageOpen;
+                if (showVortex != vortexButtonVisible
+                    || vortexButton.gameObject.activeSelf
+                        != showVortex)
+                {
+                    vortexButtonVisible = showVortex;
+                    vortexButton.gameObject.SetActive(showVortex);
+                }
+                if (showVortex && vortexLabel != null)
+                {
+                    if (EquipmentSystems.RhodaActive)
+                    {
+                        vortexButton.interactable = false;
+                        vortexLabel.text = "VORTEX\n"
+                            + Mathf.CeilToInt(
+                                EquipmentSystems.RhodaRemaining)
+                            + "s";
+                    }
+                    else if (EquipmentSystems
+                            .RhodaRechargeRemaining > 0f)
+                    {
+                        vortexButton.interactable = false;
+                        vortexLabel.text = "VORTEX\n"
+                            + Mathf.CeilToInt(EquipmentSystems
+                                .RhodaRechargeRemaining) + "s";
+                    }
+                    else
+                    {
+                        vortexButton.interactable = true;
+                        vortexLabel.text = "VORTEX";
                     }
                 }
             }
@@ -4052,6 +4098,14 @@ namespace Groundfire
         {
             stealthPressed = true;
             AudioManager.PlayClick();
+        }
+
+        // Build #415 (Jesse): VORTEX tap — Rhoda Vortex slows
+        // the game to 50% for 60 seconds.
+        private void OnVortexTapped()
+        {
+            AudioManager.PlayClick();
+            EquipmentSystems.TryActivateRhoda();
         }
 
         // 2026-11-29: MISSILE tap — fires one homing missile at the
@@ -6402,6 +6456,29 @@ namespace Groundfire
             stealthButton.onClick.AddListener(OnStealthTapped);
             stealthButton.gameObject.SetActive(false);
 
+            // Build #415 (Jesse): VORTEX — tap button, 84x80,
+            // top-centre (640,652): 10 px clear of SONAR /
+            // WINGMEN below, clear of WORLD MAP and the tracker
+            // panel. Hidden unless a Rhoda Vortex is fitted.
+            vortexButton = CreateTapButton("VortexButton", "VORTEX", 80f);
+            RectTransform vortexRect =
+                vortexButton.GetComponent<RectTransform>();
+            vortexRect.anchorMin = new Vector2(0f, 0f);
+            vortexRect.anchorMax = new Vector2(0f, 0f);
+            vortexRect.sizeDelta = new Vector2(84f, 80f);
+            vortexRect.anchoredPosition =
+                new Vector2(safeLeft + 640f, safeBottom + 652f);
+            vortexLabel = vortexButton.GetComponentInChildren<Text>();
+            if (vortexLabel != null)
+            {
+                vortexLabel.fontSize = 14;
+            }
+            FitButtonToLabel(vortexButton.gameObject, 84f,
+                StripLabelPad);
+            SetRimColor(vortexButton.gameObject, RimViolet);
+            vortexButton.onClick.AddListener(OnVortexTapped);
+            vortexButton.gameObject.SetActive(false);
+
             // 2026-12-01 (Jesse): TURRET — tap toggle, 80x44,
             // directly above STEALTH in the same bottom-right
             // column (x right 228–312, y 378–458 from the bottom):
@@ -8291,6 +8368,7 @@ namespace Groundfire
             // ApplyDamage(MaxHealth) would be absorbed by a fitted
             // shield or armour and the vehicle would survive its
             // own self-destruct. Self-destruct must always destroy.
+            health.BypassEmergencySystem = true;
             health.ApplyDamageToHull(health.MaxHealth);
         }
 

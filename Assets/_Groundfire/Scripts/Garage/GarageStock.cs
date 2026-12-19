@@ -147,6 +147,14 @@ namespace Groundfire
         {
             if (ownedOrCurrent || id == VehicleId.CloudCutter) return true;
             StockKind kind = KindForTown(town);
+            // Oscar Mayer Wienermobile (Jesse 2026-12-19):
+            // regular and faction garages only — not Void,
+            // Dune or water garages (their only-own rules
+            // stand). Owned/current handled above.
+            if (id == VehicleId.OscarMayerWienermobile)
+                return kind != StockKind.Void
+                    && kind != StockKind.Dune
+                    && kind != StockKind.Underwater;
             StockKind faction = FactionOf(id);
             // Water vehicles stock ONLY at water stations, and
             // water stations stock only water vehicles (Jesse).
@@ -192,6 +200,11 @@ namespace Groundfire
             if (n.Contains("Signature: Vossk")) return StockKind.Vossk;
             if (n.Contains("Signature: Nivelian")) return StockKind.Nivelian;
             if (n.Contains("Signature: Midorian")) return StockKind.Midorian;
+            if (n.Contains("Signature: Void")) return StockKind.Void;
+            if (n.Contains("Signature: Dune")) return StockKind.Dune;
+            if (n.Contains("Signature: Dune")) return StockKind.Dune;
+            if (n.Contains("Signature: Dune")) return StockKind.Dune;
+            if (n.Contains("Signature: Dune")) return StockKind.Dune;
             if (n.Contains("Vossk") || n.Contains("V'ikka")
                 || n.Contains("S'kloptorr") || n.Contains("Y'mirr")
                 || n.Contains("Oom'bak") || n.Contains("K'ontrr")

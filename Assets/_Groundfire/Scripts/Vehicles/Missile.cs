@@ -63,6 +63,7 @@ namespace Groundfire
         public const float MineTriggerRadius = 30f;
 
         private SecondaryBehaviour behaviour = SecondaryBehaviour.Homing;
+        private bool empIon; // build #415: EMP/Ion secondary
         private float blastRadius;
         private float armTimer;
         private float explosionMaxScale = 4f;
@@ -102,8 +103,9 @@ namespace Groundfire
         public void Launch(NpcAI lockedTarget, float damageAmount,
             float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime,
             SecondaryBehaviour behaviourValue = SecondaryBehaviour.Homing,
-            float blastRadiusValue = 0f)
+            float blastRadiusValue = 0f, bool empIonValue = false)
         {
+            empIon = empIonValue;
             target = lockedTarget;
             targetTransform = null;
             targetHealth = lockedTarget != null
@@ -129,8 +131,9 @@ namespace Groundfire
         public void Launch(GameObject targetObject, float damageAmount,
             float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime,
             SecondaryBehaviour behaviourValue = SecondaryBehaviour.Homing,
-            float blastRadiusValue = 0f)
+            float blastRadiusValue = 0f, bool empIonValue = false)
         {
+            empIon = empIonValue;
             target = null;
             targetTransform = targetObject != null ? targetObject.transform : null;
             targetHealth = targetObject != null
@@ -154,8 +157,9 @@ namespace Groundfire
         /// (40/50/60 s from items_42 fid 12); when it runs out the
         /// mine fizzles with no damage.</summary>
         public void LaunchAsMine(float damageAmount, float lifetimeValue,
-            float blastRadiusValue)
+            float blastRadiusValue, bool empIonValue = false)
         {
+            empIon = empIonValue;
             target = null;
             targetTransform = null;
             targetHealth = null;
@@ -564,7 +568,7 @@ namespace Groundfire
                 {
                     continue;
                 }
-                health.ApplyDamage(damage);
+                ApplyHit(health);
             }
             RaiderSpawner raiderSpawner = RaiderSpawner.Instance;
             if (raiderSpawner != null)
@@ -586,7 +590,7 @@ namespace Groundfire
                     {
                         continue;
                     }
-                    health.ApplyDamage(damage);
+                    ApplyHit(health);
                 }
             }
             // 2026-12-09 (build #308): a blast that catches a
@@ -612,8 +616,28 @@ namespace Groundfire
                     {
                         continue;
                     }
-                    health.ApplyDamage(damage);
+                    ApplyHit(health);
                 }
+            }
+        }
+
+        /// <summary>Build #415: EMP/Ion secondaries disable
+        /// every vehicle they hit for 30 s with sparks; damage
+        /// drains shield/armour pools only.</summary>
+        private void ApplyHit(VehicleHealth health)
+        {
+            if (health == null)
+            {
+                return;
+            }
+            if (empIon)
+            {
+                health.ApplyEmpIonDamage(damage);
+                EquipmentSystems.ApplyEmpDisable(health.gameObject);
+            }
+            else
+            {
+                health.ApplyDamage(damage);
             }
         }
 
@@ -653,12 +677,12 @@ namespace Groundfire
                 if (target == null && HasLiveTarget
                     && Vector3.Distance(targetTransform.position, transform.position) <= blastRadius)
                 {
-                    targetHealth.ApplyDamage(damage);
+                    ApplyHit(targetHealth);
                 }
             }
             else if (HasLiveTarget)
             {
-                targetHealth.ApplyDamage(damage);
+                ApplyHit(targetHealth);
             }
             AudioManager.PlayExplosion();
         }

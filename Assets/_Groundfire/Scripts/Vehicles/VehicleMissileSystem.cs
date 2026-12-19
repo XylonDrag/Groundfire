@@ -1257,7 +1257,8 @@ namespace Groundfire
             float lifetime = fittedSecondary != null && fittedSecondary.ShotLifetimeSec > 0f
                 ? fittedSecondary.ShotLifetimeSec : 40f;
             float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
-            mine.LaunchAsMine(damage, lifetime, blastRadius);
+            mine.LaunchAsMine(damage, lifetime, blastRadius,
+                fittedSecondary != null && fittedSecondary.IsEmpIon);
         }
 
         /// <summary>Sentry gun (build #127): deploys a stationary
@@ -1291,7 +1292,8 @@ namespace Groundfire
             // ambiguous, so the cast pins the NpcAI overload.
             missile.Launch((NpcAI)null, damage,
                 MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
-                SecondaryBehaviour.DumbFire, blastRadius);
+                SecondaryBehaviour.DumbFire, blastRadius,
+                fittedSecondary != null && fittedSecondary.IsEmpIon);
         }
 
         /// <summary>Homing volley (build #127): one missile per
@@ -1360,14 +1362,16 @@ namespace Groundfire
                 {
                     missile.Launch(targetAhead ? lockedTarget : null, damage,
                         MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
-                        SecondaryBehaviour.Homing, blastRadius);
+                        SecondaryBehaviour.Homing, blastRadius,
+                        fittedSecondary != null && fittedSecondary.IsEmpIon);
                 }
                 else
                 {
                     GameObject outpostTarget = targetAhead ? lockedOutpost.gameObject : null;
                     missile.Launch(outpostTarget, damage,
                         MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
-                        SecondaryBehaviour.Homing, blastRadius);
+                        SecondaryBehaviour.Homing, blastRadius,
+                        fittedSecondary != null && fittedSecondary.IsEmpIon);
                 }
             }
         }

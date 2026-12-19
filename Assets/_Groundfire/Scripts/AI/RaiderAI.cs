@@ -220,6 +220,19 @@ namespace Groundfire
         private RaycastHit shotHit;
 
         public RaiderState CurrentState { get; private set; }
+
+        // Build #415: EMP/Ion disable timer + carried cargo.
+        private float empDisableTimer;
+        public float EmpDisabledRemaining
+        {
+            get { return empDisableTimer; }
+        }
+        public void ApplyEmpDisable(float seconds)
+        {
+            empDisableTimer = Mathf.Max(empDisableTimer, seconds);
+        }
+        private NpcCargoDrop.CargoLoad carriedCargo;
+        private bool cargoRolled;
         public float CurrentHealth { get { return currentHealth; } }
         public float MaxHealth { get; private set; }
         public bool IsVex { get; private set; }
@@ -506,6 +519,21 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #415: EMP/Ion disabled — frozen, no fire.
+            if (empDisableTimer > 0f)
+            {
+                empDisableTimer -= dt;
+                ResolvePendingShots();
+                return;
+            }
+            // Build #415: equipped faction Signature (incl.
+            // Void in Void space/planet) — do not attack.
+            if (EquipmentEffects.SignatureSuppresses(Faction)
+                && (CurrentState == RaiderState.Chase
+                    || CurrentState == RaiderState.Attack))
+            {
+                CurrentState = RaiderState.Patrol;
+            }
 
             if (playerTransform == null)
             {
@@ -554,6 +582,7 @@ namespace Groundfire
             // cannot be acquired: stay patrolling while the player
             // is invisible (same as the NpcAI chase/attack gates).
             if (playerTransform != null && playerDistance <= DetectionRange
+                && !EquipmentEffects.SignatureSuppresses(Faction)
                 && (playerController == null || !playerController.IsCloaked))
             {
                 CurrentState = RaiderState.Chase;
@@ -1055,7 +1084,12 @@ namespace Groundfire
 
             // Build #409 (Jesse 2026-12-18): carried cargo drop,
             // same rule as NpcAI.Die (NpcCargoDrop).
-            NpcCargoDrop.SpawnAt(transform.position);
+            if (!cargoRolled)
+            {
+                carriedCargo = NpcCargoDrop.RollCargo();
+                cargoRolled = true;
+            }
+            NpcCargoDrop.SpawnAt(transform.position, carriedCargo);
 
             // Build #413 (Jesse 2026-12-18): credits for
             // destroying a hostile outlaw continue, and every
@@ -1086,17 +1120,7 @@ namespace Groundfire
             // enemy +1. Same rule as NpcSpawner's hostile-raider
             // kill; Vex counts too (Pirates). No standing change on
             // a flee-despawn (Die is the kill path only).
-            FactionStanding.Add(Faction, FactionData.HostileKillVictimDelta);
-            FactionStanding.Add(FactionId.MidorianConfederation,
-                FactionStanding.RaiderDestroyedMidorianDelta);
-            FactionId[] enemies = FactionData.EnemiesOf(Faction);
-            for (int i = 0; i < enemies.Length; i++)
-            {
-                if (enemies[i] != FactionId.MidorianConfederation)
-                {
-                    FactionStanding.Add(enemies[i], FactionData.HostileKillEnemyDelta);
-                }
-            }
+            FactionStanding.ApplyKillStanding(Faction, true);
 
             Destroy(gameObject);
         }

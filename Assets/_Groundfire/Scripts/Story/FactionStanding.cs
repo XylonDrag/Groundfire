@@ -72,7 +72,66 @@ namespace Groundfire
         {
             EnsureSubscribed();
             int i = (int)faction;
+            FactionData.FactionStatus before =
+                FactionData.StatusOf(standing[i]);
             standing[i] = Mathf.Clamp(standing[i] + amount, MinStanding, MaxStanding);
+            FactionData.FactionStatus after =
+                FactionData.StatusOf(standing[i]);
+            // Build #415 (Jesse): tell the player when a faction's
+            // status band changes — Allied/Friendly defend you,
+            // Hostile attacks on sight (GoF2-style).
+            if (after != before && HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage(
+                    FactionData.FactionName(faction) + ": "
+                    + FactionData.StatusName(after)
+                    + " (" + standing[i] + ")", 4f);
+            }
+        }
+
+        /// <summary>
+        /// Build #415 (Jesse 2026-12-19): standing for destroying
+        /// a vehicle of `victim`. Neutral/provoked: victim -4,
+        /// its rival +4, its other enemies +1 — destroy enough
+        /// Terrans and the Vossk become your allies while the
+        /// Terrans turn hostile (and vice versa; same
+        /// Nivelian/Midorian). Hostile raider: victim -2, enemies
+        /// +1, Midorian +2 total (the frontier-defence reward).
+        /// </summary>
+        public static void ApplyKillStanding(FactionId victim,
+            bool hostileRaider)
+        {
+            EnsureSubscribed();
+            if (hostileRaider)
+            {
+                Add(victim, FactionData.HostileKillVictimDelta);
+                FactionId[] enemies = FactionData.EnemiesOf(victim);
+                for (int i = 0; i < enemies.Length; i++)
+                {
+                    Add(enemies[i], enemies[i]
+                        == FactionId.MidorianConfederation
+                        ? RaiderDestroyedMidorianDelta
+                        : FactionData.HostileKillEnemyDelta);
+                }
+                if (System.Array.IndexOf(enemies,
+                        FactionId.MidorianConfederation) < 0)
+                {
+                    Add(FactionId.MidorianConfederation,
+                        RaiderDestroyedMidorianDelta);
+                }
+                return;
+            }
+            Add(victim, FactionData.NeutralKillVictimDelta);
+            FactionId rival = FactionData.RivalOf(victim);
+            Add(rival, FactionData.NeutralKillRivalDelta);
+            FactionId[] foes = FactionData.EnemiesOf(victim);
+            for (int i = 0; i < foes.Length; i++)
+            {
+                if (foes[i] != rival)
+                {
+                    Add(foes[i], FactionData.NeutralKillEnemyDelta);
+                }
+            }
         }
 
         /// <summary>New game: all factions back to neutral.</summary>

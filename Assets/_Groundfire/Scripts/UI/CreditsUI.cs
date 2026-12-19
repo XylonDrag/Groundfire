@@ -123,6 +123,12 @@ namespace Groundfire
             new CreditEntry("THE GAME",
                 "Christmas + Halloween decorations", "Jesse", "Non-commercial fan project", "",
                 "Procedural texture decorations drawn in code for the Christmas and Halloween hangar modifiers — no downloaded models"),
+            // Build #415 (Jesse): hangar item icons — pictograms
+            // from game-icons.net by Lorc and Delapouite, CC BY 3.0,
+            // tinted per item over an origin-game frame.
+            new CreditEntry("THE GAME",
+                "Weapon / equipment / commodity icons", "Lorc and Delapouite (game-icons.net)", "CC BY 3.0", "https://game-icons.net",
+                "Hangar item pictograms from game-icons.net by Lorc and Delapouite, Creative Commons Attribution 3.0 — tinted per item; frame colour marks the source game"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),
@@ -807,6 +813,10 @@ namespace Groundfire
                 "Cloud Cutter", "Jesse", "Non-commercial fan work",
                 "",
                 "Model made by Jesse — Cloud Cutter, his Spectre flying-car design turned into a 3D model; starting vehicle"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Oscar Mayer Wienermobile", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse — Oscar Mayer Wienermobile, windows repainted tinted glass"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Knight Rider KITT", "Jesse", "Non-commercial fan work",
                 "",

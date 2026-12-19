@@ -681,6 +681,22 @@ namespace Groundfire
 
         private void CollectSpace(WorldId world)
         {
+            // Build #415 (Jesse): Spectral Filter Omega plots
+            // the space area's plasma clouds on the radar.
+            if (EquipmentEffects.SpectralTier() >= 3)
+            {
+                List<Vector3> clouds =
+                    EquipmentSystems.PlasmaRadarContacts();
+                Vector3 pp = GameManager.Instance != null
+                    && GameManager.Instance.PlayerVehicle != null
+                    ? GameManager.Instance.PlayerVehicle
+                        .transform.position : Vector3.zero;
+                for (int i = 0; i < clouds.Count; i++)
+                {
+                    AddContact("Plasma Cloud", clouds[i],
+                        new Color(0.45f, 0.85f, 1f), pp);
+                }
+            }
             GameManager gameManager = GameManager.Instance;
             Vector3 playerPos = gameManager.PlayerVehicle.transform.position;
 

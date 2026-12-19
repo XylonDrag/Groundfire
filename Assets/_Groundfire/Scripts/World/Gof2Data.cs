@@ -1109,7 +1109,10 @@ namespace Groundfire
                 Name = "Var Hastra",
                 Subtitle = "Mido System — Mido Confederation, dangerous, station tech 2, Khador-only system in GoF2, green plasma — 19 stations",
                 AccentColor = new Color(0.92f, 0.915f, 0.414f, 1f),
-                GroundTowns = new string[] { "Jack Sparrow", "Davey Jones", "One-Eyed Willie", "Captain Hook", "Blackbeard", "Captain Kidd", "Anne Bonny", "Henry Morgan" },
+                // Build #415 (Jesse): the Mido system is not
+                // pirate — Var Hastra towns take the normal
+                // Midorian naming pattern, not pirate names.
+                GroundTowns = new string[] { "Var Hastra Var", "Var Hastra Sao", "Var Hastra Psa", "Var Hastra Port", "Var Hastra Reach", "Var Hastra Market", "Var Hastra Landing", "Var Hastra Prime" },
                 SkyStationName = "Var Hastra Station",
             },
             new DuneData.PlanetInfo

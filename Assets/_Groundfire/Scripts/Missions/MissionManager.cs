@@ -634,6 +634,26 @@ namespace Groundfire
                 }
             }
 
+            // Build #415 (Jesse): passenger missions need
+            // fitted cabin capacity (Small 3 / Medium 5 /
+            // Large 10, stacking), as in GoF2.
+            if (template.passengers > 0
+                && EquipmentEffects.PassengerCapacity()
+                    < template.passengers)
+            {
+                if (HUD.Instance != null)
+                {
+                    HUD.Instance.ShowMessage(
+                        "Needs cabin capacity for "
+                        + template.passengers
+                        + " passengers — fit a cabin first "
+                        + "(yours: "
+                        + EquipmentEffects.PassengerCapacity()
+                        + ").", 4f);
+                }
+                return false;
+            }
+
             // Deep ocean boards: the acceptance fee (deposit) is paid
             // up front (design doc §2.2). Refuse when the player
             // cannot cover it — the mission is not accepted and
