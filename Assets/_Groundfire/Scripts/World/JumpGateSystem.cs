@@ -3477,10 +3477,12 @@ namespace Groundfire
             // on every jump gate): the torus ring is restored,
             // exactly as it was before build #154 removed it —
             // same geometry (r18/tube 3), same position, same
-            // material. The material colour is the mid-grey
-            // silver (0.55, 0.58, 0.62), metallic 0.35 — it
-            // reads dark in-game (no reflection probes), which
-            // is why Jesse remembers it as the black ring. The
+            // material. Build #411 (Jesse: grey jump gate mesh
+            // to black everywhere): the ring body is black
+            // (0.02, 0.02, 0.025), metallic 0.35 — the sheen
+            // keeps the torus readable against black space;
+            // disc, glow, beacons and the cyan RETURN / gold
+            // SYSTEM signs keep their colours. The
             // ring is visual only (no collider); the disc image
             // and the emblem plaque sit exactly where they were
             // when the ring was there — the plaque straddles the
@@ -3500,7 +3502,7 @@ namespace Groundfire
             MeshFilter mf = ring.AddComponent<MeshFilter>();
             mf.sharedMesh = BuildTorusMesh(GateRingRadius, GateTubeRadius, 28, 10);
             MeshRenderer mr = ring.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f); // 2026-11-29 graphics pass: metallic 0.6 -> 0.35 (no reflection probes — the ring read dark)
+            mr.sharedMaterial = WorldMaterials.Get(new Color(0.02f, 0.02f, 0.025f), 0.35f, 0.65f); // Build #411 (Jesse: grey jump gate mesh to black everywhere) -- ring body black, sign/disc/glow colours kept
 
             // Energy disc across the opening — the jump zone itself.
             GameObject disc = new GameObject("Disc");

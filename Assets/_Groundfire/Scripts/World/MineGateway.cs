@@ -706,8 +706,8 @@ namespace Groundfire
             // 3.2 m centred 3.2 m up, so its foot sits on the
             // -500 m floor and its crown clears the tunnel roof.
             // The ring is visual only (no collider); the 3.5 m
-            // trigger sphere below fires the return. Silver
-            // metallic ring, cyan disc and beacons — the space
+            // trigger sphere below fires the return. Black
+            // metallic ring (Build #411), cyan disc and beacons — the space
             // gates' colours, so it reads as a jumpgate.
             GameObject ring = new GameObject("ReturnGateRing");
             ring.transform.SetParent(root.transform, false);
@@ -715,7 +715,7 @@ namespace Groundfire
             MeshFilter ringMf = ring.AddComponent<MeshFilter>();
             ringMf.sharedMesh = JumpGateSystem.BuildTorusMesh(3.2f, 0.35f, 28, 10);
             MeshRenderer ringMr = ring.AddComponent<MeshRenderer>();
-            ringMr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
+            ringMr.sharedMaterial = WorldMaterials.Get(new Color(0.02f, 0.02f, 0.025f), 0.35f, 0.65f); // Build #411 (Jesse: grey jump gate mesh to black everywhere) -- ring body black, sign/disc/glow colours kept
 
             // Cyan energy disc across the opening — the jump zone.
             // Own material instance, pulsed in Update.

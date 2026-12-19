@@ -27,14 +27,29 @@ namespace Groundfire
 
         private Mesh mesh;
         private Material material;
+        // Build #411 (Jesse: custom Terran meshes on non-Terran
+        // planets): the world this infill belongs to (Terran or
+        // Earth only) and the floating origin at build time.
+        // DrawMeshInstanced ignores the GameObject transform, so
+        // origin shifts never moved these matrices -- built at
+        // x~0 they drew at x~0 on every planet. Gate on the
+        // owner world and translate by the origin delta.
+        private WorldId ownerWorld;
+        private float buildOriginX;
+        private float cachedDelta = float.NaN;
+        private readonly List<Matrix4x4[]> shiftedMatrices =
+            new List<Matrix4x4[]>();
         private float chunkSize = 750f;
         private readonly List<Bounds> chunkBounds = new List<Bounds>();
         private readonly List<Matrix4x4[]> chunkMatrices = new List<Matrix4x4[]>();
         private readonly Plane[] frustumPlanes = new Plane[6];
 
         public void Init(Mesh unitMesh, Material mat,
-            Dictionary<long, List<Matrix4x4>> chunks, float size)
+            Dictionary<long, List<Matrix4x4>> chunks, float size,
+            WorldId owner)
         {
+            ownerWorld = owner;
+            buildOriginX = WorldData.OriginX;
             mesh = unitMesh;
             material = mat;
             // Build #392: DrawMeshInstanced needs the
@@ -72,6 +87,15 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #411: Jesse's Terran meshes draw ONLY on
+            // their owner world (Terran/Earth). Every other
+            // planet's ground submits nothing.
+            if (GameManager.CurrentWorld != ownerWorld
+                || (ownerWorld != WorldId.Terran
+                    && ownerWorld != WorldId.Earth))
+            {
+                return;
+            }
             if (mesh == null || material == null)
             {
                 return;
@@ -81,11 +105,39 @@ namespace Groundfire
             {
                 return;
             }
+            float deltaX = buildOriginX - WorldData.OriginX;
+            if (deltaX != cachedDelta)
+            {
+                cachedDelta = deltaX;
+                shiftedMatrices.Clear();
+                for (int i = 0; i < chunkMatrices.Count; i++)
+                {
+                    Matrix4x4[] src = chunkMatrices[i];
+                    if (deltaX == 0f)
+                    {
+                        shiftedMatrices.Add(src);
+                        continue;
+                    }
+                    Matrix4x4[] dst = new Matrix4x4[src.Length];
+                    for (int j = 0; j < src.Length; j++)
+                    {
+                        dst[j] = src[j];
+                        dst[j].m03 += deltaX;
+                    }
+                    shiftedMatrices.Add(dst);
+                }
+            }
             GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
             Vector3 camPos = cam.transform.position;
             for (int i = 0; i < chunkMatrices.Count; i++)
             {
                 Bounds bounds = chunkBounds[i];
+                if (deltaX != 0f)
+                {
+                    Vector3 c = bounds.center;
+                    c.x += deltaX;
+                    bounds.center = c;
+                }
                 // Build #394: giant-hull chase camera sits ~12 km
                 // out; fixed 3000 m cull hid every building near
                 // the ship. Follow the camera far plane instead.
@@ -98,7 +150,7 @@ namespace Groundfire
                 {
                     continue;
                 }
-                Matrix4x4[] matrices = chunkMatrices[i];
+                Matrix4x4[] matrices = shiftedMatrices[i];
                 for (int start = 0; start < matrices.Length; start += BatchSize)
                 {
                     int count = Mathf.Min(BatchSize, matrices.Length - start);

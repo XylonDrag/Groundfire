@@ -392,22 +392,37 @@ namespace Groundfire
             message = null;
             GameManager gm = GameManager.Instance;
             if (gm == null) { message = "No current vehicle."; return false; }
-            ModVehicleDef mod = ModManager.SelectedDef;
+            return ExportVehicle(gm.CurrentVehicle, ModManager.SelectedDef,
+                format, true, out message);
+        }
+
+        /// Export ANY vehicle (build #411, Jesse: grab every
+        /// existing vehicle from the Mod Manager). mod != null
+        /// exports that mod vehicle, else the built-in id.
+        /// useSavedVariant: true carries the saved paint/seasonal,
+        /// size, hardpoints and exhaust; false exports the
+        /// DEFAULT variant (factory paint, no seasonal, scale 1,
+        /// default hardpoints/exhaust). Ownership is irrelevant —
+        /// every vehicle in the game is exportable.
+        public static bool ExportVehicle(VehicleId id, ModVehicleDef mod,
+            ModelExportFormat format, bool useSavedVariant, out string message)
+        {
+            message = null;
             bool isMod = mod != null;
-            VehicleId id = gm.CurrentVehicle;
             GameObject root = isMod ? VehicleBuilder.BuildDisplayModVehicle(mod)
                                     : VehicleBuilder.BuildDisplayVehicle(id);
-            if (root == null) { message = "Could not build current vehicle model."; return false; }
+            if (root == null) { message = "Could not build vehicle model."; return false; }
             try
             {
                 root.transform.position = new Vector3(0f, -5000f, 0f);
                 string key = isMod ? VehiclePaintStore.KeyForMod(mod.Id) : VehiclePaintStore.KeyFor(id);
-                PaintSave paint = VehiclePaintStore.Get(key);
+                PaintSave paint = useSavedVariant ? VehiclePaintStore.Get(key) : null;
                 if (paint != null)
                     VehiclePaint.ApplyPaint(root, paint,
                         !isMod && SpaceCommanderVehicleSpecs.UsesMaskRepaint(id));
-                SeasonalDecorations.ApplySaved(root, isMod
-                    ? SeasonalKeys.SuffixForMod(mod.Id) : SeasonalKeys.SuffixFor(id));
+                if (useSavedVariant)
+                    SeasonalDecorations.ApplySaved(root, isMod
+                        ? SeasonalKeys.SuffixForMod(mod.Id) : SeasonalKeys.SuffixFor(id));
                 Mesh mesh = null;
                 MeshFilter mf = root.GetComponentInChildren<MeshFilter>(true);
                 if (mf != null) mesh = mf.sharedMesh;
@@ -421,9 +436,9 @@ namespace Groundfire
                 return Export(isMod ? mod.Id : id.ToString(),
                     isMod ? mod.DisplayName : (data != null ? data.DisplayName : id.ToString()),
                     data, root, paint, isMod ? mod.MusicPath : null,
-                    VehicleScaleStore.GetScale(scaleKey),
-                    VehicleHardpointStore.GetEffective(hpKey, defaults),
-                    VehicleExhaustStore.GetEffective(exKey, exFallback),
+                    useSavedVariant ? VehicleScaleStore.GetScale(scaleKey) : 1f,
+                    useSavedVariant ? VehicleHardpointStore.GetEffective(hpKey, defaults) : defaults,
+                    useSavedVariant ? VehicleExhaustStore.GetEffective(exKey, exFallback) : exFallback,
                     format, out message);
             }
             finally { UnityEngine.Object.Destroy(root); }

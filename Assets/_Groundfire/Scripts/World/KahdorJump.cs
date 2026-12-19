@@ -1429,8 +1429,9 @@ public class KahdorJump : MonoBehaviour
     }
 
     /// <summary>
-    /// The portal, in the jump gate's language: a silver
-    /// metallic torus (8 m ring, 1 m tube — the gate's
+    /// The portal, in the jump gate's language: a black
+    /// metallic torus (Build #411, Jesse: grey gate mesh
+    /// to black everywhere) (8 m ring, 1 m tube — the gate's
     /// BuildTorusMesh), a spinning spiral disc, a
     /// counter-rotating emissive cyan inner ring, and four
     /// emissive cyan rim beacons (the gate's recipe). The disc
@@ -1470,7 +1471,7 @@ public class KahdorJump : MonoBehaviour
         MeshFilter ringFilter = ring.AddComponent<MeshFilter>();
         ringFilter.mesh = JumpGateSystem.BuildTorusMesh(PortalRingRadius, PortalTubeRadius, 28, 10);
         MeshRenderer ringRenderer = ring.AddComponent<MeshRenderer>();
-        ringRenderer.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
+        ringRenderer.sharedMaterial = WorldMaterials.Get(new Color(0.02f, 0.02f, 0.025f), 0.35f, 0.65f); // Build #411 (Jesse: grey jump gate mesh to black everywhere) -- ring body black, sign/disc/glow colours kept
 
         spiralDisc = GameObject.CreatePrimitive(PrimitiveType.Quad);
         spiralDisc.name = "Spiral";

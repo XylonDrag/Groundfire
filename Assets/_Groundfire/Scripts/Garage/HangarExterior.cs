@@ -259,11 +259,14 @@ namespace Groundfire
                 // 2026-12-12 (build #377 — Sol planet worlds): Sol
                 // planets wear their themed set; other worlds keep
                 // their existing set (Terran default where none).
-                materials = world == WorldId.Void
+                // Build #411: every non-Terran/Earth world wears
+                // its faction-tinted shelter set -- the Terran
+                // set was the default on most planets.
+                materials = world == WorldId.Terran || world == WorldId.Earth
+                    ? cacheMaterials
+                    : world == WorldId.Void
                     ? cacheMaterialsVoid
-                    : world == WorldId.Vossk
-                    ? cacheMaterialsVossk
-                    : SolMaterialsFor(world) ?? cacheMaterials;
+                    : FactionMaterialsFor(world) ?? cacheMaterials;
             }
             GameObject root = new GameObject(name);
             root.transform.SetParent(parent, false);
@@ -512,16 +515,13 @@ namespace Groundfire
         /// <summary>Loads the hangar GLB once        // 2026-12-12 (build #377 — Sol planet worlds): the themed
         // shelter set for a Sol planet, or null for any other world
         // (caller falls back to the Terran set). Built once per planet.
-        private static Material[] SolMaterialsFor(WorldId world)
+        private static Material[] FactionMaterialsFor(WorldId world)
         {
-            // build #390 (Dune system): Dune planets wear their
-            // themed set too (BuildHangarMaterial themes by
-            // world), same cache shape as the Sol planets.
-            if (!WorldData.IsGenericPlanetWorld(world)
-                && world != WorldId.Mercury && world != WorldId.Venus
-                && world != WorldId.Jupiter && world != WorldId.Saturn
-                && world != WorldId.Uranus && world != WorldId.Neptune
-                && world != WorldId.Pluto)
+            // Build #411: themed shelter set for ANY world
+            // (was Sol/Dune only). BuildHangarMaterial themes
+            // where ThemeColor knows the world; the faction
+            // accent tint below covers the rest. Cached per world.
+            if (world == WorldId.Terran || world == WorldId.Earth)
             {
                 return null;
             }
@@ -542,6 +542,13 @@ namespace Groundfire
                 mats[i] = HangarView.BuildHangarMaterial(
                     part != null ? part.Material : null,
                     part != null ? part.Name : null, world);
+                if (mats[i] != null)
+                {
+                    Color tint = WorldMaterials.FactionAccentColor(world);
+                    Color bc = mats[i].GetColor("_BaseColor");
+                    mats[i].SetColor("_BaseColor",
+                        Color.Lerp(bc, tint, 0.45f));
+                }
             }
             cacheMaterialsSol[world] = mats;
             return mats;

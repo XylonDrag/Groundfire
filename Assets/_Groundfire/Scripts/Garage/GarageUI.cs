@@ -4995,6 +4995,31 @@ namespace Groundfire
 
         private string modsStatus;
         private string modsDeleteConfirmId;
+        // Build #411 export-any-vehicle picker state.
+        private string exportSearch = "";
+        private VehicleOrigin.OriginCategory exportCategory =
+            VehicleOrigin.OriginCategory.All;
+        private bool exportSavedVariant = true;
+        // Virtualized export rows (Jesse: All view shows EVERY
+        // vehicle, no 80 cap): a fixed pool rebound on scroll,
+        // like the Khador picker; content height carries all.
+        private const int ExportRowPoolSize = 14;
+        private const float ExportRowStride = 72f;
+        private List<string> exportRowNames;
+        private List<VehicleId> exportRowIds;
+        private List<ModVehicleDef> exportRowMods;
+        private RectTransform exportListContent;
+        private int exportFirstRow = -1;
+        private readonly List<GameObject> exportRowPool =
+            new List<GameObject>();
+        private readonly List<Text> exportRowPoolText =
+            new List<Text>();
+        private readonly List<Button> exportRowPoolGf =
+            new List<Button>();
+        private readonly List<Button> exportRowPoolGof2 =
+            new List<Button>();
+        private readonly List<Button> exportRowPoolRemake =
+            new List<Button>();
 
         private void ShowModsTab()
         {
@@ -5019,6 +5044,8 @@ namespace Groundfire
                 delegate { ExportCurrent(ModelExportFormat.GalaxyOnFire2Remake); });
             AddFixedSize(remake.gameObject, 240f, 64f);
             if (!string.IsNullOrEmpty(modsStatus)) AddInfoRow(modsStatus);
+
+            AddExportAnyVehiclePicker();
 
             AddInfoRow("MOD MANAGER — installed mods (" + ModManager.AllMods.Count + "). Enable/disable, details, delete.");
             if (ModManager.AllMods.Count == 0)
@@ -5060,6 +5087,306 @@ namespace Groundfire
         {
             string message;
             ModelExporter.ExportCurrentVehicle(format, out message);
+            modsStatus = message;
+            ShowModsTab();
+        }
+
+        // Build #411 (Jesse): EXPORT ANY VEHICLE — every built-in
+        // and every installed mod vehicle (owned or not, enabled
+        // or not) can be grabbed and exported from the Mod
+        // Manager. Search box + origin-category chips + scroll
+        // list (the Mods tab content scrolls); SAVED/DEFAULT
+        // toggle picks saved paint/seasonal/size/hardpoints or
+        // the factory default variant. EVERY matching vehicle
+        // is in the list (Jesse: All view shows every vehicle,
+        // no cap) — rows are virtualized (fixed pool rebound
+        // on scroll) so 383+ built-ins plus mods stay smooth.
+        private void AddExportAnyVehiclePicker()
+        {
+            AddInfoRow("EXPORT ANY VEHICLE — grab any vehicle in the game (built-in or mod, owned or not) and export it. Search, pick a category, tap a format.");
+            GameObject searchRow = AddRow(76f);
+            GameObject fieldGO = new GameObject("ExportSearch",
+                typeof(RectTransform), typeof(Image), typeof(InputField));
+            fieldGO.transform.SetParent(searchRow.transform, false);
+            fieldGO.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.14f, 1f);
+            AddFixedSize(fieldGO, 520f, 64f);
+            Text fieldText = CreateText(fieldGO.transform, exportSearch, 22,
+                textColor, TextAnchor.MiddleLeft);
+            Text placeholder = CreateText(fieldGO.transform, "Search vehicles...", 22,
+                new Color(0.55f, 0.6f, 0.7f, 1f), TextAnchor.MiddleLeft);
+            InputField field = fieldGO.GetComponent<InputField>();
+            field.textComponent = fieldText;
+            field.placeholder = placeholder;
+            field.text = exportSearch;
+            field.onEndEdit.AddListener(delegate (string value)
+            {
+                exportSearch = value ?? "";
+                ShowModsTab();
+            });
+            Button clear = CreateButton(searchRow.transform, "CLEAR", 18, buttonNormal,
+                delegate { exportSearch = ""; ShowModsTab(); });
+            AddFixedSize(clear.gameObject, 130f, 64f);
+            Button variant = CreateButton(searchRow.transform,
+                exportSavedVariant ? "VARIANT: SAVED PAINT" : "VARIANT: DEFAULT", 18, buyColor,
+                delegate { exportSavedVariant = !exportSavedVariant; ShowModsTab(); });
+            AddFixedSize(variant.gameObject, 300f, 64f);
+
+            // Same vehicle categories as the regular Ship/Vehicle
+            // browser (Jesse): same FilterCategories list, order
+            // and labels, same two-row chip layout (6 + rest),
+            // same active-chip colour.
+            VehicleOrigin.OriginCategory[] categories = VehicleOrigin.FilterCategories;
+            for (int row = 0; row < 2; row++)
+            {
+                GameObject chipRow = AddRow(64f);
+                int start = row == 0 ? 0 : 6;
+                int end = row == 0 ? 6 : categories.Length;
+                for (int i = start; i < end; i++)
+                {
+                    VehicleOrigin.OriginCategory category = categories[i];
+                    Button chip = CreateButton(chipRow.transform,
+                        VehicleOrigin.Label(category), 16,
+                        category == exportCategory ? tabActiveColor : buttonNormal,
+                        delegate { exportCategory = category; ShowModsTab(); });
+                    LayoutElement chipSize = chip.gameObject.AddComponent<LayoutElement>();
+                    chipSize.minHeight = 52f;
+                    chipSize.flexibleWidth = 1f;
+                }
+            }
+
+            string needle = exportSearch.Trim().ToLowerInvariant();
+            var names = new List<string>();
+            var ids = new List<VehicleId>();
+            var mods = new List<ModVehicleDef>();
+            foreach (VehicleId id in System.Enum.GetValues(typeof(VehicleId)))
+            {
+                VehicleData data = VehicleData.Get(id);
+                if (data == null) continue;
+                if (exportCategory != VehicleOrigin.OriginCategory.All
+                    && !VehicleOrigin.IsInCategory(id, exportCategory)) continue;
+                if (needle.Length > 0
+                    && data.DisplayName.ToLowerInvariant().IndexOf(needle) < 0) continue;
+                names.Add(data.DisplayName); ids.Add(id); mods.Add(null);
+            }
+            for (int i = 0; i < ModManager.AllMods.Count; i++)
+            {
+                ModVehicleDef def = ModManager.AllMods[i];
+                if (exportCategory != VehicleOrigin.OriginCategory.All
+                    && !VehicleOrigin.IsInCategoryForMod(def, exportCategory)) continue;
+                if (needle.Length > 0
+                    && def.DisplayName.ToLowerInvariant().IndexOf(needle) < 0) continue;
+                names.Add(def.DisplayName + " [MOD]"); ids.Add(default(VehicleId)); mods.Add(def);
+            }
+            var order = new List<int>();
+            for (int i = 0; i < names.Count; i++) order.Add(i);
+            order.Sort(delegate (int a, int b) {
+                return string.Compare(names[a], names[b], System.StringComparison.OrdinalIgnoreCase); });
+            exportRowNames = new List<string>();
+            exportRowIds = new List<VehicleId>();
+            exportRowMods = new List<ModVehicleDef>();
+            for (int n = 0; n < order.Count; n++)
+            {
+                exportRowNames.Add(names[order[n]]);
+                exportRowIds.Add(ids[order[n]]);
+                exportRowMods.Add(mods[order[n]]);
+            }
+            AddInfoRow(names.Count + " vehicle(s) match — scroll the list, every one is here. Exporting the "
+                + (exportSavedVariant
+                    ? "SAVED variant (paint/seasonal, size, hardpoints)."
+                    : "DEFAULT variant (factory paint, scale 1, default hardpoints)."));
+            if (exportRowNames.Count > 0) BuildExportVirtualList();
+        }
+
+        // Nested virtualized list: fixed-height viewport inside
+        // the Mods tab, content height = every matching vehicle,
+        // ExportRowPoolSize pooled rows rebound to the visible
+        // slice on scroll (Khador picker pattern, build #404).
+        private void BuildExportVirtualList()
+        {
+            GameObject host = new GameObject("ExportVehicleList",
+                typeof(RectTransform));
+            host.transform.SetParent(contentRoot, false);
+            Image hostImage = host.AddComponent<Image>();
+            hostImage.color = rowColor;
+            LayoutElement hostSize = host.AddComponent<LayoutElement>();
+            hostSize.minHeight = 392f;
+            hostSize.flexibleWidth = 1f;
+
+            GameObject scrollGO = new GameObject("ExportScroll",
+                typeof(RectTransform), typeof(ScrollRect));
+            scrollGO.transform.SetParent(host.transform, false);
+            RectTransform scrollRect = scrollGO.GetComponent<RectTransform>();
+            scrollRect.anchorMin = Vector2.zero;
+            scrollRect.anchorMax = Vector2.one;
+            scrollRect.offsetMin = Vector2.zero;
+            scrollRect.offsetMax = Vector2.zero;
+            ScrollRect scroll = scrollGO.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 40f;
+
+            GameObject viewportGO = new GameObject("Viewport",
+                typeof(RectTransform));
+            viewportGO.transform.SetParent(scrollGO.transform, false);
+            RectTransform viewportRect =
+                viewportGO.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = new Vector2(-16f, 0f);
+            Image viewportImage = viewportGO.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportGO.AddComponent<RectMask2D>();
+
+            GameObject contentGO = new GameObject("Content",
+                typeof(RectTransform));
+            contentGO.transform.SetParent(viewportGO.transform, false);
+            exportListContent = contentGO.GetComponent<RectTransform>();
+            exportListContent.anchorMin = new Vector2(0f, 1f);
+            exportListContent.anchorMax = new Vector2(1f, 1f);
+            exportListContent.pivot = new Vector2(0.5f, 1f);
+            exportListContent.anchoredPosition = Vector2.zero;
+            exportListContent.sizeDelta = new Vector2(0f,
+                exportRowNames.Count * ExportRowStride + 8f);
+            scroll.viewport = viewportRect;
+            scroll.content = exportListContent;
+
+            // Visible scrollbar on the right edge.
+            GameObject barGO = new GameObject("ExportScrollbar",
+                typeof(RectTransform));
+            barGO.transform.SetParent(scrollGO.transform, false);
+            RectTransform barRect = barGO.GetComponent<RectTransform>();
+            barRect.anchorMin = new Vector2(1f, 0f);
+            barRect.anchorMax = new Vector2(1f, 1f);
+            barRect.offsetMin = new Vector2(-14f, 0f);
+            barRect.offsetMax = Vector2.zero;
+            Image track = barGO.AddComponent<Image>();
+            track.color = new Color(0.08f, 0.1f, 0.16f, 1f);
+            GameObject handleGO = new GameObject("Handle",
+                typeof(RectTransform));
+            handleGO.transform.SetParent(barGO.transform, false);
+            RectTransform handleRect =
+                handleGO.GetComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            Image handle = handleGO.AddComponent<Image>();
+            handle.color = tabActiveColor;
+            Scrollbar bar = barGO.AddComponent<Scrollbar>();
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.handleRect = handleRect;
+            bar.targetGraphic = handle;
+            scroll.verticalScrollbar = bar;
+            scroll.verticalScrollbarVisibility =
+                ScrollRect.ScrollbarVisibility.Permanent;
+
+            exportRowPool.Clear();
+            exportRowPoolText.Clear();
+            exportRowPoolGf.Clear();
+            exportRowPoolGof2.Clear();
+            exportRowPoolRemake.Clear();
+            int pool = System.Math.Min(ExportRowPoolSize,
+                exportRowNames.Count);
+            for (int i = 0; i < pool; i++)
+            {
+                GameObject row = new GameObject("ExportRow",
+                    typeof(RectTransform));
+                row.transform.SetParent(exportListContent, false);
+                Image rowImage = row.AddComponent<Image>();
+                rowImage.color = new Color(0.04f, 0.06f, 0.1f, 1f);
+                HorizontalLayoutGroup layout =
+                    row.AddComponent<HorizontalLayoutGroup>();
+                layout.spacing = 10f;
+                layout.padding = new RectOffset(10, 6, 10, 6);
+                layout.childControlWidth = true;
+                layout.childControlHeight = true;
+                layout.childForceExpandWidth = false;
+                layout.childForceExpandHeight = true;
+                Text label = CreateText(row.transform, "", 20,
+                    textColor, TextAnchor.MiddleLeft);
+                LayoutElement labelSize =
+                    label.gameObject.AddComponent<LayoutElement>();
+                labelSize.flexibleWidth = 1f;
+                Button gf = CreateButton(row.transform, "GROUNDFIRE",
+                    16, buyColor, null);
+                AddFixedSize(gf.gameObject, 180f, 52f);
+                Button gof2 = CreateButton(row.transform, "GoF2",
+                    16, buyColor, null);
+                AddFixedSize(gof2.gameObject, 110f, 52f);
+                Button remake = CreateButton(row.transform,
+                    "GoF2 REMAKE", 16, buyColor, null);
+                AddFixedSize(remake.gameObject, 190f, 52f);
+                exportRowPool.Add(row);
+                exportRowPoolText.Add(label);
+                exportRowPoolGf.Add(gf);
+                exportRowPoolGof2.Add(gof2);
+                exportRowPoolRemake.Add(remake);
+            }
+            scroll.onValueChanged.AddListener(
+                delegate { RebindExportRows(false); });
+            exportFirstRow = -1;
+            RebindExportRows(true);
+        }
+
+        private void RebindExportRows(bool force)
+        {
+            if (exportListContent == null || exportRowNames == null)
+                return;
+            int count = exportRowNames.Count;
+            int first = (int)System.Math.Floor(
+                exportListContent.anchoredPosition.y / ExportRowStride) - 2;
+            if (first < 0) first = 0;
+            if (first > count - 1) first = System.Math.Max(0, count - 1);
+            if (!force && first == exportFirstRow) return;
+            exportFirstRow = first;
+            for (int slot = 0; slot < exportRowPool.Count; slot++)
+            {
+                int idx = first + slot;
+                GameObject row = exportRowPool[slot];
+                if (idx >= count)
+                {
+                    row.SetActive(false);
+                    continue;
+                }
+                row.SetActive(true);
+                RectTransform rect = row.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = new Vector2(1f, 1f);
+                rect.pivot = new Vector2(0.5f, 1f);
+                rect.offsetMin = new Vector2(4f,
+                    -(idx * ExportRowStride + 68f));
+                rect.offsetMax = new Vector2(-4f,
+                    -(idx * ExportRowStride + 4f));
+                exportRowPoolText[slot].text = exportRowNames[idx];
+                VehicleId rowId = exportRowIds[idx];
+                ModVehicleDef rowMod = exportRowMods[idx];
+                Button gf = exportRowPoolGf[slot];
+                gf.onClick.RemoveAllListeners();
+                gf.onClick.AddListener(AudioManager.PlayClick);
+                gf.onClick.AddListener(delegate {
+                    ExportPicked(rowId, rowMod,
+                        ModelExportFormat.Groundfire); });
+                Button gof2 = exportRowPoolGof2[slot];
+                gof2.onClick.RemoveAllListeners();
+                gof2.onClick.AddListener(AudioManager.PlayClick);
+                gof2.onClick.AddListener(delegate {
+                    ExportPicked(rowId, rowMod,
+                        ModelExportFormat.GalaxyOnFire2); });
+                Button remake = exportRowPoolRemake[slot];
+                remake.onClick.RemoveAllListeners();
+                remake.onClick.AddListener(AudioManager.PlayClick);
+                remake.onClick.AddListener(delegate {
+                    ExportPicked(rowId, rowMod,
+                        ModelExportFormat.GalaxyOnFire2Remake); });
+            }
+        }
+
+        private void ExportPicked(VehicleId id, ModVehicleDef mod, ModelExportFormat format)
+        {
+            string message;
+            ModelExporter.ExportVehicle(id, mod, format, exportSavedVariant, out message);
             modsStatus = message;
             ShowModsTab();
         }

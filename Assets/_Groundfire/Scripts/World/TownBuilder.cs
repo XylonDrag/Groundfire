@@ -85,8 +85,14 @@ namespace Groundfire
         // frame. Accent = planet-accent palette for categories
         // without a single faction (GoF2 Terran-faction planets,
         // Neox, GoF1, Alliances, DEEP, Sol, alien homeworlds).
-        private static string FactionBuildingKind(WorldId world)
+        // Build #411: kind also drives architecture SHAPE (see
+        // FactionShape) -- palette alone still read as Terran.
+        internal static string FactionBuildingKind(WorldId world)
         {
+            if (world == WorldId.Terran || world == WorldId.Earth) return "Terran";
+            if (WorldData.IsDuneWorld(world)) return "Dune";
+            if (world == WorldId.Void) return "Void";
+            if (world == WorldId.Mars) return "Mars";
             if (world == WorldId.Kaamo) return "Kaamo";
             if (WorldData.IsGof2World(world))
             {
@@ -95,7 +101,10 @@ namespace Groundfire
                     case Gof2Data.StationKind.Vossk: return "Vossk";
                     case Gof2Data.StationKind.Nivelian: return "Nivelian";
                     case Gof2Data.StationKind.Midorian: return "Midorian";
-                    default: return "Accent";
+                    // GoF2 Terran-faction planets are colonies, not
+                    // Terran itself: bronze/teal colonial palette +
+                    // slab shape, never Terran blue glass.
+                    default: return "Colonial";
                 }
             }
             if (WorldData.IsExtraWorld(world))
@@ -105,30 +114,76 @@ namespace Groundfire
                 {
                     case Gof2Data.StationKind.Vossk: return "Vossk";
                     case Gof2Data.StationKind.Nivelian: return "Nivelian";
-                    default: return "Accent";
+                    default: break;
                 }
+                int xi = WorldData.ExtraIndex(world);
+                if (xi >= 251) return "Deep";       // Deep 4 (462-465)
+                if (xi >= 243) return "Alliances";  // Alliances 8 (454-461)
+                return "Gof1";
             }
             if (WorldData.IsNeoxWorld(world))
             {
                 string k = NeoxData.NpcKindFor(world);
                 if (k == "Pirate") return "Midorian";
                 if (k == "Vossk") return "Vossk";
-                return "Accent";
+                return "Neox";
             }
             if (world == WorldId.Vossk || world == WorldId.Vossk2) return "Vossk";
             if (world == WorldId.Nivelian || world == WorldId.Nivelian2) return "Nivelian";
             if (world == WorldId.Midorian || world == WorldId.Midorian2
                 || world == WorldId.Pirate || world == WorldId.Pirate2) return "Midorian";
-            return "Accent";
+            if (world == WorldId.Mercury || world == WorldId.Venus
+                || world == WorldId.Jupiter || world == WorldId.Saturn
+                || world == WorldId.Uranus || world == WorldId.Neptune
+                || world == WorldId.Pluto) return "Sol";
+            return "Alien";
         }
 
-        private static Color FactionAccentColor(WorldId world)
+        internal static Color FactionAccentColor(WorldId world)
         {
+            // Build #411: category accents -- the old default was
+            // Terran blue (0.45,0.65,0.85), so every Accent world
+            // wore Terran blue glass/neon.
+            switch (FactionBuildingKind(world))
+            {
+                case "Colonial": return new Color(0.90f, 0.55f, 0.22f);
+                case "Neox": return new Color(0.15f, 0.80f, 0.72f);
+                case "Gof1": return new Color(0.65f, 0.85f, 0.25f);
+                case "Alliances": return new Color(0.62f, 0.40f, 0.95f);
+                case "Deep": return new Color(0.15f, 0.70f, 0.85f);
+                case "Mars": return WorldTheme.MarsRustAccent;
+            }
             if (WorldData.IsGenericPlanetWorld(world))
                 return WorldTheme.DuneAccent(world);
             if (IsNewWorld(world)) return NewWorldAccent(world);
-            if (world == WorldId.Mars) return WorldTheme.MarsRustAccent;
-            return new Color(0.45f, 0.65f, 0.85f);
+            return new Color(0.85f, 0.60f, 0.30f);
+        }
+
+        // Build #411: per-faction architecture silhouette.
+        // Multipliers on the procedural tower footprint/height +
+        // forced taper index (-1 = keep varied). Terran/Earth
+        // never reach here (their meshes own those worlds).
+        internal static void FactionShape(string kind,
+            out float wMul, out float hMul, out float dMul, out int taper)
+        {
+            wMul = 1f; hMul = 1f; dMul = 1f; taper = -1;
+            switch (kind)
+            {
+                case "Vossk":     wMul = 1.45f; hMul = 0.72f; dMul = 1.45f; taper = 0; break;
+                case "Nivelian":  wMul = 0.72f; hMul = 1.35f; dMul = 0.72f; taper = 2; break;
+                case "Midorian":  wMul = 1.30f; hMul = 0.80f; dMul = 1.10f; taper = 0; break;
+                case "Kaamo":     wMul = 1.15f; hMul = 1.20f; dMul = 0.62f; taper = 2; break;
+                case "Dune":      wMul = 1.35f; hMul = 0.68f; dMul = 1.35f; taper = 2; break;
+                case "Mars":      wMul = 1.25f; hMul = 0.75f; dMul = 1.25f; taper = 2; break;
+                case "Colonial":  wMul = 1.10f; hMul = 0.95f; dMul = 0.70f; taper = 1; break;
+                case "Neox":      wMul = 0.85f; hMul = 1.15f; dMul = 0.85f; taper = 1; break;
+                case "Gof1":      wMul = 1.20f; hMul = 0.85f; dMul = 1.20f; taper = 1; break;
+                case "Alliances": wMul = 0.90f; hMul = 1.25f; dMul = 0.90f; taper = 2; break;
+                case "Deep":      wMul = 1.25f; hMul = 0.90f; dMul = 1.25f; taper = 0; break;
+                case "Sol":       wMul = 1.05f; hMul = 0.90f; dMul = 1.05f; taper = 1; break;
+                case "Alien":     wMul = 1.15f; hMul = 1.05f; dMul = 0.80f; taper = 0; break;
+                // Void keeps its settled pink city shape.
+            }
         }
 
         private static bool TryFactionBuildingMaterial(
@@ -1621,8 +1676,15 @@ namespace Groundfire
         //    back to the old Apartment/Office/Poly models.)
         public static void CreateTerranCombined(string name, Transform parent, Mesh source,
             List<Matrix4x4> matrices, Material material, bool withCollider,
-            Material fallbackMaterial)
+            Material fallbackMaterial, WorldId world)
         {
+            // Build #411 hard gate: Jesse's custom Terran meshes
+            // combine ONLY for Terran/Earth, whatever list a
+            // caller hands in.
+            if (world != WorldId.Terran && world != WorldId.Earth)
+            {
+                return;
+            }
             if (matrices.Count == 0)
             {
                 return;
@@ -1713,8 +1775,14 @@ namespace Groundfire
         // distance + frustum chunk culling. Fallback: visible
         // combined boxes if source unusable / instancing off.
         public static void CreateTerranInstanced(string name, Transform parent, Mesh source,
-            List<Matrix4x4> matrices, Material material, Material fallbackMaterial)
+            List<Matrix4x4> matrices, Material material, Material fallbackMaterial,
+            WorldId world)
         {
+            // Build #411 hard gate (see CreateTerranCombined).
+            if (world != WorldId.Terran && world != WorldId.Earth)
+            {
+                return;
+            }
             if (matrices.Count == 0)
             {
                 return;
@@ -1774,7 +1842,7 @@ namespace Groundfire
             go.layer = 0;
             go.transform.SetParent(parent, false);
             TerranInfillRenderer renderer = go.AddComponent<TerranInfillRenderer>();
-            renderer.Init(unit, material, chunks, 750f);
+            renderer.Init(unit, material, chunks, 750f, world);
             Debug.Log("[TownBuilder] " + name + ": " + matrices.Count
                 + " instanced, " + chunks.Count + " chunks, source "
                 + srcVerts.Length + " verts / " + (tris.Count / 3) + " tris.");
@@ -6289,6 +6357,37 @@ namespace Groundfire
                 BuildCityBlocks(world, glassByTaper, warmWindows, warmGold, warmRose, modelLists, useTerranBuildings);
             }
 
+            // Build #411 hard gate: on any non-Terran/Earth world
+            // every staged-model list is emptied before combine --
+            // Jesse's Terran meshes, Apartment/Office/Poly, park
+            // trees, street lamps and station-ring lists alike --
+            // so no caller path can leak them onto another planet.
+            if (world != WorldId.Terran && world != WorldId.Earth)
+            {
+                for (int a = 0; a < 3; a++)
+                {
+                    for (int b = 0; b < 2; b++) modelLists.Glass[a, b].Clear();
+                    modelLists.TerranInfillCollider[a].Clear();
+                }
+                for (int a = 0; a < 2; a++)
+                {
+                    modelLists.White[a].Clear();
+                    modelLists.Accent[a].Clear();
+                }
+                modelLists.PolyTower.Clear();
+                modelLists.LampPole.Clear();
+                modelLists.LampGlow.Clear();
+                modelLists.TreeGreen.Clear();
+                modelLists.TreeTrunk.Clear();
+                modelLists.TerranTall.Clear();
+                modelLists.TerranSmall.Clear();
+                modelLists.TerranTallInfill.Clear();
+                modelLists.TerranSmallInfill.Clear();
+                modelLists.VosskStationBase.Clear();
+                modelLists.VosskStationEmissive.Clear();
+                modelLists.VosskStationLights.Clear();
+            }
+
             // Glass bodies, one combined mesh per (taper, material).
             // Taper 0.72 keeps the original names (TempCityVerify looks
             // for "CityGlassBlue" to check the hero tower height).
@@ -6351,16 +6450,16 @@ namespace Groundfire
                 // CombineMeshes / chunked CombineMeshes.
                 PropMeshUtil.CreateTerranCombined("CityTerranSkyscraper" + nameSuffix, parent,
                     terranSkyscraperMesh, modelLists.TerranTall, WorldMaterials.TerranSkyscraper, true,
-                    WorldMaterials.GlassBlueFor(world));
+                    WorldMaterials.GlassBlueFor(world), world);
                 PropMeshUtil.CreateTerranCombined("CityTerranSmallBuilding" + nameSuffix, parent,
                     terranSmallBuildingMesh, modelLists.TerranSmall, WorldMaterials.TerranSmallBuilding, true,
-                    WorldMaterials.GlassBlueFor(world));
+                    WorldMaterials.GlassBlueFor(world), world);
                 PropMeshUtil.CreateTerranInstanced("CityTerranSkyscraperInfill" + nameSuffix, parent,
                     terranSkyscraperInfillMesh, modelLists.TerranTallInfill, WorldMaterials.TerranSkyscraper,
-                    WorldMaterials.GlassBlueFor(world));
+                    WorldMaterials.GlassBlueFor(world), world);
                 PropMeshUtil.CreateTerranInstanced("CityTerranSmallBuildingInfill" + nameSuffix, parent,
                     terranSmallBuildingInfillMesh, modelLists.TerranSmallInfill, WorldMaterials.TerranSmallBuilding,
-                    WorldMaterials.GlassBlueFor(world));
+                    WorldMaterials.GlassBlueFor(world), world);
                 for (int t = 0; t < 3; t++)
                 {
                     PropMeshUtil.CreateColliderOnly("CityTerranInfillCollider" + taperSuffix[t] + nameSuffix,
@@ -7523,6 +7622,7 @@ namespace Groundfire
             // Vossk falls back to the Terran models.
             bool useVosskStation = useStationModels; // #408 faction ring
             bool duneSandstone = WorldData.IsDuneWorld(WorldData.WorldOf(town));
+            string factionKind = WorldMaterials.FactionBuildingKind(WorldData.WorldOf(town));
             // 2026-12-13 (v373 piece A): Terran ring towers are
             // Jesse's buildings (small = the Apartment slot,
             // tall = the Office + Poly slots) at the same
@@ -7654,6 +7754,13 @@ namespace Groundfire
                 float w = 12f + (float)rng.NextDouble() * 8f;
                 float h = 18f + (float)rng.NextDouble() * 37f;
                 float d = 10f + (float)rng.NextDouble() * 8f;
+                if (!useTerranRing && !useModels)
+                {
+                    // Build #411: faction silhouette proportions.
+                    float sw, sh, sd; int staper;
+                    WorldMaterials.FactionShape(factionKind, out sw, out sh, out sd, out staper);
+                    w *= sw; h *= sh; d *= sd;
+                }
                 if (useTerranRing)
                 {
                     // Build #387: 5x footprint and height
@@ -7675,6 +7782,12 @@ namespace Groundfire
                 Matrix4x4 towerMatrix = Matrix4x4.TRS(
                     new Vector3(pos.x, y + h * 0.5f, pos.z), rot, new Vector3(w, h, d));
                 int taperIdx = (i + townIdx) % 3;
+                if (!useTerranRing && !useModels)
+                {
+                    float sw2, sh2, sd2; int staper2;
+                    WorldMaterials.FactionShape(factionKind, out sw2, out sh2, out sd2, out staper2);
+                    if (staper2 >= 0) taperIdx = staper2;
+                }
                 float taper = 0.62f + 0.10f * taperIdx;
                 int glassIdx = rng.Next(2);
                 if (useTerranRing && !placed)
@@ -7758,6 +7871,8 @@ namespace Groundfire
                     AddTowerRoof(pos, y, w, h, d, taper, i, (TownId)townIdx, rot, glassIdx,
                         glassByTaper, frameWhite, mullions, beaconRed, terraceGreen);
                     AddTowerBase(towerMatrix, w, h, d, taper, i, (TownId)townIdx, frameWhite, warmGold);
+                    AddFactionRoof(pos, y, w, h, d, rot, factionKind, i,
+                        crownFins, terraceGreen, neonRings, frameWhite, beaconRed);
                 }
             }
 
@@ -7783,7 +7898,7 @@ namespace Groundfire
                 BuildHeroTower((TownId)townIdx, centre, groundY, glassByTaper[1, 0], glassByTaper[1, 1], warmWindows,
                     warmGold, warmRose, frameWhite, neonBlue, mullions, beaconRed,
                     terraceSlabs, neonRings, terraceGreen, crownFins,
-                    useVosskStation, modelLists.VosskStationBase, modelLists.VosskStationEmissive, modelLists.VosskStationLights);
+                    factionKind, useVosskStation, modelLists.VosskStationBase, modelLists.VosskStationEmissive, modelLists.VosskStationLights);
             }
 
             // Light poles ringing the garage zone (no Light components — §13
@@ -7851,6 +7966,64 @@ namespace Groundfire
             signs.Add(Matrix4x4.TRS(
                 new Vector3(signPos.x, signY + 3.4f, signPos.z), Quaternion.Euler(0f, 45f, 0f),
                 new Vector3(4f, 1.8f, 0.25f)));
+        }
+
+        // Build #411: faction roof ornament -- the silhouette cue
+        // that replaces the shared Terran cap/garden read. Uses
+        // existing combined lists (faction frame/terrace/neon
+        // materials), so no new draw calls.
+        private void AddFactionRoof(Vector3 pos, float y, float w, float h, float d,
+            Quaternion rot, string kind, int i,
+            List<Matrix4x4> crownFins, List<Matrix4x4> terraceGreen,
+            List<Matrix4x4> neonRings, List<Matrix4x4> frameWhite,
+            List<Matrix4x4> beaconRed)
+        {
+            float top = y + h;
+            float r = Mathf.Min(w, d) * 0.5f;
+            switch (kind)
+            {
+                case "Vossk": // broad dome cone
+                    terraceGreen.Add(Matrix4x4.TRS(new Vector3(pos.x, top + r * 0.45f, pos.z),
+                        rot, new Vector3(r * 1.7f, r * 0.9f, r * 1.7f)));
+                    break;
+                case "Nivelian": // tall spire
+                    crownFins.Add(Matrix4x4.TRS(new Vector3(pos.x, top + 7f, pos.z),
+                        rot, new Vector3(1.6f, 15f, 1.6f)));
+                    neonRings.Add(Matrix4x4.TRS(new Vector3(pos.x, top + 1.2f, pos.z),
+                        rot, new Vector3(r * 0.9f, 0.35f, r * 0.9f)));
+                    break;
+                case "Midorian": // chunky stack + beacon
+                    frameWhite.Add(Matrix4x4.TRS(new Vector3(pos.x, top + 1.6f, pos.z),
+                        rot, new Vector3(w * 0.45f, 3.2f, d * 0.45f)));
+                    beaconRed.Add(Matrix4x4.TRS(new Vector3(pos.x, top + 3.8f, pos.z),
+                        Quaternion.identity, new Vector3(0.7f, 0.7f, 0.7f)));
+                    break;
+                case "Kaamo": // casino fin + gold ring
+                    crownFins.Add(Matrix4x4.TRS(new Vector3(pos.x, top + 5f, pos.z),
+                        rot, new Vector3(w * 0.8f, 10f, 0.8f)));
+                    neonRings.Add(Matrix4x4.TRS(new Vector3(pos.x, top + 0.8f, pos.z),
+                        rot, new Vector3(r * 1.05f, 0.4f, r * 1.05f)));
+                    break;
+                case "Dune": // flat sandstone cap slab, no neon
+                case "Mars":
+                    frameWhite.Add(Matrix4x4.TRS(new Vector3(pos.x, top + 0.7f, pos.z),
+                        rot, new Vector3(w * 0.92f, 1.4f, d * 0.92f)));
+                    break;
+                case "Deep": // rounded cap
+                    terraceGreen.Add(Matrix4x4.TRS(new Vector3(pos.x, top + r * 0.3f, pos.z),
+                        rot, new Vector3(r * 1.5f, r * 0.6f, r * 1.5f)));
+                    break;
+                case "Void":
+                    break; // settled pink city, unchanged
+                default: // Colonial/Neox/Gof1/Alliances/Sol/Alien: offset fin
+                    crownFins.Add(Matrix4x4.TRS(
+                        new Vector3(pos.x + r * 0.35f, top + 4f, pos.z),
+                        rot, new Vector3(0.9f, 9f, d * 0.55f)));
+                    if (i % 2 == 0)
+                        neonRings.Add(Matrix4x4.TRS(new Vector3(pos.x, top + 0.7f, pos.z),
+                            rot, new Vector3(r * 0.95f, 0.3f, r * 0.95f)));
+                    break;
+            }
         }
 
         // 2026-11-29 cities rework: trim for one tapered glass tower.
@@ -8208,7 +8381,7 @@ namespace Groundfire
             List<Matrix4x4> mullions, List<Matrix4x4> beaconRed,
             List<Matrix4x4> terraceSlabs, List<Matrix4x4> neonRings, List<Matrix4x4> terraceGreen,
             List<Matrix4x4> crownFins,
-            bool useVosskStation, List<Matrix4x4> vosskStationBase,
+            string factionKind, bool useVosskStation, List<Matrix4x4> vosskStationBase,
             List<Matrix4x4> vosskStationEmissive, List<Matrix4x4> vosskStationLights)
         {
             // 2026-12-05 build 124: in Vossk the hero is six stacked
@@ -8236,12 +8409,31 @@ namespace Groundfire
             // minimum (groundY was the town-centre height,
             // ~100 m away), flush on slopes like the Terran hero.
             groundY = GroundedBaseY(pos.x, pos.z, 13f, 13f, 0f);
+            // Build #411: hero form per faction -- the twisting
+            // ribbed Terran hero (Void keeps it, pink) no longer
+            // stands on every planet.
+            float heroW = 1f, heroSeg = 20f, heroTwist = 7f;
+            bool heroRibs = true, heroTrees = true, heroHelix = true;
+            int heroFins = 3; float heroFinH = 28f;
+            switch (factionKind)
+            {
+                case "Vossk": heroW = 1.5f; heroSeg = 13f; heroTwist = 0f; heroRibs = false; heroTrees = false; heroHelix = false; heroFins = 1; heroFinH = 14f; break;
+                case "Nivelian": heroW = 0.65f; heroSeg = 26f; heroTwist = 3f; heroTrees = false; heroFins = 1; heroFinH = 40f; break;
+                case "Midorian": heroW = 1.35f; heroSeg = 15f; heroTwist = 0f; heroRibs = false; heroTrees = false; heroHelix = false; heroFins = 0; break;
+                case "Kaamo": heroW = 1.1f; heroSeg = 22f; heroTwist = 0f; heroTrees = false; heroFins = 1; heroFinH = 34f; break;
+                case "Dune": heroW = 1.6f; heroSeg = 13f; heroTwist = 0f; heroRibs = false; heroTrees = false; heroHelix = false; heroFins = 0; break;
+                case "Mars": heroW = 1.4f; heroSeg = 14f; heroTwist = 0f; heroRibs = false; heroTrees = false; heroHelix = false; heroFins = 0; break;
+                case "Deep": heroW = 1.3f; heroSeg = 16f; heroTwist = 4f; heroTrees = false; heroFins = 1; heroFinH = 18f; break;
+                case "Void": break;
+                default: heroW = 0.95f; heroSeg = 19f; heroTwist = 0f; heroRibs = false; heroTrees = false; heroFins = 2; heroFinH = 22f; break;
+            }
             float[] widths = new float[] { 26f, 24f, 22f, 20f, 18f, 16f };
-            const float segH = 20f;
+            for (int wi = 0; wi < widths.Length; wi++) widths[wi] *= heroW;
+            float segH = heroSeg;
             System.Random rng = new System.Random(5000 + (int)town);
             for (int i = 0; i < 6; i++)
             {
-                float twist = i * 7f;
+                float twist = i * heroTwist;
                 Quaternion rot = Quaternion.Euler(0f, twist, 0f);
                 Matrix4x4 segMatrix = Matrix4x4.TRS(
                     new Vector3(pos.x, groundY + i * segH + segH * 0.5f, pos.z),
@@ -8305,15 +8497,15 @@ namespace Groundfire
                 float slabR = (prevW + 6f) * 0.5f;
                 terraceSlabs.Add(Matrix4x4.TRS(
                     new Vector3(pos.x, boundaryY + 0.7f, pos.z),
-                    Quaternion.Euler(0f, (i - 1) * 7f, 0f),
+                    Quaternion.Euler(0f, (i - 1) * heroTwist, 0f),
                     new Vector3(slabR, 1.4f, slabR)));
                 neonRings.Add(Matrix4x4.TRS(
                     new Vector3(pos.x, boundaryY + 1.55f, pos.z),
-                    Quaternion.Euler(0f, (i - 1) * 7f, 0f),
+                    Quaternion.Euler(0f, (i - 1) * heroTwist, 0f),
                     new Vector3(slabR - 0.3f, 0.3f, slabR - 0.3f)));
                 // Greenery on the terrace: 4-8 small trees ringing the
                 // slab, varying by joint so no two terraces match.
-                int treeCount = 4 + ((i + (int)town) % 5);
+                int treeCount = heroTrees ? 4 + ((i + (int)town) % 5) : 0;
                 for (int t = 0; t < treeCount; t++)
                 {
                     float a = t * (Mathf.PI * 2f / treeCount) + i * 0.5f;
@@ -8333,7 +8525,7 @@ namespace Groundfire
             // Three white helical ribs wrapping the tower (12 segments each,
             // sweeping 140 deg over the full height), plus two thinner
             // ribs (detail pass) offset between them.
-            for (int rib = 0; rib < 3; rib++)
+            for (int rib = 0; rib < (heroRibs ? 3 : 0); rib++)
             {
                 float startAngle = (rib * 120f + 20f) * Mathf.Deg2Rad;
                 for (int k = 0; k < 12; k++)
@@ -8345,7 +8537,7 @@ namespace Groundfire
                     frameWhite.Add(PropMeshUtil.BeamMatrix(p0, p1, 2.0f, 0.5f));
                 }
             }
-            for (int rib = 0; rib < 2; rib++)
+            for (int rib = 0; rib < (heroRibs ? 2 : 0); rib++)
             {
                 float startAngle = (rib * 180f + 80f) * Mathf.Deg2Rad;
                 for (int k = 0; k < 12; k++)
@@ -8357,7 +8549,8 @@ namespace Groundfire
                     frameWhite.Add(PropMeshUtil.BeamMatrix(p0, p1, 1.1f, 0.35f));
                 }
             }
-            // One blue neon helix alongside the first rib.
+            // One neon helix alongside the first rib (faction neon).
+            if (heroHelix)
             {
                 float startAngle = 20f * Mathf.Deg2Rad;
                 for (int k = 0; k < 6; k++)
@@ -8370,23 +8563,23 @@ namespace Groundfire
                 }
             }
             // Crown fins: three tall white points leaning out of the top.
-            for (int f = 0; f < 3; f++)
+            for (int f = 0; f < heroFins; f++)
             {
-                float a = (30f + f * 120f) * Mathf.Deg2Rad;
+                float a = (30f + f * (360f / Mathf.Max(1, heroFins))) * Mathf.Deg2Rad;
                 Vector3 leanDir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 Vector3 axis = Vector3.Cross(Vector3.up, leanDir);
                 Quaternion tilt = Quaternion.AngleAxis(12f, axis);
                 crownFins.Add(Matrix4x4.TRS(
-                    new Vector3(pos.x + leanDir.x * 4f, groundY + 120f, pos.z + leanDir.z * 4f),
-                    tilt, new Vector3(2.5f, 28f, 2.5f)));
+                    new Vector3(pos.x + leanDir.x * 4f, groundY + segH * 6f, pos.z + leanDir.z * 4f),
+                    tilt, new Vector3(2.5f, heroFinH, 2.5f)));
             }
             // Crown beacon (detail pass): dark pole + red beacon cube
             // above the fins, so the tower top reads at a distance.
             mullions.Add(Matrix4x4.TRS(
-                new Vector3(pos.x, groundY + 150f, pos.z), Quaternion.identity,
+                new Vector3(pos.x, groundY + segH * 6f + heroFinH + 2f, pos.z), Quaternion.identity,
                 new Vector3(0.2f, 4f, 0.2f)));
             beaconRed.Add(Matrix4x4.TRS(
-                new Vector3(pos.x, groundY + 152.3f, pos.z), Quaternion.identity,
+                new Vector3(pos.x, groundY + segH * 6f + heroFinH + 4.3f, pos.z), Quaternion.identity,
                 new Vector3(0.9f, 0.9f, 0.9f)));
         }
 
