@@ -1080,6 +1080,105 @@ namespace Groundfire
             return from;
         }
 
+        // ---- Build #430 (Jesse 2026-12-19): Galaxy Map
+        // jumpgate route guidance. The destination chosen on
+        // the Galaxy Map ("Use jump gates") is kept here so
+        // every system-gate prompt along the way can show
+        // which choice leads toward it. Set/cleared by
+        // TargetLockSystem's gate route; null = free gate
+        // use, prompt behaves exactly as before.
+        public static WorldId? GateGuidanceTarget { get; private set; }
+
+        public static void SetGateGuidanceTarget(WorldId? target)
+        {
+            GateGuidanceTarget = target;
+        }
+
+        // The gated system a gate route aims for: the target
+        // system itself when it has a jumpgate, else the
+        // nearest gated system by Galaxy Map order (ties go
+        // to the next system) — gates skip no-gate systems,
+        // so that is the closest a gate can land.
+        public static int GateRouteSystemIndex(int targetSystem)
+        {
+            int count = GalaxyTravel.Systems.Length;
+            if (targetSystem < 0 || targetSystem >= count)
+            {
+                return -1;
+            }
+            if (GateWorldForGalaxySystem(targetSystem) != (WorldId)(-1))
+            {
+                return targetSystem;
+            }
+            for (int d = 1; d <= count; d++)
+            {
+                int next = (targetSystem + d) % count;
+                if (GateWorldForGalaxySystem(next) != (WorldId)(-1))
+                {
+                    return next;
+                }
+                int prev = ((targetSystem - d) % count + count) % count;
+                if (GateWorldForGalaxySystem(prev) != (WorldId)(-1))
+                {
+                    return prev;
+                }
+            }
+            return targetSystem;
+        }
+
+        // Gate hops from one gated system to another stepping
+        // prev (-1) or next (+1) through AdjacentGatedSystemIndex
+        // (wrapping, no-gate systems skipped).
+        public static int GateChainSteps(int fromSystem, int toSystem,
+            int step)
+        {
+            if (fromSystem == toSystem)
+            {
+                return 0;
+            }
+            int count = GalaxyTravel.Systems.Length;
+            int current = fromSystem;
+            for (int i = 1; i <= count; i++)
+            {
+                current = AdjacentGatedSystemIndex(current, step);
+                if (current == toSystem)
+                {
+                    return i;
+                }
+            }
+            return count;
+        }
+
+        // Which gate choice leads toward the guidance target
+        // from the current system: -1 previous, +1 next, 0 =
+        // already in the route's end system (destination
+        // system, or nearest gated system to an ungated one).
+        // jumps = gate hops remaining that way.
+        public static int GateGuidanceDirection(int currentSystem,
+            WorldId target, out int jumps)
+        {
+            jumps = 0;
+            int targetSystem = GalaxyTravel.SystemIndexFor(target);
+            if (currentSystem < 0 || targetSystem < 0)
+            {
+                return 0;
+            }
+            int route = GateRouteSystemIndex(targetSystem);
+            if (currentSystem == route)
+            {
+                return 0;
+            }
+            int next = GateChainSteps(currentSystem, route, 1);
+            int prev = GateChainSteps(currentSystem, route, -1);
+            if (next <= prev)
+            {
+                jumps = next;
+                return 1;
+            }
+            jumps = prev;
+            return -1;
+        }
+
         private void ShowSystemGatePrompt()
         {
             int current = GalaxyTravel.SystemIndexFor(

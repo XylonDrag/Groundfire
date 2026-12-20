@@ -6148,6 +6148,25 @@ namespace Groundfire
         private GalaxyPhase galaxyTripPhase = GalaxyPhase.None;
         private GalaxyTripMode galaxyTripMode = GalaxyTripMode.None;
 
+        // Build #430 (Jesse 2026-12-19): Galaxy Map jumpgate
+        // route — fly directly to the nearest jump gate, then
+        // the gate prompt shows which choice to take next,
+        // hop by hop, until the destination system. The step
+        // records what the current leg is expected to achieve;
+        // ResumeGalaxyTrip only advances when the observed
+        // world/zone matches that expectation, so taking over
+        // mid-leg or cancelling the prompt cancels the route
+        // instead of fighting the player.
+        private enum GateRouteStep
+        {
+            None, ToSpace, ToGatePlanet, ToGate,
+            AwaitingChoice, Corridor
+        }
+
+        private GateRouteStep gateRouteStep = GateRouteStep.None;
+        private WorldId gateRouteExpectedWorld;
+        private int gateRouteFromSystem = -1;
+
         /// <summary>
         /// 2026-12-08 (build #257): the world an armed galaxy
         /// trip is flying to, if one is armed — the Galaxy Map
@@ -7077,6 +7096,21 @@ namespace Groundfire
 
         private void StartGalaxyTrip(WorldId target)
         {
+            // Build #430: a plain corridor trip owns no gate
+            // guidance.
+            JumpGateSystem.SetGateGuidanceTarget(null);
+            gateRouteStep = GateRouteStep.None;
+            StartCorridorLeg(target, true);
+        }
+
+        // Build #430: the corridor flight itself. finalLeg =
+        // the destination world's space (normal-space trip, or
+        // the gate route's last leg into a no-gate system);
+        // otherwise an intermediate leg to a gate planet's
+        // space, with galaxyTripTarget still the final
+        // destination and the gate route resuming on arrival.
+        private void StartCorridorLeg(WorldId target, bool finalLeg)
+        {
             WorldId origin = GameManager.CurrentWorld;
             bool startInSpace = JumpGateSystem.IsInSpace;
             List<Vector3> points = new List<Vector3>();
@@ -7116,9 +7150,13 @@ namespace Groundfire
             Vector3 destArrival = JumpGateSystem.SpaceArrivalPositionFor(target);
             points.Add(destArrival);
             galaxyTripArmed = true;
-            galaxyTripTarget = target;
+            if (finalLeg)
+            {
+                galaxyTripTarget = target;
+            }
             galaxyTripPhase = GalaxyPhase.Leg1;
-            galaxyTripMode = GalaxyTripMode.NormalSpace;
+            galaxyTripMode = finalLeg
+                ? GalaxyTripMode.NormalSpace : GalaxyTripMode.Gates;
             GalaxyTravel.InTransit = true;
             // 2026-12-05 (build #145 — Void homeworld): the
             // trip's pair, for the pair-aware transit clamp — a
@@ -7160,44 +7198,328 @@ namespace Groundfire
         /// </summary>
         private void StartGateTrip(WorldId target)
         {
-            WorldId origin = GameManager.CurrentWorld;
-            // Build #403: pair rings are gone — the gate trip
-            // flies to this system's ONE jumpgate (prev/next
-            // prompt on entry); non-gate planets have none.
-            if (!JumpGateSystem.IsSystemGateWorld(origin))
-            {
-                if (HUD.IsCreated)
-                {
-                    HUD.Instance.ShowMessage(
-                        "No jumpgate on this planet", 2.5f);
-                }
-                return;
-            }
+            // Build #430 (Jesse): go directly to the nearest
+            // jump gate, then the game shows which gate choice
+            // to take next. The destination becomes the gate
+            // guidance every prompt along the route reads;
+            // AdvanceGateRoute engages the first leg (nearest
+            // gate, or the corridor to it when this system has
+            // no gate) and ResumeGalaxyTrip chains the rest.
             galaxyTripArmed = true;
             galaxyTripTarget = target;
             galaxyTripPhase = GalaxyPhase.Leg1;
             galaxyTripMode = GalaxyTripMode.Gates;
-            AutopilotDestination gateRow = new AutopilotDestination
-            {
-                Name = GalaxyTravel.SystemFor(origin) + " Jumpgate",
-                Position = JumpGateSystem.SystemGatePositionFor(origin),
-                IsJumpgate = false,
-                IsInterWorldGate = true,
-                InterWorldDestination = origin,
-                Kind = StationKind.Space,
-                World = origin,
-                IsMineExit = false
-            };
-            EngageDestination(gateRow);
-            if (!controller.IsAutopilotActive)
+            JumpGateSystem.SetGateGuidanceTarget(target);
+            if (!AdvanceGateRoute())
             {
                 CancelGalaxyTrip();
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                    HUD.Instance.ShowMessage(
+                        "AUTOPILOT UNAVAILABLE", 1.5f);
                 }
-                return;
             }
+        }
+
+        // Build #430: engage the next leg of the gate route
+        // from wherever the ship is now. True = a leg is
+        // flying (or the destination space is reached and
+        // ResumeGalaxyTrip's Leg 2 takes over next poll).
+        private bool AdvanceGateRoute()
+        {
+            WorldId target = galaxyTripTarget;
+            WorldId current = GameManager.CurrentWorld;
+            if (current == target && JumpGateSystem.IsInSpace)
+            {
+                gateRouteStep = GateRouteStep.None;
+                return true;
+            }
+            int currentSystem = GalaxyTravel.SystemIndexFor(current);
+            int targetSystem = GalaxyTravel.SystemIndexFor(target);
+            if (currentSystem < 0 || targetSystem < 0
+                || controller == null)
+            {
+                return false;
+            }
+            string destName = GalaxyTravel.DisplayName(target);
+            int routeSystem =
+                JumpGateSystem.GateRouteSystemIndex(targetSystem);
+            WorldId gateWorld =
+                JumpGateSystem.GateWorldForGalaxySystem(currentSystem);
+            if (gateWorld == (WorldId)(-1))
+            {
+                // No jumpgate in this system: corridor to the
+                // nearest gated system's gate planet (the
+                // prev/next gated system needing fewer hops
+                // onward to the route's end system).
+                int prevEntry = JumpGateSystem
+                    .AdjacentGatedSystemIndex(currentSystem, -1);
+                int nextEntry = JumpGateSystem
+                    .AdjacentGatedSystemIndex(currentSystem, 1);
+                int prevHops = System.Math.Min(
+                    JumpGateSystem.GateChainSteps(
+                        prevEntry, routeSystem, 1),
+                    JumpGateSystem.GateChainSteps(
+                        prevEntry, routeSystem, -1));
+                int nextHops = System.Math.Min(
+                    JumpGateSystem.GateChainSteps(
+                        nextEntry, routeSystem, 1),
+                    JumpGateSystem.GateChainSteps(
+                        nextEntry, routeSystem, -1));
+                int entry = nextHops <= prevHops
+                    ? nextEntry : prevEntry;
+                WorldId entryWorld =
+                    JumpGateSystem.GateWorldForGalaxySystem(entry);
+                gateRouteStep = GateRouteStep.Corridor;
+                gateRouteExpectedWorld = entryWorld;
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "No jumpgate in "
+                        + GalaxyTravel.Systems[currentSystem].Name
+                        + " — flying to the nearest jumpgate at "
+                        + GalaxyTravel.DisplayName(entryWorld)
+                        + " (" + GalaxyTravel.Systems[entry].Name
+                        + "), route to " + destName, 4f);
+                }
+                StartCorridorLeg(entryWorld, false);
+                return controller.IsAutopilotActive;
+            }
+            if (currentSystem == routeSystem
+                && targetSystem != currentSystem)
+            {
+                // Destination system has no jumpgate and this
+                // is the nearest gated system: gates cannot
+                // land there, so the last leg flies through
+                // normal space from here.
+                gateRouteStep = GateRouteStep.Corridor;
+                gateRouteExpectedWorld = target;
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "No jumpgate in "
+                        + GalaxyTravel.Systems[targetSystem].Name
+                        + " — nearest gate is here; flying the "
+                        + "final leg to " + destName
+                        + " through normal space", 4f);
+                }
+                StartCorridorLeg(target, false);
+                return controller.IsAutopilotActive;
+            }
+            if (current == gateWorld)
+            {
+                // At the gate planet: straight to its ring
+                // (land branch flies the Space Gate leg first,
+                // as the old gate trip did). The prompt on
+                // arrival stars the choice toward destName.
+                gateRouteStep = GateRouteStep.ToGate;
+                gateRouteExpectedWorld = current;
+                gateRouteFromSystem = currentSystem;
+                int jumps;
+                int direction = JumpGateSystem.GateGuidanceDirection(
+                    currentSystem, target, out jumps);
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(direction == 0
+                        ? "Jumpgate route to " + destName
+                            + " — at the gate, choose ★ " + destName
+                            + " under NEARBY PLANET"
+                        : "Jumpgate route to " + destName
+                            + " — heading to the "
+                            + GalaxyTravel.Systems[currentSystem].Name
+                            + " jumpgate; at the gate choose "
+                            + (direction > 0
+                                ? "NEXT SYSTEM" : "PREVIOUS SYSTEM")
+                            + " (" + jumps + (jumps == 1
+                                ? " jump left)" : " jumps left)"),
+                        4f);
+                }
+                AutopilotDestination gateRow = new AutopilotDestination
+                {
+                    Name = GalaxyTravel.SystemFor(current) + " Jumpgate",
+                    Position = JumpGateSystem.SystemGatePositionFor(current),
+                    IsJumpgate = false,
+                    IsInterWorldGate = true,
+                    InterWorldDestination = current,
+                    Kind = StationKind.Space,
+                    World = current,
+                    IsMineExit = false
+                };
+                EngageDestination(gateRow);
+                return controller.IsAutopilotActive;
+            }
+            if (JumpGateSystem.IsInSpace)
+            {
+                // Nearest jump gate is at this system's gate
+                // planet: fly straight at it (neighbouring
+                // planet approach, no cells), then to its ring.
+                gateRouteStep = GateRouteStep.ToGatePlanet;
+                gateRouteExpectedWorld = gateWorld;
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "Heading to the nearest jumpgate at "
+                        + GalaxyTravel.DisplayName(gateWorld)
+                        + " (" + GalaxyTravel.Systems[currentSystem].Name
+                        + ") — route to " + destName, 4f);
+                }
+                if (SpaceEnvironment.BeginNeighborTravel(gateWorld))
+                {
+                    return true;
+                }
+                // Approach refused (no disc here): corridor to
+                // the gate planet's space instead.
+                gateRouteStep = GateRouteStep.Corridor;
+                StartCorridorLeg(gateWorld, false);
+                return controller.IsAutopilotActive;
+            }
+            // On the ground/sky of a non-gate planet: Space
+            // Gate to this planet's space first, then the
+            // approach flight to the gate planet.
+            gateRouteStep = GateRouteStep.ToSpace;
+            gateRouteExpectedWorld = current;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(
+                    "Heading to space, then the nearest jumpgate at "
+                    + GalaxyTravel.DisplayName(gateWorld)
+                    + " (" + GalaxyTravel.Systems[currentSystem].Name
+                    + ") — route to " + destName, 4f);
+            }
+            EngageJumpgate();
+            return controller.IsAutopilotActive;
+        }
+
+        // Build #430: a gate-route leg ended (autopilot off,
+        // no approach flight, prompt closed). Advance only
+        // when the observed world/zone is what the leg was
+        // meant to achieve; anything else is the player
+        // taking over, cancelling, or a failed leg, and the
+        // route cancels instead of fighting them. True =
+        // handled here; false = destination space reached,
+        // fall through to the shared Leg 1 -> Leg 2 arrival.
+        private bool AdvanceGateRouteAfterLeg()
+        {
+            WorldId target = galaxyTripTarget;
+            WorldId current = GameManager.CurrentWorld;
+            Vector3 pos = controller.transform.position;
+            bool atTarget = current == target
+                && JumpGateSystem.IsInSpace
+                && GalaxyTravel.IsInWorldSpace(pos, target);
+            switch (gateRouteStep)
+            {
+                case GateRouteStep.AwaitingChoice:
+                    if (current == gateRouteExpectedWorld
+                        && GalaxyTravel.SystemIndexFor(current)
+                            == gateRouteFromSystem)
+                    {
+                        // Prompt closed with no jump: the
+                        // player cancelled the route.
+                        CancelGalaxyTrip();
+                        if (HUD.IsCreated)
+                        {
+                            HUD.Instance.ShowMessage(
+                                "Jumpgate route cancelled", 2f);
+                        }
+                        return true;
+                    }
+                    if (atTarget)
+                    {
+                        gateRouteStep = GateRouteStep.None;
+                        return false;
+                    }
+                    if (!AdvanceGateRoute())
+                    {
+                        CancelGalaxyTrip();
+                    }
+                    return true;
+                case GateRouteStep.ToSpace:
+                    if (current == gateRouteExpectedWorld
+                        && JumpGateSystem.IsInSpace)
+                    {
+                        if (!AdvanceGateRoute())
+                        {
+                            CancelGalaxyTrip();
+                        }
+                        return true;
+                    }
+                    break;
+                case GateRouteStep.ToGatePlanet:
+                    if (current == gateRouteExpectedWorld
+                        && JumpGateSystem.IsInSpace)
+                    {
+                        if (!AdvanceGateRoute())
+                        {
+                            CancelGalaxyTrip();
+                        }
+                        return true;
+                    }
+                    break;
+                case GateRouteStep.ToGate:
+                    if (current != gateRouteExpectedWorld
+                        || GalaxyTravel.SystemIndexFor(current)
+                            != gateRouteFromSystem)
+                    {
+                        if (atTarget)
+                        {
+                            gateRouteStep = GateRouteStep.None;
+                            return false;
+                        }
+                        if (!AdvanceGateRoute())
+                        {
+                            CancelGalaxyTrip();
+                        }
+                        return true;
+                    }
+                    // Still at the gate planet, prompt closed:
+                    // autopilot stopped short of the ring (or
+                    // the prompt failed to open) — re-engage
+                    // when near the ring, else the player took
+                    // over and the route cancels below.
+                    if (JumpGateSystem.IsInSpace
+                        && Vector3.Distance(pos,
+                            JumpGateSystem.SystemGatePositionFor(
+                                current)) <= 120f)
+                    {
+                        if (!AdvanceGateRoute())
+                        {
+                            CancelGalaxyTrip();
+                        }
+                        return true;
+                    }
+                    break;
+                case GateRouteStep.Corridor:
+                    if (GalaxyTravel.IsInWorldSpace(
+                            pos, gateRouteExpectedWorld))
+                    {
+                        if (gateRouteExpectedWorld == target)
+                        {
+                            gateRouteStep = GateRouteStep.None;
+                            return false;
+                        }
+                        // Intermediate gate planet's space:
+                        // this is the current world now, then
+                        // straight to its ring.
+                        GameManager.CurrentWorld =
+                            gateRouteExpectedWorld;
+                        GalaxyTravel.InTransit = false;
+                        if (!AdvanceGateRoute())
+                        {
+                            CancelGalaxyTrip();
+                        }
+                        return true;
+                    }
+                    break;
+                default:
+                    return false;
+            }
+            CancelGalaxyTrip();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(
+                    "Jumpgate route cancelled", 2f);
+            }
+            return true;
         }
 
         /// <summary>
@@ -7270,6 +7592,8 @@ namespace Groundfire
 
         private void StartKhadorTrip(WorldId target)
         {
+            JumpGateSystem.SetGateGuidanceTarget(null); // build #430
+            gateRouteStep = GateRouteStep.None;
             AutopilotDestination dest =
                 KhadorDestinationFor(target, galaxySubDestination);
             galaxySubDestination = GalaxySubDestination.PlanetGround;
@@ -7555,6 +7879,33 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #430: gate route — the prompt being open
+            // means the ship reached the ring and is awaiting
+            // the player's starred choice; legs chain through
+            // AdvanceGateRouteAfterLeg instead of cancelling
+            // after the first hop.
+            if (galaxyTripMode == GalaxyTripMode.Gates
+                && galaxyTripPhase == GalaxyPhase.Leg1
+                && gateRouteStep != GateRouteStep.None)
+            {
+                if (HUD.IsCreated
+                    && HUD.Instance.IsSystemGatePromptOpen)
+                {
+                    gateRouteStep = GateRouteStep.AwaitingChoice;
+                    return;
+                }
+                if (controller.IsAutopilotActive
+                    || SpaceEnvironment.PlanetApproachActive)
+                {
+                    return;
+                }
+                if (AdvanceGateRouteAfterLeg())
+                {
+                    return;
+                }
+                // Destination space reached: fall through to
+                // the shared Leg 1 -> Leg 2 arrival below.
+            }
             if (controller.IsAutopilotActive)
             {
                 return;
@@ -7820,6 +8171,8 @@ namespace Groundfire
         private void CompleteGalaxyTrip()
         {
             WorldId arrived = galaxyTripTarget;
+            JumpGateSystem.SetGateGuidanceTarget(null); // build #430
+            gateRouteStep = GateRouteStep.None;
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
             GalaxyTravel.InTransit = false;
@@ -7854,6 +8207,8 @@ namespace Groundfire
 
         private void CancelGalaxyTrip()
         {
+            JumpGateSystem.SetGateGuidanceTarget(null); // build #430
+            gateRouteStep = GateRouteStep.None;
             galaxySubDestination = GalaxySubDestination.PlanetGround;
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;

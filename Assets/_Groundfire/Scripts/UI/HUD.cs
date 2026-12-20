@@ -176,6 +176,15 @@ namespace Groundfire
         private GameObject systemGateCanvasObj;
         private Text systemGatePrevLabel;
         private Text systemGateNextLabel;
+        // Build #430 (Jesse): gate-route guidance — title +
+        // prev/next buttons/nodes kept so the choice toward
+        // the Galaxy Map destination can be starred and
+        // highlighted at every gate prompt.
+        private Text systemGateTitleLabel;
+        private Button systemGatePrevButton;
+        private Button systemGateNextButton;
+        private Button systemGatePrevNodeButton;
+        private Button systemGateNextNodeButton;
         // Build #403 mini-map nodes (prev / current / next).
         private Text systemGatePrevNodeLabel;
         private Text systemGateNextNodeLabel;
@@ -2166,6 +2175,89 @@ namespace Groundfire
                 "PREVIOUS SYSTEM\n" + prevSys.Name;
             systemGateNextLabel.text =
                 "NEXT SYSTEM\n" + nextSys.Name;
+            // Build #430 (Jesse): route guidance — star and
+            // highlight the choice toward the destination
+            // picked on the Galaxy Map, mark the other as
+            // not toward it. No guidance = prompt as before.
+            systemGatePrevLabel.fontSize = 24;
+            systemGateNextLabel.fontSize = 24;
+            systemGatePrevNodeLabel.fontSize = 24;
+            systemGateNextNodeLabel.fontSize = 24;
+            if (systemGateTitleLabel != null)
+            {
+                systemGateTitleLabel.text = "System Jumpgate";
+            }
+            SetSystemGateButtonColor(systemGatePrevButton,
+                new Color(0.10f, 0.30f, 0.55f, 1f));
+            SetSystemGateButtonColor(systemGateNextButton,
+                new Color(0.12f, 0.45f, 0.20f, 1f));
+            SetSystemGateButtonColor(systemGatePrevNodeButton,
+                new Color(0.08f, 0.16f, 0.30f, 1f));
+            SetSystemGateButtonColor(systemGateNextNodeButton,
+                new Color(0.08f, 0.24f, 0.12f, 1f));
+            WorldId? guidance = JumpGateSystem.GateGuidanceTarget;
+            if (guidance.HasValue)
+            {
+                string destName =
+                    GalaxyTravel.DisplayName(guidance.Value);
+                int jumps;
+                int direction = JumpGateSystem.GateGuidanceDirection(
+                    currentIndex, guidance.Value, out jumps);
+                if (systemGateTitleLabel != null)
+                {
+                    systemGateTitleLabel.text =
+                        "System Jumpgate — route to " + destName;
+                }
+                systemGatePrevLabel.fontSize = 20;
+                systemGateNextLabel.fontSize = 20;
+                systemGatePrevNodeLabel.fontSize = 20;
+                systemGateNextNodeLabel.fontSize = 20;
+                string jumpsText = jumps + (jumps == 1
+                    ? " jump left" : " jumps left");
+                Color gold = new Color(0.85f, 0.55f, 0.10f, 1f);
+                Color dim = new Color(0.10f, 0.11f, 0.14f, 1f);
+                if (direction > 0)
+                {
+                    systemGateNextLabel.text +=
+                        "\n★ CHOOSE THIS — toward " + destName
+                        + " (" + jumpsText + ")";
+                    systemGatePrevLabel.text +=
+                        "\n(not toward " + destName + ")";
+                    SetSystemGateButtonColor(systemGateNextButton, gold);
+                    SetSystemGateButtonColor(systemGateNextNodeButton, gold);
+                    SetSystemGateButtonColor(systemGatePrevButton, dim);
+                    SetSystemGateButtonColor(systemGatePrevNodeButton, dim);
+                }
+                else if (direction < 0)
+                {
+                    systemGatePrevLabel.text +=
+                        "\n★ CHOOSE THIS — toward " + destName
+                        + " (" + jumpsText + ")";
+                    systemGateNextLabel.text +=
+                        "\n(not toward " + destName + ")";
+                    SetSystemGateButtonColor(systemGatePrevButton, gold);
+                    SetSystemGateButtonColor(systemGatePrevNodeButton, gold);
+                    SetSystemGateButtonColor(systemGateNextButton, dim);
+                    SetSystemGateButtonColor(systemGateNextNodeButton, dim);
+                }
+                else
+                {
+                    int destSystem = GalaxyTravel.SystemIndexFor(
+                        guidance.Value);
+                    string note = destSystem == currentIndex
+                        ? "\n(★ " + destName
+                            + " is below — NEARBY PLANET)"
+                        : "\n(no jumpgate in "
+                            + GalaxyTravel.Systems[destSystem].Name
+                            + " — nearest gate is here)";
+                    systemGatePrevLabel.text += note;
+                    systemGateNextLabel.text += note;
+                    SetSystemGateButtonColor(systemGatePrevButton, dim);
+                    SetSystemGateButtonColor(systemGateNextButton, dim);
+                    SetSystemGateButtonColor(systemGatePrevNodeButton, dim);
+                    SetSystemGateButtonColor(systemGateNextNodeButton, dim);
+                }
+            }
             // Mini-map: tap a system node to travel there.
             systemGatePrevNodeLabel.text = "PREVIOUS\n"
                 + prevSys.Name + "\n" + prevSys.Members.Length
@@ -2207,6 +2299,21 @@ namespace Groundfire
             systemGatePlanets = planets.ToArray();
             systemGatePlanetNames = planetNames.ToArray();
             systemGatePlanetPage = 0;
+            // Build #430: open on the page holding the route
+            // destination planet, so the starred choice is
+            // visible without paging.
+            if (guidance.HasValue)
+            {
+                for (int i = 0; i < systemGatePlanets.Length; i++)
+                {
+                    if (systemGatePlanets[i] == guidance.Value)
+                    {
+                        systemGatePlanetPage =
+                            i / SystemGatePlanetsPerPage;
+                        break;
+                    }
+                }
+            }
             RefreshSystemGatePlanets();
             systemGateCanvasObj.SetActive(true);
             return true;
@@ -2266,6 +2373,7 @@ namespace Groundfire
             boxRect.sizeDelta = new Vector2(920f, 680f);
             Text title = CreateText(boxObj.transform, "SystemGateTitle",
                 "System Jumpgate", 32, AccentColor, TextAnchor.MiddleCenter);
+            systemGateTitleLabel = title; // build #430 guidance
             title.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
             title.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             title.rectTransform.anchoredPosition = new Vector2(0f, 305f);
@@ -2287,6 +2395,7 @@ namespace Groundfire
             Button prevNode = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGatePrevNode", "PREVIOUS",
                 new Color(0.08f, 0.16f, 0.30f, 1f), 0f);
+            systemGatePrevNodeButton = prevNode; // build #430
             PlaceSystemGateButton(prevNode, -305f, 160f, 250f, 150f,
                 out systemGatePrevNodeLabel);
             systemGatePrevDot = CreateSystemGateDot(
@@ -2324,6 +2433,7 @@ namespace Groundfire
             Button nextNode = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGateNextNode", "NEXT",
                 new Color(0.08f, 0.24f, 0.12f, 1f), 0f);
+            systemGateNextNodeButton = nextNode; // build #430
             PlaceSystemGateButton(nextNode, 305f, 160f, 250f, 150f,
                 out systemGateNextNodeLabel);
             systemGateNextDot = CreateSystemGateDot(
@@ -2338,6 +2448,7 @@ namespace Groundfire
             Button prev = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGatePrev", "PREVIOUS SYSTEM",
                 new Color(0.10f, 0.30f, 0.55f, 1f), 0f);
+            systemGatePrevButton = prev; // build #430
             PlaceSystemGateButton(prev, -215f, 35f, 400f, 76f,
                 out systemGatePrevLabel);
             prev.onClick.AddListener(() =>
@@ -2350,6 +2461,7 @@ namespace Groundfire
             Button next = CreateSkyCeilingButton(boxObj.transform,
                 "SystemGateNext", "NEXT SYSTEM",
                 new Color(0.12f, 0.45f, 0.20f, 1f), 0f);
+            systemGateNextButton = next; // build #430
             PlaceSystemGateButton(next, 215f, 35f, 400f, 76f,
                 out systemGateNextLabel);
             next.onClick.AddListener(() =>
@@ -2493,9 +2605,42 @@ namespace Groundfire
                 systemGatePlanetButtons[i].gameObject.SetActive(show);
                 if (show)
                 {
-                    systemGatePlanetLabels[i].text =
-                        systemGatePlanetNames[index];
+                    // Build #430: star + highlight the route
+                    // destination planet; reset every other
+                    // slot so a reused prompt never keeps a
+                    // stale star.
+                    bool isDestination =
+                        JumpGateSystem.GateGuidanceTarget.HasValue
+                        && systemGatePlanets[index]
+                            == JumpGateSystem.GateGuidanceTarget.Value;
+                    systemGatePlanetLabels[i].text = isDestination
+                        ? "★ " + systemGatePlanetNames[index]
+                            + "\n— your destination"
+                        : systemGatePlanetNames[index];
+                    systemGatePlanetLabels[i].fontSize =
+                        isDestination ? 18 : 20;
+                    SetSystemGateButtonColor(
+                        systemGatePlanetButtons[i], isDestination
+                            ? new Color(0.85f, 0.55f, 0.10f, 1f)
+                            : new Color(0.10f, 0.22f, 0.34f, 1f));
                 }
+            }
+        }
+
+        // Build #430: recolour a system-gate prompt button
+        // (its Image carries the fill; Button colors are the
+        // white press tint from CreateSkyCeilingButton).
+        private static void SetSystemGateButtonColor(
+            Button button, Color color)
+        {
+            if (button == null)
+            {
+                return;
+            }
+            Image image = button.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
             }
         }
 
