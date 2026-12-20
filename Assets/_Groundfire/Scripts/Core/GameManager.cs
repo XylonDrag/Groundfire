@@ -545,6 +545,44 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// Build #444 (Jesse): writes the Equip Presets into the
+        /// ACTIVE slot's save file — plus the weapon / equipment
+        /// loadouts, the cargo hold and this station's storage,
+        /// because a preset LOAD changes all of them at once
+        /// (fitted gear, cargo swapped through storage). Same
+        /// patch-the-slot pattern as PersistWeapons; no other
+        /// field is touched. Called by GarageUI after a preset
+        /// save / load / update / delete.
+        /// </summary>
+        public void PersistEquipPresets()
+        {
+            try
+            {
+                SaveData data = SaveSystem.PeekSlot(ActiveSlot);
+                if (data == null)
+                {
+                    return;
+                }
+                EquipPresetStore.WriteToSave(data);
+                WeaponLoadoutStore.WriteToSave(data);
+                EquipmentLoadoutStore.WriteToSave(data);
+                if (EconomyManager.Instance != null)
+                {
+                    data.cargo =
+                        EconomyManager.Instance.GetCargoForSave();
+                }
+                KaamoClubStorage.WriteToSave(data);
+                SaveSystem.SaveToSlot(data, ActiveSlot);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning(
+                    "[GameManager] Could not persist equip "
+                    + "presets: " + e.Message);
+            }
+        }
+
         // Additive helper for W4 MainMenuUI (New Game). Not in §10.
         public void StartNewGame()
         {
@@ -572,6 +610,9 @@ namespace Groundfire
             // Garage equipment: nothing owned, nothing fitted on a
             // new game (see EquipmentLoadoutStore).
             EquipmentLoadoutStore.ResetForNewGame();
+            // Equip Presets (build #444): a new game starts with
+            // no saved configurations.
+            EquipPresetStore.ResetForNewGame();
             // Garage repaint: no saved paints and no filled slots on
             // a new game (2026-12-01 verification: this call was
             // missing, so a New Game kept the previous game's paints
@@ -786,6 +827,8 @@ namespace Groundfire
             WeaponLoadoutStore.WriteToSave(data);
             // Garage equipment: owned ids + per-vehicle fitted loadouts.
             EquipmentLoadoutStore.WriteToSave(data);
+            // Equip Presets (build #444): saved configurations.
+            EquipPresetStore.WriteToSave(data);
             // Garage repaint: saved paint per vehicle.
             VehiclePaintStore.WriteToSave(data);
             if (PlayerVehicle != null)
@@ -1169,6 +1212,9 @@ namespace Groundfire
             // BEFORE the spawn, so the fresh player vehicle builds
             // with its equipment bonuses (VehicleData.WithEquipment).
             EquipmentLoadoutStore.LoadFromSave(data);
+            // Equip Presets (build #444): restore saved
+            // configurations (old saves have none).
+            EquipPresetStore.LoadFromSave(data);
             // Garage repaint: restore saved paints BEFORE the spawn,
             // so the fresh player vehicle builds with its paint
             // (applied at the end of SpawnPlayerVehicle).

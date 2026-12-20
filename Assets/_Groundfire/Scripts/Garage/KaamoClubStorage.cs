@@ -179,6 +179,17 @@ namespace Groundfire
             GameManager.OnApplySaveData += OnApplySaveData;
         }
 
+        /// <summary>Build #444 (Jesse): write the storage lists
+        /// into a SaveData outside a full save — the Equip
+        /// Preset load swaps cargo through this station's
+        /// storage and GameManager.PersistEquipPresets patches
+        /// the slot file with the result.</summary>
+        public static void WriteToSave(SaveData data)
+        {
+            EnsureSubscribed();
+            OnBuildSaveData(data);
+        }
+
         private static void OnBuildSaveData(SaveData data)
         {
             if (data == null)

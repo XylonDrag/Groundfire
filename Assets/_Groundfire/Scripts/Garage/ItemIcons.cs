@@ -112,16 +112,44 @@ namespace Groundfire
         /// code change.</summary>
         public static Sprite ForEquipment(string id)
         {
+            EquipmentDef def = string.IsNullOrEmpty(id)
+                ? null : EquipmentCatalogue.Find(id);
             Sprite sprite = null;
-            if (!string.IsNullOrEmpty(id))
+            // Build #444 (Jesse): creative ground-equipment
+            // functional icons — Ground-purpose equipment
+            // shows its ground function icon (terrain +
+            // category symbol) first.
+            if (def != null
+                && ItemPurposes.ForEquipment(def)
+                    == ItemPurpose.Ground)
+            {
+                sprite = ForGroundEquipment(def.Category);
+            }
+            if (sprite == null && !string.IsNullOrEmpty(id))
             {
                 sprite = ForResource("equipment_" + id);
+            }
+            if (sprite == null && def != null)
+            {
+                sprite = ForGroundEquipment(def.Category);
             }
             if (sprite == null)
             {
                 sprite = Placeholder("equipment", new Color(0.55f, 0.45f, 0.90f), Glyph.Diamond);
             }
             return sprite;
+        }
+
+        /// <summary>Build #444 (Jesse): the creative ground
+        /// function icon for one equipment category
+        /// (equipment_ground_&lt;Category&gt;.png — terrain
+        /// horizon under the category's function symbol).
+        /// Null only if the file is missing; callers fall
+        /// back to the item icon / placeholder.</summary>
+        public static Sprite ForGroundEquipment(
+            EquipmentCategory category)
+        {
+            return ForResource("equipment_ground_" + category);
         }
 
         // -- Commodities ----------------------------------------------

@@ -336,6 +336,17 @@ namespace Groundfire
         // hangar — Space / Ground / Underwater. Defaults to the
         // active set on every garage visit.
         private SlotEnvironment selectedSlotEnv = SlotEnvironment.Ground;
+        // Build #444 (Jesse): two-tap confirm for UNEQUIP ALL —
+        // the scope key armed by the first tap ("all|<key>",
+        // "Primary|<key>", ...); the second tap on the same
+        // button executes. Any other scope re-arms instead.
+        private string unequipAllConfirmScope;
+        // Build #444 (Jesse): Equip Presets name field + the
+        // two-tap confirm scope for overwrite / update /
+        // delete ("save|<name>", "update|<name>",
+        // "delete|<name>").
+        private InputField presetNameInput;
+        private string presetConfirmScope;
         private bool weaponFittedOnly = false;
         private EquipmentCategory? selectedEquipmentCategory = null;
         private bool equipmentFittedOnly = false;
@@ -1462,6 +1473,15 @@ namespace Groundfire
                         EnvCountsText(weaponKey, 2), null));
                     categoryPageEntries.Add(MakeCategoryEntry("Equipment",
                         EnvCountsText(equipKey, 3), null));
+                    // Build #444 (Jesse): Equip Presets — save /
+                    // load favorite configurations (weapons,
+                    // equipment, cargo). Cargo pages shift one
+                    // index later (see the clamp below).
+                    categoryPageEntries.Add(MakeCategoryEntry(
+                        "Equip Presets",
+                        EquipPresetStore.Presets.Count
+                            + " saved · weapons, equipment + cargo",
+                        null));
                     // Build #410 / v402 (Jesse: "Cargo should be in
                     // this list"): hold contents alongside weapons
                     // and equipment in Ship/Vehicle categories.
@@ -1527,9 +1547,9 @@ namespace Groundfire
                     // Keep Forward/title on the open cargo page across
                     // refreshes (storage take/store can empty the open
                     // subcategory — fall back to Cargo — All then).
-                    if (categoryPageIndex >= 5)
+                    if (categoryPageIndex >= 6)
                     {
-                        categoryPageIndex = 5;
+                        categoryPageIndex = 6;
                         if (selectedCargoCategory.HasValue)
                         {
                             bool stillThere = false;
@@ -1541,7 +1561,7 @@ namespace Groundfire
                                 {
                                     continue;
                                 }
-                                int entryIndex = 6;
+                                int entryIndex = 7;
                                 for (int j = 0; j < i; j++)
                                 {
                                     if (cargoTypeCounts[j] > 0) entryIndex++;
@@ -4232,6 +4252,26 @@ namespace Groundfire
             AddInfoRow(stats);
 
             AddSlotEnvironmentRows(equipKey);
+            if (owned)
+            {
+                // Build #444 (Jesse): UNEQUIP ALL on Ship Stats
+                // strips this vehicle (all sets).
+                int allCount = UnequipAllCount(weaponKey);
+                AddUnequipAllRow("all|" + weaponKey,
+                    "UNEQUIP ALL",
+                    "Unequip everything fitted on "
+                    + baseData.DisplayName + " — weapons, "
+                    + "turrets, equipment and stock missiles, "
+                    + "Space/Ground/Underwater sets ("
+                    + allCount + " fitted).",
+                    allCount,
+                    delegate { UnequipEverything(weaponKey); });
+            }
+            // Build #444 (Jesse): All section — Space, Ground
+            // and Underwater together, before the per-set
+            // fitted lists below.
+            AddShipStatsAllSection(weaponKey, equipKey,
+                isCurrentSelection);
             for (int e = 0; e < SlotEnvironments.All.Length; e++)
             {
                 SlotEnvironment env = SlotEnvironments.All[e];
@@ -4601,6 +4641,453 @@ namespace Groundfire
         /// selectedSlotEnv the Store and Ship Stats use), and
         /// the shared Qty x1/x5/x10/MAX selector SELL takes
         /// its quantity from.</summary>
+        /// <summary>Build #444 (Jesse): one UNEQUIP ALL row —
+        /// info text naming the scope + count, and the button.
+        /// Two-tap confirm: first tap arms (button reads
+        /// CONFIRM UNEQUIP ALL), second tap on the same scope
+        /// runs it. Greyed when nothing is fitted in scope.
+        /// Items stay owned; nothing is sold.</summary>
+        private void AddUnequipAllRow(string scope, string label,
+            string info, int count, System.Action run)
+        {
+            GameObject rowGO = AddRow(84f);
+            Text infoText = CreateText(rowGO.transform,
+                info + "\nItems stay owned (cargo) — nothing "
+                + "is sold.", 20, textColor,
+                TextAnchor.MiddleLeft);
+            LayoutElement infoSize =
+                infoText.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+            bool armed = unequipAllConfirmScope == scope;
+            Button button = CreateButton(rowGO.transform,
+                armed ? "CONFIRM UNEQUIP ALL" : label, 20,
+                armed ? closeColor : sellColor,
+                delegate
+                {
+                    if (unequipAllConfirmScope != scope)
+                    {
+                        unequipAllConfirmScope = scope;
+                        RefreshTabPreservingScroll();
+                        ShowMessage("Tap CONFIRM UNEQUIP ALL "
+                            + "to unequip — items stay owned.");
+                        return;
+                    }
+                    unequipAllConfirmScope = null;
+                    run();
+                });
+            AddFixedSize(button.gameObject, 300f, 64f);
+            button.interactable = count > 0;
+        }
+
+        /// <summary>Build #444 (Jesse): fitted count for the
+        /// full UNEQUIP ALL scope (weapons + stock missiles +
+        /// equipment, all sets).</summary>
+        private static int UnequipAllCount(string key)
+        {
+            return WeaponLoadoutStore.FittedWeaponCountAllSets(
+                    key, null)
+                + EquipmentLoadoutStore.FittedCountAllSets(key);
+        }
+
+        /// <summary>Build #444 (Jesse): strip everything fitted
+        /// on one vehicle — all weapon roles, stock missiles
+        /// and equipment, all Space/Ground/Underwater sets.
+        /// Persists at once, same path as single unequip.</summary>
+        private void UnequipEverything(string key)
+        {
+            int removed = WeaponLoadoutStore.UnequipAllWeapons(
+                    key, null)
+                + EquipmentLoadoutStore.UnequipAll(key);
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.PersistWeapons();
+                gameManager.PersistEquipment();
+            }
+            ReapplyEquipmentToLiveVehicle();
+            RefreshTabPreservingScroll();
+            ShowMessage("Unequipped all (" + removed
+                + ") — items are in cargo, stock missiles "
+                + "unequipped too.");
+        }
+
+        /// <summary>Build #444 (Jesse): strip one category
+        /// (a weapon role, or equipment when role is null and
+        /// equipment is true) across all sets.</summary>
+        private void UnequipAllCategory(string key,
+            WeaponRole? role, bool equipment, string label)
+        {
+            int removed = equipment
+                ? EquipmentLoadoutStore.UnequipAll(key)
+                : WeaponLoadoutStore.UnequipAllWeapons(key, role);
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                if (equipment)
+                {
+                    gameManager.PersistEquipment();
+                }
+                else
+                {
+                    gameManager.PersistWeapons();
+                }
+            }
+            if (equipment)
+            {
+                ReapplyEquipmentToLiveVehicle();
+            }
+            RefreshTabPreservingScroll();
+            ShowMessage("Unequipped all " + label + " ("
+                + removed + ") — items are in cargo.");
+        }
+
+        /// <summary>Build #444 (Jesse): Equip Presets section
+        /// (Ship/Vehicle > Equip Presets) — save the current
+        /// vehicle's weapons + equipment (all Space/Ground/
+        /// Underwater sets) and cargo manifest under a name,
+        /// load / update / delete saved presets. Load fits
+        /// owned items only (storage spares pulled first) and
+        /// swaps cargo through this station's storage; the
+        /// report names anything skipped or missing.</summary>
+        private void ShowEquipPresetsSection(VehicleData data)
+        {
+            AddSectionRow("Equip Presets");
+            AddInfoRow("Save this vehicle's configuration — "
+                + "fitted weapons and equipment in the Space, "
+                + "Ground and Underwater sets, stock missiles, "
+                + "and the cargo in the hold — then load it "
+                + "back here or on another vehicle. Loading "
+                + "fits owned items only (spares in this "
+                + "station's storage are pulled first) and "
+                + "swaps cargo through storage: excess is "
+                + "stored here, missing cargo is reported. "
+                + "Nothing is created or deleted. Up to "
+                + EquipPresetStore.MaxPresets + " presets ("
+                + EquipPresetStore.Presets.Count + " saved).");
+            GameObject nameRow = AddRow(84f);
+            GameObject fieldGO = new GameObject("PresetName",
+                typeof(RectTransform), typeof(Image),
+                typeof(InputField));
+            fieldGO.transform.SetParent(nameRow.transform, false);
+            fieldGO.GetComponent<Image>().color =
+                new Color(0.05f, 0.08f, 0.14f, 1f);
+            LayoutElement fieldSize =
+                fieldGO.AddComponent<LayoutElement>();
+            fieldSize.flexibleWidth = 1f;
+            fieldSize.minHeight = 64f;
+            Text fieldText = CreateText(fieldGO.transform, "",
+                22, textColor, TextAnchor.MiddleLeft);
+            Text placeholder = CreateText(fieldGO.transform,
+                "Preset name (blank = " + data.DisplayName
+                    + " preset N)", 22,
+                new Color(0.55f, 0.6f, 0.7f, 1f),
+                TextAnchor.MiddleLeft);
+            presetNameInput = fieldGO.GetComponent<InputField>();
+            presetNameInput.textComponent = fieldText;
+            presetNameInput.placeholder = placeholder;
+            presetNameInput.characterLimit =
+                EquipPresetStore.MaxNameLength;
+            Button saveButton = CreateButton(nameRow.transform,
+                "SAVE PRESET", 20, buyColor,
+                delegate { SavePresetFromNameField(data); });
+            AddFixedSize(saveButton.gameObject, 230f, 64f);
+            if (EquipPresetStore.Presets.Count == 0)
+            {
+                AddInfoRow("No presets saved yet — fit the "
+                    + "ship the way you like it, name it above, "
+                    + "and tap SAVE PRESET.");
+                return;
+            }
+            for (int i = 0;
+                i < EquipPresetStore.Presets.Count; i++)
+            {
+                EquipPresetSave preset =
+                    EquipPresetStore.Presets[i];
+                string presetName = preset.name;
+                GameObject rowGO = AddRow(112f);
+                Text info = CreateText(rowGO.transform,
+                    presetName + "\nSaved from "
+                    + (string.IsNullOrEmpty(preset.vehicleName)
+                        ? "another vehicle" : preset.vehicleName)
+                    + " · " + EquipPresetStore
+                        .WeaponSlotCount(preset)
+                    + " weapon slots · " + EquipPresetStore
+                        .EquipmentCount(preset)
+                    + " equipment\nCargo: " + EquipPresetStore
+                        .CargoTons(preset) + " t · "
+                    + EquipPresetStore.CargoTypes(preset)
+                    + " item types (Space/Ground/Underwater)",
+                    20, textColor, TextAnchor.MiddleLeft);
+                LayoutElement infoSize =
+                    info.gameObject.AddComponent<LayoutElement>();
+                infoSize.flexibleWidth = 1f;
+                Button loadButton = CreateButton(
+                    rowGO.transform, "LOAD", 20, buyColor,
+                    delegate { LoadPreset(presetName); });
+                AddFixedSize(loadButton.gameObject, 150f, 64f);
+                bool updateArmed = presetConfirmScope
+                    == "update|" + presetName;
+                Button updateButton = CreateButton(
+                    rowGO.transform,
+                    updateArmed ? "CONFIRM UPDATE" : "UPDATE",
+                    18, updateArmed ? closeColor : buttonNormal,
+                    delegate
+                    {
+                        UpdatePreset(presetName, data);
+                    });
+                AddFixedSize(updateButton.gameObject, 190f, 64f);
+                bool deleteArmed = presetConfirmScope
+                    == "delete|" + presetName;
+                Button deleteButton = CreateButton(
+                    rowGO.transform,
+                    deleteArmed ? "CONFIRM DELETE" : "DELETE",
+                    18, deleteArmed ? closeColor : sellColor,
+                    delegate { DeletePreset(presetName); });
+                AddFixedSize(deleteButton.gameObject, 200f, 64f);
+            }
+        }
+
+        private void SavePresetFromNameField(VehicleData data)
+        {
+            string name = presetNameInput != null
+                ? (presetNameInput.text ?? "").Trim() : "";
+            if (name.Length == 0)
+            {
+                int n = EquipPresetStore.Presets.Count + 1;
+                name = data.DisplayName + " preset " + n;
+                while (EquipPresetStore.Find(name) != null)
+                {
+                    n++;
+                    name = data.DisplayName + " preset " + n;
+                }
+            }
+            if (EquipPresetStore.Find(name) != null
+                && presetConfirmScope != "save|" + name)
+            {
+                presetConfirmScope = "save|" + name;
+                RefreshTabPreservingScroll();
+                ShowMessage("A preset named '" + name
+                    + "' already exists — tap SAVE PRESET "
+                    + "again to overwrite it.");
+                return;
+            }
+            presetConfirmScope = null;
+            bool replaced;
+            string error;
+            if (!EquipPresetStore.SaveCurrent(name,
+                    data.DisplayName, out replaced, out error))
+            {
+                ShowMessage(error);
+                return;
+            }
+            PersistPresets();
+            RefreshTabPreservingScroll();
+            ShowMessage((replaced ? "Updated preset '"
+                : "Saved preset '") + name
+                + "' — weapons, equipment and cargo.");
+        }
+
+        private void UpdatePreset(string presetName,
+            VehicleData data)
+        {
+            if (presetConfirmScope != "update|" + presetName)
+            {
+                presetConfirmScope = "update|" + presetName;
+                RefreshTabPreservingScroll();
+                ShowMessage("Tap CONFIRM UPDATE to overwrite '"
+                    + presetName + "' with this vehicle's "
+                    + "current configuration.");
+                return;
+            }
+            presetConfirmScope = null;
+            bool replaced;
+            string error;
+            if (!EquipPresetStore.SaveCurrent(presetName,
+                    data.DisplayName, out replaced, out error))
+            {
+                ShowMessage(error);
+                return;
+            }
+            PersistPresets();
+            RefreshTabPreservingScroll();
+            ShowMessage("Updated preset '" + presetName
+                + "' — weapons, equipment and cargo.");
+        }
+
+        private void DeletePreset(string presetName)
+        {
+            if (presetConfirmScope != "delete|" + presetName)
+            {
+                presetConfirmScope = "delete|" + presetName;
+                RefreshTabPreservingScroll();
+                ShowMessage("Tap CONFIRM DELETE to delete "
+                    + "preset '" + presetName + "'.");
+                return;
+            }
+            presetConfirmScope = null;
+            EquipPresetStore.Delete(presetName);
+            PersistPresets();
+            RefreshTabPreservingScroll();
+            ShowMessage("Deleted preset '" + presetName + "'.");
+        }
+
+        private void LoadPreset(string presetName)
+        {
+            EquipPresetSave preset =
+                EquipPresetStore.Find(presetName);
+            if (preset == null)
+            {
+                ShowMessage("Preset '" + presetName
+                    + "' no longer exists.");
+                return;
+            }
+            presetConfirmScope = null;
+            string report;
+            EquipPresetStore.Apply(preset, out report);
+            PersistPresets();
+            ReapplyEquipmentToLiveVehicle();
+            RefreshTabPreservingScroll();
+            ShowMessage(report);
+        }
+
+        private void PersistPresets()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.PersistEquipPresets();
+            }
+        }
+
+        /// <summary>Build #444 (Jesse): Ship Stats All section
+        /// — Space, Ground and Underwater together: totals,
+        /// then one row per set naming everything fitted
+        /// there, plus the hold and preset count for the
+        /// current vehicle.</summary>
+        private void AddShipStatsAllSection(string weaponKey,
+            string equipKey, bool isCurrentSelection)
+        {
+            AddSectionRow("All — Space / Ground / Underwater");
+            int weaponSlots = 0;
+            int equipment = 0;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                weaponSlots += WeaponLoadoutStore
+                        .FittedPrimaryCount(weaponKey, env)
+                    + WeaponLoadoutStore
+                        .FittedSecondaryCount(weaponKey, env)
+                    + WeaponLoadoutStore
+                        .FittedTurretCount(weaponKey, env);
+                equipment += EquipmentLoadoutStore
+                    .FittedIds(equipKey, env).Count;
+            }
+            string totals = "All sets: " + weaponSlots
+                + " weapon slots · " + equipment + " equipment";
+            if (isCurrentSelection
+                && EconomyManager.Instance != null)
+            {
+                totals += " · cargo "
+                    + EconomyManager.Instance.CargoUsed + " / "
+                    + EconomyManager.Instance.CargoCapacity
+                    + " t";
+            }
+            totals += " · " + EquipPresetStore.Presets.Count
+                + " equip presets saved";
+            AddInfoRow(totals);
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                string line = SlotEnvironments.Label(env)
+                    .ToUpperInvariant() + ": "
+                    + AllSetWeaponsText(weaponKey, env)
+                    + " | Equipment: "
+                    + AllSetEquipmentText(equipKey, env)
+                    + " | Stock missiles "
+                    + (WeaponLoadoutStore.StockMissilesEquipped(
+                            weaponKey, env)
+                        ? "equipped" : "unequipped");
+                int lines = 1 + line.Length / 92;
+                GameObject rowGO = AddRow(24f * lines + 20f);
+                Text info = CreateText(rowGO.transform, line,
+                    20, mutedColor, TextAnchor.MiddleLeft);
+                LayoutElement infoSize =
+                    info.gameObject.AddComponent<LayoutElement>();
+                infoSize.flexibleWidth = 1f;
+            }
+        }
+
+        private static string AllSetWeaponsText(string key,
+            SlotEnvironment env)
+        {
+            List<string> names = new List<string>();
+            List<WeaponSlot> primaries = WeaponLoadoutStore
+                .FittedPrimarySlots(key, env);
+            for (int i = 0; i < primaries.Count; i++)
+            {
+                WeaponDef def =
+                    WeaponCatalogue.Find(primaries[i].id);
+                names.Add((def != null ? def.Name
+                        : primaries[i].id)
+                    + (primaries[i].qty > 1
+                        ? " ×" + primaries[i].qty : ""));
+            }
+            List<WeaponSlot> secondaries = WeaponLoadoutStore
+                .FittedSecondarySlots(key, env);
+            for (int i = 0; i < secondaries.Count; i++)
+            {
+                WeaponDef def =
+                    WeaponCatalogue.Find(secondaries[i].id);
+                names.Add((def != null ? def.Name
+                        : secondaries[i].id)
+                    + (secondaries[i].qty > 1
+                        ? " ×" + secondaries[i].qty : ""));
+            }
+            int turretCap = VehicleSlots.ForKey(key, env).Turret;
+            for (int slot = 1; slot <= turretCap; slot++)
+            {
+                WeaponDef def = WeaponLoadoutStore
+                    .FittedTurret(key, slot, env);
+                if (def != null)
+                {
+                    names.Add(def.Name + " (turret)");
+                }
+            }
+            return names.Count == 0 ? "no weapons fitted"
+                : JoinCapped(names);
+        }
+
+        private static string AllSetEquipmentText(string key,
+            SlotEnvironment env)
+        {
+            List<string> fitted =
+                EquipmentLoadoutStore.FittedIds(key, env);
+            List<string> names = new List<string>();
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def =
+                    EquipmentCatalogue.Find(fitted[i]);
+                names.Add(def != null ? def.Name : fitted[i]);
+            }
+            return names.Count == 0 ? "nothing fitted"
+                : JoinCapped(names);
+        }
+
+        private static string JoinCapped(List<string> names)
+        {
+            int show = names.Count < 12 ? names.Count : 12;
+            string text = "";
+            for (int i = 0; i < show; i++)
+            {
+                text += (i > 0 ? ", " : "") + names[i];
+            }
+            if (names.Count > show)
+            {
+                text += ", +" + (names.Count - show) + " more";
+            }
+            return text;
+        }
+
         private void AddShipUnequippedControls()
         {
             AddInfoRow("FIT re-equips into the "
@@ -4667,6 +5154,19 @@ namespace Groundfire
             Button statsButton = CreateButton(rowGO.transform, "SHIP STATS", 20,
                 buttonNormal, delegate { OpenShipStats(); });
             AddFixedSize(statsButton.gameObject, 190f, 64f);
+            // Build #444 (Jesse): UNEQUIP ALL strips the current
+            // vehicle — every role, equipment and stock
+            // missiles, all three sets.
+            string allKey =
+                WeaponLoadoutStore.KeyForCurrentVehicle();
+            int allCount = UnequipAllCount(allKey);
+            AddUnequipAllRow("all|" + allKey, "UNEQUIP ALL",
+                "Unequip everything fitted on this vehicle — "
+                + "primary, secondary, turrets, equipment and "
+                + "stock missiles, Space/Ground/Underwater "
+                + "sets (" + allCount + " fitted).",
+                allCount,
+                delegate { UnequipEverything(allKey); });
             }
 
             string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
@@ -4682,6 +5182,55 @@ namespace Groundfire
             string detailKey = categoryPageIndex == 4
                 ? EquipmentLoadoutStore.KeyForCurrentVehicle()
                 : WeaponLoadoutStore.KeyForCurrentVehicle();
+            // Build #444 (Jesse): UNEQUIP ALL for just this
+            // category, across all three sets (secondary also
+            // unequips the stock missiles).
+            if (categoryPageIndex == 4)
+            {
+                int equipCount = EquipmentLoadoutStore
+                    .FittedCountAllSets(detailKey);
+                AddUnequipAllRow("equipment|" + detailKey,
+                    "UNEQUIP ALL EQUIPMENT",
+                    "Unequip all equipment in the Space, "
+                    + "Ground and Underwater sets ("
+                    + equipCount + " fitted).",
+                    equipCount,
+                    delegate
+                    {
+                        UnequipAllCategory(detailKey, null,
+                            true, "equipment");
+                    });
+            }
+            else
+            {
+                WeaponRole allRole = categoryPageIndex == 1
+                    ? WeaponRole.Primary
+                    : categoryPageIndex == 2
+                        ? WeaponRole.Secondary : WeaponRole.Turret;
+                int roleCount = WeaponLoadoutStore
+                    .FittedWeaponCountAllSets(detailKey, allRole);
+                AddUnequipAllRow(allRole + "|" + detailKey,
+                    "UNEQUIP ALL "
+                    + (allRole == WeaponRole.Primary ? "PRIMARY"
+                        : allRole == WeaponRole.Secondary
+                            ? "SECONDARY" : "TURRETS"),
+                    "Unequip all "
+                    + sectionNames[categoryPageIndex]
+                        .ToLowerInvariant()
+                    + " in the Space, Ground and Underwater "
+                    + "sets (" + roleCount + " fitted"
+                    + (allRole == WeaponRole.Secondary
+                        ? ", stock missiles included" : "")
+                    + ").",
+                    roleCount,
+                    delegate
+                    {
+                        UnequipAllCategory(detailKey, allRole,
+                            false,
+                            sectionNames[categoryPageIndex]
+                                .ToLowerInvariant());
+                    });
+            }
             for (int e = 0; e < SlotEnvironments.All.Length; e++)
             {
                 SlotEnvironment env = SlotEnvironments.All[e];
@@ -4808,7 +5357,12 @@ namespace Groundfire
                 }
             }
             }
-            if (categoryPageIndex >= 5)
+            if (categoryPageIndex == 5)
+            {
+                // Build #444 (Jesse): Equip Presets section.
+                ShowEquipPresetsSection(data);
+            }
+            if (categoryPageIndex >= 6)
             {
             // Build #410 / v402 (Jesse): Cargo detail — everything
             // in the hold, mission-only goods included (they are
@@ -6241,6 +6795,22 @@ namespace Groundfire
                 + " slots: " + profile.Primary + " primary, "
                 + profile.Secondary + " secondary, " + profile.Turret
                 + " turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo.");
+            // Build #444 (Jesse): UNEQUIP ALL WEAPONS — every
+            // role + stock missiles, all sets (equipment stays).
+            int weaponsCount = WeaponLoadoutStore
+                .FittedWeaponCountAllSets(key, null);
+            AddUnequipAllRow("weapons|" + key,
+                "UNEQUIP ALL WEAPONS",
+                "Unequip all primary, secondary and turret "
+                + "weapons plus stock missiles, Space/Ground/"
+                + "Underwater sets (" + weaponsCount
+                + " fitted). Equipment stays fitted.",
+                weaponsCount,
+                delegate
+                {
+                    UnequipAllCategory(key, null, false,
+                        "weapons");
+                });
 
             // 2026-12-02 (Jesse, build #33): a role subcategory
             // shows only that role's fitted slots. Build #271:
@@ -8500,6 +9070,22 @@ namespace Groundfire
                     + VehicleSlots.ForKey(key, selectedSlotEnv).Equipment
                     + " slots. Buying fits at once; overflow goes to cargo. "
                     + "Unequipped copies can be sold (60% refund).");
+                // Build #444 (Jesse): UNEQUIP ALL EQUIPMENT,
+                // all sets (weapons stay fitted).
+                int equipAllCount = EquipmentLoadoutStore
+                    .FittedCountAllSets(key);
+                AddUnequipAllRow("equipment|" + key,
+                    "UNEQUIP ALL EQUIPMENT",
+                    "Unequip all equipment in the Space, "
+                    + "Ground and Underwater sets ("
+                    + equipAllCount + " fitted). Weapons "
+                    + "stay fitted.",
+                    equipAllCount,
+                    delegate
+                    {
+                        UnequipAllCategory(key, null, true,
+                            "equipment");
+                    });
                 if (fitted.Count == 0)
                 {
                     AddInfoRow("Nothing fitted.");

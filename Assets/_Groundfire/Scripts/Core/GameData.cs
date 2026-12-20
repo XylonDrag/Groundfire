@@ -181,6 +181,26 @@ namespace Groundfire
         public List<string> fittedUnderwater = new List<string>();
     }
 
+    /// <summary>Build #444 (Jesse): one Equip Preset — a saved
+    /// favorite ship configuration: fitted weapons + equipment
+    /// in ALL Space/Ground/Underwater sets (the loadout save
+    /// shapes above, reused) plus the cargo manifest in the
+    /// hold when it was saved. vehicleKey / vehicleName record
+    /// the vehicle it was saved from; a preset can load onto
+    /// any vehicle (slot caps + ownership then apply).
+    /// Additive — old saves have no equipPresets entry.</summary>
+    [Serializable]
+    public class EquipPresetSave
+    {
+        public string name;
+        public string vehicleKey;
+        public string vehicleName;
+        public WeaponLoadoutSave weapons = new WeaponLoadoutSave();
+        public EquipmentLoadoutSave equipment =
+            new EquipmentLoadoutSave();
+        public List<CargoEntry> cargo = new List<CargoEntry>();
+    }
+
     /// <summary>
     /// Saved ship paint for one vehicle (2026-12-01, garage repaint).
     /// vehicleKey is a built-in's VehicleId name ("SCVulture") or
@@ -440,6 +460,14 @@ namespace Groundfire
         // fields are additive and old saves load.
         public List<string> ownedEquipmentIds = new List<string>();
         public List<EquipmentLoadoutSave> equipmentLoadouts = new List<EquipmentLoadoutSave>();
+
+        // Equip Presets (build #444, Jesse): saved favorite
+        // ship configurations — weapons, equipment and cargo
+        // manifest per preset (see EquipPresetSave). Old saves
+        // have no entry; EquipPresetStore reads that as no
+        // presets. Additive, save version not bumped.
+        public List<EquipPresetSave> equipPresets =
+            new List<EquipPresetSave>();
 
         // Garage repaint (2026-12-01): the saved paint per vehicle
         // (see PaintSave). Old saves have no entry — JsonUtility

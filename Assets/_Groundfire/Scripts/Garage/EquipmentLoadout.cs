@@ -691,6 +691,46 @@ namespace Groundfire
             return true;
         }
 
+        /// <summary>Build #444 (Jesse): fitted equipment count
+        /// on this vehicle across ALL environment sets — the
+        /// UNEQUIP ALL count.</summary>
+        public static int FittedCountAllSets(string key)
+        {
+            int count = 0;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                count += FittedIds(key,
+                    SlotEnvironments.All[e]).Count;
+            }
+            return count;
+        }
+
+        /// <summary>Build #444 (Jesse): unequip every fitted
+        /// equipment item on this vehicle, in ALL environment
+        /// sets. Items stay owned. Returns how many fitted
+        /// items were cleared.</summary>
+        public static int UnequipAll(string key)
+        {
+            int removed = 0;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                List<string> fitted;
+                if (fittedByKey.TryGetValue(
+                        EnvKey(key, SlotEnvironments.All[e]),
+                        out fitted)
+                    && fitted != null)
+                {
+                    removed += fitted.Count;
+                    fitted.Clear();
+                }
+            }
+            if (removed > 0)
+            {
+                Version++;
+            }
+            return removed;
+        }
+
         public static void Unequip(string key, string equipmentId)
         {
             Unequip(key, equipmentId, SlotEnvironments.Current);
@@ -784,6 +824,113 @@ namespace Groundfire
             fittedByKey[EnvKey(key, b)] = setA;
             Version++;
             return true;
+        }
+
+        /// <summary>Build #444 (Jesse): snapshot this vehicle's
+        /// fitted equipment in ALL environment sets for an
+        /// Equip Preset.</summary>
+        public static EquipmentLoadoutSave CapturePresetLoadout(
+            string key)
+        {
+            EquipmentLoadoutSave saved =
+                new EquipmentLoadoutSave();
+            saved.vehicleKey = key;
+            saved.hasEnvSets = true;
+            saved.fittedSpace = FittedIds(key,
+                SlotEnvironment.Space);
+            saved.fittedGround = FittedIds(key,
+                SlotEnvironment.Ground);
+            saved.fittedUnderwater = FittedIds(key,
+                SlotEnvironment.Underwater);
+            saved.fitted = FittedIds(key);
+            return saved;
+        }
+
+        /// <summary>Build #444 (Jesse): apply an Equip Preset's
+        /// equipment to this vehicle, replacing every set as
+        /// saved — subject to this vehicle's slot caps and
+        /// ownership (unowned / unknown items skipped, nothing
+        /// created) and the standing category rules: a unique
+        /// category lives in one set only (first set wins,
+        /// build #428) and one set holds one item per unique
+        /// category (same-id duplicates kept, build #236);
+        /// Compressor / Cabin stack freely; the EquipAll boss
+        /// ship is exempt. fitted / skipped count copies.</summary>
+        public static void ApplyPresetLoadout(string key,
+            EquipmentLoadoutSave saved, out int fitted,
+            out int skipped)
+        {
+            fitted = 0;
+            skipped = 0;
+            bool equipAll = VehicleSlots.ForKey(key,
+                SlotEnvironment.Space).EquipAll;
+            HashSet<EquipmentCategory> seenAcrossSets =
+                new HashSet<EquipmentCategory>();
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                int cap = VehicleSlots.ForKey(key, env).Equipment;
+                List<string> source = null;
+                if (saved != null && saved.hasEnvSets)
+                {
+                    source = env == SlotEnvironment.Space
+                        ? saved.fittedSpace
+                        : env == SlotEnvironment.Ground
+                            ? saved.fittedGround
+                            : saved.fittedUnderwater;
+                }
+                else if (saved != null)
+                {
+                    source = saved.fitted;
+                }
+                List<string> set = new List<string>();
+                Dictionary<EquipmentCategory, string> inSet =
+                    new Dictionary<EquipmentCategory, string>();
+                if (source != null)
+                {
+                    for (int i = 0; i < source.Count; i++)
+                    {
+                        string id = source[i];
+                        EquipmentDef def = string.IsNullOrEmpty(id)
+                            ? null : EquipmentCatalogue.Find(id);
+                        if (def == null || OwnedCount(id) < 1
+                            || set.Count >= cap)
+                        {
+                            if (!string.IsNullOrEmpty(id))
+                            {
+                                skipped++;
+                            }
+                            continue;
+                        }
+                        if (!equipAll
+                            && CategoryUniqueAcrossEnvironments(
+                                def.Category))
+                        {
+                            string existing;
+                            if (inSet.TryGetValue(def.Category,
+                                    out existing)
+                                && existing != id)
+                            {
+                                skipped++;
+                                continue;
+                            }
+                            if (!inSet.ContainsKey(def.Category)
+                                && seenAcrossSets.Contains(
+                                    def.Category))
+                            {
+                                skipped++;
+                                continue;
+                            }
+                            inSet[def.Category] = id;
+                            seenAcrossSets.Add(def.Category);
+                        }
+                        set.Add(id);
+                        fitted++;
+                    }
+                }
+                fittedByKey[EnvKey(key, env)] = set;
+            }
+            Version++;
         }
 
         /// <summary>New Game: nothing owned, nothing fitted.</summary>

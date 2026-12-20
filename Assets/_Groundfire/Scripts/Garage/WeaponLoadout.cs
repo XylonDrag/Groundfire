@@ -199,6 +199,90 @@ namespace Groundfire
             Version++;
         }
 
+        /// <summary>Build #444 (Jesse): fitted weapon slots on
+        /// this vehicle across ALL environment sets (primary +
+        /// secondary + turret), plus the sets whose stock
+        /// missiles are still equipped — the UNEQUIP ALL count.
+        /// role null = every role.</summary>
+        public static int FittedWeaponCountAllSets(string key,
+            WeaponRole? role)
+        {
+            int count = 0;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                if (!role.HasValue || role.Value == WeaponRole.Primary)
+                {
+                    count += FittedPrimaryCount(key, env);
+                }
+                if (!role.HasValue
+                    || role.Value == WeaponRole.Secondary)
+                {
+                    count += FittedSecondaryCount(key, env);
+                    if (StockMissilesEquipped(key, env))
+                    {
+                        count++;
+                    }
+                }
+                if (!role.HasValue || role.Value == WeaponRole.Turret)
+                {
+                    count += FittedTurretCount(key, env);
+                }
+            }
+            return count;
+        }
+
+        /// <summary>Build #444 (Jesse): unequip every fitted
+        /// weapon of one role (null = all roles) on this
+        /// vehicle, in ALL environment sets. The secondary
+        /// scope also unequips the stock missiles (build #443)
+        /// so they do not just come back. Items stay owned.
+        /// Returns how many fitted slots / stock sets were
+        /// cleared.</summary>
+        public static int UnequipAllWeapons(string key,
+            WeaponRole? role)
+        {
+            int removed = 0;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                WeaponLoadout loadout = GetLoadout(key, env);
+                if (!role.HasValue || role.Value == WeaponRole.Primary)
+                {
+                    removed += loadout.primaries.Count;
+                    loadout.primaries.Clear();
+                }
+                if (!role.HasValue
+                    || role.Value == WeaponRole.Secondary)
+                {
+                    removed += loadout.secondaries.Count;
+                    loadout.secondaries.Clear();
+                    loadout.defaultSecondary = null;
+                    if (!loadout.stockMissilesUnequipped)
+                    {
+                        loadout.stockMissilesUnequipped = true;
+                        removed++;
+                    }
+                }
+                if (!role.HasValue || role.Value == WeaponRole.Turret)
+                {
+                    for (int t = 0; t < loadout.turrets.Count; t++)
+                    {
+                        if (!string.IsNullOrEmpty(loadout.turrets[t]))
+                        {
+                            removed++;
+                        }
+                        loadout.turrets[t] = null;
+                    }
+                }
+            }
+            if (removed > 0)
+            {
+                Version++;
+            }
+            return removed;
+        }
+
         public static List<string> OwnedIds
         {
             get { return owned; }
@@ -1225,6 +1309,240 @@ namespace Groundfire
                 return byPrice;
             }
             return string.CompareOrdinal(a.Id, b.Id);
+        }
+
+        /// <summary>Build #444 (Jesse): snapshot this vehicle's
+        /// fitted weapons in ALL environment sets for an Equip
+        /// Preset — the WeaponLoadoutSave shape WriteToSave
+        /// writes for one vehicle, legacy fields = active set.</summary>
+        public static WeaponLoadoutSave CapturePresetLoadout(
+            string key)
+        {
+            WeaponLoadoutSave saved = new WeaponLoadoutSave();
+            saved.vehicleKey = key;
+            saved.hasEnvSets = true;
+            WeaponLoadout space = GetLoadout(key,
+                SlotEnvironment.Space);
+            WeaponLoadout ground = GetLoadout(key,
+                SlotEnvironment.Ground);
+            WeaponLoadout under = GetLoadout(key,
+                SlotEnvironment.Underwater);
+            saved.primariesSpace = ExpandSlots(space.primaries);
+            saved.primariesGround = ExpandSlots(ground.primaries);
+            saved.primariesUnderwater =
+                ExpandSlots(under.primaries);
+            saved.secondariesSpace =
+                ExpandSlots(space.secondaries);
+            saved.secondariesGround =
+                ExpandSlots(ground.secondaries);
+            saved.secondariesUnderwater =
+                ExpandSlots(under.secondaries);
+            saved.turretsSpace = new List<string>(space.turrets);
+            saved.turretsGround = new List<string>(ground.turrets);
+            saved.turretsUnderwater =
+                new List<string>(under.turrets);
+            saved.defaultSecondarySpace = space.defaultSecondary;
+            saved.defaultSecondaryGround = ground.defaultSecondary;
+            saved.defaultSecondaryUnderwater =
+                under.defaultSecondary;
+            saved.stockMissilesUnequippedSpace =
+                space.stockMissilesUnequipped;
+            saved.stockMissilesUnequippedGround =
+                ground.stockMissilesUnequipped;
+            saved.stockMissilesUnequippedUnderwater =
+                under.stockMissilesUnequipped;
+            WeaponLoadout active = GetLoadout(key);
+            saved.primaries = ExpandSlots(active.primaries);
+            saved.secondaries = ExpandSlots(active.secondaries);
+            saved.primary = saved.primaries.Count > 0
+                ? saved.primaries[0] : null;
+            saved.secondary = saved.secondaries.Count > 0
+                ? saved.secondaries[0] : null;
+            saved.turrets = new List<string>(active.turrets);
+            saved.defaultSecondary = active.defaultSecondary;
+            saved.stockMissilesUnequipped =
+                active.stockMissilesUnequipped;
+            return saved;
+        }
+
+        /// <summary>Build #444 (Jesse): apply an Equip Preset's
+        /// weapons to this vehicle, replacing every set exactly
+        /// as saved — subject to this vehicle's slot caps and
+        /// ownership: an unowned / unknown / wrong-role weapon
+        /// is skipped, a slot's quantity is capped at the owned
+        /// copies, turret slot positions are kept. Nothing is
+        /// created. fittedSlots counts fitted slots (turrets
+        /// included); skippedCopies counts every copy that
+        /// could not be fitted.</summary>
+        public static void ApplyPresetLoadout(string key,
+            WeaponLoadoutSave saved, out int fittedSlots,
+            out int skippedCopies)
+        {
+            fittedSlots = 0;
+            skippedCopies = 0;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                SlotProfile cap = VehicleSlots.ForKey(key, env);
+                List<string> primaries = null;
+                List<string> secondaries = null;
+                List<string> turrets = null;
+                string defaultSecondary = null;
+                bool stockUnequipped = false;
+                if (saved != null && saved.hasEnvSets)
+                {
+                    if (env == SlotEnvironment.Space)
+                    {
+                        primaries = saved.primariesSpace;
+                        secondaries = saved.secondariesSpace;
+                        turrets = saved.turretsSpace;
+                        defaultSecondary =
+                            saved.defaultSecondarySpace;
+                        stockUnequipped =
+                            saved.stockMissilesUnequippedSpace;
+                    }
+                    else if (env == SlotEnvironment.Ground)
+                    {
+                        primaries = saved.primariesGround;
+                        secondaries = saved.secondariesGround;
+                        turrets = saved.turretsGround;
+                        defaultSecondary =
+                            saved.defaultSecondaryGround;
+                        stockUnequipped =
+                            saved.stockMissilesUnequippedGround;
+                    }
+                    else
+                    {
+                        primaries = saved.primariesUnderwater;
+                        secondaries = saved.secondariesUnderwater;
+                        turrets = saved.turretsUnderwater;
+                        defaultSecondary =
+                            saved.defaultSecondaryUnderwater;
+                        stockUnequipped =
+                            saved.stockMissilesUnequippedUnderwater;
+                    }
+                }
+                else if (saved != null)
+                {
+                    primaries = saved.primaries;
+                    secondaries = saved.secondaries;
+                    turrets = saved.turrets;
+                    defaultSecondary = saved.defaultSecondary;
+                    stockUnequipped =
+                        saved.stockMissilesUnequipped;
+                }
+                WeaponLoadout loadout = GetLoadout(key, env);
+                int fittedHere;
+                int skippedHere;
+                loadout.primaries = BuildPresetSlots(primaries,
+                    WeaponRole.Primary, cap.Primary,
+                    out fittedHere, out skippedHere);
+                fittedSlots += fittedHere;
+                skippedCopies += skippedHere;
+                loadout.secondaries = BuildPresetSlots(secondaries,
+                    WeaponRole.Secondary, cap.Secondary,
+                    out fittedHere, out skippedHere);
+                fittedSlots += fittedHere;
+                skippedCopies += skippedHere;
+                loadout.turrets = new List<string>();
+                if (turrets != null)
+                {
+                    for (int t = 0; t < turrets.Count; t++)
+                    {
+                        string id = turrets[t];
+                        if (string.IsNullOrEmpty(id))
+                        {
+                            if (t < cap.Turret)
+                            {
+                                loadout.turrets.Add(null);
+                            }
+                            continue;
+                        }
+                        WeaponDef def = WeaponCatalogue.Find(id);
+                        if (t >= cap.Turret || def == null
+                            || def.Role != WeaponRole.Turret
+                            || OwnedCount(id) < 1)
+                        {
+                            skippedCopies++;
+                            if (t < cap.Turret)
+                            {
+                                loadout.turrets.Add(null);
+                            }
+                            continue;
+                        }
+                        loadout.turrets.Add(id);
+                        fittedSlots++;
+                    }
+                }
+                loadout.defaultSecondary = null;
+                if (!string.IsNullOrEmpty(defaultSecondary))
+                {
+                    for (int s = 0;
+                        s < loadout.secondaries.Count; s++)
+                    {
+                        if (loadout.secondaries[s].id
+                            == defaultSecondary)
+                        {
+                            loadout.defaultSecondary =
+                                defaultSecondary;
+                        }
+                    }
+                }
+                loadout.stockMissilesUnequipped = stockUnequipped;
+            }
+            Version++;
+        }
+
+        /// <summary>Build #444: one preset role list (expanded
+        /// ids, one per copy) -> fitted slots, first-occurrence
+        /// order, quantity capped at owned copies.</summary>
+        private static List<WeaponSlot> BuildPresetSlots(
+            List<string> expanded, WeaponRole role, int cap,
+            out int fittedSlots, out int skippedCopies)
+        {
+            fittedSlots = 0;
+            skippedCopies = 0;
+            List<WeaponSlot> slots = new List<WeaponSlot>();
+            if (expanded == null)
+            {
+                return slots;
+            }
+            List<string> order = new List<string>();
+            Dictionary<string, int> counts =
+                new Dictionary<string, int>();
+            for (int i = 0; i < expanded.Count; i++)
+            {
+                string id = expanded[i];
+                if (string.IsNullOrEmpty(id))
+                {
+                    continue;
+                }
+                int n;
+                if (!counts.TryGetValue(id, out n))
+                {
+                    order.Add(id);
+                    n = 0;
+                }
+                counts[id] = n + 1;
+            }
+            for (int i = 0; i < order.Count; i++)
+            {
+                string id = order[i];
+                int want = counts[id];
+                WeaponDef def = WeaponCatalogue.Find(id);
+                int owned = OwnedCount(id);
+                if (def == null || def.Role != role || owned < 1
+                    || slots.Count >= cap)
+                {
+                    skippedCopies += want;
+                    continue;
+                }
+                int qty = want < owned ? want : owned;
+                skippedCopies += want - qty;
+                slots.Add(new WeaponSlot(id, qty));
+                fittedSlots++;
+            }
+            return slots;
         }
 
         /// <summary>New Game: only the Batmobile default survives
