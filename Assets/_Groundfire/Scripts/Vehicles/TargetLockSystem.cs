@@ -7894,6 +7894,18 @@ namespace Groundfire
                     gateRouteStep = GateRouteStep.AwaitingChoice;
                     return;
                 }
+                // Build #443 (Jesse): a tapped gate choice
+                // hides the prompt and starts the async jump
+                // while the ship is still in this system.
+                // That is not a cancel — wait for the jump
+                // so the guidance survives to suggest the
+                // next choice at the next system gate, hop
+                // after hop, until the destination. CANCEL
+                // starts no jump and still cancels below.
+                if (JumpGateSystem.IsJumpInProgress)
+                {
+                    return;
+                }
                 if (controller.IsAutopilotActive
                     || SpaceEnvironment.PlanetApproachActive)
                 {

@@ -87,6 +87,22 @@ namespace Groundfire
             return sprite;
         }
 
+        /// <summary>Build #443 (Jesse): the stock missiles'
+        /// own creative chip — a missile on an orange orbit
+        /// ring (weapon_stock_missiles.png, drawn for this
+        /// build). Falls back to the Edo's icon (the stock
+        /// missile IS the Edo), then the secondary role chip,
+        /// so the row is never chipless.</summary>
+        public static Sprite ForStockMissiles()
+        {
+            Sprite sprite = ForResource("weapon_stock_missiles");
+            if (sprite == null)
+            {
+                sprite = ForWeapon("gof2_036", WeaponRole.Secondary);
+            }
+            return sprite;
+        }
+
         // -- Equipment ------------------------------------------------
 
         /// <summary>Equipment icon by catalogue id. The equipment

@@ -247,9 +247,13 @@ namespace Groundfire
         // space). Playback gain only — no Dune sound profile
         // and no default/slider changes; the MUSIC slider and
         // mute still scale it through MusicFactor, and the
-        // target is clamped to 1 in UpdateMusic (battle
-        // 0.72 x 1.8 would exceed full volume at slider 100%).
-        private const float DuneMusicGain = 1.8f;
+        // target is clamped to 1 in UpdateMusic.
+        // Build #443 (Jesse): "Double Dune music again" —
+        // gain 1.8 -> 3.6, double the previous Dune level.
+        // At slider 100% cruise goes 0.756 -> capped 1.0
+        // and battle was already capped; below the cap the
+        // Dune level doubles exactly.
+        private const float DuneMusicGain = 3.6f;
 
         // 2026-12-01 (Jesse): Options menu — user volume + mute
         // per channel, persisted in PlayerPrefs (the game's settings

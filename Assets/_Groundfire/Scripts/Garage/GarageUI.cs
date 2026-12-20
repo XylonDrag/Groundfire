@@ -4399,7 +4399,8 @@ namespace Groundfire
             }
             else if (role == WeaponRole.Secondary && slot == 0)
             {
-                stats = slotLabel + ": Stock missiles (4x gun damage)";
+                // Build #443: stock missiles — unequippable.
+                stats = StockMissilesRowText(key, env);
             }
             else
             {
@@ -4411,11 +4412,20 @@ namespace Groundfire
             {
                 ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(fitted));
             }
+            else if (role == WeaponRole.Secondary && slot == 0)
+            {
+                ItemIcons.AddIconChip(rowGO.transform,
+                    ItemIcons.ForStockMissiles());
+            }
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
             if (fitted == null)
             {
+                if (role == WeaponRole.Secondary && slot == 0)
+                {
+                    AddStockMissilesButton(rowGO, key, env);
+                }
                 return;
             }
             int rowSlot = slot;
@@ -4491,9 +4501,7 @@ namespace Groundfire
                 // free slot. The row itself is hidden once the weapon
                 // is fitted (IsCargoWeaponHidden), so this gate only
                 // ever sees unfitted weapons.
-                fitButton.interactable = def.Role == WeaponRole.Primary
-                    ? WeaponLoadoutStore.FittedPrimaryCount(key, selectedSlotEnv) < VehicleSlots.ForKey(key, selectedSlotEnv).Primary
-                    : WeaponLoadoutStore.FittedSecondaryCount(key, selectedSlotEnv) < VehicleSlots.ForKey(key, selectedSlotEnv).Secondary;
+                fitButton.interactable = WeaponFitLive(def, key);
             }
             // Build #438 (Jesse): sell unequipped copies from
             // the cargo list — same quantity selector, refund
@@ -6463,7 +6471,8 @@ namespace Groundfire
             }
             else if (role == WeaponRole.Secondary && slot == 0)
             {
-                stats = slotLabel + ": Stock missiles (4x gun damage)";
+                // Build #443: stock missiles — unequippable.
+                stats = StockMissilesRowText(key, env);
             }
             else
             {
@@ -6475,11 +6484,20 @@ namespace Groundfire
             {
                 ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(fitted));
             }
+            else if (role == WeaponRole.Secondary && slot == 0)
+            {
+                ItemIcons.AddIconChip(rowGO.transform,
+                    ItemIcons.ForStockMissiles());
+            }
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
             if (!hasFitted)
             {
+                if (role == WeaponRole.Secondary && slot == 0)
+                {
+                    AddStockMissilesButton(rowGO, key, env);
+                }
                 return;
             }
             int rowSlot = slot;
@@ -6542,7 +6560,8 @@ namespace Groundfire
         /// fitting must never hand out a weapon that was never
         /// bought. Factored out of AddWeaponCatalogueRow so the hold
         /// repeat can refresh it live with the exact same gate.</summary>
-        private bool WeaponFitLive(WeaponDef def, string key)
+        private bool WeaponFitLiveIn(WeaponDef def, string key,
+            SlotEnvironment env)
         {
             if (def == null || def.Role == WeaponRole.Turret)
             {
@@ -6554,11 +6573,46 @@ namespace Groundfire
             }
             if (def.Role == WeaponRole.Primary)
             {
-                return WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id, selectedSlotEnv) <= 0
-                    && WeaponLoadoutStore.FittedPrimaryCount(key, selectedSlotEnv) < VehicleSlots.ForKey(key, selectedSlotEnv).Primary;
+                return WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id, env) <= 0
+                    && WeaponLoadoutStore.FittedPrimaryCount(key, env) < VehicleSlots.ForKey(key, env).Primary;
             }
-            return WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id, selectedSlotEnv) <= 0
-                && WeaponLoadoutStore.FittedSecondaryCount(key, selectedSlotEnv) < VehicleSlots.ForKey(key, selectedSlotEnv).Secondary;
+            return WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id, env) <= 0
+                && WeaponLoadoutStore.FittedSecondaryCount(key, env) < VehicleSlots.ForKey(key, env).Secondary;
+        }
+
+        /// <summary>Build #443 (Jesse): FIT stays live when the
+        /// selected set cannot take the weapon (full, or no
+        /// slots of that role at all — Cloud Cutter Ground
+        /// turrets) but another set can. FitWeaponForKey fits
+        /// into that set and switches the selector to it, so
+        /// an unequipped item can always be re-equipped from
+        /// wherever the player is standing in the hangar.</summary>
+        private bool WeaponFitLive(WeaponDef def, string key)
+        {
+            if (WeaponFitLiveIn(def, key, selectedSlotEnv))
+            {
+                return true;
+            }
+            // Already fitted in the selected set: no fallback
+            // (that would copy it into a second set unasked).
+            if (def != null
+                && (def.Role == WeaponRole.Primary
+                    ? WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id, selectedSlotEnv) > 0
+                    : def.Role == WeaponRole.Secondary
+                        && WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id, selectedSlotEnv) > 0))
+            {
+                return false;
+            }
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[i];
+                if (env != selectedSlotEnv
+                    && WeaponFitLiveIn(def, key, env))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>2026-12-07 (Jesse, build #238): the FIT 1 /
@@ -6566,19 +6620,20 @@ namespace Groundfire
         /// does not already hold this id. Factored out of
         /// AddWeaponCatalogueRow so the hold repeat can refresh it
         /// live with the exact same gate.</summary>
-        private bool TurretFitLive(WeaponDef def, string key, int slot)
+        private bool TurretFitLiveIn(WeaponDef def, string key,
+            int slot, SlotEnvironment env)
         {
             if (def == null || WeaponLoadoutStore.OwnedCount(def.Id) <= 0)
             {
                 return false;
             }
-            int cap = VehicleSlots.ForKey(key, selectedSlotEnv).Turret;
+            int cap = VehicleSlots.ForKey(key, env).Turret;
             if (slot <= 0)
             {
                 // Build #416: next-free-slot FIT (cap other than 2).
                 for (int s = 1; s <= cap; s++)
                 {
-                    if (WeaponLoadoutStore.FittedTurret(key, s, selectedSlotEnv) == null)
+                    if (WeaponLoadoutStore.FittedTurret(key, s, env) == null)
                     {
                         return true;
                     }
@@ -6589,8 +6644,34 @@ namespace Groundfire
             {
                 return false;
             }
-            WeaponDef fitted = WeaponLoadoutStore.FittedTurret(key, slot, selectedSlotEnv);
+            WeaponDef fitted = WeaponLoadoutStore.FittedTurret(key, slot, env);
             return fitted == null || fitted.Id != def.Id;
+        }
+
+        private bool TurretFitLive(WeaponDef def, string key, int slot)
+        {
+            if (TurretFitLiveIn(def, key, slot, selectedSlotEnv))
+            {
+                return true;
+            }
+            if (def != null
+                && WeaponLoadoutStore.FittedTurretCopies(key, def.Id, selectedSlotEnv) > 0)
+            {
+                return false;
+            }
+            // Build #443 (Jesse): selected set has no free
+            // turret slot (or none at all) — FIT falls back
+            // to a set that does; see WeaponFitLive.
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[i];
+                if (env != selectedSlotEnv
+                    && TurretFitLiveIn(def, key, 0, env))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>2026-12-07 (Jesse, build #238): refresh the
@@ -7064,33 +7145,78 @@ namespace Groundfire
                 return;
             }
             bool fittedNow = true;
+            // Build #443 (Jesse): the selected set first; when
+            // it cannot take the weapon (full / no slots of
+            // that role), fall back to the first set that can
+            // and switch the selector there, so re-equipping
+            // never dead-ends on a greyed FIT.
+            SlotEnvironment fromEnv = selectedSlotEnv;
+            SlotEnvironment targetEnv = fromEnv;
+            if (def.Role == WeaponRole.Turret)
+            {
+                if (!TurretFitLiveIn(def, key, turretSlot, targetEnv)
+                    && WeaponLoadoutStore.FittedTurretCopies(key, def.Id, fromEnv) <= 0)
+                {
+                    for (int i = 0; i < SlotEnvironments.All.Length; i++)
+                    {
+                        SlotEnvironment env = SlotEnvironments.All[i];
+                        if (env != fromEnv
+                            && TurretFitLiveIn(def, key, 0, env))
+                        {
+                            targetEnv = env;
+                            turretSlot = 0;
+                            break;
+                        }
+                    }
+                }
+            }
+            else if (!WeaponFitLiveIn(def, key, targetEnv)
+                && (def.Role == WeaponRole.Primary
+                    ? WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id, fromEnv) <= 0
+                    : WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id, fromEnv) <= 0))
+            {
+                for (int i = 0; i < SlotEnvironments.All.Length; i++)
+                {
+                    SlotEnvironment env = SlotEnvironments.All[i];
+                    if (env != fromEnv
+                        && WeaponFitLiveIn(def, key, env))
+                    {
+                        targetEnv = env;
+                        break;
+                    }
+                }
+            }
             if (def.Role == WeaponRole.Primary)
             {
-                fittedNow = WeaponLoadoutStore.FitPrimary(key, def.Id, selectedSlotEnv);
+                fittedNow = WeaponLoadoutStore.FitPrimary(key, def.Id, targetEnv);
             }
             else if (def.Role == WeaponRole.Secondary)
             {
-                fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id, selectedSlotEnv);
+                fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id, targetEnv);
             }
             else if (turretSlot > 0)
             {
-                WeaponLoadoutStore.FitTurret(key, turretSlot, def.Id, selectedSlotEnv);
-                fittedNow = WeaponLoadoutStore.FittedTurret(key, turretSlot, selectedSlotEnv) != null
-                    && WeaponLoadoutStore.FittedTurret(key, turretSlot, selectedSlotEnv).Id == def.Id;
+                WeaponLoadoutStore.FitTurret(key, turretSlot, def.Id, targetEnv);
+                fittedNow = WeaponLoadoutStore.FittedTurret(key, turretSlot, targetEnv) != null
+                    && WeaponLoadoutStore.FittedTurret(key, turretSlot, targetEnv).Id == def.Id;
             }
             else
             {
                 fittedNow = false;
-                int turretCap = VehicleSlots.ForKey(key, selectedSlotEnv).Turret;
+                int turretCap = VehicleSlots.ForKey(key, targetEnv).Turret;
                 for (int slot = 1; slot <= turretCap; slot++)
                 {
-                    if (WeaponLoadoutStore.FittedTurret(key, slot, selectedSlotEnv) == null)
+                    if (WeaponLoadoutStore.FittedTurret(key, slot, targetEnv) == null)
                     {
-                        WeaponLoadoutStore.FitTurret(key, slot, def.Id, selectedSlotEnv);
+                        WeaponLoadoutStore.FitTurret(key, slot, def.Id, targetEnv);
                         fittedNow = true;
                         break;
                     }
                 }
+            }
+            if (fittedNow)
+            {
+                selectedSlotEnv = targetEnv;
             }
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
@@ -7098,7 +7224,24 @@ namespace Groundfire
                 gameManager.PersistWeapons();
             }
             RefreshTabPreservingScroll();
-            if (fittedNow)
+            if (fittedNow && targetEnv != fromEnv)
+            {
+                int fromCap = def.Role == WeaponRole.Primary
+                    ? VehicleSlots.ForKey(key, fromEnv).Primary
+                    : def.Role == WeaponRole.Secondary
+                        ? VehicleSlots.ForKey(key, fromEnv).Secondary
+                        : VehicleSlots.ForKey(key, fromEnv).Turret;
+                string roleName = def.Role == WeaponRole.Primary
+                    ? "primary" : def.Role == WeaponRole.Secondary
+                        ? "secondary" : "turret";
+                ShowMessage("Fitted " + def.Name + " in the "
+                    + SlotEnvironments.Label(targetEnv) + " set — "
+                    + SlotEnvironments.Label(fromEnv)
+                    + (fromCap <= 0
+                        ? " has no " + roleName + " slots."
+                        : " " + roleName + " slots are full."));
+            }
+            else if (fittedNow)
             {
                 ShowMessage("Fitted " + def.Name + ".");
             }
@@ -7114,6 +7257,47 @@ namespace Groundfire
             {
                 ShowMessage("Turret slots are full (" + VehicleSlots.ForKey(key, selectedSlotEnv).Turret + "/" + VehicleSlots.ForKey(key, selectedSlotEnv).Turret + ") — unequip one first.");
             }
+        }
+
+        /// <summary>Build #443 (Jesse): the Secondary 1 row
+        /// when no fitted secondary sits there — the stock
+        /// missiles, with their creative icon and an UNEQUIP
+        /// button; unequipped, the row says so and offers
+        /// EQUIP to bring them back. Shared by the
+        /// Ship/Vehicle page and the Ship Stats panel.
+        /// Returns the row text; the caller adds the row, then
+        /// calls AddStockMissilesButton for the button.</summary>
+        private string StockMissilesRowText(string key,
+            SlotEnvironment env)
+        {
+            return WeaponLoadoutStore.StockMissilesEquipped(key, env)
+                ? "Secondary 1: Stock missiles (4x gun damage)"
+                : "Secondary 1: empty (stock missiles unequipped)";
+        }
+
+        private void AddStockMissilesButton(GameObject rowGO,
+            string key, SlotEnvironment env)
+        {
+            bool equipped =
+                WeaponLoadoutStore.StockMissilesEquipped(key, env);
+            Button toggleButton = CreateButton(rowGO.transform,
+                equipped ? "UNEQUIP" : "EQUIP", 22,
+                equipped ? sellColor : buttonNormal,
+                delegate
+                {
+                    WeaponLoadoutStore.SetStockMissilesEquipped(
+                        key, env, !equipped);
+                    GameManager gameManager = GameManager.Instance;
+                    if (gameManager != null)
+                    {
+                        gameManager.PersistWeapons();
+                    }
+                    RefreshTabPreservingScroll();
+                    ShowMessage(equipped
+                        ? "Stock missiles unequipped."
+                        : "Stock missiles equipped.");
+                });
+            AddFixedSize(toggleButton.gameObject, 170f, 64f);
         }
 
         private void UnequipWeapon(string key, WeaponRole role, int slot)
@@ -7136,7 +7320,8 @@ namespace Groundfire
             {
                 // Unequip one secondary slot; the remaining fitted
                 // secondaries keep launching. No secondaries left
-                // = back to the stock missiles.
+                // = back to the stock missiles, unless those are
+                // unequipped too (build #443).
                 WeaponLoadoutStore.UnequipSecondary(key, slot, env);
             }
             else

@@ -147,6 +147,14 @@ namespace Groundfire
         public string defaultSecondarySpace;
         public string defaultSecondaryGround;
         public string defaultSecondaryUnderwater;
+        // Build #443 (Jesse): stock missiles unequipped, per
+        // environment set (+ the legacy/active-set field).
+        // Additive — absent in old saves reads false, i.e.
+        // stock missiles equipped exactly as before.
+        public bool stockMissilesUnequipped;
+        public bool stockMissilesUnequippedSpace;
+        public bool stockMissilesUnequippedGround;
+        public bool stockMissilesUnequippedUnderwater;
     }
 
     /// <summary>

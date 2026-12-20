@@ -24,6 +24,9 @@ namespace Groundfire
     /// own VehicleData weapon (Light MG 10 dmg / 8/s on the
     /// Batmobile); missiles are the stock lock-on missiles at 4x
     /// gun damage (VehicleMissileSystem); turrets: none.
+    /// Build #443 (Jesse): the stock missiles can be UNEQUIPPED
+    /// per vehicle + environment set — with them off and no
+    /// fitted secondary, the MISSILE tap fires nothing.
     /// </summary>
     public static class WeaponLoadoutStore
     {
@@ -163,6 +166,37 @@ namespace Groundfire
             loadouts[EnvKey(key, b)] = setA;
             Version++;
             return true;
+        }
+
+        /// <summary>Build #443 (Jesse): are the stock missiles
+        /// (the fallback secondary when nothing is fitted)
+        /// equipped on this vehicle + set? Default true —
+        /// every vehicle/set starts with them, as before.</summary>
+        public static bool StockMissilesEquipped(string key,
+            SlotEnvironment env)
+        {
+            return !GetLoadout(key, env).stockMissilesUnequipped;
+        }
+
+        public static bool StockMissilesEquipped(string key)
+        {
+            return StockMissilesEquipped(key,
+                SlotEnvironments.Current);
+        }
+
+        /// <summary>Build #443 (Jesse): equip / unequip the
+        /// stock missiles on this vehicle + set. Fitted
+        /// secondaries are untouched either way.</summary>
+        public static void SetStockMissilesEquipped(string key,
+            SlotEnvironment env, bool equipped)
+        {
+            WeaponLoadout loadout = GetLoadout(key, env);
+            if (loadout.stockMissilesUnequipped == !equipped)
+            {
+                return;
+            }
+            loadout.stockMissilesUnequipped = !equipped;
+            Version++;
         }
 
         public static List<string> OwnedIds
@@ -1252,7 +1286,8 @@ namespace Groundfire
                             loadout = ParseSavedLoadout(
                                 saved.primaries, saved.secondaries,
                                 saved.turrets, saved.defaultSecondary,
-                                saved.primary, saved.secondary);
+                                saved.primary, saved.secondary,
+                                saved.stockMissilesUnequipped);
                         }
                         else if (env == SlotEnvironment.Space)
                         {
@@ -1260,7 +1295,8 @@ namespace Groundfire
                                 saved.primariesSpace,
                                 saved.secondariesSpace,
                                 saved.turretsSpace,
-                                saved.defaultSecondarySpace, null, null);
+                                saved.defaultSecondarySpace, null, null,
+                                saved.stockMissilesUnequippedSpace);
                         }
                         else if (env == SlotEnvironment.Ground)
                         {
@@ -1268,7 +1304,8 @@ namespace Groundfire
                                 saved.primariesGround,
                                 saved.secondariesGround,
                                 saved.turretsGround,
-                                saved.defaultSecondaryGround, null, null);
+                                saved.defaultSecondaryGround, null, null,
+                                saved.stockMissilesUnequippedGround);
                         }
                         else
                         {
@@ -1277,7 +1314,8 @@ namespace Groundfire
                                 saved.secondariesUnderwater,
                                 saved.turretsUnderwater,
                                 saved.defaultSecondaryUnderwater,
-                                null, null);
+                                null, null,
+                                saved.stockMissilesUnequippedUnderwater);
                         }
                         loadouts[EnvKey(saved.vehicleKey, env)] = loadout;
                     }
@@ -1293,7 +1331,8 @@ namespace Groundfire
         private static WeaponLoadout ParseSavedLoadout(
             List<string> primaries, List<string> secondaries,
             List<string> turrets, string defaultSecondary,
-            string legacyPrimary, string legacySecondary)
+            string legacyPrimary, string legacySecondary,
+            bool stockMissilesUnequipped)
         {
             WeaponLoadout loadout = new WeaponLoadout();
             if (primaries != null && primaries.Count > 0)
@@ -1336,6 +1375,10 @@ namespace Groundfire
                 }
             }
             loadout.defaultSecondary = defaultSecondary;
+            // Build #443: absent in old saves = false = stock
+            // missiles equipped, exactly as before.
+            loadout.stockMissilesUnequipped =
+                stockMissilesUnequipped;
             return loadout;
         }
 
@@ -1403,6 +1446,12 @@ namespace Groundfire
                 saved.defaultSecondarySpace = space.defaultSecondary;
                 saved.defaultSecondaryGround = ground.defaultSecondary;
                 saved.defaultSecondaryUnderwater = under.defaultSecondary;
+                saved.stockMissilesUnequippedSpace =
+                    space.stockMissilesUnequipped;
+                saved.stockMissilesUnequippedGround =
+                    ground.stockMissilesUnequipped;
+                saved.stockMissilesUnequippedUnderwater =
+                    under.stockMissilesUnequipped;
                 // Legacy fields: the active set, for old readers.
                 WeaponLoadout active = GetLoadout(key);
                 saved.primaries = ExpandSlots(active.primaries);
@@ -1417,6 +1466,8 @@ namespace Groundfire
                     saved.turrets.Add(null);
                 }
                 saved.defaultSecondary = active.defaultSecondary;
+                saved.stockMissilesUnequipped =
+                    active.stockMissilesUnequipped;
                 data.weaponLoadouts.Add(saved);
             }
         }
@@ -1499,5 +1550,11 @@ namespace Groundfire
         // default). Validated on read: an id that is no longer
         // fitted is ignored (GetDefaultSecondary).
         public string defaultSecondary;
+        // Build #443 (Jesse): true = the stock missiles (the
+        // fallback secondary when nothing is fitted) are
+        // unequipped on this vehicle + set, so the MISSILE tap
+        // fires nothing until a secondary is fitted or the
+        // stock missiles are re-equipped in the hangar.
+        public bool stockMissilesUnequipped;
     }
 }

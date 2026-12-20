@@ -751,11 +751,16 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #443: MISSILE READY only when a fitted
+            // secondary or the (equipped) stock missiles can
+            // actually launch.
+            string readySuffix = MissileCanLaunch()
+                ? "  (MISSILE READY)" : "";
             if (lockedTarget != null)
             {
                 HUD.Instance.SetLockStatus(
                     "LOCKED — " + TargetLabel(lockedTarget)
-                    + "  (MISSILE READY)", true);
+                    + readySuffix, true);
             }
             // 2026-12-09 (build #308): the outpost lock shows in
             // the same HUD slot, so the player can see a missile
@@ -763,7 +768,7 @@ namespace Groundfire
             else if (lockedOutpost != null)
             {
                 HUD.Instance.SetLockStatus(
-                    "LOCKED — Pirate Outpost  (MISSILE READY)", true);
+                    "LOCKED — Pirate Outpost" + readySuffix, true);
             }
             else if (TargetLockSystem.Instance != null
                 && TargetLockSystem.Instance.IsSightLocking)
@@ -789,6 +794,16 @@ namespace Groundfire
             {
                 ClearLockHud();
             }
+        }
+
+        /// <summary>Build #443: can the MISSILE tap launch
+        /// anything right now — a fitted secondary, or the
+        /// stock missiles while they are equipped?</summary>
+        private bool MissileCanLaunch()
+        {
+            string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            return WeaponLoadoutStore.FittedSecondaryCount(key) > 0
+                || WeaponLoadoutStore.StockMissilesEquipped(key);
         }
 
         private static string TargetLabel(NpcAI npc)
@@ -1063,6 +1078,22 @@ namespace Groundfire
             }
             if (fitted.Count == 0)
             {
+                // Build #443 (Jesse): stock missiles unequipped
+                // in the hangar = nothing to launch. Message
+                // once per cooldown, never a blind launch.
+                if (!WeaponLoadoutStore.StockMissilesEquipped(
+                    WeaponLoadoutStore.KeyForCurrentVehicle()))
+                {
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage(
+                            "NO SECONDARY — stock missiles are "
+                            + "unequipped (hangar > Ship/Vehicle)",
+                            1.5f);
+                    }
+                    cooldownTimer = MissileCooldown;
+                    return;
+                }
                 FireSecondary(null);
                 cooldownTimer = MissileCooldown;
                 return;

@@ -151,11 +151,13 @@ public class KahdorJump : MonoBehaviour
     private const float PortalThroughDistance = 5f;
     private const float PortalTimeout = 8f;
 
-    // 2026-12-07 (build #204, Jesse — the Khador Drive does not
-    // work for space gates): the portal's margin inside the
-    // flyable box. The ring is 8 m in radius, so a 10 m margin
-    // keeps the whole ring inside the box, not just its centre.
-    private const float PortalBoxMargin = 10f;
+    // Build #443 (Jesse): the portal centre is ALWAYS on the
+    // vehicle's nose ray (see OpenPortal). Near a boundary
+    // the distance along that ray shrinks toward this
+    // minimum instead of the centre shifting off-axis;
+    // closer than this to a wall, the portal opens this far
+    // directly ahead anyway and arrival fires at the wall.
+    private const float PortalMinDistance = 6f;
 
     // 2026-12-05 (build #143, Jesse): the portal shows for five
     // seconds before the vehicle travels. The hold is exactly
@@ -172,6 +174,12 @@ public class KahdorJump : MonoBehaviour
     private Material spiralDiscMat;
     private Vector3 portalCentre;
     private Vector3 portalForward;
+    // Build #443: how far ahead the portal was placed, and
+    // how far the nose ray stays inside the flyable
+    // boundary. Placed > boundary only when the vehicle
+    // faced a wall from closer than PortalMinDistance.
+    private float portalPlacedDistance = PortalDistance;
+    private float portalBoundaryDistance = PortalDistance;
     private TargetLockSystem.AutopilotDestination target;
     private float savedSpeedSlider;
     private bool savedSpeedSliderValid;
@@ -1264,11 +1272,19 @@ public class KahdorJump : MonoBehaviour
         EndJump(JumpEnd.Timeout);
     }
 
-    // Portal: 10 m ahead of the (stopped, when flying) ship.
-    // In space along the TRUE nose — the ship may be pitched/
-    // rolled, and a horizontal-forward ring at ship height is
-    // not in front of it. Sky/ground/dive keep horizontal
-    // forward at vehicle y. The ring axis is travel direction.
+    // Portal: directly in front of the (stopped, when flying)
+    // vehicle — Build #443 (Jesse: "in space and everywhere
+    // else the corridor drive should always appear directly
+    // in front of the user's vehicle not off to the side").
+    // The centre is on the TRUE nose ray (NoseForward: in
+    // manual space/dive transform.forward carries the visual
+    // lean, build #392, so aiming by it opened the portal
+    // off to the side of the nose; outside space the old
+    // horizontal-forward-at-vehicle-y aim was off the nose
+    // axis of any pitched vehicle). Normally 10 m ahead;
+    // near a boundary PortalDistanceInFront only shortens
+    // the distance along the same ray. The ring axis is the
+    // nose direction.
     private void OpenPortal(VehicleController vc)
     {
         // Build #416 (Jesse): the gate use — consume the
@@ -1288,30 +1304,29 @@ public class KahdorJump : MonoBehaviour
         }
         economy.AddCargo(CommodityId.EnergyCells, -cellCost);
         energyCellsCharged = cellCost;
-        Vector3 forward = vc.transform.forward;
-        if (!JumpGateSystem.IsInSpace)
+        Vector3 forward = vc.NoseForward;
+        if (forward.sqrMagnitude < 0.001f)
         {
-            forward.y = 0f;
+            forward = vc.transform.forward;
         }
         if (forward.sqrMagnitude < 0.001f)
         {
             forward = Vector3.forward;
         }
         forward.Normalize();
-        Vector3 centre = vc.transform.position + forward * PortalDistance;
-        if (!JumpGateSystem.IsInSpace)
-        {
-            centre.y = vc.transform.position.y;
-        }
-        // 2026-12-07 (build #204, Jesse — the Khador Drive does
-        // not work for space gates): the 10 m-ahead point can sit
-        // beyond a wall — a player at the space-box wall facing
-        // outward opened the portal outside the box and could
-        // never fly into it before the 8 s timeout (it spun and
-        // disappeared). Clamp the centre into the flyable box
-        // (see ClampPortalCentre) so the portal can never open
-        // where the ship cannot go.
-        centre = ClampPortalCentre(centre, vc);
+        // Build #443 (Jesse): never shift the centre off the
+        // nose ray. The old coordinate clamp (build #204)
+        // kept the centre inside the flyable box by moving
+        // it sideways/down — at the space ceiling (ALT 500)
+        // the portal opened 10 m below the ship. Now only
+        // the distance along the ray adapts to the boundary
+        // (see PortalDistanceInFront), so the portal is
+        // always directly in front, in space and everywhere
+        // else, and still reachable before the timeout.
+        portalPlacedDistance = PortalDistanceInFront(
+            vc, forward, out portalBoundaryDistance);
+        Vector3 centre = vc.transform.position
+            + forward * portalPlacedDistance;
         BuildPortal(centre, forward);
         JumpInProgress = true;
         // 2026-12-04 (build #98, Jesse): Khador-jump wormhole
@@ -1333,39 +1348,39 @@ public class KahdorJump : MonoBehaviour
     }
 
     /// <summary>
-    /// 2026-12-07 (build #204, Jesse — the Khador Drive does not
-    /// work for space gates): the portal centre, kept inside the
-    /// flyable box. Mirrors VehicleController's effective box
-    /// branch-for-branch (same constants, same tests, on the
-    /// SHIP's position — the ship is already clamped there every
-    /// frame, so the portal's box is the ship's box):
-    /// in space the x span is the transit pair span while a trip
-    /// is active, the widest span (7000..69000) while the ship
-    /// sits in any corridor, else the current world's box; z is
-    /// always +/-1000 and y the 60..500 band. Driving on the moon
-    /// skips the clamp entirely, like the controller (the moon
-    /// wrap is the boundary there — a box clamp would drag the
-    /// portal up to 100 m from a limb driver). Underground the
-    /// tunnel clamp is the boundary; on the surface the stunt /
-    /// ocean / land rect the ship is already fenced to. The
-    /// 10 m margin keeps the whole 8 m ring inside the box, and
-    /// a centre inside the box is always reachable: the flight's
-    /// arrival rule fires past the portal plane within 8 m
-    /// laterally, so a portal clamped just inside the wall behind
-    /// a wall-facing ship completes on the first flight frame.
-    /// A centre already inside the box is untouched — normal
-    /// jumps are byte-identical.
+    /// Build #443 (Jesse): how far directly ahead of the
+    /// vehicle the portal centre opens. The centre is always
+    /// on the nose ray; this only picks the distance along
+    /// it. boundaryDistance is how far that ray stays inside
+    /// the flyable boundary the vehicle itself is fenced to
+    /// (the same boxes ClampPortalCentre mirrored before,
+    /// but with NO margin — the margin is what pushed the
+    /// centre 10 m below a ship at the space ceiling; the
+    /// ring may overlap a boundary, the centre may not sit
+    /// off-axis). At least PortalMinDistance of clear ray:
+    /// the portal opens that far ahead, shortened from the
+    /// usual PortalDistance when the boundary is nearer.
+    /// Less clear ray than that (facing a wall point-blank):
+    /// the portal still opens PortalMinDistance directly
+    /// ahead, just outside the boundary, and FlyThroughPortal
+    /// arrives when the vehicle reaches the boundary aligned
+    /// with it — the build #204 wall timeout cannot return,
+    /// and the portal never opens off to the side.
+    /// Moon-driving has no box (the wrap is the boundary),
+    /// underground the tunnel clearance is the boundary,
+    /// on the surface the stunt / ocean / land rect.
     /// </summary>
-    private static Vector3 ClampPortalCentre(Vector3 centre, VehicleController vc)
+    private float PortalDistanceInFront(VehicleController vc,
+        Vector3 forward, out float boundaryDistance)
     {
         Vector3 shipPos = vc.transform.position;
+        boundaryDistance = PortalDistance;
         if (JumpGateSystem.IsInSpace)
         {
-            // Moon-driving: no box clamp here either (see above).
             if (!vc.IsFlying && !vc.IsDiving
                 && SpaceEnvironment.TryMoonHeight(shipPos.x, shipPos.z, out _))
             {
-                return centre;
+                return PortalDistance;
             }
             float spaceMinX, spaceMaxX;
             if (GalaxyTravel.InTransit)
@@ -1375,9 +1390,6 @@ public class KahdorJump : MonoBehaviour
             }
             else if (GalaxyTravel.IsInCorridor(shipPos))
             {
-                // Build #409: flanking-boxes span, mirroring
-                // VehicleController (the old Terran..last-world
-                // widest span is gone).
                 GalaxyTravel.CorridorClampSpanForPosition(
                     shipPos, out spaceMinX, out spaceMaxX);
             }
@@ -1387,53 +1399,127 @@ public class KahdorJump : MonoBehaviour
                 spaceMinX = spaceCenterX - JumpGateSystem.SpaceHalfExtent;
                 spaceMaxX = spaceCenterX + JumpGateSystem.SpaceHalfExtent;
             }
-            centre.x = Mathf.Clamp(centre.x, spaceMinX + PortalBoxMargin, spaceMaxX - PortalBoxMargin);
-            // 2026-12-07 (build #251): the portal box is centred
-            // on SpaceCenterZ (550) now, not on z=0 — the whole
-            // space layer moved rigidly by (-9550, +550).
-            centre.z = Mathf.Clamp(centre.z,
-                JumpGateSystem.SpaceCenterZ - JumpGateSystem.SpaceHalfExtent + PortalBoxMargin,
-                JumpGateSystem.SpaceCenterZ + JumpGateSystem.SpaceHalfExtent - PortalBoxMargin);
-            // Build #359: mirror VehicleController's per-world
-            // space floor, so a portal opened near a tall
-            // station's bounds-centre dock point is not clamped
-            // back above the ship's reachable band.
-            centre.y = Mathf.Clamp(centre.y,
-                JumpGateSystem.SpaceMinYFor(GameManager.CurrentWorld) + PortalBoxMargin,
-                JumpGateSystem.SpaceMaxY - PortalBoxMargin);
-            return centre;
+            boundaryDistance = RayBoxDistance(shipPos, forward,
+                new Vector3(spaceMinX,
+                    JumpGateSystem.SpaceMinYFor(GameManager.CurrentWorld),
+                    JumpGateSystem.SpaceCenterZ - JumpGateSystem.SpaceHalfExtent),
+                new Vector3(spaceMaxX,
+                    JumpGateSystem.SpaceMaxY,
+                    JumpGateSystem.SpaceCenterZ + JumpGateSystem.SpaceHalfExtent));
         }
-        if (MineGateway.IsUnderground)
+        else if (MineGateway.IsUnderground)
         {
-            UndergroundMine.ClampToTunnels(ref centre);
-            return centre;
-        }
-        WorldId world = WorldData.WorldForX(shipPos.x);
-        float minX, maxX, minZ, maxZ;
-        if (StuntArea.Contains(shipPos.x, shipPos.z))
-        {
-            minX = StuntArea.RectMinX;
-            maxX = StuntArea.RectMaxX;
-            minZ = StuntArea.RectMinZ;
-            maxZ = StuntArea.RectMaxZ;
-        }
-        else if (OceanBuilder.IsOutsideLandRect(shipPos))
-        {
-            minX = OceanBuilder.OceanWestLimitFor(world);
-            maxX = OceanBuilder.OceanEastLimitFor(world);
-            minZ = OceanBuilder.OceanSouthLimit;
-            maxZ = OceanBuilder.OceanNorthLimit;
+            boundaryDistance = TunnelRayDistance(shipPos, forward);
         }
         else
         {
-            minX = WorldData.LandMinXFor(world);
-            maxX = WorldData.LandMaxXFor(world);
-            minZ = WorldData.LandMinZ;
-            maxZ = WorldData.LandMaxZ;
+            WorldId world = WorldData.WorldForX(shipPos.x);
+            float minX, maxX, minZ, maxZ;
+            if (StuntArea.Contains(shipPos.x, shipPos.z))
+            {
+                minX = StuntArea.RectMinX;
+                maxX = StuntArea.RectMaxX;
+                minZ = StuntArea.RectMinZ;
+                maxZ = StuntArea.RectMaxZ;
+            }
+            else if (OceanBuilder.IsOutsideLandRect(shipPos))
+            {
+                minX = OceanBuilder.OceanWestLimitFor(world);
+                maxX = OceanBuilder.OceanEastLimitFor(world);
+                minZ = OceanBuilder.OceanSouthLimit;
+                maxZ = OceanBuilder.OceanNorthLimit;
+            }
+            else
+            {
+                minX = WorldData.LandMinXFor(world);
+                maxX = WorldData.LandMaxXFor(world);
+                minZ = WorldData.LandMinZ;
+                maxZ = WorldData.LandMaxZ;
+            }
+            boundaryDistance = RayBoxDistance(shipPos, forward,
+                new Vector3(minX, float.NegativeInfinity, minZ),
+                new Vector3(maxX, float.PositiveInfinity, maxZ));
         }
-        centre.x = Mathf.Clamp(centre.x, minX + PortalBoxMargin, maxX - PortalBoxMargin);
-        centre.z = Mathf.Clamp(centre.z, minZ + PortalBoxMargin, maxZ - PortalBoxMargin);
-        return centre;
+        boundaryDistance = Mathf.Clamp(
+            boundaryDistance, 0f, PortalDistance);
+        return Mathf.Clamp(boundaryDistance,
+            PortalMinDistance, PortalDistance);
+    }
+
+    /// <summary>Distance along the ray until it leaves the
+    /// box, capped at PortalDistance; 0 when the ray starts
+    /// outside the box heading away (or parallel outside a
+    /// face — the vehicle is fenced inside, so that is only
+    /// a one-frame clamp lag at a face it is pressed to).</summary>
+    private static float RayBoxDistance(Vector3 origin,
+        Vector3 forward, Vector3 boxMin, Vector3 boxMax)
+    {
+        float tNear = 0f;
+        float tFar = PortalDistance;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float dir = forward[axis];
+            if (Mathf.Abs(dir) < 0.000001f)
+            {
+                if (origin[axis] < boxMin[axis]
+                    || origin[axis] > boxMax[axis])
+                {
+                    return 0f;
+                }
+                continue;
+            }
+            float t1 = (boxMin[axis] - origin[axis]) / dir;
+            float t2 = (boxMax[axis] - origin[axis]) / dir;
+            if (t1 > t2)
+            {
+                float swap = t1;
+                t1 = t2;
+                t2 = swap;
+            }
+            tNear = Mathf.Max(tNear, t1);
+            tFar = Mathf.Min(tFar, t2);
+            if (tNear > tFar)
+            {
+                return 0f;
+            }
+        }
+        return tFar;
+    }
+
+    /// <summary>Underground: distance along the ray that
+    /// stays clear of the tunnel walls — the tunnel clamp
+    /// leaves a clear point untouched, so binary-search the
+    /// farthest clear point on the ray (the centre itself
+    /// never leaves the ray, unlike the old projection).</summary>
+    private static float TunnelRayDistance(Vector3 shipPos,
+        Vector3 forward)
+    {
+        if (TunnelPointClear(shipPos + forward * PortalDistance))
+        {
+            return PortalDistance;
+        }
+        float lo = 0f;
+        float hi = PortalDistance;
+        for (int i = 0; i < 24; i++)
+        {
+            float mid = (lo + hi) * 0.5f;
+            if (TunnelPointClear(shipPos + forward * mid))
+            {
+                lo = mid;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    private static bool TunnelPointClear(Vector3 point)
+    {
+        Vector3 clamped = point;
+        UndergroundMine.ClampToTunnels(ref clamped);
+        return (clamped - point).sqrMagnitude < 0.0001f;
     }
 
     /// <summary>
@@ -2284,11 +2370,31 @@ public class KahdorJump : MonoBehaviour
                 // the portal direction is exactly the yaw/pitch
                 // error: portal right => steer right, portal
                 // above the nose => pitch up.
-                Vector3 local = dist > 0.001f
-                    ? vc.transform.InverseTransformDirection(toPortal / dist)
-                    : Vector3.forward;
-                steer = Mathf.Clamp(local.x * 2f, -1f, 1f);
-                throttle = Mathf.Clamp(local.y * 2f, -1f, 1f);
+                // Build #443: steer in the true nose frame,
+                // not transform space — transform carries
+                // the visual lean (build #392), which put
+                // both the portal and this error off-axis.
+                Vector3 dirToPortal = dist > 0.001f
+                    ? toPortal / dist : vc.NoseForward;
+                Vector3 nose = vc.NoseForward;
+                if (nose.sqrMagnitude < 0.001f)
+                {
+                    nose = vc.transform.forward;
+                }
+                nose.Normalize();
+                Vector3 frameUp = vc.CameraFrameUp;
+                frameUp -= nose * Vector3.Dot(frameUp, nose);
+                if (frameUp.sqrMagnitude < 0.001f)
+                {
+                    frameUp = vc.transform.up;
+                    frameUp -= nose * Vector3.Dot(frameUp, nose);
+                }
+                frameUp.Normalize();
+                Vector3 frameRight = Vector3.Cross(frameUp, nose);
+                steer = Mathf.Clamp(
+                    Vector3.Dot(dirToPortal, frameRight) * 2f, -1f, 1f);
+                throttle = Mathf.Clamp(
+                    Vector3.Dot(dirToPortal, frameUp) * 2f, -1f, 1f);
             }
             else
             {
@@ -2311,7 +2417,17 @@ public class KahdorJump : MonoBehaviour
             vc.SetExternalInput(steer, throttle, false);
             float plane = Vector3.Dot(toPortal, portalForward);
             Vector3 lateral = toPortal - portalForward * plane;
-            if (dist < PortalThroughDistance || (plane < 0f && lateral.magnitude < PortalRingRadius))
+            // Build #443: the portal opened PortalMinDistance
+            // directly ahead but the boundary is nearer than
+            // that — the vehicle can never cross the portal
+            // plane, so arriving at the boundary aligned with
+            // the ring counts as flying through it.
+            bool atBoundary = portalPlacedDistance
+                    > portalBoundaryDistance + 0.001f
+                && lateral.magnitude < PortalRingRadius
+                && plane <= portalPlacedDistance
+                    - portalBoundaryDistance + 0.05f;
+            if (dist < PortalThroughDistance || (plane < 0f && lateral.magnitude < PortalRingRadius) || atBoundary)
             {
                 arrived = true;
                 break;
