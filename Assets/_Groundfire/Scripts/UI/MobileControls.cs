@@ -48,8 +48,11 @@ namespace Groundfire
     /// The dialog is a DEST-picker-style modal: a fullscreen blocker
     /// swallows other touches while it is open, and the world stays
     /// live (no timeScale change) — same as the picker.
-    /// (2026-11-30) AUTODOCK — tap toggle above SELF-DESTRUCT
-    /// (Jesse): when on, entering any garage/station zone opens the
+    /// (2026-11-30) AUTODOCK — tap toggle (build #440, Jesse:
+    /// "Change the Auto on the left to AutoDock" — left column
+    /// between DEST and KAHDOR, the spot AUTO held until build
+    /// #439 moved it above FLY): when on, entering any
+    /// garage/station zone opens the
     /// garage by itself (GarageZone reads the flag); autopilot
     /// arrivals auto-dock whether it is on or off. Persisted.
     /// (2026-11-30) DIVE + ASCEND — hold buttons: straight vertical
@@ -748,8 +751,9 @@ namespace Groundfire
         // garage tint, so DOCK reads apart from dark DEST beside it.
         private static readonly Color DockIdleColor = new Color(0.08f, 0.42f, 0.38f, 0.85f);
         private static readonly Color DockActiveColor = new Color(0.14f, 0.60f, 0.54f, 0.90f);
-        // 2026-11-30 (Jesse): AUTODOCK — tap toggle button above
-        // SELF-DESTRUCT. When on, entering any garage/station zone
+        // 2026-11-30 (Jesse): AUTODOCK — tap toggle button (build
+        // #440: left column, where AUTO sat until #439). When on,
+        // entering any garage/station zone
         // opens the garage by itself (GarageZone reads this flag).
         // Autopilot arrivals auto-dock whether this is on or off.
         // Persisted in PlayerPrefs; default off.
@@ -5908,7 +5912,8 @@ namespace Groundfire
             // ---- Virtual joystick, bottom-left (fixed) ----
             // Build #428 (Jesse): left stack down 30 px so
             // DEST is not at the ship-stats panel — DEST 512,
-            // AUTO 422, KAHDOR 332, LOCK 242, joystick 103
+            // AUTODOCK 422 (build #440; AUTO until #439 moved
+            // it above FLY), KAHDOR 332, LOCK 242, joystick 103
             // (10 px LOCK/joystick gap kept, joystick bottom
             // edge 14). Flight pair stays 452/362 (RADAR /
             // Space Commander TARGET clearance).
@@ -6019,8 +6024,10 @@ namespace Groundfire
             // above FLY's top edge (470), same right-edge anchor
             // as FLY so the pair tracks safe-area insets
             // together. A move, not a duplicate: the left-column
-            // spot between DEST (512) and KAHDOR (332) is left
-            // empty. The spot above FLY was the MISSIONS tracker
+            // spot between DEST (512) and KAHDOR (332) held
+            // nothing until build #440 (Jesse: "Change the Auto
+            // on the left to AutoDock") moved AUTODOCK into it.
+            // The spot above FLY was the MISSIONS tracker
             // panel's right end, so HUD.cs shifts that panel
             // 108 px left (right edge 1160, 10 px clear of AUTO)
             // at its full 440 width — no mission row or Abandon
@@ -6049,7 +6056,8 @@ namespace Groundfire
             // altitude down button for flying in sky or space, put
             // vertically stacked to the right of Auto & Kahdor
             // buttons"): upper button (centre (123,452), right of
-            // where AUTO sat until build #439 moved it above FLY)
+            // where AUTODOCK sits since build #440; AUTO sat
+            // there until build #439 moved it above FLY)
             // and lower button (centre (123,362), right of
             // KAHDOR), both 84x80 hold buttons in the same dark
             // round / chrome-rim style as the rest of the HUD,
@@ -6579,54 +6587,50 @@ namespace Groundfire
             SetRimColor(pirateRefuseButton.gameObject, RimRed);
             pirateRefuseButton.gameObject.SetActive(false);
 
-            // 2026-11-30 (Jesse): AUTODOCK — tap toggle, 80x64,
-            // directly above SELF-DESTRUCT in the same
-            // bottom-right column, centre (1027,246): 10 px of
-            // clear space above SELF-DESTRUCT's top edge, clear
-            // of MISSILE, the FLY column and the speed slider.
-            // Build #417 moved it top-centre (Jewel's call) to
-            // fit DETONATE left of AUTO FIRE; build #424
-            // (Jesse: "The auto dock button should go back
-            // where it was") puts it back here, BOOST back to
-            // (1128,246) with it — the row cannot hold all
-            // four, so DETONATE sits near the bottom (473,46).
+            // 2026-11-30 (Jesse): AUTODOCK — tap toggle. It sat
+            // above SELF-DESTRUCT in the bottom-right column
+            // (1027,246; build #417 top-centre, build #424 back
+            // there) until build #440 (Jesse: "Change the Auto
+            // on the left to AutoDock"): it moves into the
+            // left-column spot AUTO held until build #439 put
+            // the autopilot above FLY — centre (29,422), between
+            // DEST (512) and KAHDOR (332), 10 px gaps above and
+            // below, 10 px clear of the flight pair (left edge
+            // 81). A move, not a duplicate: the bottom-right
+            // spot above SELF-DESTRUCT is left empty and AUTO
+            // stays above FLY. 84x80 like the rest of the left
+            // column (the old 95.1-wide rect would leave only
+            // ~4.5 px to the flight pair); label two-line
+            // AUTO / DOCK at 16 pt (widest line ~46.2 px in
+            // the 73.9 px round fill, clear of the screen
+            // edge — one line at 14 pt is 79.1 px, touching
+            // the ring and clipping its first letter).
             // Tap = toggle auto-dock on/off (blue while on,
             // dark while off, same as AUTO). Lives on this
             // canvas, so it hides with the rest of the controls
             // in the garage / pause / photo mode / main menu.
-            autoDockButton = CreateTapButton("AutoDockButton", "AUTODOCK", 64f);
+            autoDockButton = CreateTapButton("AutoDockButton", "AUTO\nDOCK", 64f);
             RectTransform autoDockRect = autoDockButton.GetComponent<RectTransform>();
-            autoDockRect.anchorMin = new Vector2(1f, 0f);
-            autoDockRect.anchorMax = new Vector2(1f, 0f);
-            // Same 80 px width as STOP / SELF-DESTRUCT below it
-            // (x right 228-308), 64 px tall (y 275-339 in the
-            // pre-#417 comment's terms; centre y 246).
-            autoDockRect.sizeDelta = new Vector2(80f, 64f);
-            // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
-            GoF2RoundButtonStyle.SetStrip(autoDockButton.gameObject);
-            autoDockRect.anchoredPosition = new Vector2(-(safeRight + 253f), safeBottom + 246f);
+            autoDockRect.anchorMin = new Vector2(0f, 0f);
+            autoDockRect.anchorMax = new Vector2(0f, 0f);
+            autoDockRect.sizeDelta = new Vector2(84f, 80f);
+            autoDockRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 422f);
             Text autoDockLabel = autoDockButton.GetComponentInChildren<Text>();
             if (autoDockLabel != null)
             {
-                // "AUTODOCK" at the tap default 18 pt is ~88 px wide
-                // in an 80 px button — 14 pt fits it on one line.
-                autoDockLabel.fontSize = 14;
+                autoDockLabel.fontSize = 16;
             }
-            // 2026-12-02 (Jesse): full 16 px pad, cap 96 — as a
-            // round 95 px button the label (79.1 px) needs the
-            // wider pad and the extra width to clear the ring.
-            FitButtonToLabel(autoDockButton.gameObject, 96f, ButtonLabelPad);
+            FitButtonToLabel(autoDockButton.gameObject, 84f, ButtonLabelPad);
             SetRimColor(autoDockButton.gameObject, RimTealBright);
             autoDockButton.onClick.AddListener(OnAutoDockTapped);
             UpdateAutoDockButton(AutoDockEnabled);
 
             // 2026-12-04 (build #97, Jesse): row B — centre (1044, 338).
             // 2026-12-01 (Jesse): STEALTH — tap button, 80x64,
-            // directly above AUTODOCK in the same bottom-right
-            // column (x right 228–312, y 288–368 from the
-            // bottom; AUTODOCK back below it since build #424):
-            // 10 px of clear space above AUTODOCK's top edge
-            // (+278), 100 px clear of the tracker panel's bottom
+            // in the bottom-right column (x right 228–312,
+            // y 288–368 from the bottom; AUTODOCK sat below it
+            // until build #440 moved AUTODOCK to the left
+            // column): 100 px clear of the tracker panel's bottom
             // edge (+468), clear of MISSILE / ROLL (x right
             // 128–208) and of the speed slider (x right 330–370).
             // One tap = invisible for the fitted cloak's GoF2
@@ -6818,10 +6822,11 @@ namespace Groundfire
             // FIRE/BRAKE below it (30 px gap to BRAKE's top edge).
             // Build #424 (Jesse: AUTODOCK back where it was):
             // BOOST back to its original centre (1128,246),
-            // AUTODOCK (1027,246) left of it, AUTO FIRE
-            // (1234,246) right; DETONATE near the bottom at
-            // (473,46) — the row cannot hold all four. The
-            // boost bar follows BOOST.
+            // AUTO FIRE (1234,246) right; DETONATE near the
+            // bottom at (473,46). Build #440 moved AUTODOCK
+            // from left of BOOST (1027,246) to the left
+            // column; that spot is empty now. The boost bar
+            // follows BOOST.
             GameObject boostObj = CreateHoldButton("BoostButton", "BOOST", 80f,
                 new Color(0.45f, 0.25f, 0.75f, 0.85f), 20);
             RectTransform boostRect = boostObj.GetComponent<RectTransform>();
