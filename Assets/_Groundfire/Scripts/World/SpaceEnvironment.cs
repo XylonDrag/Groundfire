@@ -7172,6 +7172,19 @@ namespace Groundfire
         // visible against the black space backdrop); wings/tail
         // use the darker shade below so the ship reads with
         // shape definition, not one flat tone.
+        // Build #432 (Jesse space-lag video): hull/wing glow
+        // materials shared per tint instead of two fresh clones
+        // per ship -- 40 ships x 7 parts carrying 80 unique
+        // materials defeated SRP batching for the whole traffic
+        // layer. Four tints, eight shared materials, identical
+        // colours/emission. Never mutated after creation.
+        private static readonly System.Collections.Generic.Dictionary<Color, Material>
+            s_trafficHullMats =
+                new System.Collections.Generic.Dictionary<Color, Material>();
+        private static readonly System.Collections.Generic.Dictionary<Color, Material>
+            s_trafficWingMats =
+                new System.Collections.Generic.Dictionary<Color, Material>();
+
         private const float TrafficHullEmission = 0.85f;
         private const float TrafficWingShade = 0.55f;
         private const float TrafficWingEmission = 0.90f;
@@ -7836,23 +7849,34 @@ namespace Groundfire
             // town prop sharing that colour would glow too.
             // Always on: space never gets bright, so it cannot
             // leak into a bright environment.
-            Material glowHull = new Material(hull);
-            glowHull.SetColor("_EmissionColor",
-                new Color(hullTint.r * TrafficHullEmission,
-                          hullTint.g * TrafficHullEmission,
-                          hullTint.b * TrafficHullEmission));
-            glowHull.EnableKeyword("_EMISSION");
+            // Build #432: shared per tint (see caches above).
+            Material glowHull;
+            if (!s_trafficHullMats.TryGetValue(hullTint, out glowHull))
+            {
+                glowHull = new Material(hull);
+                glowHull.SetColor("_EmissionColor",
+                    new Color(hullTint.r * TrafficHullEmission,
+                              hullTint.g * TrafficHullEmission,
+                              hullTint.b * TrafficHullEmission));
+                glowHull.EnableKeyword("_EMISSION");
+                s_trafficHullMats[hullTint] = glowHull;
+            }
             Color wingTint = new Color(
                 hullTint.r * TrafficWingShade,
                 hullTint.g * TrafficWingShade,
                 hullTint.b * TrafficWingShade);
-            Material glowWing = new Material(
-                WorldMaterials.Get(wingTint, 0.5f, 0.6f));
-            glowWing.SetColor("_EmissionColor",
-                new Color(wingTint.r * TrafficWingEmission,
-                          wingTint.g * TrafficWingEmission,
-                          wingTint.b * TrafficWingEmission));
-            glowWing.EnableKeyword("_EMISSION");
+            Material glowWing;
+            if (!s_trafficWingMats.TryGetValue(wingTint, out glowWing))
+            {
+                glowWing = new Material(
+                    WorldMaterials.Get(wingTint, 0.5f, 0.6f));
+                glowWing.SetColor("_EmissionColor",
+                    new Color(wingTint.r * TrafficWingEmission,
+                              wingTint.g * TrafficWingEmission,
+                              wingTint.b * TrafficWingEmission));
+                glowWing.EnableKeyword("_EMISSION");
+                s_trafficWingMats[wingTint] = glowWing;
+            }
             Material accent = WorldMaterials.GetEmissive(new Color(0.3f, 1.2f, 1.5f), false);
             Material engine = WorldMaterials.GetEmissive(new Color(0.8f, 1.4f, 2.0f), false);
 

@@ -217,9 +217,20 @@ namespace Groundfire
             }
         }
 
-        private static void SetSpaceRenderersEnabled(bool enabled)
+        // Build #432 (Jesse space-lag video): renderer-traversal
+        // latch, mirroring SpaceVisibility. Reapply runs every
+        // 60-120 frames on the ground; re-traversing every
+        // cached space root's renderers each pass is the same
+        // recurring hitch #404 throttled the component scan for.
+        // Full traversal on mode transition / 600-frame
+        // backstop; newly cached roots only in between.
+        private static int s_lastAppliedMode = -1;
+        private static int s_lastRendererSweepFrame = -100000;
+
+        private static void SetSpaceRenderersEnabled(bool enabled,
+            int startIndex = 0)
         {
-            for (int i = 0; i < s_cached.Count; i++)
+            for (int i = startIndex; i < s_cached.Count; i++)
             {
                 GameObject go = s_cached[i];
                 if (go == null)
@@ -270,6 +281,9 @@ namespace Groundfire
         /// </summary>
         public static void SetSpaceMode(bool inSpace)
         {
+            bool modeChanged =
+                s_lastAppliedMode != (inSpace ? 1 : 0);
+            int cachedBefore = s_cached.Count;
             Collect();
             if (!inSpace)
             {
@@ -296,7 +310,17 @@ namespace Groundfire
             }
             if (!inSpace)
             {
-                SetSpaceRenderersEnabled(false);
+                if (modeChanged
+                    || Time.frameCount
+                        - s_lastRendererSweepFrame >= 600)
+                {
+                    s_lastRendererSweepFrame = Time.frameCount;
+                    SetSpaceRenderersEnabled(false);
+                }
+                else if (s_cached.Count > cachedBefore)
+                {
+                    SetSpaceRenderersEnabled(false, cachedBefore);
+                }
             }
             int changed = 0;
             for (int i = s_cached.Count - 1; i >= 0; i--)
@@ -320,10 +344,11 @@ namespace Groundfire
                     changed++;
                 }
             }
-            if (inSpace)
+            if (inSpace && modeChanged)
             {
                 SetSpaceRenderersEnabled(true);
             }
+            s_lastAppliedMode = inSpace ? 1 : 0;
             if (changed > 0)
             {
                 Debug.Log("[GroundVisibility] " + (inSpace ? "Restored " : "Hid ")

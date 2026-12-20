@@ -10056,10 +10056,10 @@ namespace Groundfire
             int row = slot / 4;
             int col = slot % 4;
             int colsInRow = System.Math.Min(4, count - row * 4);
-            float x = (col - (colsInRow - 1) * 0.5f) * 225f;
+            float x = (col - (colsInRow - 1) * 0.5f) * 300f; // build #432: 2x labels
             float y = rows <= 1 ? 20f
-                : rows == 2 ? 95f - row * 150f
-                : 170f - row * 150f;
+                : rows == 2 ? 110f - row * 190f
+                : 175f - row * 175f; // build #432
             return new Vector2(x, y);
         }
 
@@ -10181,33 +10181,32 @@ namespace Groundfire
             GalaxySystemInfo system = GalaxySystems[systemIndex];
             if (systemIndex == 1) // Astere
             {
-                if (worldIndex == 0) return new Vector2(-250f, 80f);
-                if (worldIndex == 1) return new Vector2(-80f, 130f);
-                if (worldIndex == 2) return new Vector2(80f, 130f);
-                if (worldIndex == 3) return new Vector2(250f, 80f);
-                return new Vector2(0f, -135f);
+                if (worldIndex == 0) return new Vector2(-340f, 100f); // build #432
+                if (worldIndex == 1) return new Vector2(-110f, 150f);
+                if (worldIndex == 2) return new Vector2(110f, 150f);
+                if (worldIndex == 3) return new Vector2(340f, 100f);
+                return new Vector2(0f, -160f);
             }
             if (system.Name == "Dune System")
             {
                 int col = worldIndex % 6;
                 int row = worldIndex / 6;
-                return new Vector2(-375f + col * 150f, 195f - row * 130f);
+                return new Vector2(-500f + col * 200f, 195f - row * 135f); // build #432
             }
             int count = system.Worlds.Length;
             if (count <= 1)
             {
-                return new Vector2(180f, 0f);
+                return new Vector2(260f, 0f); // build #432
             }
             if (count == 2)
             {
-                // Kaamo stays at (180, 0) — UNCHANGED.
                 return worldIndex == 0
-                    ? new Vector2(180f, 0f) : new Vector2(-180f, 0f);
+                    ? new Vector2(260f, 0f) : new Vector2(-260f, 0f); // build #432
             }
             float angle = (90f - worldIndex * 360f / count)
                 * Mathf.Deg2Rad;
             return new Vector2(
-                Mathf.Cos(angle) * 260f, Mathf.Sin(angle) * 150f);
+                Mathf.Cos(angle) * 360f, Mathf.Sin(angle) * 170f); // build #432
         }
 
         // The tracked mission's destination, for the GoF2 mission
@@ -10305,19 +10304,19 @@ namespace Groundfire
             panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             panelRect.pivot = new Vector2(0.5f, 0.5f);
-            panelRect.sizeDelta = new Vector2(920f, 600f);
+            panelRect.sizeDelta = new Vector2(1240f, 700f); // build #432: room for 2x labels
             panelRect.anchoredPosition = Vector2.zero;
 
             // Title.
             TryBuildChrome("GalaxyMap title", () =>
             {
-                Text titleText = CreateLabel(panelObj.transform, "GALAXY MAP", 22);
+                Text titleText = CreateLabel(panelObj.transform, "GALAXY MAP", 44); // build #432: 2x
                 RectTransform titleRect = titleText.rectTransform;
                 titleRect.anchorMin = new Vector2(0f, 1f);
                 titleRect.anchorMax = new Vector2(1f, 1f);
                 titleRect.pivot = new Vector2(0.5f, 1f);
-                titleRect.anchoredPosition = new Vector2(0f, -14f);
-                titleRect.sizeDelta = new Vector2(0f, 36f);
+                titleRect.anchoredPosition = new Vector2(0f, -6f);
+                titleRect.sizeDelta = new Vector2(0f, 56f); // build #432
             });
 
             // X button, top-LEFT of the panel (build 24: plain
@@ -10382,23 +10381,23 @@ namespace Groundfire
                 infoRect.anchorMin = new Vector2(0f, 1f);
                 infoRect.anchorMax = new Vector2(0f, 1f);
                 infoRect.pivot = new Vector2(0f, 1f);
-                infoRect.anchoredPosition = new Vector2(10f, -64f);
-                infoRect.sizeDelta = new Vector2(300f, 56f);
-                galaxyInfoNameText = CreateLabel(galaxyInfoPanel.transform, "", 18);
+                infoRect.anchoredPosition = new Vector2(10f, -66f);
+                infoRect.sizeDelta = new Vector2(600f, 84f); // build #432
+                galaxyInfoNameText = CreateLabel(galaxyInfoPanel.transform, "", 36); // build #432: 2x
                 RectTransform infoNameRect = galaxyInfoNameText.rectTransform;
                 infoNameRect.anchorMin = new Vector2(0f, 1f);
                 infoNameRect.anchorMax = new Vector2(0f, 1f);
                 infoNameRect.pivot = new Vector2(0f, 1f);
-                infoNameRect.anchoredPosition = new Vector2(0f, -4f);
-                infoNameRect.sizeDelta = new Vector2(300f, 26f);
+                infoNameRect.anchoredPosition = new Vector2(0f, 0f);
+                infoNameRect.sizeDelta = new Vector2(600f, 44f); // build #432
                 galaxyInfoNameText.alignment = TextAnchor.MiddleLeft;
-                galaxyInfoCountText = CreateLabel(galaxyInfoPanel.transform, "", 13);
+                galaxyInfoCountText = CreateLabel(galaxyInfoPanel.transform, "", 26); // build #432: 2x
                 RectTransform infoCountRect = galaxyInfoCountText.rectTransform;
                 infoCountRect.anchorMin = new Vector2(0f, 1f);
                 infoCountRect.anchorMax = new Vector2(0f, 1f);
                 infoCountRect.pivot = new Vector2(0f, 1f);
-                infoCountRect.anchoredPosition = new Vector2(0f, -30f);
-                infoCountRect.sizeDelta = new Vector2(300f, 20f);
+                infoCountRect.anchoredPosition = new Vector2(0f, -46f);
+                infoCountRect.sizeDelta = new Vector2(600f, 36f); // build #432
                 galaxyInfoCountText.alignment = TextAnchor.MiddleLeft;
                 galaxyInfoCountText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
                 galaxyInfoPanel.SetActive(false);
@@ -10453,25 +10452,25 @@ namespace Groundfire
             });
             TryBuildChrome("GalaxyMap page indicator", () =>
             {
-                galaxyPageIndicatorText = CreateLabel(panelObj.transform, "", 15);
+                galaxyPageIndicatorText = CreateLabel(panelObj.transform, "", 30); // build #432: 2x
                 RectTransform indRect = galaxyPageIndicatorText.rectTransform;
                 indRect.anchorMin = new Vector2(0.5f, 0f);
                 indRect.anchorMax = new Vector2(0.5f, 0f);
                 indRect.pivot = new Vector2(0.5f, 0f);
-                indRect.anchoredPosition = new Vector2(0f, 16f);
-                indRect.sizeDelta = new Vector2(420f, 32f);
+                indRect.anchoredPosition = new Vector2(0f, 4f);
+                indRect.sizeDelta = new Vector2(760f, 40f); // build #432
                 galaxyPageIndicatorText.alignment = TextAnchor.MiddleCenter;
                 galaxyPageIndicatorText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
             });
             TryBuildChrome("GalaxyMap category title", () =>
             {
-                galaxyPageTitleText = CreateLabel(panelObj.transform, "", 18);
+                galaxyPageTitleText = CreateLabel(panelObj.transform, "", 36); // build #432: 2x
                 RectTransform catRect = galaxyPageTitleText.rectTransform;
                 catRect.anchorMin = new Vector2(0.5f, 1f);
                 catRect.anchorMax = new Vector2(0.5f, 1f);
                 catRect.pivot = new Vector2(0.5f, 1f);
-                catRect.anchoredPosition = new Vector2(0f, -52f);
-                catRect.sizeDelta = new Vector2(640f, 30f);
+                catRect.anchoredPosition = new Vector2(0f, -64f);
+                catRect.sizeDelta = new Vector2(1000f, 46f); // build #432
                 galaxyPageTitleText.alignment = TextAnchor.MiddleCenter;
                 galaxyPageTitleText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
             });
@@ -10485,7 +10484,7 @@ namespace Groundfire
                 legendRect.anchorMin = new Vector2(0.5f, 0.5f);
                 legendRect.anchorMax = new Vector2(0.5f, 0.5f);
                 legendRect.pivot = new Vector2(0.5f, 0.5f);
-                legendRect.sizeDelta = new Vector2(560f, 330f); // build #414: room for the VISITED line
+                legendRect.sizeDelta = new Vector2(1120f, 600f); // build #432: 2x legend labels
                 legendRect.anchoredPosition = Vector2.zero;
                 string[] legendLines = new string[]
                 {
@@ -10501,13 +10500,13 @@ namespace Groundfire
                 };
                 for (int i = 0; i < legendLines.Length; i++)
                 {
-                    Text lineText = CreateLabel(galaxyLegendPanel.transform, legendLines[i], 14);
+                    Text lineText = CreateLabel(galaxyLegendPanel.transform, legendLines[i], 28); // build #432: 2x
                     RectTransform lineRect = lineText.rectTransform;
                     lineRect.anchorMin = new Vector2(0f, 1f);
                     lineRect.anchorMax = new Vector2(1f, 1f);
                     lineRect.pivot = new Vector2(0f, 1f);
-                    lineRect.anchoredPosition = new Vector2(14f, -14f - i * 32f); // build #414: 9 lines
-                    lineRect.sizeDelta = new Vector2(-28f, 30f);
+                    lineRect.anchoredPosition = new Vector2(20f, -20f - i * 60f); // build #432
+                    lineRect.sizeDelta = new Vector2(-40f, 56f); // build #432
                     lineText.alignment = TextAnchor.MiddleLeft;
                 }
                 galaxyLegendPanel.SetActive(false);
@@ -10536,8 +10535,8 @@ namespace Groundfire
             RectTransform mapAreaRect = mapAreaObj.GetComponent<RectTransform>();
             mapAreaRect.anchorMin = new Vector2(0f, 0f);
             mapAreaRect.anchorMax = new Vector2(1f, 1f);
-            mapAreaRect.offsetMin = new Vector2(10f, 10f);
-            mapAreaRect.offsetMax = new Vector2(-10f, -58f);
+            mapAreaRect.offsetMin = new Vector2(10f, 48f); // build #432: taller bottom strip
+            mapAreaRect.offsetMax = new Vector2(-10f, -116f); // build #432: taller header
 
             GameObject starsObj = new GameObject("GalaxyMapStars",
                 typeof(RectTransform));
@@ -10548,7 +10547,7 @@ namespace Groundfire
             starsRect.offsetMin = Vector2.zero;
             starsRect.offsetMax = Vector2.zero;
             BuildGalaxyMapStars(starsObj.transform,
-                panelRect.sizeDelta.x - 20f, panelRect.sizeDelta.y - 68f);
+                panelRect.sizeDelta.x - 20f, panelRect.sizeDelta.y - 164f); // build #432
 
             GameObject pointsObj = new GameObject("GalaxyMapPoints",
                 typeof(RectTransform));
@@ -10605,29 +10604,29 @@ namespace Groundfire
                 promptPanelRect.anchorMin = new Vector2(0.5f, 0.5f);
                 promptPanelRect.anchorMax = new Vector2(0.5f, 0.5f);
                 promptPanelRect.pivot = new Vector2(0.5f, 0.5f);
-                promptPanelRect.sizeDelta = new Vector2(560f, 500f);
+                promptPanelRect.sizeDelta = new Vector2(560f, 528f); // build #432
                 promptPanelRect.anchoredPosition = Vector2.zero;
 
-                galaxyTravelPromptTitle = CreateLabel(promptPanelObj.transform, "Travel to…?", 22);
+                galaxyTravelPromptTitle = CreateLabel(promptPanelObj.transform, "Travel to…?", 44); // build #432: 2x
                 RectTransform promptTitleRect = galaxyTravelPromptTitle.rectTransform;
                 promptTitleRect.anchorMin = new Vector2(0f, 1f);
                 promptTitleRect.anchorMax = new Vector2(1f, 1f);
                 promptTitleRect.pivot = new Vector2(0.5f, 1f);
-                promptTitleRect.anchoredPosition = new Vector2(0f, -12f);
-                promptTitleRect.sizeDelta = new Vector2(0f, 36f);
+                promptTitleRect.anchoredPosition = new Vector2(0f, -8f);
+                promptTitleRect.sizeDelta = new Vector2(0f, 56f); // build #432
                 galaxyTravelPromptTitle.alignment = TextAnchor.MiddleCenter;
 
                 // Build #417 (Jesse): sub-destination grid —
                 // where on/above the tapped planet the trip
                 // ends. Selected cell gold, others dark.
                 Text subLabel = CreateLabel(promptPanelObj.transform,
-                    "Destination:", 16);
+                    "Destination:", 32); // build #432: 2x
                 RectTransform subLabelRect = subLabel.rectTransform;
                 subLabelRect.anchorMin = new Vector2(0f, 1f);
                 subLabelRect.anchorMax = new Vector2(1f, 1f);
                 subLabelRect.pivot = new Vector2(0.5f, 1f);
-                subLabelRect.anchoredPosition = new Vector2(0f, -50f);
-                subLabelRect.sizeDelta = new Vector2(0f, 28f);
+                subLabelRect.anchoredPosition = new Vector2(0f, -66f);
+                subLabelRect.sizeDelta = new Vector2(0f, 40f); // build #432
                 subLabel.alignment = TextAnchor.MiddleCenter;
                 string[] subNames =
                 {
@@ -10648,7 +10647,7 @@ namespace Groundfire
                     subRect.pivot = new Vector2(0.5f, 1f);
                     subRect.anchoredPosition = new Vector2(
                         i % 2 == 0 ? -130f : 130f,
-                        i < 2 ? -84f : -144f);
+                        i < 2 ? -112f : -172f);
                     subButton.onClick.AddListener(delegate
                     {
                         OnGalaxySubDestinationTapped(capturedSub);
@@ -10662,7 +10661,7 @@ namespace Groundfire
                 normalSpaceRect.anchorMin = new Vector2(0.5f, 1f);
                 normalSpaceRect.anchorMax = new Vector2(0.5f, 1f);
                 normalSpaceRect.pivot = new Vector2(0.5f, 1f);
-                normalSpaceRect.anchoredPosition = new Vector2(0f, -212f);
+                normalSpaceRect.anchoredPosition = new Vector2(0f, -240f);
                 normalSpaceButton.onClick.AddListener(OnGalaxyTravelNormalSpace);
 
                 Button gatesButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
@@ -10671,7 +10670,7 @@ namespace Groundfire
                 gatesRect.anchorMin = new Vector2(0.5f, 1f);
                 gatesRect.anchorMax = new Vector2(0.5f, 1f);
                 gatesRect.pivot = new Vector2(0.5f, 1f);
-                gatesRect.anchoredPosition = new Vector2(0f, -280f);
+                gatesRect.anchoredPosition = new Vector2(0f, -308f);
                 gatesButton.onClick.AddListener(OnGalaxyTravelGates);
 
                 Button khadorButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
@@ -10680,7 +10679,7 @@ namespace Groundfire
                 khadorRect.anchorMin = new Vector2(0.5f, 1f);
                 khadorRect.anchorMax = new Vector2(0.5f, 1f);
                 khadorRect.pivot = new Vector2(0.5f, 1f);
-                khadorRect.anchoredPosition = new Vector2(0f, -348f);
+                khadorRect.anchoredPosition = new Vector2(0f, -376f);
                 khadorButton.onClick.AddListener(OnGalaxyTravelKhador);
                 galaxyTravelKhadorLabel =
                     khadorButton.GetComponentInChildren<Text>();
@@ -10691,7 +10690,7 @@ namespace Groundfire
                 noThanksRect.anchorMin = new Vector2(0.5f, 1f);
                 noThanksRect.anchorMax = new Vector2(0.5f, 1f);
                 noThanksRect.pivot = new Vector2(0.5f, 1f);
-                noThanksRect.anchoredPosition = new Vector2(0f, -416f);
+                noThanksRect.anchoredPosition = new Vector2(0f, -444f);
                 noThanksButton.onClick.AddListener(OnGalaxyTravelNoThanks);
 
                 galaxyTravelPrompt.SetActive(false);
@@ -11315,13 +11314,13 @@ namespace Groundfire
                 // 150 wide at 180 spacing (30 px gaps, same
                 // as the system view); labels 170 wide span
                 // to +/-445, inside the +/-450 map edge.
-                Vector2[] solPositions = new Vector2[]
+                Vector2[] solPositions = new Vector2[] // build #432: spread for 2x labels
                 {
-                    new Vector2(-360f, 120f), new Vector2(-180f, 120f),
-                    new Vector2(0f, 120f), new Vector2(180f, 120f),
-                    new Vector2(360f, 120f), new Vector2(-270f, -120f),
-                    new Vector2(-90f, -120f), new Vector2(90f, -120f),
-                    new Vector2(270f, -120f),
+                    new Vector2(-480f, 140f), new Vector2(-240f, 140f),
+                    new Vector2(0f, 140f), new Vector2(240f, 140f),
+                    new Vector2(480f, 140f), new Vector2(-360f, -140f),
+                    new Vector2(-120f, -140f), new Vector2(120f, -140f),
+                    new Vector2(360f, -140f),
                 };
                 for (int i = 0; i < GalaxyTravel.SolPlanets.Length; i++)
                 {
@@ -11675,7 +11674,7 @@ namespace Groundfire
             pointRect.anchorMin = new Vector2(0.5f, 0.5f);
             pointRect.anchorMax = new Vector2(0.5f, 0.5f);
             pointRect.pivot = new Vector2(0.5f, 0.5f);
-            pointRect.sizeDelta = new Vector2(200f, 110f); // build #403: category page tap target
+            pointRect.sizeDelta = new Vector2(290f, 190f); // build #432: 2x labels
             pointRect.anchoredPosition = pagePosition; // build #403
             // Current system: gold halo behind the disc.
             if (isCurrent)
@@ -11735,48 +11734,56 @@ namespace Groundfire
             }
             // Name under the disc; member count under that;
             // "YOU ARE HERE" under that on the current system.
-            Text nameText = CreateLabel(pointObj.transform, system.Name, 17);
+            Text nameText = CreateLabel(pointObj.transform, system.Name, 34); // build #432: 2x
             nameText.color = accent; // build #414: dim if unvisited
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
             nameRect.anchorMax = new Vector2(0.5f, 0.5f);
             nameRect.pivot = new Vector2(0.5f, 0.5f);
-            nameRect.sizeDelta = new Vector2(200f, 22f);
-            nameRect.anchoredPosition = new Vector2(0f, -2f);
-            Text countText = CreateLabel(pointObj.transform, system.MemberLabel, 13);
+            nameRect.sizeDelta = new Vector2(290f, 42f); // build #432
+            nameRect.anchoredPosition = new Vector2(0f, -12f);
+            nameText.horizontalOverflow = HorizontalWrapMode.Overflow; // build #432: one line
+            nameText.verticalOverflow = VerticalWrapMode.Overflow;
+            Text countText = CreateLabel(pointObj.transform, system.MemberLabel, 26); // build #432: 2x
             countText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
             countText.alignment = TextAnchor.MiddleCenter;
             RectTransform countRect = countText.rectTransform;
             countRect.anchorMin = new Vector2(0.5f, 0.5f);
             countRect.anchorMax = new Vector2(0.5f, 0.5f);
             countRect.pivot = new Vector2(0.5f, 0.5f);
-            countRect.sizeDelta = new Vector2(200f, 16f);
-            countRect.anchoredPosition = new Vector2(0f, -24f);
+            countRect.sizeDelta = new Vector2(290f, 32f); // build #432
+            countRect.anchoredPosition = new Vector2(0f, -48f);
+            countText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            countText.verticalOverflow = VerticalWrapMode.Overflow;
             if (isCurrent)
             {
-                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 12);
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 24); // build #432: 2x
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
                 hereRect.anchorMax = new Vector2(0.5f, 0.5f);
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
-                hereRect.sizeDelta = new Vector2(200f, 14f);
-                hereRect.anchoredPosition = new Vector2(0f, -42f);
+                hereRect.sizeDelta = new Vector2(290f, 30f); // build #432
+                hereRect.anchoredPosition = new Vector2(0f, -78f);
+                hereText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                hereText.verticalOverflow = VerticalWrapMode.Overflow;
             }
             else if (visited)
             {
                 // Build #414: VISITED in the YOU ARE HERE slot.
-                Text visitedText = CreateLabel(pointObj.transform, "VISITED", 12);
+                Text visitedText = CreateLabel(pointObj.transform, "VISITED", 24); // build #432: 2x
                 visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
                 visitedText.alignment = TextAnchor.MiddleCenter;
                 RectTransform visitedRect = visitedText.rectTransform;
                 visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
                 visitedRect.anchorMax = new Vector2(0.5f, 0.5f);
                 visitedRect.pivot = new Vector2(0.5f, 0.5f);
-                visitedRect.sizeDelta = new Vector2(200f, 14f);
-                visitedRect.anchoredPosition = new Vector2(0f, -42f);
+                visitedRect.sizeDelta = new Vector2(290f, 30f); // build #432
+                visitedRect.anchoredPosition = new Vector2(0f, -78f);
+                visitedText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                visitedText.verticalOverflow = VerticalWrapMode.Overflow;
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last system).
@@ -11831,7 +11838,7 @@ namespace Groundfire
             pointRect.anchorMin = new Vector2(0.5f, 0.5f);
             pointRect.anchorMax = new Vector2(0.5f, 0.5f);
             pointRect.pivot = new Vector2(0.5f, 0.5f);
-            pointRect.sizeDelta = new Vector2(150f, 150f);
+            pointRect.sizeDelta = new Vector2(230f, 190f); // build #432
             pointRect.anchoredPosition = pos;
             if (isCurrent)
             {
@@ -11875,39 +11882,45 @@ namespace Groundfire
             discRect.sizeDelta = new Vector2(44f, 44f);
             discRect.anchoredPosition = new Vector2(0f, 28f);
             Text nameText = CreateLabel(pointObj.transform, planet.Name,
-                planet.Name.Length > 18 ? 13 : 18);
+                planet.Name.Length > 18 ? 26 : 36); // build #432: 2x
             nameText.color = accent; // build #414: dim if unvisited
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
             nameRect.anchorMax = new Vector2(0.5f, 0.5f);
             nameRect.pivot = new Vector2(0.5f, 0.5f);
-            nameRect.sizeDelta = new Vector2(170f, 26f);
-            nameRect.anchoredPosition = new Vector2(0f, -28f);
+            nameRect.sizeDelta = new Vector2(230f, 48f); // build #432
+            nameRect.anchoredPosition = new Vector2(0f, -30f);
+            nameText.horizontalOverflow = HorizontalWrapMode.Overflow; // build #432
+            nameText.verticalOverflow = VerticalWrapMode.Overflow;
             if (isCurrent)
             {
-                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 13);
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 26); // build #432: 2x
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
                 hereRect.anchorMax = new Vector2(0.5f, 0.5f);
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
-                hereRect.sizeDelta = new Vector2(170f, 20f);
-                hereRect.anchoredPosition = new Vector2(0f, -52f);
+                hereRect.sizeDelta = new Vector2(230f, 34f); // build #432
+                hereRect.anchoredPosition = new Vector2(0f, -68f);
+                hereText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                hereText.verticalOverflow = VerticalWrapMode.Overflow;
             }
             else if (visited)
             {
                 // Build #414: VISITED in the YOU ARE HERE slot.
-                Text visitedText = CreateLabel(pointObj.transform, "VISITED", 13);
+                Text visitedText = CreateLabel(pointObj.transform, "VISITED", 26); // build #432: 2x
                 visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
                 visitedText.alignment = TextAnchor.MiddleCenter;
                 RectTransform visitedRect = visitedText.rectTransform;
                 visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
                 visitedRect.anchorMax = new Vector2(0.5f, 0.5f);
                 visitedRect.pivot = new Vector2(0.5f, 0.5f);
-                visitedRect.sizeDelta = new Vector2(170f, 20f);
-                visitedRect.anchoredPosition = new Vector2(0f, -52f);
+                visitedRect.sizeDelta = new Vector2(230f, 34f); // build #432
+                visitedRect.anchoredPosition = new Vector2(0f, -68f);
+                visitedText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                visitedText.verticalOverflow = VerticalWrapMode.Overflow;
             }
             int captured = index;
             DestRowTapHandler tapHandler = pointObj.AddComponent<DestRowTapHandler>();
@@ -11951,7 +11964,7 @@ namespace Groundfire
             pointRect.anchorMin = new Vector2(0.5f, 0.5f);
             pointRect.anchorMax = new Vector2(0.5f, 0.5f);
             pointRect.pivot = new Vector2(0.5f, 0.5f);
-            pointRect.sizeDelta = compact ? new Vector2(144f, 122f) : new Vector2(150f, 150f); // build #390: Dune grid
+            pointRect.sizeDelta = compact ? new Vector2(190f, 160f) : new Vector2(220f, 190f); // build #432: 2x labels
             pointRect.anchoredPosition = pos;
             if (isCurrent)
             {
@@ -12007,39 +12020,45 @@ namespace Groundfire
             }
             // Name under the disc; "YOU ARE HERE" under that
             // on the current world.
-            Text nameText = CreateLabel(pointObj.transform, GalaxyMapWorldName(world), compact ? 13 : 18);
+            Text nameText = CreateLabel(pointObj.transform, GalaxyMapWorldName(world), compact ? 26 : 36); // build #432: 2x
             nameText.color = accent;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
             nameRect.anchorMax = new Vector2(0.5f, 0.5f);
             nameRect.pivot = new Vector2(0.5f, 0.5f);
-            nameRect.sizeDelta = compact ? new Vector2(146f, 22f) : new Vector2(170f, 26f);
-            nameRect.anchoredPosition = new Vector2(0f, compact ? -14f : -28f);
+            nameRect.sizeDelta = compact ? new Vector2(190f, 36f) : new Vector2(300f, 48f); // build #432
+            nameRect.anchoredPosition = new Vector2(0f, compact ? -18f : -30f);
+            nameText.horizontalOverflow = HorizontalWrapMode.Overflow; // build #432
+            nameText.verticalOverflow = VerticalWrapMode.Overflow;
             if (isCurrent)
             {
-                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", compact ? 11 : 13);
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", compact ? 22 : 26); // build #432: 2x
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
                 hereRect.anchorMax = new Vector2(0.5f, 0.5f);
                 hereRect.pivot = new Vector2(0.5f, 0.5f);
-                hereRect.sizeDelta = compact ? new Vector2(146f, 18f) : new Vector2(170f, 20f);
-                hereRect.anchoredPosition = new Vector2(0f, compact ? -36f : -52f);
+                hereRect.sizeDelta = compact ? new Vector2(190f, 28f) : new Vector2(300f, 34f); // build #432
+                hereRect.anchoredPosition = new Vector2(0f, compact ? -48f : -68f);
+                hereText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                hereText.verticalOverflow = VerticalWrapMode.Overflow;
             }
             else if (visited)
             {
                 // Build #414: VISITED in the YOU ARE HERE slot.
-                Text visitedText = CreateLabel(pointObj.transform, "VISITED", compact ? 11 : 13);
+                Text visitedText = CreateLabel(pointObj.transform, "VISITED", compact ? 22 : 26); // build #432: 2x
                 visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
                 visitedText.alignment = TextAnchor.MiddleCenter;
                 RectTransform visitedRect = visitedText.rectTransform;
                 visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
                 visitedRect.anchorMax = new Vector2(0.5f, 0.5f);
                 visitedRect.pivot = new Vector2(0.5f, 0.5f);
-                visitedRect.sizeDelta = compact ? new Vector2(146f, 18f) : new Vector2(170f, 20f);
-                visitedRect.anchoredPosition = new Vector2(0f, compact ? -36f : -52f);
+                visitedRect.sizeDelta = compact ? new Vector2(190f, 28f) : new Vector2(300f, 34f); // build #432
+                visitedRect.anchoredPosition = new Vector2(0f, compact ? -48f : -68f);
+                visitedText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                visitedText.verticalOverflow = VerticalWrapMode.Overflow;
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last homeworld).

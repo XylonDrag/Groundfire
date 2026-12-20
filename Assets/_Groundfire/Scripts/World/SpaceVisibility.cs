@@ -284,9 +284,23 @@ namespace Groundfire
         private static readonly Dictionary<Terrain, bool> s_terrainWasEnabled =
             new Dictionary<Terrain, bool>();
 
-        private static void SetLandRenderersEnabled(bool enabled)
+        // Build #432 (Jesse space-lag video): full-collect latch.
+        // The 1 s space safety net used to run the full Collect()
+        // (FindObjectsOfTypeAll over every scene object + seven
+        // component sweeps) and re-traverse every land root's
+        // renderers on EVERY pass -- a once-a-second hitch in
+        // space only. GroundVisibility got this latch in #404;
+        // the space side now matches: full collect on mode
+        // transition / world change / every 600 frames, cheap
+        // root scan in between (CollectRootsOnly).
+        private static int s_lastFullCollectFrame = -100000;
+        private static int s_lastAppliedMode = -1;
+        private static WorldId s_lastCollectWorld = (WorldId)(-1);
+
+        private static void SetLandRenderersEnabled(bool enabled,
+            int startIndex = 0)
         {
-            for (int i = 0; i < s_cached.Count; i++)
+            for (int i = startIndex; i < s_cached.Count; i++)
             {
                 GameObject go = s_cached[i];
                 if (go == null)
@@ -405,13 +419,86 @@ namespace Groundfire
             SetSpaceMode(JumpGateSystem.IsInSpace);
         }
 
+        // Build #432: cheap between-full-collects scan. Scene
+        // roots by land-root name pattern (town/road/prop/ocean
+        // builder hosts are roots) plus the TerrainGenerator
+        // host's children (terrain roots live there). Catches a
+        // world built while in space within the 1 s net without
+        // sweeping every object in the scene.
+        private static void CollectRootsOnly()
+        {
+            GameObject[] roots =
+                SceneManager.GetActiveScene().GetRootGameObjects();
+            for (int r = 0; r < roots.Length; r++)
+            {
+                GameObject root = roots[r];
+                if (root == null || s_cachedSet.Contains(root))
+                {
+                    continue;
+                }
+                if (IsLandRootName(root.name))
+                {
+                    Cache(root);
+                    continue;
+                }
+                for (int p = 0; p < s_landRootPrefixes.Length; p++)
+                {
+                    if (root.name.StartsWith(s_landRootPrefixes[p]))
+                    {
+                        Cache(root);
+                        break;
+                    }
+                }
+            }
+            GameObject host = GameObject.Find("TerrainGenerator");
+            if (host != null)
+            {
+                Transform ht = host.transform;
+                for (int c = 0; c < ht.childCount; c++)
+                {
+                    GameObject child = ht.GetChild(c).gameObject;
+                    if (child != null
+                        && !s_cachedSet.Contains(child)
+                        && IsLandRootName(child.name))
+                    {
+                        Cache(child);
+                    }
+                }
+            }
+        }
+
         /// <summary>Hides the land-side world when inSpace, restores it otherwise. Idempotent.</summary>
         public static void SetSpaceMode(bool inSpace)
         {
-            Collect(inSpace);
+            // Build #432: see the latch note above. Full collect
+            // on transition / world change / 600-frame backstop;
+            // root scan + new-roots-only renderer work between.
+            bool modeChanged =
+                s_lastAppliedMode != (inSpace ? 1 : 0);
+            bool fullCollect = modeChanged
+                || GameManager.CurrentWorld != s_lastCollectWorld
+                || Time.frameCount - s_lastFullCollectFrame >= 600;
+            int cachedBefore = s_cached.Count;
+            if (fullCollect)
+            {
+                s_lastFullCollectFrame = Time.frameCount;
+                s_lastCollectWorld = GameManager.CurrentWorld;
+                Collect(inSpace);
+            }
+            else
+            {
+                CollectRootsOnly();
+            }
             if (inSpace)
             {
-                SetLandRenderersEnabled(false);
+                if (fullCollect)
+                {
+                    SetLandRenderersEnabled(false);
+                }
+                else if (s_cached.Count > cachedBefore)
+                {
+                    SetLandRenderersEnabled(false, cachedBefore);
+                }
             }
             int changed = 0;
             for (int i = s_cached.Count - 1; i >= 0; i--)
@@ -430,10 +517,11 @@ namespace Groundfire
                     changed++;
                 }
             }
-            if (!inSpace)
+            if (!inSpace && modeChanged)
             {
                 SetLandRenderersEnabled(true);
             }
+            s_lastAppliedMode = inSpace ? 1 : 0;
             if (changed > 0)
             {
                 Debug.Log("[SpaceVisibility] " + (inSpace ? "Hid " : "Restored ")
