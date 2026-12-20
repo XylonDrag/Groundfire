@@ -259,6 +259,32 @@ namespace Groundfire
             return true;
         }
 
+        /// <summary>Build #437 (Jesse): sell unequipped
+        /// equipment — removes up to count owned copies of one
+        /// id and returns how many were removed. The caller
+        /// caps count at the unequipped (spare) copies
+        /// (KaamoClubStorage.SpareEquipmentCount), so a fitted
+        /// copy is never removed from under a ship; fitted
+        /// lists are not touched here at all.</summary>
+        public static int RemoveOwnedCopies(string equipmentId,
+            int count)
+        {
+            if (string.IsNullOrEmpty(equipmentId) || count <= 0)
+            {
+                return 0;
+            }
+            int removed = 0;
+            while (removed < count && owned.Remove(equipmentId))
+            {
+                removed++;
+            }
+            if (removed > 0)
+            {
+                Version++;
+            }
+            return removed;
+        }
+
         /// <summary>True when Fit(key, id) would succeed: the fit
         /// would add another copy (or replace a same-category
         /// item) without growing the list past the 20-slot cap.

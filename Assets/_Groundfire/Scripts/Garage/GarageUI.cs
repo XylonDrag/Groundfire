@@ -2231,7 +2231,7 @@ namespace Groundfire
             int[] modes = new int[] { 1, 5, 10, QtyMax };
             string[] labels = new string[]
             {
-                "Buy qty x1", "x5", "x10", "MAX"
+                "Qty x1", "x5", "x10", "MAX"
             };
             System.Action<int>[] actions = new System.Action<int>[modes.Length];
             int active = 0;
@@ -4509,9 +4509,11 @@ namespace Groundfire
             {
                 stats += "\n" + def.Notes;
             }
-            stats += "\nOwned ×" + spareCount + " — in cargo";
+            stats += "\nOwned ×" + spareCount + " — in cargo"
+                + " · unequipped ×" + UnequippedEquipmentCount(def);
 
-            GameObject rowGO = AddRow(96f);
+            // Build #437: taller row, as the catalogue row.
+            GameObject rowGO = AddRow(132f);
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
@@ -4526,6 +4528,18 @@ namespace Groundfire
             // the slot cap allows another copy — including a second
             // copy of an already-fitted item.
             fitButton.interactable = EquipmentLoadoutStore.CanFit(key, def.Id, selectedSlotEnv);
+            // Build #437 (Jesse): sell unequipped copies from
+            // the cargo list too — same quantity selector,
+            // refund and Kaamo STORE rule as the Equipment
+            // tab. Tap-only here (no hold): the row rebuilds
+            // after each sale, like FIT beside it.
+            EquipmentDef sellDef = def;
+            Button sellButton = CreateButton(rowGO.transform,
+                GearSellLabel(def), 20, sellColor,
+                delegate { SellEquipmentQuantity(sellDef); });
+            AddFixedSize(sellButton.gameObject, 210f, 64f);
+            sellButton.interactable =
+                UnequippedEquipmentCount(def) > 0;
         }
 
         // Build #354: GoF2 section header row (Ships / Primary
@@ -8162,7 +8176,8 @@ namespace Groundfire
                     + " · " + SlotEnvironments.Label(selectedSlotEnv)
                     + " fitted " + fitted.Count + " / "
                     + VehicleSlots.ForKey(key, selectedSlotEnv).Equipment
-                    + " slots. Buying fits at once; overflow goes to cargo.");
+                    + " slots. Buying fits at once; overflow goes to cargo. "
+                    + "Unequipped copies can be sold (60% refund).");
                 if (fitted.Count == 0)
                 {
                     AddInfoRow("Nothing fitted.");
@@ -8315,8 +8330,13 @@ namespace Groundfire
             }
             if (owned)
             {
+                // Build #437 (Jesse): the unequipped count is
+                // what SELL can take — owned minus fitted on
+                // every owned vehicle (the storage spare rule).
+                int unequipped = UnequippedEquipmentCount(def);
                 stats += fitted ? "\nOwned ×" + ownedCount + " — FITTED ×" + fittedCount + " on this vehicle"
                     : "\nOwned ×" + ownedCount;
+                stats += " · unequipped ×" + unequipped;
             }
             else
             {
@@ -8352,7 +8372,7 @@ namespace Groundfire
         /// of the tab and every other row refresh at the hold end
         /// (FlushHoldBuys). A Unity-null control (row destroyed by
         /// a rebuild) ends the update silently.</summary>
-        private void UpdateEquipmentRowLive(EquipmentDef def, string key, Text info, Button buyButton, Button fitButton)
+        private void UpdateEquipmentRowLive(EquipmentDef def, string key, Text info, Button buyButton, Button fitButton, Button sellButton = null)
         {
             if (def == null || info == null)
             {
@@ -8368,13 +8388,25 @@ namespace Groundfire
             {
                 fitButton.interactable = EquipmentFitLive(def, key);
             }
+            if (sellButton != null)
+            {
+                Text sellLabel = sellButton.GetComponentInChildren<Text>();
+                if (sellLabel != null)
+                {
+                    sellLabel.text = GearSellLabel(def);
+                }
+                sellButton.interactable =
+                    UnequippedEquipmentCount(def) > 0;
+            }
         }
 
         private void AddEquipmentCatalogueRow(EquipmentDef def, string key, GameManager gameManager)
         {
             string stats = EquipmentRowStats(def, key);
 
-            GameObject rowGO = AddRow(96f);
+            // Build #437: taller row — BUY / SELL / FIT narrow
+            // the info column and the notes wrap to more lines.
+            GameObject rowGO = AddRow(132f);
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
@@ -8388,6 +8420,17 @@ namespace Groundfire
             Button buyButton = CreateButton(rowGO.transform, GearBuyLabel(def.Price), 20, buyColor, null);
             AddFixedSize(buyButton.gameObject, 250f, 64f);
             buyButton.interactable = gameManager.Credits >= def.Price;
+            // Build #437 (Jesse): sell any unequipped equipment
+            // — SELL sits between BUY and FIT, live only while
+            // an unequipped copy exists (fitted copies must be
+            // unequipped first). At the owned Kaamo Club it
+            // reads STORE, like vehicle / commodity SELL there.
+            EquipmentDef sellDef = def;
+            Button sellButton = CreateButton(rowGO.transform,
+                GearSellLabel(def), 20, sellColor, null);
+            AddFixedSize(sellButton.gameObject, 210f, 64f);
+            sellButton.interactable =
+                UnequippedEquipmentCount(def) > 0;
             EquipmentDef fitDef = def;
             Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                 delegate { FitEquipment(fitDef); });
@@ -8410,9 +8453,18 @@ namespace Groundfire
             // once at the end (FlushHoldBuys).
             AttachHoldToBuy(buyButton,
                 () => BuyEquipmentQuantity(buyDef),
-                () => { BuyEquipmentQuantityQuiet(buyDef); UpdateEquipmentRowLive(buyDef, key, info, buyButton, fitButton); },
+                () => { BuyEquipmentQuantityQuiet(buyDef); UpdateEquipmentRowLive(buyDef, key, info, buyButton, fitButton, sellButton); },
                 () => GameManager.Instance != null
                     && GameManager.Instance.Credits >= buyDef.Price,
+                FlushHoldBuys);
+            // Build #437: hold-to-sell mirrors hold-to-buy —
+            // tap is the full sell, the repeat is quiet with a
+            // live row refresh, FlushHoldBuys saves + rebuilds
+            // once at hold end.
+            AttachHoldToBuy(sellButton,
+                () => SellEquipmentQuantity(sellDef),
+                () => { SellEquipmentQuantityQuiet(sellDef); UpdateEquipmentRowLive(sellDef, key, info, buyButton, fitButton, sellButton); },
+                () => UnequippedEquipmentCount(sellDef) > 0,
                 FlushHoldBuys);
         }
 
@@ -8744,6 +8796,197 @@ namespace Groundfire
             holdDirtyEquipment = true;
             RefreshHeader();
             ShowBuyEquipmentQuantityMessage(def, bought, requested);
+        }
+
+        /// <summary>Build #437 (Jesse): unequipped copies of
+        /// one equipment item — owned minus fitted on every
+        /// owned vehicle, the storage spare-copy rule
+        /// (KaamoClubStorage.SpareEquipmentCount). This is
+        /// what SELL may take; fitted copies are never sold
+        /// from under a ship, unequip first.</summary>
+        // Build #437: the catalogue asks this three times per
+        // row (stats, label, gate) and the spare rule scans
+        // every owned vehicle's fitted sets — cache per
+        // equipment-store version + fleet size, so a tab
+        // rebuild scans each item once. Buying/selling a
+        // vehicle changes the fleet size and clears it.
+        private static readonly Dictionary<string, int>
+            unequippedCache = new Dictionary<string, int>();
+        private static int unequippedCacheVersion = -1;
+        private static int unequippedCacheFleet = -1;
+
+        private static int UnequippedEquipmentCount(EquipmentDef def)
+        {
+            if (def == null)
+            {
+                return 0;
+            }
+            GameManager gm = GameManager.Instance;
+            int fleet = (gm != null && gm.OwnedVehicles != null
+                    ? gm.OwnedVehicles.Count : 0)
+                + ModManager.OwnedModIds.Count;
+            if (unequippedCacheVersion
+                    != EquipmentLoadoutStore.Version
+                || unequippedCacheFleet != fleet)
+            {
+                unequippedCache.Clear();
+                unequippedCacheVersion =
+                    EquipmentLoadoutStore.Version;
+                unequippedCacheFleet = fleet;
+            }
+            int cached;
+            if (unequippedCache.TryGetValue(def.Id, out cached))
+            {
+                return cached;
+            }
+            int spare = KaamoClubStorage.SpareEquipmentCount(def.Id);
+            int result = spare > 0 ? spare : 0;
+            unequippedCache[def.Id] = result;
+            return result;
+        }
+
+        /// <summary>Build #437: copies one SELL tap takes at
+        /// the chosen quantity — MAX is every unequipped copy,
+        /// a fixed quantity caps at what is unequipped.</summary>
+        private int EquipmentSellQty(EquipmentDef def)
+        {
+            int unequipped = UnequippedEquipmentCount(def);
+            return selectedQtyMode == QtyMax
+                ? unequipped
+                : Math.Min(selectedQtyMode, unequipped);
+        }
+
+        /// <summary>Build #437: SELL button label with the
+        /// chosen quantity and total refund ("SELL x5 · 300
+        /// cr"), mirroring GearBuyLabel. At the owned Kaamo
+        /// Club it reads STORE (own station, no credits — the
+        /// vehicle / commodity rule there).</summary>
+        private string GearSellLabel(EquipmentDef def)
+        {
+            int perCopy = Mathf.RoundToInt(
+                def.Price * SellRefundFraction);
+            if (AtKaamoStorageAccess)
+            {
+                int storeQty = EquipmentSellQty(def);
+                return selectedQtyMode == 1
+                    ? "STORE"
+                    : selectedQtyMode == QtyMax
+                        ? "STORE MAX x" + storeQty
+                        : "STORE x" + selectedQtyMode;
+            }
+            if (selectedQtyMode == 1)
+            {
+                return "SELL " + perCopy + " cr";
+            }
+            if (selectedQtyMode == QtyMax)
+            {
+                int qty = EquipmentSellQty(def);
+                return qty > 0
+                    ? "SELL MAX x" + qty + " · "
+                        + ((long)qty * perCopy) + " cr"
+                    : "SELL MAX · " + perCopy + " cr ea";
+            }
+            return "SELL x" + selectedQtyMode + " · "
+                + ((long)selectedQtyMode * perCopy) + " cr";
+        }
+
+        /// <summary>Build #437 (Jesse): the equipment sell
+        /// itself — remove the unequipped copies, pay the 60%
+        /// refund (or move them to storage at the owned Kaamo
+        /// Club). Shared by the tap (full sell) and the hold
+        /// repeat (quiet sell). Does NOT persist or refresh —
+        /// the caller does that. False when nothing is
+        /// unequipped (the message is shown inside).</summary>
+        private bool SellEquipmentCore(EquipmentDef def,
+            out int sold, out long refund, out bool toStorage)
+        {
+            sold = 0;
+            refund = 0;
+            toStorage = AtKaamoStorageAccess;
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || def == null)
+            {
+                return false;
+            }
+            int qty = EquipmentSellQty(def);
+            if (qty <= 0)
+            {
+                ShowMessage("No unequipped " + def.Name
+                    + " to sell — unequip a copy first.");
+                return false;
+            }
+            if (toStorage)
+            {
+                sold = KaamoClubStorage.StoreEquipmentQuantity(
+                    def.Id, qty);
+            }
+            else
+            {
+                sold = EquipmentLoadoutStore.RemoveOwnedCopies(
+                    def.Id, qty);
+                refund = (long)sold * Mathf.RoundToInt(
+                    def.Price * SellRefundFraction);
+                if (refund > 0)
+                {
+                    gameManager.AddCredits(
+                        (int)Math.Min(refund, int.MaxValue));
+                }
+            }
+            return sold > 0;
+        }
+
+        private void ShowSellEquipmentMessage(EquipmentDef def,
+            int sold, long refund, bool toStorage)
+        {
+            if (sold <= 0)
+            {
+                return;
+            }
+            ShowMessage(toStorage
+                ? "Moved " + sold + " unequipped " + def.Name
+                    + " to your Kaamo Club storage. No credits"
+                    + " — it's your station."
+                : "Sold " + sold + " unequipped " + def.Name
+                    + " for " + refund + " cr.");
+        }
+
+        /// <summary>Build #437: full sell (tap) — persist,
+        /// header, tab rebuild, message, exactly like the
+        /// full buy.</summary>
+        private void SellEquipmentQuantity(EquipmentDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (!SellEquipmentCore(def, out int sold,
+                    out long refund, out bool toStorage))
+            {
+                return;
+            }
+            GameManager.Instance.PersistEquipment();
+            RefreshHeader();
+            RefreshTabPreservingScroll();
+            ShowSellEquipmentMessage(def, sold, refund, toStorage);
+        }
+
+        /// <summary>Build #437: hold-repeat sell — quiet, like
+        /// the quiet buy; FlushHoldBuys persists + rebuilds
+        /// once at hold end.</summary>
+        private void SellEquipmentQuantityQuiet(EquipmentDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (!SellEquipmentCore(def, out int sold,
+                    out long refund, out bool toStorage))
+            {
+                return;
+            }
+            holdDirtyEquipment = true;
+            RefreshHeader();
+            ShowSellEquipmentMessage(def, sold, refund, toStorage);
         }
 
         private void FitEquipment(EquipmentDef def)
