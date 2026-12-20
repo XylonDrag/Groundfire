@@ -3345,6 +3345,16 @@ namespace Groundfire
             // list, Khador). Engaging it flies straight down and
             // loads the sky — no return gate, no portal.
             public bool IsHomePlanet;
+            // Build #428 (Jesse): a neighboring planet row,
+            // listed in space in DEST only (never Khador —
+            // the drive already reaches every world, and its
+            // jump would mis-handle a planet-approach row).
+            // Engaging it flies straight at that planet's disc
+            // and loads its space, same as lock + USE.
+            // NeighborWorld is the planet; World stays the
+            // current world (the row lives in this sky).
+            public bool IsNeighborPlanet;
+            public WorldId NeighborWorld;
         }
 
         /// <summary>
@@ -3652,6 +3662,44 @@ namespace Groundfire
                     World = GameManager.CurrentWorld
                 }, myPos);
             }
+            // Build #428 (Jesse): neighboring planets in DEST
+            // while in space — every other member of this
+            // world's system(s), the same set whose discs hang
+            // in this sky (GalaxyTravel.NeighborPlanetsFor).
+            // Inserted by distance to the disc centre, so they
+            // sort among the stations/gates by how far the
+            // planet actually reads. Space only: on land/sea
+            // there is no disc to fly at. Void Boss has no
+            // neighbors (NeighborPlanetsFor is empty there and
+            // TryNeighborCenter refuses), so no rows there.
+            if (inSpace && !underground)
+            {
+                GalaxyTravel.NeighborPlanetInfo[] neighbors =
+                    GalaxyTravel.NeighborPlanetsFor(
+                        GameManager.CurrentWorld);
+                for (int i = 0; i < neighbors.Length; i++)
+                {
+                    Vector3 neighborCenter;
+                    if (!SpaceEnvironment.TryNeighborCenter(
+                            GameManager.CurrentWorld,
+                            neighbors[i].World, out neighborCenter))
+                    {
+                        continue;
+                    }
+                    InsertDestinationByDistance(list,
+                        new AutopilotDestination
+                    {
+                        Name = neighbors[i].Name
+                            + " — neighboring planet (fly there)",
+                        Position = neighborCenter,
+                        IsJumpgate = false,
+                        IsNeighborPlanet = true,
+                        NeighborWorld = neighbors[i].World,
+                        Kind = StationKind.Space,
+                        World = GameManager.CurrentWorld
+                    }, myPos);
+                }
+            }
             if (!underground)
             {
                 InsertDestinationByDistance(list, new AutopilotDestination
@@ -3853,8 +3901,11 @@ namespace Groundfire
             List<AutopilotDestination> dest = GetAutopilotDestinations();
             for (int i = 0; i < dest.Count; i++)
             {
-                if (dest[i].IsJumpgate || dest[i].IsInterWorldGate)
+                if (dest[i].IsJumpgate || dest[i].IsInterWorldGate
+                    || dest[i].IsNeighborPlanet)
                 {
+                    // Build #428: neighbor-planet rows are
+                    // DEST-only (see IsNeighborPlanet).
                     continue;
                 }
                 list.Add(dest[i]);
@@ -3979,10 +4030,10 @@ namespace Groundfire
                 if (otherWorld == WorldId.VoidBoss)
                 {
                     // Build #416: Khador-only system — station
-                    // row always offered (100 cells), no gate row.
+                    // row always offered (25 cells, build #428), no gate row.
                     list.Add(new AutopilotDestination
                     {
-                        Name = "Void Boss Station — 100 Energy Cells",
+                        Name = "Void Boss Station — 25 Energy Cells",
                         Position = StationMaterials.StationDockPositionFor(WorldId.VoidBoss),
                         IsJumpgate = false,
                         IsInterWorldGate = false,
@@ -4438,6 +4489,20 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage(
                         "Descent unavailable — fly in space first", 2f);
+                }
+                return;
+            }
+            // Build #428 (Jesse): neighboring planet row —
+            // straight at its disc, its space loads, no
+            // gate/portal/cells (lock + USE flight).
+            if (destination.IsNeighborPlanet)
+            {
+                if (!SpaceEnvironment.BeginNeighborTravel(
+                        destination.NeighborWorld)
+                    && HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "Planet travel unavailable — fly in space first", 2f);
                 }
                 return;
             }
@@ -6188,7 +6253,7 @@ namespace Groundfire
                 || GameManager.CurrentWorld == WorldId.VoidBoss)
             {
                 if (HUD.IsCreated)
-                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 100 Energy Cells each way", 3.5f);
+                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 25 Energy Cells each way", 3.5f);
                 return;
             }
             if (!GalaxyTripGuardsPass(target))
@@ -6394,7 +6459,7 @@ namespace Groundfire
                 || GameManager.CurrentWorld == WorldId.VoidBoss)
             {
                 if (HUD.IsCreated)
-                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 100 Energy Cells each way", 3.5f);
+                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 25 Energy Cells each way", 3.5f);
                 return;
             }
             if (!GalaxyTripGuardsPass(target))

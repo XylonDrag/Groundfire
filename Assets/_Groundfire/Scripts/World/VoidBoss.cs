@@ -17,7 +17,7 @@ namespace Groundfire
     /// fires very destructive pink lasers from its two eyes, its
     /// tail and two guns below its head. It must be destroyed in
     /// one single battle: leaving the system (only possible by
-    /// Khador Drive, 100 Energy Cells each way) resets it to full
+    /// Khador Drive, 25 Energy Cells each way, build #428) resets it to full
     /// health. Defeat is saved per slot.
     /// Numbers beyond Jesse's spec (speed, laser damage/cadence,
     /// ranges) are Jewel's calls, flagged in the build notes.
@@ -25,7 +25,7 @@ namespace Groundfire
     public class VoidBoss : MonoBehaviour
     {
         public const float BossMaxHealth = 1000000f;
-        public const int KhadorCellCost = 100;
+        public const int KhadorCellCost = 25; // build #428 (Jesse): was 100
 
         private static VoidBoss s_instance;
         private static bool s_defeated;

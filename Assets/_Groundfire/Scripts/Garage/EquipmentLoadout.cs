@@ -134,6 +134,90 @@ namespace Groundfire
                 && FittedIds(key, env).Contains(equipmentId);
         }
 
+        /// <summary>Build #428 (Jesse): one-per-category
+        /// equipment is present in only ONE environment slot
+        /// set — a Khador Drive fitted in Space must not also
+        /// sit in Ground or Underwater. Compressor / Cabin
+        /// stack (GoF2), so they are exempt; the EquipAll boss
+        /// ship equips everything in every set (prior rule),
+        /// also exempt. Fitting a unique category in one set
+        /// MOVES it: the same-category item leaves the other
+        /// sets (it stays owned).</summary>
+        public static bool CategoryUniqueAcrossEnvironments(
+            EquipmentCategory category)
+        {
+            return category != EquipmentCategory.Compressor
+                && category != EquipmentCategory.Cabin;
+        }
+
+        /// <summary>Build #428: true when a unique category is
+        /// fitted in a DIFFERENT environment set of this
+        /// vehicle; names that set and item (for the hangar
+        /// message). False for stacking categories.</summary>
+        public static bool CategoryFittedInOtherEnvironment(
+            string key, EquipmentCategory category,
+            SlotEnvironment env, out SlotEnvironment otherEnv,
+            out EquipmentDef otherDef)
+        {
+            otherEnv = env;
+            otherDef = null;
+            if (!CategoryUniqueAcrossEnvironments(category))
+            {
+                return false;
+            }
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment candidate = SlotEnvironments.All[e];
+                if (candidate == env)
+                {
+                    continue;
+                }
+                List<EquipmentDef> fitted =
+                    FittedOfCategory(key, category, candidate);
+                if (fitted.Count > 0)
+                {
+                    otherEnv = candidate;
+                    otherDef = fitted[0];
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void RemoveCategoryFromOtherEnvironments(
+            string key, EquipmentCategory category,
+            SlotEnvironment env)
+        {
+            if (!CategoryUniqueAcrossEnvironments(category)
+                || VehicleSlots.ForKey(key, env).EquipAll)
+            {
+                return;
+            }
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment other = SlotEnvironments.All[e];
+                if (other == env)
+                {
+                    continue;
+                }
+                List<string> fitted;
+                if (!fittedByKey.TryGetValue(EnvKey(key, other),
+                        out fitted) || fitted == null)
+                {
+                    continue;
+                }
+                for (int i = fitted.Count - 1; i >= 0; i--)
+                {
+                    EquipmentDef old =
+                        EquipmentCatalogue.Find(fitted[i]);
+                    if (old != null && old.Category == category)
+                    {
+                        fitted.RemoveAt(i);
+                    }
+                }
+            }
+        }
+
         public static bool IsOwned(string equipmentId)
         {
             return !string.IsNullOrEmpty(equipmentId) && owned.Contains(equipmentId);
@@ -289,6 +373,10 @@ namespace Groundfire
                     }
                 }
             }
+            // Build #428 (Jesse): one set only — fitting here
+            // removes the same category from the other sets.
+            RemoveCategoryFromOtherEnvironments(key,
+                def.Category, env);
             fitted.Add(equipmentId);
             Version++;
             return true;
@@ -486,6 +574,17 @@ namespace Groundfire
                     {
                         return false;
                     }
+                }
+                // Build #428 (Jesse): already fitted in another
+                // environment set — auto-equip must not copy it
+                // into this one (Space fills first).
+                SlotEnvironment otherEnv;
+                EquipmentDef otherDef;
+                if (CategoryFittedInOtherEnvironment(key,
+                        def.Category, env, out otherEnv,
+                        out otherDef))
+                {
+                    return false;
                 }
             }
             return Fit(key, equipmentId, env);
@@ -733,6 +832,45 @@ namespace Groundfire
                             }
                         }
                         fittedByKey[EnvKey(saved.vehicleKey, env)] = fitted;
+                    }
+                    // Build #428 (Jesse): a unique category lives
+                    // in one set only. Existing saves (incl. the
+                    // old-save migration into all three sets)
+                    // keep the first set that has it — Space,
+                    // then Ground, then Underwater — and lose
+                    // the copies in the later sets (still owned,
+                    // refittable). EquipAll boss exempt.
+                    if (!VehicleSlots.ForKey(saved.vehicleKey,
+                            SlotEnvironment.Space).EquipAll)
+                    {
+                        HashSet<EquipmentCategory> seen =
+                            new HashSet<EquipmentCategory>();
+                        for (int e = 0;
+                            e < SlotEnvironments.All.Length; e++)
+                        {
+                            List<string> set = fittedByKey[EnvKey(
+                                saved.vehicleKey,
+                                SlotEnvironments.All[e])];
+                            for (int k = set.Count - 1; k >= 0; k--)
+                            {
+                                EquipmentDef def =
+                                    EquipmentCatalogue.Find(set[k]);
+                                if (def == null
+                                    || !CategoryUniqueAcrossEnvironments(
+                                        def.Category))
+                                {
+                                    continue;
+                                }
+                                if (seen.Contains(def.Category))
+                                {
+                                    set.RemoveAt(k);
+                                }
+                                else
+                                {
+                                    seen.Add(def.Category);
+                                }
+                            }
+                        }
                     }
                 }
             }

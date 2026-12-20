@@ -935,7 +935,7 @@ namespace Groundfire
         // as the 200 ground/air NPCs, and the presence gate
         // clears the far world's population, so only one
         // world's population simulates at a time.
-        public const int VosskSpaceNpcCount = 40;
+        public const int VosskSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-08 (build #256, Jesse — "a large variety of
         // many Terran ships in Terran space"): 40 neutral Terran
@@ -954,7 +954,7 @@ namespace Groundfire
         // (BecomeHostile); destroying one while neutral costs
         // -3 Terran standing (the existing NeutralDestroyedDelta
         // rule, same as a neutral Terran air NPC).
-        public const int TerranSpaceNpcCount = 40;
+        public const int TerranSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-08 (build #257, Jesse — "Nivelian Home World
         // and Space should be full of Nivelian ships, likewise
@@ -974,9 +974,9 @@ namespace Groundfire
         // Midorian: neutral until provoked, retaliation; Pirate:
         // neutral until the bribe is refused or a pirate is
         // shot, then all hostile).
-        public const int NivelianSpaceNpcCount = 40;
-        public const int MidorianSpaceNpcCount = 40;
-        public const int PirateSpaceNpcCount = 40;
+        public const int NivelianSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int MidorianSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int PirateSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-09 (build #307 — four copy worlds): 40 neutral
         // ships of the world's own faction in each copy world's
@@ -992,10 +992,10 @@ namespace Groundfire
         // Nivelian2 / Midorian2: neutral until provoked,
         // retaliation; Pirate2: neutral until the bribe is
         // refused or a pirate is shot, then all hostile).
-        public const int Vossk2SpaceNpcCount = 40;
-        public const int Nivelian2SpaceNpcCount = 40;
-        public const int Midorian2SpaceNpcCount = 40;
-        public const int Pirate2SpaceNpcCount = 40;
+        public const int Vossk2SpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int Nivelian2SpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int Midorian2SpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int Pirate2SpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-08 (build #260 — seven new home worlds):
         // 40 neutral ships of the world's own roster in each
@@ -1009,13 +1009,13 @@ namespace Groundfire
         // pool). All seven are neutral until provoked, under
         // their world's retaliation rule (see
         // TriggerVosskRetaliation generalisation below).
-        public const int OctopodSpaceNpcCount = 40;
-        public const int GreySpaceNpcCount = 40;
-        public const int BobolianSpaceNpcCount = 40;
-        public const int CetiSpaceNpcCount = 40;
-        public const int LeonidSpaceNpcCount = 40;
-        public const int OccularSpaceNpcCount = 40;
-        public const int OldOnesSpaceNpcCount = 40;
+        public const int OctopodSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int GreySpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int BobolianSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int CetiSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int LeonidSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int OccularSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
+        public const int OldOnesSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-08 (build #264 — Kaamo World, Jesse, SETTLED
         // 2026-12-08 ~01:44 EST: "All neutral npcs, no hostiles",
@@ -1028,7 +1028,7 @@ namespace Groundfire
         // of their own in GoF2, so faction purity cannot apply
         // here. All 40 are neutral, always — see
         // KaamoNoRetaliation (TriggerKaamoRetaliation).
-        public const int KaamoSpaceNpcCount = 40;
+        public const int KaamoSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-08 (build #266 — Water World, Jesse, SETTLED
         // 2026-12-08 ~01:52 EST: "Mixture NPCs"): 40 neutral
@@ -1042,7 +1042,7 @@ namespace Groundfire
         // All 40 are neutral-until-provoked under the world's
         // retaliation rule — see TriggerWaterRetaliation
         // (PROPOSED, design §6.3, not Jesse's decision).
-        public const int WaterSpaceNpcCount = 40;
+        public const int WaterSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-12 (build #377 — Sol planet worlds): 40
         // neutral mixture ships in each Sol planet world's
@@ -1052,14 +1052,14 @@ namespace Groundfire
         // raider cap — see SpawnSpaceNpc). PickMixtureShipId
         // via IsMixtureWorld; neutral-until-provoked under
         // the world's retaliation rule (TriggerSolRetaliation).
-        public const int SolSpaceNpcCount = 40;
+        public const int SolSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-15 (build #390 / v382 — Dune system): 40
         // neutral mixture ships in each Dune world's space —
         // the Pluto/Water model (own cap, PickMixtureShipId
         // via IsMixtureWorld, neutral-until-provoked under
         // the world's retaliation rule).
-        public const int DuneSpaceNpcCount = 40;
+        public const int DuneSpaceNpcCount = 20; // build #428: 40 -> 20, framerate (Jesse)
 
         // 2026-12-08 (build #266 — Water World): the sea count
         // — 12 Deep submarines in Water (PROPOSED, design §6.1:

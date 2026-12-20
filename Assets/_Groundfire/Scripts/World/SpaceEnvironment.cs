@@ -4169,6 +4169,78 @@ namespace Groundfire
             return started;
         }
 
+        /// <summary>Build #428 (Jesse): centre of a neighboring
+        /// planet's disc in host's space (DEST row distance), or
+        /// false if host has no such neighbor / bodies unbuilt.
+        /// Builds the neighbor set on demand like BeginHomeDescent
+        /// ensures the home body.</summary>
+        public static bool TryNeighborCenter(WorldId host,
+            WorldId neighbor, out Vector3 center)
+        {
+            center = Vector3.zero;
+            if (instance == null || host == WorldId.VoidBoss)
+            {
+                return false;
+            }
+            instance.BuildNeighborPlanets(host);
+            for (int i = 0; i < instance.neighborBodies.Count; i++)
+            {
+                NeighborBody body = instance.neighborBodies[i];
+                if (!body.IsHomePlanet && body.Host == host
+                    && body.World == neighbor)
+                {
+                    center = body.Center;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Build #428 (Jesse): fly to a neighboring
+        /// planet from the DEST picker — same planet-approach
+        /// flight as lock + USE (TravelToNeighbor), no gate,
+        /// no portal, no Energy Cells. False when not in space,
+        /// an approach already runs, or no such neighbor here.</summary>
+        public static bool BeginNeighborTravel(WorldId neighbor)
+        {
+            if (instance == null || !JumpGateSystem.IsInSpace)
+            {
+                return false;
+            }
+            if (instance.planetApproachPhase != PlanetApproachPhase.None)
+            {
+                return false;
+            }
+            WorldId current = GameManager.CurrentWorld;
+            if (current == WorldId.VoidBoss || neighbor == current)
+            {
+                return false;
+            }
+            instance.BuildNeighborPlanets(current);
+            NeighborBody target = null;
+            for (int i = 0; i < instance.neighborBodies.Count; i++)
+            {
+                NeighborBody body = instance.neighborBodies[i];
+                if (!body.IsHomePlanet && body.Host == current
+                    && body.World == neighbor)
+                {
+                    target = body;
+                    break;
+                }
+            }
+            if (target == null)
+            {
+                return false;
+            }
+            instance.SetNeighborLock(target, true);
+            bool started = instance.TravelToNeighbor(target, current);
+            if (!started)
+            {
+                instance.ClearNeighborLock();
+            }
+            return started;
+        }
+
         private void BuildNeighborPlanets(WorldId host)
         {
             // Build #417 (Jesse): no planet, no neighbour

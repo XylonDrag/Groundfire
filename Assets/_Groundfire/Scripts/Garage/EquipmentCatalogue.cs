@@ -646,14 +646,22 @@ namespace Groundfire
         /// MobileControls); false = it stays hidden.</summary>
         public static bool HasFittedKhadorDrive()
         {
-            List<string> fitted = EquipmentLoadoutStore.FittedIds(
-                EquipmentLoadoutStore.KeyForCurrentVehicle());
-            for (int i = 0; i < fitted.Count; i++)
+            // Build #428 (Jesse): the drive now lives in ONE
+            // environment set only, so check every set — one
+            // drive aboard powers the KAHDOR button on the
+            // ground, in the sky, underwater and in space.
+            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
             {
-                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                if (def != null && def.Category == EquipmentCategory.KhadorDrive)
+                List<string> fitted = EquipmentLoadoutStore.FittedIds(
+                    key, SlotEnvironments.All[e]);
+                for (int i = 0; i < fitted.Count; i++)
                 {
-                    return true;
+                    EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                    if (def != null && def.Category == EquipmentCategory.KhadorDrive)
+                    {
+                        return true;
+                    }
                 }
             }
             return false;

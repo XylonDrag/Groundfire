@@ -619,6 +619,14 @@ namespace Groundfire
         private GameObject khadorConfirmObj;
         private Text khadorConfirmText;
         private System.Action khadorConfirmYes;
+        // Build #428 (Jesse): the dialog's YES/NO buttons, so
+        // a refusal message can reuse the dialog with a single
+        // OK (see ShowKhadorMessage).
+        private Button khadorConfirmYesButton;
+        private Button khadorConfirmNoButton;
+        // Build #428 (Jesse): Galaxy prompt Khador button
+        // label — shows the Energy Cell cost + cells aboard.
+        private Text galaxyTravelKhadorLabel;
         // 2026-12-02 (Jesse): galaxy map (build 19) — a plain
         // child of the touch canvas like the KAHDOR picker
         // (build 85 revert — see BuildDestPicker; DEST has its
@@ -1306,13 +1314,15 @@ namespace Groundfire
             {
                 SetSchemeButtonPosition(schemeBrakeRect, 1f, 0f, 1032f, 50f);
             }
-            // LOCK — default in the left column (29, 272). 2026-12-04
+            // LOCK — default in the left column (29, 242;
+            // build #428, Jesse: left stack down 30 px).
+            // 2026-12-04
             // (build #97): Space Commander no longer moves it to
             // the right edge — the old AIM LOCK spot (TARGET's
             // home) is gone, row B is packed edge to edge, and the
             // tilt scheme frees the left thumb, so LOCK at home
             // is reachable as-is. TARGET still moves (below).
-            SetSchemeButtonPosition(schemeLockRect, 0f, 0f, 29f, 272f);
+            SetSchemeButtonPosition(schemeLockRect, 0f, 0f, 29f, 242f);
             // TARGET — default right-edge column (1235, 338, anchor
             // (1, 0.5)); SC moves it to the free left-column spot
             // (204, 340) — the old LOCK-home swap no longer fits,
@@ -5895,6 +5905,12 @@ namespace Groundfire
             safeBottomInset = safeBottom;
 
             // ---- Virtual joystick, bottom-left (fixed) ----
+            // Build #428 (Jesse): left stack down 30 px so
+            // DEST is not at the ship-stats panel — DEST 512,
+            // AUTO 422, KAHDOR 332, LOCK 242, joystick 103
+            // (10 px LOCK/joystick gap kept, joystick bottom
+            // edge 14). Flight pair stays 452/362 (RADAR /
+            // Space Commander TARGET clearance).
             // 2026-12-02 (Jesse): GoF2-sized — the ring is 178 px
             // across (GoF2's own stick is ~24.7% of screen height
             // in Jesse's GoF2 shots 187/188: ~230 px on a 945 px
@@ -5920,7 +5936,7 @@ namespace Groundfire
             joystickRingRect.anchorMin = new Vector2(0f, 0f);
             joystickRingRect.anchorMax = new Vector2(0f, 0f);
             joystickRingRect.pivot = new Vector2(0.5f, 0.5f);
-            joystickRingRect.anchoredPosition = new Vector2(safeLeft + 44f, safeBottom + 133f);
+            joystickRingRect.anchoredPosition = new Vector2(safeLeft + 44f, safeBottom + 103f);
             joystickRingRect.sizeDelta = new Vector2(178f, 178f);
             JoystickHandler joystick = ringObj.AddComponent<JoystickHandler>();
             joystick.owner = this;
@@ -6000,7 +6016,7 @@ namespace Groundfire
             schemeLockRect = lockRect;
             lockRect.anchorMin = new Vector2(0f, 0f);
             lockRect.anchorMax = new Vector2(0f, 0f);
-            lockRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 272f);
+            lockRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 242f);
             lockButton.onClick.AddListener(OnLockTapped);
             FitButtonToLabel(lockButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(lockButton.gameObject, RimRed);
@@ -6010,7 +6026,7 @@ namespace Groundfire
             RectTransform autoRect = autoButton.GetComponent<RectTransform>();
             autoRect.anchorMin = new Vector2(0f, 0f);
             autoRect.anchorMax = new Vector2(0f, 0f);
-            autoRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 452f);
+            autoRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 422f);
             autoButton.onClick.AddListener(OnAutoTapped);
             FitButtonToLabel(autoButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(autoButton.gameObject, RimCyan);
@@ -6153,7 +6169,7 @@ namespace Groundfire
             RectTransform destRect = destButton.GetComponent<RectTransform>();
             destRect.anchorMin = new Vector2(0f, 0f);
             destRect.anchorMax = new Vector2(0f, 0f);
-            destRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 542f);
+            destRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 512f);
             destButton.onClick.AddListener(OnDestTapped);
             FitButtonToLabel(destButton.gameObject, 76f, ButtonLabelPad);
             SetRimColor(destButton.gameObject, RimGold);
@@ -7409,7 +7425,7 @@ namespace Groundfire
             RectTransform kahdorRect = kahdorButton.GetComponent<RectTransform>();
             kahdorRect.anchorMin = new Vector2(0f, 0f);
             kahdorRect.anchorMax = new Vector2(0f, 0f);
-            kahdorRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 362f);
+            kahdorRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 332f);
             Text kahdorLabelText = kahdorButton.GetComponentInChildren<Text>();
             if (kahdorLabelText != null)
             {
@@ -9036,6 +9052,7 @@ namespace Groundfire
             yesRect.pivot = new Vector2(0.5f, 0f);
             yesRect.anchoredPosition = new Vector2(-115f, 24f);
             yesButton.onClick.AddListener(OnKhadorConfirmYes);
+            khadorConfirmYesButton = yesButton;
 
             Button noButton = CreateGalaxyMapTextButton(
                 panelObj.transform, "KhadorConfirmNo", "NO", 22,
@@ -9046,6 +9063,7 @@ namespace Groundfire
             noRect.pivot = new Vector2(0.5f, 0f);
             noRect.anchoredPosition = new Vector2(115f, 24f);
             noButton.onClick.AddListener(OnKhadorConfirmNo);
+            khadorConfirmNoButton = noButton;
 
             khadorConfirmObj.SetActive(false);
         }
@@ -9077,6 +9095,7 @@ namespace Groundfire
                 return;
             }
             khadorConfirmYes = onYes;
+            SetKhadorConfirmButtons("YES", true);
             khadorConfirmText.text =
                 "Travel to " + destinationName + "?\n\n"
                 + "This will cost " + cellCost + " Energy Cell"
@@ -9090,6 +9109,112 @@ namespace Groundfire
             }
             khadorConfirmObj.transform.SetAsLastSibling();
             khadorConfirmObj.SetActive(true);
+        }
+
+        // Build #428 (Jesse): YES label + NO visibility for
+        // the shared Khador dialog (confirm vs message).
+        private void SetKhadorConfirmButtons(string yesLabel,
+            bool showNo)
+        {
+            if (khadorConfirmYesButton != null)
+            {
+                Text yesText = khadorConfirmYesButton
+                    .GetComponentInChildren<Text>();
+                if (yesText != null)
+                {
+                    yesText.text = yesLabel;
+                }
+                khadorConfirmYesButton.gameObject.SetActive(true);
+            }
+            if (khadorConfirmNoButton != null)
+            {
+                khadorConfirmNoButton.gameObject.SetActive(showNo);
+            }
+        }
+
+        // Build #428 (Jesse — Galaxy Map Khador generally not
+        // working): a refusal the player can actually SEE.
+        // The old refusals were HUD toasts (canvas order 10)
+        // behind the Galaxy Map / picker (touch canvas 50)
+        // and the garage (100), so tapping Khador with too
+        // few Energy Cells — or overfull cargo docked —
+        // looked like nothing happened. This reuses the
+        // Khador dialog (reparented last-sibling, on top of
+        // whichever canvas opened it) with a single OK; the
+        // map/picker stays open underneath and nothing
+        // closes or leaves the garage.
+        private void ShowKhadorMessage(Transform parent,
+            string body)
+        {
+            if (khadorConfirmObj == null)
+            {
+                try { BuildKhadorConfirm(); }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] BuildKhadorConfirm failed: "
+                        + e.GetType().Name + ": " + e.Message);
+                }
+            }
+            if (khadorConfirmObj == null || khadorConfirmText == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(body, 4f);
+                }
+                return;
+            }
+            khadorConfirmYes = null;
+            SetKhadorConfirmButtons("OK", false);
+            khadorConfirmText.text = body;
+            if (parent != null)
+            {
+                khadorConfirmObj.transform.SetParent(parent, false);
+            }
+            khadorConfirmObj.transform.SetAsLastSibling();
+            khadorConfirmObj.SetActive(true);
+        }
+
+        // Build #428 (Jesse): the shared in-place Khador
+        // refusals — overfull cargo while docked (leaving
+        // would be refused after the map closed) and not
+        // enough Energy Cells. True = refused, message shown
+        // in the dialog; the caller returns without closing
+        // anything. No rule changes: same costs, same
+        // overfull rule, just visible.
+        private bool KhadorRefusedInPlace(Transform parent,
+            TargetLockSystem.AutopilotDestination dest)
+        {
+            if (GarageUI.GarageOpen
+                && EconomyManager.Instance != null
+                && EconomyManager.Instance.CargoOverfullBy > 0)
+            {
+                ShowKhadorMessage(parent,
+                    "Your cargo is overfull by "
+                    + EconomyManager.Instance.CargoOverfullBy
+                    + " t.\n\nYou cannot leave the hangar until "
+                    + "your cargo is below full — sell or store "
+                    + "cargo first, then use the Khador Drive.");
+                return true;
+            }
+            if (!KahdorJump.HasEnergyCellsFor(dest))
+            {
+                // Jesse 2026-12-19: popup states the amount
+                // needed, aboard, and still to get — Khador
+                // works to near (cheap) systems and refused
+                // far ones silently, which read as broken.
+                int cellCost = KahdorJump.EnergyCellCostFor(dest);
+                int cellsAboard = KahdorJump.EnergyCellCount();
+                ShowKhadorMessage(parent,
+                    "NOT ENOUGH ENERGY CELLS\n\nTravel to "
+                    + dest.Name + " needs " + cellCost
+                    + " Energy Cells.\nYou have " + cellsAboard
+                    + " aboard — you need "
+                    + (cellCost - cellsAboard)
+                    + " more.\n\nBuy Energy Cells in Trading "
+                    + "at any hangar.");
+                return true;
+            }
+            return false;
         }
 
         private void HideKhadorConfirm()
@@ -10557,6 +10682,8 @@ namespace Groundfire
                 khadorRect.pivot = new Vector2(0.5f, 1f);
                 khadorRect.anchoredPosition = new Vector2(0f, -348f);
                 khadorButton.onClick.AddListener(OnGalaxyTravelKhador);
+                galaxyTravelKhadorLabel =
+                    khadorButton.GetComponentInChildren<Text>();
 
                 Button noThanksButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
                     "GalaxyTravelNoThanks", "No thanks", 18, new Vector2(440f, 56f));
@@ -11978,6 +12105,7 @@ namespace Groundfire
                 ? TargetLockSystem.GalaxySubDestination.SpaceStation
                 : TargetLockSystem.GalaxySubDestination.PlanetGround;
             RefreshGalaxySubDestinationButtons();
+            RefreshGalaxyKhadorButtonLabel();
             if (galaxyTravelPromptTitle != null)
             {
                 // 2026-12-12 (build #375): a Sol planet prompt
@@ -12037,6 +12165,37 @@ namespace Groundfire
             galaxySubDestination =
                 (TargetLockSystem.GalaxySubDestination)sub;
             RefreshGalaxySubDestinationButtons();
+            RefreshGalaxyKhadorButtonLabel();
+        }
+
+        // Build #428 (Jesse): the prompt's Khador button
+        // states its price before the tap — exact Energy
+        // Cell cost for the picked sub-destination and the
+        // cells aboard (the button used to show no cost, and
+        // the refusal toast hid behind the map). The Void
+        // Boss gate-build choice is free and says so.
+        private void RefreshGalaxyKhadorButtonLabel()
+        {
+            if (galaxyTravelKhadorLabel == null)
+            {
+                return;
+            }
+            if (VoidBoss.AwaitingGateChoice
+                && GameManager.CurrentWorld == WorldId.VoidBoss
+                && galaxyTravelPromptWorld != WorldId.VoidBoss)
+            {
+                galaxyTravelKhadorLabel.text =
+                    "Build jump gate (no Energy Cells)";
+                return;
+            }
+            TargetLockSystem.AutopilotDestination dest =
+                TargetLockSystem.KhadorDestinationFor(
+                    galaxyTravelPromptWorld, galaxySubDestination);
+            galaxyTravelKhadorLabel.text =
+                "Use Khador Drive — "
+                + KahdorJump.EnergyCellCostFor(dest)
+                + " cells, have "
+                + KahdorJump.EnergyCellCount();
         }
 
         private void RefreshGalaxySubDestinationButtons()
@@ -12177,14 +12336,17 @@ namespace Groundfire
             int solPlanet = galaxyTravelPromptSolPlanet;
             TargetLockSystem.AutopilotDestination dest =
                 TargetLockSystem.KhadorDestinationFor(world, sub);
-            if (!KahdorJump.HasEnergyCellsFor(dest))
+            // Build #428 (Jesse): refusals show in the dialog
+            // on top of the map, in place — the old toast hid
+            // behind it (see KhadorRefusedInPlace).
+            Transform khadorParent = galaxyMapPicker != null
+                ? galaxyMapPicker.transform.parent : null;
+            if (KhadorRefusedInPlace(khadorParent, dest))
             {
-                KahdorJump.ShowNoEnergyCells(dest);
                 return;
             }
             ShowKhadorConfirm(
-                galaxyMapPicker != null
-                    ? galaxyMapPicker.transform.parent : null,
+                khadorParent,
                 dest.Name,
                 KahdorJump.EnergyCellCostFor(dest),
                 delegate
@@ -12210,6 +12372,20 @@ namespace Groundfire
                 else
                 {
                     lockSystem.BeginKhadorTrip(world, sub);
+                }
+            }
+            else
+            {
+                // Build #428 (Jesse): no lock system must not
+                // silently swallow the confirmed trip (map
+                // already closed) — jump directly, same
+                // destination the confirmation quoted.
+                KahdorJump.Ensure();
+                if (KahdorJump.Instance != null)
+                {
+                    KahdorJump.Instance.BeginJump(
+                        TargetLockSystem.KhadorDestinationFor(
+                            world, sub));
                 }
             }
         }
@@ -12415,9 +12591,12 @@ namespace Groundfire
             // picker stays open and a garage pick does NOT
             // leave the garage, so Energy Cells can be bought
             // in Trading right there (every hangar stocks them).
-            if (!KahdorJump.HasEnergyCellsFor(dest))
+            // Build #428 (Jesse): visible in-place refusals,
+            // same as the Galaxy Map (see KhadorRefusedInPlace).
+            Transform khadorParent = kahdorPickerObj != null
+                ? kahdorPickerObj.transform.parent : null;
+            if (KhadorRefusedInPlace(khadorParent, dest))
             {
-                KahdorJump.ShowNoEnergyCells(dest);
                 return;
             }
             // Build #417 (Jesse): confirm the Energy Cell cost
@@ -12425,8 +12604,7 @@ namespace Groundfire
             // NO leaves everything exactly as it was.
             TargetLockSystem.AutopilotDestination capturedDest = dest;
             ShowKhadorConfirm(
-                kahdorPickerObj != null
-                    ? kahdorPickerObj.transform.parent : null,
+                khadorParent,
                 dest.Name
                     + (dest.World != GameManager.CurrentWorld
                         ? " — " + GalaxyTravel.DisplayName(dest.World)

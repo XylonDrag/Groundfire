@@ -8736,6 +8736,15 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #428 (Jesse): unique equipment lives in one
+            // set only — capture where it sits now so the
+            // message can say it moved.
+            SlotEnvironment movedFromEnv;
+            EquipmentDef movedFromDef;
+            bool movesSet = EquipmentLoadoutStore
+                .CategoryFittedInOtherEnvironment(key, def.Category,
+                    selectedSlotEnv, out movedFromEnv,
+                    out movedFromDef);
             bool fittedNow = EquipmentLoadoutStore.Fit(key, def.Id, selectedSlotEnv);
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
@@ -8744,7 +8753,15 @@ namespace Groundfire
             }
             ReapplyEquipmentToLiveVehicle();
             RefreshTabPreservingScroll();
-            if (fittedNow)
+            if (fittedNow && movesSet)
+            {
+                ShowMessage("Fitted " + def.Name + " in the "
+                    + SlotEnvironments.Label(selectedSlotEnv)
+                    + " set — moved out of the "
+                    + SlotEnvironments.Label(movedFromEnv)
+                    + " set (one per ship).");
+            }
+            else if (fittedNow)
             {
                 ShowMessage("Fitted " + def.Name + ".");
             }

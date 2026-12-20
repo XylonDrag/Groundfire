@@ -59,11 +59,17 @@ public class KahdorJump : MonoBehaviour
     // minimum 1. Rate is Jewel's call.
     public const float EnergyCellMetresPerCell = 100000f;
 
+    // Build #428 (Jesse): no trip costs more than this many
+    // Energy Cells, to any world — Void Boss included (its
+    // flat cost is 25, was 100). Near trips still cost by
+    // distance under the cap.
+    public const int MaxEnergyCellCost = 25;
+
     /// <summary>Energy Cells a jump of this distance costs.</summary>
     public static int EnergyCellCostForDistance(float metres)
     {
-        return Mathf.Max(1,
-            Mathf.CeilToInt(metres / EnergyCellMetresPerCell));
+        return Mathf.Min(MaxEnergyCellCost, Mathf.Max(1,
+            Mathf.CeilToInt(metres / EnergyCellMetresPerCell)));
     }
 
     /// <summary>Energy Cells a jump to dest from fromPos
@@ -73,12 +79,14 @@ public class KahdorJump : MonoBehaviour
     public static int EnergyCellCostFor(
         TargetLockSystem.AutopilotDestination dest, Vector3 fromPos)
     {
-        // Build #416 (Jesse): Void Boss system is Khador-only,
-        // exactly 100 Energy Cells to reach it, 100 to leave.
+        // Build #416 (Jesse): Void Boss system is Khador-only.
+        // Build #428 (Jesse): exactly 25 Energy Cells to reach
+        // it, 25 to leave — and 25 is the cap for any world.
         if (dest.World == WorldId.VoidBoss
             || GameManager.CurrentWorld == WorldId.VoidBoss)
         {
-            return VoidBoss.KhadorCellCost;
+            return Mathf.Min(MaxEnergyCellCost,
+                VoidBoss.KhadorCellCost);
         }
         return EnergyCellCostForDistance(
             Vector3.Distance(dest.Position, fromPos));
