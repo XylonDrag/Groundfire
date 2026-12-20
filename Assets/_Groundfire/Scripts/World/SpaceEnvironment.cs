@@ -533,6 +533,17 @@ namespace Groundfire
         private System.Collections.Generic.Dictionary<Material, Material> backdropStarMats =
             new System.Collections.Generic.Dictionary<Material, Material>();
         private Camera cachedNebulaCam;
+        // Build #427 (Jesse v415 video: space choppy, land fine):
+        // the active backdrop pair, cached so UpdateBackdropShells
+        // (Update + LateUpdate) does not scan every shell built so
+        // far twice a frame. Full scan only on world/show change
+        // or every 120 frames (self-heal, see UpdateBackdropShells).
+        private Transform activeNebulaShell;
+        private Transform activeStarShell;
+        private WorldId backdropAppliedWorld;
+        private bool backdropAppliedShow;
+        private bool backdropAppliedValid;
+        private int backdropAppliedFrame = -100000;
         // Build #417 (Jesse): relevant 4K wrap background per
         // space area (Resources/SpaceBackgrounds/<theme>),
         // cached by theme — see SpaceBackgroundThemeFor.
@@ -663,6 +674,19 @@ namespace Groundfire
             new System.Collections.Generic.List<NeighborBody>();
         private readonly System.Collections.Generic.Dictionary<WorldId, GameObject> neighborRoots =
             new System.Collections.Generic.Dictionary<WorldId, GameObject>();
+        // Build #427: current host's neighbor bodies, cached —
+        // the per-frame label/marker/lock loops used to walk every
+        // body of every host built and skip by Host. Rebuilt when
+        // the host changes or bodies are added. Root toggling is
+        // cached the same way (120-frame self-heal).
+        private readonly System.Collections.Generic.List<NeighborBody> currentNeighborBodies =
+            new System.Collections.Generic.List<NeighborBody>();
+        private WorldId neighborCacheWorld;
+        private int neighborCacheCount = -1;
+        private WorldId neighborRootAppliedWorld;
+        private bool neighborRootAppliedInSpace;
+        private bool neighborRootAppliedValid;
+        private int neighborRootAppliedFrame = -100000;
         private readonly System.Collections.Generic.HashSet<WorldId> neighborHostsBuilt =
             new System.Collections.Generic.HashSet<WorldId>();
         // One textured material + one atmosphere material per
@@ -3612,8 +3636,15 @@ namespace Groundfire
             MeshRenderer mr = shell.AddComponent<MeshRenderer>();
             // Unlit — the nebula is its own light, like the stars
             // (the space ambient is near-black, so a Lit material
-            // would render the texture almost black). Double-sided
-            // (Cull Off) so the inside of the sphere renders.
+            // would render the texture almost black). Build #427
+            // (Jesse v415 video: space choppy, land fine): Cull
+            // Front, not Cull Off — the sphere winding faces
+            // outward (planets from the same mesh render from
+            // outside with default Cull Back), so from inside only
+            // the back faces are the visible sky. Cull Off drew
+            // BOTH hemispheres full-screen every frame (4K texture,
+            // ZTest Always): twice the backdrop fill for the same
+            // image.
             // Rendered FIRST (Background queue) with no depth
             // write, like a skybox: the planet, station, gates,
             // stars and NPCs — all drawn later — paint over it
@@ -3631,7 +3662,7 @@ namespace Groundfire
             float bgOffset = ((int)world * 0.6180339887f) % 1f;
             mat.SetTextureOffset("_BaseMap",
                 new Vector2(bgOffset, 0f));
-            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Front);
             mat.SetInt("_ZWrite", 0);
             // Build #391 follow-up: ZTest Always — the shell is
             // the sky, drawn first in the Background queue; nothing
@@ -5658,14 +5689,23 @@ namespace Groundfire
             // 2026-12-05 (build #152): the shared helper — textured
             // discs pulse near-opaque, plain discs keep the old
             // faint pulse (identical formula, same 1.3 phase).
+            // Build #427: only the current world's discs can be
+            // on screen — pulsing every disc built so far, every
+            // frame, grew with every world visited.
             for (int i = 0; i < returnGateDiscMats.Count; i++)
             {
-                JumpGateSystem.PulseGateDisc(returnGateDiscMats[i], returnGateDiscWorlds[i], Time.time, 1.3f);
+                if (returnGateDiscWorlds[i] == GameManager.CurrentWorld)
+                {
+                    JumpGateSystem.PulseGateDisc(returnGateDiscMats[i], returnGateDiscWorlds[i], Time.time, 1.3f);
+                }
             }
             // Same pulse for the inter-world rings' discs.
             for (int i = 0; i < interWorldGateDiscMats.Count; i++)
             {
-                JumpGateSystem.PulseGateDisc(interWorldGateDiscMats[i], interWorldGateDiscWorlds[i], Time.time, 1.3f);
+                if (interWorldGateDiscWorlds[i] == GameManager.CurrentWorld)
+                {
+                    JumpGateSystem.PulseGateDisc(interWorldGateDiscMats[i], interWorldGateDiscWorlds[i], Time.time, 1.3f);
+                }
             }
             // Backdrop shells (build #391 follow-up — see
             // UpdateBackdropShells). Run in Update and LateUpdate
@@ -5800,37 +5840,68 @@ namespace Groundfire
                     RenderSettings.fog = false;
                 }
             }
-            for (int i = 0; i < nebulaShells.Count; i++)
+            // Build #427: this runs in Update AND LateUpdate; the
+            // full scan over every shell built so far now runs
+            // only when the shown world/show state changes, when
+            // the active shell is missing (built on demand above),
+            // or every 120 frames — the periodic pass keeps the
+            // self-heal against GroundVisibility disabling shell
+            // renderers / deactivating shells. Between scans only
+            // the cached active pair is camera-centred.
+            bool rescan = !backdropAppliedValid
+                || backdropAppliedShow != show
+                || backdropAppliedWorld != current
+                || (show && (activeNebulaShell == null
+                    || activeStarShell == null))
+                || Time.frameCount - backdropAppliedFrame >= 120;
+            if (rescan)
             {
-                bool active = show && nebulaWorlds[i] == current;
-                if (nebulaShells[i].gameObject.activeSelf != active)
+                backdropAppliedValid = true;
+                backdropAppliedShow = show;
+                backdropAppliedWorld = current;
+                backdropAppliedFrame = Time.frameCount;
+                activeNebulaShell = null;
+                activeStarShell = null;
+                for (int i = 0; i < nebulaShells.Count; i++)
                 {
-                    nebulaShells[i].gameObject.SetActive(active);
+                    bool active = show && nebulaWorlds[i] == current;
+                    if (nebulaShells[i].gameObject.activeSelf != active)
+                    {
+                        nebulaShells[i].gameObject.SetActive(active);
+                        if (active)
+                        {
+                            EnableShellRenderers408(nebulaShells[i]);
+                        }
+                    }
                     if (active)
                     {
-                        EnableShellRenderers408(nebulaShells[i]);
+                        activeNebulaShell = nebulaShells[i];
                     }
                 }
-                if (active)
+                for (int i = 0; i < starShells.Count; i++)
                 {
-                    nebulaShells[i].position = camPos;
+                    bool active = show && starWorlds[i] == current;
+                    if (starShells[i].gameObject.activeSelf != active)
+                    {
+                        starShells[i].gameObject.SetActive(active);
+                        if (active)
+                        {
+                            EnableShellRenderers408(starShells[i]);
+                        }
+                    }
+                    if (active)
+                    {
+                        activeStarShell = starShells[i];
+                    }
                 }
             }
-            for (int i = 0; i < starShells.Count; i++)
+            if (show && activeNebulaShell != null)
             {
-                bool active = show && starWorlds[i] == current;
-                if (starShells[i].gameObject.activeSelf != active)
-                {
-                    starShells[i].gameObject.SetActive(active);
-                    if (active)
-                    {
-                        EnableShellRenderers408(starShells[i]);
-                    }
-                }
-                if (active)
-                {
-                    starShells[i].position = camPos;
-                }
+                activeNebulaShell.position = camPos;
+            }
+            if (show && activeStarShell != null)
+            {
+                activeStarShell.position = camPos;
             }
             UpdateGinoyaSupernova(show && Gof2Data.IsGinoyaWorld(current), camPos);
         }
@@ -6088,13 +6159,42 @@ namespace Groundfire
                     }
                 }
             }
-            foreach (System.Collections.Generic.KeyValuePair<WorldId, GameObject> entry
-                in neighborRoots)
+            // Build #427: root toggling cached like the backdrop
+            // shells — full dictionary scan only on host/space
+            // change or every 120 frames (self-heal).
+            if (!neighborRootAppliedValid
+                || neighborRootAppliedInSpace != inSpace
+                || neighborRootAppliedWorld != current
+                || Time.frameCount - neighborRootAppliedFrame >= 120)
             {
-                bool show = inSpace && entry.Key == current;
-                if (entry.Value != null && entry.Value.activeSelf != show)
+                neighborRootAppliedValid = true;
+                neighborRootAppliedInSpace = inSpace;
+                neighborRootAppliedWorld = current;
+                neighborRootAppliedFrame = Time.frameCount;
+                foreach (System.Collections.Generic.KeyValuePair<WorldId, GameObject> entry
+                    in neighborRoots)
                 {
-                    entry.Value.SetActive(show);
+                    bool show = inSpace && entry.Key == current;
+                    if (entry.Value != null && entry.Value.activeSelf != show)
+                    {
+                        entry.Value.SetActive(show);
+                    }
+                }
+            }
+            // Build #427: cache this host's bodies for the three
+            // per-frame loops below.
+            if (neighborCacheWorld != current
+                || neighborCacheCount != neighborBodies.Count)
+            {
+                neighborCacheWorld = current;
+                neighborCacheCount = neighborBodies.Count;
+                currentNeighborBodies.Clear();
+                for (int i = 0; i < neighborBodies.Count; i++)
+                {
+                    if (neighborBodies[i].Host == current)
+                    {
+                        currentNeighborBodies.Add(neighborBodies[i]);
+                    }
                 }
             }
             if (!inSpace)
@@ -6140,10 +6240,10 @@ namespace Groundfire
             // so +Z must point AWAY from the camera. The old
             // yaw pointed +Z at the camera, showing the back
             // of the text. +180 turns the readable face to us.
-            for (int i = 0; i < neighborBodies.Count; i++)
+            for (int i = 0; i < currentNeighborBodies.Count; i++)
             {
-                NeighborBody body = neighborBodies[i];
-                if (body.Host != current || body.Label == null)
+                NeighborBody body = currentNeighborBodies[i];
+                if (body.Label == null)
                 {
                     continue;
                 }
@@ -6185,11 +6285,10 @@ namespace Groundfire
             // near surface toward the camera, billboarded, at
             // a fixed fraction of the (possibly approach-
             // grown) disc radius.
-            for (int i = 0; i < neighborBodies.Count; i++)
+            for (int i = 0; i < currentNeighborBodies.Count; i++)
             {
-                NeighborBody body = neighborBodies[i];
-                if (body.Host != current
-                    || body.GateMarkerTransform == null)
+                NeighborBody body = currentNeighborBodies[i];
+                if (body.GateMarkerTransform == null)
                 {
                     continue;
                 }
@@ -6242,13 +6341,9 @@ namespace Groundfire
             float candidateAngle = float.MaxValue;
             float lockedAngle = float.MaxValue;
             float lockedBreakAngle = 0f;
-            for (int i = 0; i < neighborBodies.Count; i++)
+            for (int i = 0; i < currentNeighborBodies.Count; i++)
             {
-                NeighborBody body = neighborBodies[i];
-                if (body.Host != current)
-                {
-                    continue;
-                }
+                NeighborBody body = currentNeighborBodies[i];
                 Vector3 toBody = body.Center - ray.origin;
                 float distance = toBody.magnitude;
                 float angle = Vector3.Angle(ray.direction, toBody);
@@ -7721,6 +7816,10 @@ namespace Groundfire
         private static int s_skyHideCheckFrame;
 
         private GameObject[] asteroids = new GameObject[AsteroidCount];
+        // Build #427: components cached at build — Update used to
+        // GetComponent both, per rock, per belt, per frame.
+        private Asteroid[] rockComponents = new Asteroid[AsteroidCount];
+        private MeshRenderer[] rockRenderers = new MeshRenderer[AsteroidCount];
         private Vector3[] tumbleAxes = new Vector3[AsteroidCount];
         private float[] tumbleSpeeds = new float[AsteroidCount];
 
@@ -8286,6 +8385,8 @@ namespace Groundfire
                 // Same seeded stream, so the belt is unchanged.
                 Asteroid asteroid = go.AddComponent<Asteroid>();
                 asteroid.Init(i, scale, rng);
+                rockComponents[i] = asteroid;
+                rockRenderers[i] = mr;
                 tumbleAxes[i] = new Vector3(
                     (float)rng.NextDouble() * 2f - 1f,
                     (float)rng.NextDouble() * 2f - 1f,
@@ -8328,8 +8429,7 @@ namespace Groundfire
                 {
                     continue;
                 }
-                MeshRenderer mr =
-                    asteroids[i].GetComponent<MeshRenderer>();
+                MeshRenderer mr = rockRenderers[i];
                 if (mr != null)
                 {
                     mr.enabled = false;
@@ -8368,24 +8468,9 @@ namespace Groundfire
                 }
                 return;
             }
-            // Build #404: in space, intact rocks draw — undo any
-            // ground self-hide the renderer-restore missed
-            // (was-state recorded after the self-hide).
-            for (int i = 0; i < asteroids.Length; i++)
-            {
-                if (asteroids[i] == null || !asteroids[i].activeSelf)
-                {
-                    continue;
-                }
-                Asteroid rock = asteroids[i].GetComponent<Asteroid>();
-                MeshRenderer mr =
-                    asteroids[i].GetComponent<MeshRenderer>();
-                if (mr != null && rock != null && rock.IsIntact
-                    && !mr.enabled)
-                {
-                    mr.enabled = true;
-                }
-            }
+            // Build #427: far belts return BEFORE the restore
+            // loop — it used to run for every belt built, with two
+            // GetComponent lookups per rock, every frame in space.
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
             // the far world's belt doesn't tumble — 24 asteroids a
             // world, every frame, 20,000 m away past the far plane.
@@ -8393,6 +8478,24 @@ namespace Groundfire
             if (World != GameManager.CurrentWorld)
             {
                 return;
+            }
+            // Build #404: in space, intact rocks draw — undo any
+            // ground self-hide the renderer-restore missed
+            // (was-state recorded after the self-hide). Cached
+            // components (build #427), current belt only.
+            for (int i = 0; i < asteroids.Length; i++)
+            {
+                if (asteroids[i] == null || !asteroids[i].activeSelf)
+                {
+                    continue;
+                }
+                Asteroid rock = rockComponents[i];
+                MeshRenderer mr = rockRenderers[i];
+                if (mr != null && rock != null && rock.IsIntact
+                    && !mr.enabled)
+                {
+                    mr.enabled = true;
+                }
             }
             for (int i = 0; i < AsteroidCount; i++)
             {

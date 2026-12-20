@@ -661,9 +661,28 @@ namespace Groundfire
         /// GetLiveNpcs() (Terran only) should use this instead when
         /// the player can be in either world.
         /// </summary>
+        // Build #427 (Jesse v415 video: space choppy, land
+        // fine): the merged live list, built at most once per
+        // frame and shared. Every caller only reads it (lock
+        // validation, sight lock, turrets, missiles, equipment,
+        // separation); before this, each call allocated a fresh
+        // list and re-walked every spawner, several times a
+        // frame, over a population that in space also carries
+        // the 40 space NPCs. A spawn/death mid-frame is visible
+        // from the next frame.
+        private static readonly List<NpcAI> s_liveNpcCache =
+            new List<NpcAI>();
+        private static int s_liveNpcCacheFrame = -1;
+
         public static List<NpcAI> GetAllLiveNpcs()
         {
-            List<NpcAI> live = new List<NpcAI>();
+            if (s_liveNpcCacheFrame == Time.frameCount)
+            {
+                return s_liveNpcCache;
+            }
+            s_liveNpcCacheFrame = Time.frameCount;
+            List<NpcAI> live = s_liveNpcCache;
+            live.Clear();
             foreach (NpcSpawner spawner in s_instances.Values)
             {
                 if (spawner != null)

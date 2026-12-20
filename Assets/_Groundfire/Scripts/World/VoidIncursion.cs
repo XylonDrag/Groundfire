@@ -17,7 +17,15 @@
 // player on the ground are strafed with tracers/impacts, and the
 // ships' own hostile AI hunts Keith in the air as usual.
 // Excluded: Void Boss system (no planet). Every other planet —
-// Dune, water, Void itself included — can be hit.
+// water and Void itself included — can be hit.
+//
+// Build #427 (Jesse 2026-12-19): "The void incursions should not
+// happen in the dune system." All 24 Dune worlds (Arrakis..Sikun,
+// WorldData.IsDuneWorld) are excluded: no timer, no wormhole, no
+// message, no announcement there, and arriving in the Dune system
+// mid-incursion cancels the live incursion. IsDuneWorld is the
+// Dune-only helper — GoF2/Neox/Extra generic worlds still get
+// incursions.
 //
 // Build #425 (Jesse): incursions must not start until the user
 // starts a new game or loads an existing game — the planet-wide
@@ -109,6 +117,13 @@ namespace Groundfire
                 && !MainMenuUI.Instance.IsShowing;
         }
 
+        // Build #427 (Jesse): no incursions anywhere in the
+        // Dune system (all 24 Dune worlds).
+        private static bool InDuneSystem()
+        {
+            return WorldData.IsDuneWorld(GameManager.CurrentWorld);
+        }
+
         private bool OnPlanet()
         {
             if (!GameInProgress())
@@ -121,6 +136,10 @@ namespace Groundfire
                 return false;
             }
             if (GameManager.CurrentWorld == WorldId.VoidBoss)
+            {
+                return false;
+            }
+            if (InDuneSystem())
             {
                 return false;
             }
@@ -168,6 +187,36 @@ namespace Groundfire
                 UpdateTracers(now);
                 return;
             }
+            if (InDuneSystem())
+            {
+                // Dune system: no timer, no wormhole, no alert.
+                // Cancelling here also covers arriving in Dune
+                // while an incursion elsewhere is live; ships
+                // already spawned stay as ambient hostiles, the
+                // same as the main-menu cancel.
+                wasOnPlanet = false;
+                nextIncursionAt = -1f;
+                if (incursionStartAt >= 0f)
+                {
+                    incursionStartAt = -1f;
+                    ships.Clear();
+                    if (wormholeObj != null)
+                    {
+                        wormholeObj.SetActive(false);
+                    }
+                }
+                if (announceSource != null && announceSource.isPlaying)
+                {
+                    announceSource.Stop();
+                    if (!DialogueUI.IsDialogueOpen)
+                    {
+                        AudioManager.SetNarrationMusicDuck(false);
+                    }
+                }
+                lastWorld = GameManager.CurrentWorld;
+                UpdateTracers(now);
+                return;
+            }
             bool onPlanet = OnPlanet();
             if (onPlanet && (!wasOnPlanet
                 || GameManager.CurrentWorld != lastWorld))
@@ -195,7 +244,7 @@ namespace Groundfire
 
         private void BeginIncursion(float now)
         {
-            if (!GameInProgress())
+            if (!GameInProgress() || InDuneSystem())
             {
                 return;
             }
@@ -234,7 +283,7 @@ namespace Groundfire
 
         private void PlayAnnouncement()
         {
-            if (!GameInProgress())
+            if (!GameInProgress() || InDuneSystem())
             {
                 return;
             }

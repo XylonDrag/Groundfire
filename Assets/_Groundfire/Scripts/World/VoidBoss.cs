@@ -8,7 +8,10 @@ namespace Groundfire
     /// system. One space station (a copy of the Void station mesh
     /// and hangar), no planet, no gates, and ONE NPC — the Void
     /// Dragon Boss Ship (Jesse's model, credited Jesse / Made by
-    /// Jesse). The station cannot be docked until the boss is
+    /// Jesse). Build #427 (Jesse 2026-12-19): the 10 respawning
+    /// Void hostiles added in build #417 are removed — they were
+    /// affecting framerate — so the boss is the only NPC in the
+    /// system again. The station cannot be docked until the boss is
     /// defeated; after that it stocks everything. The boss has
     /// exactly 1,000,000 hit points, is agile and very fast, and
     /// fires very destructive pink lasers from its two eyes, its
@@ -23,10 +26,6 @@ namespace Groundfire
     {
         public const float BossMaxHealth = 1000000f;
         public const int KhadorCellCost = 100;
-        // Build #417 (Jesse): 10 respawning Void hostiles
-        // guard the boss system alongside the boss.
-        public const int HostileCount = 10;
-        public const float HostileRespawnDelay = 20f;
 
         private static VoidBoss s_instance;
         private static bool s_defeated;
@@ -53,10 +52,6 @@ namespace Groundfire
         public static NpcAI LiveBoss { get { return s_liveBoss; } }
 
         private bool wasInSystem;
-        private readonly List<NpcAI> hostiles =
-            new List<NpcAI>();
-        private readonly List<float> hostileRespawnTimers =
-            new List<float>();
         private float volleyTimer;
         private readonly List<PendingBeam> pending =
             new List<PendingBeam>();
@@ -147,7 +142,6 @@ namespace Groundfire
             s_gateBuilt = data.voidBossGateBuilt;
             s_gateWorld = (WorldId)data.voidBossGateWorld;
             DespawnBoss();
-            if (s_instance != null) s_instance.DespawnHostiles();
             DestroyGateRings();
             if (s_instance != null) s_instance.wasInSystem = false;
         }
@@ -283,14 +277,6 @@ namespace Groundfire
             if (inSystem && !wasInSystem)
             {
                 SpaceEnvironment.EnsureVoidBoss();
-                // Build #417 (Jesse): fill the 10 Void
-                // hostiles, staggered so ten hull builds
-                // never land on one frame.
-                hostileRespawnTimers.Clear();
-                for (int i = 0; i < HostileCount - hostiles.Count; i++)
-                {
-                    hostileRespawnTimers.Add(i * 0.3f);
-                }
                 if (!s_defeated && s_liveBoss == null)
                 {
                     SpawnBoss();
@@ -305,9 +291,7 @@ namespace Groundfire
             }
             else if (!inSystem && wasInSystem)
             {
-                // The hostiles despawn on leaving either way;
-                // the boss resets only before the kill.
-                DespawnHostiles();
+                // The boss resets only before the kill.
                 if (!s_defeated)
                 {
                     // One single battle (Jesse): leaving before
@@ -318,109 +302,11 @@ namespace Groundfire
             }
             wasInSystem = inSystem;
             EnsureGateRings();
-            if (inSystem) UpdateHostiles(Time.deltaTime);
             if (!inSystem || s_liveBoss == null) return;
             DriveBoss(Time.deltaTime);
             FireLasers(Time.deltaTime);
             ResolvePending();
             UpdateBeams();
-        }
-
-        // Build #417 (Jesse): the 10 respawning Void
-        // hostiles. Standard Void space-hostile recipe
-        // (NpcSpawner.SpawnSpaceNpc's Void branch): weighted
-        // Void ship pick, HullForNpcVehicle hull,
-        // HostileDamageFraction of the player's max HP,
-        // Voids faction, hostile on sight, space NPC. A
-        // killed hostile respawns after HostileRespawnDelay
-        // (the standard 20 s NPC respawn) at a fresh point
-        // around the station, at least 250 m from the
-        // player so one never pops in on top of them. They
-        // guard the system before AND after the boss falls.
-        private void UpdateHostiles(float dt)
-        {
-            for (int i = hostiles.Count - 1; i >= 0; i--)
-            {
-                NpcAI npc = hostiles[i];
-                if (npc == null
-                    || npc.CurrentState == NpcState.Dead)
-                {
-                    hostiles.RemoveAt(i);
-                    hostileRespawnTimers.Add(HostileRespawnDelay);
-                }
-            }
-            for (int i = hostileRespawnTimers.Count - 1; i >= 0; i--)
-            {
-                hostileRespawnTimers[i] -= dt;
-                if (hostileRespawnTimers[i] <= 0f)
-                {
-                    hostileRespawnTimers.RemoveAt(i);
-                    if (hostiles.Count < HostileCount)
-                    {
-                        SpawnHostile();
-                    }
-                }
-            }
-        }
-
-        private void SpawnHostile()
-        {
-            VehicleId id = NpcSpawner.PickVoidShipId();
-            GameObject go = VehicleBuilder.BuildVehicle(id, false);
-            if (go == null) return;
-            Vector3 station =
-                JumpGateSystem.StationPositionFor(WorldId.VoidBoss);
-            Vector3 playerPos = Vector3.zero;
-            GameManager gm = GameManager.Instance;
-            if (gm != null && gm.PlayerVehicle != null)
-            {
-                playerPos = gm.PlayerVehicle.transform.position;
-            }
-            Vector3 spawn = station;
-            for (int attempt = 0; attempt < 8; attempt++)
-            {
-                float angle = Random.value * 6.283f;
-                float radius = Random.Range(500f, 900f);
-                spawn = station + new Vector3(
-                    Mathf.Cos(angle) * radius,
-                    Random.Range(-120f, 120f),
-                    Mathf.Sin(angle) * radius);
-                if (Vector3.Distance(spawn, playerPos) >= 250f)
-                {
-                    break;
-                }
-            }
-            go.transform.position = spawn;
-            go.transform.rotation = Quaternion.Euler(
-                0f, Random.Range(0f, 360f), 0f);
-            NpcAI npc = go.GetComponent<NpcAI>();
-            if (npc == null) npc = go.AddComponent<NpcAI>();
-            float playerMaxHealth = gm != null
-                && gm.PlayerVehicle != null
-                && gm.PlayerVehicle.Data != null
-                ? Mathf.Max(1f, gm.PlayerVehicle.Data.MaxHealth)
-                : 100f;
-            npc.Setup(spawn, true, false, id,
-                NpcAI.HullForNpcVehicle(id),
-                NpcAI.HostileDamageFraction * playerMaxHealth);
-            npc.SetFaction(FactionId.Voids);
-            npc.MarkSpaceNpc();
-            npc.ApplyDarkGlow(WorldId.VoidBoss);
-            npc.StartHostileOnSight();
-            hostiles.Add(npc);
-        }
-
-        private void DespawnHostiles()
-        {
-            for (int i = 0; i < hostiles.Count; i++)
-            {
-                if (hostiles[i] != null)
-                {
-                    Destroy(hostiles[i].gameObject);
-                }
-            }
-            hostiles.Clear();
-            hostileRespawnTimers.Clear();
         }
 
         private void SpawnBoss()
