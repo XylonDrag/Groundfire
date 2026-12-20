@@ -51,6 +51,35 @@ namespace Groundfire
     /// the runtime mesh, so a primitive-built car exports as one
     /// merged OBJ (its per-part solid colours collapse to the one
     /// diffuse — the body colour).
+    ///
+    /// Build #433 (Jesse: "Mod exports GoF2 Remake fix" /
+    /// "Exports mirror text properly"): the GoF2 / GoF2 Remake
+    /// pack export now matches the sample Remake packs
+    /// (1989 Batwing etc., "GoF2 Remake Mod Builder"): GLB nose
+    /// +Z with primary mounts at +Z and engine mounts at -Z,
+    /// geometry centred on the origin, standard modelLength
+    /// 1994.4448 (20x the GLB Z span), full ships.json fields
+    /// (id/description/race/armor/cargo/handling/price/
+    /// slots.equipment/modelYaw/hangarHeight/icon/materials/
+    /// engineGlowColor) and mod.json {id,name,version,author,
+    /// description}. The GLB carries the scene coordinates
+    /// verbatim (x, y, z, winding as-is, UV v flipped,
+    /// texture untouched), like the sample packs: the
+    /// Remake import reads coordinates identity-style with
+    /// the nose at +Z, so text/logos read correctly on both
+    /// sides in the Remake. The old Z negation mirrored
+    /// text and flipped the ship in the target (Jesse's
+    /// report). In a raw right-handed glTF viewer the text
+    /// looks mirrored — that viewer is not the target. Plain GoF2 packs share the
+    /// layout/convention in every sample, so both pack
+    /// formats share the fix. Groundfire format unchanged:
+    /// RuntimeObjLoader is verbatim, so the verbatim
+    /// scene-space OBJ round-trips text-correct. Known
+    /// consequence, flagged: re-importing a Remake pack into
+    /// Groundfire lands nose-backwards (RuntimeGlbLoader
+    /// negates Z — true of every real Remake pack too, see
+    /// Gof2PackConverter.NoseNote); that importer convention
+    /// is out of scope here.
     /// </summary>
     public enum ModelExportFormat { Groundfire, GalaxyOnFire2, GalaxyOnFire2Remake }
 
@@ -326,24 +355,37 @@ namespace Groundfire
                     else
                     {
                         // GoF2 / GoF2 Remake pack layout (shared, per
-                        // Gof2PackConverter): mod.json + ships.json +
-                        // models/*.glb + textures/* + icons/*.
+                        // the sample Remake packs): mod.json +
+                        // ships.json + models/<id>.glb +
+                        // textures/<id>_diffuse.png (+ _normal) +
+                        // icons/<id>.png. Build #433: see the
+                        // class summary for the verbatim-coords /
+                        // nose / scale / fields fix.
                         bool remake = format == ModelExportFormat.GalaxyOnFire2Remake;
                         float lenZ = Mathf.Max(0.01f, boundsMax.z - boundsMin.z);
-                        byte[] glb = BuildGlb(parts, diffuseBytes);
+                        Vector3 boundsCenter = (boundsMin + boundsMax) * 0.5f;
+                        byte[] glb = BuildGlb(id, parts, diffuseBytes,
+                            boundsCenter, lenZ);
                         WriteEntry(zip, "models/" + id + ".glb", glb);
-                        WriteEntry(zip, "textures/diffuse.png", diffuseBytes);
-                        if (normalBytes != null) WriteEntry(zip, "textures/normal.png", normalBytes);
-                        WriteEntry(zip, "icons/icon.png", diffuseBytes);
+                        WriteEntry(zip, "textures/" + id + "_diffuse.png", diffuseBytes);
+                        if (normalBytes != null)
+                        {
+                            WriteEntry(zip, "textures/" + id + "_normal.png", normalBytes);
+                        }
+                        WriteEntry(zip, "icons/" + id + ".png", diffuseBytes);
+                        Color engineGlow = effectiveExhaust != null
+                            ? effectiveExhaust.Color : Color.red;
                         WriteEntry(zip, "ships.json", Encoding.UTF8.GetBytes(
-                            BuildShipsJson(id, exportName, lenZ, groundOffset, effectiveHp, userScale, normalBytes != null)));
+                            BuildShipsJson(id, exportName, data, boundsMin, boundsMax,
+                                effectiveHp, userScale, normalBytes != null,
+                                engineGlow)));
                         WriteEntry(zip, "mod.json", Encoding.UTF8.GetBytes(
-                            "{\"name\":\"" + exportName + "\",\"author\":\"Groundfire export\",\"format\":\""
-                            + (remake ? "Galaxy on Fire 2 Remake" : "Galaxy on Fire 2") + "\"}"));
+                            BuildPackModJson(id, exportName, remake)));
                         WriteEntry(zip, "README.txt", Encoding.UTF8.GetBytes(
-                            exportName + " exported from Groundfire Model Settings (paint/seasonal, size, hardpoints included).\n"
-                            + (remake ? "Galaxy on Fire 2 Remake pack format (mod.json + ships.json + models/*.glb + textures/*).\n"
-                                      : "Galaxy on Fire 2 pack format (mod.json + ships.json + models/*.glb + textures/*).\n")));
+                            exportName + " exported from Groundfire (paint/seasonal, size, hardpoints included).\n"
+                            + (remake ? "Galaxy on Fire 2 Remake pack format (mod.json + ships.json + models/*.glb + textures/* + icons/*).\n"
+                                      : "Galaxy on Fire 2 pack format (mod.json + ships.json + models/*.glb + textures/* + icons/*).\n")
+                            + "Model nose +Z, modelLength 1994.4448; text/logos read correctly in-game on both sides.\n"));
                     }
                 }
 
@@ -445,50 +487,198 @@ namespace Groundfire
         }
 
         // ---- GoF2 / Remake pack helpers ----
-        [Serializable] private class Gof2Ship { public string name; public string model; public float modelLength; public Gof2Mat[] materials; public Gof2Mount[] mounts; public Gof2Slots slots; }
-        [Serializable] private class Gof2Mat { public string diffuse; public string normal; }
-        [Serializable] private class Gof2Mount { public int slotType; public float[] position_engine; }
-        [Serializable] private class Gof2Slots { public int primary; public int secondary; public int turret; public int engine; }
 
-        private static string BuildShipsJson(string id, string name, float lenZ, float groundOffset,
-            HardpointSet hp, float userScale, bool hasNormal)
+        // Build #433 (Jesse): standard GoF2 ship length in
+        // engine units (the 1,994.4448 nose-to-tail convention;
+        // sample packs: Forever Batwing modelLength 1994.44).
+        // Mounts are engine units (20x GLB units); the GLB Z
+        // span is modelLength / 20.
+        private const float PackModelLength = 1994.4448f;
+        private const float PackGlbLength = PackModelLength / 20f;
+
+        /// <summary>ships.json in the sample Remake pack shape
+        /// (build #433): one ship, full field set. Mounts are
+        /// the effective hardpoints (an imported mod's own
+        /// hardpoints are preserved — ExportVehicle passes
+        /// Hardpoints.ForMod / the saved effective set; computed
+        /// defaults only when the source has none), verbatim
+        /// scene coordinates, centred like the GLB, scaled to
+        /// engine units:
+        /// primary mounts land at +Z (nose), engine mounts at
+        /// -Z, matching every sample pack. Exhaust ports have
+        /// no ships.json field (sample packs carry none either)
+        /// and are not written. Handling/price/armor/cargo come
+        /// from the vehicle stats (handling = turnRate x100,
+        /// clamped to the sample range — Jewel's call);
+        /// equipment slots from the vehicle's slot profile
+        /// (for a mod source data.Id is the Duster placeholder,
+        /// so its equipment count is approximate — flagged).</summary>
+        private static string BuildShipsJson(string id, string name,
+            VehicleData data, Vector3 boundsMin, Vector3 boundsMax,
+            HardpointSet hp, float userScale, bool hasNormal,
+            Color engineGlow)
         {
-            // Inverse of Gof2PackConverter.MapMounts: modelLength =
-            // lenZ*20, converter scale 6/lenZ, Z negated, Y centred.
-            float k = lenZ / 0.3f;
-            var mounts = new List<Gof2Mount>();
-            AddMounts(mounts, 0, hp.PrimaryMounts, userScale, groundOffset, k);
-            AddMounts(mounts, 1, hp.SecondaryMounts, userScale, groundOffset, k);
-            AddMounts(mounts, 2, hp.TurretMounts, userScale, groundOffset, k);
-            AddMounts(mounts, 3, hp.EngineMounts, userScale, groundOffset, k);
-            var ship = new Gof2Ship {
-                name = name, model = "models/" + id + ".glb", modelLength = lenZ * 20f,
-                materials = new[] { new Gof2Mat { diffuse = "textures/diffuse.png",
-                    normal = hasNormal ? "textures/normal.png" : null } },
-                mounts = mounts.ToArray(),
-                slots = new Gof2Slots {
-                    primary = hp.PrimaryMounts != null ? hp.PrimaryMounts.Length : 0,
-                    secondary = hp.SecondaryMounts != null ? hp.SecondaryMounts.Length : 0,
-                    turret = hp.TurretMounts != null ? hp.TurretMounts.Length : 0,
-                    engine = hp.EngineMounts != null ? hp.EngineMounts.Length : 0 } };
-            // ships.json is a top-level array.
-            return "[" + JsonUtility.ToJson(ship, true) + "]";
+            float lenZ = Mathf.Max(0.01f, boundsMax.z - boundsMin.z);
+            Vector3 center = (boundsMin + boundsMax) * 0.5f;
+            float mountScale = PackModelLength / lenZ;
+            int hangarHeight = Mathf.RoundToInt(
+                (boundsMax.y - boundsMin.y) / lenZ * PackModelLength * 0.5f);
+            int handling = Mathf.Clamp(
+                Mathf.RoundToInt(data.TurnRate * 100f), 50, 200);
+            StringBuilder sb = new StringBuilder();
+            sb.Append("[\n  {\n");
+            sb.Append("    \"id\": \"").Append(JsonEscape(id)).Append("\",\n");
+            sb.Append("    \"name\": \"").Append(JsonEscape(name)).Append("\",\n");
+            sb.Append("    \"description\": \"").Append(JsonEscape(name)).Append("\",\n");
+            sb.Append("    \"race\": 0,\n");
+            sb.Append("    \"armor\": ").Append(Mathf.RoundToInt(data.MaxHealth)).Append(",\n");
+            sb.Append("    \"cargo\": ").Append(data.CargoCapacity).Append(",\n");
+            sb.Append("    \"handling\": ").Append(handling).Append(",\n");
+            sb.Append("    \"price\": ").Append(data.Price).Append(",\n");
+            sb.Append("    \"slots\": {\n");
+            sb.Append("      \"primary\": ").Append(CountOf(hp.PrimaryMounts)).Append(",\n");
+            sb.Append("      \"secondary\": ").Append(CountOf(hp.SecondaryMounts)).Append(",\n");
+            sb.Append("      \"turret\": ").Append(CountOf(hp.TurretMounts)).Append(",\n");
+            sb.Append("      \"equipment\": ")
+                .Append(VehicleSlots.For(data.Id).Equipment).Append("\n");
+            sb.Append("    },\n");
+            sb.Append("    \"model\": \"models/").Append(id).Append(".glb\",\n");
+            sb.Append("    \"modelLength\": ").Append(Num(PackModelLength)).Append(",\n");
+            sb.Append("    \"modelYaw\": 0,\n");
+            sb.Append("    \"hangarHeight\": ").Append(hangarHeight).Append(",\n");
+            sb.Append("    \"mounts\": [");
+            bool first = true;
+            AppendMounts(sb, ref first, 0, hp.PrimaryMounts,
+                userScale, center, mountScale);
+            AppendMounts(sb, ref first, 1, hp.SecondaryMounts,
+                userScale, center, mountScale);
+            AppendMounts(sb, ref first, 2, hp.TurretMounts,
+                userScale, center, mountScale);
+            AppendMounts(sb, ref first, 3, hp.EngineMounts,
+                userScale, center, mountScale);
+            sb.Append(first ? "],\n" : "\n    ],\n");
+            sb.Append("    \"icon\": \"icons/").Append(id).Append(".png\",\n");
+            sb.Append("    \"materials\": [\n      {\n");
+            sb.Append("        \"smoothness\": 1,\n");
+            sb.Append("        \"diffuse\": \"textures/").Append(id)
+                .Append("_diffuse.png\"");
+            if (hasNormal)
+            {
+                sb.Append(",\n        \"normal\": \"textures/").Append(id)
+                    .Append("_normal.png\"");
+            }
+            sb.Append("\n      }\n    ],\n");
+            sb.Append("    \"engineGlowColor\": [")
+                .Append(Num(engineGlow.r)).Append(", ")
+                .Append(Num(engineGlow.g)).Append(", ")
+                .Append(Num(engineGlow.b)).Append("]\n");
+            sb.Append("  }\n]\n");
+            return sb.ToString();
         }
-        private static void AddMounts(List<Gof2Mount> list, int slot, Vector3[] src,
-            float userScale, float groundOffset, float k)
+
+        private static int CountOf(Vector3[] mounts)
         {
-            if (src == null) return;
+            return mounts != null ? mounts.Length : 0;
+        }
+
+        private static void AppendMounts(StringBuilder sb, ref bool first,
+            int slotType, Vector3[] src, float userScale,
+            Vector3 center, float mountScale)
+        {
+            if (src == null)
+            {
+                return;
+            }
             for (int i = 0; i < src.Length; i++)
             {
                 Vector3 m = src[i] * userScale;
-                list.Add(new Gof2Mount { slotType = slot, position_engine = new[] {
-                    m.x * k, (m.y - groundOffset) * k, -m.z * k } });
+                // Verbatim scene coords, centred, like the GLB
+                // (build #433): primary mounts (scene +Z, nose)
+                // stay +Z in position_engine; engines stay -Z.
+                int x = Mathf.RoundToInt((m.x - center.x) * mountScale);
+                int y = Mathf.RoundToInt((m.y - center.y) * mountScale);
+                int z = Mathf.RoundToInt((m.z - center.z) * mountScale);
+                sb.Append(first ? "\n" : ",\n");
+                first = false;
+                sb.Append("      {\n        \"slotType\": ").Append(slotType)
+                    .Append(",\n        \"position_engine\": [")
+                    .Append(x).Append(", ").Append(y).Append(", ")
+                    .Append(z).Append("]");
+                if (slotType == 3)
+                {
+                    // Sample-pack engine glow defaults.
+                    sb.Append(",\n        \"turretAngles\": [0.55, 0.55, 0.55],")
+                        .Append("\n        \"glowSize\": [27.0, 27.0, 23.5]");
+                }
+                sb.Append("\n      }");
             }
         }
 
-        // Minimal binary glTF: one merged mesh, Z negated (GoF2
-        // -Z nose), winding flipped, embedded diffuse PNG.
-        private static byte[] BuildGlb(List<ExportPart> parts, byte[] diffusePng)
+        /// <summary>mod.json in the sample Remake pack shape:
+        /// {id, name, version, author, description}.</summary>
+        private static string BuildPackModJson(string id, string name,
+            bool remake)
+        {
+            return "{\n  \"id\": \"" + JsonEscape(id)
+                + "\",\n  \"name\": \"" + JsonEscape(name)
+                + "\",\n  \"version\": \"1.0\""
+                + ",\n  \"author\": \"Groundfire export\""
+                + ",\n  \"description\": \"" + JsonEscape(name)
+                + " exported from Groundfire for "
+                + (remake ? "Galaxy on Fire 2 Remake" : "Galaxy on Fire 2")
+                + ".\"\n}\n";
+        }
+
+        private static string JsonEscape(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return string.Empty;
+            }
+            StringBuilder sb = new StringBuilder(value.Length);
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                switch (c)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (c < ' ')
+                        {
+                            sb.Append("\\u").Append(((int)c)
+                                .ToString("x4", CultureInfo.InvariantCulture));
+                        }
+                        else
+                        {
+                            sb.Append(c);
+                        }
+                        break;
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static string Num(float value)
+        {
+            return value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        // Minimal binary glTF: one merged mesh, scene
+        // coordinates verbatim (x, y, z — nose +Z, build
+        // #433; see the class summary), centred on the
+        // bounds centre, scaled so the Z span is
+        // PackGlbLength (modelLength / 20), winding as-is
+        // (Unity CW front faces stay front under the
+        // Remake's identity-coordinate import), UV v flipped
+        // (Unity bottom-left -> glTF top-left), texture
+        // image untouched, embedded diffuse PNG (the pack
+        // also carries it externally, as the sample packs do).
+        private static byte[] BuildGlb(string id, List<ExportPart> parts,
+            byte[] diffusePng, Vector3 boundsCenter, float lenZ)
         {
             int vcount = 0, icount = 0;
             for (int p = 0; p < parts.Count; p++) { vcount += parts[p].verts.Length; icount += parts[p].tris.Length; }
@@ -503,18 +693,26 @@ namespace Groundfire
                 for (int i = 0; i < part.verts.Length; i++)
                 {
                     Vector3 v = part.verts[i]; Vector3 n = i < part.normals.Length ? part.normals[i] : Vector3.up;
-                    pos[(vo + i) * 3] = v.x; pos[(vo + i) * 3 + 1] = v.y; pos[(vo + i) * 3 + 2] = -v.z;
-                    nor[(vo + i) * 3] = n.x; nor[(vo + i) * 3 + 1] = n.y; nor[(vo + i) * 3 + 2] = -n.z;
+                    float glbScale = PackGlbLength / lenZ;
+                    pos[(vo + i) * 3] = (v.x - boundsCenter.x) * glbScale;
+                    pos[(vo + i) * 3 + 1] = (v.y - boundsCenter.y) * glbScale;
+                    pos[(vo + i) * 3 + 2] = (v.z - boundsCenter.z) * glbScale;
+                    nor[(vo + i) * 3] = n.x; nor[(vo + i) * 3 + 1] = n.y; nor[(vo + i) * 3 + 2] = n.z;
                     Vector2 t = i < part.uvs.Length ? part.uvs[i] : Vector2.zero;
                     uv[(vo + i) * 2] = t.x; uv[(vo + i) * 2 + 1] = 1f - t.y;
                     for (int a = 0; a < 3; a++) { float c = pos[(vo + i) * 3 + a];
                         if (c < mn[a]) mn[a] = c; if (c > mx[a]) mx[a] = c; }
                 }
+                // Build #433: winding as-is — verbatim scene
+                // coordinates keep Unity CW front faces front
+                // under the Remake identity-coordinate import
+                // (the old flip belonged to the Z negation
+                // that mirrored text in the target).
                 for (int i = 0; i + 2 < part.tris.Length; i += 3)
                 {
                     idx[io++] = (uint)(vo + part.tris[i]);
-                    idx[io++] = (uint)(vo + part.tris[i + 2]);
                     idx[io++] = (uint)(vo + part.tris[i + 1]);
+                    idx[io++] = (uint)(vo + part.tris[i + 2]);
                 }
                 vo += part.verts.Length;
             }
@@ -530,9 +728,9 @@ namespace Groundfire
                 byte[] binBytes = bin.ToArray();
                 string F(float f) { return f.ToString("R", CultureInfo.InvariantCulture); }
                 string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Groundfire Model Settings export\"},"
-                    + "\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0,\"name\":\"ship\"}],"
+                    + "\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0,\"name\":\"" + id + "\"}],"
                     + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0}]}],"
-                    + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicFactor\":0,\"roughnessFactor\":0.8}}],"
+                    + "\"materials\":[{\"name\":\"hull\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,1],\"baseColorTexture\":{\"index\":0},\"metallicFactor\":0,\"roughnessFactor\":0.6}}],"
                     + "\"textures\":[{\"source\":0}],\"images\":[{\"bufferView\":4,\"mimeType\":\"image/png\"}],"
                     + "\"accessors\":["
                     + "{\"bufferView\":0,\"componentType\":5126,\"count\":" + vcount + ",\"type\":\"VEC3\",\"min\":[" + F(mn[0]) + "," + F(mn[1]) + "," + F(mn[2]) + "],\"max\":[" + F(mx[0]) + "," + F(mx[1]) + "," + F(mx[2]) + "]},"

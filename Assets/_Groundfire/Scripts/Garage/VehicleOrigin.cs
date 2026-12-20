@@ -98,10 +98,14 @@ namespace Groundfire
         /// Jesse, build #78): All shows everything; Owned shows only
         /// purchased vehicles; ForSale shows only vehicles still for
         /// sale. A separate dimension from the origin chips — it
-        /// composes with them (Owned + GoF2 = owned GoF2 only).</summary>
+        /// composes with them (Owned + GoF2 = owned GoF2 only).
+        /// Build #433 (Jesse): Docked — the Docked Vehicles
+        /// category, vehicles left docked at this hangar. Appended
+        /// last so no existing value moves. Vehicles tab only: the
+        /// weapons/equip/commodities/wingmen rows never offer it.</summary>
         public enum OwnershipFilter
         {
-            All, Owned, ForSale
+            All, Owned, ForSale, Docked
         }
 
         /// <summary>Short chip label for an ownership filter. "All
@@ -114,6 +118,7 @@ namespace Groundfire
             {
                 case OwnershipFilter.Owned: return "Owned";
                 case OwnershipFilter.ForSale: return "For Sale";
+                case OwnershipFilter.Docked: return "Docked Vehicles";
                 default: return "All vehicles";
             }
         }
@@ -129,6 +134,11 @@ namespace Groundfire
             {
                 case OwnershipFilter.Owned: return owned;
                 case OwnershipFilter.ForSale: return !owned;
+                // Build #433: a docked vehicle is always owned;
+                // GarageUI narrows this to docked at THIS hangar
+                // (PassesVehicleOwnership), which this bool-only
+                // check cannot see.
+                case OwnershipFilter.Docked: return owned;
                 default: return true;
             }
         }

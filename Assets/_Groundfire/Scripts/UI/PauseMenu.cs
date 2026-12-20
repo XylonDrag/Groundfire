@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +30,15 @@ namespace Groundfire
     /// never reads Input directly. While open, Time.timeScale = 0 (world
     /// paused, UI live). Save/Load delegate to GameManager.
     /// MobileControls is hidden while paused and restored on resume.
+    ///
+    /// Build #433 (Jesse, pause-menu screenshot): DOCKED VEHICLES
+    /// MAP — an eleventh button below OPTIONS opening a modal
+    /// list over this menu of every vehicle the player has left
+    /// docked anywhere, with its location, subcategorised like
+    /// the hangar vehicle list (VehicleOrigin.FilterCategories).
+    /// The game stays paused while it is open (IsOpen stays true,
+    /// timeScale stays 0); BACK or the pause key returns here.
+    /// Rows are list-only — no teleport, no switch.
     /// </summary>
     public class PauseMenu : MonoBehaviour
     {
@@ -75,6 +86,17 @@ namespace Groundfire
 
         private GameObject canvasObj;
         private GameObject quitConfirmObj;
+        // Build #433 (Jesse): Docked Vehicles Map overlay.
+        private GameObject mainMenuConfirmObj;
+        private GameObject dockedMapObj;
+        private Transform dockedMapContent;
+        private ScrollRect dockedMapScroll;
+        private Text dockedMapSubtitle;
+        private readonly List<Button> dockedChipButtons = new List<Button>();
+        private readonly List<VehicleOrigin.OriginCategory> dockedChipCategories =
+            new List<VehicleOrigin.OriginCategory>();
+        private VehicleOrigin.OriginCategory selectedDockedCategory =
+            VehicleOrigin.OriginCategory.All;
         private Text statusText;
         private Text standingsText;
         private Text invertPitchLabel;
@@ -102,6 +124,23 @@ namespace Groundfire
                 if (quitConfirmObj != null && quitConfirmObj.activeSelf)
                 {
                     OnQuitCancelled();
+                    return;
+                }
+                // Build #433 (Jesse): same for the main-menu
+                // confirmation — the pause key cancels the box
+                // only, the game stays paused underneath it.
+                if (mainMenuConfirmObj != null && mainMenuConfirmObj.activeSelf)
+                {
+                    OnMainMenuCancelled();
+                    return;
+                }
+                // Build #433 (Jesse): while the Docked Vehicles
+                // Map is up, the pause key closes the map only —
+                // it must not unpause underneath it. BACK is the
+                // other way back to this menu.
+                if (dockedMapObj != null && dockedMapObj.activeSelf)
+                {
+                    CloseDockedVehiclesMap();
                     return;
                 }
                 // Never pause over a dialogue or the main menu.
@@ -163,9 +202,11 @@ namespace Groundfire
             }
             IsOpen = true;
             OnQuitCancelled();
+            OnMainMenuCancelled();
             Time.timeScale = 0f;
             // v6: pausing pauses the battle music.
             AudioManager.PauseMusic();
+            CloseDockedVehiclesMap();
             RefreshStandingsText();
             SetVisible(true);
             if (MobileControls.IsCreated)
@@ -182,9 +223,11 @@ namespace Groundfire
             }
             IsOpen = false;
             OnQuitCancelled();
+            OnMainMenuCancelled();
             Time.timeScale = 1f;
             // v6: resuming resumes the battle music.
             AudioManager.ResumeMusic();
+            CloseDockedVehiclesMap();
             SetVisible(false);
             if (MobileControls.IsCreated)
             {
@@ -259,12 +302,41 @@ namespace Groundfire
 
         private void OnMainMenuClicked()
         {
+            // Build #433 (Jesse: "Confirmation main menu
+            // pause"): confirmation box first, mirroring the
+            // build #404 quit box — YES goes to the main
+            // menu, NO returns here with the game still
+            // paused, so an accidental tap cannot drop the
+            // session. The game stays paused either way
+            // until YES.
+            if (mainMenuConfirmObj != null)
+            {
+                mainMenuConfirmObj.SetActive(true);
+                mainMenuConfirmObj.transform.SetAsLastSibling();
+            }
+        }
+
+        private void OnMainMenuConfirmed()
+        {
             // Leave time running again before handing over to the menu.
+            // (The Void incursion alert stays off on the main
+            // menu — the build #417 gate in MainMenuUI /
+            // the incursion system is untouched by this.)
             IsOpen = false;
             OnQuitCancelled();
+            OnMainMenuCancelled();
+            CloseDockedVehiclesMap();
             Time.timeScale = 1f;
             SetVisible(false);
             MainMenuUI.Instance.Show();
+        }
+
+        private void OnMainMenuCancelled()
+        {
+            if (mainMenuConfirmObj != null)
+            {
+                mainMenuConfirmObj.SetActive(false);
+            }
         }
 
         private void OnQuitClicked()
@@ -287,16 +359,33 @@ namespace Groundfire
         // hidden, QUIT shows it, YES quits, NO cancels.
         private void BuildQuitConfirm()
         {
-            quitConfirmObj = new GameObject("QuitConfirm");
-            quitConfirmObj.transform.SetParent(canvasObj.transform, false);
-            RectTransform confirmRect = quitConfirmObj.AddComponent<RectTransform>();
+            quitConfirmObj = BuildConfirmBox("QuitConfirm", "Quit game?",
+                OnQuitConfirmed, OnQuitCancelled);
+        }
+
+        // Build #433 (Jesse): main-menu confirmation, same box
+        // as quit (BuildConfirmBox) with its own question.
+        private void BuildMainMenuConfirm()
+        {
+            mainMenuConfirmObj = BuildConfirmBox("MainMenuConfirm",
+                "Go to main menu?",
+                OnMainMenuConfirmed, OnMainMenuCancelled);
+        }
+
+        private GameObject BuildConfirmBox(string name, string question,
+            UnityEngine.Events.UnityAction onYes,
+            UnityEngine.Events.UnityAction onNo)
+        {
+            GameObject confirmObj = new GameObject(name);
+            confirmObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform confirmRect = confirmObj.AddComponent<RectTransform>();
             confirmRect.anchorMin = Vector2.zero;
             confirmRect.anchorMax = Vector2.one;
             confirmRect.offsetMin = Vector2.zero;
             confirmRect.offsetMax = Vector2.zero;
 
-            GameObject dim = new GameObject("QuitConfirmDim");
-            dim.transform.SetParent(quitConfirmObj.transform, false);
+            GameObject dim = new GameObject(name + "Dim");
+            dim.transform.SetParent(confirmObj.transform, false);
             Image dimImage = dim.AddComponent<Image>();
             dimImage.color = new Color(0f, 0f, 0f, 0.65f);
             RectTransform dimRect = dim.GetComponent<RectTransform>();
@@ -305,8 +394,8 @@ namespace Groundfire
             dimRect.offsetMin = Vector2.zero;
             dimRect.offsetMax = Vector2.zero;
 
-            GameObject panel = new GameObject("QuitConfirmPanel");
-            panel.transform.SetParent(quitConfirmObj.transform, false);
+            GameObject panel = new GameObject(name + "Panel");
+            panel.transform.SetParent(confirmObj.transform, false);
             Image panelImage = panel.AddComponent<Image>();
             panelImage.color = new Color(0.07f, 0.08f, 0.10f, 0.98f);
             RectTransform panelRect = panel.GetComponent<RectTransform>();
@@ -315,32 +404,33 @@ namespace Groundfire
             panelRect.anchoredPosition = Vector2.zero;
             panelRect.sizeDelta = new Vector2(520f, 240f);
 
-            Text question = CreateText(panel.transform, "QuitQuestion",
-                "Quit game?", 34,
+            Text questionText = CreateText(panel.transform, name + "Question",
+                question, 34,
                 new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
-            RectTransform questionRect = question.rectTransform;
+            RectTransform questionRect = questionText.rectTransform;
             questionRect.anchorMin = new Vector2(0.5f, 0.5f);
             questionRect.anchorMax = new Vector2(0.5f, 0.5f);
             questionRect.anchoredPosition = new Vector2(0f, 60f);
             questionRect.sizeDelta = new Vector2(440f, 56f);
 
-            Button yesButton = CreateButton(panel.transform, "QuitYesButton", "YES", 24);
+            Button yesButton = CreateButton(panel.transform, name + "YesButton", "YES", 24);
             RectTransform yesRect = yesButton.GetComponent<RectTransform>();
             yesRect.anchorMin = new Vector2(0.5f, 0.5f);
             yesRect.anchorMax = new Vector2(0.5f, 0.5f);
             yesRect.anchoredPosition = new Vector2(-110f, -55f);
             yesRect.sizeDelta = new Vector2(190f, 56f);
-            yesButton.onClick.AddListener(OnQuitConfirmed);
+            yesButton.onClick.AddListener(onYes);
 
-            Button noButton = CreateButton(panel.transform, "QuitNoButton", "NO", 24);
+            Button noButton = CreateButton(panel.transform, name + "NoButton", "NO", 24);
             RectTransform noRect = noButton.GetComponent<RectTransform>();
             noRect.anchorMin = new Vector2(0.5f, 0.5f);
             noRect.anchorMax = new Vector2(0.5f, 0.5f);
             noRect.anchoredPosition = new Vector2(110f, -55f);
             noRect.sizeDelta = new Vector2(190f, 56f);
-            noButton.onClick.AddListener(OnQuitCancelled);
+            noButton.onClick.AddListener(onNo);
 
-            quitConfirmObj.SetActive(false);
+            confirmObj.SetActive(false);
+            return confirmObj;
         }
 
         private void OnQuitConfirmed()
@@ -375,6 +465,39 @@ namespace Groundfire
             // CLOSE reveals this menu again — same pattern as the
             // mod browser.
             OptionsMenu.Instance.Show();
+        }
+
+        // Build #433 (Jesse): DOCKED VEHICLES MAP — opens the
+        // modal docked list over this menu. The game stays
+        // paused (IsOpen stays true, timeScale stays 0, music
+        // stays paused); BACK or the pause key reveals this
+        // menu again. Same pattern as MODS / OPTIONS, except
+        // the overlay lives on this canvas, built last so it
+        // draws on top, with a full-screen dim that blocks
+        // taps to the buttons underneath.
+        private void OnDockedVehiclesMapClicked()
+        {
+            RefreshDockedVehiclesMap();
+            if (dockedMapObj != null)
+            {
+                dockedMapObj.SetActive(true);
+                dockedMapObj.transform.SetAsLastSibling();
+            }
+        }
+
+        private void CloseDockedVehiclesMap()
+        {
+            if (dockedMapObj != null)
+            {
+                dockedMapObj.SetActive(false);
+            }
+        }
+
+        private void OnDockedCategoryClicked(
+            VehicleOrigin.OriginCategory category)
+        {
+            selectedDockedCategory = category;
+            RefreshDockedVehiclesMap();
         }
 
         private static string InvertPitchLabel()
@@ -488,6 +611,11 @@ namespace Groundfire
             // fits by tightening every row 48 → 44 px on a 48 px pitch
             // instead of growing the panel again (it already fills the
             // phone's height).
+            // 764 stays again (build #433, Jesse): the DOCKED
+            // VEHICLES MAP row below OPTIONS fits by tightening
+            // every row 44 → 40 px on a 44 px pitch and moving
+            // the title/standings up — 11 rows, 4 px gaps, no
+            // button covers another button or the faction text.
             panelRect.sizeDelta = new Vector2(420f, 764f);
 
             Text title = CreateText(panel.transform, "Title", "PAUSED", 34,
@@ -495,8 +623,8 @@ namespace Groundfire
             RectTransform titleRect = title.rectTransform;
             titleRect.anchorMin = new Vector2(0f, 1f);
             titleRect.anchorMax = new Vector2(1f, 1f);
-            titleRect.offsetMin = new Vector2(16f, -64f);
-            titleRect.offsetMax = new Vector2(-16f, -12f);
+            titleRect.offsetMin = new Vector2(16f, -52f);
+            titleRect.offsetMax = new Vector2(-16f, -8f);
 
             string[] labels = new string[] { "RESUME", "SAVE", "LOAD", "MODS", "MAIN MENU", "QUIT" };
             for (int i = 0; i < labels.Length; i++)
@@ -506,8 +634,10 @@ namespace Groundfire
                 RectTransform buttonRect = button.GetComponent<RectTransform>();
                 buttonRect.anchorMin = new Vector2(0f, 1f);
                 buttonRect.anchorMax = new Vector2(1f, 1f);
-                buttonRect.offsetMin = new Vector2(40f, -124f - i * 48f);
-                buttonRect.offsetMax = new Vector2(-40f, -80f - i * 48f);
+                // Build #433: 40 px rows on a 44 px pitch (was
+                // 44 on 48) so the DOCKED VEHICLES MAP row fits.
+                buttonRect.offsetMin = new Vector2(40f, -96f - i * 44f);
+                buttonRect.offsetMax = new Vector2(-40f, -56f - i * 44f);
                 switch (i)
                 {
                     case 0: button.onClick.AddListener(OnResumeClicked); break;
@@ -528,8 +658,8 @@ namespace Groundfire
             RectTransform invertRect = invertButton.GetComponent<RectTransform>();
             invertRect.anchorMin = new Vector2(0f, 1f);
             invertRect.anchorMax = new Vector2(1f, 1f);
-            invertRect.offsetMin = new Vector2(40f, -412f);
-            invertRect.offsetMax = new Vector2(-40f, -368f);
+            invertRect.offsetMin = new Vector2(40f, -360f);
+            invertRect.offsetMax = new Vector2(-40f, -320f);
             invertPitchLabel = invertButton.GetComponentInChildren<Text>();
             invertButton.onClick.AddListener(OnInvertPitchClicked);
 
@@ -541,8 +671,8 @@ namespace Groundfire
             RectTransform dayNightRect = dayNightButton.GetComponent<RectTransform>();
             dayNightRect.anchorMin = new Vector2(0f, 1f);
             dayNightRect.anchorMax = new Vector2(1f, 1f);
-            dayNightRect.offsetMin = new Vector2(40f, -460f);
-            dayNightRect.offsetMax = new Vector2(-40f, -416f);
+            dayNightRect.offsetMin = new Vector2(40f, -404f);
+            dayNightRect.offsetMax = new Vector2(-40f, -364f);
             dayNightLabel = dayNightButton.GetComponentInChildren<Text>();
             dayNightButton.onClick.AddListener(OnDayNightClicked);
 
@@ -555,8 +685,8 @@ namespace Groundfire
             RectTransform photoRect = photoButton.GetComponent<RectTransform>();
             photoRect.anchorMin = new Vector2(0f, 1f);
             photoRect.anchorMax = new Vector2(1f, 1f);
-            photoRect.offsetMin = new Vector2(40f, -508f);
-            photoRect.offsetMax = new Vector2(-40f, -464f);
+            photoRect.offsetMin = new Vector2(40f, -448f);
+            photoRect.offsetMax = new Vector2(-40f, -408f);
             photoButton.onClick.AddListener(OnPhotoModeClicked);
 
             // 2026-12-01 (Jesse): OPTIONS row, below PHOTO MODE —
@@ -568,9 +698,24 @@ namespace Groundfire
             RectTransform optionsRect = optionsButton.GetComponent<RectTransform>();
             optionsRect.anchorMin = new Vector2(0f, 1f);
             optionsRect.anchorMax = new Vector2(1f, 1f);
-            optionsRect.offsetMin = new Vector2(40f, -556f);
-            optionsRect.offsetMax = new Vector2(-40f, -512f);
+            optionsRect.offsetMin = new Vector2(40f, -492f);
+            optionsRect.offsetMax = new Vector2(-40f, -452f);
             optionsButton.onClick.AddListener(OnOptionsClicked);
+
+            // Build #433 (Jesse, pause-menu screenshot): DOCKED
+            // VEHICLES MAP row, below OPTIONS — same 40 px row,
+            // 4 px gap, same style (click SFX comes free from
+            // CreateButton; no gameplay SFX). Opens the modal
+            // docked list over this menu; the game stays paused.
+            Button dockedMapButton = CreateButton(panel.transform,
+                "ButtonDockedVehiclesMap", "DOCKED VEHICLES MAP", 24);
+            RectTransform dockedMapRect =
+                dockedMapButton.GetComponent<RectTransform>();
+            dockedMapRect.anchorMin = new Vector2(0f, 1f);
+            dockedMapRect.anchorMax = new Vector2(1f, 1f);
+            dockedMapRect.offsetMin = new Vector2(40f, -536f);
+            dockedMapRect.offsetMax = new Vector2(-40f, -496f);
+            dockedMapButton.onClick.AddListener(OnDockedVehiclesMapClicked);
 
             // 2026-11-30 (item 8): faction standing display — no
             // standings display existed anywhere, so the pause menu
@@ -580,13 +725,13 @@ namespace Groundfire
             // standing, status band (FactionData.StatusOf).
             // Refreshed every time the menu opens (Show).
             standingsText = CreateText(panel.transform, "FactionStanding",
-                string.Empty, 14,
+                string.Empty, 13,
                 new Color(0.80f, 0.80f, 0.78f, 1f), TextAnchor.UpperLeft);
             RectTransform standingsRect = standingsText.rectTransform;
             standingsRect.anchorMin = new Vector2(0f, 1f);
             standingsRect.anchorMax = new Vector2(1f, 1f);
-            standingsRect.offsetMin = new Vector2(40f, -706f);
-            standingsRect.offsetMax = new Vector2(-40f, -562f);
+            standingsRect.offsetMin = new Vector2(40f, -700f);
+            standingsRect.offsetMax = new Vector2(-40f, -540f);
 
             statusText = CreateText(panel.transform, "Status", string.Empty, 18,
                 new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);
@@ -597,6 +742,466 @@ namespace Groundfire
             statusRect.offsetMax = new Vector2(-16f, 36f);
 
             BuildQuitConfirm();
+            BuildMainMenuConfirm();
+            // Build #433 (Jesse): built last, on top of the
+            // quit box's layer order; starts hidden.
+            BuildDockedVehiclesMap();
+        }
+
+
+        // ---------- Docked Vehicles Map (build #433, Jesse) ----------
+
+        /// <summary>One docked vehicle for the map list: display
+        /// name, where it is docked, its origin tag, and the
+        /// identity the hangar subcategory check needs.</summary>
+        private class DockedEntry
+        {
+            public string Name;
+            public string Location;
+            public string Origin;
+            public VehicleId Id;
+            public ModVehicleDef Mod;
+        }
+
+        /// <summary>Every vehicle the player has left docked,
+        /// anywhere: built-ins from the build #416
+        /// VehicleSaveData.dockedTownPlusOne record, mods from
+        /// ModManager.DockedTownPlusOne. Mods are read from
+        /// AllMods (not the enabled-only Mods list) so a
+        /// disabled mod still shows where it is docked. The
+        /// vehicle being flown is excluded even if a stale
+        /// record remains — for a built-in that means only
+        /// when no mod is selected, because CurrentVehicle
+        /// keeps naming the built-in left docked when a mod
+        /// was switched to. Sorted by location, then name, so
+        /// vehicles docked together group together.</summary>
+        private static List<DockedEntry> CollectDockedVehicles()
+        {
+            List<DockedEntry> entries = new List<DockedEntry>();
+            GameManager gameManager = GameManager.Instance;
+            bool modSelected = !string.IsNullOrEmpty(ModManager.SelectedModId);
+            if (gameManager != null && gameManager.OwnedVehicles != null)
+            {
+                for (int i = 0; i < gameManager.OwnedVehicles.Count; i++)
+                {
+                    VehicleSaveData entry = gameManager.OwnedVehicles[i];
+                    if (entry == null || entry.dockedTownPlusOne <= 0)
+                    {
+                        continue;
+                    }
+                    if (!modSelected && entry.id == gameManager.CurrentVehicle)
+                    {
+                        continue;
+                    }
+                    VehicleData data = VehicleData.Get(entry.id);
+                    entries.Add(new DockedEntry
+                    {
+                        Name = data != null && !string.IsNullOrEmpty(data.DisplayName)
+                            ? data.DisplayName : entry.id.ToString(),
+                        Location = DockedLocationName(
+                            (TownId)(entry.dockedTownPlusOne - 1)),
+                        Origin = VehicleOrigin.ForVehicle(entry.id),
+                        Id = entry.id,
+                        Mod = null
+                    });
+                }
+            }
+            List<ModVehicleDef> allMods = ModManager.AllMods;
+            if (allMods != null)
+            {
+                for (int i = 0; i < allMods.Count; i++)
+                {
+                    ModVehicleDef def = allMods[i];
+                    if (def == null || !ModManager.IsOwned(def.Id))
+                    {
+                        continue;
+                    }
+                    int docked = ModManager.DockedTownPlusOne(def.Id);
+                    if (docked <= 0 || def.Id == ModManager.SelectedModId)
+                    {
+                        continue;
+                    }
+                    entries.Add(new DockedEntry
+                    {
+                        Name = !string.IsNullOrEmpty(def.DisplayName)
+                            ? def.DisplayName : def.Id,
+                        Location = DockedLocationName((TownId)(docked - 1)),
+                        Origin = VehicleOrigin.ForMod(def),
+                        Mod = def
+                    });
+                }
+            }
+            entries.Sort(delegate (DockedEntry a, DockedEntry b)
+            {
+                int byLocation = string.Compare(a.Location, b.Location,
+                    StringComparison.OrdinalIgnoreCase);
+                return byLocation != 0 ? byLocation
+                    : string.Compare(a.Name, b.Name,
+                        StringComparison.OrdinalIgnoreCase);
+            });
+            return entries;
+        }
+
+        /// <summary>"Town, Planet (System)" for a docked town,
+        /// from the same name sources the rest of the game
+        /// uses: MissionText.TownName, the town's world via
+        /// WorldData.WorldOf, GalaxyTravel.DisplayName for the
+        /// planet/world and GalaxyTravel.SystemFor for its
+        /// system. A record naming no real town reads
+        /// "Unknown location" rather than a raw enum value.</summary>
+        private static string DockedLocationName(TownId town)
+        {
+            if (!Enum.IsDefined(typeof(TownId), town))
+            {
+                return "Unknown location";
+            }
+            string townName = MissionText.TownName(town);
+            WorldId world = WorldData.WorldOf(town);
+            string planet = GalaxyTravel.DisplayName(world);
+            string system = GalaxyTravel.SystemFor(world);
+            string location = townName;
+            if (!string.IsNullOrEmpty(planet) && planet != townName)
+            {
+                location += ", " + planet;
+            }
+            if (!string.IsNullOrEmpty(system))
+            {
+                location += " (" + system + ")";
+            }
+            return location;
+        }
+
+        /// <summary>Hangar subcategory membership, mirrored:
+        /// All shows everything; any other category uses the
+        /// hangar's own IsInCategory / IsInCategoryForMod, so
+        /// cross-origin vehicles (Batman, Babylon 5,
+        /// Submarine, the dual-membership pair) count and list
+        /// under each of their categories, exactly as in the
+        /// hangar. A vehicle in no category (Unknown origin)
+        /// shows under All only, also as in the hangar.</summary>
+        private static bool DockedMatchesCategory(DockedEntry entry,
+            VehicleOrigin.OriginCategory category)
+        {
+            if (category == VehicleOrigin.OriginCategory.All)
+            {
+                return true;
+            }
+            return entry.Mod != null
+                ? VehicleOrigin.IsInCategoryForMod(entry.Mod, category)
+                : VehicleOrigin.IsInCategory(entry.Id, category);
+        }
+
+        private static int DockedCountForCategory(
+            List<DockedEntry> entries,
+            VehicleOrigin.OriginCategory category)
+        {
+            int count = 0;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (DockedMatchesCategory(entries[i], category))
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>Rebuilds the map list from the live docked
+        /// records: subtitle count, subcategory chip labels
+        /// with live counts + selected highlight, and the
+        /// filtered rows (or the empty-state row). Called on
+        /// open and on every category tap; nothing is stored
+        /// between opens except the selected category.</summary>
+        private void RefreshDockedVehiclesMap()
+        {
+            List<DockedEntry> entries = CollectDockedVehicles();
+            if (dockedMapSubtitle != null)
+            {
+                dockedMapSubtitle.text = entries.Count == 0
+                    ? "No vehicles docked anywhere."
+                    : entries.Count + (entries.Count == 1
+                        ? " docked vehicle" : " docked vehicles")
+                        + " — every hangar, station and town. "
+                        + "Pick a category like the hangar.";
+            }
+            for (int i = 0; i < dockedChipButtons.Count
+                && i < dockedChipCategories.Count; i++)
+            {
+                VehicleOrigin.OriginCategory category = dockedChipCategories[i];
+                Text label = dockedChipButtons[i]
+                    .GetComponentInChildren<Text>();
+                if (label != null)
+                {
+                    label.text = VehicleOrigin.Label(category) + " ("
+                        + DockedCountForCategory(entries, category) + ")";
+                }
+                SetDockedChipColor(dockedChipButtons[i],
+                    category == selectedDockedCategory);
+            }
+            if (dockedMapContent == null)
+            {
+                return;
+            }
+            for (int i = dockedMapContent.childCount - 1; i >= 0; i--)
+            {
+                Destroy(dockedMapContent.GetChild(i).gameObject);
+            }
+            int shown = 0;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                DockedEntry entry = entries[i];
+                if (!DockedMatchesCategory(entry, selectedDockedCategory))
+                {
+                    continue;
+                }
+                string row = entry.Name + "\nDocked at " + entry.Location;
+                if (!string.IsNullOrEmpty(entry.Origin))
+                {
+                    row += "  ·  " + entry.Origin;
+                }
+                AddDockedRow(row, shown % 2 == 1, 52f, TextAnchor.MiddleLeft);
+                shown++;
+            }
+            if (shown == 0)
+            {
+                AddDockedRow(entries.Count == 0
+                    ? "No docked vehicles. When you switch vehicles at a "
+                        + "hangar, the one you leave stays docked there "
+                        + "and will show here with its location."
+                    : "No docked " + VehicleOrigin.Label(selectedDockedCategory)
+                        + " vehicles.",
+                    false, 64f, TextAnchor.MiddleCenter);
+            }
+            if (dockedMapScroll != null)
+            {
+                dockedMapScroll.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void AddDockedRow(string content, bool alternate,
+            float height, TextAnchor anchor)
+        {
+            GameObject row = new GameObject("DockedRow");
+            row.transform.SetParent(dockedMapContent, false);
+            Image image = row.AddComponent<Image>();
+            image.color = alternate
+                ? new Color(0.13f, 0.14f, 0.17f, 1f)
+                : new Color(0.10f, 0.11f, 0.14f, 1f);
+            image.raycastTarget = false;
+            LayoutElement rowSize = row.AddComponent<LayoutElement>();
+            rowSize.minHeight = height;
+            rowSize.flexibleWidth = 1f;
+            Text text = CreateText(row.transform, "Label", content, 16,
+                new Color(0.92f, 0.92f, 0.90f, 1f), anchor);
+            RectTransform textRect = text.rectTransform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(12f, 4f);
+            textRect.offsetMax = new Vector2(-12f, -4f);
+        }
+
+        private static void SetDockedChipColor(Button button, bool selected)
+        {
+            Color normal = selected
+                ? new Color(0.85f, 0.55f, 0.10f, 1f)
+                : new Color(0.16f, 0.16f, 0.19f, 1f);
+            Image image = button.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = normal;
+            }
+            ColorBlock colors = button.colors;
+            colors.normalColor = normal;
+            colors.highlightedColor = selected
+                ? new Color(1f, 0.68f, 0.20f, 1f)
+                : new Color(0.24f, 0.24f, 0.28f, 1f);
+            colors.pressedColor = new Color(0.65f, 0.42f, 0.08f, 1f);
+            button.colors = colors;
+        }
+
+        /// <summary>Builds the Docked Vehicles Map overlay on
+        /// this canvas: full-screen dim (raycast target, so
+        /// the pause buttons underneath cannot be tapped), a
+        /// centred 1040x660 panel — header (title + BACK),
+        /// subtitle, the hangar's origin subcategory chips in
+        /// the hangar's own two-row split (first 6, then the
+        /// rest; FilterCategories order and Label() names),
+        /// the scrollable docked list (RectMask2D, not stencil
+        /// Mask — the save picker's phone lesson), and a
+        /// list-only footer. Starts hidden.</summary>
+        private void BuildDockedVehiclesMap()
+        {
+            dockedMapObj = new GameObject("DockedVehiclesMap");
+            dockedMapObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform mapRect = dockedMapObj.AddComponent<RectTransform>();
+            mapRect.anchorMin = Vector2.zero;
+            mapRect.anchorMax = Vector2.one;
+            mapRect.offsetMin = Vector2.zero;
+            mapRect.offsetMax = Vector2.zero;
+            Image dim = dockedMapObj.AddComponent<Image>();
+            dim.color = new Color(0f, 0f, 0f, 0.65f);
+
+            GameObject panel = new GameObject("DockedMapPanel");
+            panel.transform.SetParent(dockedMapObj.transform, false);
+            Image panelImage = panel.AddComponent<Image>();
+            panelImage.color = new Color(0.07f, 0.08f, 0.10f, 0.98f);
+            RectTransform panelRect = panel.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.anchoredPosition = Vector2.zero;
+            panelRect.sizeDelta = new Vector2(1040f, 660f);
+            VerticalLayoutGroup panelLayout =
+                panel.AddComponent<VerticalLayoutGroup>();
+            panelLayout.spacing = 8f;
+            panelLayout.padding = new RectOffset(16, 16, 12, 12);
+            panelLayout.childControlWidth = true;
+            panelLayout.childControlHeight = true;
+            panelLayout.childForceExpandWidth = true;
+            panelLayout.childForceExpandHeight = false;
+
+            GameObject header = new GameObject("DockedMapHeader",
+                typeof(RectTransform));
+            header.transform.SetParent(panel.transform, false);
+            HorizontalLayoutGroup headerLayout =
+                header.AddComponent<HorizontalLayoutGroup>();
+            headerLayout.spacing = 10f;
+            headerLayout.childControlWidth = true;
+            headerLayout.childControlHeight = true;
+            headerLayout.childForceExpandWidth = false;
+            headerLayout.childForceExpandHeight = false;
+            LayoutElement headerSize = header.AddComponent<LayoutElement>();
+            headerSize.minHeight = 52f;
+            headerSize.flexibleWidth = 1f;
+
+            Text title = CreateText(header.transform, "DockedMapTitle",
+                "DOCKED VEHICLES MAP", 30,
+                new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleLeft);
+            LayoutElement titleSize = title.gameObject.AddComponent<LayoutElement>();
+            titleSize.flexibleWidth = 1f;
+
+            Button backButton = CreateButton(header.transform,
+                "ButtonDockedMapBack", "BACK", 20);
+            LayoutElement backSize =
+                backButton.gameObject.AddComponent<LayoutElement>();
+            backSize.minWidth = 150f;
+            backSize.minHeight = 52f;
+            backButton.onClick.AddListener(CloseDockedVehiclesMap);
+
+            dockedMapSubtitle = CreateText(panel.transform,
+                "DockedMapSubtitle", string.Empty, 16,
+                new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleLeft);
+            LayoutElement subtitleSize =
+                dockedMapSubtitle.gameObject.AddComponent<LayoutElement>();
+            subtitleSize.minHeight = 24f;
+            subtitleSize.flexibleWidth = 1f;
+
+            // Subcategories like the hangar: same categories,
+            // same order, same 6 + rest two-row split as
+            // GarageUI.BuildVehicleFilterBar.
+            VehicleOrigin.OriginCategory[] categories =
+                VehicleOrigin.FilterCategories;
+            for (int row = 0; row < 2; row++)
+            {
+                GameObject chipRow = new GameObject("DockedChipRow" + row,
+                    typeof(RectTransform));
+                chipRow.transform.SetParent(panel.transform, false);
+                HorizontalLayoutGroup chipLayout =
+                    chipRow.AddComponent<HorizontalLayoutGroup>();
+                chipLayout.spacing = 6f;
+                chipLayout.childControlWidth = true;
+                chipLayout.childControlHeight = true;
+                chipLayout.childForceExpandWidth = true;
+                chipLayout.childForceExpandHeight = true;
+                LayoutElement chipRowSize =
+                    chipRow.AddComponent<LayoutElement>();
+                chipRowSize.minHeight = 48f;
+                chipRowSize.flexibleWidth = 1f;
+                int start = row == 0 ? 0 : 6;
+                int end = row == 0 ? 6 : categories.Length;
+                for (int i = start; i < end; i++)
+                {
+                    VehicleOrigin.OriginCategory category = categories[i];
+                    Button chip = CreateButton(chipRow.transform,
+                        "DockedChip" + category,
+                        VehicleOrigin.Label(category), 14);
+                    LayoutElement chipSize =
+                        chip.gameObject.AddComponent<LayoutElement>();
+                    chipSize.minHeight = 48f;
+                    chipSize.flexibleWidth = 1f;
+                    VehicleOrigin.OriginCategory categoryCopy = category;
+                    chip.onClick.AddListener(delegate
+                    {
+                        OnDockedCategoryClicked(categoryCopy);
+                    });
+                    dockedChipButtons.Add(chip);
+                    dockedChipCategories.Add(category);
+                    SetDockedChipColor(chip,
+                        category == selectedDockedCategory);
+                }
+            }
+
+            GameObject scrollGO = new GameObject("DockedMapScroll",
+                typeof(RectTransform), typeof(ScrollRect));
+            scrollGO.transform.SetParent(panel.transform, false);
+            dockedMapScroll = scrollGO.GetComponent<ScrollRect>();
+            dockedMapScroll.horizontal = false;
+            dockedMapScroll.vertical = true;
+            dockedMapScroll.movementType = ScrollRect.MovementType.Clamped;
+            LayoutElement scrollSize = scrollGO.AddComponent<LayoutElement>();
+            scrollSize.flexibleHeight = 1f;
+            scrollSize.flexibleWidth = 1f;
+            scrollSize.minHeight = 200f;
+
+            GameObject viewportGO = new GameObject("Viewport",
+                typeof(RectTransform));
+            viewportGO.transform.SetParent(scrollGO.transform, false);
+            RectTransform viewportRect =
+                viewportGO.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportGO.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportGO.AddComponent<RectMask2D>();
+
+            GameObject contentGO = new GameObject("Content",
+                typeof(RectTransform));
+            contentGO.transform.SetParent(viewportGO.transform, false);
+            RectTransform contentRect = contentGO.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 0f);
+            VerticalLayoutGroup contentLayout =
+                contentGO.AddComponent<VerticalLayoutGroup>();
+            contentLayout.spacing = 6f;
+            contentLayout.padding = new RectOffset(4, 4, 4, 4);
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter fitter =
+                contentGO.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            dockedMapScroll.viewport = viewportRect;
+            dockedMapScroll.content = contentRect;
+            SaveSlotUI.AddYellowScrollbar(scrollGO, dockedMapScroll,
+                viewportRect);
+            dockedMapContent = contentGO.transform;
+
+            Text footer = CreateText(panel.transform, "DockedMapFooter",
+                "List only: travel to that hangar to switch to the vehicle. "
+                + "BACK returns to the pause menu.", 15,
+                new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);
+            LayoutElement footerSize =
+                footer.gameObject.AddComponent<LayoutElement>();
+            footerSize.minHeight = 24f;
+            footerSize.flexibleWidth = 1f;
+
+            dockedMapObj.SetActive(false);
         }
 
         private static Font UiFont()

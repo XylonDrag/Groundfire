@@ -1360,7 +1360,7 @@ namespace Groundfire
             }
             foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
             {
-                if (!VehicleOrigin.PassesOwnership(owned.Contains(id), selectedOwnershipFilter))
+                if (!PassesVehicleOwnership(id))
                 {
                     continue;
                 }
@@ -1380,8 +1380,7 @@ namespace Groundfire
             for (int i = 0; i < ModManager.Mods.Count; i++)
             {
                 ModVehicleDef def = ModManager.Mods[i];
-                if (def == null || !VehicleOrigin.PassesOwnership(
-                        ModManager.IsOwned(def.Id), selectedOwnershipFilter))
+                if (def == null || !PassesModOwnership(def))
                 {
                     continue;
                 }
@@ -1411,7 +1410,7 @@ namespace Groundfire
             categoryPageEntries.Clear();
             if (categoryPageLevel == CategoryPageLevel.GroupList && IsStoreTab(currentTab))
             {
-                CountOwnership(out int owned, out int forSale);
+                CountOwnership(out int owned, out int forSale, out int docked);
                 categoryPageEntries.Add(MakeGroupEntry("Vehicles",
                     VehicleOrigin.FilterCategories.Length + " origin categories · "
                         + (owned + forSale) + " vehicles",
@@ -2031,12 +2030,14 @@ namespace Groundfire
 
         private void AddOwnershipCompactFilterRow()
         {
-            CountOwnership(out int owned, out int forSale);
+            CountOwnership(out int owned, out int forSale, out int docked);
             VehicleOrigin.OwnershipFilter[] filters = new VehicleOrigin.OwnershipFilter[]
             {
                 VehicleOrigin.OwnershipFilter.All,
                 VehicleOrigin.OwnershipFilter.Owned,
-                VehicleOrigin.OwnershipFilter.ForSale
+                VehicleOrigin.OwnershipFilter.ForSale,
+                // Build #433 (Jesse): Docked Vehicles category.
+                VehicleOrigin.OwnershipFilter.Docked
             };
             string[] labels = new string[filters.Length];
             System.Action<int>[] actions = new System.Action<int>[filters.Length];
@@ -2044,7 +2045,7 @@ namespace Groundfire
             for (int i = 0; i < filters.Length; i++)
             {
                 VehicleOrigin.OwnershipFilter filter = filters[i];
-                labels[i] = OwnershipChipLabel(filter, owned, forSale);
+                labels[i] = OwnershipChipLabel(filter, owned, forSale, docked);
                 actions[i] = delegate { SetOwnershipFilter(filter); };
                 if (filter == selectedOwnershipFilter) active = i;
             }
@@ -2843,8 +2844,8 @@ namespace Groundfire
 
         private string OwnershipRowCollapsedText()
         {
-            CountOwnership(out int ownedCount, out int forSaleCount);
-            return OwnershipChipLabel(selectedOwnershipFilter, ownedCount, forSaleCount);
+            CountOwnership(out int ownedCount, out int forSaleCount, out int dockedCount);
+            return OwnershipChipLabel(selectedOwnershipFilter, ownedCount, forSaleCount, dockedCount);
         }
 
         private string ItemOriginRowCollapsedText()
@@ -3006,7 +3007,9 @@ namespace Groundfire
             {
                 VehicleOrigin.OwnershipFilter.All,
                 VehicleOrigin.OwnershipFilter.Owned,
-                VehicleOrigin.OwnershipFilter.ForSale
+                VehicleOrigin.OwnershipFilter.ForSale,
+                // Build #433 (Jesse): Docked Vehicles category.
+                VehicleOrigin.OwnershipFilter.Docked
             };
             for (int i = 0; i < ownershipFilters.Length; i++)
             {
@@ -3037,13 +3040,13 @@ namespace Groundfire
             // the active filter and refresh the live counts. Buy/sell
             // rebuilds the tab, and ShowTab refreshes the chips first,
             // so the counts follow every transaction with no stored state.
-            CountOwnership(out int ownedCount, out int forSaleCount);
+            CountOwnership(out int ownedCount, out int forSaleCount, out int dockedCount);
             for (int i = 0; i < ownershipFilterButtons.Count && i < ownershipFilterValues.Count; i++)
             {
                 SetButtonColor(ownershipFilterButtons[i],
                     ownershipFilterValues[i] == selectedOwnershipFilter ? tabActiveColor : buttonNormal);
                 SetChipLabel(ownershipFilterButtons[i],
-                    OwnershipChipLabel(ownershipFilterValues[i], ownedCount, forSaleCount));
+                    OwnershipChipLabel(ownershipFilterValues[i], ownedCount, forSaleCount, dockedCount));
             }
             // 2026-12-05 (Jesse, build #137): the collapsed headers
             // re-read the live selection here too, so a header never
@@ -3057,15 +3060,26 @@ namespace Groundfire
         // the Void Boss and Kaamo Club hangars (unlimited) —
         // not the whole roster (Rustport read For Sale (385)).
         // All vehicles = owned (always listed) + for sale here.
-        private void CountOwnership(out int ownedCount, out int forSaleCount)
+        // Build #433 (Jesse): dockedCount = Docked Vehicles —
+        // owned vehicles left docked at THIS hangar (the
+        // build #416 docked-location record), built-ins + mods.
+        // The current vehicle never counts: switching to a
+        // vehicle clears its docked record.
+        private void CountOwnership(out int ownedCount, out int forSaleCount,
+            out int dockedCount)
         {
             ownedCount = 0;
             forSaleCount = 0;
+            dockedCount = 0;
             foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
             {
                 if (IsOwned(id))
                 {
                     ownedCount++;
+                    if (IsDockedHere(id))
+                    {
+                        dockedCount++;
+                    }
                 }
                 else if (GarageStock.IsStocked(id, currentTown, false))
                 {
@@ -3082,6 +3096,10 @@ namespace Groundfire
                 if (ModManager.IsOwned(def.Id))
                 {
                     ownedCount++;
+                    if (IsModDockedHere(def))
+                    {
+                        dockedCount++;
+                    }
                 }
                 else if (GarageStock.IsModStocked(def, currentTown, false))
                 {
@@ -3090,14 +3108,52 @@ namespace Groundfire
             }
         }
 
-        private static string OwnershipChipLabel(VehicleOrigin.OwnershipFilter filter, int ownedCount, int forSaleCount)
+        private static string OwnershipChipLabel(VehicleOrigin.OwnershipFilter filter, int ownedCount, int forSaleCount, int dockedCount)
         {
             switch (filter)
             {
                 case VehicleOrigin.OwnershipFilter.Owned: return "Owned (" + ownedCount + ")";
                 case VehicleOrigin.OwnershipFilter.ForSale: return "For Sale (" + forSaleCount + ")";
+                case VehicleOrigin.OwnershipFilter.Docked: return "Docked Vehicles (" + dockedCount + ")";
                 default: return "All vehicles (" + (ownedCount + forSaleCount) + ")";
             }
+        }
+
+        // Build #433 (Jesse): Docked Vehicles category — true
+        // when this vehicle was left docked at this hangar.
+        private bool IsDockedHere(VehicleId id)
+        {
+            TownId? docked = DockedTownOf(id);
+            return docked.HasValue && docked.Value == currentTown;
+        }
+
+        private bool IsModDockedHere(ModVehicleDef def)
+        {
+            TownId? docked = DockedTownOfMod(def);
+            return docked.HasValue && docked.Value == currentTown;
+        }
+
+        // Build #433: the vehicles ownership check with the
+        // Docked category narrowed to this hangar; every other
+        // filter keeps the live-ownership rule.
+        private bool PassesVehicleOwnership(VehicleId id)
+        {
+            if (selectedOwnershipFilter == VehicleOrigin.OwnershipFilter.Docked)
+            {
+                return IsDockedHere(id);
+            }
+            return VehicleOrigin.PassesOwnership(IsOwned(id),
+                selectedOwnershipFilter);
+        }
+
+        private bool PassesModOwnership(ModVehicleDef def)
+        {
+            if (selectedOwnershipFilter == VehicleOrigin.OwnershipFilter.Docked)
+            {
+                return IsModDockedHere(def);
+            }
+            return VehicleOrigin.PassesOwnership(ModManager.IsOwned(def.Id),
+                selectedOwnershipFilter);
         }
 
         private static void SetChipLabel(Button button, string label)
@@ -4827,6 +4883,12 @@ namespace Groundfire
             AddOwnershipCompactFilterRow();
             // Build #412 (Jesse): faction stock at this garage.
             AddInfoRow(GarageStock.Describe(currentTown));
+            // Build #433 (Jesse): Docked Vehicles category —
+            // say what the list is while it is selected.
+            if (selectedOwnershipFilter == VehicleOrigin.OwnershipFilter.Docked)
+            {
+                AddInfoRow("Docked Vehicles: your vehicles left docked at this hangar. Switch to one here to fly it again — the vehicle you leave will stay docked here instead.");
+            }
             VehicleId featuredId;
             ModVehicleDef featuredMod;
             SelectedVehicle(out featuredId, out featuredMod);
@@ -4836,12 +4898,12 @@ namespace Groundfire
             bool featuredPinned = featuredMod != null
                 ? (selectedVehicleCategory == VehicleOrigin.OriginCategory.All
                     || VehicleOrigin.IsInCategoryForMod(featuredMod, selectedVehicleCategory))
-                    && VehicleOrigin.PassesOwnership(ModManager.IsOwned(featuredMod.Id), selectedOwnershipFilter)
+                    && PassesModOwnership(featuredMod)
                     && GarageStock.IsModStocked(featuredMod, currentTown,
                         ModManager.IsOwned(featuredMod.Id))
                 : (selectedVehicleCategory == VehicleOrigin.OriginCategory.All
                     || VehicleOrigin.IsInCategory(featuredId, selectedVehicleCategory))
-                    && VehicleOrigin.PassesOwnership(IsOwned(featuredId), selectedOwnershipFilter)
+                    && PassesVehicleOwnership(featuredId)
                     && GarageStock.IsStocked(featuredId, currentTown,
                         IsOwned(featuredId));
             // Display order is explicit (not enum order).
@@ -5130,7 +5192,7 @@ namespace Groundfire
                     // owned GoF2 ships only. Ownership is read live
                     // (IsOwned), so a sold vehicle leaves Owned and a
                     // bought one joins it with no stored state.
-                    if (!VehicleOrigin.PassesOwnership(IsOwned(order[i]), selectedOwnershipFilter))
+                    if (!PassesVehicleOwnership(order[i]))
                         continue;
                     // 2026-12-01 (Jesse): the featured card already
                     // lists first — never duplicate it in the roster.
@@ -5181,7 +5243,7 @@ namespace Groundfire
                 // 2026-12-03 (Jesse, build #78): ownership filter —
                 // same as the built-ins above (ModManager.IsOwned is
                 // the live mod ownership).
-                if (!VehicleOrigin.PassesOwnership(ModManager.IsOwned(def.Id), selectedOwnershipFilter))
+                if (!PassesModOwnership(def))
                     continue;
                 // 2026-12-01 (Jesse): the featured card already
                 // lists first — never duplicate it in the roster.
@@ -5264,6 +5326,8 @@ namespace Groundfire
                     return "No owned " + origin + "at this hangar.";
                 case VehicleOrigin.OwnershipFilter.ForSale:
                     return "No " + origin + "for sale at this hangar.";
+                case VehicleOrigin.OwnershipFilter.Docked:
+                    return "No docked " + origin + "at this hangar.";
                 default:
                     return "No " + origin + "at this hangar.";
             }

@@ -123,6 +123,10 @@ namespace Groundfire
             new CreditEntry("THE GAME",
                 "Christmas + Halloween decorations", "Jesse", "Non-commercial fan project", "",
                 "Procedural texture decorations drawn in code for the Christmas and Halloween hangar modifiers — no downloaded models"),
+            // Build #433 (Jesse): his wife Sarah's idea credit.
+            new CreditEntry("THE GAME",
+                "Magic School Bus + Christmas/Halloween modifiers — idea by Sarah", "Sarah", "Non-commercial fan project", "",
+                "Idea by Sarah, Jesse's wife — the Magic School Bus vehicle and the Christmas and Halloween seasonal modifiers were her idea"),
             // Build #416 (Jesse): actual GoF1/GoF2 ship/weapon/
             // equipment/commodity icons from the games' own atlases.
             new CreditEntry("THE GAME",
