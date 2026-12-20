@@ -104,8 +104,10 @@ namespace Groundfire
         // consumption at all. The old drain constants
         // (FuelDrainFullThrottle / FuelDrainCruising /
         // EmptyFuelTopSpeed) and the boost/fly drain multipliers are
-        // gone; Fuel stays at FuelCapacity, the HUD gauge stays full,
-        // and the garage Refuel tab is a no-op.
+        // gone; Fuel stays at FuelCapacity and the HUD gauge stays
+        // full. Build #436 (Jesse, 2026-12-20): the hangar Refuel
+        // section is removed, and SetFuel below pins Fuel to
+        // FuelCapacity so no caller can ever lower the tank.
         public const float OffRoadFactor = 0.75f;
         // v5: reverse is as fast as forward (was 0.4). Brake-then-reverse
         // (stick-down brakes while moving, reverses once stopped) is kept.
@@ -1653,7 +1655,13 @@ namespace Groundfire
 
         public void SetFuel(float value)
         {
-            Fuel = Mathf.Clamp(value, 0f, FuelCapacity);
+            // Build #436 (Jesse): fuel never runs out — the tank is
+            // always full, whatever value a caller (load, respawn,
+            // an old save's stored fuel) passes in. The parameter
+            // stays so every existing call site compiles unchanged;
+            // the save format is unchanged too (data.fuel is still
+            // written, and already ignored on load).
+            Fuel = FuelCapacity;
         }
 
         public void AddFuel(float amount)
@@ -7801,7 +7809,7 @@ namespace Groundfire
             // stick throttle on the ground and the auto-forward
             // fraction in the air) and cap speed at 5 m/s when empty.
             // Fuel stays at FuelCapacity; the HUD gauge stays full
-            // and the garage Refuel tab is a no-op.
+            // (build #436: no Refuel section in the hangars).
         }
 
         /// <summary>

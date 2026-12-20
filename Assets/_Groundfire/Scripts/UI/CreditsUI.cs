@@ -152,6 +152,14 @@ namespace Groundfire
                 "AI voices (Mara, Vex, Kess, Orrux, pirates, announcer)",
                 "Non-commercial fan project", "",
                 "Every storyline mission dialogue line is read aloud by an appropriate AI voice per speaker, and a planetary announcement voice warns of each Void incursion"),
+            // Build #436 (Jesse): male American AI voice 60 s after
+            // docking, once docking fully auto-repairs free and
+            // fuel never runs out.
+            new CreditEntry("THE GAME",
+                "Hangar repaired-and-refueled voice",
+                "Male American AI voice",
+                "Non-commercial fan project", "",
+                "\"Your craft has been repaired and refueled, be safe out there\" — played 60 seconds after docking at a hangar, if still docked"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),

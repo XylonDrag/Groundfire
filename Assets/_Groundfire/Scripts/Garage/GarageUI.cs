@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
@@ -17,9 +18,11 @@ namespace Groundfire
     /// opens the full-width navy hangar with gold-selected top
     /// tabs (Ship/Vehicle / Store / Commodities / Mods / Paint /
     /// Wingmen / Services / Storage when owned). Store groups
-    /// Vehicles+Weapons+Equip and Services groups
-    /// Repair+Upgrades+Refuel behind category rows; every old
-    /// builder/action below is reused, not duplicated.
+    /// Vehicles+Weapons+Equipment behind category rows; Services
+    /// opens Upgrades directly (build #436, Jesse: docking fully
+    /// auto-repairs free and fuel never runs out, so the Repair
+    /// and Refuel sections are removed). Every old builder/action
+    /// below is reused, not duplicated.
     /// The Missions tab delegates to MissionBoardUI (W4) — it is embedded
     /// into this garage's content via MissionBoardUI.BuildInto(parent, town);
     /// see ShowMissionsTab. This class never duplicates board logic.
@@ -69,7 +72,7 @@ namespace Groundfire
         // order is the UI order and reordering would shuffle it.
         // 2026-12-08 (build #262 — wingmen store, Jesse): WINGMEN
         // is appended after LOUNGE the same way — the 12th tab.
-        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge, Wingmen, Ship, Status }
+        private enum GarageTab { Vehicles, Upgrades, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge, Wingmen, Ship, Status }
 
         private enum UpgradeKind { Engine, Armor, Cargo, Acceleration, Turn, Damage, FireRate, PrimarySlots, SecondarySlots, TurretSlots, EquipmentSlots }
 
@@ -82,8 +85,9 @@ namespace Groundfire
         private const int QtyMax = -1;
         private const int GearQtyMaxCap = 1000;
 
-        private const int RepairCostPerHp = 2;      // DESIGN.md section 3: 2 cr per HP missing.
-        private const int RefuelCostPerUnit = 1;    // DESIGN.md section 3: 1 cr per fuel unit.
+        // Build #436 (Jesse): no paid-repair / paid-refuel rates
+        // — docking fully auto-repairs free and fuel never runs
+        // out, so there is nothing to charge for.
         private const float SellRefundFraction = 0.6f; // DESIGN.md section 3: 60% sell refund.
         // Build #417: upgrade ceilings/costs live in
         // UpgradeMaxLevelFor / UpgradeCostFor (upgrade everything).
@@ -168,7 +172,8 @@ namespace Groundfire
         // Build #354 GoF2 shell state. stationMode shows the
         // station menu over the 3D hangar; hangar mode shows the
         // full-width tab panel. Primary tab targets are parallel
-        // to tabButtons (Store/Services are groups, Storage is an
+        // to tabButtons (Store is a group, Services opens Upgrades
+        // directly, Storage is an
         // action opening KaamoClubStorageUI).
         private readonly List<GarageTab> primaryTabTargets = new List<GarageTab>();
         private GameObject stationPanel;
@@ -180,8 +185,8 @@ namespace Groundfire
         // list; tapping a category loads only that category on
         // its own page, with Back (previous level) and Forward
         // (next category, wrapping from last to first) in the
-        // fixed page bar. Store/Services have one extra group
-        // level (Vehicles/Weapons/Equip, Repair/Upgrades/Refuel).
+        // fixed page bar. Store has one extra group level
+        // (Vehicles/Weapons/Equipment).
         private enum CategoryPageLevel { GroupList, CategoryList, Detail }
         private class CategoryPageEntry
         {
@@ -201,6 +206,12 @@ namespace Groundfire
         private Button backButton;
         private Button storageTabButton;
         private string autoRepairNote = "";
+        // Build #436 (Jesse): male American AI voice 60 s after
+        // docking — "Your craft has been repaired and refueled,
+        // be safe out there." One play per dock, only if still
+        // docked; CloseGarage cancels the timer.
+        private const float HangarRepairVoiceDelaySeconds = 60f;
+        private Coroutine hangarRepairVoiceTimer;
         private Text stationTitleText;
         private Text stationSystemText;
         private Text bottomCargoText;
@@ -369,7 +380,7 @@ namespace Groundfire
         // CollapsibleFilterRow per row, in every tab that has a
         // category row: Vehicles (origin rows 1 + 2, ownership),
         // Weapons / Equip / Trading (origin row + subcategory strip).
-        // Repair, Upgrades, Refuel, Missions, Mods and Paint have no
+        // Upgrades, Missions, Mods and Paint have no
         // fixed filter/category rows — their rows live inside the
         // scrolling content — so they get none. The tab row is the
         // section switcher and stays as-is; the trading bar is a
@@ -490,7 +501,7 @@ namespace Groundfire
                 // before HangarView.Show places the hangar on it,
                 // so every dock stops at the same pad framing.
                 GameManager.Instance.PlayerVehicle.StopAtDockPosition();
-                AutoRepairTo30(GameManager.Instance.PlayerVehicle);
+                AutoRepairFullyOnDock(GameManager.Instance.PlayerVehicle);
             }
             // Build #356 (Jesse): no flight HUD behind the station
             // / hangar screens, ever — hide it here, before
@@ -595,6 +606,12 @@ namespace Groundfire
             ShowMessage("Welcome to the " + DisplayTownName(town) + " hangar."
                 + autoRepairNote + OverfullCargoNote());
             autoRepairNote = "";
+            // Build #436 (Jesse): repaired-and-refueled voice
+            // 60 s after docking, if still docked (see
+            // HangarRepairVoiceAfterDelay). A duplicate OpenGarage
+            // at the same town returns early above and keeps the
+            // original timer — it is the same dock.
+            RestartHangarRepairVoiceTimer();
         }
 
         /// <summary>Build #369 (Jesse): closes the hangar as part
@@ -647,6 +664,12 @@ namespace Groundfire
             bool forLoad = closingGarageForLoad;
             closingGarageForLoad = false;
             GarageOpen = false;
+            // Build #436 (Jesse): leaving before 60 s cancels the
+            // repaired-and-refueled voice — it only plays while
+            // still docked in the hangar. (The overfull-cargo
+            // early return above keeps the garage open, so the
+            // timer keeps running then, as it should.)
+            StopHangarRepairVoiceTimer();
             // 2026-12-08 (build #261 — hangar lounges): closing the
             // garage stops the lounge ambience loop (it only plays
             // while the LOUNGE tab is open). Leaving the tab stops it
@@ -1195,8 +1218,9 @@ namespace Groundfire
         }
 
         // Build #354: contextual category row under the GoF2 top
-        // tabs — Store: Vehicles/Weapons/Equip; Services:
-        // Repair/Upgrades/Refuel. Hidden on every other tab.
+        // tabs — Store: Vehicles/Weapons/Equipment. Hidden on every
+        // other tab (build #436: Services opens Upgrades directly,
+        // so it has no category row).
         private void BuildCategoryRow(Transform parent)
         {
             categoryBar = new GameObject("CategoryRow", typeof(RectTransform));
@@ -1223,12 +1247,6 @@ namespace Groundfire
             {
                 labels = new string[] { "Vehicles", "Weapons", "Equipment" };
                 targets = new GarageTab[] { GarageTab.Vehicles, GarageTab.Weapons, GarageTab.Equipment };
-            }
-            else if (currentTab == GarageTab.Repair || currentTab == GarageTab.Upgrades
-                || currentTab == GarageTab.Refuel)
-            {
-                labels = new string[] { "Repair", "Upgrades", "Refuel" };
-                targets = new GarageTab[] { GarageTab.Repair, GarageTab.Upgrades, GarageTab.Refuel };
             }
             categoryBar.SetActive(labels != null);
             ClearChildren(categoryBar.transform);
@@ -1286,21 +1304,13 @@ namespace Groundfire
             return tab == GarageTab.Ship || tab == GarageTab.Vehicles
                 || tab == GarageTab.Weapons || tab == GarageTab.Equipment
                 || tab == GarageTab.Trading || tab == GarageTab.Mods
-                || tab == GarageTab.Paint || tab == GarageTab.Wingmen
-                || tab == GarageTab.Repair || tab == GarageTab.Upgrades
-                || tab == GarageTab.Refuel;
+                || tab == GarageTab.Paint || tab == GarageTab.Wingmen;
         }
 
         private bool IsStoreTab(GarageTab tab)
         {
             return tab == GarageTab.Vehicles || tab == GarageTab.Weapons
                 || tab == GarageTab.Equipment;
-        }
-
-        private bool IsServicesTab(GarageTab tab)
-        {
-            return tab == GarageTab.Repair || tab == GarageTab.Upgrades
-                || tab == GarageTab.Refuel;
         }
 
         private string CategoryPageTabName(GarageTab tab)
@@ -1315,9 +1325,7 @@ namespace Groundfire
                 case GarageTab.Mods: return "Mods";
                 case GarageTab.Paint: return "Paint";
                 case GarageTab.Wingmen: return "Wingmen";
-                case GarageTab.Repair: return "Repair";
                 case GarageTab.Upgrades: return "Upgrades";
-                case GarageTab.Refuel: return "Refuel";
                 default: return tab.ToString();
             }
         }
@@ -1425,40 +1433,6 @@ namespace Groundfire
                     : currentTab == GarageTab.Equipment ? 2 : 0;
                 return;
             }
-            if (IsServicesTab(currentTab)
-                && categoryPageLevel != CategoryPageLevel.CategoryList)
-            {
-                GameManager gm = GameManager.Instance;
-                string repairDetail = "Hull and depth-pool repair";
-                string refuelDetail = "Fill the fuel tank";
-                if (gm != null)
-                {
-                    float maxHp = MaxHpForCurrentVehicle();
-                    float hp = gm.PlayerVehicle != null ? gm.PlayerVehicle.Health : maxHp;
-                    int missing = Mathf.Max(0, Mathf.RoundToInt(maxHp - hp))
-                        + CrushDepth.PoolMissingHpForCurrentVehicle();
-                    repairDetail = missing <= 0 ? "Full strength — no repair needed"
-                        : missing + " HP missing · " + (missing * RepairCostPerHp) + " cr";
-                    float fuel = gm.PlayerVehicle != null
-                        ? gm.PlayerVehicle.Fuel : VehicleController.FuelCapacity;
-                    float fuelMissing = Mathf.Max(0f, VehicleController.FuelCapacity - fuel);
-                    refuelDetail = fuelMissing <= 0.01f ? "Tank full"
-                        : Mathf.RoundToInt(fuel) + " / "
-                            + Mathf.RoundToInt(VehicleController.FuelCapacity)
-                            + " · " + (Mathf.CeilToInt(fuelMissing) * RefuelCostPerUnit) + " cr to fill";
-                }
-                categoryPageEntries.Add(MakeGroupEntry("Repair", repairDetail,
-                    GarageTab.Repair, CategoryPageLevel.Detail));
-                categoryPageEntries.Add(MakeGroupEntry("Upgrades",
-                    "Speed · Hull · Slots · Cargo", GarageTab.Upgrades,
-                    CategoryPageLevel.Detail));
-                categoryPageEntries.Add(MakeGroupEntry("Refuel", refuelDetail,
-                    GarageTab.Refuel, CategoryPageLevel.Detail));
-                categoryPageIndex = currentTab == GarageTab.Upgrades ? 1
-                    : currentTab == GarageTab.Refuel ? 2 : 0;
-                return;
-            }
-
             switch (currentTab)
             {
                 case GarageTab.Ship:
@@ -1891,8 +1865,7 @@ namespace Groundfire
             }
             if (categoryPageLevel == CategoryPageLevel.GroupList)
             {
-                categoryPageTitle.text = (IsStoreTab(currentTab) ? "Store" : "Services")
-                    + " — Categories";
+                categoryPageTitle.text = "Store — Categories";
             }
             else if (categoryPageLevel == CategoryPageLevel.CategoryList)
             {
@@ -1940,9 +1913,7 @@ namespace Groundfire
             }
             if (categoryPageLevel == CategoryPageLevel.Detail)
             {
-                categoryPageLevel = IsServicesTab(currentTab)
-                    ? CategoryPageLevel.GroupList
-                    : CategoryPageLevel.CategoryList;
+                categoryPageLevel = CategoryPageLevel.CategoryList;
                 ShowTab(currentTab);
             }
             else if (categoryPageLevel == CategoryPageLevel.CategoryList
@@ -2417,8 +2388,8 @@ namespace Groundfire
             // Build #354 GoF2 top tabs. Build #355 (Jesse): the
             // Mods tab (mod browser/import) is labelled Mods,
             // content unchanged, and Ship is renamed Ship/Vehicle.
-            // Store and Services group the old tabs behind
-            // RefreshCategoryRow. Build #362: Storage shows at
+            // Store groups the old tabs behind RefreshCategoryRow;
+            // Services opens Upgrades directly (build #436). Build #362: Storage shows at
             // the Kaamo Club hangar in BOTH states (owned and
             // pirates-present) — the dialog holds the owned /
             // pirates toggle and storage stays accessible after
@@ -2426,7 +2397,7 @@ namespace Groundfire
             string[] labels = new string[] { "Ship/Vehicle", "Store", "Commodities", "Mods", "Paint", "Wingmen", "Services", "Storage" };
             GarageTab[] targets = new GarageTab[] {
                 GarageTab.Ship, GarageTab.Vehicles, GarageTab.Trading, GarageTab.Mods,
-                GarageTab.Paint, GarageTab.Wingmen, GarageTab.Repair, GarageTab.Ship };
+                GarageTab.Paint, GarageTab.Wingmen, GarageTab.Upgrades, GarageTab.Ship };
             for (int i = 0; i < labels.Length; i++)
             {
                 GarageTab tab = targets[i];
@@ -3867,7 +3838,7 @@ namespace Groundfire
             currentTab = tab;
             if (resetCategoryPage)
             {
-                categoryPageLevel = IsStoreTab(tab) || IsServicesTab(tab)
+                categoryPageLevel = IsStoreTab(tab)
                     ? CategoryPageLevel.GroupList
                     : CategoryPageLevel.CategoryList;
                 categoryPageIndex = 0;
@@ -3882,9 +3853,7 @@ namespace Groundfire
                 GarageTab target = i < primaryTabTargets.Count ? primaryTabTargets[i] : tab;
                 bool active = target == tab
                     || (target == GarageTab.Vehicles
-                        && (tab == GarageTab.Weapons || tab == GarageTab.Equipment))
-                    || (target == GarageTab.Repair
-                        && (tab == GarageTab.Upgrades || tab == GarageTab.Refuel));
+                        && (tab == GarageTab.Weapons || tab == GarageTab.Equipment));
                 // Storage is an action, never the active tab.
                 if (tabButtons[i] == storageTabButton) active = false;
                 SetButtonColor(tabButtons[i], active ? tabActiveColor : buttonNormal);
@@ -3941,14 +3910,8 @@ namespace Groundfire
                 case GarageTab.Vehicles:
                     ShowVehiclesTab();
                     break;
-                case GarageTab.Repair:
-                    ShowRepairTab();
-                    break;
                 case GarageTab.Upgrades:
                     ShowUpgradesTab();
-                    break;
-                case GarageTab.Refuel:
-                    ShowRefuelTab();
                     break;
                 case GarageTab.Trading:
                     ShowTradingTab();
@@ -8874,12 +8837,15 @@ namespace Groundfire
             }
         }
 
-        /// <summary>Build #417 (Jesse): docking auto-repairs a
-        /// damaged ship free only up to 30% hull; anything beyond
-        /// that is paid repair in the Repair tab. Never heals
-        /// past 30%, never charges, destroyed ships untouched
-        /// (the death/respawn path owns those).</summary>
-        private void AutoRepairTo30(VehicleController vehicle)
+        /// <summary>Build #436 (Jesse, 2026-12-20): docking fully
+        /// auto-repairs the user vehicle free — hull plus shield
+        /// and armour pools back to full (VehicleHealth.RestoreFull,
+        /// the old paid Repair tab's heal path). No credits, and no
+        /// Repair section in the hangar. Destroyed ships untouched
+        /// (the death/respawn path owns those; a destroyed ship
+        /// cannot dock). The welcome message notes the repair only
+        /// when the vehicle actually arrived damaged.</summary>
+        private void AutoRepairFullyOnDock(VehicleController vehicle)
         {
             autoRepairNote = "";
             if (vehicle == null)
@@ -8891,65 +8857,52 @@ namespace Groundfire
             {
                 return;
             }
-            float target = health.MaxHealth * 0.30f;
-            if (health.Health >= target)
+            bool damaged = health.Health < health.MaxHealth
+                || health.ShieldPool < health.ShieldPoolMax
+                || health.ArmourPool < health.ArmourPoolMax;
+            if (!damaged)
             {
                 return;
             }
-            health.Heal(target - health.Health);
-            autoRepairNote = " Auto-repaired free to 30% hull ("
+            health.RestoreFull();
+            autoRepairNote = " Fully auto-repaired free ("
                 + Mathf.RoundToInt(health.Health) + " / "
-                + Mathf.RoundToInt(health.MaxHealth)
-                + " HP) — repair beyond 30% costs credits.";
+                + Mathf.RoundToInt(health.MaxHealth) + " HP).";
         }
 
-        private void ShowRepairTab()
+        /// <summary>Build #436 (Jesse, 2026-12-20): 60 seconds
+        /// after docking, a male American AI voice says "Your
+        /// craft has been repaired and refueled, be safe out
+        /// there." Once per dock, every hangar, only if still
+        /// docked — CloseGarage cancels the timer, and the
+        /// GarageOpen re-check at fire time covers every other
+        /// close path. Realtime, so a slowed timescale (Rhoda
+        /// Vortex) cannot stretch the 60 seconds.</summary>
+        private void RestartHangarRepairVoiceTimer()
         {
-            ClearContent();
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager == null)
-            {
-                AddInfoRow("Game data is not available yet.");
-                return;
-            }
-            float maxHp = MaxHpForCurrentVehicle();
-            VehicleController vehicle = gameManager.PlayerVehicle;
-            float hp = vehicle != null ? vehicle.Health : maxHp;
-            int hullMissing = Mathf.Max(0, Mathf.RoundToInt(maxHp - hp));
-            // 2026-11-30 (Jesse): crush-depth pools repair here too —
-            // drained shield/armour pools cost the same 2 cr per HP as
-            // hull, and the REPAIR button stays live while either is
-            // missing (a hull-full vehicle with empty pools can still
-            // repair). Vehicles with no depth gear fitted have no pools.
-            int poolMissing = CrushDepth.PoolMissingHpForCurrentVehicle();
-            int missing = hullMissing + poolMissing;
-            int cost = missing * RepairCostPerHp;
+            StopHangarRepairVoiceTimer();
+            hangarRepairVoiceTimer =
+                StartCoroutine(HangarRepairVoiceAfterDelay());
+        }
 
-            AddInfoRow("Current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
-            AddInfoRow("Docking auto-repairs your hull free up to 30%. "
-                + "Repair beyond 30% costs credits (2 cr per HP).");
-            AddInfoRow("Hull: " + Mathf.RoundToInt(hp) + " / " + Mathf.RoundToInt(maxHp) + " HP");
-            float shieldCur, shieldMax, armourCur, armourMax;
-            if (CrushDepth.PoolStatusForCurrentVehicle(out shieldCur, out shieldMax,
-                out armourCur, out armourMax))
+        private void StopHangarRepairVoiceTimer()
+        {
+            if (hangarRepairVoiceTimer != null)
             {
-                AddInfoRow("Shield pool: " + Mathf.RoundToInt(shieldCur) + " / "
-                    + Mathf.RoundToInt(shieldMax) + " — Armour pool: "
-                    + Mathf.RoundToInt(armourCur) + " / " + Mathf.RoundToInt(armourMax) + " HP");
+                StopCoroutine(hangarRepairVoiceTimer);
+                hangarRepairVoiceTimer = null;
             }
-            if (missing <= 0)
-            {
-                AddInfoRow("Hull and depth pools are at full strength. No repair needed.");
-            }
-            else
-            {
-                AddInfoRow("Missing " + missing + " HP — repair cost: " + cost + " cr (2 cr per HP).");
-            }
+        }
 
-            GameObject rowGO = AddRow(76f);
-            Button repairButton = CreateButton(rowGO.transform, "REPAIR TO FULL — " + cost + " cr", 22, buyColor, RepairVehicle);
-            AddFixedSize(repairButton.gameObject, 420f, 64f);
-            repairButton.interactable = missing > 0 && gameManager.Credits >= cost;
+        private IEnumerator HangarRepairVoiceAfterDelay()
+        {
+            yield return new WaitForSecondsRealtime(
+                HangarRepairVoiceDelaySeconds);
+            hangarRepairVoiceTimer = null;
+            if (GarageOpen)
+            {
+                AudioManager.PlayHangarRepairedRefueledVoice();
+            }
         }
 
         private void ShowUpgradesTab()
@@ -9243,36 +9196,6 @@ namespace Groundfire
                 delegate { DowngradeUpgrade(kind, id, mod); });
             AddFixedSize(sellButton.gameObject, 300f, 64f);
             sellButton.interactable = level > 0;
-        }
-
-        private void ShowRefuelTab()
-        {
-            ClearContent();
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager == null)
-            {
-                AddInfoRow("Game data is not available yet.");
-                return;
-            }
-            VehicleController vehicle = gameManager.PlayerVehicle;
-            float fuel = vehicle != null ? vehicle.Fuel : VehicleController.FuelCapacity;
-            float missing = Mathf.Max(0f, VehicleController.FuelCapacity - fuel);
-            int cost = Mathf.CeilToInt(missing) * RefuelCostPerUnit;
-
-            AddInfoRow("Fuel: " + Mathf.RoundToInt(fuel) + " / " + Mathf.RoundToInt(VehicleController.FuelCapacity));
-            if (missing <= 0.01f)
-            {
-                AddInfoRow("Tank is full. No fuel needed.");
-            }
-            else
-            {
-                AddInfoRow("Fill the tank — cost: " + cost + " cr (1 cr per unit).");
-            }
-
-            GameObject rowGO = AddRow(76f);
-            Button refuelButton = CreateButton(rowGO.transform, "REFUEL — " + cost + " cr", 22, buyColor, RefuelVehicle);
-            AddFixedSize(refuelButton.gameObject, 360f, 64f);
-            refuelButton.interactable = missing > 0.01f && gameManager.Credits >= cost;
         }
 
         private void ShowTradingTab()
@@ -10061,49 +9984,6 @@ namespace Groundfire
             RefreshTabPreservingScroll();
         }
 
-        private void RepairVehicle()
-        {
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager == null)
-            {
-                return;
-            }
-            float maxHp = MaxHpForCurrentVehicle();
-            VehicleController vehicle = gameManager.PlayerVehicle;
-            float hp = vehicle != null ? vehicle.Health : maxHp;
-            int missing = Mathf.Max(0, Mathf.RoundToInt(maxHp - hp))
-                + CrushDepth.PoolMissingHpForCurrentVehicle();
-            if (missing <= 0)
-            {
-                ShowMessage("Hull is already at full strength.");
-                return;
-            }
-            int cost = missing * RepairCostPerHp;
-            if (!gameManager.SpendCredits(cost))
-            {
-                ShowMessage("Not enough credits to repair (" + cost + " cr).");
-                return;
-            }
-            if (vehicle != null)
-            {
-                // VehicleHealth.RestoreFull is the real heal path (W2):
-                // ApplyDamage ignores non-positive amounts, so a negative
-                // damage "heal" would silently do nothing.
-                VehicleHealth vehicleHealth = vehicle.GetComponent<VehicleHealth>();
-                if (vehicleHealth != null)
-                {
-                    vehicleHealth.RestoreFull();
-                }
-            }
-            // 2026-11-30 (Jesse): crush-depth pools refill with the
-            // repair — the shield and armour pools are part of the
-            // vehicle's protection, restored to full like the hull.
-            CrushDepth.RestorePoolsForCurrentVehicle();
-            ShowMessage("Repaired to full (" + cost + " cr).");
-            RefreshHeader();
-            RefreshTabPreservingScroll();
-        }
-
         /// <summary>Build #365: upgrade levels one UPGRADE tap
         /// buys at the chosen quantity — capped at the levels
         /// remaining (MAX buys every remaining level).</summary>
@@ -10252,38 +10132,6 @@ namespace Groundfire
             RefreshTabPreservingScroll();
         }
 
-        private void RefuelVehicle()
-        {
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager == null)
-            {
-                return;
-            }
-            VehicleController vehicle = gameManager.PlayerVehicle;
-            float fuel = vehicle != null ? vehicle.Fuel : VehicleController.FuelCapacity;
-            float missing = Mathf.Max(0f, VehicleController.FuelCapacity - fuel);
-            if (missing <= 0.01f)
-            {
-                ShowMessage("Tank is already full.");
-                return;
-            }
-            int cost = Mathf.CeilToInt(missing) * RefuelCostPerUnit;
-            if (!gameManager.SpendCredits(cost))
-            {
-                ShowMessage("Not enough credits to refuel (" + cost + " cr).");
-                return;
-            }
-            if (vehicle != null)
-            {
-                // Fuel is get-only on VehicleController (W2); SetFuel is
-                // the write path.
-                vehicle.SetFuel(VehicleController.FuelCapacity);
-            }
-            ShowMessage("Tank refuelled (" + cost + " cr).");
-            RefreshHeader();
-            RefreshTabPreservingScroll();
-        }
-
         // ------------------------------------------------------------------
         // Lookups
         // ------------------------------------------------------------------
@@ -10403,27 +10251,6 @@ namespace Groundfire
                 case UpgradeKind.EquipmentSlots: return entry.equipmentSlotLv;
                 default: return 0;
             }
-        }
-
-        private float MaxHpForCurrentVehicle()
-        {
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager == null)
-            {
-                return VehicleData.Get(VehicleId.Duster).MaxHealth;
-            }
-            // Live truth first: VehicleHealth.MaxHealth already has the
-            // Armor upgrades baked in (VehicleData.WithUpgrades + SetData).
-            VehicleController vehicle = gameManager.PlayerVehicle;
-            if (vehicle != null)
-            {
-                VehicleHealth vehicleHealth = vehicle.GetComponent<VehicleHealth>();
-                if (vehicleHealth != null)
-                {
-                    return vehicleHealth.MaxHealth;
-                }
-            }
-            return gameManager.EffectiveVehicleData().MaxHealth;
         }
 
         private string TownName(TownId town)
@@ -12549,7 +12376,7 @@ namespace Groundfire
             sheenRect.offsetMax = Vector2.zero;
             // v6: button click SFX (covers every garage button: tabs,
             // close, trading qty/buy/sell, vehicle buy/switch/sell,
-            // repair, upgrades, refuel, commodity rows).
+            // upgrades, commodity rows).
             button.onClick.AddListener(AudioManager.PlayClick);
             if (onClick != null)
             {

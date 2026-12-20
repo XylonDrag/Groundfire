@@ -831,6 +831,14 @@ namespace Groundfire
             "UserUndockCaptainLog", // "Captain's log, stardate... oh wait, I wish."
             "UserUndockSystemsChecked", // "Okay, all systems checked..."
         };
+        // Build #436 (Jesse): male American AI voice, 60 s after
+        // docking — "Your craft has been repaired and refueled,
+        // be safe out there." Generated for this build, staged
+        // with the docking voices; GarageUI owns the 60 s timer
+        // and the still-docked check, this only plays the line
+        // (queued on the docking-voice scheduler, event kind 3,
+        // so it never overlaps a dock/undock line).
+        private AudioClip hangarRepairedClip;
         private AudioSource dockingVoiceSource;
         private AudioSource dockingVoiceSourceB;
         private bool dockingVoiceUseB;
@@ -2319,6 +2327,38 @@ namespace Groundfire
                 return;
             }
             manager.EnqueueDockingVoices(2, line);
+        }
+
+        /// <summary>Build #436 (Jesse, 2026-12-20): the hangar
+        /// repaired-and-refueled line — a male American AI voice:
+        /// "Your craft has been repaired and refueled, be safe
+        /// out there." GarageUI calls this 60 seconds after
+        /// docking, only if still docked. Queued behind any
+        /// docking sequence still playing (build #393/#394
+        /// scheduler), Voices category volume, never on the main
+        /// menu. Lazily loaded from Resources/Audio/DockingVoices/
+        /// HangarRepairedRefueled; silent with a warning if the
+        /// file is missing.</summary>
+        public static void PlayHangarRepairedRefueledVoice()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            if (manager.hangarRepairedClip == null)
+            {
+                manager.hangarRepairedClip = Resources.Load<AudioClip>(
+                    "Audio/DockingVoices/HangarRepairedRefueled");
+                if (manager.hangarRepairedClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] DockingVoices/"
+                        + "HangarRepairedRefueled not found — hangar "
+                        + "repaired voice skipped.");
+                    return;
+                }
+            }
+            manager.EnqueueDockingVoices(3, manager.hangarRepairedClip);
         }
 
         // Build #392: random clip from a docking-voice pool,
