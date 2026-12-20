@@ -1221,7 +1221,7 @@ namespace Groundfire
             if (currentTab == GarageTab.Vehicles || currentTab == GarageTab.Weapons
                 || currentTab == GarageTab.Equipment)
             {
-                labels = new string[] { "Vehicles", "Weapons", "Equip" };
+                labels = new string[] { "Vehicles", "Weapons", "Equipment" };
                 targets = new GarageTab[] { GarageTab.Vehicles, GarageTab.Weapons, GarageTab.Equipment };
             }
             else if (currentTab == GarageTab.Repair || currentTab == GarageTab.Upgrades
@@ -1310,7 +1310,7 @@ namespace Groundfire
                 case GarageTab.Ship: return "Ship/Vehicle";
                 case GarageTab.Vehicles: return "Vehicles";
                 case GarageTab.Weapons: return "Weapons";
-                case GarageTab.Equipment: return "Equip";
+                case GarageTab.Equipment: return "Equipment";
                 case GarageTab.Trading: return "Commodities";
                 case GarageTab.Mods: return "Mods";
                 case GarageTab.Paint: return "Paint";
@@ -1418,7 +1418,7 @@ namespace Groundfire
                 categoryPageEntries.Add(MakeGroupEntry("Weapons",
                     "All · FITTED · PRIMARY · SECONDARY · TURRETS",
                     GarageTab.Weapons, CategoryPageLevel.CategoryList));
-                categoryPageEntries.Add(MakeGroupEntry("Equip",
+                categoryPageEntries.Add(MakeGroupEntry("Equipment",
                     "All · FITTED · equipment categories",
                     GarageTab.Equipment, CategoryPageLevel.CategoryList));
                 categoryPageIndex = currentTab == GarageTab.Weapons ? 1
@@ -8645,7 +8645,7 @@ namespace Groundfire
             }
             else
             {
-                ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " equipment slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Equipment + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Equipment + "). It's in your cargo — fit it from the Equip tab after unequipping something.");
+                ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " equipment slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Equipment + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Equipment + "). It's in your cargo — fit it from the Equipment tab after unequipping something.");
             }
         }
 
@@ -8734,7 +8734,7 @@ namespace Groundfire
                 }
                 else
                 {
-                    ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " equipment slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Equipment + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Equipment + "). It's in your cargo — fit it from the Equip tab after unequipping something.");
+                    ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " equipment slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Equipment + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Equipment + "). It's in your cargo — fit it from the Equipment tab after unequipping something.");
                 }
                 return;
             }
