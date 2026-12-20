@@ -2828,18 +2828,22 @@ namespace Groundfire
             radiationText.gameObject.SetActive(false);
 
             // Build #417 (Jesse: Void boss HP visible on screen
-            // during the battle): persistent boss HP panel,
-            // top-centre at (0,-278) 540x52 — y 390-442 in the
-            // 1280x720 reference: 2 px above the crosshair top
-            // (388), 12 px below the target line (bottom 454),
-            // 18 px clear of ASCEND (right edge 352), clear of
-            // TURRET / USE / TASK on the right. It shares the
-            // crush/radiation band, which cannot show in the
-            // Void Boss space battle (crush is underwater,
-            // radiation is Ginoya/gamma zones). Display-only:
-            // CreatePanel/CreateText leave raycastTarget off,
-            // and the fill bar does too. Hidden until
-            // UpdateBossHp finds a live boss.
+            // during the battle): persistent boss HP panel.
+            // Build #426 (Jesse: boss HP bar up near the top):
+            // moved from (0,-278) 540x52 mid-screen above the
+            // crosshair to (-90,-62) 540x44 — directly under
+            // the compass strip (compass y 668-708, panel top
+            // 658: 10 px gap), shifted left of centre so the
+            // panel (x 280-820) clears WORLD MAP (x 837-957)
+            // by 17 px and the stats panel (ends x 262) by
+            // 18 px; panel bottom 614 clears the HIDE BUTTONS /
+            // HIDE LABELS / SONAR row (top 602) by 12 px and
+            // the LOCK line (top 595) below. The objective /
+            // toast text lines share this band and draw after
+            // (on top of) the panel; both are transient in the
+            // boss battle. Display-only: CreatePanel/CreateText
+            // leave raycastTarget off, and the fill bar does
+            // too. Hidden until UpdateBossHp finds a live boss.
             bossHpPanel = CreatePanel(canvasObj.transform,
                 "BossHpPanel", PanelColor);
             RectTransform bossHpRect =
@@ -2847,20 +2851,20 @@ namespace Groundfire
             bossHpRect.anchorMin = new Vector2(0.5f, 1f);
             bossHpRect.anchorMax = new Vector2(0.5f, 1f);
             bossHpRect.pivot = new Vector2(0.5f, 1f);
-            bossHpRect.anchoredPosition = new Vector2(0f, -278f);
-            bossHpRect.sizeDelta = new Vector2(540f, 52f);
+            bossHpRect.anchoredPosition = new Vector2(-90f, -62f);
+            bossHpRect.sizeDelta = new Vector2(540f, 44f);
             bossHpText = CreateText(bossHpPanel.transform,
                 "BossHpText", string.Empty, 20,
                 new Color(1f, 0.45f, 0.75f, 1f),
                 TextAnchor.MiddleCenter);
-            AnchorTextFull(bossHpText, 8f, -2f, -8f, -26f);
+            AnchorTextFull(bossHpText, 8f, -1f, -8f, -23f);
             Outline bossHpOutline =
                 bossHpText.gameObject.AddComponent<Outline>();
             bossHpOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
             bossHpOutline.effectDistance = new Vector2(2f, -2f);
             bossHpFill = CreateBar(bossHpPanel.transform,
                 "BossHpBar", new Color(1f, 0.30f, 0.65f, 1f),
-                22f, 6f);
+                18f, 4f);
             bossHpPanel.SetActive(false);
                 return;
             }

@@ -1217,14 +1217,15 @@ namespace Groundfire
                 hasSavedAutoFire = false;
             }
             schemeForceAutoFire = forceAutoFire;
-            // Speed slider: GoF1's tilt mode has no throttle axis,
-            // GoF2 has no velocity adjust, GoF3's right stick
-            // replaces it. The fraction itself is untouched — the
-            // vehicle keeps its remembered cruise speed; only the
-            // control is hidden.
-            SetSpeedSliderVisible(scheme != ControlScheme.GalaxyOnFire1
-                && scheme != ControlScheme.GalaxyOnFire2
-                && scheme != ControlScheme.GalaxyOnFire3);
+            // Speed slider: visible in EVERY scheme (build #426,
+            // Jesse — the blue speed bar was missing on v415).
+            // It used to hide in GoF1/GoF2/GoF3 (build #49: tilt
+            // has no throttle axis, GoF2 has no velocity adjust,
+            // GoF3's right stick replaces it), but Jesse's v415
+            // screenshot is the GoF2 scheme with the bar gone, so
+            // the bar + % label now show whatever scheme is
+            // picked. The fraction logic is untouched.
+            SetSpeedSliderVisible(true);
             // FIRE: GoF3 has no fire button (auto-fire is the
             // scheme). Nothing else writes fireButtonObj's active
             // state, so this cannot fight the poll.
@@ -1289,15 +1290,15 @@ namespace Groundfire
             {
                 SetSchemeButtonPosition(schemeFireRect, 1f, 0f, 1225f, 50f);
             }
-            // BRAKE — default left of FIRE (1032, 50); GoF2 moves it
-            // to the free left-column spot (204, 340) so REAR can
-            // take its place; CD2 pedals put it on FIRE's big
-            // bottom-right spot (1225, 50).
-            if (scheme == ControlScheme.GalaxyOnFire2)
-            {
-                SetSchemeButtonPosition(schemeBrakeRect, 0f, 0f, 204f, 340f);
-            }
-            else if (scheme == ControlScheme.CrashDrive2)
+            // BRAKE restored to the bottom (build #426, Jesse —
+            // BRAKE missing too on v415): bottom left of FIRE
+            // (1032, 50) in every scheme. GoF2 used to move it
+            // to the left column (204, 340) so REAR could take
+            // its place; REAR now lives in the bottom row right
+            // of VORTEX (build #424), so nothing needs the spot.
+            // CD2 pedals keep BRAKE on FIRE's big bottom-right
+            // spot (1225, 50) — still the bottom.
+            if (scheme == ControlScheme.CrashDrive2)
             {
                 SetSchemeButtonPosition(schemeBrakeRect, 1f, 0f, 1225f, 50f);
             }
@@ -1328,10 +1329,10 @@ namespace Groundfire
             // UP/DOWN in the sky, ALT UP/DOWN in space since build
             // #342) — default stacked right of AUTO / KAHDOR at
             // (123,452) / (123,362), 10 px clear of the left column.
-            // GoF2 BRAKE and Space Commander TARGET sit at (204,340)
+            // Space Commander TARGET sits at (204,340)
             // (x 162-246, y 300-380), which the default lower button
             // (x 81-165, y 322-402) would cover by 3 px — so in
-            // those two schemes the pair shifts one row up, to
+            // that scheme the pair shifts one row up, to
             // (123,542) / (123,452): the lower button then sits
             // right of AUTO, the upper right of DEST, still stacked
             // and clear of BRAKE / TARGET (32 px), DEST (10 px) and
@@ -1341,8 +1342,7 @@ namespace Groundfire
             // while diving (ASCEND = up spot, DIVE = down
             // spot) — same centres, same shift, so the stack
             // never moves between sky / space / underwater.
-            if (scheme == ControlScheme.GalaxyOnFire2
-                || scheme == ControlScheme.SpaceCommander)
+            if (scheme == ControlScheme.SpaceCommander)
             {
                 SetSchemeButtonPosition(schemeAltitudeUpRect, 0f, 0f, 123f, 542f);
                 SetSchemeButtonPosition(schemeAltitudeDownRect, 0f, 0f, 123f, 452f);
@@ -2591,6 +2591,18 @@ namespace Groundfire
             // leaving the old mode's position on screen.
             if (speedSliderTrackRect != null)
             {
+                // Build #426 (Jesse): the blue speed bar must
+                // never stay missing — re-assert visibility every
+                // poll, whatever hid it.
+                if (!speedSliderTrackRect.gameObject.activeSelf)
+                {
+                    speedSliderTrackRect.gameObject.SetActive(true);
+                }
+                if (speedSliderLabel != null
+                    && !speedSliderLabel.gameObject.activeSelf)
+                {
+                    speedSliderLabel.gameObject.SetActive(true);
+                }
                 float fraction = SpeedSliderFraction;
                 if (Mathf.Abs(fraction - lastSpeedSliderFraction) > 0.001f)
                 {
