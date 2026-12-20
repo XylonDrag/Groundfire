@@ -7152,13 +7152,29 @@ namespace Groundfire
         private Vector3[] directions = new Vector3[ShipCount];
         private float[] speeds = new float[ShipCount];
 
+        // Build #429 (Jesse 2026-12-19, white ships in space):
+        // the old tints were near-white (0.55-0.85) and BuildShip
+        // emitted tint x 1.5, clipping past 1.0 — flat pure-white
+        // silhouettes. Darker saturated hull colours now, with
+        // the traffic-only emission strengths below (never
+        // NpcDarkGlow.EmissionStrength: that 1.5 is tuned for
+        // textured NPC hulls, where the diffuse map darkens it).
         private static readonly Color[] HullTints =
         {
-            new Color(0.75f, 0.78f, 0.82f),
-            new Color(0.55f, 0.62f, 0.75f),
-            new Color(0.85f, 0.72f, 0.45f),
-            new Color(0.65f, 0.65f, 0.68f),
+            new Color(0.30f, 0.36f, 0.44f), // slate blue-grey
+            new Color(0.18f, 0.30f, 0.50f), // steel blue
+            new Color(0.48f, 0.34f, 0.18f), // bronze / tan
+            new Color(0.30f, 0.38f, 0.32f), // grey-green
         };
+
+        // Build #429: hull emission = tint x this (max channel
+        // 0.50 x 0.85 = 0.43, well under clipping, still clearly
+        // visible against the black space backdrop); wings/tail
+        // use the darker shade below so the ship reads with
+        // shape definition, not one flat tone.
+        private const float TrafficHullEmission = 0.85f;
+        private const float TrafficWingShade = 0.55f;
+        private const float TrafficWingEmission = 0.90f;
 
         private static readonly System.Collections.Generic.Dictionary<WorldId, SpaceTraffic> s_instances =
             new System.Collections.Generic.Dictionary<WorldId, SpaceTraffic>();
@@ -7808,19 +7824,35 @@ namespace Groundfire
             // backdrop) and the ambient traffic ships had NO glow
             // — only the cockpit and engines were emissive, so a
             // traffic ship read as two floating dots. The hull
-            // glows in its own tint x 1.5 (the NpcDarkGlow
-            // strength) so the ship reads as a ship. WorldMaterials
-            // .Get returns a SHARED cache entry, so the hull is
+            // glows in its own tint so the ship reads as a ship.
+            // Build #429: the glow was tint x 1.5 (the NpcDarkGlow
+            // strength, tuned for textured hulls) over near-white
+            // tints, clipping to pure-white silhouettes (Jesse's
+            // Dune-space screenshot). Traffic now uses its own
+            // darker tints + sub-clipping emission (see HullTints)
+            // and a darker wing/tail shade. WorldMaterials.Get
+            // returns a SHARED cache entry, so both materials are
             // cloned per ship — never mutated in place, or every
             // town prop sharing that colour would glow too.
             // Always on: space never gets bright, so it cannot
             // leak into a bright environment.
             Material glowHull = new Material(hull);
             glowHull.SetColor("_EmissionColor",
-                new Color(hullTint.r * NpcDarkGlow.EmissionStrength,
-                          hullTint.g * NpcDarkGlow.EmissionStrength,
-                          hullTint.b * NpcDarkGlow.EmissionStrength));
+                new Color(hullTint.r * TrafficHullEmission,
+                          hullTint.g * TrafficHullEmission,
+                          hullTint.b * TrafficHullEmission));
             glowHull.EnableKeyword("_EMISSION");
+            Color wingTint = new Color(
+                hullTint.r * TrafficWingShade,
+                hullTint.g * TrafficWingShade,
+                hullTint.b * TrafficWingShade);
+            Material glowWing = new Material(
+                WorldMaterials.Get(wingTint, 0.5f, 0.6f));
+            glowWing.SetColor("_EmissionColor",
+                new Color(wingTint.r * TrafficWingEmission,
+                          wingTint.g * TrafficWingEmission,
+                          wingTint.b * TrafficWingEmission));
+            glowWing.EnableKeyword("_EMISSION");
             Material accent = WorldMaterials.GetEmissive(new Color(0.3f, 1.2f, 1.5f), false);
             Material engine = WorldMaterials.GetEmissive(new Color(0.8f, 1.4f, 2.0f), false);
 
@@ -7830,12 +7862,12 @@ namespace Groundfire
             // Nose cone.
             AddShipPart(root.transform, PrimitiveType.Sphere, new Vector3(0f, 0f, 4.5f),
                 new Vector3(2.0f, 1.5f, 2.5f), glowHull, "Nose");
-            // Wings.
+            // Wings (build #429: darker shade, see above).
             AddShipPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 0.1f, 0.5f),
-                new Vector3(9f, 0.25f, 2.2f), glowHull, "Wings");
-            // Tail fin.
+                new Vector3(9f, 0.25f, 2.2f), glowWing, "Wings");
+            // Tail fin (build #429: darker shade, see above).
             AddShipPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 1.2f, -3.5f),
-                new Vector3(0.3f, 2.0f, 1.8f), glowHull, "TailFin");
+                new Vector3(0.3f, 2.0f, 1.8f), glowWing, "TailFin");
             // Cockpit glass.
             AddShipPart(root.transform, PrimitiveType.Sphere, new Vector3(0f, 0.9f, 2.2f),
                 new Vector3(1.4f, 0.8f, 2.0f), accent, "Cockpit");
