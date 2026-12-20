@@ -772,6 +772,15 @@ namespace Groundfire
                 "2002 Hummer H2", "zairiq-zairiq-123-pixar-cars-bfdi", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/2002-hummer-h2-f0a49b160ae34391a5408048910041e3",
                 "Fan-made model by zairiq-zairiq-123-pixar-cars-bfdi — 2002 Hummer H2 SUV"),
+            // Build #434 (Jesse): Low poly Humvee by SIpriv,
+            // CC-BY-4.0 (author/license/source verified from
+            // the GLB asset.extras; supplied by Jesse) — the
+            // ground outlaw/raider vehicle mesh, replacing the
+            // red coded buggy.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Low poly Humvee", "SIpriv", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/low-poly-humvee-1183335985d34497a5b4be723758c0ba",
+                "Fan-made model by SIpriv — low-poly military Humvee with roof gun, spare wheel and antenna; the ground outlaw vehicle"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Cybertruck Variant", "sumitsvlv", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/cybertruck-3ebad24e51a2427d83ac397056d0ab6f",

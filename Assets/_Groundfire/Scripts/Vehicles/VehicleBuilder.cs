@@ -611,8 +611,9 @@ namespace Groundfire
         /// <summary>
         /// Builds a vehicle and returns its root GameObject, named after the
         /// vehicle ("Duster" / "Bulwark" / "Mammoth" / "DeLorean" /
-        /// "Batmobile", or "Raider" for a raider). isRaider builds the buggy-class raider (DESIGN.md §7:
-        /// top speed 30, HP 60, Light MG 6 dmg, dark/red scheme).
+        /// "Batmobile", or "Raider" for a raider). isRaider builds the raider/outlaw
+        /// Humvee (build #434, SIpriv CC-BY-4.0; DESIGN.md §7 stats:
+        /// top speed 30, HP 60, Light MG 6 dmg, red glow scheme).
         /// The returned root sits at the origin facing +Z; the caller
         /// (GameManager / RaiderSpawner) positions it. Player vehicles use
         /// base data here — the caller applies owned upgrades afterwards
@@ -677,41 +678,52 @@ namespace Groundfire
             float frontZ;
             if (isRaider)
             {
-                frontZ = 2.1f;
-                Material body = MatMetal("raiderBody", new Color(0.35f, 0.05f, 0.05f), 0.35f, 0.55f);
-                Material trim = Mat("raiderTrim", new Color(0.05f, 0.05f, 0.05f));
-                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.7f, 0f),
-                    new Vector3(1.9f, 0.45f, 4.0f), body);
-                Part(root, "Nose", PrimitiveType.Cube, new Vector3(0f, 0.65f, 1.9f),
-                    new Vector3(1.5f, 0.3f, 0.7f), body);
-                Part(root, "Seat", PrimitiveType.Cube, new Vector3(0f, 1.05f, -0.2f),
-                    new Vector3(1.3f, 0.5f, 1.0f), trim);
-                Part(root, "RollBarL", PrimitiveType.Cube, new Vector3(-0.75f, 1.45f, -0.4f),
-                    new Vector3(0.1f, 0.7f, 0.1f), trim);
-                Part(root, "RollBarR", PrimitiveType.Cube, new Vector3(0.75f, 1.45f, -0.4f),
-                    new Vector3(0.1f, 0.7f, 0.1f), trim);
-                Part(root, "RollBarTop", PrimitiveType.Cube, new Vector3(0f, 1.8f, -0.4f),
-                    new Vector3(1.6f, 0.1f, 0.1f), trim);
-                Part(root, "Bumper", PrimitiveType.Cube, new Vector3(0f, 0.5f, 2.1f),
-                    new Vector3(1.9f, 0.22f, 0.22f), trim);
-                // v5: red neon side strips + underglow.
-                Part(root, "GlowStripL", PrimitiveType.Cube, new Vector3(-0.97f, 0.8f, 0f),
-                    new Vector3(0.06f, 0.1f, 3.4f), redGlow);
-                Part(root, "GlowStripR", PrimitiveType.Cube, new Vector3(0.97f, 0.8f, 0f),
-                    new Vector3(0.06f, 0.1f, 3.4f), redGlow);
+                // Build #434 (Jesse): the red coded outlaw buggy
+                // is replaced by the Low poly Humvee by SIpriv
+                // (CC-BY-4.0, supplied by Jesse; credit + link
+                // in CreditsUI). Nose +Z (hood/gun forward),
+                // up +Y, centred at origin; OBJ bounds
+                // 1068.02 x 980.69 x 1994.44, scale 0.00280780
+                // makes it 5.6 m long x 3.00 m wide (mirrors)
+                // x 2.75 m tall (antenna; roof ~2.19 m), child
+                // offset +1.377 m puts the tyre contact patches
+                // on y = 0. Red glow strips / underglow /
+                // thruster bar / rear flame kept so outlaws
+                // still read hostile at a glance.
+                frontZ = 2.8f;
+                Mesh humveeMesh = Resources.Load<Mesh>("RaiderHumvee/RaiderHumvee");
+                if (humveeMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 1.377f, 0f);
+                    body.transform.localScale = new Vector3(0.00280780f, 0.00280780f, 0.00280780f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = humveeMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = DownloadedMaterial377("RaiderHumvee", "RaiderHumvee");
+                }
+                else
+                {
+                    Debug.LogError("[VehicleBuilder] RaiderHumvee mesh not found at Resources/RaiderHumvee — fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 1.10f, 0f),
+                        new Vector3(2.62f, 2.20f, 5.6f),
+                        MatMetal("raiderHumveeFallback", new Color(0.35f, 0.33f, 0.22f), 0.35f, 0.5f));
+                }
+                // Red neon side strips + underglow (outlaw mark).
+                Part(root, "GlowStripL", PrimitiveType.Cube, new Vector3(-1.32f, 0.75f, 0f),
+                    new Vector3(0.06f, 0.1f, 4.6f), redGlow);
+                Part(root, "GlowStripR", PrimitiveType.Cube, new Vector3(1.32f, 0.75f, 0f),
+                    new Vector3(0.06f, 0.1f, 4.6f), redGlow);
                 Part(root, "Underglow", PrimitiveType.Cube, new Vector3(0f, 0.42f, 0f),
-                    new Vector3(1.5f, 0.06f, 3.4f), redGlow);
+                    new Vector3(2.0f, 0.06f, 4.6f), redGlow);
                 thrusterMat = MatFreshGlow(new Color(0.9f, 0.1f, 0.1f));
-                Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.8f, -2.05f),
-                    new Vector3(1.5f, 0.18f, 0.15f), thrusterMat);
-                // 2026-12-01 GoF2 look: rear turbine flame at the
-                // bar (one plume — the buggy has a single rear engine;
-                // the red trim still marks it as a raider).
+                Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.9f, -2.82f),
+                    new Vector3(2.2f, 0.18f, 0.15f), thrusterMat);
                 rearExhaust = AddRearExhaustFlame(root,
-                    new Vector3[] { new Vector3(0f, 0.8f, -2.05f) },
+                    new Vector3[] { new Vector3(0f, 0.9f, -2.85f) },
                     0.40f, null, null, false, exhaustSettings);
-                Wheels(root, 0.9f, 0.45f, 1.3f, -1.3f, 0.45f, 0.35f, tire);
-                AddCollider(root, new Vector3(0f, 0.9f, 0f), new Vector3(2.0f, 1.6f, 4.3f));
+                AddCollider(root, new Vector3(0f, 1.10f, 0f), new Vector3(2.62f, 2.20f, 5.6f));
             }
             else if (id == VehicleId.Duster)
             {
