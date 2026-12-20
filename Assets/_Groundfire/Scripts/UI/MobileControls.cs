@@ -6018,7 +6018,9 @@ namespace Groundfire
             // (blue while engaged). Editor keys T / Y live in
             // InputProvider.
             // Build #439 (Jesse: "Can we put auto pilot above
-            // fly?"): AUTO moves from the left column (29,422)
+            // fly?"): AUTO (renamed AUTOPILOT in build #441,
+            // Jesse: "Auto on the right to AutoPilot") moves
+            // from the left column (29,422)
             // to directly above FLY on the right edge — centre
             // (1212,520), 84x80 after the BRAKE floor, 10 px
             // above FLY's top edge (470), same right-edge anchor
@@ -6043,13 +6045,26 @@ namespace Groundfire
             SetRimColor(lockButton.gameObject, RimRed);
             AddCrosshairTicks(lockButton.gameObject, RimRed);
 
-            autoButton = CreateTapButton("AutoButton", "AUTO", 64f);
+            // Build #441 (Jesse: "Auto on the right to
+            // AutoPilot"): label two-line AUTO / PILOT at
+            // 16 pt (widest line ~47.1 px in the 73.9 px
+            // round fill, like AUTO / DOCK on the left).
+            // One line would either touch the ring (14 pt,
+            // ~80.6 px) or grow the button into the
+            // MISSIONS tracker panel (18 pt, ~103.7 px +
+            // pad); the fit cap 84 keeps the 84x80 rect.
+            autoButton = CreateTapButton("AutoButton", "AUTO\nPILOT", 64f);
             RectTransform autoRect = autoButton.GetComponent<RectTransform>();
             autoRect.anchorMin = new Vector2(1f, 0.5f);
             autoRect.anchorMax = new Vector2(1f, 0.5f);
             autoRect.anchoredPosition = new Vector2(-(safeRight + 68f), 160f);
             autoButton.onClick.AddListener(OnAutoTapped);
-            FitButtonToLabel(autoButton.gameObject, 120f, ButtonLabelPad);
+            Text autoLabel = autoButton.GetComponentInChildren<Text>();
+            if (autoLabel != null)
+            {
+                autoLabel.fontSize = 16;
+            }
+            FitButtonToLabel(autoButton.gameObject, 84f, ButtonLabelPad);
             SetRimColor(autoButton.gameObject, RimCyan);
 
             // 2026-12-11 (build #337 — Jesse: "an altitude up and
