@@ -690,6 +690,33 @@ namespace Groundfire
         /// can drift apart across vehicles (one purchase's copies
         /// mount on several vehicles at once, the #232 rule), so
         /// the stockpile is never driven below zero by firing.</summary>
+        /// <summary>Build #438 (Jesse): removes up to count
+        /// owned copies from the stockpile — the weapon sell
+        /// (Ship/Vehicle unequipped list). Fitted slots are
+        /// never touched; the caller caps count at the
+        /// unequipped copies (owned minus fitted everywhere),
+        /// so a sale cannot strip a fitted copy. Mirrors
+        /// EquipmentLoadoutStore.RemoveOwnedCopies (#437).
+        /// Returns how many copies were removed.</summary>
+        public static int RemoveOwnedCopies(string weaponId,
+            int count)
+        {
+            if (string.IsNullOrEmpty(weaponId) || count <= 0)
+            {
+                return 0;
+            }
+            int removed = 0;
+            while (removed < count && owned.Remove(weaponId))
+            {
+                removed++;
+            }
+            if (removed > 0)
+            {
+                Version++;
+            }
+            return removed;
+        }
+
         private static void DisownOne(string weaponId)
         {
             if (string.IsNullOrEmpty(weaponId))

@@ -16,9 +16,10 @@ namespace Groundfire
     /// screen (Hangar / Space Lounge / Map / Missions / Status,
     /// 3D vehicle prominent, cargo + credits bottom bar); Hangar
     /// opens the full-width navy hangar with gold-selected top
-    /// tabs (Ship/Vehicle / Store / Commodities / Mods / Paint /
-    /// Wingmen / Services / Storage when owned). Store groups
-    /// Vehicles+Weapons+Equipment behind category rows; Services
+    /// tabs (Ship/Vehicle / Store / Mods / Paint / Wingmen /
+    /// Services / Storage when owned). Store groups
+    /// Vehicles+Weapons+Equipment+Commodities behind category
+    /// rows (build #438, Jesse: commodities under Store); Services
     /// opens Upgrades directly (build #436, Jesse: docking fully
     /// auto-repairs free and fuel never runs out, so the Repair
     /// and Refuel sections are removed). Every old builder/action
@@ -1218,7 +1219,8 @@ namespace Groundfire
         }
 
         // Build #354: contextual category row under the GoF2 top
-        // tabs — Store: Vehicles/Weapons/Equipment. Hidden on every
+        // tabs — Store: Vehicles/Weapons/Equipment/Commodities
+        // (build #438, Jesse). Hidden on every
         // other tab (build #436: Services opens Upgrades directly,
         // so it has no category row).
         private void BuildCategoryRow(Transform parent)
@@ -1243,10 +1245,11 @@ namespace Groundfire
             string[] labels = null;
             GarageTab[] targets = null;
             if (currentTab == GarageTab.Vehicles || currentTab == GarageTab.Weapons
-                || currentTab == GarageTab.Equipment)
+                || currentTab == GarageTab.Equipment
+                || currentTab == GarageTab.Trading)
             {
-                labels = new string[] { "Vehicles", "Weapons", "Equipment" };
-                targets = new GarageTab[] { GarageTab.Vehicles, GarageTab.Weapons, GarageTab.Equipment };
+                labels = new string[] { "Vehicles", "Weapons", "Equipment", "Commodities" };
+                targets = new GarageTab[] { GarageTab.Vehicles, GarageTab.Weapons, GarageTab.Equipment, GarageTab.Trading };
             }
             categoryBar.SetActive(labels != null);
             ClearChildren(categoryBar.transform);
@@ -1309,8 +1312,9 @@ namespace Groundfire
 
         private bool IsStoreTab(GarageTab tab)
         {
+            // Build #438 (Jesse): Commodities lives under Store.
             return tab == GarageTab.Vehicles || tab == GarageTab.Weapons
-                || tab == GarageTab.Equipment;
+                || tab == GarageTab.Equipment || tab == GarageTab.Trading;
         }
 
         private string CategoryPageTabName(GarageTab tab)
@@ -1429,8 +1433,13 @@ namespace Groundfire
                 categoryPageEntries.Add(MakeGroupEntry("Equipment",
                     "All · FITTED · equipment categories",
                     GarageTab.Equipment, CategoryPageLevel.CategoryList));
+                // Build #438 (Jesse): Commodities under Store.
+                categoryPageEntries.Add(MakeGroupEntry("Commodities",
+                    "All · trade categories",
+                    GarageTab.Trading, CategoryPageLevel.CategoryList));
                 categoryPageIndex = currentTab == GarageTab.Weapons ? 1
-                    : currentTab == GarageTab.Equipment ? 2 : 0;
+                    : currentTab == GarageTab.Equipment ? 2
+                    : currentTab == GarageTab.Trading ? 3 : 0;
                 return;
             }
             switch (currentTab)
@@ -2394,9 +2403,11 @@ namespace Groundfire
             // pirates-present) — the dialog holds the owned /
             // pirates toggle and storage stays accessible after
             // the club has been owned once. Nowhere else.
-            string[] labels = new string[] { "Ship/Vehicle", "Store", "Commodities", "Mods", "Paint", "Wingmen", "Services", "Storage" };
+            // Build #438 (Jesse): no top-level Commodities tab —
+            // commodities are under Store (fourth Store group).
+            string[] labels = new string[] { "Ship/Vehicle", "Store", "Mods", "Paint", "Wingmen", "Services", "Storage" };
             GarageTab[] targets = new GarageTab[] {
-                GarageTab.Ship, GarageTab.Vehicles, GarageTab.Trading, GarageTab.Mods,
+                GarageTab.Ship, GarageTab.Vehicles, GarageTab.Mods,
                 GarageTab.Paint, GarageTab.Wingmen, GarageTab.Upgrades, GarageTab.Ship };
             for (int i = 0; i < labels.Length; i++)
             {
@@ -2423,9 +2434,9 @@ namespace Groundfire
                 // rest (1.45x) so its label fits at 18 px in both
                 // panel widths (full ~202 px, SHIP VIEW ~135 px;
                 // other tabs ~140 / ~93 px, widest label Wingmen).
-                // Build #360: Commodities (was Trading) is wider
-                // too (1.35x) for the same reason.
-                size.flexibleWidth = i == 0 ? 1.45f : (i == 2 ? 1.35f : 1f);
+                // (Build #438: the wider Commodities tab is gone
+                // with the tab itself — commodities under Store.)
+                size.flexibleWidth = i == 0 ? 1.45f : 1f;
                 tabButtons.Add(button);
                 primaryTabTargets.Add(tab);
                 if (isStorage) storageTabButton = button;
@@ -3853,7 +3864,8 @@ namespace Groundfire
                 GarageTab target = i < primaryTabTargets.Count ? primaryTabTargets[i] : tab;
                 bool active = target == tab
                     || (target == GarageTab.Vehicles
-                        && (tab == GarageTab.Weapons || tab == GarageTab.Equipment));
+                        && (tab == GarageTab.Weapons || tab == GarageTab.Equipment
+                            || tab == GarageTab.Trading));
                 // Storage is an action, never the active tab.
                 if (tabButtons[i] == storageTabButton) active = false;
                 SetButtonColor(tabButtons[i], active ? tabActiveColor : buttonNormal);
@@ -4437,13 +4449,17 @@ namespace Groundfire
             string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def) + "  ·  " + ItemPurposes.WeaponLabel(def)
                 + "\nDmg " + def.Damage + "   Rate " + def.FireRate.ToString("F2") + "/s"
                 + "\nIn cargo ×" + spareCopies
-                + " (owned ×" + WeaponLoadoutStore.OwnedCount(def.Id) + ")";
+                + " (owned ×" + WeaponLoadoutStore.OwnedCount(def.Id) + ")"
+                + " · unequipped ×" + UnequippedWeaponCount(def);
             if (!string.IsNullOrEmpty(def.Notes))
             {
                 stats += "   " + def.Notes;
             }
 
-            GameObject rowGO = AddRow(96f);
+            // Build #438: taller row, as the cargo equipment
+            // row — FIT (FIT 1 / FIT 2) + SELL narrow the
+            // info column.
+            GameObject rowGO = AddRow(132f);
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(def));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
@@ -4479,6 +4495,19 @@ namespace Groundfire
                     ? WeaponLoadoutStore.FittedPrimaryCount(key, selectedSlotEnv) < VehicleSlots.ForKey(key, selectedSlotEnv).Primary
                     : WeaponLoadoutStore.FittedSecondaryCount(key, selectedSlotEnv) < VehicleSlots.ForKey(key, selectedSlotEnv).Secondary;
             }
+            // Build #438 (Jesse): sell unequipped copies from
+            // the cargo list — same quantity selector, refund
+            // and Kaamo STORE rule as equipment (build #437).
+            // Tap-only here (no hold): the row rebuilds after
+            // each sale, like FIT beside it. Greyed while
+            // every owned copy is fitted somewhere.
+            WeaponDef sellDef = def;
+            Button sellButton = CreateButton(rowGO.transform,
+                WeaponSellLabel(def), 20, sellColor,
+                delegate { SellWeaponQuantity(sellDef); });
+            AddFixedSize(sellButton.gameObject, 210f, 64f);
+            sellButton.interactable =
+                UnequippedWeaponCount(def) > 0;
         }
 
         /// <summary>One owned-but-unfitted equipment item on the
@@ -4558,6 +4587,39 @@ namespace Groundfire
         // fitted primary/secondary/turret weapons and fitted
         // equipment, reusing the exact fitted-row builders (and
         // UNEQUIP handlers) from the Weapons/Equip tabs.
+        /// <summary>Build #438 (Jesse): controls over the
+        /// Ship/Vehicle unequipped list — the SPACE / GROUND /
+        /// UNDERWATER set FIT re-equips into (the same
+        /// selectedSlotEnv the Store and Ship Stats use), and
+        /// the shared Qty x1/x5/x10/MAX selector SELL takes
+        /// its quantity from.</summary>
+        private void AddShipUnequippedControls()
+        {
+            AddInfoRow("FIT re-equips into the "
+                + SlotEnvironments.Label(selectedSlotEnv)
+                + " set. SELL sells unequipped copies only "
+                + "(60% refund) — fitted copies must be "
+                + "unequipped first.");
+            string[] labels = new string[]
+            {
+                "SPACE", "GROUND", "UNDERWATER"
+            };
+            System.Action<int>[] actions =
+                new System.Action<int>[labels.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[i];
+                actions[i] = delegate
+                {
+                    selectedSlotEnv = env;
+                    RefreshTabPreservingScroll();
+                };
+            }
+            AddCompactFilterRow(labels, (int)selectedSlotEnv,
+                actions);
+            AddPurchaseQuantityRow();
+        }
+
         private void ShowShipTab()
         {
             ClearContent();
@@ -4660,6 +4722,81 @@ namespace Groundfire
                             gameManager, env);
                     }
                     if (rows == 0) AddInfoRow("No slots in this set.");
+                }
+            }
+            // Build #438 (Jesse): unequipped items on the
+            // Ship/Vehicle page itself — sell them here, or
+            // FIT to re-equip. Only items with an unequipped
+            // copy list (owned minus fitted on every owned
+            // vehicle, the build #437 spare rule), so a sale
+            // can never strip a fitted copy; unequip a fitted
+            // item above and it appears here, ready to
+            // re-equip or sell without leaving the page.
+            AddInfoRow("— UNEQUIPPED "
+                + sectionNames[categoryPageIndex].ToUpperInvariant()
+                + " (IN CARGO) —");
+            if (categoryPageIndex == 4)
+            {
+                List<EquipmentDef> unequippedGear =
+                    new List<EquipmentDef>();
+                for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+                {
+                    EquipmentDef def = EquipmentCatalogue.All[i];
+                    if (def != null
+                        && UnequippedEquipmentCount(def) > 0)
+                    {
+                        unequippedGear.Add(def);
+                    }
+                }
+                if (unequippedGear.Count == 0)
+                {
+                    AddInfoRow("No unequipped equipment to sell. "
+                        + "Unequip a fitted item above and it "
+                        + "will list here.");
+                }
+                else
+                {
+                    AddShipUnequippedControls();
+                    for (int i = 0; i < unequippedGear.Count; i++)
+                    {
+                        AddStatsCargoEquipmentRow(
+                            unequippedGear[i], detailKey);
+                    }
+                }
+            }
+            else
+            {
+                WeaponRole unequippedRole = categoryPageIndex == 1
+                    ? WeaponRole.Primary
+                    : categoryPageIndex == 2
+                        ? WeaponRole.Secondary : WeaponRole.Turret;
+                List<WeaponDef> unequippedWeapons =
+                    new List<WeaponDef>();
+                foreach (WeaponDef def in
+                    WeaponCatalogue.ByRole(unequippedRole))
+                {
+                    if (def != null
+                        && UnequippedWeaponCount(def) > 0)
+                    {
+                        unequippedWeapons.Add(def);
+                    }
+                }
+                if (unequippedWeapons.Count == 0)
+                {
+                    AddInfoRow("No unequipped "
+                        + sectionNames[categoryPageIndex]
+                            .ToLowerInvariant()
+                        + " to sell. Unequip a fitted weapon "
+                        + "above and it will list here.");
+                }
+                else
+                {
+                    AddShipUnequippedControls();
+                    for (int i = 0; i < unequippedWeapons.Count; i++)
+                    {
+                        AddStatsCargoWeaponRow(
+                            unequippedWeapons[i], detailKey);
+                    }
                 }
             }
             }
@@ -8932,6 +9069,14 @@ namespace Groundfire
                         (int)Math.Min(refund, int.MaxValue));
                 }
             }
+            if (sold > 0)
+            {
+                // Build #438: Kaamo storage moves copies
+                // without bumping the store version — drop
+                // cached counts so the rebuilt tab recounts.
+                unequippedCache.Clear();
+                unequippedCacheVersion = -1;
+            }
             return sold > 0;
         }
 
@@ -8987,6 +9132,180 @@ namespace Groundfire
             holdDirtyEquipment = true;
             RefreshHeader();
             ShowSellEquipmentMessage(def, sold, refund, toStorage);
+        }
+
+        /// <summary>Build #438 (Jesse): unequipped copies of
+        /// one weapon — owned minus fitted on every owned
+        /// vehicle, the storage spare-copy rule
+        /// (KaamoClubStorage.SpareWeaponCount), exactly as
+        /// equipment in build #437. This is what SELL may
+        /// take; fitted copies are never sold from under a
+        /// ship, unequip first.</summary>
+        private static readonly Dictionary<string, int>
+            unequippedWeaponCache = new Dictionary<string, int>();
+        private static int unequippedWeaponCacheVersion = -1;
+        private static int unequippedWeaponCacheFleet = -1;
+
+        private static int UnequippedWeaponCount(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return 0;
+            }
+            GameManager gm = GameManager.Instance;
+            int fleet = (gm != null && gm.OwnedVehicles != null
+                    ? gm.OwnedVehicles.Count : 0)
+                + ModManager.OwnedModIds.Count;
+            if (unequippedWeaponCacheVersion
+                    != WeaponLoadoutStore.Version
+                || unequippedWeaponCacheFleet != fleet)
+            {
+                unequippedWeaponCache.Clear();
+                unequippedWeaponCacheVersion =
+                    WeaponLoadoutStore.Version;
+                unequippedWeaponCacheFleet = fleet;
+            }
+            int cached;
+            if (unequippedWeaponCache.TryGetValue(def.Id, out cached))
+            {
+                return cached;
+            }
+            int spare = KaamoClubStorage.SpareWeaponCount(def.Id);
+            int result = spare > 0 ? spare : 0;
+            unequippedWeaponCache[def.Id] = result;
+            return result;
+        }
+
+        /// <summary>Build #438: copies one weapon SELL tap
+        /// takes at the chosen quantity — MAX is every
+        /// unequipped copy, a fixed quantity caps at what is
+        /// unequipped (as EquipmentSellQty).</summary>
+        private int WeaponSellQty(WeaponDef def)
+        {
+            int unequipped = UnequippedWeaponCount(def);
+            return selectedQtyMode == QtyMax
+                ? unequipped
+                : Math.Min(selectedQtyMode, unequipped);
+        }
+
+        /// <summary>Build #438: weapon SELL button label with
+        /// the chosen quantity and total refund, mirroring
+        /// GearSellLabel. At the owned Kaamo Club it reads
+        /// STORE (own station, no credits).</summary>
+        private string WeaponSellLabel(WeaponDef def)
+        {
+            int perCopy = Mathf.RoundToInt(
+                def.Price * SellRefundFraction);
+            if (AtKaamoStorageAccess)
+            {
+                int storeQty = WeaponSellQty(def);
+                return selectedQtyMode == 1
+                    ? "STORE"
+                    : selectedQtyMode == QtyMax
+                        ? "STORE MAX x" + storeQty
+                        : "STORE x" + selectedQtyMode;
+            }
+            if (selectedQtyMode == 1)
+            {
+                return "SELL " + perCopy + " cr";
+            }
+            if (selectedQtyMode == QtyMax)
+            {
+                int qty = WeaponSellQty(def);
+                return qty > 0
+                    ? "SELL MAX x" + qty + " · "
+                        + ((long)qty * perCopy) + " cr"
+                    : "SELL MAX · " + perCopy + " cr ea";
+            }
+            return "SELL x" + selectedQtyMode + " · "
+                + ((long)selectedQtyMode * perCopy) + " cr";
+        }
+
+        /// <summary>Build #438 (Jesse): the weapon sell
+        /// itself — remove the unequipped copies, pay the
+        /// 60% refund (or move them to storage at the owned
+        /// Kaamo Club). Does NOT persist or refresh — the
+        /// caller does that. False when nothing is
+        /// unequipped (the message is shown inside).</summary>
+        private bool SellWeaponCore(WeaponDef def,
+            out int sold, out long refund, out bool toStorage)
+        {
+            sold = 0;
+            refund = 0;
+            toStorage = AtKaamoStorageAccess;
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || def == null)
+            {
+                return false;
+            }
+            int qty = WeaponSellQty(def);
+            if (qty <= 0)
+            {
+                ShowMessage("No unequipped " + def.Name
+                    + " to sell — unequip a copy first.");
+                return false;
+            }
+            if (toStorage)
+            {
+                sold = KaamoClubStorage.StoreWeaponQuantity(
+                    def.Id, qty);
+            }
+            else
+            {
+                sold = WeaponLoadoutStore.RemoveOwnedCopies(
+                    def.Id, qty);
+                refund = (long)sold * Mathf.RoundToInt(
+                    def.Price * SellRefundFraction);
+                if (refund > 0)
+                {
+                    gameManager.AddCredits(
+                        (int)Math.Min(refund, int.MaxValue));
+                }
+            }
+            if (sold > 0)
+            {
+                // Kaamo storage moves copies without bumping
+                // the store version — drop cached counts so
+                // the rebuilt tab recounts.
+                unequippedWeaponCache.Clear();
+                unequippedWeaponCacheVersion = -1;
+            }
+            return sold > 0;
+        }
+
+        private void ShowSellWeaponMessage(WeaponDef def,
+            int sold, long refund, bool toStorage)
+        {
+            if (sold <= 0)
+            {
+                return;
+            }
+            ShowMessage(toStorage
+                ? "Moved " + sold + " unequipped " + def.Name
+                    + " to your Kaamo Club storage. No credits"
+                    + " — it's your station."
+                : "Sold " + sold + " unequipped " + def.Name
+                    + " for " + refund + " cr.");
+        }
+
+        /// <summary>Build #438: full weapon sell (tap) —
+        /// persist, header, tab rebuild, message, exactly
+        /// like SellEquipmentQuantity.</summary>
+        private void SellWeaponQuantity(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (!SellWeaponCore(def, out int sold,
+                    out long refund, out bool toStorage))
+            {
+                return;
+            }
+            GameManager.Instance.PersistWeapons();
+            RefreshHeader();
+            RefreshTabPreservingScroll();
+            ShowSellWeaponMessage(def, sold, refund, toStorage);
         }
 
         private void FitEquipment(EquipmentDef def)
