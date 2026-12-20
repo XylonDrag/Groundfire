@@ -53,7 +53,11 @@ namespace Groundfire
 
         private GameObject canvasObj;
         private GameObject trackerPanel;
-        private bool trackerExpanded = true;
+        // Build #439 (Jesse): the MISSIONS tracker starts
+        // closed — it opens only when the user presses the
+        // MISSIONS button (ToggleTrackerPanel), and closes on
+        // the next press.
+        private bool trackerExpanded = false;
 
         private Text speedText;
         // 2026-12-05 (build #126, Jesse): speedometer — the true
@@ -3911,12 +3915,19 @@ namespace Groundfire
             // the speed slider is at a different height (panel
             // bottom 468, slider top 360), and TURRET's top edge
             // (463) keeps its 5 px gap under the panel's bottom.
+            // Build #439 (Jesse: autopilot above FLY): the panel
+            // shifts 108 px left (right edge 1268 -> 1160) so the
+            // AUTO button at (1212,520) sits 10 px clear of it
+            // above FLY, covering no mission row or Abandon
+            // button. Width/height/text column unchanged; left
+            // edge 720 stays clear of SONAR (right edge 664.6)
+            // and the stunt radial options (right edge 697).
             trackerPanel = CreatePanel(canvasObj.transform, "TrackerPanel", PanelColor);
             RectTransform trackerRect = trackerPanel.GetComponent<RectTransform>();
             trackerRect.anchorMin = new Vector2(1f, 1f);
             trackerRect.anchorMax = new Vector2(1f, 1f);
             trackerRect.pivot = new Vector2(1f, 1f);
-            trackerRect.anchoredPosition = new Vector2(-12f, -84f);
+            trackerRect.anchoredPosition = new Vector2(-120f, -84f);
             trackerRect.sizeDelta = new Vector2(440f, 168f);
             Text trackerTitle = CreateText(trackerPanel.transform, "TrackerTitle",
                 "MISSIONS", 18, AccentColor, TextAnchor.MiddleLeft);

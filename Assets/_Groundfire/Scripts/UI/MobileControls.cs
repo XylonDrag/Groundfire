@@ -20,9 +20,10 @@ namespace Groundfire
     /// MISSILE (tap, ~80 px, above BOOST — 2026-11-29, lock-on
     /// missiles), right-edge CAM / MISSIONS / FLY (tap, v5) + TARGET,
     /// USE + LOOK bottom-centre-left beside the joystick (2026-12-02),
-    /// PAUSE top-right. (2026-11-30) LOCK + AUTO — tap toggles stacked above
-    /// the joystick on the left edge: LOCK cycles the NPC target lock,
-    /// AUTO cycles the station lock and engages the autopilot; both
+    /// PAUSE top-right. (2026-11-30) LOCK + AUTO — tap toggles: LOCK
+    /// cycles the NPC target lock (left edge, above the joystick),
+    /// AUTO cycles the station lock and engages the autopilot
+    /// (build #439, Jesse: above FLY on the right edge); both
     /// recolor while their lock holds (same pattern as FLY / LOOK).
     /// (2026-12-02, build #49) CONTROL SCHEMES — the picker in
     /// OptionsMenu (ControlScheme) re-skins this layout per source
@@ -6000,17 +6001,30 @@ namespace Groundfire
             rightStickKnobRect.anchoredPosition = Vector2.zero;
             rightRingObj.SetActive(false);
 
-            // 2026-11-30: LOCK + AUTO (tap, 64 px), stacked above
-            // the joystick on the left edge — the left thumb owns
-            // them, same as the stick. 2026-12-04 (build #97,
-            // Jesse): left column at safeLeft+29 — LOCK centre
-            // +272 (spans +232..+312), AUTO centre +452 (spans
-            // +412..+492), 10 px clear of the stick (top edge
-            // +222) and of the top-left stats panel. LOCK cycles
-            // the NPC target lock (nearest first, past the last
-            // clears — red while a lock holds); AUTO cycles the
-            // station lock and engages the autopilot (blue while
-            // engaged). Editor keys T / Y live in InputProvider.
+            // 2026-11-30: LOCK + AUTO (tap, 64 px). LOCK sits
+            // above the joystick on the left edge — the left
+            // thumb owns it, same as the stick. 2026-12-04
+            // (build #97, Jesse): left column at safeLeft+29 —
+            // LOCK centre +242, 10 px clear of the stick (top
+            // edge +222) and of the top-left stats panel. LOCK
+            // cycles the NPC target lock (nearest first, past
+            // the last clears — red while a lock holds); AUTO
+            // cycles the station lock and engages the autopilot
+            // (blue while engaged). Editor keys T / Y live in
+            // InputProvider.
+            // Build #439 (Jesse: "Can we put auto pilot above
+            // fly?"): AUTO moves from the left column (29,422)
+            // to directly above FLY on the right edge — centre
+            // (1212,520), 84x80 after the BRAKE floor, 10 px
+            // above FLY's top edge (470), same right-edge anchor
+            // as FLY so the pair tracks safe-area insets
+            // together. A move, not a duplicate: the left-column
+            // spot between DEST (512) and KAHDOR (332) is left
+            // empty. The spot above FLY was the MISSIONS tracker
+            // panel's right end, so HUD.cs shifts that panel
+            // 108 px left (right edge 1160, 10 px clear of AUTO)
+            // at its full 440 width — no mission row or Abandon
+            // button is covered. See hud_layout_check.py.
             lockButton = CreateTapButton("LockButton", "LOCK", 64f);
             RectTransform lockRect = lockButton.GetComponent<RectTransform>();
             schemeLockRect = lockRect;
@@ -6024,9 +6038,9 @@ namespace Groundfire
 
             autoButton = CreateTapButton("AutoButton", "AUTO", 64f);
             RectTransform autoRect = autoButton.GetComponent<RectTransform>();
-            autoRect.anchorMin = new Vector2(0f, 0f);
-            autoRect.anchorMax = new Vector2(0f, 0f);
-            autoRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 422f);
+            autoRect.anchorMin = new Vector2(1f, 0.5f);
+            autoRect.anchorMax = new Vector2(1f, 0.5f);
+            autoRect.anchoredPosition = new Vector2(-(safeRight + 68f), 160f);
             autoButton.onClick.AddListener(OnAutoTapped);
             FitButtonToLabel(autoButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(autoButton.gameObject, RimCyan);
@@ -6035,7 +6049,8 @@ namespace Groundfire
             // altitude down button for flying in sky or space, put
             // vertically stacked to the right of Auto & Kahdor
             // buttons"): upper button (centre (123,452), right of
-            // AUTO) and lower button (centre (123,362), right of
+            // where AUTO sat until build #439 moved it above FLY)
+            // and lower button (centre (123,362), right of
             // KAHDOR), both 84x80 hold buttons in the same dark
             // round / chrome-rim style as the rest of the HUD,
             // 10 px clear of the left column (its right edge is
@@ -7078,13 +7093,27 @@ namespace Groundfire
             // ZOOM − (749,340) / ZOOM + (749,430).) The space above
             // the drive panel is now free; nothing else moves into it.
 
-            Button missionsButton = CreateTapButton("MissionsButton", "TASK", 64f);
+            // Build #439 (Jesse: "Change Task to Missions and
+            // have don't have it open until the user presses
+            // the Missions button"): label TASK -> MISSIONS,
+            // same centre (950,338) and 84x80 rect. 14 pt
+            // (WINGMEN pattern) so the longer label fits the
+            // round fill without growing into USE / STEALTH.
+            // The tracker panel starts closed; this button
+            // opens it, pressing again closes it.
+            Button missionsButton = CreateTapButton("MissionsButton", "MISSIONS", 64f);
             RectTransform missionsRect = missionsButton.GetComponent<RectTransform>();
             missionsRect.anchorMin = new Vector2(1f, 0f);
             missionsRect.anchorMax = new Vector2(1f, 0f);
             missionsRect.anchoredPosition = new Vector2(-(safeRight + 330f), safeBottom + 338f);
+            missionsRect.sizeDelta = new Vector2(84f, 80f);
+            Text missionsLabelText = missionsButton.GetComponentInChildren<Text>();
+            if (missionsLabelText != null)
+            {
+                missionsLabelText.fontSize = 14;
+            }
             missionsButton.onClick.AddListener(OnMissionsTapped);
-            FitButtonToLabel(missionsButton.gameObject, 120f, ButtonLabelPad);
+            FitButtonToLabel(missionsButton.gameObject, 84f, ButtonLabelPad);
             SetRimColor(missionsButton.gameObject, RimGold);
 
             // v5: FLY — tap toggle, 64 px, right-edge column on its
