@@ -353,6 +353,20 @@ namespace Groundfire
         private float ChaseSpeedNow
         { get { return IsWingman ? chaseSpeed : topSpeed; } }
         private const float RepositionReachDistance = 25f;
+        // Build #449 (Jesse): hostile GROUND drive-by passes —
+        // drive past/around the user in strategic passes instead
+        // of strafing a close ring. Offset lane inside the 20 m
+        // fire range, overshoot past the user, break, reposition
+        // around them at a new bearing, next pass from the other
+        // side. Distances are Jewel's calls.
+        private const float GroundPassLateralMin = 7f;
+        private const float GroundPassLateralMax = 13f;
+        private const float GroundPassOvershoot = 55f;
+        private const float GroundPassBreakAlong = 28f;
+        private const float GroundPassBreakDistance = 75f;
+        private const float GroundRepositionMin = 50f;
+        private const float GroundRepositionMax = 80f;
+        private const float GroundRepositionReach = 16f;
         // Separation (2026-12-02, build #48, Jesse): engaging NPCs
         // keep this centre-to-centre distance from each other.
         // 30 m is wider than any roster ship, so two attackers can
@@ -764,6 +778,10 @@ namespace Groundfire
         private Vector3 passPerp;
         private float passLateral;
         private Vector3 repositionPoint;
+        // Build #449 (Jesse): strategic passes — the pass side
+        // alternates every run (ground and air), so consecutive
+        // passes cross on opposite sides of the user.
+        private float lastPassSide;
 
         // Seconds continuously spent farther than DespawnDistance()
         // from the player; the spawner reads this for its despawn rules.
@@ -4068,8 +4086,11 @@ namespace Groundfire
                 // head-on through the same ring. Spreading comes from
                 // separation + yield (SeparateGroundMove), not from
                 // desync.
-                if (IsFlyer)
+                if (IsFlyer || !IsWater)
                 {
+                    // Build #449 (Jesse): ground hostiles line up
+                    // a drive-by pass too; water keeps its
+                    // standoff (UpdateAttackWater).
                     BeginPass();
                 }
                 return;
@@ -4175,10 +4196,6 @@ namespace Groundfire
                 return;
             }
 
-            Vector3 toPlayer = playerTransform.position - transform.position;
-            float targetYaw = YawOf(new Vector3(toPlayer.x, 0f, toPlayer.z));
-            TurnHeadingTowards(targetYaw, dt);
-
             bool hasSight = HasLineOfSight();
             if (hasSight)
             {
@@ -4192,45 +4209,167 @@ namespace Groundfire
             // Hostile NPCs never give up and never flee: they stay
             // hostile until destroyed (the spawner despawns one only
             // after it has been far away for a long time).
-            if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+            // Build #449: a committed drive-by pass is not
+            // aborted by the 22 m exit (the run goes past the
+            // user); the exit only applies before a pass lines up.
+            if (!passActive
+                && (playerDistance > AttackExitRange || loseSightTimer > 1f))
             {
                 CurrentState = NpcState.Chase;
                 return;
             }
 
-            strafeTimer += dt;
-            if (strafeTimer >= StrafeFlipInterval)
+            // Build #449 (Jesse): drive-by passes past/around
+            // the user instead of the old strafe ring.
+            UpdateAttackGroundPass(dt, playerDistance, hasSight);
+        }
+
+        /// <summary>
+        /// Build #449 (Jesse): hostile ground drive-by passes.
+        /// Approach on an offset lane, fire through the pass
+        /// (20 m / cone rules unchanged), break past the user,
+        /// drive around to a reposition point at a new bearing,
+        /// and line up the next pass from the other side. The
+        /// run is committed like the air pass — no 22 m exit
+        /// mid-pass; cloak / player-gone / far despawn end it.
+        /// </summary>
+        private void UpdateAttackGroundPass(float dt, float playerDistance,
+            bool hasSight)
+        {
+            if (!passActive)
             {
-                strafeTimer = 0f;
-                strafeDirection = -strafeDirection;
+                if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+                {
+                    CurrentState = NpcState.Chase;
+                    return;
+                }
+                BeginPass();
             }
 
-            Vector3 flatToPlayer = new Vector3(toPlayer.x, 0f, toPlayer.z);
-            Vector3 strafeDir = new Vector3(flatToPlayer.z, 0f, -flatToPlayer.x).normalized * strafeDirection;
-            float radial = 0f;
-            if (playerDistance < DesiredMinRange)
+            Vector3 playerPos = playerTransform.position;
+            Vector3 flatToPlayer = new Vector3(
+                playerPos.x - transform.position.x, 0f,
+                playerPos.z - transform.position.z);
+            float flatDist = flatToPlayer.magnitude;
+
+            Vector3 aim;
+            switch (passPhase)
             {
-                radial = -1f;
-            }
-            else if (playerDistance > DesiredMaxRange)
-            {
-                radial = 1f;
+                case PassPhase.Break:
+                    aim = GroundBreakAimPoint();
+                    if (flatDist > GroundPassBreakDistance * 0.8f
+                        || FlatDistance(transform.position, aim) < 18f)
+                    {
+                        PickGroundRepositionPoint();
+                        passPhase = PassPhase.Reposition;
+                        aim = repositionPoint;
+                    }
+                    break;
+                case PassPhase.Reposition:
+                    aim = repositionPoint;
+                    if (FlatDistance(transform.position, aim)
+                        < GroundRepositionReach)
+                    {
+                        BeginPass();
+                        aim = GroundPassAimPoint();
+                    }
+                    break;
+                default:
+                    aim = GroundPassAimPoint();
+                    if (passPhase == PassPhase.Approach
+                        && flatDist <= 70f)
+                    {
+                        passPhase = PassPhase.Pass;
+                    }
+                    if (passPhase == PassPhase.Pass && flatDist > 0.01f)
+                    {
+                        float along = Vector3.Dot(
+                            new Vector3(transform.position.x - playerPos.x, 0f,
+                                transform.position.z - playerPos.z),
+                            passDirection);
+                        if (along > GroundPassBreakAlong)
+                        {
+                            passPhase = PassPhase.Break;
+                            aim = GroundBreakAimPoint();
+                        }
+                    }
+                    break;
             }
 
-            // 2026-12-02 (build #48): separation + yield — the
-            // strafe ring is shared, so without this every NPC
-            // orbits the same ring in lockstep and piles onto one
-            // point.
-            Vector3 baseDir = strafeDir + flatToPlayer.normalized * radial * 0.6f;
-            float speedFactor;
-            Vector3 moveDir = SeparateGroundMove(transform.position, this,
-                baseDir, flatToPlayer.normalized, out speedFactor);
-            // Ground NPCs only now — flyers take the pass machine in
-            // UpdateAttackAir (the old flyer strafe here is what
-            // parked them just above the player).
-            MoveInDirection(moveDir, chaseSpeed * 0.6f * speedFactor, dt, false);
+            Vector3 toAim = aim - transform.position;
+            toAim.y = 0f;
+            if (toAim.sqrMagnitude > 0.01f)
+            {
+                float speedFactor;
+                Vector3 moveDir = SeparateGroundMove(transform.position, this,
+                    toAim.normalized, flatDist > 0.01f
+                        ? flatToPlayer / flatDist : toAim.normalized,
+                    out speedFactor);
+                MoveInDirection(moveDir, ChaseSpeedNow * speedFactor, dt, true);
+            }
 
-            UpdateFiring(dt, hasSight);
+            bool canFire = false;
+            if ((passPhase == PassPhase.Approach || passPhase == PassPhase.Pass)
+                && hasSight && playerDistance <= WeaponRange
+                && flatDist > 0.01f)
+            {
+                float angle = Vector3.Angle(ForwardFromHeading(),
+                    flatToPlayer / flatDist);
+                canFire = angle <= PassFireConeNow;
+            }
+            UpdateFiring(dt, canFire);
+        }
+
+        private Vector3 GroundPassAimPoint()
+        {
+            Vector3 playerPos = playerTransform.position;
+            Vector3 aim = playerPos + passPerp * passLateral
+                + passDirection * GroundPassOvershoot;
+            aim.y = playerPos.y;
+            if (!IsMoonNpc)
+            {
+                aim.x = ClampWorldX(aim.x);
+                aim.z = ClampWorldZ(aim.z);
+            }
+            return aim;
+        }
+
+        private Vector3 GroundBreakAimPoint()
+        {
+            Vector3 playerPos = playerTransform.position;
+            Vector3 aim = playerPos + passDirection * GroundPassBreakDistance;
+            aim.y = playerPos.y;
+            if (!IsMoonNpc)
+            {
+                aim.x = ClampWorldX(aim.x);
+                aim.z = ClampWorldZ(aim.z);
+            }
+            return aim;
+        }
+
+        /// <summary>Build #449: reposition AROUND the user —
+        /// 115-240 degrees from the current bearing, so the next
+        /// drive-by lines up from a different side.</summary>
+        private void PickGroundRepositionPoint()
+        {
+            Vector3 playerPos = playerTransform.position;
+            float bearing = Mathf.Atan2(
+                transform.position.x - playerPos.x,
+                transform.position.z - playerPos.z);
+            float swing = UnityEngine.Random.Range(2.0f, 4.2f)
+                * (lastPassSide >= 0f ? 1f : -1f);
+            bearing += swing;
+            float distance = UnityEngine.Random.Range(
+                GroundRepositionMin, GroundRepositionMax);
+            Vector3 point = playerPos + new Vector3(
+                Mathf.Sin(bearing), 0f, Mathf.Cos(bearing)) * distance;
+            if (!IsMoonNpc)
+            {
+                point.x = ClampWorldX(point.x);
+                point.z = ClampWorldZ(point.z);
+            }
+            point.y = playerPos.y;
+            repositionPoint = point;
         }
 
         /// <summary>
@@ -4382,8 +4521,17 @@ namespace Groundfire
 
             passDirection = toPlayerFlat;
             passPerp = new Vector3(toPlayerFlat.z, 0f, -toPlayerFlat.x);
-            passLateral = UnityEngine.Random.Range(PassLateralMinNow, PassLateralMaxNow)
-                * (UnityEngine.Random.value < 0.5f ? 1f : -1f);
+            // Build #449 (Jesse): strategic passes — alternate
+            // the side every run (ground drive-by and air fly-by
+            // alike); ground lanes sit closer (drive-by range).
+            float side = lastPassSide == 0f
+                ? (UnityEngine.Random.value < 0.5f ? 1f : -1f)
+                : -lastPassSide;
+            lastPassSide = side;
+            passLateral = (IsFlyer
+                ? UnityEngine.Random.Range(PassLateralMinNow, PassLateralMaxNow)
+                : UnityEngine.Random.Range(GroundPassLateralMin, GroundPassLateralMax))
+                * side;
             passPhase = PassPhase.Approach;
             passActive = true;
         }
@@ -4429,7 +4577,15 @@ namespace Groundfire
         private void PickRepositionPoint()
         {
             Vector3 playerPos = playerTransform.position;
-            float bearing = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            // Build #449 (Jesse): strategic fly-by — reposition
+            // AROUND the user, 115-240 degrees from the current
+            // bearing, so the next pass approaches from a
+            // different side instead of repeating the same lane.
+            float bearing = Mathf.Atan2(
+                transform.position.x - playerPos.x,
+                transform.position.z - playerPos.z)
+                + UnityEngine.Random.Range(2.0f, 4.2f)
+                * (lastPassSide >= 0f ? 1f : -1f);
             float distance = UnityEngine.Random.Range(RepositionMinNow, RepositionMaxNow);
             Vector3 point = playerPos + new Vector3(
                 Mathf.Sin(bearing), 0f, Mathf.Cos(bearing)) * distance;

@@ -92,6 +92,13 @@ namespace Groundfire
         private Image shieldFill;
         private Text shieldLabelText;
         private Text shieldValueText;
+        // Build #449 (Jesse): ARMOUR bar between SHIELD and HULL —
+        // the damage order shield -> armour -> hull made visible.
+        // The panel had no armour row, so hull damage after the
+        // unseen armour pool emptied looked like armour was skipped.
+        private Image armourFill;
+        private Text armourLabelText;
+        private Text armourValueText;
         private Image fuelFill;
         // 2026-12-02 (Jesse): the drive panel hugs its content —
         // with no shield fitted the whole SHIELD section is blank
@@ -104,6 +111,7 @@ namespace Groundfire
         private RectTransform drivePanelRect;
         private RectTransform garagePromptRect;
         private bool drivePanelHasShield;
+        private bool drivePanelHasArmour;
         private Text objectiveText;
         private Text toastText;
         // 2026-12-08 (build #304, Jesse): the Void radio-call overlay —
@@ -3480,6 +3488,35 @@ namespace Groundfire
             float shieldMax = playerHealth != null ? playerHealth.ShieldPoolMax : 0f;
             float shieldCur = playerHealth != null ? playerHealth.ShieldPool : 0f;
             bool hasShield = shieldMax > 0f;
+            // Build #449 (Jesse): armour pool, between shield and
+            // hull — destroyed after the shield, before the hull.
+            float armourMax = playerHealth != null ? playerHealth.ArmourPoolMax : 0f;
+            float armourCur = playerHealth != null ? playerHealth.ArmourPool : 0f;
+            bool hasArmour = armourMax > 0f;
+            if (armourFill != null)
+            {
+                armourFill.transform.parent.gameObject.SetActive(hasArmour);
+            }
+            if (armourLabelText != null)
+            {
+                armourLabelText.gameObject.SetActive(hasArmour);
+            }
+            if (armourValueText != null)
+            {
+                armourValueText.gameObject.SetActive(hasArmour);
+            }
+            if (hasArmour)
+            {
+                if (armourFill != null)
+                {
+                    armourFill.fillAmount = Mathf.Clamp01(armourCur / armourMax);
+                }
+                if (armourValueText != null)
+                {
+                    armourValueText.text = Mathf.RoundToInt(armourCur)
+                        + " / " + Mathf.RoundToInt(armourMax);
+                }
+            }
             if (shieldFill != null)
             {
                 shieldFill.transform.parent.gameObject.SetActive(hasShield);
@@ -3497,10 +3534,12 @@ namespace Groundfire
             // the panel shrinks and the HULL row moves up (same 4 px
             // gaps throughout). Only re-lays out when the fitted
             // state changes.
-            if (hasShield != drivePanelHasShield)
+            if (hasShield != drivePanelHasShield
+                || hasArmour != drivePanelHasArmour)
             {
                 drivePanelHasShield = hasShield;
-                ApplyDrivePanelLayout(hasShield);
+                drivePanelHasArmour = hasArmour;
+                ApplyDrivePanelLayout(hasShield, hasArmour);
             }
             if (hasShield)
             {
@@ -3530,14 +3569,20 @@ namespace Groundfire
         /// 68-84, fuel 88-102. The garage prompt rides with the
         /// panel top (178 full, 136 compact).
         /// </summary>
-        private void ApplyDrivePanelLayout(bool hasShield)
+        private void ApplyDrivePanelLayout(bool hasShield, bool hasArmour)
         {
+            // Build #449 (Jesse): SHIELD / ARMOUR / HULL rows in
+            // damage order. Each fitted pool adds its 42 px
+            // section; the panel hugs its content as before.
+            int pools = (hasShield ? 1 : 0) + (hasArmour ? 1 : 0);
+            float height = 106f + 42f * pools;
             if (drivePanelRect != null)
             {
-                drivePanelRect.sizeDelta = new Vector2(340f, hasShield ? 148f : 106f);
+                drivePanelRect.sizeDelta = new Vector2(340f, height);
             }
-            float hullTop = hasShield ? -84f : -42f;
-            float hullBottom = hasShield ? -106f : -64f;
+            // Hull text sits below the pool sections.
+            float hullTop = -42f - 42f * pools;
+            float hullBottom = hullTop - 22f;
             if (hullLabelText != null)
             {
                 AnchorTextFull(hullLabelText, 12f, hullTop, -180f, hullBottom);
@@ -3546,9 +3591,50 @@ namespace Groundfire
             {
                 AnchorTextFull(hullValueText, 180f, hullTop, -12f, hullBottom);
             }
+            // Pool rows, top first: shield, then armour. Text
+            // 22 px, bar 16 px, 4 px gaps (the shield row's
+            // original geometry, repeated per pool).
+            int row = 0;
+            if (hasShield)
+            {
+                LayoutPoolRow(shieldLabelText, shieldValueText, shieldFill, row);
+                row++;
+            }
+            if (hasArmour)
+            {
+                LayoutPoolRow(armourLabelText, armourValueText, armourFill, row);
+                row++;
+            }
             if (garagePromptRect != null)
             {
-                garagePromptRect.anchoredPosition = new Vector2(0f, hasShield ? 178f : 136f);
+                garagePromptRect.anchoredPosition =
+                    new Vector2(0f, 136f + 42f * pools);
+            }
+        }
+
+        private void LayoutPoolRow(Text label, Text value, Image fill, int row)
+        {
+            float textTop = -38f - 42f * row;
+            if (label != null)
+            {
+                AnchorTextFull(label, 12f, textTop, -180f, textTop - 22f);
+            }
+            if (value != null)
+            {
+                AnchorTextFull(value, 180f, textTop, -12f, textTop - 22f);
+            }
+            if (fill != null)
+            {
+                // Bar is bottom-anchored; its distance from the
+                // panel bottom depends on the rows below it, so
+                // anchor it from the top instead via offsets on a
+                // top-anchored rect (same 12 px side margins).
+                RectTransform barRect =
+                    fill.transform.parent.GetComponent<RectTransform>();
+                barRect.anchorMin = new Vector2(0f, 1f);
+                barRect.anchorMax = new Vector2(1f, 1f);
+                barRect.offsetMin = new Vector2(12f, textTop - 42f);
+                barRect.offsetMax = new Vector2(-12f, textTop - 26f);
             }
         }
 
@@ -4028,6 +4114,19 @@ namespace Groundfire
             shieldFill.transform.parent.gameObject.SetActive(false);
             shieldLabelText.gameObject.SetActive(false);
             shieldValueText.gameObject.SetActive(false);
+            // Build #449 (Jesse): ARMOUR row between SHIELD and
+            // HULL, bronze like the target meters. Hidden until
+            // the first readout finds fitted armour.
+            armourLabelText = CreateText(drivePanel.transform, "ArmourLabel", "ARMOUR", 18,
+                ArmourColor, TextAnchor.MiddleLeft);
+            AnchorTextFull(armourLabelText, 12f, -80f, -180f, -102f);
+            armourValueText = CreateText(drivePanel.transform, "ArmourValue", "0 / 0", 18,
+                TextColor, TextAnchor.MiddleRight);
+            AnchorTextFull(armourValueText, 180f, -80f, -12f, -102f);
+            armourFill = CreateBar(drivePanel.transform, "ArmourBar", ArmourColor, 42f, 26f);
+            armourFill.transform.parent.gameObject.SetActive(false);
+            armourLabelText.gameObject.SetActive(false);
+            armourValueText.gameObject.SetActive(false);
             hullLabelText = CreateText(drivePanel.transform, "HullLabel", "HULL", 18,
                 AccentColor, TextAnchor.MiddleLeft);
             AnchorTextFull(hullLabelText, 12f, -42f, -180f, -64f);

@@ -209,6 +209,26 @@ namespace Groundfire
         private float shotTimer;
         private float strafeTimer;
         private float strafeDirection = 1f;
+        // Build #449 (Jesse): ground raider drive-by passes —
+        // past/around the user in strategic passes, like NpcAI
+        // ground hostiles, instead of the strafe ring.
+        private enum PassPhase { Approach, Pass, Break, Reposition }
+        private bool passActive;
+        private PassPhase passPhase;
+        private Vector3 passDirection;
+        private Vector3 passPerp;
+        private float passLateral;
+        private Vector3 repositionPoint;
+        private float lastPassSide;
+        private const float PassLateralMin = 7f;
+        private const float PassLateralMax = 13f;
+        private const float PassOvershoot = 55f;
+        private const float PassBreakAlong = 28f;
+        private const float PassBreakDistance = 75f;
+        private const float RepositionMin = 50f;
+        private const float RepositionMax = 80f;
+        private const float RepositionReach = 16f;
+        private const float PassFireConeDeg = 40f;
         private float loseSightTimer;
         private float fleeTimer;
         private float reacquireTimer;
@@ -645,6 +665,7 @@ namespace Groundfire
                 CurrentState = RaiderState.Attack;
                 burstTimer = 0f;
                 shotTimer = 0f;
+                BeginPass();
                 // Ground raiders keep the shared strafe side (+1)
                 // and the shared flip timing on purpose (2026-12-02,
                 // build #48 — see NpcAI.UpdateChase): desynced flips
@@ -692,12 +713,8 @@ namespace Groundfire
                 return;
             }
 
-            // Face the player while strafing; movement is perpendicular.
-            Vector3 toPlayer = playerTransform.position - transform.position;
-            toPlayer.y = 0f;
-            float targetYaw = YawOf(toPlayer);
-            TurnHeadingTowards(targetYaw, dt);
-
+            // Build #449 (Jesse): drive-by passes past/around
+            // the user. Committed run — no 22 m exit mid-pass.
             bool hasSight = HasLineOfSight();
             if (hasSight)
             {
@@ -707,43 +724,144 @@ namespace Groundfire
             {
                 loseSightTimer += dt;
             }
-
-            if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+            if (!passActive)
             {
-                CurrentState = playerDistance > ChaseLoseRange
-                    ? RaiderState.Patrol
-                    : RaiderState.Chase;
+                if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+                {
+                    CurrentState = playerDistance > ChaseLoseRange
+                        ? RaiderState.Patrol
+                        : RaiderState.Chase;
+                    return;
+                }
+                BeginPass();
+            }
+
+            Vector3 playerPos = playerTransform.position;
+            Vector3 flatToPlayer = new Vector3(
+                playerPos.x - transform.position.x, 0f,
+                playerPos.z - transform.position.z);
+            float flatDist = flatToPlayer.magnitude;
+
+            Vector3 aim;
+            switch (passPhase)
+            {
+                case PassPhase.Break:
+                    aim = PassAimPoint(PassBreakDistance, 0f);
+                    if (flatDist > PassBreakDistance * 0.8f
+                        || FlatDistance(transform.position, aim) < 18f)
+                    {
+                        PickRepositionPoint();
+                        passPhase = PassPhase.Reposition;
+                        aim = repositionPoint;
+                    }
+                    break;
+                case PassPhase.Reposition:
+                    aim = repositionPoint;
+                    if (FlatDistance(transform.position, aim) < RepositionReach)
+                    {
+                        BeginPass();
+                        aim = PassAimPoint(PassOvershoot, passLateral);
+                    }
+                    break;
+                default:
+                    aim = PassAimPoint(PassOvershoot, passLateral);
+                    if (passPhase == PassPhase.Approach && flatDist <= 70f)
+                    {
+                        passPhase = PassPhase.Pass;
+                    }
+                    if (passPhase == PassPhase.Pass && flatDist > 0.01f)
+                    {
+                        float along = Vector3.Dot(
+                            new Vector3(transform.position.x - playerPos.x, 0f,
+                                transform.position.z - playerPos.z),
+                            passDirection);
+                        if (along > PassBreakAlong)
+                        {
+                            passPhase = PassPhase.Break;
+                            aim = PassAimPoint(PassBreakDistance, 0f);
+                        }
+                    }
+                    break;
+            }
+
+            Vector3 toAim = aim - transform.position;
+            toAim.y = 0f;
+            if (toAim.sqrMagnitude > 0.01f)
+            {
+                float speedFactor;
+                Vector3 moveDir = NpcAI.SeparateGroundMove(
+                    transform.position, this, toAim.normalized,
+                    flatDist > 0.01f ? flatToPlayer / flatDist
+                        : toAim.normalized, out speedFactor);
+                MoveInDirection(moveDir, topSpeed * speedFactor, dt, true);
+            }
+
+            bool canFire = false;
+            if ((passPhase == PassPhase.Approach || passPhase == PassPhase.Pass)
+                && hasSight && playerDistance <= WeaponRange
+                && flatDist > 0.01f)
+            {
+                float angle = Vector3.Angle(ForwardFromHeading(),
+                    flatToPlayer / flatDist);
+                canFire = angle <= PassFireConeDeg;
+            }
+            UpdateFiring(dt, canFire);
+        }
+
+        private void BeginPass()
+        {
+            passActive = false;
+            if (playerTransform == null)
+            {
                 return;
             }
-
-            strafeTimer += dt;
-            if (strafeTimer >= StrafeFlipInterval)
+            Vector3 toPlayerFlat = new Vector3(
+                playerTransform.position.x - transform.position.x, 0f,
+                playerTransform.position.z - transform.position.z);
+            if (toPlayerFlat.sqrMagnitude < 0.01f)
             {
-                strafeTimer = 0f;
-                strafeDirection = -strafeDirection;
+                toPlayerFlat = ForwardFromHeading();
             }
+            toPlayerFlat.Normalize();
+            passDirection = toPlayerFlat;
+            passPerp = new Vector3(toPlayerFlat.z, 0f, -toPlayerFlat.x);
+            float side = lastPassSide == 0f
+                ? (UnityEngine.Random.value < 0.5f ? 1f : -1f)
+                : -lastPassSide;
+            lastPassSide = side;
+            passLateral = UnityEngine.Random.Range(PassLateralMin, PassLateralMax)
+                * side;
+            passPhase = PassPhase.Approach;
+            passActive = true;
+        }
 
-            Vector3 strafeDir = new Vector3(toPlayer.z, 0f, -toPlayer.x).normalized * strafeDirection;
-            float radial = 0f;
-            if (playerDistance < DesiredMinRange)
-            {
-                radial = -1f;
-            }
-            else if (playerDistance > DesiredMaxRange)
-            {
-                radial = 1f;
-            }
+        private Vector3 PassAimPoint(float overshoot, float lateral)
+        {
+            Vector3 playerPos = playerTransform.position;
+            Vector3 aim = playerPos + passPerp * lateral
+                + passDirection * overshoot;
+            aim.x = Mathf.Clamp(aim.x, -WorldHalfSize, WorldHalfSize);
+            aim.z = Mathf.Clamp(aim.z, -WorldHalfSize, WorldHalfSize);
+            aim.y = playerPos.y;
+            return aim;
+        }
 
-            // 2026-12-02 (build #48): separation + yield — the
-            // strafe ring is shared, so without this every raider
-            // orbits the same ring in lockstep and piles onto one
-            // point.
-            Vector3 baseDir = strafeDir + toPlayer.normalized * radial * 0.6f;
-            float speedFactor;
-            Vector3 moveDir = NpcAI.SeparateGroundMove(transform.position, this,
-                baseDir, toPlayer.normalized, out speedFactor);
-            MoveInDirection(moveDir, topSpeed * 0.85f * speedFactor, dt, false); // HostileAggression416: was 0.6x
-            UpdateFiring(dt, hasSight);
+        private void PickRepositionPoint()
+        {
+            Vector3 playerPos = playerTransform.position;
+            float bearing = Mathf.Atan2(
+                transform.position.x - playerPos.x,
+                transform.position.z - playerPos.z)
+                + UnityEngine.Random.Range(2.0f, 4.2f)
+                * (lastPassSide >= 0f ? 1f : -1f);
+            float distance = UnityEngine.Random.Range(
+                RepositionMin, RepositionMax);
+            Vector3 point = playerPos + new Vector3(
+                Mathf.Sin(bearing), 0f, Mathf.Cos(bearing)) * distance;
+            point.x = Mathf.Clamp(point.x, -WorldHalfSize, WorldHalfSize);
+            point.z = Mathf.Clamp(point.z, -WorldHalfSize, WorldHalfSize);
+            point.y = playerPos.y;
+            repositionPoint = point;
         }
 
         private void UpdateFlee(float dt, float playerDistance)
