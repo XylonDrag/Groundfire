@@ -245,6 +245,20 @@ namespace Groundfire
         public Color Glow;
         public float Width;
         public float GlowWidth;
+        // Build #461 (Jesse): every weapon's OWN firing
+        // graphic. Individualize() fills these from the
+        // weapon id+name so no two weapons share a shot:
+        // Pulse = sphere/ring/pellet/wave count along the
+        // shot, Wave = sideways wave amplitude (m),
+        // Phase = wave phase, Taper = profile exponent,
+        // Flash = muzzle-flash / flame scale, Seed = the
+        // weapon's signature hash (missile fins/bands too).
+        public float Pulse;
+        public float Wave;
+        public float Phase;
+        public float Taper;
+        public float Flash;
+        public int Seed;
 
         public ShotStyle(ShotVisualKind kind, Color core, Color glow,
             float width, float glowWidth)
@@ -254,6 +268,12 @@ namespace Groundfire
             Glow = glow;
             Width = width;
             GlowWidth = glowWidth;
+            Pulse = 14f;
+            Wave = 0.06f;
+            Phase = 0f;
+            Taper = 1f;
+            Flash = 1f;
+            Seed = 0;
         }
     }
 
@@ -288,12 +308,101 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #461 (Jesse): every weapon unique
+        /// individual firing graphics. The base style is the
+        /// original game's look (GoF1 shot-mesh colours, GoF2
+        /// wiki class looks, Deep, GroundFire env — there are
+        /// NO GoF3 weapons in the catalogue yet, so no GoF3
+        /// shot exists to style; add its base rows in BaseFor
+        /// when they import and they individualize for free).
+        /// Individualize then shifts hue/saturation/value
+        /// inside that family and derives unique widths,
+        /// pulse count, wave, phase, taper and flash scale
+        /// from the weapon's id+name hash, so each of the
+        /// 150 catalogue weapons fires its own graphic —
+        /// primaries and turrets through Apply(), secondaries
+        /// through Missile's body/flame/trail/fins.</summary>
         public static ShotStyle For(WeaponDef def)
         {
             if (def == null)
             {
                 return Stock;
             }
+            return Individualize(def, BaseFor(def));
+        }
+
+        private static int Signature(string id, string name)
+        {
+            // FNV-1a over id+name: stable across runs/saves.
+            uint h = 2166136261u;
+            string s = (id ?? "") + "|" + (name ?? "");
+            for (int i = 0; i < s.Length; i++)
+            {
+                h ^= s[i];
+                h *= 16777619u;
+            }
+            return (int)h;
+        }
+
+        private static float Frac(int seed, int salt)
+        {
+            uint x = (uint)(seed ^ (salt * unchecked((int)0x9E3779B9)));
+            x ^= x >> 16; x *= 0x7FEB352Du;
+            x ^= x >> 15; x *= 0x846CA68Bu;
+            x ^= x >> 16;
+            return (x & 0xFFFFFF) / 16777216f;
+        }
+
+        private static Color Shift(Color c, float dh, float ds,
+            float dv)
+        {
+            float h, s, v;
+            Color.RGBToHSV(c, out h, out s, out v);
+            h = Mathf.Repeat(h + dh, 1f);
+            s = Mathf.Clamp01(s * ds);
+            v = Mathf.Clamp01(v * dv);
+            Color o = Color.HSVToRGB(h, s, v);
+            o.a = c.a;
+            return o;
+        }
+
+        private static ShotStyle Individualize(WeaponDef def,
+            ShotStyle st)
+        {
+            int seed = Signature(def.Id, def.Name);
+            st.Seed = seed;
+            float dh = (Frac(seed, 1) - 0.5f) * 0.10f;
+            st.Core = Shift(st.Core, dh * 0.6f,
+                0.82f + Frac(seed, 2) * 0.36f,
+                0.88f + Frac(seed, 3) * 0.24f);
+            st.Glow = Shift(st.Glow, dh,
+                0.85f + Frac(seed, 4) * 0.30f,
+                0.85f + Frac(seed, 5) * 0.30f);
+            st.Width *= 0.80f + Frac(seed, 6) * 0.60f;
+            st.GlowWidth *= 0.78f + Frac(seed, 7) * 0.72f;
+            float basePulse;
+            switch (st.Kind)
+            {
+                case ShotVisualKind.Beam: basePulse = 3f; break;
+                case ShotVisualKind.Sphere: basePulse = 14f; break;
+                case ShotVisualKind.Ring: basePulse = 18f; break;
+                case ShotVisualKind.Thermo: basePulse = 22f; break;
+                case ShotVisualKind.EmpArc: basePulse = 8f; break;
+                case ShotVisualKind.Flak: basePulse = 24f; break;
+                case ShotVisualKind.Tracer: basePulse = 5f; break;
+                default: basePulse = 6f; break;
+            }
+            st.Pulse = Mathf.Max(2f, basePulse
+                + (Frac(seed, 8) - 0.5f) * basePulse * 0.9f);
+            st.Wave = 0.02f + Frac(seed, 9) * 0.20f;
+            st.Phase = Frac(seed, 10) * 6.2832f;
+            st.Taper = 0.45f + Frac(seed, 11) * 0.95f;
+            st.Flash = 0.70f + Frac(seed, 12) * 0.95f;
+            return st;
+        }
+
+        private static ShotStyle BaseFor(WeaponDef def)
+        {
             string id = def.Id ?? "";
             string name = def.Name ?? "";
 
@@ -312,7 +421,11 @@ namespace Groundfire
                 if (def.IsBeam)
                     return new ShotStyle(ShotVisualKind.Beam,
                         C(1f, 0.95f, 1f), glow, 0.16f, 0.52f);
-                if (name.Contains("Blaster"))
+                if (name.Contains("Tesla"))
+                    return new ShotStyle(ShotVisualKind.EmpArc,
+                        C(0.92f, 0.98f, 1f), glow, 0.08f, 0.30f);
+                if (name.Contains("Blaster")
+                    || name.Contains("Pressure Wave"))
                     return Sphere(C(1f, 0.95f, 0.90f), glow);
                 if (name.Contains("Flak")
                     || name.Contains("Scatter"))
@@ -595,48 +708,76 @@ namespace Groundfire
                 switch (style.Kind)
                 {
                     case ShotVisualKind.Beam:
-                        // Steady beam, slight swell at the muzzle.
-                        profile = 0.85f + 0.45f * Mathf.Exp(-t * 9f);
+                        // Steady beam, muzzle swell + this
+                        // weapon's own ripple (build #461).
+                        p += side * (Mathf.Sin(t * style.Pulse
+                            * 6.2832f + style.Phase)
+                            * style.Wave * Mathf.Sin(t * Mathf.PI));
+                        profile = 0.85f + 0.45f * Mathf.Exp(-t * 9f)
+                            + 0.16f * Mathf.Sin(t * style.Pulse
+                                * 12.566f + style.Phase);
                         break;
                     case ShotVisualKind.Sphere:
                         // Bright spheres strung along the shot.
                         profile = 0.25f + 0.75f * Mathf.Pow(
-                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 14f), 2f);
+                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI
+                                * style.Pulse + style.Phase),
+                            1f + style.Taper);
                         break;
                     case ShotVisualKind.Ring:
                         // Sharp energy rings (Mimung).
                         profile = 0.12f + 0.88f * Mathf.Pow(
-                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 18f), 4f);
+                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI
+                                * style.Pulse + style.Phase),
+                            2.5f + style.Taper * 2f);
                         break;
                     case ShotVisualKind.Thermo:
                         // Wavy particle stream.
-                        p += side * (Mathf.Sin(t * 40f) * 0.10f)
-                            + up * (Mathf.Cos(t * 34f) * 0.10f);
+                        p += side * (Mathf.Sin(t * style.Pulse
+                                * 1.82f + style.Phase) * style.Wave)
+                            + up * (Mathf.Cos(t * style.Pulse
+                                * 1.55f + style.Phase) * style.Wave);
                         profile = 0.35f + 0.65f * Mathf.Pow(
-                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 22f), 2f);
+                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI
+                                * style.Pulse + style.Phase),
+                            1f + style.Taper);
                         break;
                     case ShotVisualKind.EmpArc:
                         // Jagged electric arc.
                         float jag = (i % 2 == 0 ? 1f : -1f)
-                            * 0.16f * Mathf.Sin(t * Mathf.PI);
+                            * (0.06f + style.Wave)
+                            * Mathf.Sin(t * Mathf.PI)
+                            * (0.7f + 0.6f * Mathf.Abs(Mathf.Sin(
+                                t * style.Pulse + style.Phase)));
                         p += side * jag + up * jag * 0.6f;
                         profile = 0.7f + 0.5f * Mathf.Sin(t * Mathf.PI);
                         break;
                     case ShotVisualKind.Flak:
                         // Pellet dots with gaps between.
                         profile = Mathf.Pow(
-                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 24f), 6f);
+                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI
+                                * style.Pulse + style.Phase),
+                            3f + style.Taper * 4f);
                         break;
                     case ShotVisualKind.Tracer:
                         // Thin streak, fat at the muzzle, gone by
                         // the far end.
-                        profile = Mathf.Pow(1f - t, 0.6f);
+                        p += side * (Mathf.Sin(t * style.Pulse
+                            * 6.2832f + style.Phase)
+                            * style.Wave * 0.4f
+                            * Mathf.Sin(t * Mathf.PI));
+                        profile = Mathf.Pow(1f - t, style.Taper);
                         break;
                     default:
                         // Pulsed bolt: tapered spindle.
+                        p += side * (Mathf.Sin(t * style.Pulse
+                            * 6.2832f + style.Phase)
+                            * style.Wave * 0.5f
+                            * Mathf.Sin(t * Mathf.PI));
                         profile = Mathf.Sin(Mathf.Clamp01(
                             0.08f + t * 0.92f) * Mathf.PI);
-                        profile = 0.25f + 0.75f * profile;
+                        profile = 0.25f + 0.75f
+                            * Mathf.Pow(profile, style.Taper);
                         break;
                 }
                 pos[i] = p;
@@ -1108,6 +1249,19 @@ namespace Groundfire
             new WeaponDef("gf_weapon_underwater_006", 6, "Leviathan Torpedo", WeaponRole.Secondary, 170, 1.50f, 52000, 0, 1000, 4200f, "GroundFire underwater weapon — fits in the Underwater set only. Area leviathan torpedo: 170 damage, 1.50/s, 4200 m range.", 1500f, 2f, blastRadius: 90f),
             new WeaponDef("gf_weapon_underwater_007", 7, "Sonar Sentry Turret", WeaponRole.Turret, 20, 2.50f, 24000, 0, 1000, 1700f, "GroundFire underwater weapon — fits in the Underwater set only. Auto sonar sentry: 20 damage, 2.50/s, 1700 m range.", 1500f, 2f),
             new WeaponDef("gf_weapon_underwater_008", 8, "Deepguard Turret", WeaponRole.Turret, 42, 1.40f, 44000, 0, 1000, 1800f, "GroundFire underwater weapon — fits in the Underwater set only. Heavy deepguard turret: 42 damage, 1.40/s, 1800 m range.", 1500f, 2f),
+            // --- Build #461 (Jesse): 8 NEW GroundFire turrets,
+            // 2 per environment, unique icons / firing graphics
+            // / meshes / sounds. Names/prices/stats Jewel's
+            // calls. Ids continue gf_weapon_<env>_009/010 so
+            // purpose/stock/origin rules apply unchanged. ---
+            new WeaponDef("gf_weapon_space_009", 9, "Nebula Lance Turret", WeaponRole.Turret, 58, 0.90f, 68000, 0, 1000, 3600f, "GroundFire space turret — fits in the Space set only. Continuous nebula lance beam: 58 damage, 0.90/s, 3600 m range.", 1500f, 2f, isBeam: true),
+            new WeaponDef("gf_weapon_space_010", 10, "Pulsar Gatling Turret", WeaponRole.Turret, 14, 6.00f, 46000, 0, 1000, 3000f, "GroundFire space turret — fits in the Space set only. Six-barrel pulsar gatling: 14 damage, 6.00/s, 3000 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_sky_009", 9, "Zephyr Flak Turret", WeaponRole.Turret, 24, 3.20f, 38000, 0, 1000, 2400f, "GroundFire sky turret — fits in the Sky set only. Zephyr flak burst turret: 24 damage, 3.20/s, 2400 m range.", 1500f, 2f, projectilesPerShot: 4),
+            new WeaponDef("gf_weapon_sky_010", 10, "Stormcell Tesla Turret", WeaponRole.Turret, 46, 1.10f, 56000, 0, 1000, 2600f, "GroundFire sky turret — fits in the Sky set only. Stormcell electric-arc turret: 46 damage, 1.10/s, 2600 m range.", 1500f, 2f, isBeam: true),
+            new WeaponDef("gf_weapon_ground_009", 9, "Canyon Howitzer Turret", WeaponRole.Turret, 72, 0.70f, 52000, 0, 1000, 2200f, "GroundFire ground turret — fits in the Ground set only. Heavy canyon howitzer: 72 damage, 0.70/s, 2200 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_ground_010", 10, "Duststorm Rotary Turret", WeaponRole.Turret, 13, 6.50f, 40000, 0, 1000, 1900f, "GroundFire ground turret — fits in the Ground set only. Duststorm rotary cannon: 13 damage, 6.50/s, 1900 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_underwater_009", 9, "Abyssal Harpoon Turret", WeaponRole.Turret, 54, 1.00f, 50000, 0, 1000, 2000f, "GroundFire underwater turret — fits in the Underwater set only. Abyssal harpoon lance: 54 damage, 1.00/s, 2000 m range.", 1500f, 2f, isBeam: true),
+            new WeaponDef("gf_weapon_underwater_010", 10, "Pressure Wave Turret", WeaponRole.Turret, 30, 2.60f, 48000, 0, 1000, 1700f, "GroundFire underwater turret — fits in the Underwater set only. Pressure-wave bubble turret: 30 damage, 2.60/s, 1700 m range.", 1500f, 2f),
             new WeaponDef("deep_042", 42, "Eclipse", WeaponRole.Primary, 40, 1.08f, 50000, 0, 930, 500f, "Deep station gun — STORY-ONLY, NOT SOLD in Deep (price 0–0 in equipment.txt); bought on the black market from Fenko after killing bounty hunter Raoul. In Groundfire it is a quest reward, NOT a shop item (NotBuyable) — GarageUI must skip it in the shop list", notBuyable: true),
         };
 

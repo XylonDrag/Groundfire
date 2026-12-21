@@ -1162,6 +1162,9 @@ namespace Groundfire
                     style.Glow);
             }
             quad.transform.position = muzzlePos;
+            // Build #461: this weapon's own muzzle-flash size.
+            float fs = 0.6f * Mathf.Max(0.3f, style.Flash);
+            quad.transform.localScale = new Vector3(fs, fs, fs);
             quad.SetActive(true);
             flashPoolTimers[poolIndex] = FlashLifetime;
         }

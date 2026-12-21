@@ -139,6 +139,12 @@ namespace Groundfire
         private TrailRenderer trail;
         private GameObject explosionSphere;
         private Material explosionMaterial;
+        // Build #461 (Jesse): this secondary's own firing
+        // graphic — body/nose/flame/trail/fins/explosion
+        // colours and proportions from its ShotStyle
+        // signature. Default = the old shared look.
+        private ShotStyle shotStyle = WeaponShotStyles.Enemy;
+        private bool hasShotStyle;
         private bool exploded;
         private float explosionTimer;
 
@@ -158,8 +164,14 @@ namespace Groundfire
             float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime,
             SecondaryBehaviour behaviourValue = SecondaryBehaviour.Homing,
             float blastRadiusValue = 0f, bool empIonValue = false,
-            bool ionLambdaValue = false, bool liberatorValue = false)
+            bool ionLambdaValue = false, bool liberatorValue = false,
+            ShotStyle? styleValue = null)
         {
+            if (styleValue.HasValue)
+            {
+                shotStyle = styleValue.Value;
+                hasShotStyle = true;
+            }
             empIon = empIonValue;
             ionLambda = ionLambdaValue;
             liberator = liberatorValue;
@@ -198,8 +210,14 @@ namespace Groundfire
             float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime,
             SecondaryBehaviour behaviourValue = SecondaryBehaviour.Homing,
             float blastRadiusValue = 0f, bool empIonValue = false,
-            bool ionLambdaValue = false, bool liberatorValue = false)
+            bool ionLambdaValue = false, bool liberatorValue = false,
+            ShotStyle? styleValue = null)
         {
+            if (styleValue.HasValue)
+            {
+                shotStyle = styleValue.Value;
+                hasShotStyle = true;
+            }
             empIon = empIonValue;
             ionLambda = ionLambdaValue;
             liberator = liberatorValue;
@@ -235,8 +253,14 @@ namespace Groundfire
         /// (40/50/60 s from items_42 fid 12); when it runs out the
         /// mine fizzles with no damage.</summary>
         public void LaunchAsMine(float damageAmount, float lifetimeValue,
-            float blastRadiusValue, bool empIonValue = false)
+            float blastRadiusValue, bool empIonValue = false,
+            ShotStyle? styleValue = null)
         {
+            if (styleValue.HasValue)
+            {
+                shotStyle = styleValue.Value;
+                hasShotStyle = true;
+            }
             empIon = empIonValue;
             target = null;
             targetTransform = null;
@@ -278,9 +302,58 @@ namespace Groundfire
             body.transform.SetParent(visuals.transform, false);
             body.transform.localPosition = Vector3.zero;
             body.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            body.transform.localScale = new Vector3(0.18f, 1.1f, 0.18f);
+            float bodyLen = hasShotStyle
+                ? 0.85f + (Mathf.Abs(shotStyle.Seed) % 50) / 100f
+                : 1.1f;
+            float bodyDia = hasShotStyle
+                ? 0.14f + (Mathf.Abs(shotStyle.Seed >> 6) % 12) / 100f
+                : 0.18f;
+            body.transform.localScale =
+                new Vector3(bodyDia, bodyLen, bodyDia);
             DestroyCollider(body);
-            SetPartMaterial(body, shader, new Color(0.25f, 0.25f, 0.28f));
+            SetPartMaterial(body, shader, hasShotStyle
+                ? Color.Lerp(new Color(0.25f, 0.25f, 0.28f),
+                    shotStyle.Glow, 0.35f)
+                : new Color(0.25f, 0.25f, 0.28f));
+            if (hasShotStyle)
+            {
+                // Unique fins (3-6) + warhead bands for this
+                // secondary (build #461).
+                int fins = 3 + Mathf.Abs(shotStyle.Seed >> 11) % 4;
+                for (int i = 0; i < fins; i++)
+                {
+                    float a = i * 6.2832f / fins + shotStyle.Phase;
+                    GameObject fin = GameObject.CreatePrimitive(
+                        PrimitiveType.Cube);
+                    fin.name = "Fin" + i;
+                    fin.transform.SetParent(visuals.transform, false);
+                    fin.transform.localPosition = new Vector3(
+                        Mathf.Cos(a) * bodyDia * 0.9f,
+                        Mathf.Sin(a) * bodyDia * 0.9f, -bodyLen * 0.72f);
+                    fin.transform.localRotation =
+                        Quaternion.Euler(0f, 0f, a * Mathf.Rad2Deg);
+                    fin.transform.localScale =
+                        new Vector3(bodyDia * 1.5f, 0.03f, bodyLen * 0.42f);
+                    DestroyCollider(fin);
+                    SetPartMaterial(fin, shader, shotStyle.Glow);
+                }
+                int bands = 1 + Mathf.Abs(shotStyle.Seed >> 17) % 3;
+                for (int i = 0; i < bands; i++)
+                {
+                    GameObject band = GameObject.CreatePrimitive(
+                        PrimitiveType.Cylinder);
+                    band.name = "Band" + i;
+                    band.transform.SetParent(visuals.transform, false);
+                    band.transform.localPosition = new Vector3(0f, 0f,
+                        -bodyLen * 0.3f + i * bodyLen * 0.45f);
+                    band.transform.localRotation =
+                        Quaternion.Euler(90f, 0f, 0f);
+                    band.transform.localScale = new Vector3(
+                        bodyDia * 1.12f, 0.05f, bodyDia * 1.12f);
+                    DestroyCollider(band);
+                    SetPartMaterial(band, shader, shotStyle.Core);
+                }
+            }
 
             // Nose: squashed sphere at the front, dark red.
             GameObject nose = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -289,7 +362,8 @@ namespace Groundfire
             nose.transform.localPosition = new Vector3(0f, 0f, 0.7f);
             nose.transform.localScale = new Vector3(0.18f, 0.18f, 0.5f);
             DestroyCollider(nose);
-            SetPartMaterial(nose, shader, new Color(0.8f, 0.1f, 0.1f));
+            SetPartMaterial(nose, shader, hasShotStyle
+                ? shotStyle.Core : new Color(0.8f, 0.1f, 0.1f));
             }
 
             // Rear flame: orange sphere at the tail.
@@ -298,22 +372,31 @@ namespace Groundfire
             flame.transform.SetParent(visuals.transform, false);
             flame.transform.localPosition = new Vector3(0f, 0f,
                 liberator ? -1.85f : -0.7f);
+            float flameScale = hasShotStyle
+                ? Mathf.Max(0.4f, shotStyle.Flash) : 1f;
             flame.transform.localScale = liberator
-                ? new Vector3(0.55f, 0.55f, 0.9f)
-                : new Vector3(0.22f, 0.22f, 0.4f);
+                ? new Vector3(0.55f, 0.55f, 0.9f) * flameScale
+                : new Vector3(0.22f, 0.22f, 0.4f) * flameScale;
             DestroyCollider(flame);
-            SetPartMaterial(flame, shader, new Color(1f, 0.55f, 0.1f));
+            SetPartMaterial(flame, shader, hasShotStyle
+                ? shotStyle.Glow : new Color(1f, 0.55f, 0.1f));
 
             // Smoke trail: fades out 0.7 s after the missile passes.
             trail = gameObject.AddComponent<TrailRenderer>();
-            trail.time = 0.7f;
-            trail.startWidth = 0.35f;
-            trail.endWidth = 0.05f;
+            trail.time = hasShotStyle
+                ? 0.35f + shotStyle.Taper * 0.55f : 0.7f;
+            trail.startWidth = hasShotStyle
+                ? 0.16f + shotStyle.GlowWidth * 0.55f : 0.35f;
+            trail.endWidth = hasShotStyle
+                ? 0.02f + shotStyle.Width * 0.25f : 0.05f;
             trail.emitting = true;
             if (shader != null)
             {
                 Material trailMaterial = new Material(shader);
-                RaiderAI.SetFlatColor(trailMaterial, new Color(0.7f, 0.7f, 0.7f));
+                RaiderAI.SetFlatColor(trailMaterial, hasShotStyle
+                    ? Color.Lerp(new Color(0.7f, 0.7f, 0.7f),
+                        shotStyle.Glow, 0.65f)
+                    : new Color(0.7f, 0.7f, 0.7f));
                 trail.material = trailMaterial;
             }
 
@@ -375,7 +458,34 @@ namespace Groundfire
             body.transform.localPosition = Vector3.zero;
             body.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
             DestroyCollider(body);
-            SetPartMaterial(body, shader, new Color(0.15f, 0.15f, 0.17f));
+            SetPartMaterial(body, shader, hasShotStyle
+                ? Color.Lerp(new Color(0.15f, 0.15f, 0.17f),
+                    shotStyle.Glow, 0.4f)
+                : new Color(0.15f, 0.15f, 0.17f));
+            if (hasShotStyle)
+            {
+                // Unique mine spikes (6-13) in its own colour.
+                int spikes = 6 + Mathf.Abs(shotStyle.Seed >> 9) % 8;
+                for (int i = 0; i < spikes; i++)
+                {
+                    float a = i * 6.2832f / spikes + shotStyle.Phase;
+                    float b = (i % 3 - 1) * 0.7f;
+                    GameObject spike = GameObject.CreatePrimitive(
+                        PrimitiveType.Cube);
+                    spike.name = "Spike" + i;
+                    spike.transform.SetParent(visuals.transform, false);
+                    Vector3 dirv = new Vector3(
+                        Mathf.Cos(a) * Mathf.Cos(b), Mathf.Sin(b),
+                        Mathf.Sin(a) * Mathf.Cos(b));
+                    spike.transform.localPosition = dirv * 0.30f;
+                    spike.transform.localRotation =
+                        Quaternion.LookRotation(dirv);
+                    spike.transform.localScale =
+                        new Vector3(0.05f, 0.05f, 0.34f);
+                    DestroyCollider(spike);
+                    SetPartMaterial(spike, shader, shotStyle.Core);
+                }
+            }
 
             // Warning light: small red sphere on top.
             GameObject light = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -384,7 +494,8 @@ namespace Groundfire
             light.transform.localPosition = new Vector3(0f, 0.3f, 0f);
             light.transform.localScale = new Vector3(0.14f, 0.14f, 0.14f);
             DestroyCollider(light);
-            SetPartMaterial(light, shader, new Color(1f, 0.1f, 0.1f));
+            SetPartMaterial(light, shader, hasShotStyle
+                ? shotStyle.Glow : new Color(1f, 0.1f, 0.1f));
 
             // Explosion flash: hidden until detonation, then grows
             // and is destroyed with the mine.
@@ -408,7 +519,8 @@ namespace Groundfire
             if (shader != null)
             {
                 explosionMaterial = new Material(shader);
-                RaiderAI.SetFlatColor(explosionMaterial, new Color(1f, 0.55f, 0.1f));
+                RaiderAI.SetFlatColor(explosionMaterial, hasShotStyle
+                    ? shotStyle.Glow : new Color(1f, 0.55f, 0.1f));
                 explosionSphere.GetComponent<Renderer>().material = explosionMaterial;
             }
             explosionSphere.SetActive(false);
@@ -423,8 +535,14 @@ namespace Groundfire
         /// 0.4 s flash. The knockback GoF2 applies (ships flung
         /// 3–4 km) is NOT done — Groundfire has no knockback
         /// system; the damage is the part that lands.</summary>
-        public void LaunchShockBlast(float damageAmount, float blastRadiusValue)
+        public void LaunchShockBlast(float damageAmount, float blastRadiusValue,
+            ShotStyle? styleValue = null)
         {
+            if (styleValue.HasValue)
+            {
+                shotStyle = styleValue.Value;
+                hasShotStyle = true;
+            }
             damage = Mathf.Max(0f, damageAmount);
             blastRadius = Mathf.Max(0f, blastRadiusValue);
             behaviour = SecondaryBehaviour.ShockBlast;

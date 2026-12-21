@@ -566,6 +566,59 @@ namespace Groundfire
             }
         }
 
+        // Build #461 (Jesse): EVERY weapon a unique sound.
+        // The base clip stays the original game's (GoF2 FMOD
+        // bank clips, Space Commander clips for GoF1 classes,
+        // Deep harpoon — audit in NOTES; GoF1's own audio and
+        // any GoF3 bank are NOT on disk, flagged, and no GoF3
+        // weapons exist yet). Each weapon then plays through
+        // a pooled source at its own pitch + stereo pan
+        // derived from its id+name signature, so no two of
+        // the 158 catalogue weapons sound the same.
+        private readonly AudioSource[] weaponSources =
+            new AudioSource[12];
+        private int weaponSourceCursor;
+
+        private void PlayWeaponSfx(SoundCategory category,
+            AudioClip clip, float volume, WeaponDef def)
+        {
+            if (clip == null)
+            {
+                return;
+            }
+            if (def == null)
+            {
+                PlaySfx(category, clip, volume);
+                return;
+            }
+            int slot = weaponSourceCursor;
+            weaponSourceCursor =
+                (weaponSourceCursor + 1) % weaponSources.Length;
+            AudioSource src = weaponSources[slot];
+            if (src == null)
+            {
+                src = gameObject.AddComponent<AudioSource>();
+                src.playOnAwake = false;
+                src.loop = false;
+                weaponSources[slot] = src;
+            }
+            // Same FNV signature family as the shot graphic.
+            uint h = 2166136261u;
+            string s = (def.Id ?? "") + "|" + (def.Name ?? "");
+            for (int i = 0; i < s.Length; i++)
+            {
+                h ^= s[i];
+                h *= 16777619u;
+            }
+            float f1 = ((h >> 8) & 0xFFFF) / 65535f;
+            float f2 = ((h >> 24) & 0xFF) / 255f;
+            src.pitch = 0.72f + f1 * 0.66f;
+            src.panStereo = (f2 - 0.5f) * 0.7f;
+            src.volume = sfxSource != null ? sfxSource.volume : 1f;
+            src.PlayOneShot(clip, Mathf.Clamp01(volume)
+                * CategoryFactor(category));
+        }
+
         // Rate limits (seconds) so repeated triggers cannot spam.
         private const float ThudMinInterval = 0.35f;
         private const float ChimeMinInterval = 0.4f;
@@ -1569,7 +1622,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.PlaySfx((enemyFire ? SoundCategory.EnemyFire : autoFire ? SoundCategory.AutoFire : SoundCategory.PrimaryFire), clip, Mathf.Clamp01(volume));
+                manager.PlayWeaponSfx((enemyFire ? SoundCategory.EnemyFire : autoFire ? SoundCategory.AutoFire : SoundCategory.PrimaryFire), clip, Mathf.Clamp01(volume), def);
             }
         }
 
@@ -1677,7 +1730,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.PlaySfx(SoundCategory.SecondaryFire, clip, 0.5f);
+                manager.PlayWeaponSfx(SoundCategory.SecondaryFire, clip, 0.5f, def);
             }
         }
 
@@ -1703,7 +1756,7 @@ namespace Groundfire
             }
             if (clip != null)
             {
-                manager.PlaySfx((autoFire ? SoundCategory.AutoFire : SoundCategory.TurretFire), clip, Mathf.Clamp01(volume));
+                manager.PlayWeaponSfx((autoFire ? SoundCategory.AutoFire : SoundCategory.TurretFire), clip, Mathf.Clamp01(volume), def);
             }
         }
 
@@ -1850,6 +1903,19 @@ namespace Groundfire
             string id = def.Id ?? "";
             string name = def.Name ?? "";
             string notes = def.Notes ?? "";
+            if (id.StartsWith("gf_"))
+            {
+                // GroundFire weapons: env base clip, unique
+                // pitch/pan per weapon (PlayWeaponSfx).
+                if (id.Contains("_underwater_"))
+                    return deepHarpoonClip;
+                if (id.Contains("_ground_") || id.Contains("_sky_")
+                    || def.IsScatterGun)
+                    return gof2CannonClip;
+                if (name.Contains("Blaster"))
+                    return gof2BlasterClip;
+                return gof2LaserClip;
+            }
             if (id.StartsWith("deep_"))
             {
                 return deepHarpoonClip;
@@ -1955,6 +2021,10 @@ namespace Groundfire
             {
                 return scRocketClip;
             }
+            if (id.Contains("_sky_") || id.Contains("_ground_"))
+            {
+                return gof2RocketAmrClip;
+            }
             return gof2MissileClip;
         }
 
@@ -1974,6 +2044,15 @@ namespace Groundfire
                 return gof2TurretHammerheadClip;
             }
             string name = def.Name ?? "";
+            string tid = def.Id ?? "";
+            if (tid.StartsWith("gf_"))
+            {
+                if (tid.Contains("_underwater_"))
+                    return deepHarpoonClip;
+                if (tid.Contains("_ground_") || tid.Contains("_sky_"))
+                    return gof2TurretHeavyClip;
+                return gof2TurretLksaarClip;
+            }
             if (name.IndexOf("L'ksaar", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 return gof2TurretLksaarClip;

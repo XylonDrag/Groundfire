@@ -1294,7 +1294,8 @@ namespace Groundfire
             blastObj.transform.rotation = Quaternion.identity;
             Missile blast = blastObj.AddComponent<Missile>();
             float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
-            blast.LaunchShockBlast(damage, blastRadius);
+            blast.LaunchShockBlast(damage, blastRadius,
+                WeaponShotStyles.For(fittedSecondary));
         }
 
         /// <summary>Mine (build #127): dropped behind the ship, no
@@ -1311,7 +1312,8 @@ namespace Groundfire
                 ? fittedSecondary.ShotLifetimeSec : 40f;
             float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
             mine.LaunchAsMine(damage, lifetime, blastRadius,
-                fittedSecondary != null && fittedSecondary.IsEmpIon);
+                fittedSecondary != null && fittedSecondary.IsEmpIon,
+                WeaponShotStyles.For(fittedSecondary));
         }
 
         /// <summary>Sentry gun (build #127): deploys a stationary
@@ -1347,7 +1349,8 @@ namespace Groundfire
                 MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
                 SecondaryBehaviour.DumbFire, blastRadius,
                 fittedSecondary != null && fittedSecondary.IsEmpIon,
-                fittedSecondary != null && fittedSecondary.IsIonLambda);
+                fittedSecondary != null && fittedSecondary.IsIonLambda,
+                false, WeaponShotStyles.For(fittedSecondary));
         }
 
         /// <summary>Build #416 (Jesse): Liberator launch —
@@ -1368,7 +1371,7 @@ namespace Groundfire
                 MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
                 SecondaryBehaviour.Guided, blastRadius,
                 fittedSecondary != null && fittedSecondary.IsEmpIon,
-                false, true);
+                false, true, WeaponShotStyles.For(fittedSecondary));
         }
 
         /// <summary>Homing volley (build #127): one missile per
@@ -1438,7 +1441,9 @@ namespace Groundfire
                     missile.Launch(targetAhead ? lockedTarget : null, damage,
                         MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
                         SecondaryBehaviour.Homing, blastRadius,
-                        fittedSecondary != null && fittedSecondary.IsEmpIon);
+                        fittedSecondary != null && fittedSecondary.IsEmpIon,
+                        false, false,
+                        WeaponShotStyles.For(fittedSecondary));
                 }
                 else
                 {
@@ -1446,7 +1451,9 @@ namespace Groundfire
                     missile.Launch(outpostTarget, damage,
                         MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
                         SecondaryBehaviour.Homing, blastRadius,
-                        fittedSecondary != null && fittedSecondary.IsEmpIon);
+                        fittedSecondary != null && fittedSecondary.IsEmpIon,
+                        false, false,
+                        WeaponShotStyles.For(fittedSecondary));
                 }
             }
         }

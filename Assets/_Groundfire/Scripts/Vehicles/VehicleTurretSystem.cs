@@ -426,7 +426,17 @@ namespace Groundfire
             // the fallback for a turret with no model, or a mesh
             // that fails to load.
             Transform muzzleTip;
-            if (!TryBuildMeshTurret(head, def, out muzzleTip))
+            // Build #461 (Jesse): GroundFire turrets get their
+            // own unique coded mesh each (dome/base/barrels/
+            // antenna/shield-ring/colours from the weapon's
+            // signature) instead of the one shared fallback.
+            if (def != null && def.Id != null
+                && def.Id.StartsWith("gf_weapon_",
+                    System.StringComparison.Ordinal))
+            {
+                muzzleTip = BuildGroundFireTurret(head, def);
+            }
+            else if (!TryBuildMeshTurret(head, def, out muzzleTip))
             {
                 muzzleTip = BuildCodedTurret(head);
             }
@@ -561,6 +571,178 @@ namespace Groundfire
             GameObject tip = new GameObject("TurretMuzzle");
             tip.transform.SetParent(head.transform, false);
             tip.transform.localPosition = new Vector3(0f, 0.10f, 0.42f);
+            return tip.transform;
+        }
+
+        /// <summary>Build #461: one unique mesh per GroundFire
+        /// turret. Geometry derives from the weapon's shot
+        /// signature: base shape (cylinder/box/sphere/capsule),
+        /// dome size, barrel count (1-4; gatling/rotary 6
+        /// clustered), barrel length/thickness, antenna,
+        /// shield ring on guard/shield turrets, env colours
+        /// with the weapon's own glow/core accents. No two of
+        /// the 16 GroundFire turrets share a mesh.</summary>
+        private static Transform BuildGroundFireTurret(
+            GameObject head, WeaponDef def)
+        {
+            ShotStyle style = WeaponShotStyles.For(def);
+            int seed = style.Seed;
+            Shader shader = VehicleBuilder.FindLitShader();
+            System.Func<Color, Material> mat = delegate(Color c)
+            {
+                if (shader == null) return null;
+                Material m = new Material(shader);
+                m.SetColor("_BaseColor", c);
+                m.SetFloat("_Metallic", 0.85f);
+                m.SetFloat("_Smoothness", 0.55f);
+                return m;
+            };
+            Color hull = Color.Lerp(new Color(0.10f, 0.11f, 0.13f),
+                style.Glow, 0.30f);
+            Material hullMat = mat(hull);
+            Material accentMat = mat(style.Glow);
+            Material coreMat = mat(style.Core);
+            System.Action<GameObject, Material> apply =
+                delegate(GameObject go, Material m)
+                {
+                    Collider col = go.GetComponent<Collider>();
+                    if (col != null) Destroy(col);
+                    if (m != null)
+                        go.GetComponent<Renderer>().sharedMaterial = m;
+                };
+            // Base: shape by signature.
+            PrimitiveType baseType = (Mathf.Abs(seed) % 4 == 0)
+                ? PrimitiveType.Cube
+                : (Mathf.Abs(seed) % 4 == 1)
+                    ? PrimitiveType.Sphere
+                    : (Mathf.Abs(seed) % 4 == 2)
+                        ? PrimitiveType.Capsule
+                        : PrimitiveType.Cylinder;
+            GameObject baseGo = GameObject.CreatePrimitive(baseType);
+            baseGo.name = "GfTurretBase";
+            baseGo.transform.SetParent(head.transform, false);
+            float baseR = 0.26f + (Mathf.Abs(seed >> 4) % 10) / 100f;
+            baseGo.transform.localPosition =
+                new Vector3(0f, baseR * 0.32f, 0f);
+            baseGo.transform.localScale =
+                new Vector3(baseR * 2f, baseR * 0.85f, baseR * 2f);
+            apply(baseGo, hullMat);
+            // Dome.
+            GameObject dome = GameObject.CreatePrimitive(
+                PrimitiveType.Sphere);
+            dome.name = "GfTurretDome";
+            dome.transform.SetParent(head.transform, false);
+            float domeR = baseR * (0.72f
+                + (Mathf.Abs(seed >> 8) % 30) / 100f);
+            dome.transform.localPosition =
+                new Vector3(0f, baseR * 0.72f, 0f);
+            dome.transform.localScale = new Vector3(
+                domeR * 2f, domeR * 1.45f, domeR * 2f);
+            apply(dome, hullMat);
+            // Sensor eye.
+            GameObject eye = GameObject.CreatePrimitive(
+                PrimitiveType.Sphere);
+            eye.name = "GfTurretEye";
+            eye.transform.SetParent(head.transform, false);
+            eye.transform.localPosition =
+                new Vector3(-domeR * 0.55f, baseR * 0.95f, domeR * 0.72f);
+            eye.transform.localScale = Vector3.one * domeR * 0.42f;
+            apply(eye, accentMat);
+            // Barrels.
+            string name = def.Name ?? "";
+            bool rotary = name.Contains("Gatling")
+                || name.Contains("Rotary");
+            int barrels = rotary ? 6
+                : 1 + Mathf.Abs(seed >> 13) % 4;
+            float barrelLen = 0.42f
+                + (Mathf.Abs(seed >> 18) % 36) / 100f;
+            float barrelDia = rotary ? 0.035f
+                : 0.055f + (Mathf.Abs(seed >> 22) % 6) / 100f;
+            float muzzleZ = 0f;
+            for (int i = 0; i < barrels; i++)
+            {
+                float ox, oy;
+                if (rotary)
+                {
+                    float a = i * 6.2832f / barrels + style.Phase;
+                    ox = Mathf.Cos(a) * 0.075f;
+                    oy = Mathf.Sin(a) * 0.075f;
+                }
+                else
+                {
+                    ox = (i - (barrels - 1) / 2f) * 0.11f;
+                    oy = 0f;
+                }
+                GameObject barrel = GameObject.CreatePrimitive(
+                    PrimitiveType.Cylinder);
+                barrel.name = "GfTurretBarrel" + i;
+                barrel.transform.SetParent(head.transform, false);
+                float by = baseR * 0.92f + oy;
+                barrel.transform.localPosition = new Vector3(
+                    ox, by, barrelLen * 0.42f);
+                barrel.transform.localScale = new Vector3(
+                    barrelDia, barrelLen * 0.5f, barrelDia);
+                barrel.transform.localEulerAngles =
+                    new Vector3(90f, 0f, 0f);
+                apply(barrel, i % 2 == 0 ? hullMat : accentMat);
+                // Muzzle ring.
+                GameObject ring = GameObject.CreatePrimitive(
+                    PrimitiveType.Cylinder);
+                ring.name = "GfTurretMuzzleRing" + i;
+                ring.transform.SetParent(head.transform, false);
+                ring.transform.localPosition = new Vector3(
+                    ox, by, barrelLen * 0.88f);
+                ring.transform.localScale = new Vector3(
+                    barrelDia * 1.7f, 0.035f, barrelDia * 1.7f);
+                ring.transform.localEulerAngles =
+                    new Vector3(90f, 0f, 0f);
+                apply(ring, coreMat);
+                muzzleZ = barrelLen * 0.95f;
+            }
+            // Antenna (most, length by signature).
+            if (Mathf.Abs(seed >> 26) % 4 != 0)
+            {
+                GameObject ant = GameObject.CreatePrimitive(
+                    PrimitiveType.Cylinder);
+                ant.name = "GfTurretAntenna";
+                ant.transform.SetParent(head.transform, false);
+                float antLen = 0.22f
+                    + (Mathf.Abs(seed >> 28) % 30) / 100f;
+                ant.transform.localPosition = new Vector3(
+                    -baseR * 0.8f, baseR + antLen * 0.5f, -baseR * 0.4f);
+                ant.transform.localScale =
+                    new Vector3(0.018f, antLen * 0.5f, 0.018f);
+                ant.transform.localEulerAngles =
+                    new Vector3(0f, 0f, 14f);
+                apply(ant, accentMat);
+                GameObject tipBall = GameObject.CreatePrimitive(
+                    PrimitiveType.Sphere);
+                tipBall.name = "GfTurretAntennaTip";
+                tipBall.transform.SetParent(head.transform, false);
+                tipBall.transform.localPosition = new Vector3(
+                    -baseR * 0.8f - antLen * 0.24f,
+                    baseR + antLen, -baseR * 0.4f);
+                tipBall.transform.localScale = Vector3.one * 0.055f;
+                apply(tipBall, coreMat);
+            }
+            // Shield ring on guard/shield turrets.
+            if (name.Contains("Guard") || name.Contains("guard")
+                || name.Contains("Shield") || name.Contains("shield"))
+            {
+                GameObject ringGo = GameObject.CreatePrimitive(
+                    PrimitiveType.Cylinder);
+                ringGo.name = "GfTurretShieldRing";
+                ringGo.transform.SetParent(head.transform, false);
+                ringGo.transform.localPosition =
+                    new Vector3(0f, baseR * 0.55f, 0f);
+                ringGo.transform.localScale = new Vector3(
+                    baseR * 2.7f, 0.035f, baseR * 2.7f);
+                apply(ringGo, accentMat);
+            }
+            GameObject tip = new GameObject("TurretMuzzle");
+            tip.transform.SetParent(head.transform, false);
+            tip.transform.localPosition =
+                new Vector3(0f, baseR * 0.92f, muzzleZ);
             return tip.transform;
         }
 
@@ -1018,12 +1200,12 @@ namespace Groundfire
             Vector3 muzzlePos = turret.BarrelTip != null
                 ? turret.BarrelTip.position
                 : turret.Head.transform.position;
+            ShotStyle style = WeaponShotStyles.For(def);
             if (turret.Tracer != null)
             {
                 // Build #455: turret shot in the fitted weapon's
                 // original style (Hammerhead tracer streak,
                 // L'ksaar green spheres, PE collection beam...).
-                ShotStyle style = WeaponShotStyles.For(def);
                 if (turret.TracerMaterial != null)
                 {
                     turret.TracerMaterial.SetColor("_BaseColor",
@@ -1046,6 +1228,9 @@ namespace Groundfire
             if (turret.FlashQuad != null)
             {
                 turret.FlashQuad.transform.position = muzzlePos;
+                float tfs = 0.6f * Mathf.Max(0.3f, style.Flash);
+                turret.FlashQuad.transform.localScale =
+                    new Vector3(tfs, tfs, tfs);
                 turret.FlashQuad.SetActive(true);
                 turret.FlashTimer = FlashLifetime;
             }

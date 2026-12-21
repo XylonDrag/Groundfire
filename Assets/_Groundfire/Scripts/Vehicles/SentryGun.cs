@@ -39,6 +39,8 @@ namespace Groundfire
         private Transform barrelTip;
         private LineRenderer tracer;
         private Material tracerMaterial;
+        private LineRenderer glowTracer;
+        private Material glowMaterial;
 
         /// <summary>Deploys the sentry with the fitted secondary's
         /// stats. Call right after creating the GameObject; the
@@ -63,7 +65,9 @@ namespace Groundfire
             body.transform.localPosition = Vector3.zero;
             body.transform.localScale = new Vector3(0.8f, 0.5f, 0.8f);
             DestroyCollider(body);
-            SetPartMaterial(body, shader, new Color(0.2f, 0.2f, 0.22f));
+            ShotStyle sentryStyle = WeaponShotStyles.For(def);
+            SetPartMaterial(body, shader, Color.Lerp(
+                new Color(0.2f, 0.2f, 0.22f), sentryStyle.Glow, 0.35f));
 
             // Barrel: cylinder along Z (primitive axis is Y, so
             // rotate 90 deg about X), 0.12 m dia x 1.2 m long.
@@ -74,7 +78,7 @@ namespace Groundfire
             barrel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             barrel.transform.localScale = new Vector3(0.12f, 1.2f, 0.12f);
             DestroyCollider(barrel);
-            SetPartMaterial(barrel, shader, new Color(0.35f, 0.35f, 0.38f));
+            SetPartMaterial(barrel, shader, sentryStyle.Core);
 
             // Barrel tip: the tracer starts here.
             GameObject tip = new GameObject("BarrelTip");
@@ -111,6 +115,23 @@ namespace Groundfire
                 mat.renderQueue = (int)RenderQueue.Transparent;
                 tracer.material = mat;
                 tracerMaterial = mat;
+                GameObject glowObj = new GameObject("TracerGlow");
+                glowObj.transform.SetParent(transform, false);
+                glowTracer = glowObj.AddComponent<LineRenderer>();
+                glowTracer.positionCount = 2;
+                glowTracer.useWorldSpace = true;
+                glowTracer.enabled = false;
+                Material gmat = new Material(shader);
+                gmat.SetColor("_BaseColor", Color.white);
+                gmat.SetFloat("_Surface", 1f);
+                gmat.SetFloat("_Blend", 2f);
+                gmat.SetInt("_SrcBlend", (int)BlendMode.One);
+                gmat.SetInt("_DstBlend", (int)BlendMode.One);
+                gmat.SetInt("_ZWrite", 0);
+                gmat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                gmat.renderQueue = (int)RenderQueue.Transparent;
+                glowTracer.material = gmat;
+                glowMaterial = gmat;
             }
         }
 
@@ -164,6 +185,7 @@ namespace Groundfire
                 if (tracerTimer <= 0f && tracer != null)
                 {
                     tracer.enabled = false;
+                    if (glowTracer != null) glowTracer.enabled = false;
                 }
             }
             if (def == null)
@@ -268,15 +290,19 @@ namespace Groundfire
             Vector3 muzzlePos = barrelTip != null ? barrelTip.position : transform.position;
             if (tracer != null)
             {
-                tracer.SetPosition(0, muzzlePos);
-                tracer.SetPosition(1, aimPoint);
+                // Build #461: the sentry weapon's own shot
+                // graphic, not the old solid amber line.
+                ShotStyle style = WeaponShotStyles.For(def);
                 if (tracerMaterial != null)
                 {
-                    Color c = tracerMaterial.GetColor("_BaseColor");
-                    c.a = 1f;
-                    tracerMaterial.SetColor("_BaseColor", c);
+                    tracerMaterial.SetColor("_BaseColor", style.Core);
                 }
-                tracer.enabled = true;
+                if (glowMaterial != null)
+                {
+                    glowMaterial.SetColor("_BaseColor", style.Glow);
+                }
+                WeaponShotStyles.Apply(tracer, glowTracer,
+                    muzzlePos, aimPoint, style);
                 tracerTimer = TracerLifetime;
             }
             AudioManager.PlayTurretFire(def, 0.15f, true);
