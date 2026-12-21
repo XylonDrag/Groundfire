@@ -7092,7 +7092,8 @@ namespace Groundfire
                 + " · " + SlotEnvironments.Label(selectedSlotEnv)
                 + " slots: " + profile.Primary + " primary, "
                 + profile.Secondary + " secondary, " + profile.Turret
-                + " turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo.");
+                + " turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo. "
+                + "Unequipped copies can be sold (60% refund).");
             // Build #444 (Jesse): UNEQUIP ALL WEAPONS — every
             // role + stock missiles, all sets (equipment stays).
             int weaponsCount = WeaponLoadoutStore
@@ -7565,7 +7566,7 @@ namespace Groundfire
         /// end (FlushHoldBuys). A Unity-null control (row destroyed
         /// by a rebuild) ends the update silently — the rebuild
         /// already shows the fresh state.</summary>
-        private void UpdateWeaponRowLive(WeaponDef def, string key, Text info, Button buyButton, Button fitButton, Button fit1Button, Button fit2Button, GameObject rowGO = null)
+        private void UpdateWeaponRowLive(WeaponDef def, string key, Text info, Button buyButton, Button fitButton, Button fit1Button, Button fit2Button, GameObject rowGO = null, Button sellButton = null)
         {
             if (def == null || info == null)
             {
@@ -7591,6 +7592,18 @@ namespace Groundfire
             if (fit2Button != null)
             {
                 fit2Button.interactable = TurretFitLive(def, key, 2);
+            }
+            // Build #457 (Jesse): SELL label/gate refresh live
+            // during hold-buy / hold-sell, as equipment rows.
+            if (sellButton != null)
+            {
+                Text sellLabel = sellButton.GetComponentInChildren<Text>();
+                if (sellLabel != null)
+                {
+                    sellLabel.text = WeaponSellLabel(def);
+                }
+                sellButton.interactable =
+                    UnequippedWeaponCount(def) > 0;
             }
         }
 
@@ -7624,6 +7637,18 @@ namespace Groundfire
             Button buyButton = CreateButton(rowGO.transform, GearBuyLabel(def.Price), 20, buyColor, null);
             AddFixedSize(buyButton.gameObject, 250f, 64f);
             buyButton.interactable = gameManager.Credits >= def.Price;
+            // Build #457 (Jesse): sell unequipped weapons from
+            // the Store row, the same way as equipment (build
+            // #437) — SELL sits between BUY and FIT, live only
+            // while an unequipped copy exists (fitted copies
+            // must be unequipped first), 60% refund, STORE at
+            // the owned Kaamo Club.
+            WeaponDef sellDef = def;
+            Button sellButton = CreateButton(rowGO.transform,
+                WeaponSellLabel(def), 20, sellColor, null);
+            AddFixedSize(sellButton.gameObject, 210f, 64f);
+            sellButton.interactable =
+                UnequippedWeaponCount(def) > 0;
             Button fitButton = null;
             Button fit1Button = null;
             Button fit2Button = null;
@@ -7661,9 +7686,18 @@ namespace Groundfire
             // once at the end (FlushHoldBuys).
             AttachHoldToBuy(buyButton,
                 () => BuyWeaponQuantity(buyDef),
-                () => { BuyWeaponQuantityQuiet(buyDef); UpdateWeaponRowLive(buyDef, key, info, buyButton, fitButton, fit1Button, fit2Button, rowGO); },
+                () => { BuyWeaponQuantityQuiet(buyDef); UpdateWeaponRowLive(buyDef, key, info, buyButton, fitButton, fit1Button, fit2Button, rowGO, sellButton); },
                 () => GameManager.Instance != null
                     && GameManager.Instance.Credits >= buyDef.Price,
+                FlushHoldBuys);
+            // Build #457: hold-to-sell mirrors equipment —
+            // tap is the full sell, the repeat is quiet with
+            // a live row refresh, FlushHoldBuys saves +
+            // rebuilds once at hold end.
+            AttachHoldToBuy(sellButton,
+                () => SellWeaponQuantity(sellDef),
+                () => { SellWeaponQuantityQuiet(sellDef); UpdateWeaponRowLive(sellDef, key, info, buyButton, fitButton, fit1Button, fit2Button, rowGO, sellButton); },
+                () => UnequippedWeaponCount(sellDef) > 0,
                 FlushHoldBuys);
         }
 
@@ -10622,6 +10656,26 @@ namespace Groundfire
             ShowSellWeaponMessage(def, sold, refund, toStorage);
         }
 
+        /// <summary>Build #457 (Jesse): hold-repeat weapon
+        /// sell — quiet, like SellEquipmentQuantityQuiet;
+        /// FlushHoldBuys persists + rebuilds once at hold
+        /// end.</summary>
+        private void SellWeaponQuantityQuiet(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (!SellWeaponCore(def, out int sold,
+                    out long refund, out bool toStorage))
+            {
+                return;
+            }
+            holdDirtyWeapons = true;
+            RefreshHeader();
+            ShowSellWeaponMessage(def, sold, refund, toStorage);
+        }
+
         private void FitEquipment(EquipmentDef def)
         {
             FitEquipmentForKey(def, EquipmentLoadoutStore.KeyForCurrentVehicle());
@@ -11114,7 +11168,7 @@ namespace Groundfire
             AddCommodityOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
             AddInfoRow(GarageStock.DescribeItems(currentTown));
-            AddInfoRow("Prices here in " + DisplayTownName(currentTown) + ". Tap a commodity, pick a quantity below, then BUY or SELL.");
+            AddInfoRow("Prices here in " + DisplayTownName(currentTown) + ". Tap a commodity, pick a quantity below, then BUY or SELL — or SELL right on its row.");
             int commodityRows = 0;
             for (int c = 0; c < CommodityData.CommodityCount; c++)
             {
@@ -11176,6 +11230,23 @@ namespace Groundfire
                 Text info = CreateText(rowGO.transform, label, 20, textColor, TextAnchor.MiddleLeft);
                 LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
                 infoSize.flexibleWidth = 1f;
+                // Build #457 (Jesse): sell commodities right on
+                // the Store row, the same way as equipment —
+                // shared Qty x1/x5/x10/MAX selector, this
+                // town's price, live only while held, STORE at
+                // the owned Kaamo Club. The bottom trading bar
+                // BUY/SELL stays as it was.
+                Button sellButton = CreateButton(rowGO.transform,
+                    CommoditySellLabel(rowCommodity), 20,
+                    sellColor, null);
+                AddFixedSize(sellButton.gameObject, 230f, 64f);
+                sellButton.interactable = heldQty > 0;
+                AttachHoldToBuy(sellButton,
+                    () => SellCommodityQuantity(rowCommodity),
+                    () => { SellCommodityQuantityQuiet(rowCommodity); UpdateCommoditySellButton(rowCommodity, sellButton); },
+                    () => EconomyManager.Instance != null
+                        && EconomyManager.Instance.GetCargo(rowCommodity) > 0,
+                    FlushHoldBuys);
             }
             if (commodityRows == 0)
             {
@@ -11357,6 +11428,168 @@ namespace Groundfire
                 return AtKaamoClub
                     && KaamoPirateOutposts.StorageAccessGranted;
             }
+        }
+
+        /// <summary>Build #457 (Jesse): tons one row-SELL tap
+        /// takes at the chosen quantity — MAX is everything
+        /// held, a fixed quantity caps at the hold (as
+        /// TradeQtyForSell, for any commodity, not just the
+        /// selected one).</summary>
+        private int CommoditySellQty(CommodityId commodity)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null)
+            {
+                return 0;
+            }
+            int held = economy.GetCargo(commodity);
+            return selectedQtyMode == QtyMax
+                ? held
+                : Math.Min(selectedQtyMode, held);
+        }
+
+        /// <summary>Build #457: commodity row SELL label with
+        /// the chosen quantity and total at this town's
+        /// price, mirroring GearSellLabel. At the owned
+        /// Kaamo Club it reads STORE (own station, no
+        /// credits).</summary>
+        private string CommoditySellLabel(CommodityId commodity)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            int priceHere = economy != null
+                ? economy.GetPrice(commodity, currentTown) : 0;
+            if (AtKaamoStorageAccess)
+            {
+                int storeQty = CommoditySellQty(commodity);
+                return selectedQtyMode == 1
+                    ? "STORE"
+                    : selectedQtyMode == QtyMax
+                        ? "STORE MAX x" + storeQty
+                        : "STORE x" + selectedQtyMode;
+            }
+            if (selectedQtyMode == 1)
+            {
+                return "SELL " + priceHere + " cr";
+            }
+            if (selectedQtyMode == QtyMax)
+            {
+                int qty = CommoditySellQty(commodity);
+                return qty > 0
+                    ? "SELL MAX x" + qty + " \u00b7 "
+                        + ((long)qty * priceHere) + " cr"
+                    : "SELL MAX \u00b7 " + priceHere + " cr ea";
+            }
+            return "SELL x" + selectedQtyMode + " \u00b7 "
+                + ((long)selectedQtyMode * priceHere) + " cr";
+        }
+
+        private void UpdateCommoditySellButton(
+            CommodityId commodity, Button sellButton)
+        {
+            if (sellButton == null)
+            {
+                return;
+            }
+            Text sellLabel =
+                sellButton.GetComponentInChildren<Text>();
+            if (sellLabel != null)
+            {
+                sellLabel.text = CommoditySellLabel(commodity);
+            }
+            EconomyManager economy = EconomyManager.Instance;
+            sellButton.interactable = economy != null
+                && economy.GetCargo(commodity) > 0;
+        }
+
+        /// <summary>Build #457 (Jesse): the commodity row
+        /// sell itself — sell the chosen quantity at this
+        /// town's price (or move it to storage at the owned
+        /// Kaamo Club), exactly the TradeSell rules for any
+        /// row. Does NOT refresh — the caller does that.
+        /// False when nothing is held.</summary>
+        private bool SellCommodityCore(CommodityId commodity,
+            out int qty)
+        {
+            qty = CommoditySellQty(commodity);
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null || qty <= 0)
+            {
+                ShowMessage("Nothing to sell — no "
+                    + CommodityData.DisplayName(commodity)
+                    + " in your hold.");
+                return false;
+            }
+            if (AtKaamoStorageAccess)
+            {
+                if (KaamoClubStorage.StoreSoldCommodity(
+                        commodity, qty))
+                {
+                    ShowMessage("Moved " + qty + "x "
+                        + CommodityData.DisplayName(commodity)
+                        + " to your Kaamo Club storage. No "
+                        + "credits — it's your station.");
+                    return true;
+                }
+                ShowMessage("Could not move "
+                    + CommodityData.DisplayName(commodity)
+                    + " to storage.");
+                return false;
+            }
+            if (economy.Sell(commodity, currentTown, qty))
+            {
+                ShowMessage("Sold " + qty + "x "
+                    + CommodityData.DisplayName(commodity)
+                    + " for " + ((long)qty
+                        * economy.GetPrice(commodity,
+                            currentTown)) + " cr.");
+                return true;
+            }
+            ShowMessage("Could not sell "
+                + CommodityData.DisplayName(commodity) + ".");
+            return false;
+        }
+
+        /// <summary>Build #457: full row sell (tap) —
+        /// header + tab rebuild, like TradeSell. When the
+        /// sale empties the selected commodity, selection
+        /// advances to the next held one (build #446).</summary>
+        private void SellCommodityQuantity(
+            CommodityId commodity)
+        {
+            if (!SellCommodityCore(commodity, out int qty))
+            {
+                return;
+            }
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy != null
+                && economy.GetCargo(selectedCommodity) <= 0)
+            {
+                for (int c = 0;
+                    c < CommodityData.CommodityCount; c++)
+                {
+                    if (economy.GetCargo((CommodityId)c) > 0)
+                    {
+                        selectedCommodity = (CommodityId)c;
+                        break;
+                    }
+                }
+            }
+            RefreshHeader();
+            RefreshTabPreservingScroll();
+        }
+
+        /// <summary>Build #457: hold-repeat row sell —
+        /// quiet, like TradeBuyRepeat; FlushHoldBuys
+        /// rebuilds once at hold end.</summary>
+        private void SellCommodityQuantityQuiet(
+            CommodityId commodity)
+        {
+            if (SellCommodityCore(commodity, out int qty))
+            {
+                holdDirtyTrading = true;
+            }
+            RefreshTradingBar();
+            RefreshHeader();
         }
 
         private void TradeSell()
