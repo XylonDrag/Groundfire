@@ -344,6 +344,10 @@ namespace Groundfire
         // hangar — Space / Ground / Underwater. Defaults to the
         // active set on every garage visit.
         private SlotEnvironment selectedSlotEnv = SlotEnvironment.Ground;
+        // Build #455: set the last bought weapon auto-fitted
+        // into (may differ from selectedSlotEnv when that set
+        // was full), for the bought-and-fitted message.
+        private SlotEnvironment lastBuyFittedEnv = SlotEnvironment.Ground;
         // Build #448 (Jesse): Ship Stats ALL category — Space,
         // Ground and Underwater (ocean) together. A viewing
         // category only: selectedSlotEnv stays the set cargo
@@ -7753,34 +7757,58 @@ namespace Groundfire
             // free slot (slot 1 if both are free, slot 2 if 1 is
             // taken; both taken = the copy goes to cargo, build
             // #357 — FIT 1 / FIT 2 fits it after unequipping).
-            if (def.Role == WeaponRole.Primary)
+            // Build #455 (Jesse): buying immediately equips
+            // into an empty appropriate slot -- the selected
+            // set first, then the other Space/Ground/Underwater
+            // sets -- and only goes to cargo when every set's
+            // slots for its role are full.
+            SlotEnvironment[] envOrder =
             {
-                if (!WeaponLoadoutStore.AddPrimaryCopy(key, def.Id, selectedSlotEnv))
+                selectedSlotEnv, SlotEnvironment.Space,
+                SlotEnvironment.Ground, SlotEnvironment.Underwater
+            };
+            fittedNow = false;
+            lastBuyFittedEnv = selectedSlotEnv;
+            for (int e = 0; e < envOrder.Length && !fittedNow; e++)
+            {
+                SlotEnvironment env = envOrder[e];
+                if (e > 0 && env == selectedSlotEnv)
                 {
-                    fittedNow = WeaponLoadoutStore.FitPrimary(key, def.Id, selectedSlotEnv);
+                    continue;
                 }
-            }
-            else if (def.Role == WeaponRole.Secondary)
-            {
-                if (!WeaponLoadoutStore.AddSecondaryCopy(key, def.Id, selectedSlotEnv))
+                if (def.Role == WeaponRole.Primary)
                 {
-                    fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id, selectedSlotEnv);
+                    fittedNow = WeaponLoadoutStore.AddPrimaryCopy(
+                            key, def.Id, env)
+                        || WeaponLoadoutStore.FitPrimary(
+                            key, def.Id, env);
                 }
-            }
-            else
-            {
-                // Build #416: first free turret slot of this
-                // vehicle (boss: every turret); none free = cargo.
-                fittedNow = false;
-                int turretCap = VehicleSlots.ForKey(key, selectedSlotEnv).Turret;
-                for (int slot = 1; slot <= turretCap; slot++)
+                else if (def.Role == WeaponRole.Secondary)
                 {
-                    if (WeaponLoadoutStore.FittedTurret(key, slot, selectedSlotEnv) == null)
+                    fittedNow = WeaponLoadoutStore.AddSecondaryCopy(
+                            key, def.Id, env)
+                        || WeaponLoadoutStore.FitSecondary(
+                            key, def.Id, env);
+                }
+                else
+                {
+                    int turretCap =
+                        VehicleSlots.ForKey(key, env).Turret;
+                    for (int slot = 1; slot <= turretCap; slot++)
                     {
-                        WeaponLoadoutStore.FitTurret(key, slot, def.Id, selectedSlotEnv);
-                        fittedNow = true;
-                        break;
+                        if (WeaponLoadoutStore.FittedTurret(
+                                key, slot, env) == null)
+                        {
+                            WeaponLoadoutStore.FitTurret(
+                                key, slot, def.Id, env);
+                            fittedNow = true;
+                            break;
+                        }
                     }
+                }
+                if (fittedNow)
+                {
+                    lastBuyFittedEnv = env;
                 }
             }
             return true;
@@ -7846,19 +7874,19 @@ namespace Groundfire
             }
             else if (fittedNow)
             {
-                ShowMessage("Bought and fitted " + def.Name + ".");
+                ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set.");
             }
             else if (def.Role == WeaponRole.Primary)
             {
-                ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " primary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "). It's in your cargo — unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — all primary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "). It's in your cargo — unequip one to fit it.");
             }
             else if (def.Role == WeaponRole.Secondary)
             {
-                ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " secondary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "). It's in your cargo — unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — all secondary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "). It's in your cargo — unequip one to fit it.");
             }
             else
             {
-                ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " turret slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "). It's in your cargo — unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — all turret slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "). It's in your cargo — unequip one to fit it.");
             }
         }
 
@@ -7946,19 +7974,19 @@ namespace Groundfire
                 // Single-copy wording, tally already noted.
                 if (buyTallyFitted > 0)
                 {
-                    ShowMessage("Bought and fitted " + def.Name + ".");
+                    ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set.");
                 }
                 else if (def.Role == WeaponRole.Primary)
                 {
-                    ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " primary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "). It's in your cargo — unequip one to fit it.");
+                    ShowMessage("Bought " + def.Name + " — all primary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "). It's in your cargo — unequip one to fit it.");
                 }
                 else if (def.Role == WeaponRole.Secondary)
                 {
-                    ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " secondary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "). It's in your cargo — unequip one to fit it.");
+                    ShowMessage("Bought " + def.Name + " — all secondary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "). It's in your cargo — unequip one to fit it.");
                 }
                 else
                 {
-                    ShowMessage("Bought " + def.Name + " — " + SlotEnvironments.Label(selectedSlotEnv) + " turret slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "). It's in your cargo — unequip one to fit it.");
+                    ShowMessage("Bought " + def.Name + " — all turret slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "). It's in your cargo — unequip one to fit it.");
                 }
                 return;
             }

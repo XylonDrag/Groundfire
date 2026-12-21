@@ -209,6 +209,11 @@ namespace Groundfire
             public Transform BarrelTip;
             public LineRenderer Tracer;
             public Material TracerMaterial;
+            // Build #455 (Jesse): additive glow line behind the
+            // turret tracer, styled per fitted turret weapon.
+            public LineRenderer GlowTracer;
+            public Material GlowMaterial;
+            public Material FlashMaterial;
             public GameObject FlashQuad;
             public float CooldownTimer;
             public float TracerTimer;
@@ -569,6 +574,16 @@ namespace Groundfire
             lr.endWidth = 0.05f;
             lr.useWorldSpace = true;
             lr.enabled = false;
+            GameObject glowObj = new GameObject(
+                "TurretTracerGlow" + turret.Slot);
+            glowObj.transform.SetParent(transform, false);
+            LineRenderer glow = glowObj.AddComponent<LineRenderer>();
+            glow.positionCount = 2;
+            glow.startWidth = 0.3f;
+            glow.endWidth = 0.3f;
+            glow.useWorldSpace = true;
+            glow.enabled = false;
+            turret.GlowTracer = glow;
             Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
             if (shader == null)
             {
@@ -578,6 +593,8 @@ namespace Groundfire
             {
                 Material mat = new Material(shader);
                 mat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.3f, 1f));
+                mat.SetTexture("_BaseMap",
+                    WeaponShotStyles.SoftTexture());
                 mat.SetFloat("_Surface", 1f);
                 mat.SetFloat("_Blend", 0f);
                 mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
@@ -587,6 +604,23 @@ namespace Groundfire
                 mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
                 lr.material = mat;
                 turret.TracerMaterial = mat;
+                Material glowMat = new Material(shader);
+                glowMat.SetColor("_BaseColor",
+                    new Color(1f, 0.85f, 0.3f, 1f));
+                glowMat.SetTexture("_BaseMap",
+                    WeaponShotStyles.SoftTexture());
+                glowMat.SetFloat("_Surface", 1f);
+                glowMat.SetFloat("_Blend", 2f);
+                glowMat.SetInt("_SrcBlend",
+                    (int)UnityEngine.Rendering.BlendMode.One);
+                glowMat.SetInt("_DstBlend",
+                    (int)UnityEngine.Rendering.BlendMode.One);
+                glowMat.SetInt("_ZWrite", 0);
+                glowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                glowMat.renderQueue =
+                    (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                turret.GlowTracer.material = glowMat;
+                turret.GlowMaterial = glowMat;
             }
             turret.Tracer = lr;
         }
@@ -607,6 +641,9 @@ namespace Groundfire
             {
                 Material mat = new Material(shader);
                 mat.SetColor("_BaseColor", new Color(1f, 0.8f, 0.3f, 1f));
+                mat.SetTexture("_BaseMap",
+                    WeaponShotStyles.SoftTexture());
+                turret.FlashMaterial = mat;
                 mat.SetFloat("_Surface", 1f);
                 mat.SetFloat("_Blend", 2f);
                 mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
@@ -634,15 +671,30 @@ namespace Groundfire
             if (turret.TracerTimer > 0f)
             {
                 turret.TracerTimer -= dt;
+                float tracerAlpha =
+                    Mathf.Clamp01(turret.TracerTimer / TracerLifetime);
                 if (turret.TracerMaterial != null)
                 {
                     Color c = turret.TracerMaterial.GetColor("_BaseColor");
-                    c.a = Mathf.Clamp01(turret.TracerTimer / TracerLifetime);
+                    c.a = tracerAlpha;
                     turret.TracerMaterial.SetColor("_BaseColor", c);
                 }
-                if (turret.TracerTimer <= 0f && turret.Tracer != null)
+                if (turret.GlowMaterial != null)
                 {
-                    turret.Tracer.enabled = false;
+                    Color c = turret.GlowMaterial.GetColor("_BaseColor");
+                    c.a = tracerAlpha;
+                    turret.GlowMaterial.SetColor("_BaseColor", c);
+                }
+                if (turret.TracerTimer <= 0f)
+                {
+                    if (turret.Tracer != null)
+                    {
+                        turret.Tracer.enabled = false;
+                    }
+                    if (turret.GlowTracer != null)
+                    {
+                        turret.GlowTracer.enabled = false;
+                    }
                 }
             }
             if (turret.FlashTimer > 0f)
@@ -968,15 +1020,27 @@ namespace Groundfire
                 : turret.Head.transform.position;
             if (turret.Tracer != null)
             {
-                turret.Tracer.SetPosition(0, muzzlePos);
-                turret.Tracer.SetPosition(1, aimPoint);
+                // Build #455: turret shot in the fitted weapon's
+                // original style (Hammerhead tracer streak,
+                // L'ksaar green spheres, PE collection beam...).
+                ShotStyle style = WeaponShotStyles.For(def);
                 if (turret.TracerMaterial != null)
                 {
-                    Color c = turret.TracerMaterial.GetColor("_BaseColor");
-                    c.a = 1f;
-                    turret.TracerMaterial.SetColor("_BaseColor", c);
+                    turret.TracerMaterial.SetColor("_BaseColor",
+                        style.Core);
                 }
-                turret.Tracer.enabled = true;
+                if (turret.GlowMaterial != null)
+                {
+                    turret.GlowMaterial.SetColor("_BaseColor",
+                        style.Glow);
+                }
+                if (turret.FlashMaterial != null)
+                {
+                    turret.FlashMaterial.SetColor("_BaseColor",
+                        style.Glow);
+                }
+                WeaponShotStyles.Apply(turret.Tracer,
+                    turret.GlowTracer, muzzlePos, aimPoint, style);
                 turret.TracerTimer = TracerLifetime;
             }
             if (turret.FlashQuad != null)

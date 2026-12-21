@@ -298,8 +298,15 @@ namespace Groundfire
         private const int TracerPoolSize = 64;
         private LineRenderer[] tracerPool;
         private Material[] tracerPoolMats;
+        // Build #455 (Jesse): additive glow line behind every
+        // core tracer, shaped/coloured per weapon by
+        // WeaponShotStyles -- original-style beams, not one
+        // solid amber line for everything.
+        private LineRenderer[] glowPool;
+        private Material[] glowPoolMats;
         private float[] tracerPoolTimers;
         private GameObject[] flashPool;
+        private Material[] flashPoolMats;
         private float[] flashPoolTimers;
         // Build #232: one cooldown per fitted primary slot — each
         // weapon fires at its own GoF2 fire rate. The shared
@@ -327,13 +334,18 @@ namespace Groundfire
             ownHealth = GetComponent<VehicleHealth>();
             tracerPool = new LineRenderer[TracerPoolSize];
             tracerPoolMats = new Material[TracerPoolSize];
+            glowPool = new LineRenderer[TracerPoolSize];
+            glowPoolMats = new Material[TracerPoolSize];
             tracerPoolTimers = new float[TracerPoolSize];
             flashPool = new GameObject[TracerPoolSize];
+            flashPoolMats = new Material[TracerPoolSize];
             flashPoolTimers = new float[TracerPoolSize];
             for (int i = 0; i < TracerPoolSize; i++)
             {
                 BuildTracerSet("Tracer" + i, out tracerPool[i], out tracerPoolMats[i]);
-                flashPool[i] = BuildFlashSet("MuzzleFlash" + i);
+                BuildGlowSet("TracerGlow" + i, out glowPool[i], out glowPoolMats[i]);
+                flashPool[i] = BuildFlashSet("MuzzleFlash" + i,
+                    out flashPoolMats[i]);
             }
         }
 
@@ -373,6 +385,7 @@ namespace Groundfire
             }
             Material mat = new Material(shader);
             mat.SetColor("_BaseColor", color);
+            mat.SetTexture("_BaseMap", WeaponShotStyles.SoftTexture());
             mat.SetFloat("_Surface", 1f);
             if (additive)
             {
@@ -406,15 +419,30 @@ namespace Groundfire
             lr.material = mat;
         }
 
-        private GameObject BuildFlashSet(string name)
+        private void BuildGlowSet(string name, out LineRenderer lr,
+            out Material mat)
+        {
+            GameObject glowObj = new GameObject(name);
+            glowObj.transform.SetParent(transform, false);
+            lr = glowObj.AddComponent<LineRenderer>();
+            lr.positionCount = 2;
+            lr.startWidth = 0.3f;
+            lr.endWidth = 0.3f;
+            lr.useWorldSpace = true;
+            lr.enabled = false;
+            mat = CreateUnlitMaterial(new Color(1f, 0.85f, 0.3f, 1f), true);
+            lr.material = mat;
+        }
+
+        private GameObject BuildFlashSet(string name, out Material mat)
         {
             GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             quad.name = name;
             quad.transform.SetParent(transform, false);
             quad.transform.localScale = new Vector3(0.6f, 0.6f, 0.6f);
             MeshRenderer renderer = quad.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial =
-                CreateUnlitMaterial(new Color(1f, 0.8f, 0.3f, 1f), true);
+            mat = CreateUnlitMaterial(new Color(1f, 0.8f, 0.3f, 1f), true);
+            renderer.sharedMaterial = mat;
             // The quad is a visual only — it must never block raycasts
             // or take part in collision push-out.
             Collider flashCollider = quad.GetComponent<Collider>();
@@ -457,9 +485,11 @@ namespace Groundfire
                     tracerPoolTimers[i] -= dt;
                     float alpha = Mathf.Clamp01(tracerPoolTimers[i] / TracerLifetime);
                     SetTracerAlpha(tracerPoolMats[i], alpha);
+                    SetTracerAlpha(glowPoolMats[i], alpha);
                     if (tracerPoolTimers[i] <= 0f)
                     {
                         tracerPool[i].enabled = false;
+                        glowPool[i].enabled = false;
                     }
                 }
                 if (flashPoolTimers[i] > 0f)
@@ -906,22 +936,23 @@ namespace Groundfire
                 VehicleHealth hv = pool[i]; pool[i] = pool[j]; pool[j] = hv;
                 Vector3 pv = points[i]; points[i] = points[j]; points[j] = pv;
             }
+            ShotStyle scatterStyle = WeaponShotStyles.For(def);
             int hits = System.Math.Min(8, pool.Count);
             if (hits == 0)
             {
                 ShowTracer(tracerBase, muzzlePos,
-                    rayOrigin + rayDir * range, holdTime);
-                ShowMuzzleFlash(tracerBase, muzzlePos);
+                    rayOrigin + rayDir * range, holdTime, scatterStyle);
+                ShowMuzzleFlash(tracerBase, muzzlePos, scatterStyle);
                 return;
             }
             for (int i = 0; i < hits; i++)
             {
                 pool[i].ApplyDamage(damage);
                 ShowTracer(tracerBase + i, muzzlePos, points[i],
-                    holdTime);
+                    holdTime, scatterStyle);
                 if (i == 0)
                 {
-                    ShowMuzzleFlash(tracerBase, muzzlePos);
+                    ShowMuzzleFlash(tracerBase, muzzlePos, scatterStyle);
                 }
             }
         }
@@ -1036,16 +1067,23 @@ namespace Groundfire
                     }
                 }
 
+                ShotStyle shotStyle = def != null
+                    ? WeaponShotStyles.For(def)
+                    : (IsPlayerControlled
+                        ? WeaponShotStyles.Stock
+                        : WeaponShotStyles.Enemy);
                 if (shot == 0)
                 {
                     firstEndPoint = endPoint;
-                    ShowTracer(tracerBase, muzzlePos, endPoint, holdTime);
-                    ShowMuzzleFlash(tracerBase, muzzlePos);
+                    ShowTracer(tracerBase, muzzlePos, endPoint, holdTime,
+                        shotStyle);
+                    ShowMuzzleFlash(tracerBase, muzzlePos, shotStyle);
                 }
                 else
                 {
-                    ShowTracer(tracerBase + 1, shotMuzzle, endPoint, holdTime);
-                    ShowMuzzleFlash(tracerBase + 1, shotMuzzle);
+                    ShowTracer(tracerBase + 1, shotMuzzle, endPoint,
+                        holdTime, shotStyle);
+                    ShowMuzzleFlash(tracerBase + 1, shotMuzzle, shotStyle);
                 }
             }
             // Twin guns (Batmobile only): the same shot also draws a
@@ -1056,8 +1094,14 @@ namespace Groundfire
             if (Muzzle2 != null && projectiles <= 1)
             {
                 Vector3 muzzle2Pos = Muzzle2.position;
-                ShowTracer(tracerBase + 1, muzzle2Pos, firstEndPoint, holdTime);
-                ShowMuzzleFlash(tracerBase + 1, muzzle2Pos);
+                ShotStyle twinStyle = def != null
+                    ? WeaponShotStyles.For(def)
+                    : (IsPlayerControlled
+                        ? WeaponShotStyles.Stock
+                        : WeaponShotStyles.Enemy);
+                ShowTracer(tracerBase + 1, muzzle2Pos, firstEndPoint,
+                    holdTime, twinStyle);
+                ShowMuzzleFlash(tracerBase + 1, muzzle2Pos, twinStyle);
             }
         }
 
@@ -1076,20 +1120,27 @@ namespace Groundfire
         /// first projectile, + 1 for the twin second / Batmobile
         /// second muzzle). holdTime is the tracer's life — 0.08 s
         /// for a pulsed bolt, the weapon's loading time for a beam.</summary>
-        private void ShowTracer(int poolIndex, Vector3 from, Vector3 to, float holdTime)
+        private void ShowTracer(int poolIndex, Vector3 from, Vector3 to,
+            float holdTime, ShotStyle style)
         {
             poolIndex %= TracerPoolSize;
             LineRenderer tr = tracerPool[poolIndex];
             Material mat = tracerPoolMats[poolIndex];
-            tr.SetPosition(0, from);
-            tr.SetPosition(1, to);
             if (mat != null)
             {
-                Color c = mat.GetColor("_BaseColor");
-                c.a = 1f;
-                mat.SetColor("_BaseColor", c);
+                mat.SetColor("_BaseColor", style.Core);
             }
-            tr.enabled = true;
+            Material glowMat = glowPoolMats[poolIndex];
+            if (glowMat != null)
+            {
+                glowMat.SetColor("_BaseColor", style.Glow);
+            }
+            // Build #455: segmented original-style shot (bolt /
+            // beam / spheres / rings / thermo wave / EMP arc /
+            // tracer streak / pellets) with glow, never a flat
+            // solid line.
+            WeaponShotStyles.Apply(tr, glowPool[poolIndex], from, to,
+                style);
             tracerPoolTimers[poolIndex] = holdTime;
             // Build #417: a hold longer than the bolt flicker
             // is a continuous beam — count it against the
@@ -1100,10 +1151,16 @@ namespace Groundfire
 
         /// <summary>Flash one muzzle quad from the pool (build
         /// #232): same poolIndex as the tracer it belongs to.</summary>
-        private void ShowMuzzleFlash(int poolIndex, Vector3 muzzlePos)
+        private void ShowMuzzleFlash(int poolIndex, Vector3 muzzlePos,
+            ShotStyle style)
         {
             poolIndex %= TracerPoolSize;
             GameObject quad = flashPool[poolIndex];
+            if (flashPoolMats[poolIndex] != null)
+            {
+                flashPoolMats[poolIndex].SetColor("_BaseColor",
+                    style.Glow);
+            }
             quad.transform.position = muzzlePos;
             quad.SetActive(true);
             flashPoolTimers[poolIndex] = FlashLifetime;

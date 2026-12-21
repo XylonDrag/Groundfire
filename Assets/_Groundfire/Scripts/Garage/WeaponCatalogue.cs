@@ -210,6 +210,446 @@ namespace Groundfire
         }
     }
 
+
+    /// <summary>Build #455 (Jesse): how a weapon's shot LOOKS,
+    /// per original game/class, instead of every weapon drawing
+    /// the same solid amber line. GoF2: M6 continuous beam =
+    /// purple beam (wiki Category:Weapons caption "The purple
+    /// beams of a M6 A3"); blasters fire bright spheres (wiki
+    /// Mimung Blaster: "blasters fire bright spheres", Mimung
+    /// itself "shoots purple rings of energy"); thermo = a
+    /// particle stream; EMP = electric arc; auto-cannons and
+    /// railguns = tracer streaks; scatterguns (.50AS / FlaK /
+    /// Icarus) = pellet spread; pulsed lasers = elongated
+    /// bolts (Berger blue, Nirai cyan-green, Vossk green --
+    /// shades are Jewel's calls). GoF1: the original shot
+    /// meshes on disk are laser_blue/green/red,
+    /// plasma_blue/green/red/alien, photon1/2/3,
+    /// thermo_yellow/red/green and alien_laser, so GoF1 colours
+    /// follow those mesh names (which tier gets which colour
+    /// is Jewel's call). Deep and GroundFire scatter get their
+    /// own class looks through the same table. There are NO
+    /// GoF3 weapons in the catalogue yet, so no GoF3 shot
+    /// exists to style; add its rows here when they import.
+    /// Widths/shades are Jewel's calls approximating the
+    /// originals -- Jesse's phone test decides.</summary>
+    public enum ShotVisualKind
+    {
+        Bolt, Beam, Sphere, Ring, Thermo, EmpArc, Tracer, Flak
+    }
+
+    public struct ShotStyle
+    {
+        public ShotVisualKind Kind;
+        public Color Core;
+        public Color Glow;
+        public float Width;
+        public float GlowWidth;
+
+        public ShotStyle(ShotVisualKind kind, Color core, Color glow,
+            float width, float glowWidth)
+        {
+            Kind = kind;
+            Core = core;
+            Glow = glow;
+            Width = width;
+            GlowWidth = glowWidth;
+        }
+    }
+
+    public static class WeaponShotStyles
+    {
+        private static Color C(float r, float g, float b)
+        {
+            return new Color(r, g, b, 1f);
+        }
+
+        /// <summary>Stock gun = GoF2 starter Nirai Impulse EX 1:
+        /// a cyan-green pulsed laser bolt.</summary>
+        public static ShotStyle Stock
+        {
+            get
+            {
+                return new ShotStyle(ShotVisualKind.Bolt,
+                    C(0.75f, 1f, 0.85f), C(0.15f, 0.95f, 0.55f),
+                    0.09f, 0.30f);
+            }
+        }
+
+        /// <summary>NPC/raider fire: red-orange bolt, the enemy
+        /// shot colour, segmented with glow like the player's.</summary>
+        public static ShotStyle Enemy
+        {
+            get
+            {
+                return new ShotStyle(ShotVisualKind.Bolt,
+                    C(1f, 0.85f, 0.6f), C(1f, 0.30f, 0.08f),
+                    0.09f, 0.30f);
+            }
+        }
+
+        public static ShotStyle For(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return Stock;
+            }
+            string id = def.Id ?? "";
+            string name = def.Name ?? "";
+
+            if (def.IsScatterGun)
+            {
+                // GroundFire scatter gun: orange pellet fan.
+                return new ShotStyle(ShotVisualKind.Flak,
+                    C(1f, 0.9f, 0.6f), C(1f, 0.45f, 0.10f),
+                    0.08f, 0.20f);
+            }
+
+            // ---- GoF1 (mesh-name colours, see class doc) ----
+            switch (id)
+            {
+                case "gof1_000": // Mercury, laser_blue
+                    return Bolt(C(0.80f, 0.92f, 1f), C(0.15f, 0.45f, 1f));
+                case "gof1_001": // Onyx, laser_green
+                    return Bolt(C(0.85f, 1f, 0.85f), C(0.15f, 0.95f, 0.30f));
+                case "gof1_002": // Omega, laser_red
+                    return Bolt(C(1f, 0.85f, 0.80f), C(1f, 0.15f, 0.12f));
+                case "gof1_009": // Xenon, photon1
+                    return Photon(C(0.85f, 1f, 1f), C(0.20f, 0.85f, 0.95f));
+                case "gof1_010": // Argon, photon2
+                    return Photon(C(0.90f, 0.95f, 1f), C(0.30f, 0.50f, 1f));
+                case "gof1_011": // Iridium, photon3
+                    return Photon(C(1f, 0.90f, 1f), C(0.65f, 0.30f, 1f));
+                case "gof1_012": // Helios, thermo_yellow
+                    return Thermo(C(1f, 0.95f, 0.70f), C(1f, 0.75f, 0.15f));
+                case "gof1_013": // Nemesis, thermo_red
+                    return Thermo(C(1f, 0.85f, 0.65f), C(1f, 0.30f, 0.10f));
+                case "gof1_014": // Hydra, thermo_green
+                    return Thermo(C(0.85f, 1f, 0.80f), C(0.30f, 0.95f, 0.35f));
+                case "gof1_022": // Vulcan, plasma_blue
+                    return Sphere(C(0.85f, 0.93f, 1f), C(0.20f, 0.50f, 1f));
+                case "gof1_023": // Meteor, plasma_green
+                    return Sphere(C(0.88f, 1f, 0.88f), C(0.25f, 0.95f, 0.40f));
+                case "gof1_024": // Anubis, plasma_red
+                    return Sphere(C(1f, 0.88f, 0.82f), C(1f, 0.25f, 0.15f));
+                case "gof1_025": // Noum'ssk, plasma_alien
+                    return Sphere(C(0.85f, 1f, 0.92f), C(0.10f, 0.90f, 0.55f));
+                case "gof1_026": // Ngook, alien_laser
+                    return new ShotStyle(ShotVisualKind.Bolt,
+                        C(0.85f, 1f, 0.85f), C(0.20f, 1f, 0.35f),
+                        0.13f, 0.40f);
+            }
+
+            // ---- Deep ----
+            if (id.StartsWith("deep_"))
+            {
+                if (name.StartsWith("Coil Gun"))
+                {
+                    return new ShotStyle(ShotVisualKind.Bolt,
+                        C(1f, 0.92f, 1f), C(0.70f, 0.35f, 1f),
+                        0.14f, 0.44f);
+                }
+                if (name.StartsWith("Fusion Cannon"))
+                {
+                    return Sphere(C(0.88f, 1f, 0.90f), C(0.25f, 0.95f, 0.45f));
+                }
+                if (name == "Eclipse")
+                {
+                    return new ShotStyle(ShotVisualKind.Beam,
+                        C(0.90f, 1f, 0.85f), C(0.45f, 1f, 0.30f),
+                        0.16f, 0.52f);
+                }
+                // Railguns / Mass Drivers: pale tracer streaks.
+                return Tracer(C(1f, 0.98f, 0.90f), C(0.65f, 0.85f, 1f));
+            }
+
+            // ---- GoF2 ----
+            if (def.IsBeam)
+            {
+                // M6 series: continuous PURPLE beam, thicker and
+                // deeper violet on the A4 Raccoon.
+                bool raccoon = id == "gof2_228";
+                return new ShotStyle(ShotVisualKind.Beam,
+                    C(1f, 0.92f, 1f),
+                    raccoon ? C(0.62f, 0.18f, 1f) : C(0.72f, 0.30f, 1f),
+                    raccoon ? 0.20f : 0.16f,
+                    raccoon ? 0.62f : 0.52f);
+            }
+            if (name == "Dark Matter Laser")
+            {
+                return new ShotStyle(ShotVisualKind.Bolt,
+                    C(0.95f, 0.88f, 1f), C(0.45f, 0.15f, 0.85f),
+                    0.15f, 0.48f);
+            }
+            if (name == "Disruptor Laser")
+            {
+                return Bolt(C(0.90f, 1f, 1f), C(0.25f, 0.90f, 0.95f));
+            }
+            if (name.StartsWith("Berger Focus")
+                || name.StartsWith("Berger Retribution")
+                || name.StartsWith("Berger Converge"))
+            {
+                // Berger pulsed lasers: blue bolts.
+                return Bolt(C(0.82f, 0.92f, 1f), C(0.20f, 0.50f, 1f));
+            }
+            if (name.StartsWith("Nirai Impulse")
+                || name.StartsWith("Nirai Charged"))
+            {
+                return Stock;
+            }
+            if (name == "V'skorr" || name == "Sh'koom")
+            {
+                // Vossk pulsed lasers: green bolts.
+                return Bolt(C(0.85f, 1f, 0.85f), C(0.20f, 0.95f, 0.30f));
+            }
+            if (name == "Mimung Blaster")
+            {
+                // "It shoots purple rings of energy" (wiki).
+                return new ShotStyle(ShotVisualKind.Ring,
+                    C(1f, 0.90f, 1f), C(0.68f, 0.25f, 1f),
+                    0.26f, 0.52f);
+            }
+            if (name.EndsWith("Blaster"))
+            {
+                // Gram / Ridil / Tyrfing: bright energy spheres.
+                return Sphere(C(1f, 0.92f, 0.75f), C(1f, 0.55f, 0.15f));
+            }
+            if (name == "N'saan" || name == "K'booskk"
+                || name == "Sh'gaal" || name == "H'nookk"
+                || name == "L'ksaar")
+            {
+                // Vossk blasters (+ L'ksaar turret): green spheres.
+                return Sphere(C(0.88f, 1f, 0.88f), C(0.25f, 0.95f, 0.35f));
+            }
+            if (def.IsEmpIon)
+            {
+                return new ShotStyle(ShotVisualKind.EmpArc,
+                    C(0.90f, 0.98f, 1f), C(0.25f, 0.65f, 1f),
+                    0.07f, 0.26f);
+            }
+            if (name.StartsWith("Thermic") || name.StartsWith("ReHeat")
+                || name.StartsWith("MaxHeat"))
+            {
+                return Thermo(C(1f, 0.88f, 0.65f), C(1f, 0.42f, 0.10f));
+            }
+            if (name.StartsWith("SunFire"))
+            {
+                return Thermo(C(1f, 0.98f, 0.85f), C(1f, 0.72f, 0.18f));
+            }
+            if (name == "Nirai .50AS" || name.StartsWith("Berger FlaK")
+                || name.StartsWith("Icarus Heavy"))
+            {
+                // Scatterguns: pellet spread.
+                return new ShotStyle(ShotVisualKind.Flak,
+                    C(1f, 0.92f, 0.70f), C(1f, 0.60f, 0.20f),
+                    0.07f, 0.18f);
+            }
+            if (name.StartsWith("PE "))
+            {
+                // Plasma collector turrets: green collection beam.
+                return new ShotStyle(ShotVisualKind.Beam,
+                    C(0.88f, 1f, 0.88f), C(0.30f, 0.95f, 0.45f),
+                    0.12f, 0.40f);
+            }
+            if (name.Contains("Railgun"))
+            {
+                return Tracer(C(0.95f, 0.99f, 1f), C(0.45f, 0.80f, 1f));
+            }
+            if (name.StartsWith("Mass Driver"))
+            {
+                return Tracer(C(1f, 0.95f, 1f), C(0.75f, 0.55f, 1f));
+            }
+            // Auto-cannons and turret guns (Micro Gun, Scram
+            // Cannon, Hammerhead, Berger AGT, Skuld, Archimedes,
+            // Matador): pale tracer streaks.
+            return Tracer(C(1f, 0.96f, 0.82f), C(1f, 0.72f, 0.28f));
+        }
+
+        private static ShotStyle Bolt(Color core, Color glow)
+        {
+            return new ShotStyle(ShotVisualKind.Bolt, core, glow,
+                0.09f, 0.30f);
+        }
+
+        private static ShotStyle Photon(Color core, Color glow)
+        {
+            return new ShotStyle(ShotVisualKind.Bolt, core, glow,
+                0.20f, 0.58f);
+        }
+
+        private static ShotStyle Sphere(Color core, Color glow)
+        {
+            return new ShotStyle(ShotVisualKind.Sphere, core, glow,
+                0.24f, 0.52f);
+        }
+
+        private static ShotStyle Thermo(Color core, Color glow)
+        {
+            return new ShotStyle(ShotVisualKind.Thermo, core, glow,
+                0.15f, 0.36f);
+        }
+
+        private static ShotStyle Tracer(Color core, Color glow)
+        {
+            return new ShotStyle(ShotVisualKind.Tracer, core, glow,
+                0.045f, 0.13f);
+        }
+
+        private static Texture2D softTexture;
+
+        /// <summary>Soft across-width falloff so a shot glows
+        /// like the originals instead of a hard-edged solid
+        /// line. Generated once, shared by every tracer
+        /// material (LineRenderer UV v runs across the width).</summary>
+        public static Texture2D SoftTexture()
+        {
+            if (softTexture != null)
+            {
+                return softTexture;
+            }
+            const int w = 16;
+            const int h = 64;
+            softTexture = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                float a = Mathf.Sin(v * Mathf.PI);
+                a = a * a;
+                for (int x = 0; x < w; x++)
+                {
+                    softTexture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            softTexture.wrapMode = TextureWrapMode.Clamp;
+            softTexture.Apply();
+            return softTexture;
+        }
+
+        /// <summary>Shape one shot: segmented positions, width
+        /// profile and alpha gradient for the style's kind, on
+        /// the core line and (when given) its additive glow
+        /// line. Material colours are the caller's (Core on the
+        /// core material, Glow on the glow material).</summary>
+        public static void Apply(LineRenderer core, LineRenderer glow,
+            Vector3 from, Vector3 to, ShotStyle style)
+        {
+            Vector3 dir = to - from;
+            float len = dir.magnitude;
+            Vector3 fwd = len > 0.001f ? dir / len : Vector3.forward;
+            Vector3 side = Vector3.Cross(fwd, Vector3.up);
+            if (side.sqrMagnitude < 0.001f)
+            {
+                side = Vector3.Cross(fwd, Vector3.right);
+            }
+            side.Normalize();
+            Vector3 up = Vector3.Cross(side, fwd);
+
+            int points;
+            switch (style.Kind)
+            {
+                case ShotVisualKind.Beam: points = 9; break;
+                case ShotVisualKind.Sphere: points = 33; break;
+                case ShotVisualKind.Ring: points = 41; break;
+                case ShotVisualKind.Thermo: points = 33; break;
+                case ShotVisualKind.EmpArc: points = 21; break;
+                case ShotVisualKind.Flak: points = 25; break;
+                case ShotVisualKind.Tracer: points = 9; break;
+                default: points = 13; break;
+            }
+            Vector3[] pos = new Vector3[points];
+            Keyframe[] coreKeys = new Keyframe[points];
+            Keyframe[] glowKeys = new Keyframe[points];
+            for (int i = 0; i < points; i++)
+            {
+                float t = i / (float)(points - 1);
+                Vector3 p = from + dir * t;
+                float profile;
+                switch (style.Kind)
+                {
+                    case ShotVisualKind.Beam:
+                        // Steady beam, slight swell at the muzzle.
+                        profile = 0.85f + 0.45f * Mathf.Exp(-t * 9f);
+                        break;
+                    case ShotVisualKind.Sphere:
+                        // Bright spheres strung along the shot.
+                        profile = 0.25f + 0.75f * Mathf.Pow(
+                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 14f), 2f);
+                        break;
+                    case ShotVisualKind.Ring:
+                        // Sharp energy rings (Mimung).
+                        profile = 0.12f + 0.88f * Mathf.Pow(
+                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 18f), 4f);
+                        break;
+                    case ShotVisualKind.Thermo:
+                        // Wavy particle stream.
+                        p += side * (Mathf.Sin(t * 40f) * 0.10f)
+                            + up * (Mathf.Cos(t * 34f) * 0.10f);
+                        profile = 0.35f + 0.65f * Mathf.Pow(
+                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 22f), 2f);
+                        break;
+                    case ShotVisualKind.EmpArc:
+                        // Jagged electric arc.
+                        float jag = (i % 2 == 0 ? 1f : -1f)
+                            * 0.16f * Mathf.Sin(t * Mathf.PI);
+                        p += side * jag + up * jag * 0.6f;
+                        profile = 0.7f + 0.5f * Mathf.Sin(t * Mathf.PI);
+                        break;
+                    case ShotVisualKind.Flak:
+                        // Pellet dots with gaps between.
+                        profile = Mathf.Pow(
+                            0.5f + 0.5f * Mathf.Sin(t * Mathf.PI * 24f), 6f);
+                        break;
+                    case ShotVisualKind.Tracer:
+                        // Thin streak, fat at the muzzle, gone by
+                        // the far end.
+                        profile = Mathf.Pow(1f - t, 0.6f);
+                        break;
+                    default:
+                        // Pulsed bolt: tapered spindle.
+                        profile = Mathf.Sin(Mathf.Clamp01(
+                            0.08f + t * 0.92f) * Mathf.PI);
+                        profile = 0.25f + 0.75f * profile;
+                        break;
+                }
+                pos[i] = p;
+                coreKeys[i] = new Keyframe(t, style.Width * profile);
+                glowKeys[i] = new Keyframe(t, style.GlowWidth * profile);
+            }
+            ShapeLine(core, pos, coreKeys, 1f);
+            if (glow != null)
+            {
+                ShapeLine(glow, pos, glowKeys, 0.55f);
+            }
+        }
+
+        private static void ShapeLine(LineRenderer lr, Vector3[] pos,
+            Keyframe[] widthKeys, float alphaScale)
+        {
+            lr.positionCount = pos.Length;
+            lr.SetPositions(pos);
+            lr.widthMultiplier = 1f;
+            lr.widthCurve = new AnimationCurve(widthKeys);
+            Gradient g = new Gradient();
+            g.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.white, 0f),
+                    new GradientColorKey(Color.white, 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.95f * alphaScale, 0f),
+                    new GradientAlphaKey(0.85f * alphaScale, 0.75f),
+                    new GradientAlphaKey(0.25f * alphaScale, 1f)
+                });
+            lr.colorGradient = g;
+            lr.textureMode = LineTextureMode.Stretch;
+            lr.numCapVertices = 4;
+            lr.numCornerVertices = 2;
+            lr.enabled = true;
+        }
+    }
+
     /// <summary>
     /// The garage weapons catalogue, from Galaxy on Fire 2's ACTUAL
     /// weapons (2026-11-29, Jesse: "base the primary secondary
