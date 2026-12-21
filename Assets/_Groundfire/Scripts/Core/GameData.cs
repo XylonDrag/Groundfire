@@ -138,15 +138,20 @@ namespace Groundfire
         public List<string> primariesSpace = new List<string>();
         public List<string> primariesGround = new List<string>();
         public List<string> primariesUnderwater = new List<string>();
+        // Build #460: Sky set (additive; absent = empty).
+        public List<string> primariesSky = new List<string>();
         public List<string> secondariesSpace = new List<string>();
         public List<string> secondariesGround = new List<string>();
         public List<string> secondariesUnderwater = new List<string>();
+        public List<string> secondariesSky = new List<string>();
         public List<string> turretsSpace = new List<string>();
         public List<string> turretsGround = new List<string>();
         public List<string> turretsUnderwater = new List<string>();
+        public List<string> turretsSky = new List<string>();
         public string defaultSecondarySpace;
         public string defaultSecondaryGround;
         public string defaultSecondaryUnderwater;
+        public string defaultSecondarySky;
         // Build #443 (Jesse): stock missiles unequipped, per
         // environment set (+ the legacy/active-set field).
         // Additive — absent in old saves reads false, i.e.
@@ -155,6 +160,7 @@ namespace Groundfire
         public bool stockMissilesUnequippedSpace;
         public bool stockMissilesUnequippedGround;
         public bool stockMissilesUnequippedUnderwater;
+        public bool stockMissilesUnequippedSky;
     }
 
     /// <summary>
@@ -179,6 +185,9 @@ namespace Groundfire
         public List<string> fittedSpace = new List<string>();
         public List<string> fittedGround = new List<string>();
         public List<string> fittedUnderwater = new List<string>();
+        // Build #460: Sky set (additive; absent = empty,
+        // sky gear migrates out of fittedGround on load).
+        public List<string> fittedSky = new List<string>();
     }
 
     /// <summary>Build #444 (Jesse): one Equip Preset — a saved

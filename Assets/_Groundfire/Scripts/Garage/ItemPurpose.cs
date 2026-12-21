@@ -12,6 +12,10 @@ namespace Groundfire
     /// Ground set (no separate Sky set exists; planet sky uses
     /// the Ground set), all-purpose anywhere. Weapons and
     /// equipment alike; misplaced fitted items load unequipped.
+    /// Build #460 (Jesse): separate Sky slot set — sky items
+    /// equip in Sky only, ground in Ground only. New
+    /// GroundFire weapons gf_weapon_<env>_NNN follow their
+    /// named environment; scatter stays all-purpose.
     /// Deep items are underwater; GoF1/GoF2 items are space; the
     /// Groundfire-native anti-collision and lava shields are
     /// all-purpose; faction signatures follow their faction
@@ -64,14 +68,27 @@ namespace Groundfire
             {
                 return ItemPurpose.AllPurpose;
             }
+            // Build #460: new GroundFire weapons by env.
+            string wid = def.Id ?? "";
+            if (wid.StartsWith("gf_weapon_sky_",
+                    StringComparison.Ordinal))
+                return ItemPurpose.Sky;
+            if (wid.StartsWith("gf_weapon_ground_",
+                    StringComparison.Ordinal))
+                return ItemPurpose.Ground;
+            if (wid.StartsWith("gf_weapon_underwater_",
+                    StringComparison.Ordinal))
+                return ItemPurpose.Underwater;
+            if (wid.StartsWith("gf_weapon_space_",
+                    StringComparison.Ordinal))
+                return ItemPurpose.Space;
             return def.Id != null
                 && def.Id.StartsWith("deep_", StringComparison.Ordinal)
                 ? ItemPurpose.Underwater : ItemPurpose.Space;
         }
 
-        /// <summary>Build #459 (Jesse): the one slot set a
-        /// purpose equips in. Sky maps to the Ground set (no
-        /// 4th Sky set exists — planet sky reads Ground).
+        /// <summary>Build #459/#460 (Jesse): the one slot set
+        /// a purpose equips in — Sky has its own set now.
         /// False = all-purpose, fits any set.</summary>
         public static bool RequiredEnvironment(
             ItemPurpose purpose, out SlotEnvironment env)
@@ -81,8 +98,9 @@ namespace Groundfire
                 case ItemPurpose.Space:
                     env = SlotEnvironment.Space; return true;
                 case ItemPurpose.Ground:
-                case ItemPurpose.Sky:
                     env = SlotEnvironment.Ground; return true;
+                case ItemPurpose.Sky:
+                    env = SlotEnvironment.Sky; return true;
                 case ItemPurpose.Underwater:
                     env = SlotEnvironment.Underwater; return true;
                 default:

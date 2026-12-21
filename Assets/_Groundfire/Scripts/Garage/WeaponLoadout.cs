@@ -208,6 +208,8 @@ namespace Groundfire
             // out of the Ground set.
             GetLoadout(key, SlotEnvironment.Space)
                 .stockMissilesUnequipped = true;
+            GetLoadout(key, SlotEnvironment.Sky)
+                .stockMissilesUnequipped = true;
             GetLoadout(key, SlotEnvironment.Underwater)
                 .stockMissilesUnequipped = true;
             Version++;
@@ -1478,30 +1480,39 @@ namespace Groundfire
                 SlotEnvironment.Ground);
             WeaponLoadout under = GetLoadout(key,
                 SlotEnvironment.Underwater);
+            WeaponLoadout sky = GetLoadout(key,
+                SlotEnvironment.Sky);
             saved.primariesSpace = ExpandSlots(space.primaries);
             saved.primariesGround = ExpandSlots(ground.primaries);
             saved.primariesUnderwater =
                 ExpandSlots(under.primaries);
+            saved.primariesSky = ExpandSlots(sky.primaries);
             saved.secondariesSpace =
                 ExpandSlots(space.secondaries);
             saved.secondariesGround =
                 ExpandSlots(ground.secondaries);
             saved.secondariesUnderwater =
                 ExpandSlots(under.secondaries);
+            saved.secondariesSky =
+                ExpandSlots(sky.secondaries);
             saved.turretsSpace = new List<string>(space.turrets);
             saved.turretsGround = new List<string>(ground.turrets);
             saved.turretsUnderwater =
                 new List<string>(under.turrets);
+            saved.turretsSky = new List<string>(sky.turrets);
             saved.defaultSecondarySpace = space.defaultSecondary;
             saved.defaultSecondaryGround = ground.defaultSecondary;
             saved.defaultSecondaryUnderwater =
                 under.defaultSecondary;
+            saved.defaultSecondarySky = sky.defaultSecondary;
             saved.stockMissilesUnequippedSpace =
                 space.stockMissilesUnequipped;
             saved.stockMissilesUnequippedGround =
                 ground.stockMissilesUnequipped;
             saved.stockMissilesUnequippedUnderwater =
                 under.stockMissilesUnequipped;
+            saved.stockMissilesUnequippedSky =
+                sky.stockMissilesUnequipped;
             WeaponLoadout active = GetLoadout(key);
             saved.primaries = ExpandSlots(active.primaries);
             saved.secondaries = ExpandSlots(active.secondaries);
@@ -1561,6 +1572,16 @@ namespace Groundfire
                             saved.defaultSecondaryGround;
                         stockUnequipped =
                             saved.stockMissilesUnequippedGround;
+                    }
+                    else if (env == SlotEnvironment.Sky)
+                    {
+                        primaries = saved.primariesSky;
+                        secondaries = saved.secondariesSky;
+                        turrets = saved.turretsSky;
+                        defaultSecondary =
+                            saved.defaultSecondarySky;
+                        stockUnequipped =
+                            saved.stockMissilesUnequippedSky;
                     }
                     else
                     {
@@ -1788,6 +1809,16 @@ namespace Groundfire
                                 saved.stockMissilesUnequippedGround,
                                 env);
                         }
+                        else if (env == SlotEnvironment.Sky)
+                        {
+                            loadout = ParseSavedLoadout(
+                                saved.primariesSky,
+                                saved.secondariesSky,
+                                saved.turretsSky,
+                                saved.defaultSecondarySky, null, null,
+                                saved.stockMissilesUnequippedSky,
+                                env);
+                        }
                         else
                         {
                             loadout = ParseSavedLoadout(
@@ -1939,25 +1970,34 @@ namespace Groundfire
                 WeaponLoadout ground = GetLoadout(key, SlotEnvironment.Ground);
                 WeaponLoadout under =
                     GetLoadout(key, SlotEnvironment.Underwater);
+                WeaponLoadout sky =
+                    GetLoadout(key, SlotEnvironment.Sky);
                 saved.primariesSpace = ExpandSlots(space.primaries);
                 saved.primariesGround = ExpandSlots(ground.primaries);
                 saved.primariesUnderwater = ExpandSlots(under.primaries);
+                saved.primariesSky = ExpandSlots(sky.primaries);
                 saved.secondariesSpace = ExpandSlots(space.secondaries);
                 saved.secondariesGround = ExpandSlots(ground.secondaries);
                 saved.secondariesUnderwater =
                     ExpandSlots(under.secondaries);
+                saved.secondariesSky =
+                    ExpandSlots(sky.secondaries);
                 saved.turretsSpace = new List<string>(space.turrets);
                 saved.turretsGround = new List<string>(ground.turrets);
                 saved.turretsUnderwater = new List<string>(under.turrets);
+                saved.turretsSky = new List<string>(sky.turrets);
                 saved.defaultSecondarySpace = space.defaultSecondary;
                 saved.defaultSecondaryGround = ground.defaultSecondary;
                 saved.defaultSecondaryUnderwater = under.defaultSecondary;
+                saved.defaultSecondarySky = sky.defaultSecondary;
                 saved.stockMissilesUnequippedSpace =
                     space.stockMissilesUnequipped;
                 saved.stockMissilesUnequippedGround =
                     ground.stockMissilesUnequipped;
                 saved.stockMissilesUnequippedUnderwater =
                     under.stockMissilesUnequipped;
+                saved.stockMissilesUnequippedSky =
+                    sky.stockMissilesUnequipped;
                 // Legacy fields: the active set, for old readers.
                 WeaponLoadout active = GetLoadout(key);
                 saved.primaries = ExpandSlots(active.primaries);

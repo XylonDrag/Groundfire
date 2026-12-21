@@ -4371,7 +4371,7 @@ namespace Groundfire
                     "Unequip everything fitted on "
                     + baseData.DisplayName + " — weapons, "
                     + "turrets, equipment and stock missiles, "
-                    + "Space/Ground/Underwater sets ("
+                    + "Space/Ground/Sky/Underwater sets ("
                     + allCount + " fitted).",
                     allCount,
                     delegate { UnequipEverything(weaponKey); });
@@ -4980,7 +4980,7 @@ namespace Groundfire
                     + " equipment\nCargo: " + EquipPresetStore
                         .CargoTons(preset) + " t · "
                     + EquipPresetStore.CargoTypes(preset)
-                    + " item types (Space/Ground/Underwater)",
+                    + " item types (Space/Ground/Sky/Underwater)",
                     20, textColor, TextAnchor.MiddleLeft);
                 LayoutElement infoSize =
                     info.gameObject.AddComponent<LayoutElement>();
@@ -5131,7 +5131,7 @@ namespace Groundfire
         private void AddShipStatsAllSection(string weaponKey,
             string equipKey, bool isCurrentSelection)
         {
-            AddSectionRow("All — Space / Ground / Underwater");
+            AddSectionRow("All — Space / Ground / Sky / Underwater");
             int weaponSlots = 0;
             int equipment = 0;
             for (int e = 0; e < SlotEnvironments.All.Length; e++)
@@ -5272,7 +5272,7 @@ namespace Groundfire
                 + "unequipped first.");
             string[] labels = new string[]
             {
-                "SPACE", "GROUND", "UNDERWATER"
+                "SPACE", "GROUND", "SKY", "UNDERWATER"
             };
             System.Action<int>[] actions =
                 new System.Action<int>[labels.Length];
@@ -5338,7 +5338,7 @@ namespace Groundfire
             AddUnequipAllRow("all|" + allKey, "UNEQUIP ALL",
                 "Unequip everything fitted on this vehicle — "
                 + "primary, secondary, turrets, equipment and "
-                + "stock missiles, Space/Ground/Underwater "
+                + "stock missiles, Space/Ground/Sky/Underwater "
                 + "sets (" + allCount + " fitted).",
                 allCount,
                 delegate { UnequipEverything(allKey); });
@@ -5392,7 +5392,7 @@ namespace Groundfire
                     "Unequip all "
                     + sectionNames[categoryPageIndex]
                         .ToLowerInvariant()
-                    + " in the Space, Ground and Underwater "
+                    + " in the Space, Ground, Sky and Underwater "
                     + "sets (" + roleCount + " fitted"
                     + (allRole == WeaponRole.Secondary
                         ? ", stock missiles included" : "")
@@ -6980,11 +6980,12 @@ namespace Groundfire
             string[] labels = includeAllCategory
                 ? new string[]
                 {
-                    "ALL", "SPACE", "GROUND", "UNDERWATER"
+                    "ALL", "SPACE", "GROUND", "SKY",
+                    "UNDERWATER"
                 }
                 : new string[]
                 {
-                    "SPACE", "GROUND", "UNDERWATER"
+                    "SPACE", "GROUND", "SKY", "UNDERWATER"
                 };
             System.Action<int>[] actions =
                 new System.Action<int>[labels.Length];
@@ -7012,14 +7013,15 @@ namespace Groundfire
             AddCompactFilterRow(labels, active, actions);
             if (includeAllCategory && shipStatsAllSets)
             {
-                AddInfoRow("ALL category — Space, Ground and "
-                    + "Underwater (ocean) slot sets together "
+                AddInfoRow("ALL category — Space, Ground, Sky "
+                    + "and Underwater (ocean) slot sets together "
                     + "(active now: "
                     + SlotEnvironments.Label(
                         SlotEnvironments.Current)
                     + "). FIT from cargo below fits into the "
                     + SlotEnvironments.Label(selectedSlotEnv)
-                    + " set — tap SPACE, GROUND or UNDERWATER "
+                    + " set — tap SPACE, GROUND, SKY or "
+                    + "UNDERWATER "
                     + "to view and edit one set.\n"
                     + VehicleSlots.DescribeAll(key));
             }
@@ -7034,8 +7036,9 @@ namespace Groundfire
             }
             string[] swapLabels = new string[]
             {
-                "Space<->Ground", "Space<->Underwater",
-                "Ground<->Underwater"
+                "Space<->Ground", "Space<->Sky",
+                "Space<->Underwater", "Ground<->Sky",
+                "Ground<->Underwater", "Sky<->Underwater"
             };
             System.Action<int>[] swapActions =
                 new System.Action<int>[swapLabels.Length];
@@ -7047,11 +7050,26 @@ namespace Groundfire
             swapActions[1] = delegate
             {
                 SwapSlotEnvironments(SlotEnvironment.Space,
-                    SlotEnvironment.Underwater);
+                    SlotEnvironment.Sky);
             };
             swapActions[2] = delegate
             {
+                SwapSlotEnvironments(SlotEnvironment.Space,
+                    SlotEnvironment.Underwater);
+            };
+            swapActions[3] = delegate
+            {
                 SwapSlotEnvironments(SlotEnvironment.Ground,
+                    SlotEnvironment.Sky);
+            };
+            swapActions[4] = delegate
+            {
+                SwapSlotEnvironments(SlotEnvironment.Ground,
+                    SlotEnvironment.Underwater);
+            };
+            swapActions[5] = delegate
+            {
+                SwapSlotEnvironments(SlotEnvironment.Sky,
                     SlotEnvironment.Underwater);
             };
             AddInfoRow("Swap whole slot loadouts between "
@@ -7862,7 +7880,8 @@ namespace Groundfire
             SlotEnvironment[] envOrder =
             {
                 selectedSlotEnv, SlotEnvironment.Space,
-                SlotEnvironment.Ground, SlotEnvironment.Underwater
+                SlotEnvironment.Ground, SlotEnvironment.Sky,
+                SlotEnvironment.Underwater
             };
             fittedNow = false;
             lastBuyFittedEnv = selectedSlotEnv;
@@ -11135,21 +11154,21 @@ namespace Groundfire
             AddUpgradeRow(UpgradeKind.FireRate, "Fire Rate",
                 "+10% stock fire rate per level, max level 10", id, mod);
             AddUpgradeRow(UpgradeKind.Cargo, "Cargo",
-                "+1,000 t cargo per level in Space, Ground and Underwater, max 100,000 t each", id, mod);
+                "+1,000 t cargo per level in Space, Ground, Sky and Underwater, max 100,000 t each", id, mod);
             AddUpgradeRow(UpgradeKind.PrimarySlots, "Primary Weapon Slots",
-                "+1 primary slot per level in Space, Ground and Underwater, max "
+                "+1 primary slot per level in Space, Ground, Sky and Underwater, max "
                 + WeaponCatalogue.ByRole(WeaponRole.Primary).Count
                 + " each (every primary)", id, mod);
             AddUpgradeRow(UpgradeKind.SecondarySlots, "Secondary Weapon Slots",
-                "+1 secondary slot per level in Space, Ground and Underwater, max "
+                "+1 secondary slot per level in Space, Ground, Sky and Underwater, max "
                 + WeaponCatalogue.ByRole(WeaponRole.Secondary).Count
                 + " each (every secondary)", id, mod);
             AddUpgradeRow(UpgradeKind.TurretSlots, "Turret Slots",
-                "+1 turret slot per level in Space, Ground and Underwater, max "
+                "+1 turret slot per level in Space, Ground, Sky and Underwater, max "
                 + WeaponCatalogue.ByRole(WeaponRole.Turret).Count
                 + " each (every turret)", id, mod);
             AddUpgradeRow(UpgradeKind.EquipmentSlots, "Equipment Slots",
-                "+1 equipment slot per level in Space, Ground and Underwater, max "
+                "+1 equipment slot per level in Space, Ground, Sky and Underwater, max "
                 + EquipmentCatalogue.All.Length
                 + " each (every equipment item)", id, mod);
         }

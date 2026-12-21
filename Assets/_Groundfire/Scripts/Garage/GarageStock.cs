@@ -465,6 +465,30 @@ namespace Groundfire
             // gate as the GroundFire equipment, build #451),
             // never Void / Dune / water unless owned; Void
             // Boss stocks all. (Stock gate is Jewel's call.)
+            // Build #460: new GroundFire weapons stocked like
+            // the scatter guns; underwater weapons also at
+            // water stations (Jewel's call, equipment pattern).
+            if (def.Id != null && def.Id.StartsWith(
+                    "gf_weapon_", System.StringComparison.Ordinal))
+            {
+                if (owned || town == TownId.VoidBossStation)
+                {
+                    return true;
+                }
+                StockKind wkind = KindForTown(town);
+                if (wkind == StockKind.Void
+                    || wkind == StockKind.Dune)
+                {
+                    return false;
+                }
+                if (wkind == StockKind.Underwater)
+                {
+                    return def.Id.StartsWith(
+                        "gf_weapon_underwater_",
+                        System.StringComparison.Ordinal);
+                }
+                return true;
+            }
             if (def.IsScatterGun)
             {
                 if (owned || town == TownId.VoidBossStation)

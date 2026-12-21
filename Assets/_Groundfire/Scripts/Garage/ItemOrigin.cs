@@ -164,7 +164,8 @@ namespace Groundfire
             }
             // Build #451 (Jesse): the new equipment sets are
             // GroundFire category in the hangar.
-            if (id.StartsWith("gf_scatter_")
+            if (id.StartsWith("gf_weapon_")
+                || id.StartsWith("gf_scatter_")
                 || id.StartsWith("gf_ground_")
                 || id.StartsWith("gf_sky_")
                 || id.StartsWith("gf_space_")

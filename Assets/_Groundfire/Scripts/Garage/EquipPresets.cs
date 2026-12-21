@@ -252,9 +252,11 @@ namespace Groundfire
                     {
                         preset.weapons.primariesSpace,
                         preset.weapons.primariesGround,
+                        preset.weapons.primariesSky,
                         preset.weapons.primariesUnderwater,
                         preset.weapons.secondariesSpace,
                         preset.weapons.secondariesGround,
+                        preset.weapons.secondariesSky,
                         preset.weapons.secondariesUnderwater
                     };
                 for (int l = 0; l < expanded.Count; l++)
@@ -265,6 +267,8 @@ namespace Groundfire
                     true);
                 CountWant(weaponWant,
                     preset.weapons.turretsGround, true);
+                CountWant(weaponWant,
+                    preset.weapons.turretsSky, true);
                 CountWant(weaponWant,
                     preset.weapons.turretsUnderwater, true);
             }
@@ -285,6 +289,8 @@ namespace Groundfire
                 AddIds(equipmentIds, preset.equipment.fittedSpace);
                 AddIds(equipmentIds,
                     preset.equipment.fittedGround);
+                AddIds(equipmentIds,
+                    preset.equipment.fittedSky);
                 AddIds(equipmentIds,
                     preset.equipment.fittedUnderwater);
                 foreach (string id in equipmentIds)
@@ -433,12 +439,15 @@ namespace Groundfire
             WeaponLoadoutSave w = preset.weapons;
             return DistinctCount(w.primariesSpace)
                 + DistinctCount(w.primariesGround)
+                + DistinctCount(w.primariesSky)
                 + DistinctCount(w.primariesUnderwater)
                 + DistinctCount(w.secondariesSpace)
                 + DistinctCount(w.secondariesGround)
+                + DistinctCount(w.secondariesSky)
                 + DistinctCount(w.secondariesUnderwater)
                 + NonEmptyCount(w.turretsSpace)
                 + NonEmptyCount(w.turretsGround)
+                + NonEmptyCount(w.turretsSky)
                 + NonEmptyCount(w.turretsUnderwater);
         }
 
@@ -451,6 +460,7 @@ namespace Groundfire
             EquipmentLoadoutSave e = preset.equipment;
             return CountOf(e.fittedSpace)
                 + CountOf(e.fittedGround)
+                + CountOf(e.fittedSky)
                 + CountOf(e.fittedUnderwater);
         }
 
@@ -570,20 +580,25 @@ namespace Groundfire
             copy.primariesGround = CloneList(w.primariesGround);
             copy.primariesUnderwater =
                 CloneList(w.primariesUnderwater);
+            copy.primariesSky = CloneList(w.primariesSky);
             copy.secondariesSpace = CloneList(w.secondariesSpace);
             copy.secondariesGround =
                 CloneList(w.secondariesGround);
             copy.secondariesUnderwater =
                 CloneList(w.secondariesUnderwater);
+            copy.secondariesSky =
+                CloneList(w.secondariesSky);
             copy.turretsSpace = CloneList(w.turretsSpace);
             copy.turretsGround = CloneList(w.turretsGround);
             copy.turretsUnderwater =
                 CloneList(w.turretsUnderwater);
+            copy.turretsSky = CloneList(w.turretsSky);
             copy.defaultSecondarySpace = w.defaultSecondarySpace;
             copy.defaultSecondaryGround =
                 w.defaultSecondaryGround;
             copy.defaultSecondaryUnderwater =
                 w.defaultSecondaryUnderwater;
+            copy.defaultSecondarySky = w.defaultSecondarySky;
             copy.stockMissilesUnequipped =
                 w.stockMissilesUnequipped;
             copy.stockMissilesUnequippedSpace =
@@ -592,6 +607,8 @@ namespace Groundfire
                 w.stockMissilesUnequippedGround;
             copy.stockMissilesUnequippedUnderwater =
                 w.stockMissilesUnequippedUnderwater;
+            copy.stockMissilesUnequippedSky =
+                w.stockMissilesUnequippedSky;
             return copy;
         }
 
@@ -609,6 +626,7 @@ namespace Groundfire
             copy.fittedSpace = CloneList(e.fittedSpace);
             copy.fittedGround = CloneList(e.fittedGround);
             copy.fittedUnderwater = CloneList(e.fittedUnderwater);
+            copy.fittedSky = CloneList(e.fittedSky);
             return copy;
         }
     }

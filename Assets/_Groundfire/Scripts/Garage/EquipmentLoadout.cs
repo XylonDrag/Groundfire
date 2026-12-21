@@ -879,6 +879,8 @@ namespace Groundfire
                 SlotEnvironment.Ground);
             saved.fittedUnderwater = FittedIds(key,
                 SlotEnvironment.Underwater);
+            saved.fittedSky = FittedIds(key,
+                SlotEnvironment.Sky);
             saved.fitted = FittedIds(key);
             return saved;
         }
@@ -914,7 +916,19 @@ namespace Groundfire
                         ? saved.fittedSpace
                         : env == SlotEnvironment.Ground
                             ? saved.fittedGround
-                            : saved.fittedUnderwater;
+                            : env == SlotEnvironment.Sky
+                                ? saved.fittedSky
+                                : saved.fittedUnderwater;
+                    // Build #460 migration: an old preset has
+                    // no Sky list — its sky gear sat in Ground.
+                    // Feed those ids to the Sky set instead
+                    // (Ground loop skips them by purpose).
+                    if (env == SlotEnvironment.Sky
+                        && (source == null || source.Count == 0)
+                        && saved.fittedGround != null)
+                    {
+                        source = saved.fittedGround;
+                    }
                 }
                 else if (saved != null)
                 {
@@ -1034,7 +1048,21 @@ namespace Groundfire
                                 ? saved.fittedSpace
                                 : env == SlotEnvironment.Ground
                                     ? saved.fittedGround
-                                    : saved.fittedUnderwater;
+                                    : env == SlotEnvironment.Sky
+                                        ? saved.fittedSky
+                                        : saved.fittedUnderwater;
+                        // Build #460 migration: pre-Sky saves
+                        // fitted sky gear in Ground — read the
+                        // Ground list for Sky too; the purpose
+                        // filter below keeps only sky gear
+                        // here and drops it from Ground.
+                        if (env == SlotEnvironment.Sky
+                            && saved.hasEnvSets
+                            && (source == null
+                                || source.Count == 0))
+                        {
+                            source = saved.fittedGround;
+                        }
                         List<string> fitted = new List<string>();
                         if (source != null)
                         {
@@ -1133,6 +1161,8 @@ namespace Groundfire
                 saved.fittedGround = FittedIds(key, SlotEnvironment.Ground);
                 saved.fittedUnderwater =
                     FittedIds(key, SlotEnvironment.Underwater);
+                saved.fittedSky =
+                    FittedIds(key, SlotEnvironment.Sky);
                 // Legacy field: the active set, for old readers.
                 saved.fitted = FittedIds(key);
                 data.equipmentLoadouts.Add(saved);

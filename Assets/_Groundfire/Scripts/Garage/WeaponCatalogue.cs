@@ -297,6 +297,34 @@ namespace Groundfire
             string id = def.Id ?? "";
             string name = def.Name ?? "";
 
+            // Build #460: new GroundFire weapons — env colour,
+            // kind by name (beam/lance, blaster spheres,
+            // flak/scatter pellets, railgun tracer, else bolt).
+            if (id.StartsWith("gf_weapon_"))
+            {
+                Color glow = id.StartsWith("gf_weapon_sky_")
+                    ? C(0.35f, 0.75f, 1f)
+                    : id.StartsWith("gf_weapon_ground_")
+                        ? C(1f, 0.55f, 0.15f)
+                        : id.StartsWith("gf_weapon_underwater_")
+                            ? C(0.15f, 0.85f, 0.80f)
+                            : C(0.65f, 0.35f, 1f);
+                if (def.IsBeam)
+                    return new ShotStyle(ShotVisualKind.Beam,
+                        C(1f, 0.95f, 1f), glow, 0.16f, 0.52f);
+                if (name.Contains("Blaster"))
+                    return Sphere(C(1f, 0.95f, 0.90f), glow);
+                if (name.Contains("Flak")
+                    || name.Contains("Scatter"))
+                    return new ShotStyle(ShotVisualKind.Flak,
+                        C(1f, 0.92f, 0.70f), glow, 0.07f, 0.20f);
+                if (name.Contains("Railgun")
+                    || name.Contains("Autocannon")
+                    || name.Contains("Machine Gun")
+                    || name.Contains("Turret"))
+                    return Tracer(C(1f, 0.97f, 0.88f), glow);
+                return Bolt(C(0.92f, 0.96f, 1f), glow);
+            }
             if (def.IsScatterGun)
             {
                 // GroundFire scatter gun: orange pellet fan.
@@ -1043,6 +1071,43 @@ namespace Groundfire
             new WeaponDef("gf_scatter_002", 2, "Scatter Gun Tier 2", WeaponRole.Primary, 30, 1.00f, 18000, 0, 1000, 2800f, "GroundFire scatter gun Tier 2 — one shot hits up to 8 random enemies at once, 30 damage each", 1600f, 1.8f, projectilesPerShot: 8),
             new WeaponDef("gf_scatter_003", 3, "Scatter Gun Tier 3", WeaponRole.Primary, 60, 0.90f, 38000, 0, 1100, 3100f, "GroundFire scatter gun Tier 3 — one shot hits up to 8 random enemies at once, 60 damage each", 1700f, 1.9f, projectilesPerShot: 8),
             new WeaponDef("gf_scatter_004", 4, "Scatter Gun Tier 4", WeaponRole.Primary, 120, 0.80f, 75000, 0, 1250, 3500f, "GroundFire scatter gun Tier 4 — MAXIMUM damage: one shot hits up to 8 random enemies at once, 120 damage each", 1800f, 2f, projectilesPerShot: 8),
+            // --- GroundFire environment weapons (build #460,
+            // Jesse: new space/sky/ground/underwater weapons,
+            // GroundFire category, purpose slots strict).
+            // 8 per environment: 4 primary / 2 secondary /
+            // 2 turret. Names/prices/stats Jewel's calls. ---
+            new WeaponDef("gf_weapon_space_001", 1, "Starfire Pulse Cannon", WeaponRole.Primary, 18, 3.00f, 14000, 0, 1000, 3200f, "GroundFire space weapon — fits in the Space set only. Rapid pulse cannon: 18 damage, 3.00/s, 3200 m range.", 1500f, 2f, isLaser: true),
+            new WeaponDef("gf_weapon_space_002", 2, "Void Lance Beam", WeaponRole.Primary, 55, 1.20f, 42000, 0, 1000, 3600f, "GroundFire space weapon — fits in the Space set only. Continuous violet lance beam: 55 damage, 1.20/s, 3600 m range.", 1500f, 2f, isLaser: true, isBeam: true),
+            new WeaponDef("gf_weapon_space_003", 3, "Photon Repeater", WeaponRole.Primary, 28, 2.20f, 26000, 0, 1000, 3400f, "GroundFire space weapon — fits in the Space set only. Twin photon bolts: 28 damage, 2.20/s, 3400 m range.", 1500f, 2f, projectilesPerShot: 2),
+            new WeaponDef("gf_weapon_space_004", 4, "Graviton Cannon", WeaponRole.Primary, 80, 0.70f, 58000, 0, 1000, 3000f, "GroundFire space weapon — fits in the Space set only. Heavy graviton slug: 80 damage, 0.70/s, 3000 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_space_005", 5, "Comet Missile", WeaponRole.Secondary, 90, 1.50f, 22000, 0, 1000, 6000f, "GroundFire space weapon — fits in the Space set only. Fast homing comet missile: 90 damage, 1.50/s, 6000 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_space_006", 6, "Solar Flare Missile", WeaponRole.Secondary, 160, 1.50f, 48000, 0, 1000, 6500f, "GroundFire space weapon — fits in the Space set only. Area solar flare warhead: 160 damage, 1.50/s, 6500 m range.", 1500f, 2f, blastRadius: 120f),
+            new WeaponDef("gf_weapon_space_007", 7, "Orbital Sentry Turret", WeaponRole.Turret, 22, 2.50f, 30000, 0, 1000, 3200f, "GroundFire space weapon — fits in the Space set only. Auto orbital sentry: 22 damage, 2.50/s, 3200 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_space_008", 8, "Starshield Turret", WeaponRole.Turret, 40, 1.50f, 52000, 0, 1000, 3400f, "GroundFire space weapon — fits in the Space set only. Heavy starshield turret: 40 damage, 1.50/s, 3400 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_sky_001", 1, "Falcon Autocannon", WeaponRole.Primary, 14, 4.00f, 9000, 0, 1000, 2200f, "GroundFire sky weapon — fits in the Sky set only. Fast aerial autocannon: 14 damage, 4.00/s, 2200 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_sky_002", 2, "Stormwing Cannon", WeaponRole.Primary, 30, 2.00f, 20000, 0, 1000, 2400f, "GroundFire sky weapon — fits in the Sky set only. Storm cannon: 30 damage, 2.00/s, 2400 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_sky_003", 3, "Sky Lance", WeaponRole.Primary, 48, 1.20f, 34000, 0, 1000, 2600f, "GroundFire sky weapon — fits in the Sky set only. Continuous sky lance beam: 48 damage, 1.20/s, 2600 m range.", 1500f, 2f, isLaser: true, isBeam: true),
+            new WeaponDef("gf_weapon_sky_004", 4, "Tempest Flak Cannon", WeaponRole.Primary, 20, 2.50f, 24000, 0, 1000, 2000f, "GroundFire sky weapon — fits in the Sky set only. Four-pellet flak burst: 20 damage, 2.50/s, 2000 m range.", 1500f, 2f, projectilesPerShot: 4),
+            new WeaponDef("gf_weapon_sky_005", 5, "Hawk Missile", WeaponRole.Secondary, 70, 1.50f, 16000, 0, 1000, 4500f, "GroundFire sky weapon — fits in the Sky set only. Homing hawk missile: 70 damage, 1.50/s, 4500 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_sky_006", 6, "Thunderhead Rocket", WeaponRole.Secondary, 130, 1.50f, 36000, 0, 1000, 4800f, "GroundFire sky weapon — fits in the Sky set only. Area thunderhead rocket: 130 damage, 1.50/s, 4800 m range.", 1500f, 2f, blastRadius: 80f),
+            new WeaponDef("gf_weapon_sky_007", 7, "Aerial Sentry Turret", WeaponRole.Turret, 18, 3.00f, 22000, 0, 1000, 2300f, "GroundFire sky weapon — fits in the Sky set only. Auto aerial sentry: 18 damage, 3.00/s, 2300 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_sky_008", 8, "Cloudguard Turret", WeaponRole.Turret, 34, 1.80f, 40000, 0, 1000, 2500f, "GroundFire sky weapon — fits in the Sky set only. Heavy cloudguard turret: 34 damage, 1.80/s, 2500 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_ground_001", 1, "Trailblazer Machine Gun", WeaponRole.Primary, 12, 5.00f, 7000, 0, 1000, 1800f, "GroundFire ground weapon — fits in the Ground set only. Rapid trail machine gun: 12 damage, 5.00/s, 1800 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_ground_002", 2, "Dust Devil Cannon", WeaponRole.Primary, 34, 1.60f, 18000, 0, 1000, 2000f, "GroundFire ground weapon — fits in the Ground set only. Dust cannon: 34 damage, 1.60/s, 2000 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_ground_003", 3, "Ridge Railgun", WeaponRole.Primary, 65, 0.90f, 38000, 0, 1000, 2400f, "GroundFire ground weapon — fits in the Ground set only. Long ridge railgun: 65 damage, 0.90/s, 2400 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_ground_004", 4, "Bramble Scatter Cannon", WeaponRole.Primary, 22, 2.20f, 21000, 0, 1000, 1600f, "GroundFire ground weapon — fits in the Ground set only. Six-pellet scatter burst: 22 damage, 2.20/s, 1600 m range.", 1500f, 2f, projectilesPerShot: 6),
+            new WeaponDef("gf_weapon_ground_005", 5, "Dusthawk Missile", WeaponRole.Secondary, 65, 1.50f, 15000, 0, 1000, 4000f, "GroundFire ground weapon — fits in the Ground set only. Homing dusthawk missile: 65 damage, 1.50/s, 4000 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_ground_006", 6, "Quake Mortar", WeaponRole.Secondary, 140, 1.50f, 34000, 0, 1000, 4200f, "GroundFire ground weapon — fits in the Ground set only. Area quake mortar shell: 140 damage, 1.50/s, 4200 m range.", 1500f, 2f, blastRadius: 100f),
+            new WeaponDef("gf_weapon_ground_007", 7, "Roadguard Turret", WeaponRole.Turret, 16, 3.50f, 18000, 0, 1000, 1900f, "GroundFire ground weapon — fits in the Ground set only. Auto roadguard turret: 16 damage, 3.50/s, 1900 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_ground_008", 8, "Bastion Turret", WeaponRole.Turret, 38, 1.60f, 38000, 0, 1000, 2100f, "GroundFire ground weapon — fits in the Ground set only. Heavy bastion turret: 38 damage, 1.60/s, 2100 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_underwater_001", 1, "Hydro Pulse Cannon", WeaponRole.Primary, 16, 3.00f, 11000, 0, 1000, 1700f, "GroundFire underwater weapon — fits in the Underwater set only. Hydro pulse cannon: 16 damage, 3.00/s, 1700 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_underwater_002", 2, "Abyss Lance", WeaponRole.Primary, 50, 1.10f, 36000, 0, 1000, 1900f, "GroundFire underwater weapon — fits in the Underwater set only. Continuous abyss lance beam: 50 damage, 1.10/s, 1900 m range.", 1500f, 2f, isLaser: true, isBeam: true),
+            new WeaponDef("gf_weapon_underwater_003", 3, "Bubble Blaster", WeaponRole.Primary, 24, 2.40f, 19000, 0, 1000, 1600f, "GroundFire underwater weapon — fits in the Underwater set only. Bubble energy spheres: 24 damage, 2.40/s, 1600 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_underwater_004", 4, "Pressure Cannon", WeaponRole.Primary, 72, 0.80f, 46000, 0, 1000, 1500f, "GroundFire underwater weapon — fits in the Underwater set only. Crushing pressure slug: 72 damage, 0.80/s, 1500 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_underwater_005", 5, "Reef Torpedo", WeaponRole.Secondary, 85, 1.50f, 20000, 0, 1000, 3800f, "GroundFire underwater weapon — fits in the Underwater set only. Homing reef torpedo: 85 damage, 1.50/s, 3800 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_underwater_006", 6, "Leviathan Torpedo", WeaponRole.Secondary, 170, 1.50f, 52000, 0, 1000, 4200f, "GroundFire underwater weapon — fits in the Underwater set only. Area leviathan torpedo: 170 damage, 1.50/s, 4200 m range.", 1500f, 2f, blastRadius: 90f),
+            new WeaponDef("gf_weapon_underwater_007", 7, "Sonar Sentry Turret", WeaponRole.Turret, 20, 2.50f, 24000, 0, 1000, 1700f, "GroundFire underwater weapon — fits in the Underwater set only. Auto sonar sentry: 20 damage, 2.50/s, 1700 m range.", 1500f, 2f),
+            new WeaponDef("gf_weapon_underwater_008", 8, "Deepguard Turret", WeaponRole.Turret, 42, 1.40f, 44000, 0, 1000, 1800f, "GroundFire underwater weapon — fits in the Underwater set only. Heavy deepguard turret: 42 damage, 1.40/s, 1800 m range.", 1500f, 2f),
             new WeaponDef("deep_042", 42, "Eclipse", WeaponRole.Primary, 40, 1.08f, 50000, 0, 930, 500f, "Deep station gun — STORY-ONLY, NOT SOLD in Deep (price 0–0 in equipment.txt); bought on the black market from Fenko after killing bounty hunter Raoul. In Groundfire it is a quest reward, NOT a shop item (NotBuyable) — GarageUI must skip it in the shop list", notBuyable: true),
         };
 

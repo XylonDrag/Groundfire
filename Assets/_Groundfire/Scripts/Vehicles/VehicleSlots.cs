@@ -63,11 +63,18 @@ namespace Groundfire
     /// priced and downgradable, up to the catalogue ceilings
     /// (primary 67, secondary 37, turret 10, equipment 122,
     /// cargo 100,000 t) in each set.</summary>
+    // Build #460 (Jesse): separate SKY slot set — sky
+    // equipment/weapons equip in Sky only, ground in Ground
+    // only, same rules as Space/Underwater. Sky = 2 so chip
+    // order reads Space/Ground/Sky/Underwater; the enum int
+    // is runtime-only (save fields are named per set), so
+    // Underwater renumbering touches no save.
     public enum SlotEnvironment
     {
         Space = 0,
         Ground = 1,
-        Underwater = 2
+        Sky = 2,
+        Underwater = 3
     }
 
     public static class SlotEnvironments
@@ -75,7 +82,7 @@ namespace Groundfire
         public static readonly SlotEnvironment[] All =
         {
             SlotEnvironment.Space, SlotEnvironment.Ground,
-            SlotEnvironment.Underwater
+            SlotEnvironment.Sky, SlotEnvironment.Underwater
         };
 
         public static string Label(SlotEnvironment env)
@@ -83,16 +90,19 @@ namespace Groundfire
             switch (env)
             {
                 case SlotEnvironment.Ground: return "Ground";
+                case SlotEnvironment.Sky: return "Sky";
                 case SlotEnvironment.Underwater: return "Underwater";
                 default: return "Space";
             }
         }
 
-        /// <summary>The set that applies right now: Space in a
-        /// space area, Underwater while diving / on the water,
-        /// Ground everywhere else (driving, planet sky, mines,
-        /// docked on a planet). Docked at a space station reads
-        /// Space; at an underwater station, Underwater.</summary>
+        /// <summary>The set that applies right now (build
+        /// #460): Space in a space area; Underwater while
+        /// diving / on the water — flying over ocean still
+        /// reads Underwater, Jesse's leave-as-is call
+        /// 2026-12-21, checked BEFORE sky flight; Sky while
+        /// flying in a planet sky; Ground everywhere else
+        /// (driving, mines, docked on a planet).</summary>
         public static SlotEnvironment Current
         {
             get
@@ -108,6 +118,10 @@ namespace Groundfire
                     || player.IsOnWaterSurface()))
                 {
                     return SlotEnvironment.Underwater;
+                }
+                if (player != null && player.IsFlying)
+                {
+                    return SlotEnvironment.Sky;
                 }
                 return SlotEnvironment.Ground;
             }
@@ -217,10 +231,12 @@ namespace Groundfire
             // the Ground, half Underwater; ground vehicles keep
             // most in Space, half Underwater; submarines keep
             // most in Space, half on the Ground.
+            // Build #460: Sky scales like the nearer set for
+            // space/ground natives (75%, Jewel's call).
             if (native == SlotEnvironment.Space)
-                return env == SlotEnvironment.Ground ? 0.75f : 0.5f;
+                return env == SlotEnvironment.Underwater ? 0.5f : 0.75f;
             if (native == SlotEnvironment.Ground)
-                return env == SlotEnvironment.Space ? 0.75f : 0.5f;
+                return env == SlotEnvironment.Underwater ? 0.5f : 0.75f;
             return env == SlotEnvironment.Space ? 0.75f : 0.5f;
         }
 

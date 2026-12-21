@@ -43,7 +43,7 @@ namespace Groundfire
         GroundDownforce, GroundAwd,
         // 2026-12-21 follow-up (Jesse): NEW sky flying, space
         // and underwater equipment — 12 categories each, one
-        // per item. Sky fits the Ground set (planet sky),
+        // per item. Sky fits the Sky set (build #460),
         // space the Space set, underwater the Underwater set.
         SkyWing, SkyVanes, SkyPitchServo, SkyTurbines,
         SkyBrakeFlaps, SkyBoost, SkyBankWings, SkyShield,
@@ -532,18 +532,18 @@ namespace Groundfire
             new EquipmentDef("gf_ground_023", 23, "Downforce Spoiler", EquipmentCategory.GroundDownforce, EquipmentEffectKind.None, 20, 0, 6600, 6600, "Ground equipment — fits in the Ground set only. A downforce spoiler that plants the vehicle at speed: +20% steering authority while driving over half top speed."),
             new EquipmentDef("gf_ground_024", 24, "All-Wheel Drive Conversion", EquipmentCategory.GroundAwd, EquipmentEffectKind.None, 30, 0, 11800, 11800, "Ground equipment — fits in the Ground set only. A full all-wheel drive conversion: +30% acceleration off-road, where two driven wheels used to dig in."),
             // --- NEW sky flying equipment (gf_sky_001-012) ---
-            new EquipmentDef("gf_sky_001", 1, "Stratos Wing Kit", EquipmentCategory.SkyWing, EquipmentEffectKind.None, 18, 0, 7200, 7200, "Sky flying equipment — fits in the Ground set only. Swept stratos wings that slice the air: +18% top speed while flying in the sky."),
-            new EquipmentDef("gf_sky_002", 2, "Vector Thruster Vanes", EquipmentCategory.SkyVanes, EquipmentEffectKind.None, 30, 0, 6800, 6800, "Sky flying equipment — fits in the Ground set only. Vectored thruster vanes that swing the nose around: +30% turn rate while flying in the sky."),
-            new EquipmentDef("gf_sky_003", 3, "Pitch Servo Array", EquipmentCategory.SkyPitchServo, EquipmentEffectKind.None, 40, 0, 6400, 6400, "Sky flying equipment — fits in the Ground set only. Fast pitch servos on the elevators: +40% pitch rate in the sky, buttons and stick alike."),
-            new EquipmentDef("gf_sky_004", 4, "Sky Launch Turbines", EquipmentCategory.SkyTurbines, EquipmentEffectKind.None, 35, 0, 6600, 6600, "Sky flying equipment — fits in the Ground set only. Launch turbines that spool up instantly: +35% acceleration while flying in the sky."),
-            new EquipmentDef("gf_sky_005", 5, "Air Brake Flaps", EquipmentCategory.SkyBrakeFlaps, EquipmentEffectKind.None, 60, 0, 5200, 5200, "Sky flying equipment — fits in the Ground set only. Big air-brake flaps that dump speed fast: +60% braking power while flying in the sky."),
-            new EquipmentDef("gf_sky_006", 6, "Aero Boost Injectors", EquipmentCategory.SkyBoost, EquipmentEffectKind.None, 60, 0, 9400, 9400, "Sky flying equipment — fits in the Ground set only. Aero boost injectors: enables BOOST and adds +60% boost speed while flying in the sky."),
-            new EquipmentDef("gf_sky_007", 7, "Gyro Bank Wings", EquipmentCategory.SkyBankWings, EquipmentEffectKind.None, 40, 0, 5900, 5900, "Sky flying equipment — fits in the Ground set only. Gyro bank wings that lean hard into turns: +40% bank angle while turning in the sky."),
-            new EquipmentDef("gf_sky_008", 8, "Storm Shield Generator", EquipmentCategory.SkyShield, EquipmentEffectKind.Shield, 120, 0, 7800, 7800, "Sky flying equipment — fits in the Ground set only. A storm-tuned shield generator: +1200 shield pool, drained before armour and hull."),
-            new EquipmentDef("gf_sky_009", 9, "Skyline Scanner", EquipmentCategory.SkyScanner, EquipmentEffectKind.Scanner, 1200, 0, 6900, 6900, "Sky flying equipment — fits in the Ground set only. A skyline scanner that sees over the horizon: +1200 m target-lock range, and a locked NPC's cargo is shown."),
-            new EquipmentDef("gf_sky_010", 10, "Sky Repair Drones", EquipmentCategory.SkyRepair, EquipmentEffectKind.HullRepair, 14, 0, 10200, 10200, "Sky flying equipment — fits in the Ground set only. A swarm of sky repair drones that patch the hull in flight: +14 hull HP/s while fitted."),
-            new EquipmentDef("gf_sky_011", 11, "Aerial Weapon Mount", EquipmentCategory.SkyWeaponMount, EquipmentEffectKind.WeaponMod, 15, 10, 8100, 8100, "Sky flying equipment — fits in the Ground set only. A gyro-stabilized aerial gun mount: +15% gun damage, +10% fire rate."),
-            new EquipmentDef("gf_sky_012", 12, "Cloud Camo", EquipmentCategory.SkyCamo, EquipmentEffectKind.None, 25, 25, 11800, 11800, "Sky flying equipment — fits in the Ground set only. Adaptive cloud camo that blends into the sky: STEALTH hides you for 25 s, 25 s recharge."),
+            new EquipmentDef("gf_sky_001", 1, "Stratos Wing Kit", EquipmentCategory.SkyWing, EquipmentEffectKind.None, 18, 0, 7200, 7200, "Sky flying equipment — fits in the Sky set only. Swept stratos wings that slice the air: +18% top speed while flying in the sky."),
+            new EquipmentDef("gf_sky_002", 2, "Vector Thruster Vanes", EquipmentCategory.SkyVanes, EquipmentEffectKind.None, 30, 0, 6800, 6800, "Sky flying equipment — fits in the Sky set only. Vectored thruster vanes that swing the nose around: +30% turn rate while flying in the sky."),
+            new EquipmentDef("gf_sky_003", 3, "Pitch Servo Array", EquipmentCategory.SkyPitchServo, EquipmentEffectKind.None, 40, 0, 6400, 6400, "Sky flying equipment — fits in the Sky set only. Fast pitch servos on the elevators: +40% pitch rate in the sky, buttons and stick alike."),
+            new EquipmentDef("gf_sky_004", 4, "Sky Launch Turbines", EquipmentCategory.SkyTurbines, EquipmentEffectKind.None, 35, 0, 6600, 6600, "Sky flying equipment — fits in the Sky set only. Launch turbines that spool up instantly: +35% acceleration while flying in the sky."),
+            new EquipmentDef("gf_sky_005", 5, "Air Brake Flaps", EquipmentCategory.SkyBrakeFlaps, EquipmentEffectKind.None, 60, 0, 5200, 5200, "Sky flying equipment — fits in the Sky set only. Big air-brake flaps that dump speed fast: +60% braking power while flying in the sky."),
+            new EquipmentDef("gf_sky_006", 6, "Aero Boost Injectors", EquipmentCategory.SkyBoost, EquipmentEffectKind.None, 60, 0, 9400, 9400, "Sky flying equipment — fits in the Sky set only. Aero boost injectors: enables BOOST and adds +60% boost speed while flying in the sky."),
+            new EquipmentDef("gf_sky_007", 7, "Gyro Bank Wings", EquipmentCategory.SkyBankWings, EquipmentEffectKind.None, 40, 0, 5900, 5900, "Sky flying equipment — fits in the Sky set only. Gyro bank wings that lean hard into turns: +40% bank angle while turning in the sky."),
+            new EquipmentDef("gf_sky_008", 8, "Storm Shield Generator", EquipmentCategory.SkyShield, EquipmentEffectKind.Shield, 120, 0, 7800, 7800, "Sky flying equipment — fits in the Sky set only. A storm-tuned shield generator: +1200 shield pool, drained before armour and hull."),
+            new EquipmentDef("gf_sky_009", 9, "Skyline Scanner", EquipmentCategory.SkyScanner, EquipmentEffectKind.Scanner, 1200, 0, 6900, 6900, "Sky flying equipment — fits in the Sky set only. A skyline scanner that sees over the horizon: +1200 m target-lock range, and a locked NPC's cargo is shown."),
+            new EquipmentDef("gf_sky_010", 10, "Sky Repair Drones", EquipmentCategory.SkyRepair, EquipmentEffectKind.HullRepair, 14, 0, 10200, 10200, "Sky flying equipment — fits in the Sky set only. A swarm of sky repair drones that patch the hull in flight: +14 hull HP/s while fitted."),
+            new EquipmentDef("gf_sky_011", 11, "Aerial Weapon Mount", EquipmentCategory.SkyWeaponMount, EquipmentEffectKind.WeaponMod, 15, 10, 8100, 8100, "Sky flying equipment — fits in the Sky set only. A gyro-stabilized aerial gun mount: +15% gun damage, +10% fire rate."),
+            new EquipmentDef("gf_sky_012", 12, "Cloud Camo", EquipmentCategory.SkyCamo, EquipmentEffectKind.None, 25, 25, 11800, 11800, "Sky flying equipment — fits in the Sky set only. Adaptive cloud camo that blends into the sky: STEALTH hides you for 25 s, 25 s recharge."),
             // --- NEW space equipment (gf_space_001-012) ---
             new EquipmentDef("gf_space_001", 1, "Ion Cruise Drive", EquipmentCategory.SpaceDrive, EquipmentEffectKind.None, 20, 0, 9800, 9800, "Space equipment — fits in the Space set only. An ion cruise drive tuned for orbit: +20% top speed while flying in space."),
             new EquipmentDef("gf_space_002", 2, "RCS Thruster Grid", EquipmentCategory.SpaceRcs, EquipmentEffectKind.None, 35, 0, 8600, 8600, "Space equipment — fits in the Space set only. A reaction-control thruster grid: +35% turn and pitch rate in space, about your own axes."),
@@ -627,9 +627,9 @@ namespace Groundfire
         /// equipment, not just the new GroundFire gear (the
         /// original build #451 scope). Space equipment (GoF1/
         /// GoF2, gf_space, most signatures) fits Space only;
-        /// ground (gf_ground, Dune signature) and sky
-        /// (gf_sky — no Sky set exists, planet sky reads the
-        /// Ground set) fit Ground only; underwater (Deep,
+        /// ground (gf_ground, Dune signature) fits Ground
+        /// only; sky (gf_sky) fits the Sky set only
+        /// (build #460); underwater (Deep,
         /// gf_underwater, Deep/Aquarian signatures) fits
         /// Underwater only. False = all-purpose (anti-
         /// collision / lava shields), fits anywhere. Every
