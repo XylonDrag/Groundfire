@@ -36,6 +36,11 @@ namespace Groundfire
         private float lifetime;
         private float cooldownTimer;
         private float tracerTimer;
+        // Build #462: burst-train travel state.
+        private Vector3 tracerFrom;
+        private Vector3 tracerTo;
+        private ShotStyle tracerStyle;
+        private float tracerHold;
         private Transform barrelTip;
         private LineRenderer tracer;
         private Material tracerMaterial;
@@ -176,6 +181,14 @@ namespace Groundfire
             if (tracerTimer > 0f)
             {
                 tracerTimer -= dt;
+                if (tracerStyle.BurstCount > 0
+                    && tracerHold > 0f && tracerTimer > 0f
+                    && tracer != null)
+                {
+                    WeaponShotStyles.Apply(tracer, glowTracer,
+                        tracerFrom, tracerTo, tracerStyle,
+                        1f - tracerTimer / tracerHold);
+                }
                 if (tracerMaterial != null)
                 {
                     Color c = tracerMaterial.GetColor("_BaseColor");
@@ -301,9 +314,16 @@ namespace Groundfire
                 {
                     glowMaterial.SetColor("_BaseColor", style.Glow);
                 }
+                // Build #462: sentry bursts like a turret gun.
+                tracerFrom = muzzlePos;
+                tracerTo = aimPoint;
+                tracerStyle = style;
+                tracerHold = style.BurstCount > 0
+                    ? Mathf.Max(TracerLifetime, style.TravelSec)
+                    : TracerLifetime;
                 WeaponShotStyles.Apply(tracer, glowTracer,
-                    muzzlePos, aimPoint, style);
-                tracerTimer = TracerLifetime;
+                    muzzlePos, aimPoint, style, 0f);
+                tracerTimer = tracerHold;
             }
             AudioManager.PlayTurretFire(def, 0.15f, true);
         }

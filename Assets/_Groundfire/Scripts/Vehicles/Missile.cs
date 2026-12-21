@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Groundfire
 {
@@ -147,6 +148,16 @@ namespace Groundfire
         private bool hasShotStyle;
         private bool exploded;
         private float explosionTimer;
+        // Build #462 (Jesse): Shock Blast original GoF2
+        // effect -- an expanding shockwave shell + rings
+        // centred on the ship, not a generic opaque sphere.
+        // EMP/Ion detonations get smaller electric rings.
+        // Durations/radii/tints Jewel's calls (visual only;
+        // damage instant and unchanged).
+        private LineRenderer[] shockRings;
+        private Material[] shockRingMats;
+        private float explosionDurationCurrent = ExplosionDuration;
+        private bool shockwave;
 
         /// <summary>
         /// Arms the missile: target to chase, damage to deal on a
@@ -519,6 +530,19 @@ namespace Groundfire
             if (shader != null)
             {
                 explosionMaterial = new Material(shader);
+                // Build #462: translucent additive shell that
+                // fades as it expands, not a solid ball.
+                explosionMaterial.SetFloat("_Surface", 1f);
+                explosionMaterial.SetFloat("_Blend", 2f);
+                explosionMaterial.SetInt("_SrcBlend",
+                    (int)BlendMode.One);
+                explosionMaterial.SetInt("_DstBlend",
+                    (int)BlendMode.One);
+                explosionMaterial.SetInt("_ZWrite", 0);
+                explosionMaterial.EnableKeyword(
+                    "_SURFACE_TYPE_TRANSPARENT");
+                explosionMaterial.renderQueue =
+                    (int)RenderQueue.Transparent;
                 RaiderAI.SetFlatColor(explosionMaterial, hasShotStyle
                     ? shotStyle.Glow : new Color(1f, 0.55f, 0.1f));
                 explosionSphere.GetComponent<Renderer>().material = explosionMaterial;
@@ -546,10 +570,16 @@ namespace Groundfire
             damage = Mathf.Max(0f, damageAmount);
             blastRadius = Mathf.Max(0f, blastRadiusValue);
             behaviour = SecondaryBehaviour.ShockBlast;
-            explosionMaxScale = blastRadius > 0f ? Mathf.Min(blastRadius, 60f) : 4f;
+            // Build #462: shockwave visual expands well past
+            // the ship over 0.9 s (Jewel's call); the GoF2
+            // blast damage radius itself is unchanged.
+            explosionMaxScale = 90f;
+            explosionDurationCurrent = 0.9f;
+            shockwave = true;
             exploded = true;
-            explosionTimer = ExplosionDuration;
+            explosionTimer = explosionDurationCurrent;
             BuildExplosionSphere();
+            BuildShockRings();
             if (explosionSphere != null)
             {
                 explosionSphere.SetActive(true);
@@ -561,6 +591,93 @@ namespace Groundfire
                     transform.position);
             }
             AudioManager.PlayExplosion();
+        }
+
+        /// <summary>Build #462: three orthogonal expanding
+        /// rings (the shockwave front) in this weapon's own
+        /// signature colour. Shock Blast rings reach the
+        /// full shell radius; EMP/Ion rings stay small.</summary>
+        private void BuildShockRings()
+        {
+            Shader shader = RaiderAI.FindEffectShader();
+            if (shader == null)
+            {
+                return;
+            }
+            shockRings = new LineRenderer[3];
+            shockRingMats = new Material[3];
+            Color ringColor = hasShotStyle ? shotStyle.Glow
+                : new Color(0.35f, 0.85f, 1f);
+            for (int r = 0; r < 3; r++)
+            {
+                GameObject ringObj = new GameObject(
+                    "ShockRing" + r);
+                ringObj.transform.SetParent(transform, false);
+                LineRenderer lr =
+                    ringObj.AddComponent<LineRenderer>();
+                lr.positionCount = 49;
+                lr.useWorldSpace = false;
+                lr.loop = true;
+                lr.numCapVertices = 2;
+                Material mat = new Material(shader);
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 2f);
+                mat.SetInt("_SrcBlend", (int)BlendMode.One);
+                mat.SetInt("_DstBlend", (int)BlendMode.One);
+                mat.SetInt("_ZWrite", 0);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)RenderQueue.Transparent;
+                if (mat.HasProperty("_BaseMap"))
+                {
+                    mat.SetTexture("_BaseMap",
+                        WeaponShotStyles.SoftTexture());
+                }
+                RaiderAI.SetFlatColor(mat, ringColor);
+                lr.material = mat;
+                shockRings[r] = lr;
+                shockRingMats[r] = mat;
+            }
+            UpdateShockRings(0f);
+        }
+
+        private void UpdateShockRings(float frac)
+        {
+            if (shockRings == null)
+            {
+                return;
+            }
+            for (int r = 0; r < shockRings.Length; r++)
+            {
+                if (shockRings[r] == null)
+                {
+                    continue;
+                }
+                // Staggered fronts, ease-out expansion.
+                float f = Mathf.Clamp01(frac * 1.25f - r * 0.12f);
+                float radius = Mathf.Max(0.01f,
+                    explosionMaxScale * 0.5f
+                    * (1f - (1f - f) * (1f - f)));
+                float width = (shockwave ? 1.6f : 0.5f)
+                    * (1f - f * 0.7f);
+                shockRings[r].widthMultiplier = width;
+                for (int i = 0; i < 49; i++)
+                {
+                    float a = i / 48f * Mathf.PI * 2f;
+                    float c = Mathf.Cos(a) * radius;
+                    float s = Mathf.Sin(a) * radius;
+                    Vector3 p = r == 0 ? new Vector3(c, s, 0f)
+                        : r == 1 ? new Vector3(c, 0f, s)
+                        : new Vector3(0f, c, s);
+                    shockRings[r].SetPosition(i, p);
+                }
+                if (shockRingMats[r] != null)
+                {
+                    Color col = shockRingMats[r]
+                        .GetColor("_BaseColor");
+                    col.a = (1f - frac) * 0.95f;
+                    shockRingMats[r].SetColor("_BaseColor", col);
+                }
+            }
         }
 
         private static void DestroyCollider(GameObject go)
@@ -653,15 +770,32 @@ namespace Groundfire
             if (exploded)
             {
                 explosionTimer -= dt;
-                float frac = 1f - Mathf.Clamp01(explosionTimer / ExplosionDuration);
+                float frac = 1f - Mathf.Clamp01(explosionTimer
+                    / explosionDurationCurrent);
                 if (explosionSphere != null)
                 {
                     // Blast weapons grow to their blast scale
-                    // (capped at 60 m on screen); a plain missile
-                    // keeps the old 0.5 → 4 m flash.
+                    // (capped at 60 m on screen; Shock Blast
+                    // shell 90 m, build #462); a plain missile
+                    // keeps the old 0.5 -> 4 m flash. The shell
+                    // fades out as it expands.
+                    float ease = 1f - (1f - frac) * (1f - frac);
                     explosionSphere.transform.localScale =
-                        Vector3.one * explosionMaxScale * (0.125f + frac * 0.875f);
+                        Vector3.one * explosionMaxScale
+                        * (0.125f + ease * 0.875f);
+                    if (explosionMaterial != null
+                        && explosionMaterial.HasProperty(
+                            "_BaseColor"))
+                    {
+                        Color col = explosionMaterial
+                            .GetColor("_BaseColor");
+                        col.a = (1f - frac)
+                            * (shockwave ? 0.45f : 0.85f);
+                        explosionMaterial.SetColor(
+                            "_BaseColor", col);
+                    }
                 }
+                UpdateShockRings(frac);
                 if (explosionTimer <= 0f)
                 {
                     Destroy(gameObject);
@@ -952,10 +1086,20 @@ namespace Groundfire
             // Build #416: detonation ends guidance — camera
             // and control return to the ship.
             ClearRemoteState();
-            explosionTimer = ExplosionDuration;
+            // Build #462: EMP/Ion detonations ring out
+            // electrically (GoF2 EMP effect family); other
+            // blasts keep the fading shell.
+            shockwave = empIon || ionLambda;
+            explosionDurationCurrent = shockwave ? 0.6f
+                : ExplosionDuration;
+            explosionTimer = explosionDurationCurrent;
             // Blast weapons flash to their blast scale (capped at
             // 60 m on screen); a plain missile keeps the 4 m flash.
             explosionMaxScale = blastRadius > 0f ? Mathf.Min(blastRadius, 60f) : 4f;
+            if (shockwave)
+            {
+                BuildShockRings();
+            }
             if (visuals != null)
             {
                 visuals.SetActive(false);

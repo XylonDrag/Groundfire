@@ -259,6 +259,20 @@ namespace Groundfire
         public float Taper;
         public float Flash;
         public int Seed;
+        // Build #462 (Jesse): short consecutive bursts like
+        // GoF2, not all long laser shots. BurstCount > 0 =
+        // the shot is a train of that many short segments
+        // (SegmentMetres long, GapMetres of nothing between)
+        // travelling muzzle->target over TravelSec; Apply()
+        // takes a phase 0..1 for the travel. BurstCount 0 =
+        // continuous (Beam / Thermo stream / EmpArc), which
+        // is those classes' original-game default. Counts,
+        // lengths, gaps and travel times are Jewel's calls,
+        // per-weapon from the signature hash.
+        public int BurstCount;
+        public float SegmentMetres;
+        public float GapMetres;
+        public float TravelSec;
 
         public ShotStyle(ShotVisualKind kind, Color core, Color glow,
             float width, float glowWidth)
@@ -274,6 +288,29 @@ namespace Groundfire
             Taper = 1f;
             Flash = 1f;
             Seed = 0;
+            // Build #462 defaults by kind (Jewel's calls);
+            // Individualize() varies them per weapon.
+            switch (kind)
+            {
+                case ShotVisualKind.Bolt:
+                    BurstCount = 4; SegmentMetres = 14f;
+                    GapMetres = 10f; TravelSec = 0.24f; break;
+                case ShotVisualKind.Tracer:
+                    BurstCount = 6; SegmentMetres = 9f;
+                    GapMetres = 8f; TravelSec = 0.22f; break;
+                case ShotVisualKind.Sphere:
+                    BurstCount = 4; SegmentMetres = 12f;
+                    GapMetres = 10f; TravelSec = 0.26f; break;
+                case ShotVisualKind.Ring:
+                    BurstCount = 5; SegmentMetres = 8f;
+                    GapMetres = 9f; TravelSec = 0.26f; break;
+                case ShotVisualKind.Flak:
+                    BurstCount = 6; SegmentMetres = 7f;
+                    GapMetres = 7f; TravelSec = 0.20f; break;
+                default: // Beam / Thermo / EmpArc: continuous
+                    BurstCount = 0; SegmentMetres = 0f;
+                    GapMetres = 0f; TravelSec = 0f; break;
+            }
         }
     }
 
@@ -398,6 +435,41 @@ namespace Groundfire
             st.Phase = Frac(seed, 10) * 6.2832f;
             st.Taper = 0.45f + Frac(seed, 11) * 0.95f;
             st.Flash = 0.70f + Frac(seed, 12) * 0.95f;
+            // Build #462 (Jesse): this weapon's own burst --
+            // count/length/gap/travel from the signature, so
+            // two same-class weapons burst differently too.
+            // Heavy single-shot classes (railgun, mass driver,
+            // howitzer, photon) burst fewer/longer; rotary/
+            // gatling/machine-gun classes burst more/shorter.
+            // All numbers Jewel's calls. Continuous kinds
+            // (Beam/Thermo/EmpArc) keep BurstCount 0.
+            if (st.BurstCount > 0)
+            {
+                string nm = def.Name ?? "";
+                bool heavy = nm.Contains("Railgun")
+                    || nm.StartsWith("Mass Driver")
+                    || nm.Contains("Howitzer")
+                    || nm.Contains("Photon")
+                    || nm.Contains("Cannon");
+                bool rotary = nm.Contains("Gatling")
+                    || nm.Contains("Rotary")
+                    || nm.Contains("Machine Gun")
+                    || nm.Contains("Autocannon")
+                    || nm.Contains("Micro Gun");
+                int lo = heavy ? 2 : rotary ? 5 : 3;
+                int hi = heavy ? 3 : rotary ? 8 : 5;
+                if (st.Kind == ShotVisualKind.Flak)
+                {
+                    lo = 5; hi = 8;
+                }
+                st.BurstCount = lo + (int)(Frac(seed, 13)
+                    * (hi - lo + 1));
+                if (st.BurstCount > hi) st.BurstCount = hi;
+                st.SegmentMetres *= (heavy ? 1.5f : rotary
+                    ? 0.7f : 1f) * (0.75f + Frac(seed, 14) * 0.6f);
+                st.GapMetres *= 0.7f + Frac(seed, 15) * 0.7f;
+                st.TravelSec *= 0.85f + Frac(seed, 16) * 0.4f;
+            }
             return st;
         }
 
@@ -405,6 +477,21 @@ namespace Groundfire
         {
             string id = def.Id ?? "";
             string name = def.Name ?? "";
+
+            // ---- GoF3 (build #462, Jesse: GoF3 follows its
+            // game defaults) ---- FLAG: there are NO GoF3
+            // weapons in the catalogue and no GoF3 shot data
+            // on disk, so no real GoF3 default can be styled
+            // yet. This branch is table-ready only: an
+            // imported gof3_ weapon bursts as a bolt (the
+            // common GoF default) until its real class rows
+            // land here. Placeholder is Jewel's call, not
+            // claimed GoF3 canon.
+            if (id.StartsWith("gof3_"))
+            {
+                return Bolt(C(0.90f, 0.97f, 1f),
+                    C(0.30f, 0.80f, 1f));
+            }
 
             // Build #460: new GroundFire weapons — env colour,
             // kind by name (beam/lance, blaster spheres,
@@ -418,12 +505,14 @@ namespace Groundfire
                         : id.StartsWith("gf_weapon_underwater_")
                             ? C(0.15f, 0.85f, 0.80f)
                             : C(0.65f, 0.35f, 1f);
-                if (def.IsBeam)
-                    return new ShotStyle(ShotVisualKind.Beam,
-                        C(1f, 0.95f, 1f), glow, 0.16f, 0.52f);
+                // Build #462: Tesla arc wins over IsBeam --
+                // Stormcell is an electric arc, not a beam.
                 if (name.Contains("Tesla"))
                     return new ShotStyle(ShotVisualKind.EmpArc,
                         C(0.92f, 0.98f, 1f), glow, 0.08f, 0.30f);
+                if (def.IsBeam)
+                    return new ShotStyle(ShotVisualKind.Beam,
+                        C(1f, 0.95f, 1f), glow, 0.16f, 0.52f);
                 if (name.Contains("Blaster")
                     || name.Contains("Pressure Wave"))
                     return Sphere(C(1f, 0.95f, 0.90f), glow);
@@ -562,6 +651,16 @@ namespace Groundfire
                 // Vossk blasters (+ L'ksaar turret): green spheres.
                 return Sphere(C(0.88f, 1f, 0.88f), C(0.25f, 0.95f, 0.35f));
             }
+            if (name == "Shock Blast")
+            {
+                // Build #462: GoF2 Shock Blast = expanding
+                // shockwave centred on the ship (no projectile).
+                // Pale cyan-white shell/rings in Missile; exact
+                // original tint uncertain from local sources --
+                // Jewel's call, signature still individualizes.
+                return Sphere(C(1f, 0.99f, 1f),
+                    C(0.35f, 0.85f, 1f));
+            }
             if (def.IsEmpIon)
             {
                 return new ShotStyle(ShotVisualKind.EmpArc,
@@ -671,8 +770,14 @@ namespace Groundfire
         /// the core line and (when given) its additive glow
         /// line. Material colours are the caller's (Core on the
         /// core material, Glow on the glow material).</summary>
+        /// <summary>Build #462: phase 0..1 is the burst
+        /// train's travel muzzle->target (callers re-Apply
+        /// each frame while the shot is up). Continuous kinds
+        /// ignore phase. Default phase puts the train
+        /// mid-flight for one-shot callers.</summary>
         public static void Apply(LineRenderer core, LineRenderer glow,
-            Vector3 from, Vector3 to, ShotStyle style)
+            Vector3 from, Vector3 to, ShotStyle style,
+            float phase = 0.45f)
         {
             Vector3 dir = to - from;
             float len = dir.magnitude;
@@ -685,8 +790,15 @@ namespace Groundfire
             side.Normalize();
             Vector3 up = Vector3.Cross(side, fwd);
 
+            bool burst = style.BurstCount > 0 && len > 1f;
             int points;
-            switch (style.Kind)
+            if (burst)
+            {
+                // Enough samples that short segments and the
+                // gaps between them both resolve.
+                points = 97;
+            }
+            else switch (style.Kind)
             {
                 case ShotVisualKind.Beam: points = 9; break;
                 case ShotVisualKind.Sphere: points = 33; break;
@@ -697,6 +809,23 @@ namespace Groundfire
                 case ShotVisualKind.Tracer: points = 9; break;
                 default: points = 13; break;
             }
+            // Burst train geometry (metres along the shot):
+            // segment+gap repeat BurstCount times; the whole
+            // train slides from just behind the muzzle to
+            // just past the target as phase goes 0->1. Short
+            // shots shrink the train to fit.
+            float seg = style.SegmentMetres;
+            float gap = style.GapMetres;
+            float train = burst
+                ? style.BurstCount * seg
+                    + (style.BurstCount - 1) * gap : 0f;
+            if (burst && train > len * 0.9f)
+            {
+                float k = len * 0.9f / train;
+                seg *= k; gap *= k; train *= k;
+            }
+            float trainStart = -train
+                + Mathf.Clamp01(phase) * (len + train);
             Vector3[] pos = new Vector3[points];
             Keyframe[] coreKeys = new Keyframe[points];
             Keyframe[] glowKeys = new Keyframe[points];
@@ -779,6 +908,55 @@ namespace Groundfire
                         profile = 0.25f + 0.75f
                             * Mathf.Pow(profile, style.Taper);
                         break;
+                }
+                if (burst)
+                {
+                    // Build #462: carve the burst train --
+                    // full profile inside a segment (spindle
+                    // ends, kind texture from Pulse), nothing
+                    // in the gaps or outside the train. This
+                    // is what stops a pulsed shot reading as
+                    // one long laser line.
+                    float u = t * len - trainStart;
+                    if (u < 0f || u > train)
+                    {
+                        profile = 0.001f;
+                    }
+                    else
+                    {
+                        float cell = seg + gap;
+                        float inCell = u - Mathf.Floor(u / cell)
+                            * cell;
+                        if (inCell > seg)
+                        {
+                            profile = 0.001f;
+                        }
+                        else
+                        {
+                            float s = seg > 0.001f
+                                ? inCell / seg : 0f;
+                            float spindle = Mathf.Sin(
+                                Mathf.Clamp01(s) * Mathf.PI);
+                            spindle = 0.15f + 0.85f * Mathf.Pow(
+                                spindle, style.Taper);
+                            float texture = 1f;
+                            if (style.Kind
+                                    == ShotVisualKind.Sphere
+                                || style.Kind
+                                    == ShotVisualKind.Ring
+                                || style.Kind
+                                    == ShotVisualKind.Flak)
+                            {
+                                texture = 0.35f + 0.65f
+                                    * Mathf.Pow(0.5f + 0.5f
+                                        * Mathf.Sin(s
+                                            * style.Pulse
+                                            + style.Phase),
+                                        1f + style.Taper);
+                            }
+                            profile = spindle * texture;
+                        }
+                    }
                 }
                 pos[i] = p;
                 coreKeys[i] = new Keyframe(t, style.Width * profile);

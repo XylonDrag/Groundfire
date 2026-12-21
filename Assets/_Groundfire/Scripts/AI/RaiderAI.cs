@@ -234,6 +234,11 @@ namespace Groundfire
         private float reacquireTimer;
         private float tracerTimer;
         private float flashTimer;
+        // Build #462: burst-train travel state.
+        private Vector3 tracerFrom;
+        private Vector3 tracerTo;
+        private ShotStyle tracerStyle;
+        private float tracerHold;
         private bool hasFled;
         private bool isDead;
         private bool isSetup;
@@ -1547,10 +1552,25 @@ namespace Groundfire
                 return;
             }
 
-            tracer.SetPosition(0, from);
-            tracer.SetPosition(1, to);
-            tracer.enabled = true;
-            tracerTimer = 0.08f; // Same fade as the player weapon (section 2).
+            // Build #462 (Jesse): short consecutive bursts,
+            // not one long solid amber line.
+            ShotStyle style = WeaponShotStyles.Enemy;
+            tracerFrom = from;
+            tracerTo = to;
+            tracerStyle = style;
+            tracerHold = Mathf.Max(0.08f, style.TravelSec);
+            if (tracerMaterial != null)
+            {
+                SetFlatColor(tracerMaterial, style.Core);
+                if (tracerMaterial.HasProperty("_BaseMap"))
+                {
+                    tracerMaterial.SetTexture("_BaseMap",
+                        WeaponShotStyles.SoftTexture());
+                }
+            }
+            WeaponShotStyles.Apply(tracer, null, from, to, style,
+                0f);
+            tracerTimer = tracerHold;
         }
 
         private void ShowMuzzleFlash()
@@ -1569,6 +1589,15 @@ namespace Groundfire
             if (tracerTimer > 0f)
             {
                 tracerTimer -= dt;
+                // Build #462: slide the burst train.
+                if (tracerStyle.BurstCount > 0
+                    && tracerHold > 0f && tracerTimer > 0f
+                    && tracer != null)
+                {
+                    WeaponShotStyles.Apply(tracer, null,
+                        tracerFrom, tracerTo, tracerStyle,
+                        1f - tracerTimer / tracerHold);
+                }
                 if (tracerTimer <= 0f && tracer != null)
                 {
                     tracer.enabled = false;

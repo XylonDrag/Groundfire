@@ -305,6 +305,12 @@ namespace Groundfire
         private LineRenderer[] glowPool;
         private Material[] glowPoolMats;
         private float[] tracerPoolTimers;
+        // Build #462: burst-train travel state per pool pair
+        // (re-Apply with phase while the shot is up).
+        private Vector3[] tracerFrom;
+        private Vector3[] tracerTo;
+        private ShotStyle[] tracerStyles;
+        private float[] tracerHoldTotals;
         private GameObject[] flashPool;
         private Material[] flashPoolMats;
         private float[] flashPoolTimers;
@@ -337,6 +343,10 @@ namespace Groundfire
             glowPool = new LineRenderer[TracerPoolSize];
             glowPoolMats = new Material[TracerPoolSize];
             tracerPoolTimers = new float[TracerPoolSize];
+            tracerFrom = new Vector3[TracerPoolSize];
+            tracerTo = new Vector3[TracerPoolSize];
+            tracerStyles = new ShotStyle[TracerPoolSize];
+            tracerHoldTotals = new float[TracerPoolSize];
             flashPool = new GameObject[TracerPoolSize];
             flashPoolMats = new Material[TracerPoolSize];
             flashPoolTimers = new float[TracerPoolSize];
@@ -483,6 +493,18 @@ namespace Groundfire
                 if (tracerPoolTimers[i] > 0f)
                 {
                     tracerPoolTimers[i] -= dt;
+                    // Build #462: slide the burst train along
+                    // its path while it is up.
+                    if (tracerStyles[i].BurstCount > 0
+                        && tracerHoldTotals[i] > 0f
+                        && tracerPoolTimers[i] > 0f)
+                    {
+                        float phase = 1f - tracerPoolTimers[i]
+                            / tracerHoldTotals[i];
+                        WeaponShotStyles.Apply(tracerPool[i],
+                            glowPool[i], tracerFrom[i],
+                            tracerTo[i], tracerStyles[i], phase);
+                    }
                     float alpha = Mathf.Clamp01(tracerPoolTimers[i] / TracerLifetime);
                     SetTracerAlpha(tracerPoolMats[i], alpha);
                     SetTracerAlpha(glowPoolMats[i], alpha);
@@ -1139,14 +1161,25 @@ namespace Groundfire
             // beam / spheres / rings / thermo wave / EMP arc /
             // tracer streak / pellets) with glow, never a flat
             // solid line.
+            // Build #462: a burst shot stays up for its
+            // travel time so the train crosses the gap;
+            // beams keep their loading-time hold.
+            float effectiveHold = style.BurstCount > 0
+                ? Mathf.Max(holdTime, style.TravelSec) : holdTime;
+            tracerFrom[poolIndex] = from;
+            tracerTo[poolIndex] = to;
+            tracerStyles[poolIndex] = style;
+            tracerHoldTotals[poolIndex] = effectiveHold;
             WeaponShotStyles.Apply(tr, glowPool[poolIndex], from, to,
-                style);
-            tracerPoolTimers[poolIndex] = holdTime;
-            // Build #417: a hold longer than the bolt flicker
-            // is a continuous beam — count it against the
-            // three-beams budget until it drops.
-            beamTracerTimers[poolIndex] = holdTime > TracerLifetime
-                ? holdTime : 0f;
+                style, 0f);
+            tracerPoolTimers[poolIndex] = effectiveHold;
+            // Build #417: only a continuous beam counts
+            // against the three-beams budget (build #462:
+            // burst travel holds are not beams).
+            beamTracerTimers[poolIndex] =
+                style.Kind == ShotVisualKind.Beam
+                    && effectiveHold > TracerLifetime
+                    ? effectiveHold : 0f;
         }
 
         /// <summary>Flash one muzzle quad from the pool (build

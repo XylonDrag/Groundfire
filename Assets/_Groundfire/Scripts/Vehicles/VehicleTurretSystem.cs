@@ -217,6 +217,11 @@ namespace Groundfire
             public GameObject FlashQuad;
             public float CooldownTimer;
             public float TracerTimer;
+            // Build #462: burst-train travel state.
+            public Vector3 TracerFrom;
+            public Vector3 TracerTo;
+            public ShotStyle TracerStyle;
+            public float TracerHold;
             public float FlashTimer;
             public Transform Target;
         }
@@ -239,7 +244,12 @@ namespace Groundfire
             turretBeamBudget = MaxTurretBeamsAtOnce;
             for (int i = 0; i < turrets.Count; i++)
             {
-                if (turrets[i].TracerTimer > 0f)
+                // Build #462: only continuous-beam turret
+                // shots count against the beam budget; burst
+                // trains travelling are not beams.
+                if (turrets[i].TracerTimer > 0f
+                    && turrets[i].TracerStyle.Kind
+                        == ShotVisualKind.Beam)
                 {
                     turretBeamBudget--;
                 }
@@ -853,6 +863,18 @@ namespace Groundfire
             if (turret.TracerTimer > 0f)
             {
                 turret.TracerTimer -= dt;
+                // Build #462: slide the burst train.
+                if (turret.TracerStyle.BurstCount > 0
+                    && turret.TracerHold > 0f
+                    && turret.TracerTimer > 0f
+                    && turret.Tracer != null)
+                {
+                    WeaponShotStyles.Apply(turret.Tracer,
+                        turret.GlowTracer, turret.TracerFrom,
+                        turret.TracerTo, turret.TracerStyle,
+                        1f - turret.TracerTimer
+                            / turret.TracerHold);
+                }
                 float tracerAlpha =
                     Mathf.Clamp01(turret.TracerTimer / TracerLifetime);
                 if (turret.TracerMaterial != null)
@@ -966,13 +988,22 @@ namespace Groundfire
                 return;
             }
             // Build #417 (Jesse): three beams at a time — a
-            // ready turret beyond the budget waits (cooldown
-            // untouched) for a tracer slot to free.
-            if (turretBeamBudget <= 0)
+            // ready BEAM turret beyond the budget waits
+            // (cooldown untouched); burst turrets always fire
+            // (build #462).
+            WeaponDef turretDef =
+                WeaponCatalogue.Find(turret.WeaponId);
+            bool beamTurret = turretDef != null
+                && WeaponShotStyles.For(turretDef).Kind
+                    == ShotVisualKind.Beam;
+            if (beamTurret && turretBeamBudget <= 0)
             {
                 return;
             }
-            turretBeamBudget--;
+            if (beamTurret)
+            {
+                turretBeamBudget--;
+            }
             Fire(turret, target);
         }
 
@@ -1221,9 +1252,20 @@ namespace Groundfire
                     turret.FlashMaterial.SetColor("_BaseColor",
                         style.Glow);
                 }
+                // Build #462: burst train travels; a beam
+                // turret holds for its loading time.
+                turret.TracerFrom = muzzlePos;
+                turret.TracerTo = aimPoint;
+                turret.TracerStyle = style;
+                turret.TracerHold = style.BurstCount > 0
+                    ? Mathf.Max(TracerLifetime, style.TravelSec)
+                    : style.Kind == ShotVisualKind.Beam
+                        && def.FireRate > 0f
+                        ? 1f / def.FireRate : TracerLifetime;
                 WeaponShotStyles.Apply(turret.Tracer,
-                    turret.GlowTracer, muzzlePos, aimPoint, style);
-                turret.TracerTimer = TracerLifetime;
+                    turret.GlowTracer, muzzlePos, aimPoint, style,
+                    0f);
+                turret.TracerTimer = turret.TracerHold;
             }
             if (turret.FlashQuad != null)
             {
