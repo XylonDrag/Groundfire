@@ -349,6 +349,13 @@ namespace Groundfire
         // "Primary|<key>", ...); the second tap on the same
         // button executes. Any other scope re-arms instead.
         private string unequipAllConfirmScope;
+        // Build #446 (Jesse): two-tap confirm for SELL ALL
+        // COMMODITIES on the Cargo page (same pattern as
+        // UNEQUIP ALL); commoditySelectionTouched stops the
+        // Store > Commodities auto-select (first held
+        // commodity) from ever overriding a tapped row.
+        private bool sellAllCommoditiesArmed;
+        private bool commoditySelectionTouched;
         // Build #444 (Jesse): Equip Presets name field + the
         // two-tap confirm scope for overwrite / update /
         // delete ("save|<name>", "update|<name>",
@@ -595,6 +602,11 @@ namespace Groundfire
             selectedEquipmentPurpose = null;
             selectedTradingCategory = null;
             selectedCargoCategory = null;
+            // Build #446 (Jesse): a half-armed SELL ALL
+            // COMMODITIES confirm and the commodity
+            // auto-select latch never survive a garage visit.
+            sellAllCommoditiesArmed = false;
+            commoditySelectionTouched = false;
             // Build #360 (Jesse): same reset for the Owned / For
             // Sale filters — every garage visit starts at All.
             commodityOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
@@ -5399,6 +5411,9 @@ namespace Groundfire
                     + economy.CargoCapacity + " t · "
                     + Mathf.Max(0, economy.CargoCapacity - economy.CargoUsed)
                     + " t free");
+                // Build #446 (Jesse): sell every commodity in
+                // the hold from the Cargo page itself.
+                AddSellAllCommoditiesRow(economy);
                 CommodityData.TradeCategory[] cargoCategories =
                     (CommodityData.TradeCategory[])System.Enum.GetValues(
                         typeof(CommodityData.TradeCategory));
@@ -5449,15 +5464,38 @@ namespace Groundfire
                         GameObject rowGO = AddRow(80f);
                         ItemIcons.AddIconChip(rowGO.transform,
                             ItemIcons.ForCommodity(commodity));
+                        int priceHere = economy.GetPrice(
+                            commodity, currentTown);
                         Text info = CreateText(rowGO.transform,
                             CommodityData.DisplayName(commodity)
                             + "\n" + qty + " t · "
                             + CommodityData.TradeCategoryLabel(
-                                CommodityData.CategoryOf(commodity)),
+                                CommodityData.CategoryOf(commodity))
+                            + " · " + priceHere + " cr each here",
                             20, textColor, TextAnchor.MiddleLeft);
                         LayoutElement infoSize =
                             info.gameObject.AddComponent<LayoutElement>();
                         infoSize.flexibleWidth = 1f;
+                        // Build #446 (Jesse): every commodity
+                        // in the hold can be sold right here —
+                        // no stock/filter/selection gate. At
+                        // the owned Kaamo Club it stores free
+                        // instead (existing rule).
+                        CommodityId rowCommodity = commodity;
+                        Button sellButton = CreateButton(
+                            rowGO.transform,
+                            AtKaamoStorageAccess
+                                ? "STORE ALL x" + qty
+                                : "SELL ALL x" + qty + "\n+"
+                                    + ((long)priceHere * qty)
+                                        .ToString("N0") + " cr",
+                            20, sellColor,
+                            delegate
+                            {
+                                SellCargoCommodity(rowCommodity);
+                            });
+                        AddFixedSize(sellButton.gameObject,
+                            260f, 64f);
                     }
                 }
                 if (cargoRows == 0) AddInfoRow("Cargo hold is empty.");
@@ -10686,6 +10724,26 @@ namespace Groundfire
                 AddInfoRow("Economy data is not available yet.");
                 return;
             }
+            // Build #446 (Jesse): SELL acts on the selected
+            // commodity, which defaults to Scrap — with only
+            // Clothes held it answered "Nothing to sell."
+            // Until the player taps a row this visit, select
+            // the first commodity actually in the hold so
+            // SELL works at once. A tapped selection is
+            // never overridden.
+            if (!commoditySelectionTouched
+                && economy.GetCargo(selectedCommodity) <= 0)
+            {
+                for (int c = 0;
+                    c < CommodityData.CommodityCount; c++)
+                {
+                    if (economy.GetCargo((CommodityId)c) > 0)
+                    {
+                        selectedCommodity = (CommodityId)c;
+                        break;
+                    }
+                }
+            }
             AddCommodityOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
             AddInfoRow(GarageStock.DescribeItems(currentTown));
@@ -10792,6 +10850,10 @@ namespace Groundfire
 
         private void SelectCommodity(CommodityId commodity)
         {
+            // Build #446 (Jesse): a tapped row is the player's
+            // choice — the held-commodity auto-select in
+            // ShowTradingTab must not override it.
+            commoditySelectionTouched = true;
             selectedCommodity = commodity;
             RefreshTabPreservingScroll();
         }
@@ -10940,7 +11002,15 @@ namespace Groundfire
             int qty = TradeQtyForSell();
             if (qty <= 0)
             {
-                ShowMessage("Nothing to sell.");
+                // Build #446 (Jesse): name the unheld selection
+                // instead of a bare "Nothing to sell." while
+                // the hold has other goods.
+                ShowMessage(economy.CargoUsed > 0
+                    ? "Nothing to sell — "
+                        + CommodityData.DisplayName(selectedCommodity)
+                        + " is not in your hold. Tap a commodity "
+                        + "you own, or sell from Ship/Vehicle > Cargo."
+                    : "Nothing to sell — your cargo hold is empty.");
                 return;
             }
             if (AtKaamoStorageAccess)
@@ -10963,8 +11033,221 @@ namespace Groundfire
             {
                 ShowMessage("Could not sell " + CommodityData.DisplayName(selectedCommodity) + ".");
             }
+            // Build #446 (Jesse): when that sale emptied the
+            // selected commodity, advance to the next held
+            // one so SELL keeps working through the hold.
+            if (economy.GetCargo(selectedCommodity) <= 0)
+            {
+                for (int c = 0;
+                    c < CommodityData.CommodityCount; c++)
+                {
+                    if (economy.GetCargo((CommodityId)c) > 0)
+                    {
+                        selectedCommodity = (CommodityId)c;
+                        break;
+                    }
+                }
+            }
             RefreshHeader();
             RefreshTabPreservingScroll();
+        }
+
+        /// <summary>Build #446 (Jesse): total value of every
+        /// commodity in the hold at this town's prices, with
+        /// the type/ton counts for the SELL ALL COMMODITIES
+        /// row. Every commodity counts — all 145 are priced.</summary>
+        private long CargoCommoditiesValue(EconomyManager economy,
+            out int types, out int tons)
+        {
+            types = 0;
+            tons = 0;
+            long total = 0;
+            for (int c = 0; c < CommodityData.CommodityCount; c++)
+            {
+                CommodityId commodity = (CommodityId)c;
+                int qty = economy.GetCargo(commodity);
+                if (qty <= 0) continue;
+                types++;
+                tons += qty;
+                total += (long)economy.GetPrice(commodity,
+                    currentTown) * qty;
+            }
+            return total;
+        }
+
+        /// <summary>Build #446 (Jesse): the SELL ALL
+        /// COMMODITIES row at the top of the Cargo page —
+        /// two-tap confirm (UNEQUIP ALL pattern) so one
+        /// accidental tap cannot empty the hold. At the owned
+        /// Kaamo Club it stores everything free instead.</summary>
+        private void AddSellAllCommoditiesRow(
+            EconomyManager economy)
+        {
+            int types;
+            int tons;
+            long total = CargoCommoditiesValue(economy,
+                out types, out tons);
+            bool kaamo = AtKaamoStorageAccess;
+            GameObject rowGO = AddRow(84f);
+            Text info = CreateText(rowGO.transform,
+                types == 0
+                    ? "No commodities in the hold to sell."
+                    : (kaamo
+                        ? "Store every commodity in the hold "
+                            + "at your Kaamo Club (no credits)."
+                        : "Sell every commodity in the hold "
+                            + "at " + DisplayTownName(currentTown)
+                            + " prices.")
+                        + "\n" + types
+                        + (types == 1 ? " type" : " types")
+                        + " · " + tons + " t"
+                        + (kaamo ? ""
+                            : " · +" + total.ToString("N0")
+                                + " cr"),
+                20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize =
+                info.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+            bool armed = sellAllCommoditiesArmed && types > 0;
+            Button button = CreateButton(rowGO.transform,
+                armed
+                    ? (kaamo ? "CONFIRM STORE ALL"
+                        : "CONFIRM SELL ALL")
+                    : (kaamo ? "STORE ALL COMMODITIES"
+                        : "SELL ALL COMMODITIES"),
+                20, armed ? closeColor : sellColor,
+                delegate
+                {
+                    if (!sellAllCommoditiesArmed)
+                    {
+                        sellAllCommoditiesArmed = true;
+                        RefreshTabPreservingScroll();
+                        ShowMessage(kaamo
+                            ? "Tap CONFIRM STORE ALL to move "
+                                + "every commodity into your "
+                                + "Kaamo Club storage."
+                            : "Tap CONFIRM SELL ALL to sell "
+                                + "every commodity in the hold "
+                                + "for +" + total.ToString("N0")
+                                + " cr.");
+                        return;
+                    }
+                    sellAllCommoditiesArmed = false;
+                    SellAllCargoCommodities();
+                });
+            AddFixedSize(button.gameObject, 320f, 64f);
+            button.interactable = types > 0;
+        }
+
+        /// <summary>Build #446 (Jesse): sell (or at the owned
+        /// Kaamo Club, store) every ton of one commodity in
+        /// the hold, from its Cargo row. Any commodity —
+        /// stock, origin and filters never gate selling what
+        /// you already hold.</summary>
+        private void SellCargoCommodity(CommodityId commodity)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null) return;
+            sellAllCommoditiesArmed = false;
+            int qty = economy.GetCargo(commodity);
+            if (qty <= 0)
+            {
+                ShowMessage("Nothing to sell — no "
+                    + CommodityData.DisplayName(commodity)
+                    + " in your hold.");
+                RefreshTabPreservingScroll();
+                return;
+            }
+            if (AtKaamoStorageAccess)
+            {
+                if (KaamoClubStorage.StoreSoldCommodity(
+                    commodity, qty))
+                {
+                    ShowMessage("Moved " + qty + "x "
+                        + CommodityData.DisplayName(commodity)
+                        + " to your Kaamo Club storage. "
+                        + "No credits — it's your station.");
+                }
+                else
+                {
+                    ShowMessage("Could not move "
+                        + CommodityData.DisplayName(commodity)
+                        + " to storage.");
+                }
+            }
+            else
+            {
+                long gain = (long)economy.GetPrice(commodity,
+                    currentTown) * qty;
+                if (economy.Sell(commodity, currentTown, qty))
+                {
+                    ShowMessage("Sold " + qty + "x "
+                        + CommodityData.DisplayName(commodity)
+                        + " for +" + gain.ToString("N0")
+                        + " cr.");
+                }
+                else
+                {
+                    ShowMessage("Could not sell "
+                        + CommodityData.DisplayName(commodity)
+                        + ".");
+                }
+            }
+            RefreshHeader();
+            RefreshTabPreservingScroll();
+        }
+
+        /// <summary>Build #446 (Jesse): sell (or store at the
+        /// owned Kaamo Club) every commodity in the hold, all
+        /// types, at this town's prices.</summary>
+        private void SellAllCargoCommodities()
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null) return;
+            bool kaamo = AtKaamoStorageAccess;
+            int types = 0;
+            int tons = 0;
+            long gain = 0;
+            for (int c = 0; c < CommodityData.CommodityCount; c++)
+            {
+                CommodityId commodity = (CommodityId)c;
+                int qty = economy.GetCargo(commodity);
+                if (qty <= 0) continue;
+                if (kaamo)
+                {
+                    if (!KaamoClubStorage.StoreSoldCommodity(
+                        commodity, qty))
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    long line = (long)economy.GetPrice(
+                        commodity, currentTown) * qty;
+                    if (!economy.Sell(commodity, currentTown,
+                        qty))
+                    {
+                        continue;
+                    }
+                    gain += line;
+                }
+                types++;
+                tons += qty;
+            }
+            RefreshHeader();
+            RefreshTabPreservingScroll();
+            ShowMessage(types == 0
+                ? "Nothing to sell — your cargo hold is empty."
+                : kaamo
+                    ? "Moved all commodities (" + types
+                        + (types == 1 ? " type" : " types")
+                        + ", " + tons + " t) to your Kaamo "
+                        + "Club storage. No credits."
+                    : "Sold all commodities (" + types
+                        + (types == 1 ? " type" : " types")
+                        + ", " + tons + " t) for +"
+                        + gain.ToString("N0") + " cr.");
         }
 
         private int TradeQtyForBuy()
