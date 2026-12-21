@@ -344,6 +344,11 @@ namespace Groundfire
         // hangar — Space / Ground / Underwater. Defaults to the
         // active set on every garage visit.
         private SlotEnvironment selectedSlotEnv = SlotEnvironment.Ground;
+        // Build #448 (Jesse): Ship Stats ALL category — Space,
+        // Ground and Underwater (ocean) together. A viewing
+        // category only: selectedSlotEnv stays the set cargo
+        // FIT fits into. Opening Ship Stats starts on ALL.
+        private bool shipStatsAllSets = true;
         // Build #444 (Jesse): two-tap confirm for UNEQUIP ALL —
         // the scope key armed by the first tap ("all|<key>",
         // "Primary|<key>", ...); the second tap on the same
@@ -4179,6 +4184,9 @@ namespace Groundfire
         private void OpenShipStats()
         {
             shipStatsOpen = true;
+            // Build #448 (Jesse): Ship Stats opens on the ALL
+            // category (Space + Ground + Underwater together).
+            shipStatsAllSets = true;
             RefreshTab();
         }
 
@@ -4271,7 +4279,7 @@ namespace Groundfire
                 + VehicleSlots.DescribeAll(equipKey);
             AddInfoRow(stats);
 
-            AddSlotEnvironmentRows(equipKey);
+            AddSlotEnvironmentRows(equipKey, true);
             if (owned)
             {
                 // Build #444 (Jesse): UNEQUIP ALL on Ship Stats
@@ -4289,12 +4297,21 @@ namespace Groundfire
             }
             // Build #444 (Jesse): All section — Space, Ground
             // and Underwater together, before the per-set
-            // fitted lists below.
-            AddShipStatsAllSection(weaponKey, equipKey,
-                isCurrentSelection);
+            // fitted lists below. Build #448 (Jesse): it is
+            // the ALL category's summary; a single-set
+            // category shows just that set's fitted lists.
+            if (shipStatsAllSets)
+            {
+                AddShipStatsAllSection(weaponKey, equipKey,
+                    isCurrentSelection);
+            }
             for (int e = 0; e < SlotEnvironments.All.Length; e++)
             {
                 SlotEnvironment env = SlotEnvironments.All[e];
+                if (!shipStatsAllSets && env != selectedSlotEnv)
+                {
+                    continue;
+                }
                 SlotProfile envProfile = VehicleSlots.ForKey(equipKey, env);
                 AddInfoRow("— FITTED WEAPONS — "
                     + SlotEnvironments.Label(env) + " —");
@@ -6819,30 +6836,70 @@ namespace Groundfire
         /// the Weapons and Equipment tabs (and ship stats).
         /// Everything fitted/bought/unequipped on those tabs
         /// acts on the selected set; the set that applies in
-        /// play follows the environment the ship is in.</summary>
-        private void AddSlotEnvironmentRows(string key)
+        /// play follows the environment the ship is in.
+        /// Build #448 (Jesse): Ship Stats passes
+        /// includeAllCategory for a fourth ALL chip (Space +
+        /// Ground + Underwater together); the tabs keep the
+        /// three-set selector, since ALL is not a set
+        /// anything fits into.</summary>
+        private void AddSlotEnvironmentRows(string key,
+            bool includeAllCategory = false)
         {
-            string[] labels = new string[]
-            {
-                "SPACE", "GROUND", "UNDERWATER"
-            };
+            string[] labels = includeAllCategory
+                ? new string[]
+                {
+                    "ALL", "SPACE", "GROUND", "UNDERWATER"
+                }
+                : new string[]
+                {
+                    "SPACE", "GROUND", "UNDERWATER"
+                };
             System.Action<int>[] actions =
                 new System.Action<int>[labels.Length];
-            for (int i = 0; i < labels.Length; i++)
+            int firstEnv = includeAllCategory ? 1 : 0;
+            if (includeAllCategory)
             {
-                SlotEnvironment env = SlotEnvironments.All[i];
-                actions[i] = delegate
+                actions[0] = delegate
                 {
-                    selectedSlotEnv = env;
+                    shipStatsAllSets = true;
                     RefreshTabPreservingScroll();
                 };
             }
-            AddCompactFilterRow(labels, (int)selectedSlotEnv, actions);
-            AddInfoRow("Editing the "
-                + SlotEnvironments.Label(selectedSlotEnv)
-                + " slot set (active now: "
-                + SlotEnvironments.Label(SlotEnvironments.Current)
-                + ").\n" + VehicleSlots.DescribeAll(key));
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[i];
+                actions[firstEnv + i] = delegate
+                {
+                    selectedSlotEnv = env;
+                    shipStatsAllSets = false;
+                    RefreshTabPreservingScroll();
+                };
+            }
+            int active = includeAllCategory && shipStatsAllSets
+                ? 0 : firstEnv + (int)selectedSlotEnv;
+            AddCompactFilterRow(labels, active, actions);
+            if (includeAllCategory && shipStatsAllSets)
+            {
+                AddInfoRow("ALL category — Space, Ground and "
+                    + "Underwater (ocean) slot sets together "
+                    + "(active now: "
+                    + SlotEnvironments.Label(
+                        SlotEnvironments.Current)
+                    + "). FIT from cargo below fits into the "
+                    + SlotEnvironments.Label(selectedSlotEnv)
+                    + " set — tap SPACE, GROUND or UNDERWATER "
+                    + "to view and edit one set.\n"
+                    + VehicleSlots.DescribeAll(key));
+            }
+            else
+            {
+                AddInfoRow("Editing the "
+                    + SlotEnvironments.Label(selectedSlotEnv)
+                    + " slot set (active now: "
+                    + SlotEnvironments.Label(
+                        SlotEnvironments.Current)
+                    + ").\n" + VehicleSlots.DescribeAll(key));
+            }
             string[] swapLabels = new string[]
             {
                 "Space<->Ground", "Space<->Underwater",
