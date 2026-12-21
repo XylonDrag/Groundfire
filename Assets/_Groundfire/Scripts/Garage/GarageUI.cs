@@ -4396,8 +4396,19 @@ namespace Groundfire
                 SlotProfile envProfile = VehicleSlots.ForKey(equipKey, env);
                 AddInfoRow("— FITTED WEAPONS — "
                     + SlotEnvironments.Label(env) + " —");
+                // Build #458 (Jesse): weapons broken down into
+                // Primary / Secondary / Turrets subcategories,
+                // not one weapons run — a section row with the
+                // fitted/cap count above each role's slot rows.
                 int primaries = WeaponLoadoutStore
                     .FittedPrimaryCount(weaponKey, env);
+                AddSectionRow("Primary (" + primaries + "/"
+                    + envProfile.Primary + ")");
+                if (System.Math.Max(envProfile.Primary,
+                    primaries) == 0)
+                {
+                    AddInfoRow("No primary slots in this set.");
+                }
                 for (int slot = 0; slot < System.Math.Max(
                     envProfile.Primary, primaries); slot++)
                 {
@@ -4406,6 +4417,13 @@ namespace Groundfire
                 }
                 int secondaries = WeaponLoadoutStore
                     .FittedSecondaryCount(weaponKey, env);
+                AddSectionRow("Secondary (" + secondaries + "/"
+                    + envProfile.Secondary + ")");
+                if (System.Math.Max(envProfile.Secondary,
+                    secondaries) == 0)
+                {
+                    AddInfoRow("No secondary slots in this set.");
+                }
                 for (int slot = 0; slot < System.Math.Max(
                     envProfile.Secondary, secondaries); slot++)
                 {
@@ -4414,6 +4432,13 @@ namespace Groundfire
                 }
                 int turretCount = WeaponLoadoutStore
                     .FittedTurretCount(weaponKey, env);
+                AddSectionRow("Turrets (" + turretCount + "/"
+                    + envProfile.Turret + ")");
+                if (System.Math.Max(envProfile.Turret,
+                    turretCount) == 0)
+                {
+                    AddInfoRow("No turret slots in this set.");
+                }
                 for (int slot = 1; slot <= System.Math.Max(
                     envProfile.Turret, turretCount); slot++)
                 {
@@ -4447,19 +4472,34 @@ namespace Groundfire
                 return;
             }
             AddInfoRow("— IN CARGO: OWNED WEAPONS (NOT FITTED) —");
-            bool anyCargoWeapon = false;
-            foreach (WeaponDef def in WeaponCatalogue.All)
+            // Build #458 (Jesse): cargo weapons under the same
+            // Primary / Secondary / Turrets subcategories.
+            WeaponRole[] cargoRoles = new WeaponRole[]
             {
-                if (def == null || !WeaponLoadoutStore.IsOwned(def.Id) || IsCargoWeaponHidden(def, weaponKey))
+                WeaponRole.Primary, WeaponRole.Secondary,
+                WeaponRole.Turret
+            };
+            string[] cargoRoleLabels = new string[]
+            {
+                "Primary", "Secondary", "Turrets"
+            };
+            for (int r = 0; r < cargoRoles.Length; r++)
+            {
+                AddSectionRow(cargoRoleLabels[r]);
+                bool anyRoleWeapon = false;
+                foreach (WeaponDef def in WeaponCatalogue.All)
                 {
-                    continue;
+                    if (def == null || def.Role != cargoRoles[r] || !WeaponLoadoutStore.IsOwned(def.Id) || IsCargoWeaponHidden(def, weaponKey))
+                    {
+                        continue;
+                    }
+                    anyRoleWeapon = true;
+                    AddStatsCargoWeaponRow(def, weaponKey);
                 }
-                anyCargoWeapon = true;
-                AddStatsCargoWeaponRow(def, weaponKey);
-            }
-            if (!anyCargoWeapon)
-            {
-                AddInfoRow("No owned weapons waiting in cargo.");
+                if (!anyRoleWeapon)
+                {
+                    AddInfoRow("None in cargo.");
+                }
             }
             AddInfoRow("— IN CARGO: OWNED EQUIPMENT (NOT FITTED) —");
             bool anyCargoEquipment = false;
@@ -5144,29 +5184,33 @@ namespace Groundfire
         private static string AllSetWeaponsText(string key,
             SlotEnvironment env)
         {
-            List<string> names = new List<string>();
-            List<WeaponSlot> primaries = WeaponLoadoutStore
+            // Build #458 (Jesse): named per subcategory —
+            // Primary / Secondary / Turrets, not one list.
+            List<string> primaries = new List<string>();
+            List<WeaponSlot> primarySlots = WeaponLoadoutStore
                 .FittedPrimarySlots(key, env);
-            for (int i = 0; i < primaries.Count; i++)
+            for (int i = 0; i < primarySlots.Count; i++)
             {
                 WeaponDef def =
-                    WeaponCatalogue.Find(primaries[i].id);
-                names.Add((def != null ? def.Name
-                        : primaries[i].id)
-                    + (primaries[i].qty > 1
-                        ? " ×" + primaries[i].qty : ""));
+                    WeaponCatalogue.Find(primarySlots[i].id);
+                primaries.Add((def != null ? def.Name
+                        : primarySlots[i].id)
+                    + (primarySlots[i].qty > 1
+                        ? " ×" + primarySlots[i].qty : ""));
             }
-            List<WeaponSlot> secondaries = WeaponLoadoutStore
+            List<string> secondaries = new List<string>();
+            List<WeaponSlot> secondarySlots = WeaponLoadoutStore
                 .FittedSecondarySlots(key, env);
-            for (int i = 0; i < secondaries.Count; i++)
+            for (int i = 0; i < secondarySlots.Count; i++)
             {
                 WeaponDef def =
-                    WeaponCatalogue.Find(secondaries[i].id);
-                names.Add((def != null ? def.Name
-                        : secondaries[i].id)
-                    + (secondaries[i].qty > 1
-                        ? " ×" + secondaries[i].qty : ""));
+                    WeaponCatalogue.Find(secondarySlots[i].id);
+                secondaries.Add((def != null ? def.Name
+                        : secondarySlots[i].id)
+                    + (secondarySlots[i].qty > 1
+                        ? " ×" + secondarySlots[i].qty : ""));
             }
+            List<string> turrets = new List<string>();
             int turretCap = VehicleSlots.ForKey(key, env).Turret;
             for (int slot = 1; slot <= turretCap; slot++)
             {
@@ -5174,11 +5218,18 @@ namespace Groundfire
                     .FittedTurret(key, slot, env);
                 if (def != null)
                 {
-                    names.Add(def.Name + " (turret)");
+                    turrets.Add(def.Name);
                 }
             }
-            return names.Count == 0 ? "no weapons fitted"
-                : JoinCapped(names);
+            return "Primary: "
+                + (primaries.Count == 0 ? "none"
+                    : JoinCapped(primaries))
+                + " | Secondary: "
+                + (secondaries.Count == 0 ? "none"
+                    : JoinCapped(secondaries))
+                + " | Turrets: "
+                + (turrets.Count == 0 ? "none"
+                    : JoinCapped(turrets));
         }
 
         private static string AllSetEquipmentText(string key,
