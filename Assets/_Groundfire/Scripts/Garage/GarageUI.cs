@@ -1764,6 +1764,47 @@ namespace Groundfire
                             categoryPageIndex = categoryPageEntries.Count - 1;
                         }
                     }
+                    // Build #451 (Jesse): GROUNDFIRE category —
+                    // all the new equipment (ground/driving,
+                    // sky, space, underwater) under GroundFire.
+                    int groundFireCount = 0;
+                    for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+                    {
+                        EquipmentDef gfDef = EquipmentCatalogue.All[i];
+                        if (EquipmentCatalogue
+                                .IsNewGroundFireEquipment(gfDef)
+                            && GarageStock.IsEquipmentStocked(gfDef,
+                                currentTown,
+                                EquipmentLoadoutStore.OwnedCount(gfDef.Id) > 0)
+                            && PassesBuyableOwnership(
+                                EquipmentLoadoutStore.OwnedCount(gfDef.Id) > 0,
+                                equipmentOwnershipFilter))
+                        {
+                            groundFireCount++;
+                        }
+                    }
+                    if (groundFireCount > 0)
+                    {
+                        categoryPageEntries.Add(MakeCategoryEntry(
+                            "GROUNDFIRE",
+                            groundFireCount + " items", delegate
+                            {
+                                equipmentFilter =
+                                    ItemOriginFilter.GroundFire;
+                                selectedEquipmentPurpose = null;
+                                selectedEquipmentCategory = null;
+                                equipmentFittedOnly = false;
+                            }));
+                        if (!equipmentFittedOnly
+                            && equipmentFilter
+                                == ItemOriginFilter.GroundFire
+                            && !selectedEquipmentCategory.HasValue
+                            && !selectedEquipmentPurpose.HasValue)
+                        {
+                            categoryPageIndex =
+                                categoryPageEntries.Count - 1;
+                        }
+                    }
                     int[] purposeCounts = EquipmentPurposeCounts(true);
                     for (int p = 0; p < ItemPurposes.All.Length; p++)
                     {
@@ -2251,6 +2292,13 @@ namespace Groundfire
                     ItemOriginFilter.All, ItemOriginFilter.BuiltInGame,
                     ItemOriginFilter.GoF2, ItemOriginFilter.GoF1,
                     ItemOriginFilter.Deep, ItemOriginFilter.SpaceCommander
+                }
+                : currentTab == GarageTab.Equipment
+                ? new ItemOriginFilter[]
+                {
+                    ItemOriginFilter.All, ItemOriginFilter.GroundFire,
+                    ItemOriginFilter.GoF2, ItemOriginFilter.GoF1,
+                    ItemOriginFilter.Deep
                 }
                 : new ItemOriginFilter[]
                 {
@@ -3270,7 +3318,10 @@ namespace Groundfire
             {
                 ItemOriginFilter.All, ItemOriginFilter.GoF2, ItemOriginFilter.GoF1,
                 ItemOriginFilter.Deep, ItemOriginFilter.BuiltInGame,
-                ItemOriginFilter.SpaceCommander
+                ItemOriginFilter.SpaceCommander,
+                // Build #451 (Jesse): GroundFire category —
+                // all the new equipment.
+                ItemOriginFilter.GroundFire
             };
             for (int i = 0; i < options.Length; i++)
             {
@@ -3337,6 +3388,11 @@ namespace Groundfire
                     || option == ItemOriginFilter.GoF2 || option == ItemOriginFilter.GoF1
                     || option == ItemOriginFilter.Deep
                     || option == ItemOriginFilter.SpaceCommander;
+            }
+            if (currentTab == GarageTab.Equipment
+                && option == ItemOriginFilter.GroundFire)
+            {
+                return true;
             }
             return option == ItemOriginFilter.All || option == ItemOriginFilter.GoF2
                 || option == ItemOriginFilter.GoF1 || option == ItemOriginFilter.Deep;
@@ -3738,8 +3794,25 @@ namespace Groundfire
             }
             AddSubcatChip(equipmentSubcatContent, "All",
                 !equipmentFittedOnly && !selectedEquipmentCategory.HasValue
+                    && !selectedEquipmentPurpose.HasValue
+                    && equipmentFilter == ItemOriginFilter.All,
+                delegate
+                {
+                    equipmentFilter = ItemOriginFilter.All;
+                    SetEquipmentSubcategory(null, false);
+                });
+            // Build #451 (Jesse): GROUNDFIRE chip — all new
+            // equipment categorized under GroundFire.
+            AddSubcatChip(equipmentSubcatContent, "GROUNDFIRE",
+                !equipmentFittedOnly
+                    && equipmentFilter == ItemOriginFilter.GroundFire
+                    && !selectedEquipmentCategory.HasValue
                     && !selectedEquipmentPurpose.HasValue,
-                delegate { SetEquipmentSubcategory(null, false); });
+                delegate
+                {
+                    equipmentFilter = ItemOriginFilter.GroundFire;
+                    SetEquipmentSubcategory(null, false);
+                });
             if (fitted.Count > 0)
             {
                 AddSubcatChip(equipmentSubcatContent, "FITTED " + SlotEnvironments.Label(selectedSlotEnv).ToUpperInvariant() + " (" + fitted.Count + ")", equipmentFittedOnly,
@@ -8075,14 +8148,50 @@ namespace Groundfire
         private string StockMissilesRowText(string key,
             SlotEnvironment env)
         {
+            // Build #451 (Jesse): default missiles equip in
+            // the Ground section only.
+            if (env != SlotEnvironment.Ground)
+            {
+                return "[NOT EQUIPPED] Secondary 1: empty "
+                    + "(stock missiles equip in the Ground "
+                    + "set only)";
+            }
             return WeaponLoadoutStore.StockMissilesEquipped(key, env)
                 ? "[EQUIPPED] Secondary 1: Stock missiles (4x gun damage)"
                 : "[NOT EQUIPPED] Secondary 1: empty (stock missiles unequipped)";
         }
 
+        // Build #451 (Jesse): new GroundFire equipment fits
+        // only in its own set — message helpers.
+        private bool NewGearWrongSet(EquipmentDef def)
+        {
+            SlotEnvironment req;
+            return EquipmentCatalogue.RequiredSlotEnvironment(
+                    def, out req)
+                && selectedSlotEnv != req;
+        }
+
+        private string NewGearSetLabel(EquipmentDef def)
+        {
+            SlotEnvironment req;
+            EquipmentCatalogue.RequiredSlotEnvironment(
+                def, out req);
+            return SlotEnvironments.Label(req);
+        }
+
         private void AddStockMissilesButton(GameObject rowGO,
             string key, SlotEnvironment env)
         {
+            // Build #451 (Jesse): outside the Ground set the
+            // button is greyed GROUND ONLY — no equip there.
+            if (env != SlotEnvironment.Ground)
+            {
+                Button groundOnly = CreateButton(rowGO.transform,
+                    "GROUND ONLY", 20, buttonNormal, delegate { });
+                AddFixedSize(groundOnly.gameObject, 170f, 64f);
+                groundOnly.interactable = false;
+                return;
+            }
             bool equipped =
                 WeaponLoadoutStore.StockMissilesEquipped(key, env);
             Button toggleButton = CreateButton(rowGO.transform,
@@ -9672,6 +9781,89 @@ namespace Groundfire
                 case EquipmentCategory.GammaShield:
                     return "Blocks " + def.EffectValue
                         + "% gamma radiation";
+                // Build #451: new ground gear with Kind None.
+                case EquipmentCategory.GroundWinch:
+                    return "Winches in loot, "
+                        + def.EffectValue + " at a time";
+                case EquipmentCategory.GroundCamo:
+                    return "STEALTH " + def.EffectValue
+                        + " s, " + def.EffectValue2
+                        + " s recharge";
+                // Build #451 follow-up: driving ground gear.
+                case EquipmentCategory.GroundLaunchGear:
+                    return "+" + def.EffectValue + "% acceleration";
+                case EquipmentCategory.GroundBrakes:
+                    return "+" + def.EffectValue + "% braking";
+                case EquipmentCategory.GroundLowRange:
+                    return "Off-road top speed 95%";
+                case EquipmentCategory.GroundReverseGear:
+                    return "+" + def.EffectValue + "% reverse speed";
+                case EquipmentCategory.GroundDriftKit:
+                    return "Drift " + def.EffectValue
+                        + " deg from " + def.EffectValue2 + "% speed";
+                case EquipmentCategory.GroundJumpShocks:
+                    return "+" + def.EffectValue + "% hill-jump launch";
+                case EquipmentCategory.GroundRamPlate:
+                    return "+" + def.EffectValue
+                        + "% collision damage dealt";
+                case EquipmentCategory.GroundBoostReservoir:
+                    return "BOOST burns +" + def.EffectValue + " s";
+                case EquipmentCategory.GroundBoostCooler:
+                    return "BOOST lockout -" + def.EffectValue + " s";
+                case EquipmentCategory.GroundPowerSteering:
+                    return "Low-speed steering " + def.EffectValue + "%+";
+                case EquipmentCategory.GroundDownforce:
+                    return "+" + def.EffectValue
+                        + "% steering over half speed";
+                case EquipmentCategory.GroundAwd:
+                    return "+" + def.EffectValue
+                        + "% off-road acceleration";
+                // Build #451 follow-up: sky/space/underwater
+                // gear with Kind None.
+                case EquipmentCategory.SkyWing:
+                    return "+18% sky top speed";
+                case EquipmentCategory.SkyVanes:
+                    return "+30% sky turn rate";
+                case EquipmentCategory.SkyPitchServo:
+                    return "+40% sky pitch rate";
+                case EquipmentCategory.SkyTurbines:
+                    return "+35% sky acceleration";
+                case EquipmentCategory.SkyBrakeFlaps:
+                    return "+60% sky braking";
+                case EquipmentCategory.SkyBoost:
+                    return "BOOST +60% sky speed";
+                case EquipmentCategory.SkyBankWings:
+                    return "+40% sky bank angle";
+                case EquipmentCategory.SkyCamo:
+                    return "STEALTH 25 s, 25 s recharge";
+                case EquipmentCategory.SpaceDrive:
+                    return "+20% space top speed";
+                case EquipmentCategory.SpaceRcs:
+                    return "+35% space turn/pitch";
+                case EquipmentCategory.SpaceAccel:
+                    return "+40% space acceleration";
+                case EquipmentCategory.SpaceBrakes:
+                    return "+60% space braking";
+                case EquipmentCategory.SpaceBoost:
+                    return "BOOST +70% space speed";
+                case EquipmentCategory.SpaceTractor:
+                    return "Tractor-salvages loot, 3 at a time";
+                case EquipmentCategory.SpaceCamo:
+                    return "STEALTH 30 s, 30 s recharge";
+                case EquipmentCategory.UnderJet:
+                    return "+22% underwater top speed";
+                case EquipmentCategory.UnderRudder:
+                    return "+35% underwater turn/pitch";
+                case EquipmentCategory.UnderBallast:
+                    return "+50% dive/ascend speed";
+                case EquipmentCategory.UnderBrakes:
+                    return "+60% underwater braking";
+                case EquipmentCategory.UnderBoost:
+                    return "BOOST +60% underwater speed";
+                case EquipmentCategory.UnderTractor:
+                    return "Winches loot, 2 at a time";
+                case EquipmentCategory.UnderCamo:
+                    return "STEALTH 25 s, 30 s recharge";
             }
             if (def.Kind == EquipmentEffectKind.HullRepair)
             {
@@ -9734,6 +9926,66 @@ namespace Groundfire
                 case EquipmentCategory.Engine: return "ENGINES";
                 case EquipmentCategory.AntiCollision: return "ANTI-COLLISION SHIELDS";
                 case EquipmentCategory.LavaShield: return "LAVA SHIELDS";
+                case EquipmentCategory.GroundTraction: return "TRAIL TREADS";
+                case EquipmentCategory.GroundSuspension: return "GROUND SUSPENSION";
+                case EquipmentCategory.GroundBullBar: return "BULL BARS";
+                case EquipmentCategory.GroundPlating: return "SAND PLATING";
+                case EquipmentCategory.GroundShield: return "TRAIL SHIELDS";
+                case EquipmentCategory.GroundCargoRack: return "CARGO RACKS";
+                case EquipmentCategory.GroundNitro: return "NITRO TANKS";
+                case EquipmentCategory.GroundScanner: return "GROUND SCANNERS";
+                case EquipmentCategory.GroundRepairRig: return "REPAIR RIGS";
+                case EquipmentCategory.GroundWeaponMount: return "WEAPON MOUNTS";
+                case EquipmentCategory.GroundWinch: return "WINCHES";
+                case EquipmentCategory.GroundCamo: return "CAMO NETTING";
+                case EquipmentCategory.GroundLaunchGear: return "LAUNCH GEARBOXES";
+                case EquipmentCategory.GroundBrakes: return "TRAIL BRAKES";
+                case EquipmentCategory.GroundLowRange: return "TRANSFER CASES";
+                case EquipmentCategory.GroundReverseGear: return "REVERSE GEARS";
+                case EquipmentCategory.GroundDriftKit: return "DRIFT KITS";
+                case EquipmentCategory.GroundJumpShocks: return "JUMP SHOCKS";
+                case EquipmentCategory.GroundRamPlate: return "RAM PLATES";
+                case EquipmentCategory.GroundBoostReservoir: return "BOOST RESERVOIRS";
+                case EquipmentCategory.GroundBoostCooler: return "BOOST COOLERS";
+                case EquipmentCategory.GroundPowerSteering: return "POWER STEERING";
+                case EquipmentCategory.GroundDownforce: return "DOWNFORCE SPOILERS";
+                case EquipmentCategory.GroundAwd: return "ALL-WHEEL DRIVE";
+                case EquipmentCategory.SkyWing: return "STRATOS WINGS";
+                case EquipmentCategory.SkyVanes: return "THRUSTER VANES";
+                case EquipmentCategory.SkyPitchServo: return "PITCH SERVOS";
+                case EquipmentCategory.SkyTurbines: return "SKY TURBINES";
+                case EquipmentCategory.SkyBrakeFlaps: return "AIR BRAKE FLAPS";
+                case EquipmentCategory.SkyBoost: return "AERO BOOST";
+                case EquipmentCategory.SkyBankWings: return "BANK WINGS";
+                case EquipmentCategory.SkyShield: return "STORM SHIELDS";
+                case EquipmentCategory.SkyScanner: return "SKYLINE SCANNERS";
+                case EquipmentCategory.SkyRepair: return "REPAIR DRONES";
+                case EquipmentCategory.SkyWeaponMount: return "AERIAL MOUNTS";
+                case EquipmentCategory.SkyCamo: return "CLOUD CAMO";
+                case EquipmentCategory.SpaceDrive: return "ION DRIVES";
+                case EquipmentCategory.SpaceRcs: return "RCS GRIDS";
+                case EquipmentCategory.SpaceAccel: return "ACCEL COILS";
+                case EquipmentCategory.SpaceBrakes: return "RETRO BRAKES";
+                case EquipmentCategory.SpaceBoost: return "WARP BOOST";
+                case EquipmentCategory.SpacePlating: return "VOID PLATING";
+                case EquipmentCategory.SpaceShield: return "STARSHIELDS";
+                case EquipmentCategory.SpaceScanner: return "DEEP SPACE SCANNERS";
+                case EquipmentCategory.SpaceRepair: return "NANO SWARMS";
+                case EquipmentCategory.SpaceWeaponMount: return "ORBITAL MOUNTS";
+                case EquipmentCategory.SpaceTractor: return "SALVAGE ARRAYS";
+                case EquipmentCategory.SpaceCamo: return "PHASE CLOAKS";
+                case EquipmentCategory.UnderJet: return "HYDRO JETS";
+                case EquipmentCategory.UnderRudder: return "RUDDER FINS";
+                case EquipmentCategory.UnderBallast: return "BALLAST PUMPS";
+                case EquipmentCategory.UnderBrakes: return "REVERSE THRUSTERS";
+                case EquipmentCategory.UnderBoost: return "AQUA BOOST";
+                case EquipmentCategory.UnderPlating: return "PRESSURE PLATING";
+                case EquipmentCategory.UnderShield: return "BUBBLE SHIELDS";
+                case EquipmentCategory.UnderSonar: return "SONAR ARRAYS";
+                case EquipmentCategory.UnderRepair: return "SEALANT RIGS";
+                case EquipmentCategory.UnderWeaponMount: return "DEEP MOUNTS";
+                case EquipmentCategory.UnderTractor: return "SALVAGE WINCHES";
+                case EquipmentCategory.UnderCamo: return "KELP CAMO";
                 default: return category.ToString().ToUpper();
             }
         }
@@ -9806,6 +10058,15 @@ namespace Groundfire
                 ShowMessage(replaced != null
                     ? "Bought and fitted " + def.Name + " — replaced " + replaced.Name + " (it goes to cargo)."
                     : "Bought and fitted " + def.Name + ".");
+            }
+            else if (NewGearWrongSet(def))
+            {
+                ShowMessage("Bought " + def.Name + " — "
+                    + EquipmentCatalogue.NewGearKindLabel(def)
+                    + " fits in the " + NewGearSetLabel(def)
+                    + " set only. It's in your cargo — switch "
+                    + "to the " + NewGearSetLabel(def)
+                    + " set to fit it.");
             }
             else
             {
@@ -9895,6 +10156,15 @@ namespace Groundfire
                     ShowMessage(buyTallyReplaced != null
                         ? "Bought and fitted " + def.Name + " — replaced " + buyTallyReplaced + " (it goes to cargo)."
                         : "Bought and fitted " + def.Name + ".");
+                }
+                else if (NewGearWrongSet(def))
+                {
+                    ShowMessage("Bought " + def.Name + " — "
+                        + EquipmentCatalogue.NewGearKindLabel(def)
+                        + " fits in the " + NewGearSetLabel(def)
+                        + " set only. It's in your cargo "
+                        + "— switch to the " + NewGearSetLabel(def)
+                        + " set to fit it.");
                 }
                 else
                 {
@@ -10365,6 +10635,14 @@ namespace Groundfire
             else if (fittedNow)
             {
                 ShowMessage("Fitted " + def.Name + ".");
+            }
+            else if (NewGearWrongSet(def))
+            {
+                ShowMessage(def.Name + " is "
+                    + EquipmentCatalogue.NewGearKindLabel(def)
+                    + " — it fits in the " + NewGearSetLabel(def)
+                    + " set only. Switch to the "
+                    + NewGearSetLabel(def) + " set to fit it.");
             }
             else
             {

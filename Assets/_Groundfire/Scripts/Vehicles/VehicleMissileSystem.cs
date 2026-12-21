@@ -1086,9 +1086,17 @@ namespace Groundfire
                 {
                     if (HUD.IsCreated)
                     {
+                        // Build #451 (Jesse): default missiles
+                        // equip in the Ground section only.
                         HUD.Instance.ShowMessage(
-                            "NO SECONDARY — stock missiles are "
-                            + "unequipped (hangar > Ship/Vehicle)",
+                            SlotEnvironments.Current
+                                != SlotEnvironment.Ground
+                                ? "NO SECONDARY — stock missiles "
+                                    + "equip in the Ground set "
+                                    + "only (fit a secondary here)"
+                                : "NO SECONDARY — stock missiles "
+                                    + "are unequipped (hangar > "
+                                    + "Ship/Vehicle)",
                             1.5f);
                     }
                     cooldownTimer = MissileCooldown;

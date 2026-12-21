@@ -22,7 +22,39 @@ namespace Groundfire
         // — its OWN category, not Shield, so fitting one never
         // displaces the player's normal shield. Appended last so no
         // existing enum value is renumbered.
-        LavaShield }
+        LavaShield,
+        // 2026-12-21 (build #451, Jesse): NEW ground equipment —
+        // twelve Groundfire-native ground-gear categories, one per
+        // item so the whole set can fit together in the Ground
+        // slot set (and ONLY there: EquipmentLoadoutStore.CanFit
+        // refuses ground gear in Space / Underwater). Appended
+        // last so no existing enum value is renumbered.
+        GroundTraction, GroundSuspension, GroundBullBar,
+        GroundPlating, GroundShield, GroundCargoRack, GroundNitro,
+        GroundScanner, GroundRepairRig, GroundWeaponMount,
+        GroundWinch, GroundCamo,
+        // 2026-12-21 follow-up (Jesse: "make more that
+        // pertain to driving"): twelve MORE driving ground
+        // categories, appended after the first twelve.
+        GroundLaunchGear, GroundBrakes, GroundLowRange,
+        GroundReverseGear, GroundDriftKit, GroundJumpShocks,
+        GroundRamPlate, GroundBoostReservoir,
+        GroundBoostCooler, GroundPowerSteering,
+        GroundDownforce, GroundAwd,
+        // 2026-12-21 follow-up (Jesse): NEW sky flying, space
+        // and underwater equipment — 12 categories each, one
+        // per item. Sky fits the Ground set (planet sky),
+        // space the Space set, underwater the Underwater set.
+        SkyWing, SkyVanes, SkyPitchServo, SkyTurbines,
+        SkyBrakeFlaps, SkyBoost, SkyBankWings, SkyShield,
+        SkyScanner, SkyRepair, SkyWeaponMount, SkyCamo,
+        SpaceDrive, SpaceRcs, SpaceAccel, SpaceBrakes,
+        SpaceBoost, SpacePlating, SpaceShield, SpaceScanner,
+        SpaceRepair, SpaceWeaponMount, SpaceTractor, SpaceCamo,
+        UnderJet, UnderRudder, UnderBallast, UnderBrakes,
+        UnderBoost, UnderPlating, UnderShield, UnderSonar,
+        UnderRepair, UnderWeaponMount, UnderTractor,
+        UnderCamo }
 
     /// <summary>What an equipment item does in Groundfire. None = buyable
     /// and fittable, but the GoF2 effect has no equivalent here — the reason
@@ -463,6 +495,81 @@ namespace Groundfire
             // --- normal lava rules immediately. EffectValue is unused ---
             // --- (the effect is the immunity itself, not a number). ---
             new EquipmentDef("gf_005", 5, "Lava Shield", EquipmentCategory.LavaShield, EquipmentEffectKind.LavaShield, 0, 0, 3000000, 3000000, "Groundfire-native lava shield (2026-12-06, Jesse): while fitted, your ship is impervious to Void lava — no lava damage, no 10-second countdown under the lava, no lava explosion. Unequip it and the normal lava rules return immediately. Fitted on the current vehicle; Void lava only."),
+            // --- NEW ground equipment (gf_ground_001-012, ---
+            // --- 2026-12-21, Jesse — build #451). Groundfire- ---
+            // --- native ground gear: each item its own category ---
+            // --- (the whole set fits together), purpose Ground, ---
+            // --- creative per-item icons, and every item wired ---
+            // --- to a live consumer. Ground gear fits ONLY in ---
+            // --- the Ground slot set. Names / prices / values ---
+            // --- are Jewel's calls. ---
+            new EquipmentDef("gf_ground_001", 1, "Trail Treads", EquipmentCategory.GroundTraction, EquipmentEffectKind.Engine, 18, 0, 4500, 4500, "Ground equipment — fits in the Ground set only. Chunky all-terrain treads that bite into dirt, sand and rock: +18% top speed while driving."),
+            new EquipmentDef("gf_ground_002", 2, "Dune Runner Suspension", EquipmentCategory.GroundSuspension, EquipmentEffectKind.Thruster, 25, 0, 3800, 3800, "Ground equipment — fits in the Ground set only. Long-travel dune suspension that keeps the wheels planted over rough ground: +25% turn rate."),
+            new EquipmentDef("gf_ground_003", 3, "Bull Bar", EquipmentCategory.GroundBullBar, EquipmentEffectKind.AntiCollision, 60, 0, 5200, 5200, "Ground equipment — fits in the Ground set only. A heavy steel bull bar across the nose: blocks 60% of collision damage taken. The damage you deal in a collision is never reduced."),
+            new EquipmentDef("gf_ground_004", 4, "Sand Plating", EquipmentCategory.GroundPlating, EquipmentEffectKind.Armour, 120, 0, 6800, 6800, "Ground equipment — fits in the Ground set only. Bolt-on desert armour plates: +1200 armour pool, drained after the shield and before the hull."),
+            new EquipmentDef("gf_ground_005", 5, "Trail Shield", EquipmentCategory.GroundShield, EquipmentEffectKind.Shield, 100, 0, 7200, 7200, "Ground equipment — fits in the Ground set only. A ground-tuned shield generator: +1000 shield pool, drained before armour and hull."),
+            new EquipmentDef("gf_ground_006", 6, "Roof Cargo Rack", EquipmentCategory.GroundCargoRack, EquipmentEffectKind.Compressor, 35, 0, 3400, 3400, "Ground equipment — fits in the Ground set only. A reinforced roof rack and cargo cage: +35% cargo capacity."),
+            new EquipmentDef("gf_ground_007", 7, "Nitro Trail Tank", EquipmentCategory.GroundNitro, EquipmentEffectKind.Booster, 60, 0, 8900, 8900, "Ground equipment — fits in the Ground set only. A nitro tank plumbed into the drive: enables BOOST and adds +60% boost speed while BOOST is held."),
+            new EquipmentDef("gf_ground_008", 8, "Seismic Ground Scanner", EquipmentCategory.GroundScanner, EquipmentEffectKind.Scanner, 900, 0, 6100, 6100, "Ground equipment — fits in the Ground set only. Listens through the ground for engines and movement: +900 m target-lock range, and a locked NPC's cargo is shown."),
+            new EquipmentDef("gf_ground_009", 9, "Trail Repair Rig", EquipmentCategory.GroundRepairRig, EquipmentEffectKind.HullRepair, 12, 0, 9800, 9800, "Ground equipment — fits in the Ground set only. A self-welding trail repair rig: +12 hull HP/s while fitted."),
+            new EquipmentDef("gf_ground_010", 10, "Stabilized Weapon Mount", EquipmentCategory.GroundWeaponMount, EquipmentEffectKind.WeaponMod, 15, 10, 7600, 7600, "Ground equipment — fits in the Ground set only. A gyro-stabilized gun mount that keeps the sights steady over rough ground: +15% gun damage, +10% fire rate."),
+            new EquipmentDef("gf_ground_011", 11, "Winch & Tow Rig", EquipmentCategory.GroundWinch, EquipmentEffectKind.None, 2, 0, 8400, 8400, "Ground equipment — fits in the Ground set only. A powered winch that reels in cargo crates from destroyed NPCs (and asteroid ore) like a tractor beam, 2 at a time, when no tractor beam is fitted."),
+            new EquipmentDef("gf_ground_012", 12, "Camo Netting", EquipmentCategory.GroundCamo, EquipmentEffectKind.None, 20, 30, 11200, 11200, "Ground equipment — fits in the Ground set only. Adaptive camo netting: STEALTH hides you for 20 s, 30 s recharge."),
+            // --- MORE driving ground equipment (gf_ground_013-024, ---
+            // --- 2026-12-21 follow-up, Jesse). All driving: ---
+            // --- acceleration, braking, off-road, reverse, ---
+            // --- drift, jumps, ramming, boost, steering. ---
+            new EquipmentDef("gf_ground_013", 13, "Launch Gearbox", EquipmentCategory.GroundLaunchGear, EquipmentEffectKind.None, 35, 0, 5200, 5200, "Ground equipment — fits in the Ground set only. Short launch gearing that gets you moving fast: +35% acceleration while driving."),
+            new EquipmentDef("gf_ground_014", 14, "Trail Brake Kit", EquipmentCategory.GroundBrakes, EquipmentEffectKind.None, 50, 0, 4600, 4600, "Ground equipment — fits in the Ground set only. Oversized vented brakes and grippy pads: +50% braking power while driving, so you stop much shorter."),
+            new EquipmentDef("gf_ground_015", 15, "Low-Range Transfer Case", EquipmentCategory.GroundLowRange, EquipmentEffectKind.None, 20, 0, 7400, 7400, "Ground equipment — fits in the Ground set only. A low-range transfer case for rough country: off-road top speed rises from 75% to 95% of road speed."),
+            new EquipmentDef("gf_ground_016", 16, "High-Speed Reverse Gears", EquipmentCategory.GroundReverseGear, EquipmentEffectKind.None, 25, 0, 3900, 3900, "Ground equipment — fits in the Ground set only. Reworked reverse gearing: +25% reverse top speed while driving."),
+            new EquipmentDef("gf_ground_017", 17, "Drift Steering Kit", EquipmentCategory.GroundDriftKit, EquipmentEffectKind.None, 25, 40, 6800, 6800, "Ground equipment — fits in the Ground set only. Extra steering lock and a handbrake bias for sliding corners: drifts reach 25 degrees and engage from 40% speed (stock: 15 degrees from 50%). Flick the stick to full lock while driving fast."),
+            new EquipmentDef("gf_ground_018", 18, "Jump Shocks", EquipmentCategory.GroundJumpShocks, EquipmentEffectKind.None, 40, 0, 5900, 5900, "Ground equipment — fits in the Ground set only. Long-travel jump shocks that launch you off crests: +40% hill-jump launch, so crests send you higher and farther."),
+            new EquipmentDef("gf_ground_019", 19, "Reinforced Ram Plate", EquipmentCategory.GroundRamPlate, EquipmentEffectKind.None, 100, 0, 8100, 8100, "Ground equipment — fits in the Ground set only. A reinforced ram plate across the nose: +100% collision damage dealt to NPC vehicles while driving. Damage you take is unchanged (pair it with a Bull Bar)."),
+            new EquipmentDef("gf_ground_020", 20, "Auxiliary Boost Reservoir", EquipmentCategory.GroundBoostReservoir, EquipmentEffectKind.None, 15, 0, 9300, 9300, "Ground equipment — fits in the Ground set only. An auxiliary boost reservoir: BOOST burns for 45 s instead of 30 s before it runs out. Needs a booster (like the Nitro Trail Tank) to boost at all."),
+            new EquipmentDef("gf_ground_021", 21, "Rapid Boost Cooler", EquipmentCategory.GroundBoostCooler, EquipmentEffectKind.None, 25, 0, 8700, 8700, "Ground equipment — fits in the Ground set only. A rapid boost cooler that sheds heat fast: the BOOST lockout after any boost use drops from 60 s to 35 s."),
+            new EquipmentDef("gf_ground_022", 22, "Power Steering Rack", EquipmentCategory.GroundPowerSteering, EquipmentEffectKind.None, 65, 0, 4300, 4300, "Ground equipment — fits in the Ground set only. A power steering rack that stays sharp at crawl speed: low-speed steering authority is at least 65% of full, so tight turns and parking stay responsive."),
+            new EquipmentDef("gf_ground_023", 23, "Downforce Spoiler", EquipmentCategory.GroundDownforce, EquipmentEffectKind.None, 20, 0, 6600, 6600, "Ground equipment — fits in the Ground set only. A downforce spoiler that plants the vehicle at speed: +20% steering authority while driving over half top speed."),
+            new EquipmentDef("gf_ground_024", 24, "All-Wheel Drive Conversion", EquipmentCategory.GroundAwd, EquipmentEffectKind.None, 30, 0, 11800, 11800, "Ground equipment — fits in the Ground set only. A full all-wheel drive conversion: +30% acceleration off-road, where two driven wheels used to dig in."),
+            // --- NEW sky flying equipment (gf_sky_001-012) ---
+            new EquipmentDef("gf_sky_001", 1, "Stratos Wing Kit", EquipmentCategory.SkyWing, EquipmentEffectKind.None, 18, 0, 7200, 7200, "Sky flying equipment — fits in the Ground set only. Swept stratos wings that slice the air: +18% top speed while flying in the sky."),
+            new EquipmentDef("gf_sky_002", 2, "Vector Thruster Vanes", EquipmentCategory.SkyVanes, EquipmentEffectKind.None, 30, 0, 6800, 6800, "Sky flying equipment — fits in the Ground set only. Vectored thruster vanes that swing the nose around: +30% turn rate while flying in the sky."),
+            new EquipmentDef("gf_sky_003", 3, "Pitch Servo Array", EquipmentCategory.SkyPitchServo, EquipmentEffectKind.None, 40, 0, 6400, 6400, "Sky flying equipment — fits in the Ground set only. Fast pitch servos on the elevators: +40% pitch rate in the sky, buttons and stick alike."),
+            new EquipmentDef("gf_sky_004", 4, "Sky Launch Turbines", EquipmentCategory.SkyTurbines, EquipmentEffectKind.None, 35, 0, 6600, 6600, "Sky flying equipment — fits in the Ground set only. Launch turbines that spool up instantly: +35% acceleration while flying in the sky."),
+            new EquipmentDef("gf_sky_005", 5, "Air Brake Flaps", EquipmentCategory.SkyBrakeFlaps, EquipmentEffectKind.None, 60, 0, 5200, 5200, "Sky flying equipment — fits in the Ground set only. Big air-brake flaps that dump speed fast: +60% braking power while flying in the sky."),
+            new EquipmentDef("gf_sky_006", 6, "Aero Boost Injectors", EquipmentCategory.SkyBoost, EquipmentEffectKind.None, 60, 0, 9400, 9400, "Sky flying equipment — fits in the Ground set only. Aero boost injectors: enables BOOST and adds +60% boost speed while flying in the sky."),
+            new EquipmentDef("gf_sky_007", 7, "Gyro Bank Wings", EquipmentCategory.SkyBankWings, EquipmentEffectKind.None, 40, 0, 5900, 5900, "Sky flying equipment — fits in the Ground set only. Gyro bank wings that lean hard into turns: +40% bank angle while turning in the sky."),
+            new EquipmentDef("gf_sky_008", 8, "Storm Shield Generator", EquipmentCategory.SkyShield, EquipmentEffectKind.Shield, 120, 0, 7800, 7800, "Sky flying equipment — fits in the Ground set only. A storm-tuned shield generator: +1200 shield pool, drained before armour and hull."),
+            new EquipmentDef("gf_sky_009", 9, "Skyline Scanner", EquipmentCategory.SkyScanner, EquipmentEffectKind.Scanner, 1200, 0, 6900, 6900, "Sky flying equipment — fits in the Ground set only. A skyline scanner that sees over the horizon: +1200 m target-lock range, and a locked NPC's cargo is shown."),
+            new EquipmentDef("gf_sky_010", 10, "Sky Repair Drones", EquipmentCategory.SkyRepair, EquipmentEffectKind.HullRepair, 14, 0, 10200, 10200, "Sky flying equipment — fits in the Ground set only. A swarm of sky repair drones that patch the hull in flight: +14 hull HP/s while fitted."),
+            new EquipmentDef("gf_sky_011", 11, "Aerial Weapon Mount", EquipmentCategory.SkyWeaponMount, EquipmentEffectKind.WeaponMod, 15, 10, 8100, 8100, "Sky flying equipment — fits in the Ground set only. A gyro-stabilized aerial gun mount: +15% gun damage, +10% fire rate."),
+            new EquipmentDef("gf_sky_012", 12, "Cloud Camo", EquipmentCategory.SkyCamo, EquipmentEffectKind.None, 25, 25, 11800, 11800, "Sky flying equipment — fits in the Ground set only. Adaptive cloud camo that blends into the sky: STEALTH hides you for 25 s, 25 s recharge."),
+            // --- NEW space equipment (gf_space_001-012) ---
+            new EquipmentDef("gf_space_001", 1, "Ion Cruise Drive", EquipmentCategory.SpaceDrive, EquipmentEffectKind.None, 20, 0, 9800, 9800, "Space equipment — fits in the Space set only. An ion cruise drive tuned for orbit: +20% top speed while flying in space."),
+            new EquipmentDef("gf_space_002", 2, "RCS Thruster Grid", EquipmentCategory.SpaceRcs, EquipmentEffectKind.None, 35, 0, 8600, 8600, "Space equipment — fits in the Space set only. A reaction-control thruster grid: +35% turn and pitch rate in space, about your own axes."),
+            new EquipmentDef("gf_space_003", 3, "Inertial Accel Coils", EquipmentCategory.SpaceAccel, EquipmentEffectKind.None, 40, 0, 8200, 8200, "Space equipment — fits in the Space set only. Inertial acceleration coils: +40% acceleration while flying in space."),
+            new EquipmentDef("gf_space_004", 4, "Retro Brake Array", EquipmentCategory.SpaceBrakes, EquipmentEffectKind.None, 60, 0, 7000, 7000, "Space equipment — fits in the Space set only. A retro brake array that kills velocity fast: +60% braking power in space."),
+            new EquipmentDef("gf_space_005", 5, "Warp Boost Coils", EquipmentCategory.SpaceBoost, EquipmentEffectKind.None, 70, 0, 12400, 12400, "Space equipment — fits in the Space set only. Warp boost coils: enables BOOST and adds +70% boost speed while flying in space."),
+            new EquipmentDef("gf_space_006", 6, "Void Plating", EquipmentCategory.SpacePlating, EquipmentEffectKind.Armour, 180, 0, 9200, 9200, "Space equipment — fits in the Space set only. Dense void plating over the hull: +1800 armour pool, drained after the shield and before the hull."),
+            new EquipmentDef("gf_space_007", 7, "Starshield Generator", EquipmentCategory.SpaceShield, EquipmentEffectKind.Shield, 150, 0, 10400, 10400, "Space equipment — fits in the Space set only. A starshield generator built for deep space: +1500 shield pool, drained before armour and hull."),
+            new EquipmentDef("gf_space_008", 8, "Deep Space Scanner", EquipmentCategory.SpaceScanner, EquipmentEffectKind.Scanner, 2000, 0, 9600, 9600, "Space equipment — fits in the Space set only. A deep space scanner array: +2000 m target-lock range, and a locked NPC's cargo is shown."),
+            new EquipmentDef("gf_space_009", 9, "Nano Repair Swarm", EquipmentCategory.SpaceRepair, EquipmentEffectKind.HullRepair, 18, 0, 13800, 13800, "Space equipment — fits in the Space set only. A nano repair swarm that rebuilds the hull atom by atom: +18 hull HP/s while fitted."),
+            new EquipmentDef("gf_space_010", 10, "Orbital Weapon Mount", EquipmentCategory.SpaceWeaponMount, EquipmentEffectKind.WeaponMod, 20, 15, 11200, 11200, "Space equipment — fits in the Space set only. An orbital weapon mount with perfect stabilization: +20% gun damage, +15% fire rate."),
+            new EquipmentDef("gf_space_011", 11, "Magnetic Salvage Array", EquipmentCategory.SpaceTractor, EquipmentEffectKind.None, 3, 0, 11800, 11800, "Space equipment — fits in the Space set only. A magnetic salvage array that reels in cargo crates from destroyed NPCs (and asteroid ore) like a tractor beam, 3 at a time, when no tractor beam is fitted."),
+            new EquipmentDef("gf_space_012", 12, "Phase Cloak", EquipmentCategory.SpaceCamo, EquipmentEffectKind.None, 30, 30, 15600, 15600, "Space equipment — fits in the Space set only. A phase cloak that slips you out of sight: STEALTH hides you for 30 s, 30 s recharge."),
+            // --- NEW underwater equipment (gf_underwater_001-012) ---
+            new EquipmentDef("gf_underwater_001", 1, "Hydro Jet Drive", EquipmentCategory.UnderJet, EquipmentEffectKind.None, 22, 0, 8400, 8400, "Underwater equipment — fits in the Underwater set only. A hydro jet drive that pushes water hard: +22% top speed while diving underwater."),
+            new EquipmentDef("gf_underwater_002", 2, "Rudder Fin Array", EquipmentCategory.UnderRudder, EquipmentEffectKind.None, 35, 0, 7200, 7200, "Underwater equipment — fits in the Underwater set only. A rudder fin array for tight turns: +35% turn and pitch rate underwater."),
+            new EquipmentDef("gf_underwater_003", 3, "Ballast Pump Kit", EquipmentCategory.UnderBallast, EquipmentEffectKind.None, 50, 0, 6800, 6800, "Underwater equipment — fits in the Underwater set only. High-flow ballast pumps: +50% straight dive and ascend speed underwater (DIVE / ASCEND)."),
+            new EquipmentDef("gf_underwater_004", 4, "Reverse Thruster Brakes", EquipmentCategory.UnderBrakes, EquipmentEffectKind.None, 60, 0, 6200, 6200, "Underwater equipment — fits in the Underwater set only. Reverse thruster brakes that stop you in the water: +60% braking power while diving."),
+            new EquipmentDef("gf_underwater_005", 5, "Aqua Boost Pump", EquipmentCategory.UnderBoost, EquipmentEffectKind.None, 60, 0, 9800, 9800, "Underwater equipment — fits in the Underwater set only. An aqua boost pump: enables BOOST and adds +60% boost speed while diving underwater."),
+            new EquipmentDef("gf_underwater_006", 6, "Pressure Hull Plating", EquipmentCategory.UnderPlating, EquipmentEffectKind.Armour, 160, 0, 8800, 8800, "Underwater equipment — fits in the Underwater set only. Pressure hull plating rated for the deep: +1600 armour pool, drained after the shield and before the hull."),
+            new EquipmentDef("gf_underwater_007", 7, "Bubble Shield Generator", EquipmentCategory.UnderShield, EquipmentEffectKind.Shield, 120, 0, 8600, 8600, "Underwater equipment — fits in the Underwater set only. A bubble shield generator that wraps the hull: +1200 shield pool, drained before armour and hull."),
+            new EquipmentDef("gf_underwater_008", 8, "Sonar Array", EquipmentCategory.UnderSonar, EquipmentEffectKind.Scanner, 1500, 0, 7800, 7800, "Underwater equipment — fits in the Underwater set only. A long-range sonar array: +1500 m target-lock range, and a locked NPC's cargo is shown."),
+            new EquipmentDef("gf_underwater_009", 9, "Hull Sealant Rig", EquipmentCategory.UnderRepair, EquipmentEffectKind.HullRepair, 15, 0, 10600, 10600, "Underwater equipment — fits in the Underwater set only. A hull sealant rig that patches leaks as they happen: +15 hull HP/s while fitted."),
+            new EquipmentDef("gf_underwater_010", 10, "Deep Weapon Mount", EquipmentCategory.UnderWeaponMount, EquipmentEffectKind.WeaponMod, 15, 10, 9400, 9400, "Underwater equipment — fits in the Underwater set only. A pressure-stabilized deep weapon mount: +15% gun damage, +10% fire rate."),
+            new EquipmentDef("gf_underwater_011", 11, "Salvage Winch Array", EquipmentCategory.UnderTractor, EquipmentEffectKind.None, 2, 0, 10200, 10200, "Underwater equipment — fits in the Underwater set only. A salvage winch array that reels in cargo crates from destroyed NPCs like a tractor beam, 2 at a time, when no tractor beam is fitted."),
+            new EquipmentDef("gf_underwater_012", 12, "Kelp Camo", EquipmentCategory.UnderCamo, EquipmentEffectKind.None, 25, 30, 12200, 12200, "Underwater equipment — fits in the Underwater set only. Adaptive kelp camo that blends into the reef: STEALTH hides you for 25 s, 30 s recharge."),
         };
 
         private static Dictionary<string, EquipmentDef> byId;
@@ -483,6 +590,85 @@ namespace Groundfire
             }
             EquipmentDef def;
             return byId.TryGetValue(id, out def) ? def : null;
+        }
+
+        /// <summary>Build #451 (Jesse): NEW ground equipment —
+        /// Groundfire-native ground gear (gf_ground_* ids). It
+        /// fits ONLY in the Ground slot set; every fit path
+        /// (hangar FIT / buy auto-fit / auto-equip / preset /
+        /// swap / save load) enforces that through this test.</summary>
+        public static bool IsGroundEquipment(EquipmentDef def)
+        {
+            return def != null && def.Id != null
+                && def.Id.StartsWith("gf_ground_",
+                    System.StringComparison.Ordinal);
+        }
+
+        /// <summary>Build #451 follow-up (Jesse): ALL the new
+        /// GroundFire equipment — ground/driving (incl. dune
+        /// gear), sky, space and underwater. Categorized in
+        /// the hangar under GroundFire (ItemOrigin).</summary>
+        public static bool IsNewGroundFireEquipment(
+            EquipmentDef def)
+        {
+            if (def == null || def.Id == null) return false;
+            return def.Id.StartsWith("gf_ground_",
+                    System.StringComparison.Ordinal)
+                || def.Id.StartsWith("gf_sky_",
+                    System.StringComparison.Ordinal)
+                || def.Id.StartsWith("gf_space_",
+                    System.StringComparison.Ordinal)
+                || def.Id.StartsWith("gf_underwater_",
+                    System.StringComparison.Ordinal);
+        }
+
+        /// <summary>The one slot set a piece of new GroundFire
+        /// equipment fits in. Sky gear fits the Ground set
+        /// (planet sky uses that set). False = not new gear,
+        /// fits anywhere the normal rules allow.</summary>
+        public static bool RequiredSlotEnvironment(
+            EquipmentDef def, out SlotEnvironment env)
+        {
+            env = SlotEnvironment.Ground;
+            if (def == null || def.Id == null) return false;
+            if (def.Id.StartsWith("gf_space_",
+                    System.StringComparison.Ordinal))
+            {
+                env = SlotEnvironment.Space;
+                return true;
+            }
+            if (def.Id.StartsWith("gf_underwater_",
+                    System.StringComparison.Ordinal))
+            {
+                env = SlotEnvironment.Underwater;
+                return true;
+            }
+            if (def.Id.StartsWith("gf_ground_",
+                    System.StringComparison.Ordinal)
+                || def.Id.StartsWith("gf_sky_",
+                    System.StringComparison.Ordinal))
+            {
+                env = SlotEnvironment.Ground;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Short label for the new gear's kind, for
+        /// hangar messages ("ground", "sky flying", ...).</summary>
+        public static string NewGearKindLabel(EquipmentDef def)
+        {
+            if (def == null || def.Id == null) return "equipment";
+            if (def.Id.StartsWith("gf_sky_",
+                    System.StringComparison.Ordinal))
+                return "sky flying equipment";
+            if (def.Id.StartsWith("gf_space_",
+                    System.StringComparison.Ordinal))
+                return "space equipment";
+            if (def.Id.StartsWith("gf_underwater_",
+                    System.StringComparison.Ordinal))
+                return "underwater equipment";
+            return "ground equipment";
         }
 
         public static List<EquipmentDef> ByCategory(EquipmentCategory category)
@@ -533,6 +719,42 @@ namespace Groundfire
             // Shield is fitted on the vehicle — LavaDamage.Tick
             // returns early, so the vehicle is impervious to lava.
             public bool LavaShieldFitted;
+            // Build #451 follow-up (Jesse): driving ground
+            // gear (gf_ground_013-024), read by
+            // VehicleController. All 0 when unfitted.
+            public float GroundAccelPct;
+            public float GroundBrakePct;
+            public float GroundOffRoadPctPoints;
+            public float GroundReversePct;
+            public float GroundDriftMaxAngle;
+            public float GroundDriftSpeedPct;
+            public float GroundJumpPct;
+            public float GroundRamPct;
+            public float GroundBoostExtraSeconds;
+            public float GroundBoostLockoutCutSeconds;
+            public float GroundSteeringFloorPct;
+            public float GroundDownforcePct;
+            public float GroundAwdAccelPct;
+            // Build #451 follow-up (Jesse): sky / space /
+            // underwater gear, read by VehicleController and
+            // applied only in that environment. 0 unfitted.
+            public float SkySpeedPct;
+            public float SkyTurnPct;
+            public float SkyPitchPct;
+            public float SkyAccelPct;
+            public float SkyBrakePct;
+            public float SkyBoostPct;
+            public float SkyBankPct;
+            public float SpaceSpeedPct;
+            public float SpaceTurnPct;
+            public float SpaceAccelPct;
+            public float SpaceBrakePct;
+            public float SpaceBoostPct;
+            public float UnderSpeedPct;
+            public float UnderTurnPct;
+            public float UnderVerticalPct;
+            public float UnderBrakePct;
+            public float UnderBoostPct;
         }
 
         public static Effects ForVehicle(string vehicleKey)
@@ -551,6 +773,74 @@ namespace Groundfire
                 if (def == null)
                 {
                     continue;
+                }
+                // Build #451 follow-up: driving ground gear
+                // carries Kind None — aggregate by category.
+                switch (def.Category)
+                {
+                    case EquipmentCategory.GroundLaunchGear:
+                        e.GroundAccelPct += def.EffectValue; break;
+                    case EquipmentCategory.GroundBrakes:
+                        e.GroundBrakePct += def.EffectValue; break;
+                    case EquipmentCategory.GroundLowRange:
+                        e.GroundOffRoadPctPoints += def.EffectValue; break;
+                    case EquipmentCategory.GroundReverseGear:
+                        e.GroundReversePct += def.EffectValue; break;
+                    case EquipmentCategory.GroundDriftKit:
+                        e.GroundDriftMaxAngle = Mathf.Max(
+                            e.GroundDriftMaxAngle, def.EffectValue);
+                        e.GroundDriftSpeedPct = def.EffectValue2;
+                        break;
+                    case EquipmentCategory.GroundJumpShocks:
+                        e.GroundJumpPct += def.EffectValue; break;
+                    case EquipmentCategory.GroundRamPlate:
+                        e.GroundRamPct += def.EffectValue; break;
+                    case EquipmentCategory.GroundBoostReservoir:
+                        e.GroundBoostExtraSeconds += def.EffectValue; break;
+                    case EquipmentCategory.GroundBoostCooler:
+                        e.GroundBoostLockoutCutSeconds += def.EffectValue; break;
+                    case EquipmentCategory.GroundPowerSteering:
+                        e.GroundSteeringFloorPct = Mathf.Max(
+                            e.GroundSteeringFloorPct, def.EffectValue);
+                        break;
+                    case EquipmentCategory.GroundDownforce:
+                        e.GroundDownforcePct += def.EffectValue; break;
+                    case EquipmentCategory.GroundAwd:
+                        e.GroundAwdAccelPct += def.EffectValue; break;
+                    case EquipmentCategory.SkyWing:
+                        e.SkySpeedPct += def.EffectValue; break;
+                    case EquipmentCategory.SkyVanes:
+                        e.SkyTurnPct += def.EffectValue; break;
+                    case EquipmentCategory.SkyPitchServo:
+                        e.SkyPitchPct += def.EffectValue; break;
+                    case EquipmentCategory.SkyTurbines:
+                        e.SkyAccelPct += def.EffectValue; break;
+                    case EquipmentCategory.SkyBrakeFlaps:
+                        e.SkyBrakePct += def.EffectValue; break;
+                    case EquipmentCategory.SkyBoost:
+                        e.SkyBoostPct += def.EffectValue; break;
+                    case EquipmentCategory.SkyBankWings:
+                        e.SkyBankPct += def.EffectValue; break;
+                    case EquipmentCategory.SpaceDrive:
+                        e.SpaceSpeedPct += def.EffectValue; break;
+                    case EquipmentCategory.SpaceRcs:
+                        e.SpaceTurnPct += def.EffectValue; break;
+                    case EquipmentCategory.SpaceAccel:
+                        e.SpaceAccelPct += def.EffectValue; break;
+                    case EquipmentCategory.SpaceBrakes:
+                        e.SpaceBrakePct += def.EffectValue; break;
+                    case EquipmentCategory.SpaceBoost:
+                        e.SpaceBoostPct += def.EffectValue; break;
+                    case EquipmentCategory.UnderJet:
+                        e.UnderSpeedPct += def.EffectValue; break;
+                    case EquipmentCategory.UnderRudder:
+                        e.UnderTurnPct += def.EffectValue; break;
+                    case EquipmentCategory.UnderBallast:
+                        e.UnderVerticalPct += def.EffectValue; break;
+                    case EquipmentCategory.UnderBrakes:
+                        e.UnderBrakePct += def.EffectValue; break;
+                    case EquipmentCategory.UnderBoost:
+                        e.UnderBoostPct += def.EffectValue; break;
                 }
                 switch (def.Kind)
                 {
@@ -596,6 +886,17 @@ namespace Groundfire
             return e;
         }
 
+        /// <summary>Build #451 follow-up (Jesse): driving
+        /// ground-gear effects for the CURRENT vehicle, read
+        /// once per frame by VehicleController (player only).
+        /// Ground gear fits only in the Ground set, which is
+        /// the current set while driving / in planet sky.</summary>
+        public static Effects GroundDrivingForCurrentVehicle()
+        {
+            return ForVehicle(
+                EquipmentLoadoutStore.KeyForCurrentVehicle());
+        }
+
         /// <summary>Extra boost top-speed multiplier from the fitted booster
         /// for the CURRENT vehicle (0 when none fitted). VehicleController
         /// adds this to BoostTopSpeedMultiplier while boosting.</summary>
@@ -629,7 +930,19 @@ namespace Groundfire
             for (int i = 0; i < fitted.Count; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                if (def != null && def.Category == EquipmentCategory.Booster)
+                if (def != null
+                    && (def.Category == EquipmentCategory.Booster
+                        // Build #451: the Nitro Trail Tank is a
+                        // ground booster — it enables BOOST too.
+                        || def.Category
+                            == EquipmentCategory.GroundNitro
+                        // Sky/space/underwater boosters too.
+                        || def.Category
+                            == EquipmentCategory.SkyBoost
+                        || def.Category
+                            == EquipmentCategory.SpaceBoost
+                        || def.Category
+                            == EquipmentCategory.UnderBoost))
                 {
                     return true;
                 }
@@ -688,7 +1001,18 @@ namespace Groundfire
             for (int i = 0; i < fitted.Count; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                if (def == null || def.Category != EquipmentCategory.Cloak)
+                // Build #451: Camo Netting is a ground cloak —
+                // same duration / recharge reading.
+                if (def == null
+                    || (def.Category != EquipmentCategory.Cloak
+                        && def.Category
+                            != EquipmentCategory.GroundCamo
+                        && def.Category
+                            != EquipmentCategory.SkyCamo
+                        && def.Category
+                            != EquipmentCategory.SpaceCamo
+                        && def.Category
+                            != EquipmentCategory.UnderCamo))
                 {
                     continue;
                 }
@@ -832,7 +1156,16 @@ namespace Groundfire
         /// NPC's cargo is then shown (Jesse 2026-12-19).</summary>
         public static bool HasScanner()
         {
-            return HasFittedCategory(EquipmentCategory.Scanner);
+            // Build #451: the Seismic Ground Scanner counts.
+            return HasFittedCategory(EquipmentCategory.Scanner)
+                || HasFittedCategory(
+                    EquipmentCategory.GroundScanner)
+                || HasFittedCategory(
+                    EquipmentCategory.SkyScanner)
+                || HasFittedCategory(
+                    EquipmentCategory.SpaceScanner)
+                || HasFittedCategory(
+                    EquipmentCategory.UnderSonar);
         }
 
         /// <summary>Faction whose Signature is fitted, if any.

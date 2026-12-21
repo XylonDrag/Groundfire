@@ -1153,7 +1153,39 @@ namespace Groundfire
             List<EquipmentDef> fitted = EquipmentLoadoutStore.FittedOfCategory(
                 EquipmentLoadoutStore.KeyForCurrentVehicle(),
                 EquipmentCategory.TractorBeam);
-            return fitted != null && fitted.Count > 0 ? fitted[0] : null;
+            if (fitted != null && fitted.Count > 0)
+            {
+                return fitted[0];
+            }
+            // Build #451 (Jesse): the Winch & Tow Rig is the
+            // ground tractor — with no tractor beam fitted it
+            // reels loot / ore in the same way (2 at a time,
+            // amber cable ray; tier values below).
+            List<EquipmentDef> winch =
+                EquipmentLoadoutStore.FittedOfCategory(
+                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                    EquipmentCategory.GroundWinch);
+            if (winch != null && winch.Count > 0)
+            {
+                return winch[0];
+            }
+            // Build #451 follow-up: Magnetic Salvage Array
+            // (space, 3 at a time) and Salvage Winch Array
+            // (underwater, 2) are tractor fallbacks too.
+            List<EquipmentDef> salvage =
+                EquipmentLoadoutStore.FittedOfCategory(
+                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                    EquipmentCategory.SpaceTractor);
+            if (salvage != null && salvage.Count > 0)
+            {
+                return salvage[0];
+            }
+            List<EquipmentDef> uwinch =
+                EquipmentLoadoutStore.FittedOfCategory(
+                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                    EquipmentCategory.UnderTractor);
+            return uwinch != null && uwinch.Count > 0
+                ? uwinch[0] : null;
         }
 
         /// <summary>Build #188: any tractor beam fitted on the
@@ -1176,6 +1208,9 @@ namespace Groundfire
                 case "gof2_069": return 2; // AB-2 Glue Gun
                 case "gof2_070": return 3; // AB-3 Kingfisher
                 case "gof2_194": return 3; // AB-4 Octopus (max 3 beams)
+                case "gf_ground_011": return 2; // Winch & Tow Rig
+                case "gf_space_011": return 3; // Magnetic Salvage
+                case "gf_underwater_011": return 2; // Salvage Winch
                 default: return 1;
             }
         }
@@ -1236,6 +1271,12 @@ namespace Groundfire
                     return new Color(1.00f, 0.55f, 0.15f, 1f);
                 case "gof2_194": // AB-4 Octopus — violet
                     return new Color(0.75f, 0.40f, 1.00f, 1f);
+                case "gf_ground_011": // Winch cable — amber
+                    return new Color(1.00f, 0.72f, 0.25f, 1f);
+                case "gf_space_011": // Salvage field — cyan
+                    return new Color(0.35f, 0.90f, 1.00f, 1f);
+                case "gf_underwater_011": // Winch cable — teal
+                    return new Color(0.30f, 0.95f, 0.80f, 1f);
                 default:
                     return new Color(0.30f, 0.85f, 1.00f, 1f);
             }
@@ -1258,6 +1299,12 @@ namespace Groundfire
                     return 0.18f;
                 case "gof2_194": // AB-4 Octopus
                     return 0.22f;
+                case "gf_ground_011": // Winch cable
+                    return 0.16f;
+                case "gf_space_011": // Salvage field
+                    return 0.20f;
+                case "gf_underwater_011": // Winch cable
+                    return 0.16f;
                 default:
                     return 0.15f;
             }
@@ -1282,6 +1329,12 @@ namespace Groundfire
                     return 4.0f;
                 case "gof2_069": // AB-2 Glue Gun — manual, 1.8 s
                     return 1.8f;
+                case "gf_ground_011": // Winch — 1.0 s to hook on
+                    return 1.0f;
+                case "gf_space_011": // Salvage — 0.8 s lock
+                    return 0.8f;
+                case "gf_underwater_011": // Winch — 1.0 s
+                    return 1.0f;
                 case "gof2_070": // AB-3 Kingfisher — automatic
                 case "gof2_194": // AB-4 Octopus — automatic
                 default:
@@ -1311,6 +1364,12 @@ namespace Groundfire
                     return 0.75f;
                 case "gof2_070": // AB-3 Kingfisher
                     return 1.0f;
+                case "gf_ground_011": // Winch reel — 0.85x
+                    return 0.85f;
+                case "gf_space_011": // Salvage reel — 0.95x
+                    return 0.95f;
+                case "gf_underwater_011": // Winch reel — 0.85x
+                    return 0.85f;
                 case "gof2_194": // AB-4 Octopus
                     return 1.5f;
                 default:

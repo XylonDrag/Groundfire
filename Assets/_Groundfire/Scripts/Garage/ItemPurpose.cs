@@ -17,15 +17,19 @@ namespace Groundfire
         Space,
         Underwater,
         Ground,
-        AllPurpose
+        AllPurpose,
+        // Build #451 (Jesse): sky flying gear. Appended so
+        // no existing value is renumbered.
+        Sky
     }
 
     public static class ItemPurposes
     {
         public static readonly ItemPurpose[] All =
         {
-            ItemPurpose.Space, ItemPurpose.Underwater,
-            ItemPurpose.Ground, ItemPurpose.AllPurpose
+            ItemPurpose.Space, ItemPurpose.Sky,
+            ItemPurpose.Ground, ItemPurpose.Underwater,
+            ItemPurpose.AllPurpose
         };
 
         public static string Label(ItemPurpose purpose)
@@ -34,6 +38,7 @@ namespace Groundfire
             {
                 case ItemPurpose.Underwater: return "Underwater";
                 case ItemPurpose.Ground: return "Ground";
+                case ItemPurpose.Sky: return "Sky";
                 case ItemPurpose.AllPurpose: return "All-purpose";
                 default: return "Space";
             }
@@ -70,9 +75,30 @@ namespace Groundfire
             {
                 return ItemPurpose.Underwater;
             }
-            if (id == "gf_signature_dune")
+            if (id == "gf_signature_dune"
+                // Build #451 (Jesse): the new ground equipment
+                // is Ground purpose (its own hangar section).
+                || id.StartsWith("gf_ground_",
+                    StringComparison.Ordinal))
             {
                 return ItemPurpose.Ground;
+            }
+            // Build #451 follow-up: new sky / space /
+            // underwater equipment purposes.
+            if (id.StartsWith("gf_sky_",
+                    StringComparison.Ordinal))
+            {
+                return ItemPurpose.Sky;
+            }
+            if (id.StartsWith("gf_underwater_",
+                    StringComparison.Ordinal))
+            {
+                return ItemPurpose.Underwater;
+            }
+            if (id.StartsWith("gf_space_",
+                    StringComparison.Ordinal))
+            {
+                return ItemPurpose.Space;
             }
             return ItemPurpose.Space;
         }
@@ -158,6 +184,66 @@ namespace Groundfire
                 case EquipmentCategory.Harpoon: detail = "Harpoon / fishing"; break;
                 case EquipmentCategory.AntiCollision: detail = "Anti-collision"; break;
                 case EquipmentCategory.LavaShield: detail = "Lava protection"; break;
+                case EquipmentCategory.GroundTraction: detail = "Ground traction"; break;
+                case EquipmentCategory.GroundSuspension: detail = "Ground suspension"; break;
+                case EquipmentCategory.GroundBullBar: detail = "Bull bar"; break;
+                case EquipmentCategory.GroundPlating: detail = "Ground armour"; break;
+                case EquipmentCategory.GroundShield: detail = "Ground shield"; break;
+                case EquipmentCategory.GroundCargoRack: detail = "Cargo rack"; break;
+                case EquipmentCategory.GroundNitro: detail = "Nitro boost"; break;
+                case EquipmentCategory.GroundScanner: detail = "Ground scanner"; break;
+                case EquipmentCategory.GroundRepairRig: detail = "Repair rig"; break;
+                case EquipmentCategory.GroundWeaponMount: detail = "Weapon mount"; break;
+                case EquipmentCategory.GroundWinch: detail = "Winch"; break;
+                case EquipmentCategory.GroundCamo: detail = "Camo cloak"; break;
+                case EquipmentCategory.GroundLaunchGear: detail = "Launch gearbox"; break;
+                case EquipmentCategory.GroundBrakes: detail = "Trail brakes"; break;
+                case EquipmentCategory.GroundLowRange: detail = "Low-range gearing"; break;
+                case EquipmentCategory.GroundReverseGear: detail = "Reverse gears"; break;
+                case EquipmentCategory.GroundDriftKit: detail = "Drift steering"; break;
+                case EquipmentCategory.GroundJumpShocks: detail = "Jump shocks"; break;
+                case EquipmentCategory.GroundRamPlate: detail = "Ram plate"; break;
+                case EquipmentCategory.GroundBoostReservoir: detail = "Boost reservoir"; break;
+                case EquipmentCategory.GroundBoostCooler: detail = "Boost cooler"; break;
+                case EquipmentCategory.GroundPowerSteering: detail = "Power steering"; break;
+                case EquipmentCategory.GroundDownforce: detail = "Downforce spoiler"; break;
+                case EquipmentCategory.GroundAwd: detail = "All-wheel drive"; break;
+                case EquipmentCategory.SkyWing: detail = "Sky wings"; break;
+                case EquipmentCategory.SkyVanes: detail = "Thruster vanes"; break;
+                case EquipmentCategory.SkyPitchServo: detail = "Pitch servos"; break;
+                case EquipmentCategory.SkyTurbines: detail = "Sky turbines"; break;
+                case EquipmentCategory.SkyBrakeFlaps: detail = "Air brakes"; break;
+                case EquipmentCategory.SkyBoost: detail = "Aero boost"; break;
+                case EquipmentCategory.SkyBankWings: detail = "Bank wings"; break;
+                case EquipmentCategory.SkyShield: detail = "Storm shield"; break;
+                case EquipmentCategory.SkyScanner: detail = "Sky scanner"; break;
+                case EquipmentCategory.SkyRepair: detail = "Repair drones"; break;
+                case EquipmentCategory.SkyWeaponMount: detail = "Aerial mount"; break;
+                case EquipmentCategory.SkyCamo: detail = "Cloud camo"; break;
+                case EquipmentCategory.SpaceDrive: detail = "Ion drive"; break;
+                case EquipmentCategory.SpaceRcs: detail = "RCS grid"; break;
+                case EquipmentCategory.SpaceAccel: detail = "Accel coils"; break;
+                case EquipmentCategory.SpaceBrakes: detail = "Retro brakes"; break;
+                case EquipmentCategory.SpaceBoost: detail = "Warp boost"; break;
+                case EquipmentCategory.SpacePlating: detail = "Void plating"; break;
+                case EquipmentCategory.SpaceShield: detail = "Starshield"; break;
+                case EquipmentCategory.SpaceScanner: detail = "Space scanner"; break;
+                case EquipmentCategory.SpaceRepair: detail = "Nano repair"; break;
+                case EquipmentCategory.SpaceWeaponMount: detail = "Orbital mount"; break;
+                case EquipmentCategory.SpaceTractor: detail = "Salvage array"; break;
+                case EquipmentCategory.SpaceCamo: detail = "Phase cloak"; break;
+                case EquipmentCategory.UnderJet: detail = "Hydro jet"; break;
+                case EquipmentCategory.UnderRudder: detail = "Rudder fins"; break;
+                case EquipmentCategory.UnderBallast: detail = "Ballast pumps"; break;
+                case EquipmentCategory.UnderBrakes: detail = "Reverse thrusters"; break;
+                case EquipmentCategory.UnderBoost: detail = "Aqua boost"; break;
+                case EquipmentCategory.UnderPlating: detail = "Pressure plating"; break;
+                case EquipmentCategory.UnderShield: detail = "Bubble shield"; break;
+                case EquipmentCategory.UnderSonar: detail = "Sonar"; break;
+                case EquipmentCategory.UnderRepair: detail = "Sealant rig"; break;
+                case EquipmentCategory.UnderWeaponMount: detail = "Deep mount"; break;
+                case EquipmentCategory.UnderTractor: detail = "Salvage winch"; break;
+                case EquipmentCategory.UnderCamo: detail = "Kelp camo"; break;
                 default: detail = "Equipment"; break;
             }
             return Label(ForEquipment(def)) + " · " + detail;

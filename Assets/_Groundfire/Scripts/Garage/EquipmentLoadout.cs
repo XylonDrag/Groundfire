@@ -308,6 +308,16 @@ namespace Groundfire
             {
                 return false;
             }
+            // Build #451 (Jesse): new GroundFire equipment
+            // fits ONLY in its own set (ground/sky = Ground,
+            // space = Space, underwater = Underwater).
+            SlotEnvironment requiredEnv;
+            if (EquipmentCatalogue.RequiredSlotEnvironment(
+                    def, out requiredEnv)
+                && env != requiredEnv)
+            {
+                return false;
+            }
             List<string> fitted = FittedIds(key, env);
             if (fitted.Count < VehicleSlots.ForKey(key, env).Equipment)
             {
@@ -787,6 +797,33 @@ namespace Groundfire
         {
             error = null;
             if (a == b) return true;
+            // Build #451 (Jesse): a swap must never carry
+            // new GroundFire equipment out of its own set.
+            for (int s = 0; s < 2; s++)
+            {
+                SlotEnvironment from = s == 0 ? a : b;
+                SlotEnvironment to = s == 0 ? b : a;
+                List<string> fromSet = FittedIds(key, from);
+                for (int i = 0; i < fromSet.Count; i++)
+                {
+                    EquipmentDef fromDef =
+                        EquipmentCatalogue.Find(fromSet[i]);
+                    SlotEnvironment req;
+                    if (EquipmentCatalogue
+                            .RequiredSlotEnvironment(fromDef, out req)
+                        && req != to)
+                    {
+                        error = fromDef.Name + " is "
+                            + EquipmentCatalogue
+                                .NewGearKindLabel(fromDef)
+                            + " — it fits in the "
+                            + SlotEnvironments.Label(req)
+                            + " set only, so this swap is "
+                            + "refused. Unequip it first.";
+                        return false;
+                    }
+                }
+            }
             int countA = FittedIds(key, a).Count;
             int countB = FittedIds(key, b).Count;
             int capA = VehicleSlots.ForKey(key, a).Equipment;
@@ -893,8 +930,15 @@ namespace Groundfire
                         string id = source[i];
                         EquipmentDef def = string.IsNullOrEmpty(id)
                             ? null : EquipmentCatalogue.Find(id);
+                        // Build #451: new gear in the wrong
+                        // preset set is skipped.
+                        SlotEnvironment presetReq;
                         if (def == null || OwnedCount(id) < 1
-                            || set.Count >= cap)
+                            || set.Count >= cap
+                            || (EquipmentCatalogue
+                                    .RequiredSlotEnvironment(
+                                        def, out presetReq)
+                                && env != presetReq))
                         {
                             if (!string.IsNullOrEmpty(id))
                             {
@@ -997,8 +1041,18 @@ namespace Groundfire
                             for (int k = 0; k < source.Count; k++)
                             {
                                 string id = source[k];
+                                // Build #451: new gear loads
+                                // fitted in its own set only
+                                // (still owned elsewhere).
+                                EquipmentDef loadDef =
+                                    EquipmentCatalogue.Find(id);
+                                SlotEnvironment loadReq;
                                 if (!string.IsNullOrEmpty(id)
-                                    && fitted.Count < MaxEquipmentSlots)
+                                    && fitted.Count < MaxEquipmentSlots
+                                    && (!EquipmentCatalogue
+                                            .RequiredSlotEnvironment(
+                                                loadDef, out loadReq)
+                                        || env == loadReq))
                                 {
                                     fitted.Add(id);
                                 }

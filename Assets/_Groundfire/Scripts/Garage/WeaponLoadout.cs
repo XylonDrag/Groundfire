@@ -27,6 +27,10 @@ namespace Groundfire
     /// Build #443 (Jesse): the stock missiles can be UNEQUIPPED
     /// per vehicle + environment set — with them off and no
     /// fitted secondary, the MISSILE tap fires nothing.
+    /// Build #451 (Jesse): the default/stock missiles equip in
+    /// the GROUND section only — Space and Underwater never
+    /// have them, whatever an old save's flag says; a fitted
+    /// secondary is needed there.
     /// </summary>
     public static class WeaponLoadoutStore
     {
@@ -164,18 +168,28 @@ namespace Groundfire
             WeaponLoadout setB = GetLoadout(key, b);
             loadouts[EnvKey(key, a)] = setB;
             loadouts[EnvKey(key, b)] = setA;
+            // Build #451: a swap never carries stock missiles
+            // out of the Ground set.
+            GetLoadout(key, SlotEnvironment.Space)
+                .stockMissilesUnequipped = true;
+            GetLoadout(key, SlotEnvironment.Underwater)
+                .stockMissilesUnequipped = true;
             Version++;
             return true;
         }
 
         /// <summary>Build #443 (Jesse): are the stock missiles
         /// (the fallback secondary when nothing is fitted)
-        /// equipped on this vehicle + set? Default true —
-        /// every vehicle/set starts with them, as before.</summary>
+        /// equipped on this vehicle + set? Build #451 (Jesse):
+        /// the default missiles equip in the GROUND section
+        /// only — Space / Underwater always read unequipped,
+        /// whatever the saved flag says. Ground keeps the
+        /// #443 equip/unequip choice (default equipped).</summary>
         public static bool StockMissilesEquipped(string key,
             SlotEnvironment env)
         {
-            return !GetLoadout(key, env).stockMissilesUnequipped;
+            return env == SlotEnvironment.Ground
+                && !GetLoadout(key, env).stockMissilesUnequipped;
         }
 
         public static bool StockMissilesEquipped(string key)
@@ -191,11 +205,15 @@ namespace Groundfire
             SlotEnvironment env, bool equipped)
         {
             WeaponLoadout loadout = GetLoadout(key, env);
-            if (loadout.stockMissilesUnequipped == !equipped)
+            // Build #451 (Jesse): equipping outside the Ground
+            // set is refused — the flag is forced unequipped.
+            bool target = env == SlotEnvironment.Ground
+                ? !equipped : true;
+            if (loadout.stockMissilesUnequipped == target)
             {
                 return;
             }
-            loadout.stockMissilesUnequipped = !equipped;
+            loadout.stockMissilesUnequipped = target;
             Version++;
         }
 
@@ -258,11 +276,14 @@ namespace Groundfire
                     removed += loadout.secondaries.Count;
                     loadout.secondaries.Clear();
                     loadout.defaultSecondary = null;
-                    if (!loadout.stockMissilesUnequipped)
+                    // Build #451: only the Ground set's stock
+                    // missiles count as fitted.
+                    if (env == SlotEnvironment.Ground
+                        && !loadout.stockMissilesUnequipped)
                     {
-                        loadout.stockMissilesUnequipped = true;
                         removed++;
                     }
+                    loadout.stockMissilesUnequipped = true;
                 }
                 if (!role.HasValue || role.Value == WeaponRole.Turret)
                 {
@@ -1488,7 +1509,11 @@ namespace Groundfire
                         }
                     }
                 }
-                loadout.stockMissilesUnequipped = stockUnequipped;
+                // Build #451: preset stock missiles land in
+                // the Ground set only.
+                loadout.stockMissilesUnequipped =
+                    env == SlotEnvironment.Ground
+                        ? stockUnequipped : true;
             }
             Version++;
         }

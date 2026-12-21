@@ -42,6 +42,10 @@ namespace Groundfire
         public const string GoF1 = "GoF1";
         public const string Deep = "Deep";
         public const string BuiltInGame = "Built in-game";
+        // Build #451 (Jesse): ALL new equipment (ground /
+        // driving incl. dune gear, sky, space, underwater)
+        // is categorized in the hangar under GroundFire.
+        public const string GroundFire = "GroundFire";
         public const string SpaceCommander = "Space Cmdr";
         public const string Unknown = "Origin unknown";
 
@@ -119,6 +123,8 @@ namespace Groundfire
                     return Deep;
                 case ItemOriginFilter.BuiltInGame:
                     return BuiltInGame;
+                case ItemOriginFilter.GroundFire:
+                    return GroundFire;
                 case ItemOriginFilter.SpaceCommander:
                     return SpaceCommander;
                 default:
@@ -156,6 +162,15 @@ namespace Groundfire
             {
                 return Deep;
             }
+            // Build #451 (Jesse): the new equipment sets are
+            // GroundFire category in the hangar.
+            if (id.StartsWith("gf_ground_")
+                || id.StartsWith("gf_sky_")
+                || id.StartsWith("gf_space_")
+                || id.StartsWith("gf_underwater_"))
+            {
+                return GroundFire;
+            }
             if (id.StartsWith("gf_"))
             {
                 return BuiltInGame;
@@ -172,5 +187,5 @@ namespace Groundfire
     /// (Weapons / Equip: All, GoF2, GoF1, Deep; Commodities: All,
     /// Built in-game, GoF2, GoF1, Deep, Space Cmdr).
     /// </summary>
-    public enum ItemOriginFilter { All, GoF2, GoF1, Deep, BuiltInGame, SpaceCommander }
+    public enum ItemOriginFilter { All, GoF2, GoF1, Deep, BuiltInGame, SpaceCommander, GroundFire }
 }

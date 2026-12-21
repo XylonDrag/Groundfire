@@ -5973,6 +5973,14 @@ namespace Groundfire
             {
                 LavaDamage.Tick(this, health, dt);
             }
+            // Build #451 (Jesse): new GroundFire gear effects
+            // (driving + sky/space/underwater), read once per
+            // frame, player only; NPCs get zeros. The current
+            // slot set matches the environment (sky = Ground
+            // set), so one read serves every mode.
+            EquipmentEffects.Effects groundDrive = IsPlayerVehicle
+                ? EquipmentEffects.GroundDrivingForCurrentVehicle()
+                : new EquipmentEffects.Effects();
             bool flying = IsFlying;
             bool diving = IsDiving;
             // Diving behaves like flying for speed, pitch and exhaust
@@ -6563,7 +6571,9 @@ namespace Groundfire
                         pitchLoopSettling = false;
                         skyPitchHoldActive = true;
                         skyPitchLeveling = false;
-                        flyPitch += skyPitchButtonInput * FlyPitchLoopRate * dt;
+                        // Pitch Servo Array: +40% sky pitch rate.
+                        flyPitch += skyPitchButtonInput * FlyPitchLoopRate
+                            * (1f + groundDrive.SkyPitchPct / 100f) * dt;
                     }
                     else if (skyPitchHoldActive && inSky
                         && !inputBlocked && !stopLatched
@@ -6721,7 +6731,10 @@ namespace Groundfire
                             manualPitchDirection = Mathf.Sign(pitchInput);
                         }
                         flyPitch = Mathf.MoveTowards(
-                            flyPitch, nearestStickTargetPitch, FlyPitchSlewRate * dt);
+                            flyPitch, nearestStickTargetPitch,
+                            FlyPitchSlewRate
+                                * (1f + groundDrive.SkyPitchPct / 100f)
+                                * dt);
                     }
                 }
                 else if (manualDiveFlight)
@@ -6815,8 +6828,12 @@ namespace Groundfire
             {
                 IsBoosting = false;
                 boostLockoutTimer += dt;
-                BoostCharge = Mathf.Min(1f, boostLockoutTimer / BoostLockoutSeconds);
-                if (boostLockoutTimer >= BoostLockoutSeconds)
+                // Rapid Boost Cooler: lockout 60 s -> 35 s.
+                float lockoutSeconds = Mathf.Max(5f,
+                    BoostLockoutSeconds
+                        - groundDrive.GroundBoostLockoutCutSeconds);
+                BoostCharge = Mathf.Min(1f, boostLockoutTimer / lockoutSeconds);
+                if (boostLockoutTimer >= lockoutSeconds)
                 {
                     BoostLockedOut = false;
                     BoostCharge = 1f;
@@ -6825,7 +6842,10 @@ namespace Groundfire
             else if (wantBoost && BoostCharge > 0f)
             {
                 IsBoosting = true;
-                BoostCharge = Mathf.Max(0f, BoostCharge - dt / BoostDurationSeconds);
+                // Auxiliary Boost Reservoir: burn 30 s -> 45 s.
+                BoostCharge = Mathf.Max(0f, BoostCharge - dt
+                    / (BoostDurationSeconds
+                        + groundDrive.GroundBoostExtraSeconds));
                 if (BoostCharge <= 0f)
                 {
                     // Charge spent: the lockout starts now.
@@ -6870,14 +6890,42 @@ namespace Groundfire
             // 2026-11-29 (Jesse): fuel never runs out — the old
             // empty-fuel 5 m/s cap is gone with the fuel drain, so
             // there is no fuel term in the speed path at all.
-            float topSpeed = airborne ? Data.TopSpeed : Data.TopSpeed * (onRoad ? 1f : OffRoadFactor);
+            // Low-Range Transfer Case: off-road factor
+            // 0.75 -> 0.95 (capped at road speed).
+            float offRoadFactor = Mathf.Min(1f, OffRoadFactor
+                + groundDrive.GroundOffRoadPctPoints / 100f);
+            float topSpeed = airborne ? Data.TopSpeed : Data.TopSpeed * (onRoad ? 1f : offRoadFactor);
+            // Build #451 follow-up: sky / space / underwater
+            // top-speed gear, each only in its environment.
+            if (IsPlayerVehicle && airborne)
+            {
+                if (diving)
+                {
+                    topSpeed *= 1f + groundDrive.UnderSpeedPct / 100f;
+                }
+                else if (JumpGateSystem.IsInSpace)
+                {
+                    topSpeed *= 1f + groundDrive.SpaceSpeedPct / 100f;
+                }
+                else if (!MineGateway.IsUnderground)
+                {
+                    topSpeed *= 1f + groundDrive.SkySpeedPct / 100f;
+                }
+            }
             if (IsBoosting)
             {
                 // 2026-11-30 (garage equipment): a fitted GoF2 booster
                 // adds its % to the boost multiplier (Linear +60% up to
                 // Polytron +300%). IsBoosting is player-only, so the
                 // store read here never touches NPCs.
-                topSpeed *= BoostTopSpeedMultiplier + EquipmentEffects.BoostTopSpeedBonus();
+                float envBoostPct = diving
+                    ? groundDrive.UnderBoostPct
+                    : JumpGateSystem.IsInSpace
+                        ? groundDrive.SpaceBoostPct
+                        : groundDrive.SkyBoostPct;
+                topSpeed *= BoostTopSpeedMultiplier
+                    + EquipmentEffects.BoostTopSpeedBonus()
+                    + envBoostPct / 100f;
             }
 
             // 2026-11-29 (Jesse): GoF2-style auto-forward while flying.
@@ -6916,10 +6964,20 @@ namespace Groundfire
                 // #352's zero-speed turn authority excludes the
                 // latch; steer past the dead zone resumes as
                 // before, slider 0% is the turn-in-place route).
+                float envBrakeMult = 1f + (diving
+                    ? groundDrive.UnderBrakePct
+                    : JumpGateSystem.IsInSpace
+                        ? groundDrive.SpaceBrakePct
+                        : groundDrive.SkyBrakePct) / 100f;
+                float envAccelMult = 1f + (diving
+                    ? 0f
+                    : JumpGateSystem.IsInSpace
+                        ? groundDrive.SpaceAccelPct
+                        : groundDrive.SkyAccelPct) / 100f;
                 if (inputBlocked || stopLatched)
                 {
                     targetSpeed = 0f;
-                    rate = BrakeDecel;
+                    rate = BrakeDecel * envBrakeMult;
                 }
                 else if (brake)
                 {
@@ -6937,7 +6995,7 @@ namespace Groundfire
                     targetSpeed = diving
                         ? topSpeed * DiveBrakeMinFraction
                         : (autopilotActive ? topSpeed * FlyBrakeMinFraction : 0f);
-                    rate = BrakeDecel;
+                    rate = BrakeDecel * envBrakeMult;
                 }
                 else
                 {
@@ -6959,7 +7017,8 @@ namespace Groundfire
                             diving ? DiveCruiseFraction : FlyCruiseFraction)
                         : speedSlider;
                     targetSpeed = topSpeed * cruiseFraction;
-                    rate = Data.Accel * (IsBoosting ? BoostAccelMultiplier : 1f);
+                    rate = Data.Accel * envAccelMult
+                        * (IsBoosting ? BoostAccelMultiplier : 1f);
                 }
             }
             else
@@ -6982,9 +7041,11 @@ namespace Groundfire
                     groundThrottle = Mathf.Min(throttle, InputProvider.SpeedSliderFraction);
                 }
 
+                // High-Speed Reverse Gears: +25% reverse.
                 targetSpeed = groundThrottle >= 0f
                     ? groundThrottle * topSpeed
-                    : groundThrottle * topSpeed * ReverseFactor;
+                    : groundThrottle * topSpeed * ReverseFactor
+                        * (1f + groundDrive.GroundReversePct / 100f);
 
                 // v4 fix (reverse): stick-down is brake-then-reverse. While
                 // the vehicle is moving forward, stick-down brakes it to a
@@ -6998,11 +7059,23 @@ namespace Groundfire
                 if (brake || stopLatched || stickBraking)
                 {
                     targetSpeed = 0f;
-                    rate = BrakeDecel;
+                    // Trail Brake Kit: +50% braking while driving.
+                    rate = BrakeDecel
+                        * (1f + groundDrive.GroundBrakePct / 100f);
                 }
                 else if (Mathf.Abs(targetSpeed) > Mathf.Abs(Speed))
                 {
-                    rate = Data.Accel * (IsBoosting ? BoostAccelMultiplier : 1f);
+                    // Launch Gearbox +35% acceleration; AWD
+                    // adds +30% more off-road.
+                    float accelMult = 1f
+                        + groundDrive.GroundAccelPct / 100f;
+                    if (!onRoad)
+                    {
+                        accelMult *= 1f
+                            + groundDrive.GroundAwdAccelPct / 100f;
+                    }
+                    rate = Data.Accel * accelMult
+                        * (IsBoosting ? BoostAccelMultiplier : 1f);
                 }
                 else
                 {
@@ -7159,6 +7232,29 @@ namespace Groundfire
             // input, STOP latch, maneuvers, FLY-off stall, hill
             // jumps, and stunt loops.
             float turnAuthority = speedRatio;
+            // Build #451 follow-up driving gear (ground only):
+            // Power Steering Rack floors low-speed steering
+            // authority at 65%; Downforce Spoiler adds +20%
+            // steering over half top speed.
+            if (IsPlayerVehicle && !airborne && !autopilotActive
+                && !inputBlocked && !stopLatched
+                && maneuverTimer <= 0f)
+            {
+                float steerFloor =
+                    groundDrive.GroundSteeringFloorPct / 100f;
+                if (steerFloor > 0f
+                    && Mathf.Abs(turnAuthority) < steerFloor
+                    && Mathf.Abs(targetSpeed) > 0.001f)
+                {
+                    turnAuthority = (speedRatio < 0f ? -1f : 1f)
+                        * steerFloor;
+                }
+                if (Mathf.Abs(speedRatio) > 0.5f)
+                {
+                    turnAuthority *= 1f
+                        + groundDrive.GroundDownforcePct / 100f;
+                }
+            }
             if (IsPlayerVehicle && !useExternalInput
                 && !autopilotActive && !inputBlocked && !stopLatched
                 && maneuverTimer <= 0f
@@ -7243,7 +7339,13 @@ namespace Groundfire
                             levelNose.y, -1f, 1f)) * Mathf.Rad2Deg;
                     }
                 }
+                // RCS Thruster Grid / Rudder Fin Array:
+                // +35% turn and pitch rate in space / underwater.
+                float envTurnMult = 1f + (manualDiveFlight
+                    ? groundDrive.UnderTurnPct
+                    : groundDrive.SpaceTurnPct) / 100f;
                 float rateDeg = Data.TurnRate * TurnSharpness
+                    * envTurnMult
                     * turnAuthority * Mathf.Rad2Deg;
                 float attitudePitchInput = manualDiveFlight
                     ? divePitchInput : spacePitchInput;
@@ -7268,7 +7370,14 @@ namespace Groundfire
             }
             else
             {
-                heading += steer * Data.TurnRate * TurnSharpness * turnAuthority * dt * Mathf.Rad2Deg
+                // Vector Thruster Vanes: +30% sky turn rate
+                // (sky only — not ground, not the mine).
+                float skyTurnMult = IsPlayerVehicle && flying
+                    && !diving && !JumpGateSystem.IsInSpace
+                    && !MineGateway.IsUnderground
+                    ? 1f + groundDrive.SkyTurnPct / 100f : 1f;
+                heading += steer * Data.TurnRate * TurnSharpness
+                    * skyTurnMult * turnAuthority * dt * Mathf.Rad2Deg
                     + buildingAvoidHeadingDelta;
                 heading = Mathf.Repeat(heading, 360f);
             }
@@ -7283,7 +7392,12 @@ namespace Groundfire
             flyBankTarget = 0f;
             if (IsPlayerVehicle && airborne && !inputBlocked)
             {
-                flyBankTarget = -steer * speedRatio * FlyMaxBankAngle;
+                // Gyro Bank Wings: +40% bank angle in the sky.
+                float bankMult = !diving
+                    && !JumpGateSystem.IsInSpace
+                    ? 1f + groundDrive.SkyBankPct / 100f : 1f;
+                flyBankTarget = -steer * speedRatio
+                    * FlyMaxBankAngle * bankMult;
             }
             // Build #391 / v383: space visual lean targets —
             // proportional to deflection (not speed, so it reads
@@ -7362,9 +7476,19 @@ namespace Groundfire
                     driftSteerSmallTimer += dt;
                 }
                 bool driftGround = !airborne && !airJumping && !loopActive;
+                // Drift Steering Kit: engage from 40% speed
+                // (stock 50%), slide to 25 deg (stock 15).
+                float driftSpeedFraction =
+                    groundDrive.GroundDriftSpeedPct > 0f
+                        ? groundDrive.GroundDriftSpeedPct / 100f
+                        : DriftSpeedFraction;
+                float driftMaxAngle =
+                    groundDrive.GroundDriftMaxAngle > 0f
+                        ? groundDrive.GroundDriftMaxAngle
+                        : DriftMaxAngle;
                 bool driftCanEngage = IsPlayerVehicle && !inputBlocked
                     && !autopilotActive && driftGround
-                    && speedRatio > DriftSpeedFraction
+                    && speedRatio > driftSpeedFraction
                     && Mathf.Abs(steer) >= DriftSteerLock
                     && driftSteerSmallTimer <= DriftSuddenWindow;
                 if (driftCanEngage)
@@ -7372,13 +7496,13 @@ namespace Groundfire
                     driftEngaged = true;
                 }
                 else if (driftEngaged
-                    && (Mathf.Abs(steer) < DriftSteerHold || speedRatio <= DriftSpeedFraction))
+                    && (Mathf.Abs(steer) < DriftSteerHold || speedRatio <= driftSpeedFraction))
                 {
                     driftEngaged = false;
                 }
                 if (driftEngaged)
                 {
-                    float driftTarget = Mathf.Sign(steer) * DriftMaxAngle;
+                    float driftTarget = Mathf.Sign(steer) * driftMaxAngle;
                     driftAngle = Mathf.MoveTowards(driftAngle, driftTarget, DriftAttackRate * dt);
                 }
                 else
@@ -7583,8 +7707,11 @@ namespace Groundfire
             // the descent rate all agree.
             if (verticalDive != 0f)
             {
-                pos = transform.position + new Vector3(0f, verticalDive, 0f) * Speed * dt;
-                Velocity = new Vector3(0f, verticalDive, 0f) * Speed;
+                // Ballast Pump Kit: +50% dive/ascend speed.
+                float verticalSpeed = Speed
+                    * (1f + groundDrive.UnderVerticalPct / 100f);
+                pos = transform.position + new Vector3(0f, verticalDive, 0f) * verticalSpeed * dt;
+                Velocity = new Vector3(0f, verticalDive, 0f) * verticalSpeed;
             }
 
             // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN —
@@ -9663,6 +9790,16 @@ namespace Groundfire
             collisionDamageTimes[npcHealth] = now;
 
             float amount = CollisionDamageAmount;
+            // Build #451 follow-up: Reinforced Ram Plate —
+            // +100% collision damage DEALT while driving.
+            // The player's own intake stays the base amount.
+            float dealt = amount;
+            if (!IsFlying && !IsDiving)
+            {
+                dealt *= 1f + EquipmentEffects
+                    .GroundDrivingForCurrentVehicle()
+                    .GroundRamPct / 100f;
+            }
             if (npc != null && !npc.IsHostile && npc.PlayerHitCount < NpcAI.HitsToProvoke)
             {
                 // Unprovoked neutral: clamp the tick so the hull
@@ -9674,10 +9811,10 @@ namespace Groundfire
                 {
                     return;
                 }
-                amount = Mathf.Min(amount, safe);
+                dealt = Mathf.Min(dealt, safe);
             }
 
-            npcHealth.ApplyCollisionDamage(amount);
+            npcHealth.ApplyCollisionDamage(dealt);
             ApplyPlayerCollisionDamage(amount);
         }
 
@@ -9939,8 +10076,13 @@ namespace Groundfire
                     if (hFwd > groundY + 0.1f && hAhead < groundY - 0.2f)
                     {
                         float slope = Mathf.Atan2(hFwd - hBack, 3.2f);
-                        airJumpVy = Mathf.Clamp(Speed * Mathf.Sin(slope),
-                            HillJumpMinVy, HillJumpMaxVy);
+                        // Jump Shocks: +40% launch (cap too).
+                        float jumpMult = 1f + EquipmentEffects
+                            .GroundDrivingForCurrentVehicle()
+                            .GroundJumpPct / 100f;
+                        airJumpVy = Mathf.Clamp(
+                            Speed * Mathf.Sin(slope) * jumpMult,
+                            HillJumpMinVy, HillJumpMaxVy * jumpMult);
                         airJumping = true;
                         // Build #29: the air-control state starts from
                         // the takeoff attitude (pitch) with no yaw

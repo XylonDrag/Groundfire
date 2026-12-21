@@ -115,19 +115,22 @@ namespace Groundfire
             EquipmentDef def = string.IsNullOrEmpty(id)
                 ? null : EquipmentCatalogue.Find(id);
             Sprite sprite = null;
+            // Build #451 (Jesse): a per-item creative icon
+            // wins first — the new ground equipment each has
+            // its own equipment_gf_ground_*.png.
+            if (!string.IsNullOrEmpty(id))
+            {
+                sprite = ForResource("equipment_" + id);
+            }
             // Build #444 (Jesse): creative ground-equipment
             // functional icons — Ground-purpose equipment
-            // shows its ground function icon (terrain +
-            // category symbol) first.
-            if (def != null
+            // without its own icon shows its ground function
+            // icon (terrain + category symbol).
+            if (sprite == null && def != null
                 && ItemPurposes.ForEquipment(def)
                     == ItemPurpose.Ground)
             {
                 sprite = ForGroundEquipment(def.Category);
-            }
-            if (sprite == null && !string.IsNullOrEmpty(id))
-            {
-                sprite = ForResource("equipment_" + id);
             }
             if (sprite == null && def != null)
             {

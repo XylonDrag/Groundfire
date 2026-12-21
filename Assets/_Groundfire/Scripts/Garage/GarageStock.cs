@@ -464,8 +464,37 @@ namespace Groundfire
         public static bool IsEquipmentStocked(EquipmentDef def,
             TownId town, bool owned)
         {
-            return def != null
-                && IsItemStocked(def.Id, def.Name, town, owned);
+            if (def == null)
+            {
+                return false;
+            }
+            // Build #451 (Jesse): the new GroundFire equipment
+            // is stocked at every regular / faction garage (so
+            // it can be found and bought), never at Void /
+            // Dune stations; underwater gear also at water
+            // stations, the rest not there. Owned always
+            // listed, Void Boss stocks everything.
+            // (Stock gate is Jewel's call.)
+            if (EquipmentCatalogue.IsNewGroundFireEquipment(def))
+            {
+                if (owned || town == TownId.VoidBossStation)
+                {
+                    return true;
+                }
+                StockKind kind = KindForTown(town);
+                if (kind == StockKind.Void
+                    || kind == StockKind.Dune)
+                {
+                    return false;
+                }
+                if (kind == StockKind.Underwater)
+                {
+                    return def.Id.StartsWith("gf_underwater_",
+                        System.StringComparison.Ordinal);
+                }
+                return true;
+            }
+            return IsItemStocked(def.Id, def.Name, town, owned);
         }
 
         public static bool IsCommodityStocked(CommodityId commodity,
