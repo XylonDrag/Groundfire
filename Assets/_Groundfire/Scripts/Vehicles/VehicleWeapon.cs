@@ -813,9 +813,17 @@ namespace Groundfire
                     transform.position);
             }
 
+            WeaponDef singleDef = IsPlayerControlled
+                ? FittedPrimaryDef() : null;
+            if (singleDef != null && singleDef.IsScatterGun)
+            {
+                FireScatterShot(singleDef, rayOrigin, rayDir, damage,
+                    holdTime, tracerBase);
+                return;
+            }
             FireProjectiles(rayOrigin, rayDir, damage, CurrentRange,
                 CurrentProjectilesPerShot, holdTime, tracerBase,
-                IsPlayerControlled ? FittedPrimaryDef() : null);
+                singleDef);
         }
 
         /// <summary>
@@ -834,9 +842,109 @@ namespace Groundfire
                 ? 1f / fireRate : TracerLifetime;
             AudioManager.PlayPrimaryFire(def, 1f,
                 MobileControls.AutoFireOn);
+            if (def.IsScatterGun)
+            {
+                FireScatterShot(def, rayOrigin, rayDir, damage,
+                    holdTime, tracerBase);
+                return;
+            }
             FireProjectiles(rayOrigin, rayDir, damage, def.Range,
                 Mathf.Max(1, def.ProjectilesPerShot), holdTime, tracerBase,
                 def);
+        }
+
+        /// <summary>
+        /// Build #452 (Jesse): GroundFire scatter gun — one
+        /// trigger pull shoots up to 8 RANDOM enemies at once.
+        /// Candidates: live hostile NPCs (NpcSpawner.
+        /// GetAllLiveNpcs, IsHostile, not wingmen) and live
+        /// raiders, inside the weapon's range and the vehicle's
+        /// forward hemisphere (primaries never shoot backward).
+        /// The pool is shuffled and the first 8 are hit, each
+        /// taking the tier's full Damage (equipment multiplier
+        /// already applied by the caller), each drawing its own
+        /// tracer from the muzzle. Fewer than 8 enemies in
+        /// range: all of them are hit. No enemies: the shot
+        /// still fires straight ahead (one tracer, no damage),
+        /// so the pull is never a silent no-op.
+        /// </summary>
+        private void FireScatterShot(WeaponDef def, Vector3 rayOrigin,
+            Vector3 rayDir, float damage, float holdTime, int tracerBase)
+        {
+            Vector3 muzzlePos = Muzzle != null
+                ? Muzzle.position : transform.position;
+            List<VehicleHealth> pool = new List<VehicleHealth>();
+            List<Vector3> points = new List<Vector3>();
+            float range = def.Range;
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc == null || !npc.IsHostile || npc.IsWingman)
+                {
+                    continue;
+                }
+                AddScatterCandidate(npc.transform, range, pool, points);
+            }
+            if (RaiderSpawner.Instance != null)
+            {
+                List<RaiderAI> raiders =
+                    RaiderSpawner.Instance.GetLiveRaiders();
+                for (int i = 0; i < raiders.Count; i++)
+                {
+                    if (raiders[i] != null)
+                    {
+                        AddScatterCandidate(raiders[i].transform,
+                            range, pool, points);
+                    }
+                }
+            }
+            // Shuffle: random enemies, not the nearest 8.
+            for (int i = pool.Count - 1; i > 0; i--)
+            {
+                int j = Random.Range(0, i + 1);
+                VehicleHealth hv = pool[i]; pool[i] = pool[j]; pool[j] = hv;
+                Vector3 pv = points[i]; points[i] = points[j]; points[j] = pv;
+            }
+            int hits = System.Math.Min(8, pool.Count);
+            if (hits == 0)
+            {
+                ShowTracer(tracerBase, muzzlePos,
+                    rayOrigin + rayDir * range, holdTime);
+                ShowMuzzleFlash(tracerBase, muzzlePos);
+                return;
+            }
+            for (int i = 0; i < hits; i++)
+            {
+                pool[i].ApplyDamage(damage);
+                ShowTracer(tracerBase + i, muzzlePos, points[i],
+                    holdTime);
+                if (i == 0)
+                {
+                    ShowMuzzleFlash(tracerBase, muzzlePos);
+                }
+            }
+        }
+
+        private void AddScatterCandidate(Transform enemy, float range,
+            List<VehicleHealth> pool, List<Vector3> points)
+        {
+            Vector3 aim = enemy.position + Vector3.up * 1.2f;
+            Vector3 to = aim - transform.position;
+            if (to.sqrMagnitude > range * range
+                || Vector3.Dot(to, transform.forward) <= 0f)
+            {
+                return;
+            }
+            VehicleHealth health =
+                enemy.GetComponent<VehicleHealth>();
+            if (health == null || health == ownHealth
+                || health.Health <= 0f || pool.Contains(health))
+            {
+                return;
+            }
+            pool.Add(health);
+            points.Add(aim);
         }
 
         /// <summary>

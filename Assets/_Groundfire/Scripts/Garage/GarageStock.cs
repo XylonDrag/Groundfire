@@ -456,8 +456,27 @@ namespace Groundfire
         public static bool IsWeaponStocked(WeaponDef def, TownId town,
             bool owned)
         {
-            return def != null
-                && (town == TownId.VoidBossStation || !def.NotBuyable)
+            if (def == null)
+            {
+                return false;
+            }
+            // Build #452 (Jesse): GroundFire scatter guns
+            // stocked at every regular / faction garage (same
+            // gate as the GroundFire equipment, build #451),
+            // never Void / Dune / water unless owned; Void
+            // Boss stocks all. (Stock gate is Jewel's call.)
+            if (def.IsScatterGun)
+            {
+                if (owned || town == TownId.VoidBossStation)
+                {
+                    return true;
+                }
+                StockKind kind = KindForTown(town);
+                return kind != StockKind.Void
+                    && kind != StockKind.Dune
+                    && kind != StockKind.Underwater;
+            }
+            return (town == TownId.VoidBossStation || !def.NotBuyable)
                 && IsItemStocked(def.Id, def.Name, town, owned);
         }
 

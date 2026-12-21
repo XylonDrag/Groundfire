@@ -2302,8 +2302,11 @@ namespace Groundfire
                 }
                 : new ItemOriginFilter[]
                 {
-                    ItemOriginFilter.All, ItemOriginFilter.GoF2,
-                    ItemOriginFilter.GoF1, ItemOriginFilter.Deep
+                    // Build #452 (Jesse): GroundFire scatter
+                    // guns — GroundFire chip on Weapons too.
+                    ItemOriginFilter.All, ItemOriginFilter.GroundFire,
+                    ItemOriginFilter.GoF2, ItemOriginFilter.GoF1,
+                    ItemOriginFilter.Deep
                 };
             string[] labels = new string[options.Length];
             System.Action<int>[] actions = new System.Action<int>[options.Length];
@@ -3389,7 +3392,8 @@ namespace Groundfire
                     || option == ItemOriginFilter.Deep
                     || option == ItemOriginFilter.SpaceCommander;
             }
-            if (currentTab == GarageTab.Equipment
+            if ((currentTab == GarageTab.Equipment
+                    || currentTab == GarageTab.Weapons)
                 && option == ItemOriginFilter.GroundFire)
             {
                 return true;

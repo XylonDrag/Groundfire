@@ -153,6 +153,20 @@ namespace Groundfire
             get { return Id == "gof2_179"; }
         }
 
+        /// <summary>Build #452 (Jesse): GroundFire scatter gun —
+        /// one trigger pull shoots up to 8 RANDOM enemies at
+        /// once (VehicleWeapon.FireScatterShot), each taking
+        /// this weapon's Damage. Four tiers; tier 4 is maximum
+        /// damage. Ids gf_scatter_001-004, GroundFire origin.</summary>
+        public bool IsScatterGun
+        {
+            get
+            {
+                return Id != null && Id.StartsWith("gf_scatter_",
+                    System.StringComparison.Ordinal);
+            }
+        }
+
         public bool IsEmpIon
         {
             get
@@ -576,6 +590,19 @@ namespace Groundfire
             new WeaponDef("deep_012", 12, "Barracuda", WeaponRole.Secondary, 20, 1.50f, 16176, 14375, 4300, 1430f, "Deep torpedo — guided, fire-and-forget; raw Deep charge 4300 ms, 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs; Deep speed 5 (slow); missile speed/lifetime fall back to Edo values (Deep stores none)"),
             new WeaponDef("deep_013", 13, "Piranha", WeaponRole.Secondary, 30, 1.50f, 37786, 36875, 4000, 1330f, "Deep torpedo — improved warhead, considerable speed; raw Deep charge 4000 ms; Deep speed 9"),
             new WeaponDef("deep_014", 14, "Serpent", WeaponRole.Secondary, 50, 1.50f, 66838, 62500, 6800, 2260f, "Deep torpedo — high-explosive warhead, enormous velocity; raw Deep charge 6800 ms; Deep speed 12"),
+            // --- GroundFire scatter guns (build #452, Jesse:
+            // "new scatter gun for GroundFire category that will
+            // shoot 8 random enemies at once, make 4 tier levels,
+            // 4th tier is maximum damage"). Primary role, fits
+            // any primary slot in any set. Each pull hits up to
+            // 8 random hostile enemies in range, each taking the
+            // tier's Damage. Names/prices/rates/ranges Jewel's
+            // calls; tier 4 damage 120 = the catalogue's maximum
+            // primary damage (M6 A4 Raccoon). ---
+            new WeaponDef("gf_scatter_001", 1, "Scatter Gun Tier 1", WeaponRole.Primary, 15, 1.00f, 8000, 0, 1000, 2500f, "GroundFire scatter gun Tier 1 — one shot hits up to 8 random enemies at once, 15 damage each", 1500f, 1.7f, projectilesPerShot: 8),
+            new WeaponDef("gf_scatter_002", 2, "Scatter Gun Tier 2", WeaponRole.Primary, 30, 1.00f, 18000, 0, 1000, 2800f, "GroundFire scatter gun Tier 2 — one shot hits up to 8 random enemies at once, 30 damage each", 1600f, 1.8f, projectilesPerShot: 8),
+            new WeaponDef("gf_scatter_003", 3, "Scatter Gun Tier 3", WeaponRole.Primary, 60, 0.90f, 38000, 0, 1100, 3100f, "GroundFire scatter gun Tier 3 — one shot hits up to 8 random enemies at once, 60 damage each", 1700f, 1.9f, projectilesPerShot: 8),
+            new WeaponDef("gf_scatter_004", 4, "Scatter Gun Tier 4", WeaponRole.Primary, 120, 0.80f, 75000, 0, 1250, 3500f, "GroundFire scatter gun Tier 4 — MAXIMUM damage: one shot hits up to 8 random enemies at once, 120 damage each", 1800f, 2f, projectilesPerShot: 8),
             new WeaponDef("deep_042", 42, "Eclipse", WeaponRole.Primary, 40, 1.08f, 50000, 0, 930, 500f, "Deep station gun — STORY-ONLY, NOT SOLD in Deep (price 0–0 in equipment.txt); bought on the black market from Fenko after killing bounty hunter Raoul. In Groundfire it is a quest reward, NOT a shop item (NotBuyable) — GarageUI must skip it in the shop list", notBuyable: true),
         };
 
