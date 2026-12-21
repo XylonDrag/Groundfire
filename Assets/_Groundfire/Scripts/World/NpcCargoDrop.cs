@@ -40,6 +40,15 @@ namespace Groundfire
     ///     once space frees up. A weapon / equipment drop is
     ///     indivisible: if its tonnage does not fit the free
     ///     cargo space it stays floating whole. Toasts say so.
+    ///   - Build #450 (Jesse 2026-12-21): if the cargo is
+    ///     full the tractor beam REFUSES to draw the drop in
+    ///     at all — no lock ray, no pull, no homing — and a
+    ///     message near the top of the screen says "Your
+    ///     cargo is full." (throttled, once per 5 s across
+    ///     all drops). The crate keeps floating and the beam
+    ///     draws it in once space frees up. The same refusal
+    ///     covers an indivisible weapon / equipment drop
+    ///     heavier than the free space.
     ///   - No tractor beam: no collection (Jesse's rule as
     ///     stated) — the crate just floats, labelled, for
     ///     5 minutes, and disappears early if the player moves
@@ -98,6 +107,11 @@ namespace Groundfire
         private static readonly List<NpcCargoDrop> active =
             new List<NpcCargoDrop>();
         public static int ActiveCount { get { return active.Count; } }
+
+        // Build #450 (Jesse): "Your cargo is full." refusal
+        // toast throttle — shared by every floating drop so
+        // several crates cannot spam it frame after frame.
+        private static float nextCargoFullToastAt;
 
         /// <summary>Roll one NPC's carried cargo (1-50 t,
         /// equal thirds commodity / weapon / equipment,
@@ -382,10 +396,24 @@ namespace Groundfire
                 {
                     retryTimer -= dt;
                 }
+                // Build #450 (Jesse): cargo full — the beam
+                // refuses to draw this drop in at all (no
+                // pull slot, no homing, no ray) and says so
+                // near the top of the screen. The crate keeps
+                // floating; freeing space lets the beam take
+                // it on a later frame.
+                bool cargoRefused = !CanFitInCargo();
+                if (cargoRefused && lockTimer <= 0f
+                    && retryTimer <= 0f
+                    && InBeamArc(ship, beamId))
+                {
+                    ToastCargoFull();
+                }
                 // Build #417 (Jesse): items at a time by
                 // beam type, max three beams, shared with
                 // asteroid fragments.
-                homing = lockTimer <= 0f && retryTimer <= 0f
+                homing = !cargoRefused
+                    && lockTimer <= 0f && retryTimer <= 0f
                     && InBeamArc(ship, beamId)
                     && AsteroidMining.TryClaimTractorPull(this,
                         beamId);
@@ -424,8 +452,10 @@ namespace Groundfire
             }
             transform.position += velocity * dt;
             transform.Rotate(Vector3.up, 30f * dt, Space.Self);
-            UpdateRay(homing || (beam != null && lockTimer > 0f),
-                ship);
+            // Build #450: no ray either while the beam is
+            // refusing a full cargo — nothing is drawn in.
+            UpdateRay(homing || (beam != null && lockTimer > 0f
+                && CanFitInCargo()), ship);
         }
 
         private bool InBeamArc(Transform ship, string id)
@@ -471,13 +501,45 @@ namespace Groundfire
             ray.SetPosition(1, transform.position);
         }
 
-        private void Collect()
+        private static int FreeCargoTons()
         {
             EconomyManager economy = EconomyManager.Instance;
-            int free = economy != null
+            return economy != null
                 ? Mathf.Max(0,
                     economy.CargoCapacity - economy.CargoUsed)
                 : 0;
+        }
+
+        /// <summary>Build #450 (Jesse): can this drop be taken
+        /// at all right now? A commodity needs any free ton
+        /// (partial loads still draw in); a weapon / equipment
+        /// copy is indivisible and needs its whole tonnage.</summary>
+        private bool CanFitInCargo()
+        {
+            int free = FreeCargoTons();
+            return Kind == DropKind.Commodity
+                ? free > 0
+                : Tons <= free;
+        }
+
+        /// <summary>Build #450 (Jesse): "Your cargo is full."
+        /// near the top of the screen (the HUD toast is
+        /// top-centre anchored), at most once per 5 s across
+        /// all floating drops.</summary>
+        private static void ToastCargoFull()
+        {
+            if (Time.time < nextCargoFullToastAt)
+            {
+                return;
+            }
+            nextCargoFullToastAt = Time.time + 5f;
+            Toast("Your cargo is full.");
+        }
+
+        private void Collect()
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            int free = FreeCargoTons();
 
             if (Kind == DropKind.Commodity)
             {
@@ -499,10 +561,11 @@ namespace Groundfire
                 retryTimer = RetrySeconds;
                 velocity = Vector3.zero;
                 Toast(added > 0
-                    ? "Cargo full — +" + added + " t " + DisplayName
-                        + " taken, " + Tons + " t still floating."
-                    : "Cargo full — " + Tons + " t " + DisplayName
-                        + " left floating.");
+                    ? "Your cargo is full — +" + added + " t "
+                        + DisplayName + " taken, " + Tons
+                        + " t still floating."
+                    : "Your cargo is full — " + Tons + " t "
+                        + DisplayName + " left floating.");
                 return;
             }
 
@@ -513,8 +576,8 @@ namespace Groundfire
             {
                 retryTimer = RetrySeconds;
                 velocity = Vector3.zero;
-                Toast("Cargo full — " + Tons + " t " + DisplayName
-                    + " left floating.");
+                Toast("Your cargo is full — " + Tons + " t "
+                    + DisplayName + " left floating.");
                 return;
             }
             bool owned = Kind == DropKind.Weapon
