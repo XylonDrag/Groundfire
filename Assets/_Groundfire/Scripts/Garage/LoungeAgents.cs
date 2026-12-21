@@ -26,8 +26,14 @@ namespace Groundfire
     /// the roster derives the world from the TownId via
     /// WorldData.WorldOf, so future worlds get lounges automatically.
     ///
-    /// Portraits: GoF3D grid (28, §4.2) for the agent card, GoF3
-    /// Manticore for the large detail portrait (§4.3). Voices: GoF2
+    /// Portraits (build #463, Jesse): the ORIGINAL GoF2 agent art
+    /// -- the bar-visitor silhouettes (visitor_*.aei from the GoF2
+    /// FHD OBB; GoF2 has no 2D character portraits, design §4.6),
+    /// staged as Resources/Lounge/Portraits/Gof2_&lt;Race&gt;.png --
+    /// for both the agent card and the large detail portrait, all
+    /// 7 voice races incl. Nivelian. The GoF3D grid (§4.2) and
+    /// GoF3 Manticore (§4.3) arrays below stay as fallback data
+    /// only; the portrait lookups no longer use them. Voices: GoF2
     /// FSB banks, staged as Resources/Audio/Lounge/&lt;FSB sample
     /// name&gt;.mp3 (§5.5). Names: GoF2 OBB pools (LoungeNames.cs).
     /// </summary>
@@ -179,7 +185,38 @@ namespace Groundfire
 
         // ---------- portraits (design §4) ----------
 
+        /// <summary>Build #463 (Jesse): the original GoF2 agent
+        /// portrait for a voice race — the bar-visitor silhouette
+        /// texture (visitor_*.aei, GoF2 FHD OBB), upper-body crop,
+        /// gamma-lifted over a lounge-blue backdrop (the silhouettes
+        /// are near-black in the original; lift/backdrop are
+        /// Jewel's calls). One portrait per race, so the card and
+        /// detail lookups ignore the portrait index.</summary>
+        public static string GoF2PortraitResource(LoungeVoiceRace race)
+        {
+            switch (race)
+            {
+                case LoungeVoiceRace.Bobolan:
+                    return "Lounge/Portraits/Gof2_Bobolan";
+                case LoungeVoiceRace.Grey:
+                    return "Lounge/Portraits/Gof2_Grey";
+                case LoungeVoiceRace.Multipod:
+                    return "Lounge/Portraits/Gof2_Multipod";
+                case LoungeVoiceRace.Nivelian:
+                    return "Lounge/Portraits/Gof2_Nivelian";
+                case LoungeVoiceRace.TerranFemale:
+                    return "Lounge/Portraits/Gof2_TerranFemale";
+                case LoungeVoiceRace.TerranMale:
+                    return "Lounge/Portraits/Gof2_TerranMale";
+                case LoungeVoiceRace.Vossk:
+                    return "Lounge/Portraits/Gof2_Vossk";
+            }
+            return "Lounge/Portraits/Gof2_TerranMale";
+        }
+
         /// <summary>GoF3D grid portraits per voice race (design §4.2 —
+        /// FALLBACK DATA since build #463: kept in code, no longer
+        /// returned by PortraitResource/DetailPortraitResource. (
         /// the cell→race table, in cell order). The staged file is
         /// Resources/Lounge/Portraits/Gof3d_&lt;Race&gt;_&lt;nn&gt;.png,
         /// upscaled to 256x256. Terran is split by gender from the
@@ -198,16 +235,11 @@ namespace Groundfire
                 case LoungeVoiceRace.Multipod:
                     return new string[] { "Gof3d_Octopod_01", "Gof3d_Octopod_02" };
                 case LoungeVoiceRace.Nivelian:
-                    // No 2D Nivelian portrait in either source (design
-                    // §4.5). The portraits worker attempted the GoF2
-                    // 3D bar-visitor render: bar_visitor_nivelian.aem
-                    // is a flat 13-vertex billboard quad, and its
-                    // texture is a near-black hooded figure (mean
-                    // brightness 4.9/255, no facial detail) — no
-                    // portrait was staged and none was faked. The
-                    // empty array makes both portrait resources null,
-                    // so LoungeUI shows the dark silhouette + race
-                    // name instead.
+                    // No 2D Nivelian portrait in either GoF3D/Manticore
+                    // source (design §4.5), so this fallback array is
+                    // empty. Since build #463 Nivelian agents show the
+                    // original GoF2 bar-visitor portrait instead
+                    // (Gof2_Nivelian, gamma-lifted) like every race.
                     return new string[0];
                 case LoungeVoiceRace.TerranFemale:
                     return new string[] { "Gof3d_Terran_02", "Gof3d_Terran_05" };
@@ -230,33 +262,14 @@ namespace Groundfire
             return new string[0];
         }
 
-        /// <summary>The large detail portrait for a race + index.
-        /// GoF3 Manticore portraits are the preferred source (design
-        /// §4.3, §4.7); a race with no Manticore portrait falls back
-        /// to its GoF3D card portrait shown large; a race with neither
-        /// (Nivelian) returns null and LoungeUI shows the dark
-        /// silhouette + race name. Manticore file names are
-        /// Gof3_&lt;Race&gt;_&lt;nn&gt;.png (LOUNGE_PORTRAIT_MANIFEST.md).
-        /// Terran Manticore is split by gender from the manifest's
-        /// eye-checked descriptions: female = 01 (dark hair, pink
-        /// streak), 02 (blonde woman), 04 (blonde, glasses), 05 (punk,
-        /// green/blue hair); male = 03 (dark-haired man), 06 (bald,
-        /// scarred man).</summary>
+        /// <summary>The large detail portrait for a race. Build
+        /// #463 (Jesse): the original GoF2 bar-visitor portrait
+        /// (GoF2PortraitResource) for every race incl. Nivelian;
+        /// the index is unused (one portrait per race) and kept
+        /// only for the existing call shape.</summary>
         public static string DetailPortraitResource(LoungeVoiceRace race, int index)
         {
-            string[] manticore = ManticorePortraits(race);
-            if (manticore.Length > 0)
-            {
-                int i = Mathf.Clamp(index, 0, manticore.Length - 1);
-                return "Lounge/Portraits/" + manticore[i];
-            }
-            string[] gof3d = GoF3DPortraits(race);
-            if (gof3d.Length == 0)
-            {
-                return null;
-            }
-            int j = Mathf.Clamp(index, 0, gof3d.Length - 1);
-            return "Lounge/Portraits/" + gof3d[j];
+            return GoF2PortraitResource(race);
         }
 
         /// <summary>The GoF3 Manticore detail portraits per voice race
@@ -293,16 +306,13 @@ namespace Groundfire
             return new string[0];
         }
 
-        /// <summary>The card portrait resource path for a race + index.</summary>
+        /// <summary>The card portrait resource path for a race.
+        /// Build #463 (Jesse): the original GoF2 bar-visitor
+        /// portrait for every race incl. Nivelian; the index is
+        /// unused (one portrait per race).</summary>
         public static string PortraitResource(LoungeVoiceRace race, int index)
         {
-            string[] portraits = GoF3DPortraits(race);
-            if (portraits.Length == 0)
-            {
-                return null;
-            }
-            int i = Mathf.Clamp(index, 0, portraits.Length - 1);
-            return "Lounge/Portraits/" + portraits[i];
+            return GoF2PortraitResource(race);
         }
 
         // ---------- world → race weighting (design §3.2) ----------
@@ -586,12 +596,16 @@ namespace Groundfire
             agent.Species = SpeciesForVoiceRace(race);
             agent.IsFemale = race == LoungeVoiceRace.TerranFemale;
             agent.RaceLabel = RaceLabel(race);
-            int portraitIndex = rng.Next(GoF3DPortraits(race).Length);
+            int portraitCount = GoF3DPortraits(race).Length;
+            int portraitIndex = portraitCount > 0 ? rng.Next(portraitCount) : 0;
             agent.PortraitResource = PortraitResource(race, portraitIndex);
             agent.DetailPortraitResource = DetailPortraitResource(race, portraitIndex);
             return agent;
         }
 
+        // Build #463: the index no longer selects the shown
+        // portrait (one original GoF2 portrait per race); it is
+        // kept deterministic so the roster shape is unchanged.
         private static int PickPortraitIndex(LoungeVoiceRace race, TownId town, int slot, System.Random rng)
         {
             string[] portraits = GoF3DPortraits(race);

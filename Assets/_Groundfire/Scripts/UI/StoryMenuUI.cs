@@ -332,6 +332,27 @@ namespace Groundfire
             headerSize.minHeight = 56f;
             headerSize.flexibleWidth = 1f;
 
+            // Build #463 (Jesse): Paloma's profile picture beside
+            // the title (she reads the story from PLAY). 56x56 in
+            // the header row; the title keeps the flexible width,
+            // so PLAY/PAUSE/CLOSE do not move or shrink.
+            Texture2D palomaTexture =
+                Resources.Load<Texture2D>("VoicePortraits/Paloma");
+            if (palomaTexture != null)
+            {
+                GameObject palomaObj = new GameObject("PalomaPortrait");
+                palomaObj.transform.SetParent(headerGO.transform, false);
+                RawImage palomaImage = palomaObj.AddComponent<RawImage>();
+                palomaImage.texture = palomaTexture;
+                palomaImage.raycastTarget = false;
+                LayoutElement palomaSize =
+                    palomaObj.AddComponent<LayoutElement>();
+                palomaSize.minWidth = 56f;
+                palomaSize.preferredWidth = 56f;
+                palomaSize.minHeight = 56f;
+                palomaSize.preferredHeight = 56f;
+            }
+
             Text title = CreateText(headerGO.transform, "STORY", 30,
                 new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleLeft);
             LayoutElement titleSize = title.gameObject.AddComponent<LayoutElement>();

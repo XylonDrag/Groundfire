@@ -160,6 +160,13 @@ namespace Groundfire
                 "Male American AI voice",
                 "Non-commercial fan project", "",
                 "\"Your craft has been repaired and refueled, be safe out there\" — played 60 seconds after docking at a hangar, if still docked"),
+            // Build #463 (Jesse): new profile pictures for every
+            // AI voice that had none.
+            new CreditEntry("THE GAME",
+                "Voice profile pictures (Mara, Vex, Kess, Orrux, pirate captain, announcer, Paloma, Keith, station control, repair engineer)",
+                "AI-generated for GroundFire",
+                "Non-commercial fan project", "",
+                "New character profile pictures generated for GroundFire's AI voices — shown in mission dialogue, the STORY header, the Void-incursion announcement, and while the docking / undocking / repaired lines play. New designs made for this game, not portraits from any source game"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),
@@ -637,6 +644,11 @@ namespace Groundfire
                 "Galaxy on Fire 2 — Space Lounge agent voice lines",
                 "Fishlabs", "Galaxy on Fire 2", "",
                 "The lounge greeting lines (336), UI voice barks (9) and lounge ambience loops are from Galaxy on Fire 2 (Fishlabs) — the game's own audio banks FMOD_GOF2_LOUNGE_eng.fsb, FMOD_GOF2_VOICE_eng.fsb and FMOD_GOF2_SFX_STATION_LOUNGE.fsb in the FHD Android OBB (package net.fishlabs.gof2hdallandroid2012). Used under the game's fan-project / non-commercial scope."),
+            // Build #463 (Jesse): the original GoF2 agent portraits.
+            new CreditEntry("SOURCE GAMES",
+                "Galaxy on Fire 2 — Space Lounge agent portraits",
+                "Fishlabs", "Galaxy on Fire 2", "",
+                "The lounge agents' portraits are Galaxy on Fire 2's own bar-visitor character textures (visitor_*.aei for Terran male/female, Vossk, Nivelian, Grey, Multipod and Bobolan) from the FHD Android OBB (package net.fishlabs.gof2hdallandroid2012) — Galaxy on Fire 2 has no 2D character portraits, so these bar-visitor silhouettes are its original agent art, shown brightened over a lounge-blue backdrop. Used under the game's fan-project / non-commercial scope."),
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire 2 — Space Lounge agent names",
                 "Fishlabs", "Galaxy on Fire 2", "",
@@ -644,11 +656,11 @@ namespace Groundfire
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire 3D — Character portraits",
                 "Fishlabs", "Galaxy on Fire 3D", "",
-                "The 28 small character portraits in the hangar lounges are from Galaxy on Fire 3D (the first Galaxy on Fire game, iOS v1.1.5), main_menu.aei. Used under the game's fan-project / non-commercial scope."),
+                "The 28 small character portraits formerly shown in the hangar lounges are from Galaxy on Fire 3D (the first Galaxy on Fire game, iOS v1.1.5), main_menu.aei; since build #463 the lounges show Galaxy on Fire 2's own bar-visitor portraits instead. Used under the game's fan-project / non-commercial scope."),
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire 3: Manticore — Character portraits",
                 "DS Fishlabs", "Galaxy on Fire 3: Manticore", "",
-                "The large character portraits in the hangar lounges are from Galaxy on Fire 3: Manticore — data from the game's own files (package com.dsfishlabs.gofmanticore). Used under the game's fan-project / non-commercial scope."),
+                "The large character portraits formerly shown in the hangar lounges are from Galaxy on Fire 3: Manticore — data from the game's own files (package com.dsfishlabs.gofmanticore); since build #463 the lounges show Galaxy on Fire 2's own bar-visitor portraits instead. Used under the game's fan-project / non-commercial scope."),
             // 2026-12-08 build 257: the Midorian jumpgate emblem is
             // a FAN recreation, not a Fishlabs asset — the Mido
             // Confederation logo by Forrixxx on ArtStation, redrawn

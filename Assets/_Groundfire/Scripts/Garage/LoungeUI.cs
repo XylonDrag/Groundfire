@@ -9,8 +9,9 @@ namespace Groundfire
     /// the garage. One lounge per hangar (all 372 towns, all 16
     /// worlds), 4 agents per lounge, fixed by TownId (see
     /// LoungeAgents.GetRoster). The panel is a row of 4 agent cards
-    /// plus a detail area for the selected agent. Portraits come from
-    /// GoF3D (small card) and GoF3 Manticore (large detail);
+    /// plus a detail area for the selected agent. Portraits are
+    /// the original GoF2 bar-visitor agent art (build #463, card
+    /// and detail alike, all 7 races incl. Nivelian);
     /// voices come from GoF2's lounge banks. Credit: Fishlabs /
     /// DS Fishlabs, fan-project / non-commercial scope (CreditsUI
     /// "SOURCE GAMES").
@@ -139,8 +140,8 @@ namespace Groundfire
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
 
-            // Portrait (small GoF3D cell, or a dark silhouette with
-            // the race name when the portrait is missing).
+            // Portrait (original GoF2 bar-visitor art, build #463;
+            // dark silhouette + race name only if texture missing).
             AddPortrait(card.transform, agent.PortraitResource, CardPortraitSize, agent.RaceLabel);
 
             Text nameText = garage.CreateText(card.transform, agent.Name, 16, GarageUI.textColor, TextAnchor.MiddleCenter);
@@ -208,8 +209,8 @@ namespace Groundfire
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = true;
 
-            // Large detail portrait (Manticore, or the GoF3D cell
-            // when no Manticore portrait exists for the race).
+            // Large detail portrait (original GoF2 bar-visitor
+            // art, build #463).
             AddPortrait(detail.transform, agent.DetailPortraitResource, DetailPortraitSize, agent.RaceLabel);
 
             // Right column: name/race, greeting, offer button.

@@ -277,6 +277,11 @@ namespace Groundfire
                     "VOID INCURSION — a wormhole has opened over "
                     + planet + "! Void ships are attacking the ground!",
                     7f);
+                // Build #463 (Jesse): the announcer's profile
+                // picture beside the incursion toast, for the
+                // toast's 7 s (the announcement voice plays with it).
+                HUD.Instance.ShowVoicePortrait(
+                    "VoicePortraits/Announcer", 7f, 0f);
             }
             PlayAnnouncement();
         }

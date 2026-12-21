@@ -2411,7 +2411,9 @@ namespace Groundfire
                 }
                 if (manager.voidDockingClip != null)
                 {
-                    manager.EnqueueDockingVoices(1, manager.voidDockingClip);
+                    manager.EnqueueDockingVoices(1,
+                        new AudioClip[] { manager.voidDockingClip },
+                        new string[] { null }, new bool[] { false });
                     return;
                 }
             }
@@ -2426,7 +2428,18 @@ namespace Groundfire
             AudioClip stationLine = manager.PickDockingVoice(StationDockingVoices, 1);
             if (userLine != null || stationLine != null)
             {
-                manager.EnqueueDockingVoices(1, userLine, stationLine);
+                // Build #463 (Jesse): Keith's picture with his
+                // arrival line (HUD, still in flight), station
+                // control's with hers (garage header / station
+                // screen — the HUD is hidden once docked).
+                manager.EnqueueDockingVoices(1,
+                    new AudioClip[] { userLine, stationLine },
+                    new string[]
+                    {
+                        "VoicePortraits/Keith",
+                        "VoicePortraits/StationControl"
+                    },
+                    new bool[] { false, true });
                 return;
             }
             if (manager.welcomeHomeClip == null)
@@ -2438,7 +2451,10 @@ namespace Groundfire
                     return;
                 }
             }
-            manager.EnqueueDockingVoices(1, manager.welcomeHomeClip);
+            manager.EnqueueDockingVoices(1,
+                new AudioClip[] { manager.welcomeHomeClip },
+                new string[] { "VoicePortraits/StationControl" },
+                new bool[] { true });
         }
 
         /// <summary>Build #392 (Jesse): undocking voice — a random
@@ -2465,7 +2481,12 @@ namespace Groundfire
             {
                 return;
             }
-            manager.EnqueueDockingVoices(2, line);
+            // Build #463 (Jesse): Keith's picture with his
+            // undocking line (HUD, back in flight).
+            manager.EnqueueDockingVoices(2,
+                new AudioClip[] { line },
+                new string[] { "VoicePortraits/Keith" },
+                new bool[] { false });
         }
 
         /// <summary>Build #436 (Jesse, 2026-12-20): the hangar
@@ -2497,7 +2518,13 @@ namespace Groundfire
                     return;
                 }
             }
-            manager.EnqueueDockingVoices(3, manager.hangarRepairedClip);
+            // Build #463 (Jesse): the repair engineer's picture
+            // in the garage while his line plays (docked; the HUD
+            // is hidden in the garage).
+            manager.EnqueueDockingVoices(3,
+                new AudioClip[] { manager.hangarRepairedClip },
+                new string[] { "VoicePortraits/RepairEngineer" },
+                new bool[] { true });
         }
 
         // Build #392: random clip from a docking-voice pool,
@@ -2562,7 +2589,14 @@ namespace Groundfire
             return src;
         }
 
-        private void EnqueueDockingVoices(int eventKind, params AudioClip[] clips)
+        // Build #463 (Jesse): portraits[i] is the profile picture
+        // shown while clips[i] speaks (null = none); garage[i]
+        // picks the garage surface (docked lines) over the HUD
+        // (flight lines). The picture is delayed by the line's
+        // scheduled start offset so it matches the voice even
+        // when queued behind an earlier sequence.
+        private void EnqueueDockingVoices(int eventKind, AudioClip[] clips,
+            string[] portraits, bool[] garage)
         {
             float now = Time.realtimeSinceStartup;
             if (eventKind == lastDockingVoiceEvent
@@ -2573,11 +2607,34 @@ namespace Groundfire
             bool any = false;
             double startAt = Math.Max(AudioSettings.dspTime + 0.05,
                 dockingVoiceFreeAt);
-            foreach (AudioClip clip in clips)
+            for (int i = 0; i < clips.Length; i++)
             {
+                AudioClip clip = clips[i];
                 if (clip == null)
                 {
                     continue;
+                }
+                string portrait = portraits != null && i < portraits.Length
+                    ? portraits[i] : null;
+                if (portrait != null)
+                {
+                    float delay = (float)Math.Max(0.0,
+                        startAt - AudioSettings.dspTime);
+                    bool inGarage = garage != null && i < garage.Length
+                        && garage[i];
+                    if (inGarage)
+                    {
+                        if (GarageUI.Instance != null)
+                        {
+                            GarageUI.Instance.ShowVoicePortrait(
+                                portrait, clip.length + 0.35f, delay);
+                        }
+                    }
+                    else if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowVoicePortrait(
+                            portrait, clip.length + 0.35f, delay);
+                    }
                 }
                 AudioSource src = dockingVoiceUseB
                     ? dockingVoiceSourceB : dockingVoiceSource;

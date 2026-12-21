@@ -141,6 +141,19 @@ namespace Groundfire
         private HangarView hangarView;
         private Font defaultFont;
         private Text headerText;
+        // Build #463 (Jesse): docked voice profile picture —
+        // station control / repair engineer while their line
+        // plays. Two display-only RawImages sharing one texture:
+        // 56x56 in the hangar header row (title shrinks, CLOSE
+        // unmoved) and 84x84 right of the station title bar on
+        // the station screen (over the hangar view, clear of the
+        // title bar and menu). Hidden except while a line speaks.
+        private RawImage headerVoicePortrait;
+        private RawImage stationVoicePortrait;
+        private Coroutine voicePortraitRoutine;
+        private readonly System.Collections.Generic.Dictionary<string, Texture2D>
+            voicePortraitCache =
+                new System.Collections.Generic.Dictionary<string, Texture2D>();
         private Text messageText;
         private Transform contentRoot;
         // 2026-11-29 fix3: the ScrollRect + viewport for the tab
@@ -1125,6 +1138,22 @@ namespace Groundfire
             systemRect.sizeDelta = new Vector2(0f, 82f);
             systemRect.offsetMin = new Vector2(36f, -144f);
             systemRect.offsetMax = new Vector2(0f, -62f);
+
+            // Build #463 (Jesse): docked voice portrait on the
+            // station screen, right of the title bar (which ends
+            // at x 396); display-only, hidden until a line plays.
+            GameObject stationPortraitObj = new GameObject("StationVoicePortrait");
+            stationPortraitObj.transform.SetParent(stationPanel.transform, false);
+            stationVoicePortrait = stationPortraitObj.AddComponent<RawImage>();
+            stationVoicePortrait.raycastTarget = false;
+            RectTransform stationPortraitRect =
+                stationPortraitObj.GetComponent<RectTransform>();
+            stationPortraitRect.anchorMin = new Vector2(0f, 1f);
+            stationPortraitRect.anchorMax = new Vector2(0f, 1f);
+            stationPortraitRect.pivot = new Vector2(0f, 1f);
+            stationPortraitRect.anchoredPosition = new Vector2(408f, -12f);
+            stationPortraitRect.sizeDelta = new Vector2(84f, 84f);
+            stationPortraitObj.SetActive(false);
 
             string[] labels = new string[] { "Hangar", "Space Lounge", "Map", "Missions", "Status" };
             for (int i = 0; i < labels.Length; i++)
@@ -2428,6 +2457,70 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #463 (Jesse): show a docked voice's
+        /// profile picture (station control / repair engineer)
+        /// for `seconds` after `delaySeconds` — the docking-voice
+        /// scheduler's line offset, so the picture matches the
+        /// spoken line. Shows on whichever docked surface is up
+        /// (hangar header or station screen); a new call replaces
+        /// the current picture. Missing texture = no picture.</summary>
+        public void ShowVoicePortrait(string resource, float seconds,
+            float delaySeconds)
+        {
+            if (string.IsNullOrEmpty(resource))
+            {
+                return;
+            }
+            if (voicePortraitRoutine != null)
+            {
+                StopCoroutine(voicePortraitRoutine);
+            }
+            voicePortraitRoutine = StartCoroutine(
+                VoicePortraitRoutine(resource,
+                    Mathf.Max(0.5f, seconds),
+                    Mathf.Max(0f, delaySeconds)));
+        }
+
+        private System.Collections.IEnumerator VoicePortraitRoutine(
+            string resource, float seconds, float delaySeconds)
+        {
+            if (delaySeconds > 0f)
+            {
+                yield return new WaitForSecondsRealtime(delaySeconds);
+            }
+            Texture2D texture;
+            if (!voicePortraitCache.TryGetValue(resource, out texture))
+            {
+                texture = Resources.Load<Texture2D>(resource);
+                voicePortraitCache[resource] = texture;
+            }
+            if (texture == null)
+            {
+                voicePortraitRoutine = null;
+                yield break;
+            }
+            if (headerVoicePortrait != null)
+            {
+                headerVoicePortrait.texture = texture;
+                headerVoicePortrait.gameObject.SetActive(true);
+            }
+            if (stationVoicePortrait != null)
+            {
+                stationVoicePortrait.texture = texture;
+                stationVoicePortrait.gameObject.SetActive(true);
+            }
+            yield return new WaitForSecondsRealtime(seconds);
+            if (headerVoicePortrait != null)
+            {
+                headerVoicePortrait.gameObject.SetActive(false);
+            }
+            if (stationVoicePortrait != null)
+            {
+                stationVoicePortrait.gameObject.SetActive(false);
+            }
+            voicePortraitRoutine = null;
+        }
+
         private void BuildHeader(Transform parent)
         {
             GameObject headerGO = new GameObject("Header", typeof(RectTransform));
@@ -2441,6 +2534,21 @@ namespace Groundfire
             LayoutElement headerSize = headerGO.AddComponent<LayoutElement>();
             headerSize.minHeight = 60f;
             headerSize.flexibleHeight = 0f;
+
+            // Build #463 (Jesse): docked voice portrait slot at
+            // the header's left; hidden until a docked voice line
+            // plays (ShowVoicePortrait).
+            GameObject voicePortraitObj = new GameObject("VoicePortrait");
+            voicePortraitObj.transform.SetParent(headerGO.transform, false);
+            headerVoicePortrait = voicePortraitObj.AddComponent<RawImage>();
+            headerVoicePortrait.raycastTarget = false;
+            LayoutElement voicePortraitSize =
+                voicePortraitObj.AddComponent<LayoutElement>();
+            voicePortraitSize.minWidth = 56f;
+            voicePortraitSize.preferredWidth = 56f;
+            voicePortraitSize.minHeight = 56f;
+            voicePortraitSize.preferredHeight = 56f;
+            voicePortraitObj.SetActive(false);
 
             headerText = CreateText(headerGO.transform, "Hangar", 26, textColor, TextAnchor.MiddleLeft);
             LayoutElement titleSize = headerText.gameObject.AddComponent<LayoutElement>();

@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -113,6 +114,22 @@ namespace Groundfire
         private bool drivePanelHasArmour;
         private Text objectiveText;
         private Text toastText;
+        // Build #463 (Jesse): voice profile picture — a small
+        // 84x84 portrait shown while an AI voice speaks in flight
+        // (the Void-incursion announcer beside its toast, Keith
+        // on dock arrival / undock). Display-only (raycastTarget
+        // false), top-centre-left under the toast band
+        // (x 280..364, top -176..-260 in the 1280x720 reference):
+        // clear of the left button column, HIDE BUTTONS above and
+        // the centred status lines' text. Station-control and
+        // repair-engineer lines play while docked, where this HUD
+        // is hidden, so those show in the garage instead
+        // (GarageUI.ShowVoicePortrait).
+        private RawImage voicePortraitImage;
+        private Coroutine voicePortraitRoutine;
+        private readonly System.Collections.Generic.Dictionary<string, Texture2D>
+            voicePortraitCache =
+                new System.Collections.Generic.Dictionary<string, Texture2D>();
         // 2026-12-08 (build #304, Jesse): the Void radio-call overlay —
         // the Void agent portrait + purple glyph text, floating directly
         // on the game view with NO panel, border, or background rectangle
@@ -2036,6 +2053,81 @@ namespace Groundfire
             toastText.text = message ?? string.Empty;
             toastText.gameObject.SetActive(true);
             toastTimer = Mathf.Max(0.5f, seconds);
+        }
+
+        /// <summary>Build #463 (Jesse): show a voice's profile
+        /// picture for `seconds`, starting after `delaySeconds`
+        /// (the docking-voice scheduler passes each line's start
+        /// offset so the picture matches the spoken line). A new
+        /// call replaces the current picture. Missing texture =
+        /// no picture, never a crash.</summary>
+        public void ShowVoicePortrait(string resource, float seconds,
+            float delaySeconds)
+        {
+            if (string.IsNullOrEmpty(resource))
+            {
+                return;
+            }
+            if (voicePortraitRoutine != null)
+            {
+                StopCoroutine(voicePortraitRoutine);
+            }
+            voicePortraitRoutine = StartCoroutine(
+                VoicePortraitRoutine(resource,
+                    Mathf.Max(0.5f, seconds),
+                    Mathf.Max(0f, delaySeconds)));
+        }
+
+        private System.Collections.IEnumerator VoicePortraitRoutine(
+            string resource, float seconds, float delaySeconds)
+        {
+            if (delaySeconds > 0f)
+            {
+                yield return new WaitForSecondsRealtime(delaySeconds);
+            }
+            if (voicePortraitImage == null)
+            {
+                BuildVoicePortrait();
+            }
+            Texture2D texture;
+            if (!voicePortraitCache.TryGetValue(resource, out texture))
+            {
+                texture = Resources.Load<Texture2D>(resource);
+                voicePortraitCache[resource] = texture;
+            }
+            if (voicePortraitImage == null || texture == null)
+            {
+                voicePortraitRoutine = null;
+                yield break;
+            }
+            voicePortraitImage.texture = texture;
+            voicePortraitImage.gameObject.SetActive(true);
+            voicePortraitImage.rectTransform.SetAsLastSibling();
+            yield return new WaitForSecondsRealtime(seconds);
+            if (voicePortraitImage != null)
+            {
+                voicePortraitImage.gameObject.SetActive(false);
+            }
+            voicePortraitRoutine = null;
+        }
+
+        private void BuildVoicePortrait()
+        {
+            if (canvasObj == null)
+            {
+                return;
+            }
+            GameObject portraitObj = new GameObject("VoicePortrait");
+            portraitObj.transform.SetParent(canvasObj.transform, false);
+            voicePortraitImage = portraitObj.AddComponent<RawImage>();
+            voicePortraitImage.raycastTarget = false;
+            RectTransform rect = portraitObj.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(-318f, -176f);
+            rect.sizeDelta = new Vector2(84f, 84f);
+            portraitObj.SetActive(false);
         }
 
         /// <summary>Build #417 (Jesse): hide the toast now if

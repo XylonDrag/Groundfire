@@ -31,6 +31,13 @@ namespace Groundfire
     /// advance stops it. Music ducks very low under the voice
     /// (AudioManager narration duck, build #419) and returns after.
     /// A line with no clip (future text) simply shows unvoiced.
+    ///
+    /// Build #463 (Jesse): speaker profile picture on the left of
+    /// the dialogue panel (new AI-generated portraits in
+    /// Resources/VoicePortraits/ for every AI voice); the speaker
+    /// name and body text shift right beside it. An unknown
+    /// speaker shows no picture and the text keeps the full panel
+    /// width (Jewel's call).
     /// </summary>
     public class DialogueUI : MonoBehaviour
     {
@@ -83,6 +90,9 @@ namespace Groundfire
 
         private GameObject canvasObj;
         private GameObject panelObj;
+        private RawImage portraitImage;
+        private readonly Dictionary<string, Texture2D> portraitCache =
+            new Dictionary<string, Texture2D>();
         private Text speakerText;
         private Text bodyText;
         private Text hintText;
@@ -180,8 +190,77 @@ namespace Groundfire
             IsShowing = true;
             SetVisible(true);
             speakerText.text = current.speaker;
+            ApplySpeakerPortrait(current.speaker);
             lineIndex = 0;
             ShowLine(0);
+        }
+
+        /// <summary>Build #463 (Jesse): the profile-picture
+        /// resource for a dialogue speaker, or null for an unknown
+        /// speaker (no picture, full-width text). Covers every AI
+        /// voice: the mission speakers plus Keith, Paloma, the
+        /// announcer, station control and the repair engineer, so
+        /// any of them speaking here shows their picture.</summary>
+        public static string SpeakerPortraitResource(string speaker)
+        {
+            string who = (speaker ?? string.Empty).Trim()
+                .ToUpperInvariant().Replace(" ", string.Empty)
+                .Replace("_", string.Empty);
+            switch (who)
+            {
+                case "MARA": return "VoicePortraits/Mara";
+                case "VEX": return "VoicePortraits/Vex";
+                case "KESS": return "VoicePortraits/Kess";
+                case "ORRUX": return "VoicePortraits/Orrux";
+                case "PIRATES":
+                case "PIRATECAPTAIN":
+                    return "VoicePortraits/PirateCaptain";
+                case "KEITH":
+                case "KEITHMAXWELL":
+                case "KEITHT.MAXWELL":
+                    return "VoicePortraits/Keith";
+                case "PALOMA": return "VoicePortraits/Paloma";
+                case "ANNOUNCER": return "VoicePortraits/Announcer";
+                case "STATIONCONTROL":
+                case "FLIGHTCONTROL":
+                    return "VoicePortraits/StationControl";
+                case "REPAIRENGINEER":
+                case "ENGINEER":
+                    return "VoicePortraits/RepairEngineer";
+            }
+            return null;
+        }
+
+        // Build #463: show the speaker's picture (150x150, panel
+        // left) and shift the name/body right of it; unknown
+        // speaker hides the picture and restores full-width text.
+        private void ApplySpeakerPortrait(string speaker)
+        {
+            string resource = SpeakerPortraitResource(speaker);
+            Texture2D texture = null;
+            if (resource != null
+                && !portraitCache.TryGetValue(resource, out texture))
+            {
+                texture = Resources.Load<Texture2D>(resource);
+                portraitCache[resource] = texture;
+            }
+            bool show = texture != null && portraitImage != null;
+            if (portraitImage != null)
+            {
+                portraitImage.texture = texture;
+                portraitImage.gameObject.SetActive(show);
+            }
+            float textLeft = show ? 182f : 20f;
+            if (speakerText != null)
+            {
+                speakerText.rectTransform.offsetMin =
+                    new Vector2(textLeft, -44f);
+            }
+            if (bodyText != null)
+            {
+                bodyText.rectTransform.offsetMin =
+                    new Vector2(textLeft, 34f);
+            }
         }
 
         private void ShowLine(int index)
@@ -345,6 +424,22 @@ namespace Groundfire
             colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
             panelButton.colors = colors;
             panelButton.onClick.AddListener(Advance);
+
+            // Build #463 (Jesse): speaker profile picture, panel
+            // left (150x150); display-only, the panel tap still
+            // advances. Hidden until a known speaker speaks.
+            GameObject portraitObj = new GameObject("SpeakerPortrait");
+            portraitObj.transform.SetParent(panelObj.transform, false);
+            portraitImage = portraitObj.AddComponent<RawImage>();
+            portraitImage.raycastTarget = false;
+            RectTransform portraitRect =
+                portraitObj.GetComponent<RectTransform>();
+            portraitRect.anchorMin = new Vector2(0f, 0f);
+            portraitRect.anchorMax = new Vector2(0f, 0f);
+            portraitRect.pivot = new Vector2(0f, 0f);
+            portraitRect.anchoredPosition = new Vector2(16f, 30f);
+            portraitRect.sizeDelta = new Vector2(150f, 150f);
+            portraitObj.SetActive(false);
 
             speakerText = CreateText(panelObj.transform, "Speaker", string.Empty, 24,
                 new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleLeft);
