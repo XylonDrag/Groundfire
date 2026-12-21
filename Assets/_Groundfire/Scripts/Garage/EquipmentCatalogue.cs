@@ -622,53 +622,47 @@ namespace Groundfire
                     System.StringComparison.Ordinal);
         }
 
-        /// <summary>The one slot set a piece of new GroundFire
-        /// equipment fits in. Sky gear fits the Ground set
-        /// (planet sky uses that set). False = not new gear,
-        /// fits anywhere the normal rules allow.</summary>
+        /// <summary>Build #459 (Jesse): the one slot set a
+        /// piece of equipment fits in, by PURPOSE — for ALL
+        /// equipment, not just the new GroundFire gear (the
+        /// original build #451 scope). Space equipment (GoF1/
+        /// GoF2, gf_space, most signatures) fits Space only;
+        /// ground (gf_ground, Dune signature) and sky
+        /// (gf_sky — no Sky set exists, planet sky reads the
+        /// Ground set) fit Ground only; underwater (Deep,
+        /// gf_underwater, Deep/Aquarian signatures) fits
+        /// Underwater only. False = all-purpose (anti-
+        /// collision / lava shields), fits anywhere. Every
+        /// fit path (CanFit/Fit, swap, preset, save load,
+        /// GarageUI wrong-set messages) reads this test.</summary>
         public static bool RequiredSlotEnvironment(
             EquipmentDef def, out SlotEnvironment env)
         {
             env = SlotEnvironment.Ground;
-            if (def == null || def.Id == null) return false;
-            if (def.Id.StartsWith("gf_space_",
-                    System.StringComparison.Ordinal))
-            {
-                env = SlotEnvironment.Space;
-                return true;
-            }
-            if (def.Id.StartsWith("gf_underwater_",
-                    System.StringComparison.Ordinal))
-            {
-                env = SlotEnvironment.Underwater;
-                return true;
-            }
-            if (def.Id.StartsWith("gf_ground_",
-                    System.StringComparison.Ordinal)
-                || def.Id.StartsWith("gf_sky_",
-                    System.StringComparison.Ordinal))
-            {
-                env = SlotEnvironment.Ground;
-                return true;
-            }
-            return false;
+            if (def == null) return false;
+            return ItemPurposes.RequiredEnvironment(
+                ItemPurposes.ForEquipment(def), out env);
         }
 
-        /// <summary>Short label for the new gear's kind, for
-        /// hangar messages ("ground", "sky flying", ...).</summary>
+        /// <summary>Short label for an item's purpose kind,
+        /// for hangar messages ("space equipment", "sky
+        /// flying equipment", ...).</summary>
         public static string NewGearKindLabel(EquipmentDef def)
         {
-            if (def == null || def.Id == null) return "equipment";
-            if (def.Id.StartsWith("gf_sky_",
-                    System.StringComparison.Ordinal))
-                return "sky flying equipment";
-            if (def.Id.StartsWith("gf_space_",
-                    System.StringComparison.Ordinal))
-                return "space equipment";
-            if (def.Id.StartsWith("gf_underwater_",
-                    System.StringComparison.Ordinal))
-                return "underwater equipment";
-            return "ground equipment";
+            if (def == null) return "equipment";
+            switch (ItemPurposes.ForEquipment(def))
+            {
+                case ItemPurpose.Sky:
+                    return "sky flying equipment";
+                case ItemPurpose.Ground:
+                    return "ground equipment";
+                case ItemPurpose.Underwater:
+                    return "underwater equipment";
+                case ItemPurpose.AllPurpose:
+                    return "all-purpose equipment";
+                default:
+                    return "space equipment";
+            }
         }
 
         public static List<EquipmentDef> ByCategory(EquipmentCategory category)

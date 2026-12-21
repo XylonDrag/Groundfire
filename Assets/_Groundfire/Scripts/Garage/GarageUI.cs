@@ -4718,7 +4718,7 @@ namespace Groundfire
                 delegate { SellWeaponQuantity(sellDef); });
             AddFixedSize(sellButton.gameObject, 210f, 64f);
             sellButton.interactable =
-                UnequippedWeaponCount(def) > 0;
+                WeaponLoadoutStore.OwnedCount(def.Id) > 0; // #459 fitted sells too
         }
 
         /// <summary>One owned-but-unfitted equipment item on the
@@ -4780,7 +4780,7 @@ namespace Groundfire
                 delegate { SellEquipmentQuantity(sellDef); });
             AddFixedSize(sellButton.gameObject, 210f, 64f);
             sellButton.interactable =
-                UnequippedEquipmentCount(def) > 0;
+                EquipmentLoadoutStore.OwnedCount(def.Id) > 0; // #459 fitted sells too
         }
 
         // Build #354: GoF2 section header row (Ships / Primary
@@ -7502,6 +7502,13 @@ namespace Groundfire
             {
                 return false;
             }
+            // Build #459 (Jesse): FIT live only in the
+            // weapon's purpose set — the #443 fallback then
+            // lands there and switches the selector to it.
+            if (!ItemPurposes.WeaponFits(def, env))
+            {
+                return false;
+            }
             if (def.Role == WeaponRole.Primary)
             {
                 return WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id, env) <= 0
@@ -7555,6 +7562,11 @@ namespace Groundfire
             int slot, SlotEnvironment env)
         {
             if (def == null || WeaponLoadoutStore.OwnedCount(def.Id) <= 0)
+            {
+                return false;
+            }
+            // Build #459 (Jesse): purpose set only.
+            if (!ItemPurposes.WeaponFits(def, env))
             {
                 return false;
             }
@@ -7654,7 +7666,7 @@ namespace Groundfire
                     sellLabel.text = WeaponSellLabel(def);
                 }
                 sellButton.interactable =
-                    UnequippedWeaponCount(def) > 0;
+                    WeaponLoadoutStore.OwnedCount(def.Id) > 0; // #459 fitted sells too
             }
         }
 
@@ -7699,7 +7711,7 @@ namespace Groundfire
                 WeaponSellLabel(def), 20, sellColor, null);
             AddFixedSize(sellButton.gameObject, 210f, 64f);
             sellButton.interactable =
-                UnequippedWeaponCount(def) > 0;
+                WeaponLoadoutStore.OwnedCount(def.Id) > 0; // #459 fitted sells too
             Button fitButton = null;
             Button fit1Button = null;
             Button fit2Button = null;
@@ -7886,8 +7898,19 @@ namespace Groundfire
                         {
                             WeaponLoadoutStore.FitTurret(
                                 key, slot, def.Id, env);
-                            fittedNow = true;
-                            break;
+                            // Build #459: FitTurret refuses
+                            // a wrong purpose set — only
+                            // count it fitted if it landed.
+                            fittedNow = WeaponLoadoutStore
+                                    .FittedTurret(key, slot, env)
+                                != null
+                                && WeaponLoadoutStore
+                                    .FittedTurret(key, slot, env).Id
+                                    == def.Id;
+                            if (fittedNow)
+                            {
+                                break;
+                            }
                         }
                     }
                 }
@@ -7960,6 +7983,24 @@ namespace Groundfire
             else if (fittedNow)
             {
                 ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set.");
+            }
+            else if (!ItemPurposes.WeaponFits(def, selectedSlotEnv))
+            {
+                // Build #459 (Jesse): bought while viewing a
+                // wrong set — it fitted in its purpose set
+                // if a slot was free there (handled above);
+                // here that set is full too.
+                SlotEnvironment reqEnv;
+                ItemPurposes.RequiredEnvironment(
+                    ItemPurposes.ForWeapon(def), out reqEnv);
+                ShowMessage("Bought " + def.Name + " — "
+                    + ItemPurposes.Label(
+                        ItemPurposes.ForWeapon(def))
+                    + " weapons fit in the "
+                    + SlotEnvironments.Label(reqEnv)
+                    + " set only, and its slots are full. "
+                    + "It's in your cargo — unequip one there "
+                    + "to fit it.");
             }
             else if (def.Role == WeaponRole.Primary)
             {
@@ -8229,12 +8270,23 @@ namespace Groundfire
                 string roleName = def.Role == WeaponRole.Primary
                     ? "primary" : def.Role == WeaponRole.Secondary
                         ? "secondary" : "turret";
-                ShowMessage("Fitted " + def.Name + " in the "
-                    + SlotEnvironments.Label(targetEnv) + " set — "
-                    + SlotEnvironments.Label(fromEnv)
-                    + (fromCap <= 0
-                        ? " has no " + roleName + " slots."
-                        : " " + roleName + " slots are full."));
+                // Build #459 (Jesse): when the set he was
+                // viewing is the wrong purpose set, say so
+                // instead of blaming full slots.
+                ShowMessage(!ItemPurposes.WeaponFits(def, fromEnv)
+                    ? "Fitted " + def.Name + " in the "
+                        + SlotEnvironments.Label(targetEnv)
+                        + " set — " + ItemPurposes.Label(
+                            ItemPurposes.ForWeapon(def))
+                        + " weapons fit there only."
+                    : "Fitted " + def.Name + " in the "
+                        + SlotEnvironments.Label(targetEnv)
+                        + " set — "
+                        + SlotEnvironments.Label(fromEnv)
+                        + (fromCap <= 0
+                            ? " has no " + roleName + " slots."
+                            : " " + roleName
+                                + " slots are full."));
             }
             else if (fittedNow)
             {
@@ -9769,7 +9821,7 @@ namespace Groundfire
                     sellLabel.text = GearSellLabel(def);
                 }
                 sellButton.interactable =
-                    UnequippedEquipmentCount(def) > 0;
+                    EquipmentLoadoutStore.OwnedCount(def.Id) > 0; // #459 fitted sells too
             }
         }
 
@@ -9805,7 +9857,7 @@ namespace Groundfire
                 GearSellLabel(def), 20, sellColor, null);
             AddFixedSize(sellButton.gameObject, 210f, 64f);
             sellButton.interactable =
-                UnequippedEquipmentCount(def) > 0;
+                EquipmentLoadoutStore.OwnedCount(def.Id) > 0; // #459 fitted sells too
             EquipmentDef fitDef = def;
             Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                 delegate { FitEquipment(fitDef); });
@@ -10386,10 +10438,111 @@ namespace Groundfire
         /// a fixed quantity caps at what is unequipped.</summary>
         private int EquipmentSellQty(EquipmentDef def)
         {
-            int unequipped = UnequippedEquipmentCount(def);
+            // Build #459 (Jesse): SELL takes fitted copies
+            // too — they are unequipped first (anywhere:
+            // current vehicle, then any owned vehicle/mod,
+            // any set), then sold individually. MAX is
+            // every owned copy.
+            int owned = def == null ? 0
+                : EquipmentLoadoutStore.OwnedCount(def.Id);
             return selectedQtyMode == QtyMax
-                ? unequipped
-                : Math.Min(selectedQtyMode, unequipped);
+                ? owned
+                : Math.Min(selectedQtyMode, owned);
+        }
+
+        /// <summary>Build #459 (Jesse): every fleet key,
+        /// current vehicle first — the unequip-then-sell
+        /// search order.</summary>
+        private static List<string> FleetKeysForSell()
+        {
+            List<string> keys = new List<string>();
+            string current =
+                EquipmentLoadoutStore.KeyForCurrentVehicle();
+            keys.Add(current);
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.OwnedVehicles != null)
+            {
+                for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+                {
+                    if (gm.OwnedVehicles[i] == null) continue;
+                    string k = EquipmentLoadoutStore.KeyFor(
+                        gm.OwnedVehicles[i].id);
+                    if (!keys.Contains(k)) keys.Add(k);
+                }
+            }
+            List<string> modIds = ModManager.OwnedModIds;
+            if (modIds != null)
+            {
+                for (int i = 0; i < modIds.Count; i++)
+                {
+                    string k = EquipmentLoadoutStore.KeyForMod(
+                        modIds[i]);
+                    if (!keys.Contains(k)) keys.Add(k);
+                }
+            }
+            return keys;
+        }
+
+        /// <summary>Build #459: unequip one fitted equipment
+        /// copy wherever it sits (one vehicle, every set it
+        /// is fitted in there — the spare rule counts it
+        /// once per vehicle). True when one was unequipped.</summary>
+        private static bool UnequipEquipmentCopyAnywhere(
+            string equipmentId)
+        {
+            List<string> keys = FleetKeysForSell();
+            for (int k = 0; k < keys.Count; k++)
+            {
+                bool found = false;
+                for (int e = 0;
+                    e < SlotEnvironments.All.Length; e++)
+                {
+                    SlotEnvironment env = SlotEnvironments.All[e];
+                    if (EquipmentLoadoutStore.IsFitted(
+                            keys[k], equipmentId, env))
+                    {
+                        EquipmentLoadoutStore.Unequip(
+                            keys[k], equipmentId, env);
+                        found = true;
+                    }
+                }
+                if (found)
+                {
+                    unequippedCache.Clear();
+                    unequippedCacheVersion = -1;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Build #459: unequip one fitted weapon
+        /// copy wherever it sits, as equipment above.</summary>
+        private static bool UnequipWeaponCopyAnywhere(
+            string weaponId)
+        {
+            List<string> keys = FleetKeysForSell();
+            for (int k = 0; k < keys.Count; k++)
+            {
+                bool found = false;
+                for (int e = 0;
+                    e < SlotEnvironments.All.Length; e++)
+                {
+                    if (WeaponLoadoutStore.UnequipOneCopy(
+                            keys[k], weaponId,
+                            SlotEnvironments.All[e]))
+                    {
+                        found = true;
+                    }
+                }
+                if (found)
+                {
+                    unequippedWeaponCache.Clear();
+                    unequippedWeaponCacheVersion = -1;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Build #437: SELL button label with the
@@ -10436,8 +10589,17 @@ namespace Groundfire
         private bool SellEquipmentCore(EquipmentDef def,
             out int sold, out long refund, out bool toStorage)
         {
+            return SellEquipmentCore(def, out sold, out refund,
+                out toStorage, out int unequippedFirst);
+        }
+
+        private bool SellEquipmentCore(EquipmentDef def,
+            out int sold, out long refund, out bool toStorage,
+            out int unequippedFirst)
+        {
             sold = 0;
             refund = 0;
+            unequippedFirst = 0;
             toStorage = AtKaamoStorageAccess;
             GameManager gameManager = GameManager.Instance;
             if (gameManager == null || def == null)
@@ -10447,8 +10609,21 @@ namespace Groundfire
             int qty = EquipmentSellQty(def);
             if (qty <= 0)
             {
-                ShowMessage("No unequipped " + def.Name
-                    + " to sell — unequip a copy first.");
+                ShowMessage("No " + def.Name + " owned to sell.");
+                return false;
+            }
+            // Build #459 (Jesse): unequipped copies sell
+            // first; beyond those, fitted copies are
+            // unequipped (anywhere) then sold individually.
+            while (UnequippedEquipmentCount(def) < qty
+                && UnequipEquipmentCopyAnywhere(def.Id))
+            {
+                unequippedFirst++;
+            }
+            qty = Math.Min(qty, UnequippedEquipmentCount(def));
+            if (qty <= 0)
+            {
+                ShowMessage("No " + def.Name + " to sell.");
                 return false;
             }
             if (toStorage)
@@ -10487,10 +10662,10 @@ namespace Groundfire
                 return;
             }
             ShowMessage(toStorage
-                ? "Moved " + sold + " unequipped " + def.Name
+                ? "Moved " + sold + " " + def.Name
                     + " to your Kaamo Club storage. No credits"
                     + " — it's your station."
-                : "Sold " + sold + " unequipped " + def.Name
+                : "Sold " + sold + " " + def.Name
                     + " for " + refund + " cr.");
         }
 
@@ -10581,10 +10756,13 @@ namespace Groundfire
         /// unequipped (as EquipmentSellQty).</summary>
         private int WeaponSellQty(WeaponDef def)
         {
-            int unequipped = UnequippedWeaponCount(def);
+            // Build #459 (Jesse): fitted copies sell too,
+            // unequipped first — as EquipmentSellQty.
+            int owned = def == null ? 0
+                : WeaponLoadoutStore.OwnedCount(def.Id);
             return selectedQtyMode == QtyMax
-                ? unequipped
-                : Math.Min(selectedQtyMode, unequipped);
+                ? owned
+                : Math.Min(selectedQtyMode, owned);
         }
 
         /// <summary>Build #438: weapon SELL button label with
@@ -10629,8 +10807,17 @@ namespace Groundfire
         private bool SellWeaponCore(WeaponDef def,
             out int sold, out long refund, out bool toStorage)
         {
+            return SellWeaponCore(def, out sold, out refund,
+                out toStorage, out int unequippedFirst);
+        }
+
+        private bool SellWeaponCore(WeaponDef def,
+            out int sold, out long refund, out bool toStorage,
+            out int unequippedFirst)
+        {
             sold = 0;
             refund = 0;
+            unequippedFirst = 0;
             toStorage = AtKaamoStorageAccess;
             GameManager gameManager = GameManager.Instance;
             if (gameManager == null || def == null)
@@ -10640,8 +10827,21 @@ namespace Groundfire
             int qty = WeaponSellQty(def);
             if (qty <= 0)
             {
-                ShowMessage("No unequipped " + def.Name
-                    + " to sell — unequip a copy first.");
+                ShowMessage("No " + def.Name + " owned to sell.");
+                return false;
+            }
+            // Build #459 (Jesse): unequip fitted copies
+            // (anywhere) beyond the unequipped ones, then
+            // sell individually.
+            while (UnequippedWeaponCount(def) < qty
+                && UnequipWeaponCopyAnywhere(def.Id))
+            {
+                unequippedFirst++;
+            }
+            qty = Math.Min(qty, UnequippedWeaponCount(def));
+            if (qty <= 0)
+            {
+                ShowMessage("No " + def.Name + " to sell.");
                 return false;
             }
             if (toStorage)
@@ -10680,10 +10880,10 @@ namespace Groundfire
                 return;
             }
             ShowMessage(toStorage
-                ? "Moved " + sold + " unequipped " + def.Name
+                ? "Moved " + sold + " " + def.Name
                     + " to your Kaamo Club storage. No credits"
                     + " — it's your station."
-                : "Sold " + sold + " unequipped " + def.Name
+                : "Sold " + sold + " " + def.Name
                     + " for " + refund + " cr.");
         }
 

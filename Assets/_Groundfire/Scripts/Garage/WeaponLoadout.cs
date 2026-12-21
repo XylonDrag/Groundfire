@@ -111,6 +111,42 @@ namespace Groundfire
         {
             error = null;
             if (a == b) return true;
+            // Build #459 (Jesse): a swap must never carry a
+            // weapon out of its purpose set (space weapons
+            // stay in Space, Deep in Underwater; the scatter
+            // gun is all-purpose).
+            for (int s = 0; s < 2; s++)
+            {
+                SlotEnvironment from = s == 0 ? a : b;
+                SlotEnvironment to = s == 0 ? b : a;
+                WeaponLoadout fromSet = GetLoadout(key, from);
+                List<string> ids = new List<string>();
+                for (int i = 0; i < fromSet.primaries.Count; i++)
+                    ids.Add(fromSet.primaries[i].id);
+                for (int i = 0; i < fromSet.secondaries.Count; i++)
+                    ids.Add(fromSet.secondaries[i].id);
+                for (int i = 0; i < fromSet.turrets.Count; i++)
+                    ids.Add(fromSet.turrets[i]);
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    WeaponDef def = WeaponCatalogue.Find(ids[i]);
+                    if (def != null
+                        && !ItemPurposes.WeaponFits(def, to))
+                    {
+                        SlotEnvironment req;
+                        ItemPurposes.RequiredEnvironment(
+                            ItemPurposes.ForWeapon(def), out req);
+                        error = def.Name + " is a "
+                            + ItemPurposes.Label(
+                                ItemPurposes.ForWeapon(def))
+                            + " weapon — it fits in the "
+                            + SlotEnvironments.Label(req)
+                            + " set only, so this swap is "
+                            + "refused. Unequip it first.";
+                        return false;
+                    }
+                }
+            }
             SlotProfile capA = VehicleSlots.ForKey(key, a);
             SlotProfile capB = VehicleSlots.ForKey(key, b);
             string[][] checks = new string[][]
@@ -355,7 +391,11 @@ namespace Groundfire
                 // the starter — the Cloud Cutter now (the
                 // Batmobile and Specter keep the default they
                 // always had).
-                if ((key == VehicleId.Batmobile.ToString()
+                // Build #459 (Jesse): the Hammerhead D1 is a
+                // GoF2 space turret — it seeds the Space set
+                // only, never Ground / Underwater.
+                if (env == SlotEnvironment.Space
+                    && (key == VehicleId.Batmobile.ToString()
                     || key == VehicleId.Gof2Specter.ToString()
                     || key == VehicleId.CloudCutter.ToString())
                     && VehicleSlots.ForKey(key, env).Turret > 0)
@@ -733,6 +773,12 @@ namespace Groundfire
         public static bool AddPrimaryCopy(string key,
             string weaponId, SlotEnvironment env)
         {
+            // Build #459 (Jesse): purpose set only.
+            if (!ItemPurposes.WeaponFits(
+                    WeaponCatalogue.Find(weaponId), env))
+            {
+                return false;
+            }
             WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.primaries == null)
             {
@@ -763,6 +809,12 @@ namespace Groundfire
         public static bool AddSecondaryCopy(string key,
             string weaponId, SlotEnvironment env)
         {
+            // Build #459 (Jesse): purpose set only.
+            if (!ItemPurposes.WeaponFits(
+                    WeaponCatalogue.Find(weaponId), env))
+            {
+                return false;
+            }
             WeaponLoadout loadout = GetLoadout(key, env);
             if (loadout.secondaries == null)
             {
@@ -934,6 +986,14 @@ namespace Groundfire
                 Version++;
                 return true;
             }
+            // Build #459 (Jesse): space weapons equip in the
+            // Space set only, Deep in Underwater, scatter
+            // anywhere. Buy auto-fit / auto-equip ride this.
+            if (!ItemPurposes.WeaponFits(
+                    WeaponCatalogue.Find(weaponId), env))
+            {
+                return false;
+            }
             if (loadout.primaries == null)
             {
                 loadout.primaries = new List<WeaponSlot>();
@@ -991,6 +1051,12 @@ namespace Groundfire
                 loadout.defaultSecondary = null;
                 Version++;
                 return true;
+            }
+            // Build #459 (Jesse): purpose set only.
+            if (!ItemPurposes.WeaponFits(
+                    WeaponCatalogue.Find(weaponId), env))
+            {
+                return false;
             }
             if (loadout.secondaries == null)
             {
@@ -1113,6 +1179,14 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #459 (Jesse): purpose set only (null id
+            // = unequip, always allowed).
+            if (!string.IsNullOrEmpty(weaponId)
+                && !ItemPurposes.WeaponFits(
+                    WeaponCatalogue.Find(weaponId), env))
+            {
+                return;
+            }
             WeaponLoadout loadout = GetLoadout(key, env);
             while (loadout.turrets.Count < slot)
             {
@@ -1136,6 +1210,62 @@ namespace Groundfire
                 loadout.turrets[slot - 1] = null;
                 Version++;
             }
+        }
+
+        /// <summary>Build #459 (Jesse): unequip ONE fitted
+        /// copy of a weapon from one vehicle + set — primary /
+        /// secondary slot quantity drops by one (slot removed
+        /// at zero, default cleared), a turret slot clears.
+        /// True when a copy was fitted there. The Store
+        /// unequip-then-sell path rides this.</summary>
+        public static bool UnequipOneCopy(string key,
+            string weaponId, SlotEnvironment env)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return false;
+            }
+            WeaponLoadout loadout = GetLoadout(key, env);
+            for (int i = 0; i < loadout.primaries.Count; i++)
+            {
+                if (loadout.primaries[i].id == weaponId)
+                {
+                    loadout.primaries[i].qty--;
+                    if (loadout.primaries[i].qty < 1)
+                    {
+                        loadout.primaries.RemoveAt(i);
+                    }
+                    Version++;
+                    return true;
+                }
+            }
+            for (int i = 0; i < loadout.secondaries.Count; i++)
+            {
+                if (loadout.secondaries[i].id == weaponId)
+                {
+                    loadout.secondaries[i].qty--;
+                    if (loadout.secondaries[i].qty < 1)
+                    {
+                        loadout.secondaries.RemoveAt(i);
+                        if (loadout.defaultSecondary == weaponId)
+                        {
+                            loadout.defaultSecondary = null;
+                        }
+                    }
+                    Version++;
+                    return true;
+                }
+            }
+            for (int i = 0; i < loadout.turrets.Count; i++)
+            {
+                if (loadout.turrets[i] == weaponId)
+                {
+                    loadout.turrets[i] = null;
+                    Version++;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Auto-equip on vehicle switch (2026-12-05, Jesse,
@@ -1456,12 +1586,12 @@ namespace Groundfire
                 int fittedHere;
                 int skippedHere;
                 loadout.primaries = BuildPresetSlots(primaries,
-                    WeaponRole.Primary, cap.Primary,
+                    WeaponRole.Primary, cap.Primary, env,
                     out fittedHere, out skippedHere);
                 fittedSlots += fittedHere;
                 skippedCopies += skippedHere;
                 loadout.secondaries = BuildPresetSlots(secondaries,
-                    WeaponRole.Secondary, cap.Secondary,
+                    WeaponRole.Secondary, cap.Secondary, env,
                     out fittedHere, out skippedHere);
                 fittedSlots += fittedHere;
                 skippedCopies += skippedHere;
@@ -1482,7 +1612,10 @@ namespace Groundfire
                         WeaponDef def = WeaponCatalogue.Find(id);
                         if (t >= cap.Turret || def == null
                             || def.Role != WeaponRole.Turret
-                            || OwnedCount(id) < 1)
+                            || OwnedCount(id) < 1
+                            // Build #459: wrong purpose set
+                            // in a preset is skipped.
+                            || !ItemPurposes.WeaponFits(def, env))
                         {
                             skippedCopies++;
                             if (t < cap.Turret)
@@ -1523,6 +1656,7 @@ namespace Groundfire
         /// order, quantity capped at owned copies.</summary>
         private static List<WeaponSlot> BuildPresetSlots(
             List<string> expanded, WeaponRole role, int cap,
+            SlotEnvironment env,
             out int fittedSlots, out int skippedCopies)
         {
             fittedSlots = 0;
@@ -1557,7 +1691,9 @@ namespace Groundfire
                 WeaponDef def = WeaponCatalogue.Find(id);
                 int owned = OwnedCount(id);
                 if (def == null || def.Role != role || owned < 1
-                    || slots.Count >= cap)
+                    || slots.Count >= cap
+                    // Build #459: wrong purpose set skipped.
+                    || !ItemPurposes.WeaponFits(def, env))
                 {
                     skippedCopies += want;
                     continue;
@@ -1630,7 +1766,7 @@ namespace Groundfire
                                 saved.primaries, saved.secondaries,
                                 saved.turrets, saved.defaultSecondary,
                                 saved.primary, saved.secondary,
-                                saved.stockMissilesUnequipped);
+                                saved.stockMissilesUnequipped, env);
                         }
                         else if (env == SlotEnvironment.Space)
                         {
@@ -1639,7 +1775,8 @@ namespace Groundfire
                                 saved.secondariesSpace,
                                 saved.turretsSpace,
                                 saved.defaultSecondarySpace, null, null,
-                                saved.stockMissilesUnequippedSpace);
+                                saved.stockMissilesUnequippedSpace,
+                                env);
                         }
                         else if (env == SlotEnvironment.Ground)
                         {
@@ -1648,7 +1785,8 @@ namespace Groundfire
                                 saved.secondariesGround,
                                 saved.turretsGround,
                                 saved.defaultSecondaryGround, null, null,
-                                saved.stockMissilesUnequippedGround);
+                                saved.stockMissilesUnequippedGround,
+                                env);
                         }
                         else
                         {
@@ -1658,7 +1796,8 @@ namespace Groundfire
                                 saved.turretsUnderwater,
                                 saved.defaultSecondaryUnderwater,
                                 null, null,
-                                saved.stockMissilesUnequippedUnderwater);
+                                saved.stockMissilesUnequippedUnderwater,
+                                env);
                         }
                         loadouts[EnvKey(saved.vehicleKey, env)] = loadout;
                     }
@@ -1675,21 +1814,30 @@ namespace Groundfire
             List<string> primaries, List<string> secondaries,
             List<string> turrets, string defaultSecondary,
             string legacyPrimary, string legacySecondary,
-            bool stockMissilesUnequipped)
+            bool stockMissilesUnequipped, SlotEnvironment env)
         {
             WeaponLoadout loadout = new WeaponLoadout();
             if (primaries != null && primaries.Count > 0)
             {
                 for (int j = 0; j < primaries.Count; j++)
                 {
-                    if (!string.IsNullOrEmpty(primaries[j]))
+                    // Build #459 (Jesse): a weapon fitted in
+                    // the wrong purpose set loads UNEQUIPPED
+                    // (still owned — it sits in cargo, refit
+                    // it in its own set). Nothing is lost.
+                    if (!string.IsNullOrEmpty(primaries[j])
+                        && ItemPurposes.WeaponFits(
+                            WeaponCatalogue.Find(primaries[j]),
+                            env))
                     {
                         AddLoadedCopy(loadout.primaries,
                             primaries[j], MaxPrimarySlots);
                     }
                 }
             }
-            else if (!string.IsNullOrEmpty(legacyPrimary))
+            else if (!string.IsNullOrEmpty(legacyPrimary)
+                && ItemPurposes.WeaponFits(
+                    WeaponCatalogue.Find(legacyPrimary), env))
             {
                 loadout.primaries.Add(new WeaponSlot(legacyPrimary, 1));
             }
@@ -1697,14 +1845,19 @@ namespace Groundfire
             {
                 for (int j = 0; j < secondaries.Count; j++)
                 {
-                    if (!string.IsNullOrEmpty(secondaries[j]))
+                    if (!string.IsNullOrEmpty(secondaries[j])
+                        && ItemPurposes.WeaponFits(
+                            WeaponCatalogue.Find(secondaries[j]),
+                            env))
                     {
                         AddLoadedCopy(loadout.secondaries,
                             secondaries[j], MaxSecondarySlots);
                     }
                 }
             }
-            else if (!string.IsNullOrEmpty(legacySecondary))
+            else if (!string.IsNullOrEmpty(legacySecondary)
+                && ItemPurposes.WeaponFits(
+                    WeaponCatalogue.Find(legacySecondary), env))
             {
                 loadout.secondaries.Add(
                     new WeaponSlot(legacySecondary, 1));
@@ -1714,10 +1867,20 @@ namespace Groundfire
                 for (int j = 0; j < turrets.Count
                     && j < MaxTurretSlots; j++)
                 {
-                    loadout.turrets.Add(turrets[j]);
+                    // Build #459: wrong-set turret loads as
+                    // an empty slot (still owned).
+                    loadout.turrets.Add(
+                        !string.IsNullOrEmpty(turrets[j])
+                        && ItemPurposes.WeaponFits(
+                            WeaponCatalogue.Find(turrets[j]), env)
+                            ? turrets[j] : null);
                 }
             }
-            loadout.defaultSecondary = defaultSecondary;
+            loadout.defaultSecondary =
+                !string.IsNullOrEmpty(defaultSecondary)
+                && ItemPurposes.WeaponFits(
+                    WeaponCatalogue.Find(defaultSecondary), env)
+                    ? defaultSecondary : null;
             // Build #443: absent in old saves = false = stock
             // missiles equipped, exactly as before.
             loadout.stockMissilesUnequipped =

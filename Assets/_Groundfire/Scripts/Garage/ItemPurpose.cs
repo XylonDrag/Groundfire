@@ -6,7 +6,12 @@ namespace Groundfire
     /// labelled by PURPOSE — Space / Underwater / Ground /
     /// All-purpose — and the hangar categories reflect those labels
     /// (purpose chips + category-page entries + section headers in
-    /// GarageUI). Descriptive only: no usage restriction is added.
+    /// GarageUI). Build #459 (Jesse, 2026-12-21): purpose is now
+    /// ENFORCED — space items equip in the Space slot set only,
+    /// ground in Ground, underwater in Underwater, sky in the
+    /// Ground set (no separate Sky set exists; planet sky uses
+    /// the Ground set), all-purpose anywhere. Weapons and
+    /// equipment alike; misplaced fitted items load unequipped.
     /// Deep items are underwater; GoF1/GoF2 items are space; the
     /// Groundfire-native anti-collision and lava shields are
     /// all-purpose; faction signatures follow their faction
@@ -50,9 +55,61 @@ namespace Groundfire
             {
                 return ItemPurpose.Space;
             }
+            // Build #459: the GroundFire scatter gun names no
+            // environment — all-purpose, fits any set
+            // (Jewel's call). Deep = underwater; GoF1/GoF2
+            // weapons = space.
+            if (def.Id != null && def.Id.StartsWith(
+                    "gf_scatter_", StringComparison.Ordinal))
+            {
+                return ItemPurpose.AllPurpose;
+            }
             return def.Id != null
                 && def.Id.StartsWith("deep_", StringComparison.Ordinal)
                 ? ItemPurpose.Underwater : ItemPurpose.Space;
+        }
+
+        /// <summary>Build #459 (Jesse): the one slot set a
+        /// purpose equips in. Sky maps to the Ground set (no
+        /// 4th Sky set exists — planet sky reads Ground).
+        /// False = all-purpose, fits any set.</summary>
+        public static bool RequiredEnvironment(
+            ItemPurpose purpose, out SlotEnvironment env)
+        {
+            switch (purpose)
+            {
+                case ItemPurpose.Space:
+                    env = SlotEnvironment.Space; return true;
+                case ItemPurpose.Ground:
+                case ItemPurpose.Sky:
+                    env = SlotEnvironment.Ground; return true;
+                case ItemPurpose.Underwater:
+                    env = SlotEnvironment.Underwater; return true;
+                default:
+                    env = SlotEnvironment.Space; return false;
+            }
+        }
+
+        public static bool FitsEnvironment(ItemPurpose purpose,
+            SlotEnvironment env)
+        {
+            SlotEnvironment required;
+            return !RequiredEnvironment(purpose, out required)
+                || env == required;
+        }
+
+        public static bool WeaponFits(WeaponDef def,
+            SlotEnvironment env)
+        {
+            return def != null
+                && FitsEnvironment(ForWeapon(def), env);
+        }
+
+        public static bool EquipmentFits(EquipmentDef def,
+            SlotEnvironment env)
+        {
+            return def != null
+                && FitsEnvironment(ForEquipment(def), env);
         }
 
         public static ItemPurpose ForEquipment(EquipmentDef def)
