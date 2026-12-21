@@ -271,15 +271,13 @@ namespace Groundfire
         // Build #416 (Jesse): Liberator camera follow +
         // fast return to the ship when it is destroyed.
         private bool wasGuidingLiberator;
-        // Build #417 (Jesse): the user's ship stays viewable
-        // while guiding the Liberator — a picture-in-picture
-        // inset camera frames the ship (the main camera rides
-        // the missile and the ship leaves that frame behind
-        // it). Inset rect x 470..710, y 180..315 in the
-        // 1280x720 reference layout: clear of every HUD button
-        // (VORTEX right, REFUSE/FISH left edges 718/720,
-        // stunt mains x 737+, drive panel top 160).
-        private Camera liberatorShipCam;
+        // Build #456 (Jesse): NO separate inset camera while
+        // guiding the Liberator (the build #417 picture-in-
+        // picture ship inset is removed). The main camera
+        // rides behind the Liberator mesh, and the user
+        // vehicle stays visible in that same main view, so
+        // steering the Liberator back toward the user shows
+        // the user vehicle just like an NPC.
         private float cameraReturnBoostUntil;
         // Build #417 (Jesse): boost hyperspace — blend 0..1
         // while boosting; widens FOV past the normal scope,
@@ -487,14 +485,17 @@ namespace Groundfire
             {
                 if (!wasGuidingLiberator)
                 {
-                    // Build #417: whole ship in the inset, even
-                    // launched from cockpit mode (which hides
-                    // hull renderers) — normal visibility
-                    // re-applies when guidance ends.
+                    // Build #456 (Jesse): the user vehicle
+                    // stays visible in the main view while
+                    // guiding — even launched from cockpit
+                    // mode, which hides hull renderers — so
+                    // steering the Liberator back toward the
+                    // user shows it like any NPC. Normal
+                    // visibility re-applies when guidance
+                    // ends. No separate inset camera.
                     RestoreOwnShipRenderers();
                 }
                 wasGuidingLiberator = true;
-                UpdateLiberatorShipInset();
                 Vector3 mPos = guided.transform.position;
                 Vector3 mDir = guided.FlightDirection;
                 Vector3 mUp = guided.FlightUp;
@@ -509,10 +510,6 @@ namespace Groundfire
             if (wasGuidingLiberator)
             {
                 wasGuidingLiberator = false;
-                if (liberatorShipCam != null)
-                {
-                    liberatorShipCam.enabled = false;
-                }
                 cameraReturnBoostUntil = Time.time + 1.2f;
                 camOffsetInitialised = false;
                 lookInitialised = false;
@@ -1087,68 +1084,6 @@ namespace Groundfire
             float targetFov = Mathf.Lerp(60f, 72f, speedRatio)
                 + 18f * boostBlend;
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-4f * dt));
-        }
-
-        /// <summary>
-        /// Build #417 (Jesse): Liberator ship inset — while the
-        /// user guides the missile, a small second camera shows
-        /// their ship from behind/above (chase framing, hull
-        /// scaled) so the ship and its defensive maneuvers stay
-        /// viewable the whole flight. Created once, enabled only
-        /// while guiding; no shadows or post-processing on the
-        /// inset, short far plane. The HUD canvas (overlay)
-        /// draws above it, and its rect clears every button.
-        /// </summary>
-        private void UpdateLiberatorShipInset()
-        {
-            if (target == null)
-            {
-                return;
-            }
-            if (liberatorShipCam == null)
-            {
-                GameObject insetObj = new GameObject(
-                    "LiberatorShipInsetCamera");
-                liberatorShipCam = insetObj.AddComponent<Camera>();
-                liberatorShipCam.depth = cam.depth + 1f;
-                liberatorShipCam.clearFlags =
-                    CameraClearFlags.SolidColor;
-                liberatorShipCam.backgroundColor =
-                    new Color(0.02f, 0.03f, 0.06f, 1f);
-                liberatorShipCam.rect = new Rect(
-                    470f / 1280f, 180f / 720f,
-                    240f / 1280f, 135f / 720f);
-                liberatorShipCam.fieldOfView = 55f;
-                liberatorShipCam.nearClipPlane = 0.5f;
-                var urpData = insetObj.GetComponent<
-                    UnityEngine.Rendering.Universal
-                        .UniversalAdditionalCameraData>();
-                if (urpData == null)
-                {
-                    urpData = insetObj.AddComponent<
-                        UnityEngine.Rendering.Universal
-                            .UniversalAdditionalCameraData>();
-                }
-                urpData.renderShadows = false;
-                urpData.renderPostProcessing = false;
-            }
-            liberatorShipCam.enabled = true;
-            liberatorShipCam.farClipPlane = Mathf.Max(600f,
-                HullFramingScale() * 60f);
-            Vector3 fwd = targetVehicle != null
-                ? targetVehicle.HeadingForward : target.forward;
-            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
-            fwd.Normalize();
-            Vector3 up = targetVehicle != null
-                ? targetVehicle.CameraFrameUp : target.up;
-            if (Mathf.Abs(Vector3.Dot(fwd, up)) > 0.95f)
-                up = Vector3.up;
-            float hull = HullFramingScale();
-            liberatorShipCam.transform.position = target.position
-                - fwd * (FarDistance * hull)
-                + up * (FarHeight * hull);
-            liberatorShipCam.transform.LookAt(
-                target.position + up * LookHeight(), up);
         }
 
         /// <summary>
