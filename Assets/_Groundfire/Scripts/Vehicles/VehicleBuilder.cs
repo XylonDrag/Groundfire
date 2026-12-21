@@ -1381,6 +1381,18 @@ namespace Groundfire
                 // 2026-12-19 build #415: Oscar Mayer Wienermobile supplied by Jesse (no author in GLB metadata), credited Jesse; windows repainted smooth tinted glass with dark frames (his request). Nose +Z (windshield/cab), upturned wiener tail -Z, twin rear exhausts under the bun — flame diameter 0.30 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "OscarMayerWienermobile", "OscarMayerWienermobile", 0.00412646f, 1.781f, 3.74f, 3.56f, 8.23f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.XWingT65B)
+            {
+                frontZ = 6.250f;
+                // 2026-12-20 build #445 (v437): Low Poly X-Wing (T-65B) by Blue-Six6 (@Blue-Six6), supplied by Jesse (no author/license in GLB metadata; CreditsUI). Nose +Z, cockpit up, S-foils in attack position with four wingtip laser cannons forward, four pink engine quads aft — flame diameter 0.70 m at the engine mounts (Hardpoints), never underside jets.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "XWingT65B", "XWingT65B", 0.00626741f, 2.047f, 10.59f, 4.09f, 12.50f, exhaustSettings, 0.70f);
+            }
+            else if (id == VehicleId.TieFighter)
+            {
+                frontZ = 3.600f;
+                // 2026-12-20 build #445 (v437): HD TIE Fighter by Scheissgeist (as named by Jesse; no author/license in GLB metadata; CreditsUI). Nose +Z (front viewport, red chin-cannon tips), top hatch up, hex solar panels on X, twin ion engines aft on the ball — flame diameter 0.35 m at the engine mounts (Hardpoints). Hi-poly as supplied, not decimated.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "TieFighter", "TieFighter", 0.00361003f, 4.177f, 8.00f, 8.35f, 7.20f, exhaustSettings, 0.35f);
+            }
             else if (id == VehicleId.VoidDragonBossShip)
             {
                 frontZ = 225f;

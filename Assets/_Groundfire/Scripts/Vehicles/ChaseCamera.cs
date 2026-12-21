@@ -10,8 +10,10 @@ namespace Groundfire
     /// <summary>
     /// Chase camera (DESIGN.md §2): 9 m behind / 3.5 m above the vehicle
     /// (far distance), smoothed follow (position lerp 6/s, look lerp 8/s),
-    /// FOV 60 → 72 with speed, Y clamped to terrain + 1.2 m so it never
-    /// clips below ground. The touch CAM button cycles camera modes via
+    /// FOV 60 → 72 with speed. Build #445 (v437, Jesse video): when
+    /// higher terrain sits behind/under the camera the camera pulls
+    /// in toward the vehicle instead of being hoisted to terrain
+    /// + 1.2 m (which zoomed way out) — see KeepCameraOnVehicle. The touch CAM button cycles camera modes via
     /// NextCameraMode() (called by MobileControls — this component
     /// never references MobileControls or any touch UI itself):
     /// ChaseFar (9 m) → ChaseNear (6 m) → Cockpit (driver's seat) →
@@ -656,8 +658,7 @@ namespace Groundfire
                     : Vector3.up;
                 Vector3 panOffset = Quaternion.AngleAxis(pan360Angle, panAxis) * chaseOffset;
                 desiredPos = target.position + panOffset;
-                float panGroundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
-                desiredPos.y = Mathf.Max(desiredPos.y, panGroundY + 1.2f);
+                desiredPos = KeepCameraOnVehicle(desiredPos);
                 if (MineGateway.IsUnderground)
                 {
                     desiredPos.y = Mathf.Min(desiredPos.y, UndergroundMine.CeilingY - 1f);
@@ -727,10 +728,7 @@ namespace Groundfire
                     + rollUp * rearHeight;
                 if (!JumpGateSystem.IsInSpace)
                 {
-                    float rearGroundY = CameraGroundHeight(
-                        desiredPos.x, desiredPos.z);
-                    desiredPos.y = Mathf.Max(desiredPos.y,
-                        rearGroundY + 1.2f);
+                    desiredPos = KeepCameraOnVehicle(desiredPos);
                 }
                 desiredLook = target.position
                     + rollUp * LookHeight()
@@ -814,8 +812,7 @@ namespace Groundfire
                     + rollUp * rearHeight;
                 if (worldRollBlend <= 0f)
                 {
-                    float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
-                    desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
+                    desiredPos = KeepCameraOnVehicle(desiredPos);
                 }
                 desiredLook = target.position + rollUp * LookHeight();
             }
@@ -878,8 +875,7 @@ namespace Groundfire
 
                 if (worldRollBlend <= 0f)
                 {
-                    float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
-                    desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
+                    desiredPos = KeepCameraOnVehicle(desiredPos);
                 }
 
                 // Build #389: the 4 m look lead fades out as
@@ -2343,6 +2339,12 @@ namespace Groundfire
             case VehicleId.MenInBlackFlyingCar: return new Vector3(0f, 2.80f, -0.20f);
             case VehicleId.ArmageddonShuttle: return new Vector3(0f, 8.50f, -1.00f);
             case VehicleId.EnterpriseNCC1701: return new Vector3(0f, 40.00f, -5.00f);
+            // Build #445 (v437): X-Wing T-65B, 4.09 m tall
+            // S-foil span — proposed offset (Jewel's call).
+            case VehicleId.XWingT65B: return new Vector3(0f, 3.60f, -0.50f);
+            // Build #445 (v437): TIE Fighter, 8.35 m tall
+            // panels — proposed offset (Jewel's call).
+            case VehicleId.TieFighter: return new Vector3(0f, 5.60f, -0.50f);
             case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
             case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }
@@ -2378,6 +2380,117 @@ namespace Groundfire
             return TerrainGenerator.SampleHeight(x, z);
         }
 
+        /// <summary>
+        /// Build #445 (v437, Jesse video 2026-12-20): when a
+        /// vehicle drives or flies under higher elevation the
+        /// camera stays on the vehicle instead of zooming way
+        /// out. The old ground clamp lifted the camera to
+        /// terrain + 1.2 m at the CAMERA's XZ — with a slope
+        /// behind the vehicle that hoisted it metres above its
+        /// normal height, looking down at a tiny vehicle. Now,
+        /// if the terrain at the desired camera position is
+        /// higher than the camera, the camera pulls IN toward
+        /// the vehicle along its horizontal offset (height
+        /// above the vehicle unchanged) to the last point
+        /// before the terrain rises into it, so the framing
+        /// distance only ever shrinks, never grows. A floor
+        /// keeps it outside the hull; if even that point is
+        /// inside the slope, any lift is capped at the normal
+        /// height above the vehicle, never above it.
+        /// Below-vehicle desired positions (360 pan underneath
+        /// pass, low free-look) keep the old skim lift, capped
+        /// at vehicle height + 1.2 m so they cannot hoist
+        /// either.
+        /// </summary>
+        private Vector3 KeepCameraOnVehicle(Vector3 desiredPos)
+        {
+            if (target == null)
+            {
+                return desiredPos;
+            }
+            float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
+            if (desiredPos.y >= groundY + 1.2f)
+            {
+                return desiredPos;
+            }
+            Vector3 anchor = target.position;
+            if (desiredPos.y < anchor.y)
+            {
+                // Pan-underneath / low free-look skim: lift to
+                // the terrain, but never above the vehicle.
+                desiredPos.y = Mathf.Min(
+                    Mathf.Max(desiredPos.y, groundY + 1.2f),
+                    anchor.y + 1.2f);
+                return desiredPos;
+            }
+            Vector3 flatOffset = desiredPos - anchor;
+            flatOffset.y = 0f;
+            float fullDistance = flatOffset.magnitude;
+            if (fullDistance > 0.01f)
+            {
+                // Scan outward from the vehicle and stop before
+                // the first sample where the terrain rises to
+                // the camera height, so the line of sight from
+                // the vehicle to the camera stays clear of the
+                // slope (a clear dip beyond a ridge is not used).
+                const int Steps = 24;
+                float clearT = 0f;
+                float blockedT = 1f;
+                bool blocked = false;
+                for (int i = 1; i <= Steps; i++)
+                {
+                    float t = i / (float)Steps;
+                    Vector3 p = anchor + flatOffset * t;
+                    if (CameraGroundHeight(p.x, p.z) + 1.2f > desiredPos.y)
+                    {
+                        blockedT = t;
+                        blocked = true;
+                        break;
+                    }
+                    clearT = t;
+                }
+                if (blocked)
+                {
+                    // Refine the edge so the pull-in moves
+                    // smoothly instead of in 1/24 steps.
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float midT = (clearT + blockedT) * 0.5f;
+                        Vector3 p = anchor + flatOffset * midT;
+                        if (CameraGroundHeight(p.x, p.z) + 1.2f
+                            > desiredPos.y)
+                        {
+                            blockedT = midT;
+                        }
+                        else
+                        {
+                            clearT = midT;
+                        }
+                    }
+                    // Floor: stay outside the hull (Jewel's
+                    // call — 2.5 m for a standard ship, scaled
+                    // with the hull framing).
+                    float minT = Mathf.Min(1f,
+                        2.5f * HullFramingScale() / fullDistance);
+                    float pullT = Mathf.Max(clearT, minT);
+                    desiredPos.x = anchor.x + flatOffset.x * pullT;
+                    desiredPos.z = anchor.z + flatOffset.z * pullT;
+                }
+            }
+            // Still inside the slope (floor reached, or terrain
+            // at the vehicle itself is above the camera): lift
+            // only up to the normal height above the vehicle —
+            // never the old unbounded terrain + 1.2 m hoist.
+            groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
+            if (desiredPos.y < groundY + 1.2f)
+            {
+                float heightCap = anchor.y + Mathf.Max(1.2f,
+                    desiredPos.y - anchor.y);
+                desiredPos.y = Mathf.Min(groundY + 1.2f, heightCap);
+            }
+            return desiredPos;
+        }
+
         private Vector3 ComputeFreeLookDesiredPosition()
         {
             Vector3 targetForward = target.forward;
@@ -2397,9 +2510,7 @@ namespace Groundfire
             FreeLookDistanceRange(out minDist, out maxDist);
             freeLookDistance = Mathf.Clamp(freeLookDistance, minDist, maxDist);
             Vector3 desiredPos = target.position + offsetDir * freeLookDistance;
-            float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
-            desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
-            return desiredPos;
+            return KeepCameraOnVehicle(desiredPos);
         }
 
         private void HandleFreeLookInput()

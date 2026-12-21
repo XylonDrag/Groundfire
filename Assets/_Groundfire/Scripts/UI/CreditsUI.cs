@@ -233,6 +233,22 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Armageddon — Theme from Armageddon and End-of-Movie Music", "Trevor Rabin", "Non-commercial fan work", "",
                 "Armageddon music, supplied by Jesse, played in order for the Armageddon Shuttle, looping: 1. Theme from Armageddon, 2. End-of-Movie Music. The files' own tags name no composer; the 1998 film score is by Trevor Rabin"),
+            // 2026-12-20 build #445 (v437): the Star Wars:
+            // A New Hope main title, supplied by Jesse for
+            // the X-Wing T-65B (5:24; the file's own tag
+            // titles it "Main Title" and names no composer —
+            // the 1977 film score is by John Williams).
+            new CreditEntry("MUSIC",
+                "Star Wars: A New Hope — Main Title", "John Williams", "Non-commercial fan work", "",
+                "Star Wars: A New Hope Main Title, supplied by Jesse, played looped for the X-Wing T-65B. The file's own tags name no composer; the 1977 film score is by John Williams"),
+            // 2026-12-20 build #445 (v437): the Imperial
+            // March, supplied by Jesse for the TIE Fighter
+            // (3:03; the file's own tags title it "The
+            // Imperial March (Darth Vader's Theme)" and name
+            // John Williams as composer).
+            new CreditEntry("MUSIC",
+                "The Imperial March (Darth Vader's Theme)", "John Williams", "Non-commercial fan work", "",
+                "The Imperial March (Darth Vader's Theme) by John Williams, supplied by Jesse, played looped for the TIE Fighter"),
             // 2026-12-17 build #400 (v392): the TMNT theme,
             // supplied by Jesse for the Turtle Van (1:28).
             new CreditEntry("MUSIC",
@@ -865,6 +881,28 @@ namespace Groundfire
                 "Oscar Mayer Wienermobile", "Jesse", "Non-commercial fan work",
                 "",
                 "Model supplied by Jesse — Oscar Mayer Wienermobile, windows repainted tinted glass"),
+            // 2026-12-20 build #445 (v437): Low Poly X-Wing
+            // (T-65B) by Blue-Six6 (@Blue-Six6), supplied by
+            // Jesse. The GLB carries NO asset.extras (no
+            // author/license/source in the file), so the
+            // author is Jesse's word, the link is the
+            // share.google link he sent, and the license is
+            // flagged to confirm — not invented. Jesse's
+            // title says "Download Free 3D model" [0d135d1].
+            new CreditEntry("DOWNLOADED MODELS",
+                "Low Poly X-Wing (T-65B)", "Blue-Six6 (@Blue-Six6)", "Free download — license to confirm",
+                "https://share.google/Pv0gxY9cqptdMTZ8t",
+                "Fan-made model by Blue-Six6 — Low Poly X-Wing (T-65B) starfighter, supplied by Jesse; the model file names no license, so the license is to confirm"),
+            // 2026-12-20 build #445 (v437): HD TIE Fighter
+            // by Scheissgeist (as named by Jesse), supplied
+            // by Jesse. The GLB carries NO asset.extras (no
+            // author/license/source in the file), so the
+            // author is Jesse's word and the license/link
+            // are flagged to confirm — not invented.
+            new CreditEntry("DOWNLOADED MODELS",
+                "HD TIE Fighter", "Scheissgeist", "License to confirm — no license or link in file",
+                "",
+                "Fan-made HD TIE Fighter model by Scheissgeist, supplied by Jesse; the model file names no author, license or source, so those are to confirm"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Knight Rider KITT", "Jesse", "Non-commercial fan work",
                 "",

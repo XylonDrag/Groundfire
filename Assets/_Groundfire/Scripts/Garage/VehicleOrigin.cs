@@ -46,7 +46,18 @@ namespace Groundfire
         {
             All, GoF2, GoF1, SpaceCommander, GoF3Manticore, Deep,
             GoFAlliances, CrashDrive2, Downloaded, MadeByJesse, BuiltInGame,
-            ImportedMods, BatmanVehicles, Babylon5, Submarine, Unknown
+            ImportedMods, BatmanVehicles, Babylon5, Submarine, Unknown,
+            // Build #445 (v437, Jesse: "Star Wars hangar
+            // section"): appended after Unknown so no existing
+            // value moves; FilterCategories places its chip
+            // after Submarine.
+            StarWars,
+            // Build #445 (v437, Jesse: "Make a Star Trek
+            // category in the hangar and copy the Enterprise
+            // to it"): appended after StarWars so no existing
+            // value moves; FilterCategories places its chip
+            // last, after Star Wars.
+            StarTrek
         }
 
         /// <summary>Categories shown as filter chips on the Vehicles
@@ -63,7 +74,8 @@ namespace Groundfire
             OriginCategory.MadeByJesse,
             OriginCategory.BuiltInGame, OriginCategory.ImportedMods,
             OriginCategory.BatmanVehicles, OriginCategory.Babylon5,
-            OriginCategory.Submarine
+            OriginCategory.Submarine, OriginCategory.StarWars,
+            OriginCategory.StarTrek
         };
 
         /// <summary>Short chip label for a category. "Space Cmdr" is
@@ -90,6 +102,8 @@ namespace Groundfire
                 case OriginCategory.BatmanVehicles: return "Batman vehicles";
                 case OriginCategory.Babylon5: return "Babylon 5";
                 case OriginCategory.Submarine: return "Submarine";
+                case OriginCategory.StarWars: return "Star Wars";
+                case OriginCategory.StarTrek: return "Star Trek";
                 default: return "Unknown";
             }
         }
@@ -172,7 +186,8 @@ namespace Groundfire
             // 2026-12-08: the 20 new submarines add five more sites
             // (NASA 3D Resources, OpenGameArt, BlenderKit, Poly Pizza,
             // Thingiverse) — same "site — author" tag shape.
-            if (tag.StartsWith("Sketchfab —") || tag.StartsWith("3DAssets.dev —")
+            if (tag.StartsWith("Downloaded —")
+                || tag.StartsWith("Sketchfab —") || tag.StartsWith("3DAssets.dev —")
                 || tag.StartsWith("seaQuest DSV —")
                 || tag.StartsWith("NASA 3D Resources —")
                 || tag.StartsWith("OpenGameArt —")
@@ -220,7 +235,57 @@ namespace Groundfire
             if (category == OriginCategory.BatmanVehicles && IsBatmanVehicle(id)) return true;
             if (category == OriginCategory.Babylon5 && IsBabylon5Vehicle(id)) return true;
             if (category == OriginCategory.Submarine && IsSubmarine(id)) return true;
+            if (category == OriginCategory.StarWars && IsStarWarsVehicle(id)) return true;
+            if (category == OriginCategory.StarTrek && IsStarTrekVehicle(id)) return true;
             return false;
+        }
+
+        /// <summary>Whether a built-in vehicle is a Star Trek
+        /// vehicle (2026-12-20, Jesse, build #445: "Make a Star
+        /// Trek category in the hangar and copy the Enterprise
+        /// to it"): the U.S.S. Enterprise NCC-1701. Explicit
+        /// enum set, not name matching — the roster is
+        /// authoritative and a display-name change must not
+        /// move a vehicle in or out of the section.
+        /// Cross-origin category on the Batman/Babylon 5/
+        /// Star Wars dual-membership pattern: the Enterprise
+        /// keeps its primary category (Made by Jesse) AND
+        /// shows under Star Trek (IsInCategory) — copied to
+        /// the section, not moved; credits, music and garage
+        /// stock unchanged. Future Star Trek built-ins join
+        /// by adding their id here.</summary>
+        public static bool IsStarTrekVehicle(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.EnterpriseNCC1701:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Whether a built-in vehicle is a Star Wars
+        /// vehicle (2026-12-20, Jesse, build #445: "Star Wars
+        /// hangar section"): the X-Wing T-65B. Explicit enum
+        /// set, not name matching — the roster is authoritative
+        /// and a display-name change must not move a vehicle in
+        /// or out of the section. Cross-origin category on the
+        /// Batman/Babylon 5 dual-membership pattern: the X-Wing
+        /// keeps its primary category (Downloaded, Sketchfab —
+        /// Blue-Six6) AND shows under Star Wars (IsInCategory).
+        /// Future Star Wars built-ins join by adding their id
+        /// here.</summary>
+        public static bool IsStarWarsVehicle(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.XWingT65B:
+                case VehicleId.TieFighter:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         /// <summary>Whether a built-in vehicle is a Batman vehicle
@@ -376,6 +441,114 @@ namespace Groundfire
         {
             if (category == OriginCategory.ImportedMods) return true;
             if (category == OriginCategory.BatmanVehicles) return IsBatmanMod(def);
+            if (category == OriginCategory.Babylon5) return IsBabylon5Mod(def);
+            if (category == OriginCategory.StarWars) return IsStarWarsMod(def);
+            if (category == OriginCategory.StarTrek) return IsStarTrekMod(def);
+            return false;
+        }
+
+        /// <summary>Whole-word Babylon 5 tokens matched against
+        /// a mod's id and name (build #445, Jesse: "Add a
+        /// Babylon 5 section in the hangar and add all of my
+        /// Babylon 5 ships to it"; same pattern as
+        /// IsStarWarsMod): the built-in section/roster already
+        /// exists (build #267, all 35 ships dual-listed with
+        /// Made by Jesse), but a Babylon 5 mod never joined
+        /// it — now it shows under Babylon 5 AND
+        /// ImportedMods. Tokens are B5-specific whole words
+        /// (no bare "shadow", so GoF3 greyshadow mods and
+        /// the like never match).</summary>
+        private static readonly string[] Babylon5ModTokens = new string[]
+        {
+            "babylon5", "babylon", "starfury", "whitestar",
+            "vorlon", "minbari", "narn", "centauri", "drazi",
+            "vree", "dilgar", "technomage", "gquan", "tloth",
+            "bintak", "sharlin", "nial", "frazi", "sentri",
+            "sunhawk", "xorr", "stribe", "lintira", "tinashi"
+        };
+
+        public static bool IsBabylon5Mod(ModVehicleDef def)
+        {
+            if (def == null) return false;
+            string text = ((def.Id ?? "") + " " + (def.Name ?? "")).ToLowerInvariant();
+            text = text.Replace('_', ' ').Replace('-', ' ').Replace('.', ' ')
+                .Replace('/', ' ').Replace('\\', ' ');
+            if (text.Contains("babylon 5") || text.Contains("white star")
+                || text.Contains("star fury")
+                || text.Contains("shadow ship")
+                || text.Contains("shadow vessel")
+                || text.Contains("shadow scout")) return true;
+            string[] words = text.Split(new char[] { ' ' },
+                System.StringSplitOptions.RemoveEmptyEntries);
+            foreach (string word in words)
+            {
+                foreach (string token in Babylon5ModTokens)
+                {
+                    if (word == token) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Whole-word Star Trek tokens matched against
+        /// a mod's id and name (build #445, Jesse's Star Trek
+        /// hangar category; same pattern as IsStarWarsMod): a
+        /// future Star Trek mod joins the section with no code
+        /// change, and still shows under ImportedMods.</summary>
+        private static readonly string[] StarTrekModTokens = new string[]
+        {
+            "startrek", "enterprise", "ncc1701", "starfleet",
+            "klingon", "romulan"
+        };
+
+        public static bool IsStarTrekMod(ModVehicleDef def)
+        {
+            if (def == null) return false;
+            string text = ((def.Id ?? "") + " " + (def.Name ?? "")).ToLowerInvariant();
+            text = text.Replace('_', ' ').Replace('-', ' ').Replace('.', ' ')
+                .Replace('/', ' ').Replace('\\', ' ');
+            if (text.Contains("star trek")
+                || text.Contains("uss enterprise")) return true;
+            string[] words = text.Split(new char[] { ' ' },
+                System.StringSplitOptions.RemoveEmptyEntries);
+            foreach (string word in words)
+            {
+                foreach (string token in StarTrekModTokens)
+                {
+                    if (word == token) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Whole-word Star Wars tokens matched against
+        /// a mod's id and name (build #445, Jesse's Star Wars
+        /// hangar section; same pattern as IsBatmanMod): a
+        /// future Star Wars mod joins the section with no code
+        /// change, and still shows under ImportedMods.</summary>
+        private static readonly string[] StarWarsModTokens = new string[]
+        {
+            "xwing", "tiefighter", "millenniumfalcon", "starwars"
+        };
+
+        public static bool IsStarWarsMod(ModVehicleDef def)
+        {
+            if (def == null) return false;
+            string text = ((def.Id ?? "") + " " + (def.Name ?? "")).ToLowerInvariant();
+            text = text.Replace('_', ' ').Replace('-', ' ').Replace('.', ' ')
+                .Replace('/', ' ').Replace('\\', ' ');
+            if (text.Contains("star wars") || text.Contains("x wing")
+                || text.Contains("tie fighter")
+                || text.Contains("millennium falcon")) return true;
+            string[] words = text.Split(new char[] { ' ' },
+                System.StringSplitOptions.RemoveEmptyEntries);
+            foreach (string word in words)
+            {
+                foreach (string token in StarWarsModTokens)
+                {
+                    if (word == token) return true;
+                }
+            }
             return false;
         }
 
@@ -497,6 +670,16 @@ namespace Groundfire
                 case VehicleId.CloudCutter: return "Made by Jesse";
                 case VehicleId.OscarMayerWienermobile: return "Made by Jesse";
                 case VehicleId.VoidDragonBossShip: return "Made by Jesse";
+                // 2026-12-20 build #445 (v437): Low Poly
+                // X-Wing (T-65B) by Blue-Six6 — Downloaded
+                // primary category, plus the Star Wars
+                // section (IsStarWarsVehicle).
+                case VehicleId.XWingT65B: return "Sketchfab — Blue-Six6";
+                // 2026-12-20 build #445 (v437): HD TIE
+                // Fighter by Scheissgeist (as named by Jesse;
+                // no source in the GLB) — Downloaded primary
+                // category, plus the Star Wars section.
+                case VehicleId.TieFighter: return "Downloaded — Scheissgeist";
                 // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
                 // Batman" by unleasharun (CC-BY-4.0, CreditsUI).
                 case VehicleId.Batpod: return "Sketchfab — unleasharun";

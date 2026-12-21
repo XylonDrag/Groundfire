@@ -857,6 +857,8 @@ namespace Groundfire
             { VehicleId.LightningMcQueen, new SlotProfile(4, 3, 1, 9, 80) }, // Lightning McQueen judgment
             { VehicleId.CloudCutter, new SlotProfile(2, 2, 1, 8, 60) }, // Cloud Cutter judgment
             { VehicleId.OscarMayerWienermobile, new SlotProfile(1, 1, 0, 6, 40) }, // Oscar Mayer Wienermobile judgment
+            { VehicleId.XWingT65B, new SlotProfile(4, 2, 0, 8, 20) }, // X-Wing T-65B judgment: 4 wingtip laser cannons, 2 torpedo tubes, no turret
+            { VehicleId.TieFighter, new SlotProfile(2, 1, 0, 6, 10) }, // TIE Fighter judgment: twin chin laser cannons, 1 secondary, no turret
         };
     }
 

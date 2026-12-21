@@ -796,6 +796,26 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.80f, 0.80f, -4.00f), new Vector3(-0.80f, 0.80f, -4.00f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.80f, 0.80f, -4.12f), new Vector3(-0.80f, 0.80f, -4.12f) },
                     };
+                case VehicleId.XWingT65B:
+                    // 2026-12-20 build #445 (v437): computed defaults (source GLB has no hardpoints) measured from the converted mesh, bounds 10.59 W x 4.09 H x 12.50 L m, y from ground: primaries at the four wingtip laser-cannon tips, secondaries at the fuselage torpedo tubes, turrets on the spine (0 turret slots), engines/exhaust at the four pink rear engine quads.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(5.03f, 3.83f, 2.74f), new Vector3(-5.03f, 3.83f, 2.74f), new Vector3(5.03f, 0.26f, 2.74f), new Vector3(-5.03f, 0.26f, 2.74f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(0.70f, 1.90f, 3.60f), new Vector3(-0.70f, 1.90f, 3.60f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 3.30f, -1.80f), new Vector3(0f, 2.70f, -3.80f) },
+                        EngineMounts = new Vector3[] { new Vector3(1.23f, 3.30f, -6.20f), new Vector3(-1.23f, 3.30f, -6.20f), new Vector3(1.23f, 0.80f, -6.20f), new Vector3(-1.23f, 0.80f, -6.20f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(1.23f, 3.30f, -6.35f), new Vector3(-1.23f, 3.30f, -6.35f), new Vector3(1.23f, 0.80f, -6.35f), new Vector3(-1.23f, 0.80f, -6.35f) },
+                    };
+                case VehicleId.TieFighter:
+                    // 2026-12-20 build #445 (v437): computed defaults (source GLB has no hardpoints) measured from the converted mesh, bounds 8.00 W x 8.35 H x 7.20 L m, y from ground: primaries at the twin red chin-cannon tips, secondaries on the ball flanks, turrets on the top hatch (0 turret slots), engines/exhaust at the twin rear ion engines on the ball.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(0.41f, 3.33f, 1.63f), new Vector3(-0.41f, 3.33f, 1.63f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(0.80f, 3.60f, 1.20f), new Vector3(-0.80f, 3.60f, 1.20f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 5.80f, 0f), new Vector3(0f, 5.60f, -0.80f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.60f, 4.18f, -1.60f), new Vector3(-0.60f, 4.18f, -1.60f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.60f, 4.18f, -1.75f), new Vector3(-0.60f, 4.18f, -1.75f) },
+                    };
                 case VehicleId.VoidDragonBossShip:
                     // Build #416: computed defaults from converted bounds; primaries at the guns below the head, secondaries at the eyes, turrets on the back, exhaust at the tail fork.
                     return new HardpointSet

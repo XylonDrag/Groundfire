@@ -154,6 +154,30 @@
 // menu. Entering the shuttle restarts at track 1;
 // planet<->space never restarts it.
 //
+// X-Wing T-65B music (2026-12-20, Jesse, build #445): his
+// Star Wars: A New Hope Main Title (5:24,
+// Resources/Audio/StarWarsMusic/) plays as a one-track
+// vehicle playlist while the built-in X-Wing T-65B is
+// equipped — flying or driving — looping. Same
+// vehicle-track precedence as the Enterprise / Men in
+// Black / Armageddon playlists above: it wins over world
+// music (including the Dune playlist), the Options "game
+// default" choice overrides it, per-mod music still wins
+// for a mod, and it never plays on the main menu.
+// Entering the X-Wing restarts the track; planet<->space
+// never restarts it.
+//
+// TIE Fighter music (2026-12-20, Jesse, build #445): his
+// Imperial March (Darth Vader's Theme, 3:03,
+// Resources/Audio/StarWarsMusic/) plays as a one-track
+// vehicle playlist while the built-in TIE Fighter is
+// equipped — flying or driving — looping. Same precedence
+// as the X-Wing playlist above: wins over world music, the
+// Options "game default" choice overrides it, per-mod music
+// still wins for a mod, never on the main menu. Entering
+// the TIE Fighter restarts the track; planet<->space never
+// restarts it.
+//
 // Docking voice line (2026-11-30, Jesse): the Space Commander
 // "Ground crew is ready. Welcome home!" line
 // (Resources/Audio/SpaceCommanderWelcomeHome.mp3, from Space
@@ -787,6 +811,36 @@ namespace Groundfire
         private int armageddonTrackIndex;
         private float armageddonTrackStartedAt;
         private bool armageddonWasEquipped;
+        // 2026-12-20 (Jesse, build #445): the X-Wing T-65B
+        // one-track vehicle playlist — his Star Wars: A New
+        // Hope Main Title, staged in
+        // Resources/Audio/StarWarsMusic/. Same machinery
+        // shape as the Enterprise playlist with one track:
+        // starWarsTrackIndex stays 0, the advance in
+        // UpdateMusic loops the track in place,
+        // starWarsTrackStartedAt guards the advance against
+        // pause / interruption skips, starWarsWasEquipped
+        // restarts it each time the player enters the X-Wing.
+        private static readonly string[] StarWarsTrackPaths =
+        {
+            "Audio/StarWarsMusic/StarWars01ANewHopeMainTitle",
+        };
+        private readonly AudioClip[] starWarsClips = new AudioClip[1];
+        private int starWarsTrackIndex;
+        private float starWarsTrackStartedAt;
+        private bool starWarsWasEquipped;
+        // 2026-12-20 (Jesse, build #445): the TIE Fighter
+        // one-track vehicle playlist — his Imperial March,
+        // staged in Resources/Audio/StarWarsMusic/. Same
+        // machinery shape as the X-Wing playlist.
+        private static readonly string[] ImperialTrackPaths =
+        {
+            "Audio/StarWarsMusic/StarWars02ImperialMarch",
+        };
+        private readonly AudioClip[] imperialClips = new AudioClip[1];
+        private int imperialTrackIndex;
+        private float imperialTrackStartedAt;
+        private bool imperialWasEquipped;
         private AudioClip engineClip;
         // 2026-11-30 (Jesse): the Space Commander docking voice line
         // ("Ground crew is ready. Welcome home!") — played once when
@@ -1155,6 +1209,8 @@ namespace Groundfire
             manager.enterpriseTrackStartedAt = Time.realtimeSinceStartup;
             manager.mibTrackStartedAt = Time.realtimeSinceStartup;
             manager.armageddonTrackStartedAt = Time.realtimeSinceStartup;
+            manager.starWarsTrackStartedAt = Time.realtimeSinceStartup;
+            manager.imperialTrackStartedAt = Time.realtimeSinceStartup;
             manager.musicSource.Play();
             manager.musicPlaying = true;
             manager.musicPaused = false;
@@ -2984,6 +3040,30 @@ namespace Groundfire
                 armageddonTrackIndex = 0;
             }
             armageddonWasEquipped = armageddonEquipped;
+            // 2026-12-20 (Jesse, build #445): entering the
+            // X-Wing T-65B restarts its Main Title track
+            // (every time); staying in it across
+            // planet<->space, garage and menu interruptions
+            // never resets it.
+            bool starWarsEquipped = GameManager.Instance != null
+                && GameManager.Instance.CurrentVehicle == VehicleId.XWingT65B
+                && ModManager.SelectedDef == null;
+            if (starWarsEquipped && !starWarsWasEquipped)
+            {
+                starWarsTrackIndex = 0;
+            }
+            starWarsWasEquipped = starWarsEquipped;
+            // 2026-12-20 (Jesse, build #445): entering the
+            // TIE Fighter restarts the Imperial March (every
+            // time); staying in it never resets it.
+            bool imperialEquipped = GameManager.Instance != null
+                && GameManager.Instance.CurrentVehicle == VehicleId.TieFighter
+                && ModManager.SelectedDef == null;
+            if (imperialEquipped && !imperialWasEquipped)
+            {
+                imperialTrackIndex = 0;
+            }
+            imperialWasEquipped = imperialEquipped;
             AudioClip desired = DesiredMusicClip();
             // 2026-12-15 (Jesse, build #394): Dune playlist
             // advance — the current playlist track ended
@@ -3092,6 +3172,51 @@ namespace Groundfire
                     desired = armageddonClips[next];
                 }
             }
+            // 2026-12-20 (Jesse, build #445): X-Wing playlist
+            // advance — same shape as the Armageddon advance
+            // above with one track, so it loops in place,
+            // only while the playlist is the desired music,
+            // guarded by full track length so pause /
+            // interruption can never skip it.
+            if (!switchingMusic && desired != null
+                && musicSource.clip == desired && IsStarWarsClip(desired)
+                && !musicSource.isPlaying
+                && Time.realtimeSinceStartup - starWarsTrackStartedAt
+                    >= desired.length - 1f)
+            {
+                int next = NextStarWarsTrackIndex(StarWarsClipIndex(desired));
+                if (next >= 0 && starWarsClips[next] == desired)
+                {
+                    musicSource.Play();
+                    starWarsTrackStartedAt = Time.realtimeSinceStartup;
+                }
+                else if (next >= 0)
+                {
+                    starWarsTrackIndex = next;
+                    desired = starWarsClips[next];
+                }
+            }
+            // 2026-12-20 (Jesse, build #445): TIE Fighter
+            // playlist advance — same shape as the X-Wing
+            // advance above with one track, loops in place.
+            if (!switchingMusic && desired != null
+                && musicSource.clip == desired && IsImperialClip(desired)
+                && !musicSource.isPlaying
+                && Time.realtimeSinceStartup - imperialTrackStartedAt
+                    >= desired.length - 1f)
+            {
+                int next = NextImperialTrackIndex(ImperialClipIndex(desired));
+                if (next >= 0 && imperialClips[next] == desired)
+                {
+                    musicSource.Play();
+                    imperialTrackStartedAt = Time.realtimeSinceStartup;
+                }
+                else if (next >= 0)
+                {
+                    imperialTrackIndex = next;
+                    desired = imperialClips[next];
+                }
+            }
             if (desired != null && musicSource.clip != desired)
             {
                 switchingMusic = true;
@@ -3111,6 +3236,8 @@ namespace Groundfire
                     enterpriseTrackStartedAt = Time.realtimeSinceStartup;
                     mibTrackStartedAt = Time.realtimeSinceStartup;
                     armageddonTrackStartedAt = Time.realtimeSinceStartup;
+                    starWarsTrackStartedAt = Time.realtimeSinceStartup;
+                    imperialTrackStartedAt = Time.realtimeSinceStartup;
                     musicSource.Play();
                     switchingMusic = false;
                 }
@@ -3852,6 +3979,39 @@ namespace Groundfire
                 AudioClip armageddonClip = ArmageddonPlaylistClip();
                 return armageddonClip != null ? armageddonClip : battleClip;
             }
+            // 2026-12-20 (Jesse, build #445): the Star Wars:
+            // A New Hope Main Title one-track playlist
+            // whenever the built-in X-Wing T-65B is equipped
+            // — flying or driving, looping (advance in
+            // UpdateMusic). Exact VehicleId match, and
+            // per-mod music (checked above) still wins over
+            // it; world music below never overrides it, and
+            // the main menu (above) never plays it. Fallback
+            // is the synthesized battle loop, same as the
+            // Armageddon rule.
+            bool isStarWars = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.XWingT65B
+                && ModManager.SelectedDef == null;
+            if (isStarWars)
+            {
+                AudioClip starWarsClip = StarWarsPlaylistClip();
+                return starWarsClip != null ? starWarsClip : battleClip;
+            }
+            // 2026-12-20 (Jesse, build #445): the Imperial
+            // March one-track playlist whenever the built-in
+            // TIE Fighter is equipped — flying or driving,
+            // looping (advance in UpdateMusic). Exact
+            // VehicleId match, per-mod music still wins,
+            // world music never overrides it, main menu
+            // never plays it. Fallback battle loop.
+            bool isImperial = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.TieFighter
+                && ModManager.SelectedDef == null;
+            if (isImperial)
+            {
+                AudioClip imperialClip = ImperialPlaylistClip();
+                return imperialClip != null ? imperialClip : battleClip;
+            }
             // 2026-12-17 (Jesse, build #400): the TMNT theme
             // whenever the built-in Turtle Van is equipped —
             // driving or flying, looped, never on the main menu
@@ -4175,13 +4335,14 @@ namespace Groundfire
 
         /// <summary>2026-12-17 (Jesse, build #396): true for
         /// any non-looping playlist track (Dune world playlist
-        /// or Enterprise / Men in Black / Armageddon vehicle
-        /// playlists) — UpdateMusic advances these instead
-        /// of the source looping.</summary>
+        /// or Enterprise / Men in Black / Armageddon / Star
+        /// Wars vehicle playlists) — UpdateMusic advances
+        /// these instead of the source looping.</summary>
         private bool IsPlaylistClip(AudioClip clip)
         {
             return IsDuneClip(clip) || IsEnterpriseClip(clip)
-                || IsMibClip(clip) || IsArmageddonClip(clip);
+                || IsMibClip(clip) || IsArmageddonClip(clip)
+                || IsStarWarsClip(clip) || IsImperialClip(clip);
         }
 
         private bool IsEnterpriseClip(AudioClip clip)
@@ -4253,6 +4414,148 @@ namespace Groundfire
                     if (enterpriseClips[i] == null)
                     {
                         Debug.LogWarning("[AudioManager] " + EnterpriseTrackPaths[i] + " not found — the U.S.S. Enterprise NCC-1701 playlist skips it.");
+                    }
+                }
+            }
+        }
+
+        private bool IsStarWarsClip(AudioClip clip)
+        {
+            return StarWarsClipIndex(clip) >= 0;
+        }
+
+        private int StarWarsClipIndex(AudioClip clip)
+        {
+            if (clip == null)
+            {
+                return -1;
+            }
+            for (int i = 0; i < starWarsClips.Length; i++)
+            {
+                if (starWarsClips[i] == clip)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>The X-Wing playlist track that should be
+        /// playing: the first loaded clip at or after
+        /// starWarsTrackIndex, wrapping. Null when no clip
+        /// loaded.</summary>
+        private AudioClip StarWarsPlaylistClip()
+        {
+            for (int step = 0; step < starWarsClips.Length; step++)
+            {
+                AudioClip clip = starWarsClips[(starWarsTrackIndex + step) % starWarsClips.Length];
+                if (clip != null)
+                {
+                    return clip;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The next loaded X-Wing playlist index
+        /// after <paramref name="from"/>, wrapping (one
+        /// track: back to itself); -1 when no clip
+        /// loaded.</summary>
+        private int NextStarWarsTrackIndex(int from)
+        {
+            for (int step = 1; step <= starWarsClips.Length; step++)
+            {
+                int index = (from + step) % starWarsClips.Length;
+                if (starWarsClips[index] != null)
+                {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>Load any missing X-Wing playlist clips
+        /// (EnsureMusicClips, with the other vehicle
+        /// tracks).</summary>
+        private void EnsureStarWarsClips()
+        {
+            for (int i = 0; i < starWarsClips.Length; i++)
+            {
+                if (starWarsClips[i] == null)
+                {
+                    starWarsClips[i] = Resources.Load<AudioClip>(StarWarsTrackPaths[i]);
+                    if (starWarsClips[i] == null)
+                    {
+                        Debug.LogWarning("[AudioManager] " + StarWarsTrackPaths[i] + " not found — the X-Wing T-65B playlist skips it.");
+                    }
+                }
+            }
+        }
+
+        private bool IsImperialClip(AudioClip clip)
+        {
+            return ImperialClipIndex(clip) >= 0;
+        }
+
+        private int ImperialClipIndex(AudioClip clip)
+        {
+            if (clip == null)
+            {
+                return -1;
+            }
+            for (int i = 0; i < imperialClips.Length; i++)
+            {
+                if (imperialClips[i] == clip)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>The TIE Fighter playlist track that
+        /// should be playing. Null when no clip loaded.</summary>
+        private AudioClip ImperialPlaylistClip()
+        {
+            for (int step = 0; step < imperialClips.Length; step++)
+            {
+                AudioClip clip = imperialClips[(imperialTrackIndex + step) % imperialClips.Length];
+                if (clip != null)
+                {
+                    return clip;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The next loaded TIE Fighter playlist
+        /// index after <paramref name="from"/>, wrapping
+        /// (one track: back to itself); -1 when none.</summary>
+        private int NextImperialTrackIndex(int from)
+        {
+            for (int step = 1; step <= imperialClips.Length; step++)
+            {
+                int index = (from + step) % imperialClips.Length;
+                if (imperialClips[index] != null)
+                {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>Load any missing TIE Fighter playlist
+        /// clips (EnsureMusicClips).</summary>
+        private void EnsureImperialClips()
+        {
+            for (int i = 0; i < imperialClips.Length; i++)
+            {
+                if (imperialClips[i] == null)
+                {
+                    imperialClips[i] = Resources.Load<AudioClip>(ImperialTrackPaths[i]);
+                    if (imperialClips[i] == null)
+                    {
+                        Debug.LogWarning("[AudioManager] " + ImperialTrackPaths[i] + " not found — the TIE Fighter playlist skips it.");
                     }
                 }
             }
@@ -4588,6 +4891,15 @@ namespace Groundfire
             // Armageddon Shuttle's vehicle playlist, in
             // his order, looping both.
             EnsureArmageddonClips();
+            // 2026-12-20 (Jesse, build #445): his Star Wars:
+            // A New Hope Main Title
+            // (Resources/Audio/StarWarsMusic/) is the X-Wing
+            // T-65B's one-track vehicle playlist, looping.
+            EnsureStarWarsClips();
+            // 2026-12-20 (Jesse, build #445): his Imperial
+            // March (Resources/Audio/StarWarsMusic/) is the
+            // TIE Fighter's one-track vehicle playlist.
+            EnsureImperialClips();
             if (menuClip == null)
             {
                 // 2026-12-01 (Jesse): his track — "Ground Fire"

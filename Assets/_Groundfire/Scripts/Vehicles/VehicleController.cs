@@ -709,6 +709,52 @@ namespace Groundfire
         private float pitchLoopSettleTarget;
         private float pitchLoopDirection;
         private bool pitchLoopInputHeld;
+        // Build #445 (v437, Jesse video 2026-12-20): sky
+        // PITCH UP / PITCH DOWN release HOLD. Tapping or
+        // holding a pitch button and letting go leaves
+        // flyPitch exactly where it was released (no
+        // release-stop unwind, no centred-stick ease) —
+        // skyPitchHoldActive latches that attitude until a
+        // double-tap of the same pitch button levels the
+        // ship back out (skyPitchLeveling slews to the
+        // nearest level, heading retained), the stick is
+        // deflected (stick takes over), or autopilot /
+        // maneuver / STOP / input-blocked / docking /
+        // leaving the sky clears it. Holding the button
+        // still integrates flyPitch through the full 360
+        // loop, ceiling/floor included (the video is at
+        // the 1,000 m ceiling, where the old suppression +
+        // FollowAir flatten returned the pitch to level).
+        // Double-tap = a second short tap of the SAME
+        // button within the window after a short first tap
+        // (timings Jewel's calls); the second press is
+        // consumed by the levelling, so holding it does
+        // not pitch. While the attitude is held the ship
+        // cruises flat at the altitude reached (movement
+        // step: manualPitchDirection 0), like the old
+        // auto-level altitude hold — only the nose angle
+        // remains.
+        private const float SkyPitchDoubleTapWindow = 0.35f;
+        private const float SkyPitchTapMaxDuration = 0.35f;
+        private bool skyPitchHoldActive;
+        private bool skyPitchLeveling;
+        private float skyPitchLevelTarget;
+        private float skyPitchButtonHeldDirection;
+        private float skyPitchButtonPressTime;
+        private bool skyPitchButtonPressConsumed;
+        private float skyPitchLastTapDirection;
+        private float skyPitchLastTapReleaseTime = -10f;
+        private float skyPitchLastTapDuration;
+
+        private void ClearSkyPitchHold()
+        {
+            skyPitchHoldActive = false;
+            skyPitchLeveling = false;
+            skyPitchButtonHeldDirection = 0f;
+            skyPitchButtonPressConsumed = false;
+            skyPitchLastTapDirection = 0f;
+            skyPitchLastTapDuration = 0f;
+        }
         // Build #390 (382, Jesse GoF2 reference video): manual
         // SPACE flight is true 6DOF orientation, GoF2-style.
         // spaceOrientation is the ship's full attitude; stick
@@ -770,6 +816,7 @@ namespace Groundfire
             manualPitchDirection = 0f;
             pitchLoopSettling = false;
             pitchLoopInputHeld = false;
+            ClearSkyPitchHold();
             spaceAutoLevelActive = false;
             Quaternion level = Quaternion.Euler(0f, heading, 0f);
             transform.rotation = level;
@@ -3789,6 +3836,7 @@ namespace Groundfire
             maneuverKind = SpecialManeuver.None;
             maneuverTimer = 0f;
             maneuverDuration = 0f;
+            ClearSkyPitchHold();
             maneuverRollAngle = 0f;
             maneuverPitchAngle = 0f;
             maneuverLateralSpeed = 0f;
@@ -6091,6 +6139,7 @@ namespace Groundfire
             {
                 float pitchInput = 0f;
                 float skyPitchButtonInput = 0f;
+                float rawSkyPitchButtonInput = 0f;
                 bool inSpace = JumpGateSystem.IsInSpace;
                 bool inSky = flying && !diving && !inSpace
                     && !MineGateway.IsUnderground;
@@ -6123,13 +6172,72 @@ namespace Groundfire
                     {
                         if (InputProvider.AltitudeUpHeld)
                         {
-                            skyPitchButtonInput = 1f;
+                            rawSkyPitchButtonInput = 1f;
                         }
                         else if (InputProvider.AltitudeDownHeld)
                         {
-                            skyPitchButtonInput = -1f;
+                            rawSkyPitchButtonInput = -1f;
                         }
                     }
+                }
+                // Build #445 (Jesse): pitch-button tap tracking.
+                // A press after a short tap of the same button
+                // inside the double-tap window levels the ship
+                // back out instead of pitching (the press is
+                // consumed, so holding it cannot pitch); any
+                // other press latches the pitch hold. Release
+                // records the tap and leaves flyPitch exactly
+                // where it was — no unwind, no ease to level.
+                if (rawSkyPitchButtonInput
+                    != skyPitchButtonHeldDirection)
+                {
+                    float pitchNow = Time.time;
+                    if (skyPitchButtonHeldDirection != 0f
+                        && !skyPitchButtonPressConsumed)
+                    {
+                        skyPitchLastTapDirection =
+                            skyPitchButtonHeldDirection;
+                        skyPitchLastTapReleaseTime = pitchNow;
+                        skyPitchLastTapDuration = pitchNow
+                            - skyPitchButtonPressTime;
+                    }
+                    skyPitchButtonPressConsumed = false;
+                    if (rawSkyPitchButtonInput != 0f)
+                    {
+                        bool skyPitchDoubleTap = skyPitchHoldActive
+                            && skyPitchLastTapDirection
+                                == rawSkyPitchButtonInput
+                            && skyPitchLastTapDuration
+                                <= SkyPitchTapMaxDuration
+                            && pitchNow - skyPitchLastTapReleaseTime
+                                <= SkyPitchDoubleTapWindow;
+                        skyPitchButtonPressTime = pitchNow;
+                        if (skyPitchDoubleTap)
+                        {
+                            skyPitchLeveling = true;
+                            skyPitchLevelTarget =
+                                NearestLevelPitch(flyPitch);
+                            skyPitchButtonPressConsumed = true;
+                            skyPitchLastTapDirection = 0f;
+                        }
+                        else
+                        {
+                            skyPitchLeveling = false;
+                            skyPitchHoldActive = true;
+                        }
+                    }
+                    skyPitchButtonHeldDirection =
+                        rawSkyPitchButtonInput;
+                }
+                skyPitchButtonInput = skyPitchButtonPressConsumed
+                    ? 0f : rawSkyPitchButtonInput;
+                if (!inSky || autopilotActive)
+                {
+                    // Space/dive/mine/ground and the autopilot
+                    // own the attitude — the sky pitch latch
+                    // never carries into them.
+                    ClearSkyPitchHold();
+                    skyPitchButtonInput = 0f;
                 }
                 // Any real stick / key input takes over from the
                 // takeoff assist — checked on the raw input, before
@@ -6297,15 +6405,20 @@ namespace Groundfire
                     // suppression/flatten). Planet approach is
                     // exempt in space so nose stays on disc.
                     bool manualPitchHold = (!autopilotActive || planetApproachActive) && inSpace;
+                    // Build #445 (Jesse video at the 1,000 m
+                    // ceiling): the sky PITCH buttons are exempt
+                    // from the ceiling/floor suppression, like
+                    // manual space pitch — holding one keeps
+                    // the 360 loop going and releasing it holds
+                    // the pitch; FollowAir's altitude clamp
+                    // owns Y alone. The stick is still
+                    // suppressed at the limits exactly as
+                    // before.
                     if (!manualPitchHold && climbAltitude >= altMax - 0.05f)
                     {
                         if (pitchInput > 0f)
                         {
                             pitchInput = 0f;
-                        }
-                        if (skyPitchButtonInput > 0f)
-                        {
-                            skyPitchButtonInput = 0f;
                         }
                     }
                     if (!manualPitchHold && altitude <= altMin + 0.05f)
@@ -6313,10 +6426,6 @@ namespace Groundfire
                         if (pitchInput < 0f)
                         {
                             pitchInput = 0f;
-                        }
-                        if (skyPitchButtonInput < 0f)
-                        {
-                            skyPitchButtonInput = 0f;
                         }
                     }
                 }
@@ -6376,8 +6485,12 @@ namespace Groundfire
                 {
                     diveOrientationValid = false;
                 }
-                bool pitchLoopHeldNow = skyPitchButtonInput != 0f
-                    || (inSpace && !manualSpace && pitchInput != 0f);
+                // Build #445 (Jesse): releasing a sky PITCH
+                // button holds the pitch (skyPitchHoldActive
+                // above) — the release-stop unwind below is
+                // only for the space stick case now.
+                bool pitchLoopHeldNow =
+                    inSpace && !manualSpace && pitchInput != 0f;
                 if (pitchLoopInputHeld && !pitchLoopHeldNow && IsPitchLooping)
                 {
                     pitchLoopSettling = true;
@@ -6393,7 +6506,27 @@ namespace Groundfire
                 pitchLoopInputHeld = pitchLoopHeldNow;
                 if (flying && !autopilotActive)
                 {
-                    if (pitchLoopSettling && skyPitchButtonInput == 0f
+                    if (skyPitchLeveling && skyPitchButtonInput == 0f
+                        && !inputBlocked && !stopLatched)
+                    {
+                        // Build #445 (Jesse): double-tap pitch
+                        // up/down levels back out — slew to the
+                        // nearest level at the usual rate,
+                        // heading retained, altitude held
+                        // (pitchAutoLeveling flat cruise).
+                        pitchAutoLeveling = true;
+                        flyPitch = Mathf.MoveTowards(flyPitch,
+                            skyPitchLevelTarget, FlyPitchSlewRate * dt);
+                        if (Mathf.Abs(flyPitch - skyPitchLevelTarget)
+                            < 0.01f)
+                        {
+                            flyPitch = skyPitchLevelTarget;
+                            skyPitchLeveling = false;
+                            skyPitchHoldActive = false;
+                            IsPitchLooping = false;
+                        }
+                    }
+                    else if (pitchLoopSettling && skyPitchButtonInput == 0f
                         && !(inSpace && pitchInput != 0f))
                     {
                         pitchAutoLeveling = true;
@@ -6424,9 +6557,30 @@ namespace Groundfire
                         manualPitchDirection = Mathf.Sign(skyPitchButtonInput);
                         IsPitchLooping = true;
                         pitchLoopDirection = Mathf.Sign(skyPitchButtonInput);
-                        pitchLoopInputHeld = true;
+                        // Build #445 (Jesse): release holds this
+                        // pitch — never arm the unwind settle.
+                        pitchLoopInputHeld = false;
                         pitchLoopSettling = false;
+                        skyPitchHoldActive = true;
+                        skyPitchLeveling = false;
                         flyPitch += skyPitchButtonInput * FlyPitchLoopRate * dt;
+                    }
+                    else if (skyPitchHoldActive && inSky
+                        && !inputBlocked && !stopLatched
+                        && Mathf.Abs(pitchInput) <= 0.05f)
+                    {
+                        // Build #445 (Jesse): button released —
+                        // the pitch remains exactly where it
+                        // was let go. No ease, no unwind; the
+                        // centred stick does not level it. The
+                        // ship cruises flat at this altitude
+                        // (manualPitchDirection stays 0) with
+                        // the nose held at the released angle,
+                        // inverted included, until a double-tap
+                        // levels it or the stick takes over.
+                        IsPitchLooping =
+                            Mathf.Abs(Mathf.DeltaAngle(0f, flyPitch))
+                            >= 2f;
                     }
                     else if (manualSpace)
                     {
@@ -6547,6 +6701,12 @@ namespace Groundfire
                         // restored after build #380's pitch hold —
                         // pitch levels back out in the sky and
                         // holds only in space (branch above).
+                        // Build #445 (Jesse): a deflected stick
+                        // (or STOP / input-blocked, which zero
+                        // the inputs) takes over from the pitch
+                        // hold and the old target-angle control
+                        // resumes, centred = level.
+                        ClearSkyPitchHold();
                         float stickTargetPitch = pitchInput * FlyMaxPitchAngle;
                         float nearestStickTargetPitch = flyPitch
                             + Mathf.DeltaAngle(flyPitch, stickTargetPitch);
@@ -6574,6 +6734,7 @@ namespace Groundfire
                 }
                 else
                 {
+                    ClearSkyPitchHold();
                     // Autopilot dive (and autopilot flight): old 30° target
                     // angle. The autopilot's pitchInput is an
                     // elevation error, not a stick hold — rate
@@ -8242,11 +8403,21 @@ namespace Groundfire
                 // sky, holding only in space — the space
                 // branch above keeps its manual exemption,
                 // mine/dive unchanged).
-                if (pos.y >= maxY && FlyPitchClimbing(flyPitch))
+                // Build #445 (Jesse video at the ceiling):
+                // while a sky pitch-button attitude is held
+                // (button down, released-and-latched, or
+                // double-tap levelling) the ceiling/floor
+                // clamp owns Y alone and never flattens the
+                // pitch back to level — the 360 loop and the
+                // released pitch survive at 1,000 m / 2 m.
+                bool skyPitchHoldExempt = skyPitchHoldActive
+                    && IsPlayerVehicle && !autopilotActive
+                    && maneuverTimer <= 0f;
+                if (!skyPitchHoldExempt && pos.y >= maxY && FlyPitchClimbing(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }
-                else if (pos.y <= minY && FlyPitchDescending(flyPitch))
+                else if (!skyPitchHoldExempt && pos.y <= minY && FlyPitchDescending(flyPitch))
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, NearestLevelPitch(flyPitch), FlyPitchSlewRate * dt);
                 }

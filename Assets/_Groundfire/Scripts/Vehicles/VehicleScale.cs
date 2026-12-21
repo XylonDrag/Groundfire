@@ -252,6 +252,14 @@ namespace Groundfire
                 case VehicleId.LightningMcQueen: return 6.85f;
                 case VehicleId.CloudCutter: return 6.85f;
                 case VehicleId.OscarMayerWienermobile: return 8.23f;
+                // Build #445 (v437): X-Wing T-65B 12.50 m
+                // (canonical length, Jewel's call) — above
+                // the 6.85 m Atlas Gold floor, default 1.0x.
+                case VehicleId.XWingT65B: return 12.50f;
+                // Build #445 (v437): TIE Fighter 7.20 m long
+                // (Jewel's call; 8.00 W x 8.35 H panels) —
+                // above the 6.85 m floor, default 1.0x.
+                case VehicleId.TieFighter: return 7.20f;
                 case VehicleId.VoidDragonBossShip: return 450f; // build #417 Jesse: 5x
                 case VehicleId.Batpod: return 2.4f;
                 case VehicleId.TumblerRigged: return 6.21f;

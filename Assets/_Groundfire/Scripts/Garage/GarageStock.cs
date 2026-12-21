@@ -199,10 +199,15 @@ namespace Groundfire
             tier = 0;
             if (id == VehicleId.CloudCutter) return true;
             StockKind kind = KindForTown(town);
-            // Oscar Mayer Wienermobile (Jesse 2026-12-19):
-            // regular and faction garages only — not Void,
-            // Dune or water garages (their only-own rules stand).
-            if (id == VehicleId.OscarMayerWienermobile)
+            // Oscar Mayer Wienermobile (Jesse 2026-12-19) and
+            // X-Wing T-65B (build #445): regular and faction
+            // garages only — not Void, Dune or water garages
+            // (their only-own rules stand). Owned/current
+            // always listed (caller), Kaamo/Void Boss stock
+            // everything (UnlimitedVehicleStock).
+            if (id == VehicleId.OscarMayerWienermobile
+                || id == VehicleId.XWingT65B
+                || id == VehicleId.TieFighter)
             {
                 tier = 1;
                 return kind != StockKind.Void

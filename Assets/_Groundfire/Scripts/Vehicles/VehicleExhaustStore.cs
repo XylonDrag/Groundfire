@@ -93,6 +93,22 @@ namespace Groundfire
         /// the nacelle aft caps (Hardpoints). A Model Settings
         /// exhaust override still wins over this default.</summary>
         public static readonly Color EnterpriseDefaultColor = new Color(0f, 0.50f, 1f);
+
+        /// <summary>X-Wing T-65B default exhaust colour:
+        /// engine pink matching the model's four emissive
+        /// rear engine quads (build #445, Jewel's call).
+        /// Applies to the built-in X-Wing only; exhaust
+        /// positions stay at the four engine quads
+        /// (Hardpoints). A Model Settings exhaust override
+        /// still wins over this default.</summary>
+        public static readonly Color XWingT65BDefaultColor = new Color(1f, 0.25f, 0.65f);
+
+        /// <summary>TIE Fighter default exhaust colour: ion
+        /// blue for the twin rear ion engines (build #445,
+        /// Jewel's call). Applies to the built-in TIE
+        /// Fighter only. A Model Settings exhaust override
+        /// still wins over this default.</summary>
+        public static readonly Color TieFighterDefaultColor = new Color(0.35f, 0.65f, 1f);
         public const float DefaultLength = 1.20f;
         public const float MinLength = 0.10f;
         public const float MaxLength = 3.00f;
@@ -138,14 +154,22 @@ namespace Groundfire
         }
 
         /// <summary>Default exhaust colour for a model: electric
-        /// blue for the Enterprise, blue for the Batmobile, red
-        /// for Batwings, the yellow DefaultColor for everything
-        /// else.</summary>
+        /// blue for the Enterprise, engine pink for the
+        /// X-Wing, blue for the Batmobile, red for Batwings,
+        /// the yellow DefaultColor for everything else.</summary>
         public static Color DefaultColorFor(VehicleId id)
         {
             if (id == VehicleId.EnterpriseNCC1701)
             {
                 return EnterpriseDefaultColor;
+            }
+            if (id == VehicleId.XWingT65B)
+            {
+                return XWingT65BDefaultColor;
+            }
+            if (id == VehicleId.TieFighter)
+            {
+                return TieFighterDefaultColor;
             }
             if (id == VehicleId.Batmobile)
             {

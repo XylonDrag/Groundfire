@@ -498,7 +498,18 @@ namespace Groundfire
         OscarMayerWienermobile = 386,
         // Build #416: Void Dragon Boss Ship — supplied by
         // Jesse, credited Jesse / Made by Jesse.
-        VoidDragonBossShip = 387 }
+        VoidDragonBossShip = 387,
+        // 2026-12-20 build #445 (v437): Low Poly X-Wing
+        // (T-65B) by Blue-Six6 (@Blue-Six6), supplied by
+        // Jesse (no author/license in GLB metadata; credit
+        // link is Jesse's share.google link, flagged).
+        // Star Wars hangar section (VehicleOrigin).
+        XWingT65B = 388,
+        // 2026-12-20 build #445 (v437): HD TIE Fighter by
+        // Scheissgeist (as named by Jesse; no author/license
+        // in GLB metadata, flagged in CreditsUI). Star Wars
+        // hangar section (VehicleOrigin).
+        TieFighter = 389 }
 
     public static class WorldData
     {

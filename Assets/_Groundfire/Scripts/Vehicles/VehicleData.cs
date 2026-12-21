@@ -2324,6 +2324,14 @@ namespace Groundfire
                     // 2026-12-19 build #415: stats PROPOSED (Jewel's calls) — Oscar Mayer Wienermobile, 8.23 m (real ~27 ft), slow and sturdy.
                     return new VehicleData(VehicleId.OscarMayerWienermobile, "Oscar Mayer Wienermobile",
                         25000, 38f, 22f, 1.2f, 1100f, 20, "Heavy MG", 10f, 5f);
+                case VehicleId.XWingT65B:
+                    // 2026-12-20 build #445 (v437): stats PROPOSED (Jewel's calls) — X-Wing T-65B by Blue-Six6, 12.50 m fighter, fast and agile, light cargo.
+                    return new VehicleData(VehicleId.XWingT65B, "X-Wing T-65B",
+                        85000, 72f, 44f, 1.9f, 950f, 20, "Heavy MG", 14f, 6f);
+                case VehicleId.TieFighter:
+                    // 2026-12-20 build #445 (v437): stats PROPOSED (Jewel's calls) — TIE Fighter by Scheissgeist, 7.20 m, very fast and agile, fragile, tiny cargo.
+                    return new VehicleData(VehicleId.TieFighter, "TIE Fighter",
+                        65000, 76f, 48f, 2.0f, 750f, 10, "Heavy MG", 14f, 6f);
                 case VehicleId.VoidDragonBossShip:
                     // Build #416: stats PROPOSED (Jewel's calls) — Void Dragon Boss Ship, Jesse's model, 450 m (build #417 Jesse: 5x), very fast and agile. Player hull 5000 (the boss NPC itself is 1,000,000 HP via NpcAI Setup).
                     return new VehicleData(VehicleId.VoidDragonBossShip, "Void Dragon Boss Ship",
