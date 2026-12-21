@@ -99,7 +99,6 @@ namespace Groundfire
         private Image armourFill;
         private Text armourLabelText;
         private Text armourValueText;
-        private Image fuelFill;
         // 2026-12-02 (Jesse): the drive panel hugs its content —
         // with no shield fitted the whole SHIELD section is blank
         // space, so the panel shrinks (148 -> 106) and the HULL row
@@ -427,7 +426,6 @@ namespace Groundfire
         // There is no armour colour anywhere else in the tree, so
         // this is the one definition (player + target meters share it).
         private static readonly Color ArmourColor = new Color(0.85f, 0.55f, 0.25f, 1f);
-        private static readonly Color FuelColor = new Color(0.20f, 0.60f, 1f, 1f);
         private static readonly Color CrosshairColor = new Color(1f, 1f, 1f, 0.95f);
         private static readonly Color CrosshairLockedColor = new Color(1f, 0.25f, 0.15f, 1f);
         private static readonly Color CrosshairManualAimColor = new Color(0.15f, 0.85f, 1.00f, 1f);
@@ -3553,10 +3551,6 @@ namespace Groundfire
                         + " / " + Mathf.RoundToInt(shieldMax);
                 }
             }
-            if (fuelFill != null)
-            {
-                fuelFill.fillAmount = Mathf.Clamp01(vehicle.Fuel / 100f);
-            }
         }
 
         /// <summary>
@@ -3575,7 +3569,7 @@ namespace Groundfire
             // damage order. Each fitted pool adds its 42 px
             // section; the panel hugs its content as before.
             int pools = (hasShield ? 1 : 0) + (hasArmour ? 1 : 0);
-            float height = 106f + 42f * pools;
+            float height = 88f + 42f * pools;
             if (drivePanelRect != null)
             {
                 drivePanelRect.sizeDelta = new Vector2(340f, height);
@@ -3608,7 +3602,7 @@ namespace Groundfire
             if (garagePromptRect != null)
             {
                 garagePromptRect.anchoredPosition =
-                    new Vector2(0f, 136f + 42f * pools);
+                    new Vector2(0f, 118f + 42f * pools);
             }
         }
 
@@ -4097,7 +4091,7 @@ namespace Groundfire
             driveRect.anchorMax = new Vector2(0.5f, 0f);
             driveRect.pivot = new Vector2(0.5f, 0f);
             driveRect.anchoredPosition = new Vector2(0f, 12f);
-            driveRect.sizeDelta = new Vector2(340f, 106f);
+            driveRect.sizeDelta = new Vector2(340f, 88f);
             drivePanelRect = driveRect;
             speedText = CreateText(drivePanel.transform, "Speed", "0 m/s", 28,
                 TextColor, TextAnchor.MiddleCenter);
@@ -4133,8 +4127,13 @@ namespace Groundfire
             hullValueText = CreateText(drivePanel.transform, "HullValue", "0 / 0", 18,
                 TextColor, TextAnchor.MiddleRight);
             AnchorTextFull(hullValueText, 180f, -42f, -12f, -64f);
-            hullFill = CreateBar(drivePanel.transform, "HullBar", HpColor, 38f, 22f);
-            fuelFill = CreateBar(drivePanel.transform, "FuelBar", FuelColor, 18f, 4f);
+            // Build #454 (Jesse): ONE hull bar. The unlabeled
+            // blue fuel bar that sat under the hull bar read as
+            // a second health bar, and since build #436 fuel
+            // never drains so it was permanently full anyway.
+            // Removed; the hull bar now sits at the panel
+            // bottom and the panel is 18 px shorter.
+            hullFill = CreateBar(drivePanel.transform, "HullBar", HpColor, 20f, 4f);
 
             // Garage prompt, just above the drive panel (compact
             // panel top is at 12 + 106 = 118; prompt centre 136
@@ -4144,7 +4143,7 @@ namespace Groundfire
             RectTransform promptRect = garagePromptText.rectTransform;
             promptRect.anchorMin = new Vector2(0.5f, 0f);
             promptRect.anchorMax = new Vector2(0.5f, 0f);
-            promptRect.anchoredPosition = new Vector2(0f, 136f);
+            promptRect.anchoredPosition = new Vector2(0f, 118f);
             promptRect.sizeDelta = new Vector2(600f, 30f);
             garagePromptRect = promptRect;
             garagePromptText.gameObject.SetActive(false);
