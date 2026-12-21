@@ -452,36 +452,66 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Writes just the mod selection/ownership into the ACTIVE
-        /// slot's save file, touching no other field (2026-11-29 bug:
-        /// a mod equipped on the main menu was lost on CONTINUE).
+        /// Build #447 (Jesse 2026-12-21): "When making any changes
+        /// in the hangar the game is immediately saving over the
+        /// current save slot, this should not happen." The four
+        /// Persist* helpers below used to patch fields straight
+        /// into the ACTIVE SLOT file on every hangar change, so
+        /// the manual slot was rewritten before any SAVE press.
+        /// They now patch the dedicated AUTOSAVE file instead —
+        /// the file CONTINUE loads and every dock already
+        /// overwrites — and never touch slots 1-15. Manual SAVE
+        /// (hangar slot picker / pause SAVE) is the only way a
+        /// hangar change reaches a slot; the change still
+        /// survives CONTINUE through the autosave, as before.
+        /// Returns null when there is no autosave yet (fresh
+        /// profile — the next full save/autosave carries the
+        /// live state) or when the autosave on disk was written
+        /// from a different slot than this session (the next
+        /// dock's full AutosaveGame rewrites it wholesale).
+        /// </summary>
+        private SaveData PeekAutosaveForHangarPatch()
+        {
+            int sourceSlot = SaveSystem.AutosaveSourceSlot;
+            if (sourceSlot >= 1 && sourceSlot != ActiveSlot)
+            {
+                return null;
+            }
+            return SaveSystem.PeekAutosave();
+        }
+
+        /// <summary>
+        /// Writes just the mod selection/ownership into the
+        /// AUTOSAVE file, touching no other field (2026-11-29
+        /// bug: a mod equipped on the main menu was lost on
+        /// CONTINUE; build #447: autosave, never the slot).
         ///
-        /// Root cause: equipping only changed live memory. CONTINUE
-        /// loads the active slot's save — written before the mod was
-        /// owned, so selectedModVehicle is empty and ownedModVehicles
-        /// is [] — and ApplySaveData's RestoreFromSave replaces the
-        /// live selection/ownership with the save's (stale) values,
-        /// then SpawnPlayerVehicle builds the Batmobile. Patching the
-        /// two mod fields into the slot file at equip time makes the
-        /// save agree with the live choice, so CONTINUE restores it
-        /// through the existing (correct) load path. A full SaveGame
-        /// would clobber progress if called from the menu (the live
-        /// state there is stale/default), so only the mod fields move.
-        /// No save file yet (fresh profile): nothing to patch — the
-        /// next full save carries the live state.
+        /// Root cause: equipping only changed live memory.
+        /// CONTINUE loads the autosave — written before the mod
+        /// was owned, so selectedModVehicle is empty and
+        /// ownedModVehicles is [] — and ApplySaveData's
+        /// RestoreFromSave replaces the live selection/ownership
+        /// with the save's (stale) values, then
+        /// SpawnPlayerVehicle builds the Batmobile. Patching the
+        /// two mod fields into the autosave at equip time makes
+        /// it agree with the live choice, so CONTINUE restores
+        /// it through the existing (correct) load path. A full
+        /// SaveGame would clobber progress if called from the
+        /// menu (the live state there is stale/default), so only
+        /// the mod fields move.
         /// </summary>
         public void PersistModSelection()
         {
             try
             {
-                SaveData data = SaveSystem.PeekSlot(ActiveSlot);
+                SaveData data = PeekAutosaveForHangarPatch();
                 if (data == null)
                 {
                     return;
                 }
                 data.selectedModVehicle = ModManager.SelectedModId;
                 data.ownedModVehicles = new List<string>(ModManager.OwnedModIds);
-                SaveSystem.SaveToSlot(data, ActiveSlot);
+                SaveSystem.SaveAutosave(data);
             }
             catch (Exception e)
             {
@@ -491,26 +521,30 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Writes just the garage-weapon fields into the ACTIVE
-        /// slot's save file, touching no other field — the same
-        /// pattern as PersistModSelection (a buy/fit in the garage
-        /// must survive CONTINUE without a full SaveGame, which
-        /// would clobber progress if called from the menu). Called
-        /// by GarageUI after every weapon buy/fit/unequip. No save
-        /// file yet (fresh profile): nothing to patch — the next
-        /// full save carries the live state.
+        /// Writes just the garage-weapon fields (plus the live
+        /// credits balance — a buy/sell moves credits at the
+        /// same moment, and a stale balance would refund or
+        /// double-charge on CONTINUE) into the AUTOSAVE file,
+        /// touching no other field — the same pattern as
+        /// PersistModSelection (a buy/fit in the garage must
+        /// survive CONTINUE without a full SaveGame, which
+        /// would clobber progress if called from the menu).
+        /// Called by GarageUI after every weapon
+        /// buy/fit/unequip/sell. Build #447 (Jesse): autosave
+        /// only — never the current save slot.
         /// </summary>
         public void PersistWeapons()
         {
             try
             {
-                SaveData data = SaveSystem.PeekSlot(ActiveSlot);
+                SaveData data = PeekAutosaveForHangarPatch();
                 if (data == null)
                 {
                     return;
                 }
                 WeaponLoadoutStore.WriteToSave(data);
-                SaveSystem.SaveToSlot(data, ActiveSlot);
+                data.credits = Credits;
+                SaveSystem.SaveAutosave(data);
             }
             catch (Exception e)
             {
@@ -521,21 +555,25 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Writes just the garage-equipment fields into the ACTIVE
-        /// slot's save file — the PersistWeapons pattern exactly.
-        /// Called by GarageUI after every equipment buy/fit/unequip.
+        /// Writes just the garage-equipment fields (plus the
+        /// live credits balance, as PersistWeapons) into the
+        /// AUTOSAVE file — the PersistWeapons pattern exactly.
+        /// Called by GarageUI after every equipment
+        /// buy/fit/unequip/sell. Build #447 (Jesse): autosave
+        /// only — never the current save slot.
         /// </summary>
         public void PersistEquipment()
         {
             try
             {
-                SaveData data = SaveSystem.PeekSlot(ActiveSlot);
+                SaveData data = PeekAutosaveForHangarPatch();
                 if (data == null)
                 {
                     return;
                 }
                 EquipmentLoadoutStore.WriteToSave(data);
-                SaveSystem.SaveToSlot(data, ActiveSlot);
+                data.credits = Credits;
+                SaveSystem.SaveAutosave(data);
             }
             catch (Exception e)
             {
@@ -547,19 +585,21 @@ namespace Groundfire
 
         /// <summary>
         /// Build #444 (Jesse): writes the Equip Presets into the
-        /// ACTIVE slot's save file — plus the weapon / equipment
-        /// loadouts, the cargo hold and this station's storage,
-        /// because a preset LOAD changes all of them at once
-        /// (fitted gear, cargo swapped through storage). Same
-        /// patch-the-slot pattern as PersistWeapons; no other
-        /// field is touched. Called by GarageUI after a preset
-        /// save / load / update / delete.
+        /// AUTOSAVE file — plus the weapon / equipment loadouts,
+        /// the cargo hold, this station's storage and the live
+        /// credits balance, because a preset LOAD changes all
+        /// of them at once (fitted gear, cargo swapped through
+        /// storage). Same patch-the-autosave pattern as
+        /// PersistWeapons; no other field is touched. Called by
+        /// GarageUI after a preset save / load / update /
+        /// delete. Build #447 (Jesse): autosave only — never
+        /// the current save slot.
         /// </summary>
         public void PersistEquipPresets()
         {
             try
             {
-                SaveData data = SaveSystem.PeekSlot(ActiveSlot);
+                SaveData data = PeekAutosaveForHangarPatch();
                 if (data == null)
                 {
                     return;
@@ -573,7 +613,8 @@ namespace Groundfire
                         EconomyManager.Instance.GetCargoForSave();
                 }
                 KaamoClubStorage.WriteToSave(data);
-                SaveSystem.SaveToSlot(data, ActiveSlot);
+                data.credits = Credits;
+                SaveSystem.SaveAutosave(data);
             }
             catch (Exception e)
             {
