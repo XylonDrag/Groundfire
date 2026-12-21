@@ -893,7 +893,14 @@ namespace Groundfire
             {
                 Vector3 away = transform.position - playerTransform.position;
                 away.y = 0f;
-                MoveInDirection(away, topSpeed, dt, true);
+                // Build #453: fleeing maneuvers around other
+                // vehicles / structures too.
+                float fleeSpeedFactor;
+                Vector3 fleeDir = NpcAI.SeparateGroundMove(
+                    transform.position, this, away.normalized,
+                    away.normalized, out fleeSpeedFactor);
+                MoveInDirection(fleeDir,
+                    topSpeed * fleeSpeedFactor, dt, true);
             }
         }
 
@@ -1316,6 +1323,10 @@ namespace Groundfire
                 position += direction * currentSpeed * dt;
                 position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
                 position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
+                // Build #453: hard no-through backstop (see
+                // NpcAI.GuardGroundStep).
+                position = NpcAI.GuardGroundStep(this,
+                    transform.position, position);
                 transform.position = position;
 
                 if (faceMovement)

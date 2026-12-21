@@ -379,6 +379,26 @@ namespace Groundfire
         // (see NpcAI.SeparationOffset — one implementation, shared
         // by both populations).
         private const float SeparationRadius = 30f;
+        // Maneuver-around (2026-12-21, build #453 / v445, Jesse:
+        // "Npcs should not drive thru the user or each other,
+        // but rather maneuver around" + garages / hangars /
+        // stations too). The #48 separation push alone could
+        // not do it: it is radial only, so head-on it cancels
+        // the travel direction and MoveInDirection normalises
+        // what is left and drives straight through; the player
+        // was never an obstacle at all; and no step was ever
+        // checked against another vehicle or a structure.
+        // Now: SeparateGroundMove adds TANGENTIAL steering
+        // around obstacles ahead (player, ground NPCs/raiders,
+        // garage/hangar/station/building shells), and
+        // GuardGroundStep is the hard backstop at the movement
+        // choke point — a step that would cross the keep-out
+        // circle / shell slides around it instead. Distances
+        // are Jewel's calls.
+        private const float ObstacleLookahead = 38f;
+        private const float ObstacleNpcKeepOut = 10f;
+        private const float ObstaclePlayerPad = 3.5f;
+        private const float ObstacleStructureRadius = 2.6f;
         // How far an air aim point shifts at full repulsion (two
         // NPCs on top of each other): a different pass lane, not a
         // nudge — the pass lateral offset is only 15–30 m.
@@ -1359,7 +1379,14 @@ namespace Groundfire
             }
             Vector3 flatToTarget = proximityPassTarget - transform.position;
             flatToTarget.y = 0f;
-            MoveInDirection(flatToTarget, speed, dt, true);
+            // Build #453: proximity drivers maneuver around
+            // the user / other vehicles / structures too.
+            float passSpeedFactor;
+            Vector3 passDir = SeparateGroundMove(
+                transform.position, this, flatToTarget.normalized,
+                flatToTarget.normalized, out passSpeedFactor);
+            MoveInDirection(passDir, speed * passSpeedFactor,
+                dt, true);
             if (FlatDistance(transform.position, proximityPassTarget) < ProximityPassArriveDistance)
             {
                 ProximityPassComplete();
@@ -4771,7 +4798,455 @@ namespace Groundfire
             float against = baseDir.sqrMagnitude > 0.001f
                 ? -Vector3.Dot(baseDir.normalized, separation) : 0f;
             speedFactor = 1f - 0.75f * Mathf.Clamp01(against);
-            return baseDir + separation;
+            Vector3 steer = baseDir + separation;
+            // Build #453: tangential maneuver-around steering.
+            // Radial separation cannot turn a head-on meeting
+            // into a pass; steering to the side can. Right-hand
+            // rule head-on, so two NPCs meeting both veer to
+            // their own right and pass each other.
+            if (baseDir.sqrMagnitude > 0.001f)
+            {
+                Vector3 travel = baseDir.normalized;
+                float obstacleYield = 1f;
+                Vector3 playerPos;
+                float playerKeepOut;
+                if (PlayerObstacle(out playerPos, out playerKeepOut))
+                {
+                    AddObstacleSteer(pos, travel, playerPos,
+                        playerKeepOut, ref steer, ref obstacleYield);
+                }
+                RefreshSeparationSnapshot();
+                for (int i = 0; i < s_sepNpcs.Count; i++)
+                {
+                    NpcAI other = s_sepNpcs[i];
+                    if (other == null || (MonoBehaviour)other == self
+                        || other.CurrentState == NpcState.Dead
+                        || other.IsFlyer || other.IsWater
+                        || other.IsMoonNpc)
+                    {
+                        continue;
+                    }
+                    AddObstacleSteer(pos, travel,
+                        other.transform.position, ObstacleNpcKeepOut,
+                        ref steer, ref obstacleYield);
+                }
+                for (int i = 0; i < s_sepRaiders.Count; i++)
+                {
+                    RaiderAI other = s_sepRaiders[i];
+                    if (other == null || (MonoBehaviour)other == self
+                        || other.CurrentState == RaiderState.Dead)
+                    {
+                        continue;
+                    }
+                    AddObstacleSteer(pos, travel,
+                        other.transform.position, ObstacleNpcKeepOut,
+                        ref steer, ref obstacleYield);
+                }
+                // Garages / hangars / stations / town buildings:
+                // probe the shell ahead and steer along its
+                // tangent, the same shape as the player's
+                // building avoidance.
+                Vector3 structureNormal;
+                float structureDist;
+                if (ProbeStructure(pos, travel, ObstacleLookahead,
+                        self != null ? self.transform : null,
+                        out structureNormal, out structureDist))
+                {
+                    Vector3 tangent = new Vector3(
+                        structureNormal.z, 0f, -structureNormal.x);
+                    if (Vector3.Dot(tangent, travel) < 0f)
+                    {
+                        tangent = -tangent;
+                    }
+                    float urgency = 1f - structureDist
+                        / ObstacleLookahead;
+                    steer += tangent * (0.35f + 1.65f * urgency);
+                    obstacleYield = Mathf.Min(obstacleYield,
+                        1f - 0.55f * urgency);
+                }
+                speedFactor = Mathf.Min(speedFactor, obstacleYield);
+            }
+            return steer;
+        }
+
+        /// <summary>Build #453: the player as a ground obstacle
+        /// — position plus a keep-out radius from the hull
+        /// (capped, so a huge ship parked on the ground does
+        /// not wall off the whole town; Jewel's call).</summary>
+        private static bool PlayerObstacle(out Vector3 pos,
+            out float keepOut)
+        {
+            pos = Vector3.zero;
+            keepOut = 0f;
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                return false;
+            }
+            pos = gm.PlayerVehicle.transform.position;
+            keepOut = Mathf.Clamp(gm.PlayerVehicle.HullRadius,
+                3f, 18f) + ObstaclePlayerPad;
+            return true;
+        }
+
+        /// <summary>Build #453: one obstacle's tangential
+        /// steer. Only obstacles ahead whose keep-out circle
+        /// the travel line would clip steer the NPC, away
+        /// from the side the obstacle sits on (right-hand
+        /// rule dead ahead), stronger as it closes; very
+        /// close obstacles also push radially out, and a
+        /// dead-ahead obstacle yields speed so the pass
+        /// happens instead of a ram.</summary>
+        private static void AddObstacleSteer(Vector3 pos,
+            Vector3 travel, Vector3 obstaclePos, float keepOut,
+            ref Vector3 steer, ref float yieldFactor)
+        {
+            Vector3 to = new Vector3(obstaclePos.x - pos.x, 0f,
+                obstaclePos.z - pos.z);
+            if (Mathf.Abs(obstaclePos.y - pos.y) > 14f)
+            {
+                return;
+            }
+            float dist = to.magnitude;
+            float lookahead = keepOut + ObstacleLookahead;
+            if (dist < 0.01f || dist > lookahead)
+            {
+                return;
+            }
+            float ahead = Vector3.Dot(travel, to / dist);
+            if (ahead < 0.15f && dist > keepOut + 4f)
+            {
+                return;
+            }
+            Vector3 right = new Vector3(travel.z, 0f, -travel.x);
+            float lateral = Vector3.Dot(right, to);
+            if (Mathf.Abs(lateral) > keepOut + 4f
+                && dist > keepOut + 4f)
+            {
+                return;
+            }
+            float urgency = Mathf.Clamp01(
+                1f - (dist - keepOut) / ObstacleLookahead);
+            float side = lateral > 1f ? -1f
+                : lateral < -1f ? 1f : 1f;
+            steer += right * side
+                * (0.3f + 1.7f * urgency * urgency);
+            if (dist < keepOut + 6f)
+            {
+                steer -= to / dist
+                    * (1f - Mathf.Max(dist - keepOut, 0f) / 6f)
+                    * 1.2f;
+            }
+            if (Mathf.Abs(lateral) < keepOut
+                && ahead > 0.7f)
+            {
+                yieldFactor = Mathf.Min(yieldFactor,
+                    1f - 0.6f * urgency);
+            }
+        }
+
+        // Build #453: shared probe buffers (sequential use).
+        private static readonly RaycastHit[] s_obstacleHits =
+            new RaycastHit[32];
+        private static readonly Collider[] s_obstacleOverlaps =
+            new Collider[32];
+
+        /// <summary>Build #453: is this collider part of a
+        /// garage / hangar / station / town building shell?
+        /// Ancestor names carry it: hangar exteriors live
+        /// under a "&lt;town&gt;_Garage" root with a HangarModel
+        /// child (Arch / Shell / DoorFrame parts, or a staged
+        /// station mesh), sky/faction stations under their
+        /// station roots; town buildings use the same name
+        /// list as the player's building avoidance.</summary>
+        private static bool IsStructureCollider(Collider col,
+            Transform selfRoot)
+        {
+            if (col == null || col.isTrigger
+                || col is TerrainCollider)
+            {
+                return false;
+            }
+            Transform t = col.transform;
+            if (selfRoot != null && t.IsChildOf(selfRoot))
+            {
+                return false;
+            }
+            for (int depth = 0; t != null && depth < 6; depth++)
+            {
+                string name = t.gameObject.name;
+                if (name.EndsWith("_Garage")
+                    || name.StartsWith("HangarModel")
+                    || name.StartsWith("SkyStation")
+                    || name.StartsWith("FactionStation")
+                    || name.StartsWith("VosskStationBase")
+                    || name.StartsWith("MarsOutpostCollider")
+                    || name.StartsWith("CityGlassBlue")
+                    || name.StartsWith("CityApartmentGlass")
+                    || name.StartsWith("CityOfficeGlass")
+                    || name.StartsWith("CityPolyTower")
+                    || name.StartsWith("CityTerranSkyscraper")
+                    || name.StartsWith("CityTerranSmallBuilding")
+                    || name.StartsWith("CityTerranInfillCollider"))
+                {
+                    return true;
+                }
+                t = t.parent;
+            }
+            return false;
+        }
+
+        /// <summary>Build #453: nearest structure shell ahead
+        /// within lookahead (sphere probe, hull width), or
+        /// false when clear. Shells already overlapping the
+        /// NPC are skipped, so an NPC spawned inside a
+        /// footprint can always drive out.</summary>
+        private static bool ProbeStructure(Vector3 pos,
+            Vector3 dir, float lookahead, Transform selfRoot,
+            out Vector3 normal, out float distance)
+        {
+            normal = Vector3.zero;
+            distance = -1f;
+            Vector3 origin = pos + Vector3.up * 1f;
+            int overlapCount = Physics.OverlapSphereNonAlloc(
+                origin, ObstacleStructureRadius,
+                s_obstacleOverlaps);
+            int count = Physics.SphereCastNonAlloc(origin,
+                ObstacleStructureRadius, dir, s_obstacleHits,
+                lookahead);
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = s_obstacleHits[i];
+                if (!IsStructureCollider(hit.collider, selfRoot))
+                {
+                    continue;
+                }
+                bool alreadyInside = false;
+                for (int j = 0; j < overlapCount; j++)
+                {
+                    if (s_obstacleOverlaps[j] == hit.collider)
+                    {
+                        alreadyInside = true;
+                        break;
+                    }
+                }
+                if (alreadyInside)
+                {
+                    continue;
+                }
+                if (distance < 0f || hit.distance < distance)
+                {
+                    distance = hit.distance;
+                    normal = hit.normal;
+                    normal.y = 0f;
+                    if (normal.sqrMagnitude > 0.001f)
+                    {
+                        normal.Normalize();
+                    }
+                    else
+                    {
+                        normal = -dir;
+                    }
+                }
+            }
+            return distance >= 0f;
+        }
+
+        /// <summary>Build #453: hard no-through backstop for
+        /// one ground step, shared by NpcAI and RaiderAI
+        /// MoveInDirection (the choke point every ground
+        /// move runs through). A step crossing the player's
+        /// or another ground vehicle's keep-out circle, or a
+        /// garage/hangar/station/building shell, slides
+        /// around it instead of passing through. Already
+        /// inside an obstacle (spawn overlap): exit and
+        /// tangential motion stay free, only driving deeper
+        /// is blocked.</summary>
+        public static Vector3 GuardGroundStep(MonoBehaviour self,
+            Vector3 from, Vector3 to)
+        {
+            Vector3 result = to;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                Vector3 before = result;
+                Vector3 playerPos;
+                float playerKeepOut;
+                if (PlayerObstacle(out playerPos, out playerKeepOut)
+                    && Mathf.Abs(playerPos.y - from.y) <= 14f)
+                {
+                    result = ResolveObstacleCircle(from, result,
+                        playerPos, playerKeepOut);
+                }
+                RefreshSeparationSnapshot();
+                for (int i = 0; i < s_sepNpcs.Count; i++)
+                {
+                    NpcAI other = s_sepNpcs[i];
+                    if (other == null
+                        || (MonoBehaviour)other == self
+                        || other.CurrentState == NpcState.Dead
+                        || other.IsFlyer || other.IsWater
+                        || other.IsMoonNpc
+                        || Mathf.Abs(other.transform.position.y
+                            - from.y) > 14f)
+                    {
+                        continue;
+                    }
+                    result = ResolveObstacleCircle(from, result,
+                        other.transform.position,
+                        ObstacleNpcKeepOut);
+                }
+                for (int i = 0; i < s_sepRaiders.Count; i++)
+                {
+                    RaiderAI other = s_sepRaiders[i];
+                    if (other == null
+                        || (MonoBehaviour)other == self
+                        || other.CurrentState == RaiderState.Dead
+                        || Mathf.Abs(other.transform.position.y
+                            - from.y) > 14f)
+                    {
+                        continue;
+                    }
+                    result = ResolveObstacleCircle(from, result,
+                        other.transform.position,
+                        ObstacleNpcKeepOut);
+                }
+                result = GuardStructureStep(self, from, result);
+                if ((result - before).sqrMagnitude < 0.000001f)
+                {
+                    break;
+                }
+            }
+            return result;
+        }
+
+        private static Vector3 ResolveObstacleCircle(
+            Vector3 from, Vector3 to, Vector3 centre,
+            float keepOut)
+        {
+            Vector3 f = new Vector3(from.x - centre.x, 0f,
+                from.z - centre.z);
+            Vector3 t = new Vector3(to.x - centre.x, 0f,
+                to.z - centre.z);
+            float fromDist = f.magnitude;
+            float toDist = t.magnitude;
+            if (fromDist < keepOut)
+            {
+                // Already inside: never drive deeper.
+                if (toDist >= fromDist)
+                {
+                    return to;
+                }
+                Vector3 dirIn = toDist > 0.01f
+                    ? t / toDist
+                    : (fromDist > 0.01f ? f / fromDist
+                        : new Vector3(1f, 0f, 0f));
+                return new Vector3(centre.x + dirIn.x * fromDist,
+                    to.y, centre.z + dirIn.z * fromDist);
+            }
+            Vector3 seg = t - f;
+            float segSq = seg.sqrMagnitude;
+            float param = segSq > 0.000001f
+                ? Mathf.Clamp01(-Vector3.Dot(f, seg) / segSq)
+                : 0f;
+            Vector3 closest = f + seg * param;
+            if (closest.magnitude >= keepOut)
+            {
+                return to;
+            }
+            if (toDist < keepOut)
+            {
+                Vector3 dirOut = toDist > 0.01f
+                        && Vector3.Dot(f, t) > 0f
+                    ? t / toDist
+                    : (closest.magnitude > 0.01f
+                        ? closest.normalized : f / fromDist);
+                return new Vector3(
+                    centre.x + dirOut.x * keepOut, to.y,
+                    centre.z + dirOut.z * keepOut);
+            }
+            // Corner cut / tunnel: stop at the circle skin.
+            Vector3 dirSkin = closest.magnitude > 0.01f
+                ? closest.normalized : f / fromDist;
+            return new Vector3(centre.x + dirSkin.x * keepOut,
+                to.y, centre.z + dirSkin.z * keepOut);
+        }
+
+        private static Vector3 GuardStructureStep(
+            MonoBehaviour self, Vector3 from, Vector3 to)
+        {
+            Transform selfRoot = self != null
+                ? self.transform : null;
+            Vector3 start = from + Vector3.up * 1f;
+            int overlapCount = Physics.OverlapSphereNonAlloc(
+                start, ObstacleStructureRadius,
+                s_obstacleOverlaps);
+            Vector3 current = start;
+            Vector3 remaining = (to + Vector3.up * 1f) - start;
+            remaining.y = 0f;
+            for (int iter = 0; iter < 4; iter++)
+            {
+                float dist = remaining.magnitude;
+                if (dist < 0.0001f)
+                {
+                    break;
+                }
+                Vector3 dir = remaining / dist;
+                int count = Physics.SphereCastNonAlloc(current,
+                    ObstacleStructureRadius, dir, s_obstacleHits,
+                    dist);
+                float bestDist = -1f;
+                Vector3 bestNormal = Vector3.zero;
+                for (int i = 0; i < count; i++)
+                {
+                    RaycastHit hit = s_obstacleHits[i];
+                    if (!IsStructureCollider(hit.collider,
+                            selfRoot))
+                    {
+                        continue;
+                    }
+                    bool alreadyInside = false;
+                    for (int j = 0; j < overlapCount; j++)
+                    {
+                        if (s_obstacleOverlaps[j] == hit.collider)
+                        {
+                            alreadyInside = true;
+                            break;
+                        }
+                    }
+                    if (alreadyInside)
+                    {
+                        continue;
+                    }
+                    if (bestDist < 0f || hit.distance < bestDist)
+                    {
+                        bestDist = hit.distance;
+                        bestNormal = hit.normal;
+                    }
+                }
+                if (bestDist < 0f)
+                {
+                    current += remaining;
+                    remaining = Vector3.zero;
+                    break;
+                }
+                float advance = Mathf.Max(bestDist - 0.05f, 0f);
+                current += dir * advance;
+                Vector3 leftover = remaining - dir * advance;
+                Vector3 flatNormal = new Vector3(
+                    bestNormal.x, 0f, bestNormal.z);
+                if (flatNormal.sqrMagnitude > 0.001f)
+                {
+                    flatNormal.Normalize();
+                    float intoWall = Vector3.Dot(leftover,
+                        flatNormal);
+                    if (intoWall < 0f)
+                    {
+                        leftover -= flatNormal * intoWall;
+                    }
+                }
+                remaining = leftover;
+            }
+            return new Vector3(current.x, to.y, current.z);
         }
 
         /// <summary>
@@ -6033,6 +6508,15 @@ namespace Groundfire
                         position.x = ClampWorldX(position.x);
                         position.z = ClampWorldZ(position.z);
                     }
+                }
+                // Build #453: hard no-through backstop —
+                // never drive through the user, another
+                // ground vehicle, or a garage/hangar/
+                // station/building shell; slide around.
+                if (!IsFlyer && !IsWater && !IsMoonNpc)
+                {
+                    position = GuardGroundStep(this,
+                        transform.position, position);
                 }
                 transform.position = position;
 
