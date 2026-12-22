@@ -34,6 +34,15 @@ namespace Groundfire
     /// commodity (3 puffs, not 5 unique-material ones), and
     /// the fitted-harvester lookup is cached instead of
     /// allocating lists every frame. Behaviour unchanged.
+    /// Build #483 (Jesse): spice FIELDS on Arrakis —
+    /// twelve broad orange spice patches (the Dune spice
+    /// orange) scattered at random places, glowing puffs
+    /// over a stained-sand disc, labelled SPICE FIELD.
+    /// Harvested with the Spice Harvester Rig like the
+    /// blows; after a harvest the field is spent and a
+    /// fresh one surfaces at a new random place, so the
+    /// fields keep moving around Arrakis. Same distance
+    /// culling as every node (perf).
     /// </summary>
     public class CommodityHarvest : MonoBehaviour
     {
@@ -63,6 +72,10 @@ namespace Groundfire
             public float Regrow;
             public float Progress;
             public bool Visible;
+            public bool IsSpiceField;
+            public float SpiceScale = 1f;
+            public int SpiceYieldMult = 1;
+            public string SpiceSizeName;
         }
 
         // Per-environment node tables: 15 commodities in
@@ -496,28 +509,37 @@ namespace Groundfire
                     harvesters[group], harvesterNames[group],
                     pos, rng));
             }
-            // Build #475 (Jesse): spice blows — Arrakis
-            // ground only, eight blows around the anchor,
-            // mined with the Spice Harvester Rig, then any
-            // tractor beam draws the crate in.
+            // Build #483 (Jesse): spice fields — Arrakis
+            // ground only, 24 broad orange fields at
+            // RANDOM places across the ENTIRE Arrakis
+            // terrain, in four sizes (8 small, 7 medium,
+            // 5 large, 4 huge; yield scales with size),
+            // harvested with the Spice Harvester Rig, then
+            // any tractor beam draws the crate in. A
+            // harvested field surfaces again elsewhere.
             if (env == SlotEnvironment.Ground
                 && nodeWorld == WorldId.Arrakis)
             {
-                for (int i = 0; i < 8; i++)
+                int[] tiers = new int[24];
+                for (int i = 0; i < 24; i++)
                 {
-                    float a = sectorBase + i
-                        * (float)(System.Math.PI / 4.0)
-                        + ((float)rng.NextDouble() - 0.5f)
-                            * 0.3f;
-                    float r = 500f
-                        + (float)rng.NextDouble() * 1600f;
-                    Vector3 p = anchor + new Vector3(
-                        Mathf.Cos(a) * r, 6f,
-                        Mathf.Sin(a) * r);
+                    tiers[i] = i < 8 ? 0 : i < 15 ? 1
+                        : i < 20 ? 2 : 3;
+                }
+                for (int i = 23; i > 0; i--)
+                {
+                    int j = Random.Range(0, i + 1);
+                    int t = tiers[i]; tiers[i] = tiers[j];
+                    tiers[j] = t;
+                }
+                for (int i = 0; i < 24; i++)
+                {
                     nodes.Add(BuildNode(
                         CommodityId.SpiceMelange,
                         EquipmentCategory.GroundHarvestSpice,
-                        "Spice Harvester Rig", p, rng));
+                        "Spice Harvester Rig",
+                        RandomSpicePos(), rng, true,
+                        tiers[i]));
                 }
             }
             // Build #475 (Jesse): mineral veins — Terran
@@ -564,17 +586,96 @@ namespace Groundfire
             }
         }
 
+        // Dune spice orange.
+        private static readonly Color SpiceOrange =
+            new Color(1f, 0.42f, 0.05f);
+        private static Material[] spicePatchMats;
+
+        // Anywhere on the Arrakis land rect, sitting on
+        // the terrain height there.
+        private static Vector3 RandomSpicePos()
+        {
+            float x = Random.Range(
+                WorldData.LandMinXFor(WorldId.Arrakis) + 200f,
+                WorldData.LandMaxXFor(WorldId.Arrakis) - 200f);
+            float z = Random.Range(
+                WorldData.LandMinZ + 200f,
+                WorldData.LandMaxZ - 200f);
+            return new Vector3(x,
+                GroundHeight.At(x, z) + 6f, z);
+        }
+
+        private static readonly float[] SpiceScales =
+            { 0.45f, 0.8f, 1.3f, 2.1f };
+        private static readonly int[] SpiceYields =
+            { 1, 2, 4, 8 };
+        private static readonly string[] SpiceSizeNames =
+            { "Small", "Medium", "Large", "Huge" };
+
         private HarvestNode BuildNode(CommodityId commodity,
             EquipmentCategory harvester, string harvesterName,
-            Vector3 pos, System.Random rng)
+            Vector3 pos, System.Random rng,
+            bool spiceField = false, int spiceTier = 1)
         {
-            // Stable tint from the commodity id.
+            // Stable tint from the commodity id; spice
+            // fields wear the Dune spice orange.
             int h = (int)commodity * 1103515245 + 12345;
             float hue = ((h & 0x7fffffff) % 360) / 360f;
-            Color tint = Color.HSVToRGB(hue, 0.55f, 1f);
+            Color tint = spiceField ? SpiceOrange
+                : Color.HSVToRGB(hue, 0.55f, 1f);
             GameObject root = new GameObject("HarvestNode");
             root.transform.SetParent(transform, false);
             root.transform.position = pos;
+            if (spiceField)
+            {
+                // Stained-sand field: three flattened,
+                // irregular orange discs, brightest at the
+                // heart, shared materials (perf). Culled
+                // with the node root like everything else.
+                if (spicePatchMats == null
+                    || spicePatchMats[0] == null)
+                {
+                    spicePatchMats = new Material[3];
+                    float[] alphas = { 0.38f, 0.55f, 0.75f };
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Color c = SpiceOrange;
+                        c.a = alphas[k];
+                        spicePatchMats[k] = JumpGateSystem
+                            .MakeTransparentUnlit(c);
+                    }
+                }
+                float fs = SpiceScales[spiceTier];
+                float[] radii = { 190f * fs, 125f * fs,
+                    70f * fs };
+                for (int k = 0; k < 3; k++)
+                {
+                    GameObject disc = GameObject
+                        .CreatePrimitive(PrimitiveType.Cylinder);
+                    disc.name = "SpiceFieldPatch";
+                    Object.Destroy(
+                        disc.GetComponent<Collider>());
+                    disc.transform.SetParent(
+                        root.transform, false);
+                    disc.transform.localPosition = new Vector3(
+                        (float)rng.NextDouble() * 30f - 15f,
+                        -5.4f + k * 0.35f,
+                        (float)rng.NextDouble() * 30f - 15f);
+                    disc.transform.localRotation =
+                        Quaternion.Euler(0f,
+                            (float)rng.NextDouble() * 360f, 0f);
+                    float squish = 0.65f
+                        + (float)rng.NextDouble() * 0.5f;
+                    disc.transform.localScale = new Vector3(
+                        radii[k], 0.6f, radii[k] * squish);
+                    MeshRenderer dr =
+                        disc.GetComponent<MeshRenderer>();
+                    dr.sharedMaterial = spicePatchMats[k];
+                    dr.shadowCastingMode = UnityEngine
+                        .Rendering.ShadowCastingMode.Off;
+                    dr.receiveShadows = false;
+                }
+            }
             // Puffs in the commodity's tint, like the plasma
             // clouds but smaller and brighter — a node should
             // read from a few hundred metres.
@@ -585,12 +686,19 @@ namespace Groundfire
                 puff.name = "HarvestNodePuff";
                 Object.Destroy(puff.GetComponent<Collider>());
                 puff.transform.SetParent(root.transform, false);
+                float spread = spiceField
+                    ? 46f * SpiceScales[spiceTier] : 46f;
                 puff.transform.localPosition = new Vector3(
-                    (float)rng.NextDouble() * 46f - 23f,
+                    (float)rng.NextDouble() * spread
+                        - spread * 0.5f,
                     (float)rng.NextDouble() * 22f - 11f,
-                    (float)rng.NextDouble() * 46f - 23f);
-                float size = 30f
-                    + (float)rng.NextDouble() * 30f;
+                    (float)rng.NextDouble() * spread
+                        - spread * 0.5f);
+                float size = (30f
+                    + (float)rng.NextDouble() * 30f)
+                    * (spiceField
+                        ? 0.7f + SpiceScales[spiceTier] * 0.5f
+                        : 1f);
                 puff.transform.localScale = Vector3.one * size;
                 MeshRenderer puffRenderer =
                     puff.GetComponent<MeshRenderer>();
@@ -647,8 +755,13 @@ namespace Groundfire
             label.anchor = TextAnchor.MiddleCenter;
             label.alignment = TextAlignment.Center;
             label.color = tint;
-            label.text = CommodityData.DisplayName(commodity)
-                + "\n" + harvesterName;
+            label.text = spiceField
+                ? SpiceSizeNames[spiceTier]
+                    + " SPICE FIELD\n"
+                    + CommodityData.DisplayName(commodity)
+                    + "\n" + harvesterName
+                : CommodityData.DisplayName(commodity)
+                    + "\n" + harvesterName;
             root.SetActive(false);
             return new HarvestNode
             {
@@ -659,6 +772,13 @@ namespace Groundfire
                 Harvester = harvester,
                 HarvesterName = harvesterName,
                 Tint = tint,
+                IsSpiceField = spiceField,
+                SpiceScale = spiceField
+                    ? SpiceScales[spiceTier] : 1f,
+                SpiceYieldMult = spiceField
+                    ? SpiceYields[spiceTier] : 1,
+                SpiceSizeName = spiceField
+                    ? SpiceSizeNames[spiceTier] : null,
             };
         }
 
@@ -793,11 +913,22 @@ namespace Groundfire
                 if (nearest.Progress >= HarvestSeconds)
                 {
                     nearest.Progress = 0f;
-                    nearest.Regrow = RegrowSeconds;
+                    nearest.Regrow = nearest.IsSpiceField
+                        ? 45f : RegrowSeconds;
+                    if (nearest.IsSpiceField)
+                    {
+                        // Spent field: a fresh one surfaces
+                        // at a new random place on Arrakis.
+                        nearest.Pos = RandomSpicePos();
+                        nearest.Root.transform.position =
+                            nearest.Pos;
+                        cachedNearest = null;
+                    }
                     activeNode = null;
                     HideBeam();
                     int tons = Mathf.Max(1,
-                        Mathf.RoundToInt(harvester.EffectValue2));
+                        Mathf.RoundToInt(harvester.EffectValue2))
+                        * nearest.SpiceYieldMult;
                     // Harvested first: the crate floats free,
                     // then ANY tractor beam draws it in.
                     NpcCargoDrop.SpawnAt(
