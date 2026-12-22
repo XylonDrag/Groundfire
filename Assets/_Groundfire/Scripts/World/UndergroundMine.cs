@@ -175,7 +175,59 @@ namespace Groundfire
         // --- contract constants (see the file header) ---
         public const float FloorY = -500f;
         public const float CeilingY = -488f;
+        // Build #475 (Jesse): three mine levels, 60 m apart,
+        // full-map tunnel grid on each, joined by vehicle
+        // elevators and angled ramp tunnels.
+        public static readonly float[] LevelFloors =
+            new float[] { -500f, -560f, -620f };
+        public const float LevelHeight = 12f;
+        private static float playerYHint = -500f;
+        public static int CurrentLevel
+        {
+            get
+            {
+                int best = 0; float bd = float.MaxValue;
+                for (int i = 0; i < LevelFloors.Length; i++)
+                {
+                    float d = Mathf.Abs(playerYHint
+                        - (LevelFloors[i] + 6f));
+                    if (d < bd) { bd = d; best = i; }
+                }
+                return best;
+            }
+        }
+        public static float CurrentFloorY
+        {
+            get { return LevelFloors[CurrentLevel]; }
+        }
+        // Ramp tunnels: {zLine, x0, x1, upperLevel} — floor
+        // slopes from upperLevel at x0 to upperLevel+1 at x1.
+        public static readonly float[,] Ramps = new float[,]
+        {
+            { 750f, 375f, 750f, 0f },
+            { 1500f, -375f, -750f, 0f },
+            { -375f, 1125f, 1500f, 1f },
+            { 2250f, -1500f, -1875f, 1f },
+        };
+        // Elevator shafts at junctions (x, z).
+        public static readonly Vector2[] Elevators =
+            new Vector2[]
+        {
+            new Vector2(-1500f, 750f),
+            new Vector2(1500f, 750f),
+            new Vector2(-1500f, 2250f),
+            new Vector2(1500f, 2250f),
+        };
+        private float curY; // builder level offset
         public const float HalfExtent = 1000f;
+        // Build #475 (Jesse): tunnels cover the FULL Terran
+        // land rect underground (x -3000..3000, z -700..3000,
+        // WorldData LandMin/Max), not just the old central
+        // 2000x2000. Existing lines/stations/portal unchanged.
+        public const float MinX = -3000f;
+        public const float MaxX = 3000f;
+        public const float MinZ = -700f;
+        public const float MaxZ = 3000f;
         public const float TunnelHalfWidth = 7f;
 
         // Vehicle centre: max distance from a corridor centreline.
@@ -191,12 +243,29 @@ namespace Groundfire
         // autopilot's tunnel leg flies at, and the save restore
         // clamps a flying save back into the same band.
         public const float FlyClearance = 2f;
-        public const float FlyBandMinY = FloorY + FlyClearance;   // -498
-        public const float FlyBandMaxY = CeilingY - FlyClearance; // -490
-        public const float FlyCruiseY = FloorY + 6f;              // -494
+        public static float FlyBandMinY
+        { get { return CurrentFloorY + FlyClearance; } }
+        public static float FlyBandMaxY
+        { get { return CurrentFloorY + LevelHeight
+            - FlyClearance; } }
+        public static float FlyCruiseY
+        { get { return CurrentFloorY + 6f; } }
 
-        // Tunnel centrelines, both axes.
-        public static readonly float[] Lines = new float[] { -750f, -375f, 0f, 375f, 750f };
+        // Tunnel centrelines (build #475: full-map grid,
+        // 375 m spacing kept; 15 N-S x 9 E-W = 135 junctions).
+        public static readonly float[] LinesX = new float[]
+        {
+            -2625f, -2250f, -1875f, -1500f, -1125f, -750f,
+            -375f, 0f, 375f, 750f, 1125f, 1500f, 1875f,
+            2250f, 2625f,
+        };
+        public static readonly float[] LinesZ = new float[]
+        {
+            -375f, 0f, 375f, 750f, 1125f, 1500f, 1875f,
+            2250f, 2625f,
+        };
+        // Back-compat alias (old central lines were both axes).
+        public static readonly float[] Lines = LinesX;
 
         // Stations + return portal (keep clear — see the header).
         private static readonly Vector2[] KeepClearXZ = new Vector2[]
@@ -262,9 +331,14 @@ namespace Groundfire
             // only mine left). Routing by position keeps the
             // Terran result identical.
             float ox = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
-            foreach (float c in Lines)
+            if (x - ox < MinX || x - ox > MaxX
+                || z < MinZ || z > MaxZ) return false;
+            foreach (float c in LinesX)
             {
                 if (Mathf.Abs(x - (c + ox)) <= TunnelHalfWidth) return true;
+            }
+            foreach (float c in LinesZ)
+            {
                 if (Mathf.Abs(z - c) <= TunnelHalfWidth) return true;
             }
             return false;
@@ -278,7 +352,42 @@ namespace Groundfire
         /// </summary>
         public static float HeightAt(float x, float z)
         {
-            return FloorY;
+            // Ramp tunnels slope between levels.
+            for (int i = 0; i < Ramps.GetLength(0); i++)
+            {
+                float rz = Ramps[i, 0], x0 = Ramps[i, 1];
+                float x1 = Ramps[i, 2];
+                int upper = (int)Ramps[i, 3];
+                if (Mathf.Abs(z - rz) <= TunnelHalfWidth
+                    && x >= Mathf.Min(x0, x1)
+                    && x <= Mathf.Max(x0, x1))
+                {
+                    float f = (x - x0) / (x1 - x0);
+                    return Mathf.Lerp(LevelFloors[upper],
+                        LevelFloors[upper + 1], f);
+                }
+            }
+            // Elevator platform carries the vehicle.
+            float ey;
+            if (ElevatorHeightAt(x, z, out ey)) return ey;
+            return CurrentFloorY;
+        }
+
+        private static bool ElevatorHeightAt(float x, float z,
+            out float y)
+        {
+            y = 0f;
+            if (instance == null) return false;
+            for (int i = 0; i < Elevators.Length; i++)
+            {
+                if (Mathf.Abs(x - Elevators[i].x) <= 6f
+                    && Mathf.Abs(z - Elevators[i].y) <= 6f)
+                {
+                    y = instance.elevatorY[i];
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -306,11 +415,10 @@ namespace Groundfire
             float bestX = ox;
             float bestZ = 0f;
             float bestDistSq = float.MaxValue;
-            foreach (float c in Lines)
+            foreach (float c in LinesX)
             {
                 float lineX = c + ox;
-                // N-S line x = lineX: nearest point (lineX, clamped z).
-                float cz = Mathf.Clamp(pz, -HalfExtent, HalfExtent);
+                float cz = Mathf.Clamp(pz, MinZ, MaxZ);
                 float d = (px - lineX) * (px - lineX) + (pz - cz) * (pz - cz);
                 if (d < bestDistSq)
                 {
@@ -318,9 +426,11 @@ namespace Groundfire
                     bestX = lineX;
                     bestZ = cz;
                 }
-                // E-W line z = c: nearest point (clamped x, c).
-                float cx = Mathf.Clamp(px, ox - HalfExtent, ox + HalfExtent);
-                d = (px - cx) * (px - cx) + (pz - c) * (pz - c);
+            }
+            foreach (float c in LinesZ)
+            {
+                float cx = Mathf.Clamp(px, ox + MinX, ox + MaxX);
+                float d = (px - cx) * (px - cx) + (pz - c) * (pz - c);
                 if (d < bestDistSq)
                 {
                     bestDistSq = d;
@@ -335,8 +445,8 @@ namespace Groundfire
                 px = bestX + (px - bestX) * k;
                 pz = bestZ + (pz - bestZ) * k;
             }
-            pos.x = Mathf.Clamp(px, ox - HalfExtent + TunnelHalfWidth, ox + HalfExtent - TunnelHalfWidth);
-            pos.z = Mathf.Clamp(pz, -HalfExtent + TunnelHalfWidth, HalfExtent - TunnelHalfWidth);
+            pos.x = Mathf.Clamp(px, ox + MinX + TunnelHalfWidth, ox + MaxX - TunnelHalfWidth);
+            pos.z = Mathf.Clamp(pz, MinZ + TunnelHalfWidth, MaxZ - TunnelHalfWidth);
         }
 
         public static void Ensure()
@@ -364,11 +474,18 @@ namespace Groundfire
             instance = this;
             // Terran stays at origin.
             transform.position = new Vector3(WorldData.WorldOffsetFor(World), 0f, 0f);
-            BuildRock();
-            BuildLamps();
+            for (int level = 0; level < LevelFloors.Length;
+                level++)
+            {
+                curY = LevelFloors[level] - FloorY;
+                BuildRock();
+                BuildLamps();
+                BuildMinerals();
+            }
+            curY = 0f;
             BuildTrack();
             BuildCarts();
-            BuildMinerals();
+            BuildRampsAndElevators();
             BuildFollowLights();
         }
 
@@ -391,6 +508,11 @@ namespace Groundfire
             bool underground = MineGateway.IsUnderground;
             VehicleController player = GameManager.Instance != null
                 ? GameManager.Instance.PlayerVehicle : null;
+            if (underground && player != null)
+            {
+                playerYHint = player.transform.position.y;
+                TickElevators(player, Time.deltaTime);
+            }
             bool on = underground && player != null
                 && WorldData.WorldForX(player.transform.position.x) == World;
             if (followLights == null)
@@ -419,10 +541,10 @@ namespace Groundfire
             fwd.Normalize();
             Vector3 right = new Vector3(-fwd.z, 0f, fwd.x);
             Vector3 p = t.position;
-            followLights[0].transform.position = p + fwd * 25f + Vector3.up * (FollowLightY - p.y);
-            followLights[1].transform.position = p - fwd * 20f + Vector3.up * (FollowLightY - p.y);
-            followLights[2].transform.position = p + right * 18f + Vector3.up * (FollowLightY - p.y);
-            followLights[3].transform.position = p - right * 18f + Vector3.up * (FollowLightY - p.y);
+            followLights[0].transform.position = p + fwd * 25f + Vector3.up * ((CurrentFloorY + LevelHeight - 0.8f) - p.y);
+            followLights[1].transform.position = p - fwd * 20f + Vector3.up * ((CurrentFloorY + LevelHeight - 0.8f) - p.y);
+            followLights[2].transform.position = p + right * 18f + Vector3.up * ((CurrentFloorY + LevelHeight - 0.8f) - p.y);
+            followLights[3].transform.position = p - right * 18f + Vector3.up * ((CurrentFloorY + LevelHeight - 0.8f) - p.y);
         }
 
         private void LateUpdate()
@@ -530,10 +652,13 @@ namespace Groundfire
             List<Vector3> fVerts = new List<Vector3>();
             List<int> fTris = new List<int>();
             List<Vector2> fUvs = new List<Vector2>();
-            foreach (float c in Lines)
+            foreach (float c in LinesX)
             {
-                AddFloorStrip(fVerts, fTris, fUvs, true, c, FloorY);
-                AddFloorStrip(fVerts, fTris, fUvs, false, c, FloorY + 0.02f);
+                AddFloorStrip(fVerts, fTris, fUvs, true, c, FloorY + curY);
+            }
+            foreach (float c in LinesZ)
+            {
+                AddFloorStrip(fVerts, fTris, fUvs, false, c, FloorY + curY + 0.02f);
             }
             BuildMeshObject("MineFloor", transform, fVerts, fTris, fUvs, floorMat);
 
@@ -543,9 +668,12 @@ namespace Groundfire
             List<Vector3> wVerts = new List<Vector3>();
             List<int> wTris = new List<int>();
             List<Vector2> wUvs = new List<Vector2>();
-            foreach (float c in Lines)
+            foreach (float c in LinesX)
             {
                 AddTunnelWalls(wVerts, wTris, wUvs, true, c);
+            }
+            foreach (float c in LinesZ)
+            {
                 AddTunnelWalls(wVerts, wTris, wUvs, false, c);
             }
             BuildMeshObject("MineWalls", transform, wVerts, wTris, wUvs, wallMat);
@@ -558,10 +686,10 @@ namespace Groundfire
             List<int> cTris = new List<int>();
             List<Vector2> cUvs = new List<Vector2>();
             AddQuad(cVerts, cTris, cUvs,
-                new Vector3(-HalfExtent, CeilingY, -HalfExtent),
-                new Vector3(HalfExtent, CeilingY, -HalfExtent),
-                new Vector3(-HalfExtent, CeilingY, HalfExtent),
-                new Vector3(HalfExtent, CeilingY, HalfExtent),
+                new Vector3(MinX, CeilingY + curY, MinZ),
+                new Vector3(MaxX, CeilingY + curY, MinZ),
+                new Vector3(MinX, CeilingY + curY, MaxZ),
+                new Vector3(MaxX, CeilingY + curY, MaxZ),
                 12f);
             BuildMeshObject("MineCeiling", transform, cVerts, cTris, cUvs, ceilingMat);
         }
@@ -574,17 +702,17 @@ namespace Groundfire
             Vector3 a, b, d, e;
             if (northSouth)
             {
-                a = new Vector3(c - TunnelHalfWidth, y, -HalfExtent);
-                b = new Vector3(c + TunnelHalfWidth, y, -HalfExtent);
-                d = new Vector3(c - TunnelHalfWidth, y, HalfExtent);
-                e = new Vector3(c + TunnelHalfWidth, y, HalfExtent);
+                a = new Vector3(c - TunnelHalfWidth, y, MinZ);
+                b = new Vector3(c + TunnelHalfWidth, y, MinZ);
+                d = new Vector3(c - TunnelHalfWidth, y, MaxZ);
+                e = new Vector3(c + TunnelHalfWidth, y, MaxZ);
             }
             else
             {
-                a = new Vector3(-HalfExtent, y, c - TunnelHalfWidth);
-                b = new Vector3(HalfExtent, y, c - TunnelHalfWidth);
-                d = new Vector3(-HalfExtent, y, c + TunnelHalfWidth);
-                e = new Vector3(HalfExtent, y, c + TunnelHalfWidth);
+                a = new Vector3(MinX, y, c - TunnelHalfWidth);
+                b = new Vector3(MaxX, y, c - TunnelHalfWidth);
+                d = new Vector3(MinX, y, c + TunnelHalfWidth);
+                e = new Vector3(MaxX, y, c + TunnelHalfWidth);
             }
             AddQuad(verts, tris, uvs, a, b, d, e, 10f);
         }
@@ -597,11 +725,21 @@ namespace Groundfire
         {
             // Segment bounds along the tunnel: the crossings block
             // ±7 m around each centreline.
-            float[] edges = new float[]
+            // Build #475: segment bounds from the crossing
+            // lines of the full-map grid.
+            float[] cross = northSouth ? LinesZ : LinesX;
+            float lo = northSouth ? MinZ : MinX;
+            float hi = northSouth ? MaxZ : MaxX;
+            System.Collections.Generic.List<float> edgeList =
+                new System.Collections.Generic.List<float>();
+            edgeList.Add(lo);
+            foreach (float cl in cross)
             {
-                -HalfExtent, -757f, -743f, -382f, -368f, -7f,
-                7f, 368f, 382f, 743f, 757f, HalfExtent,
-            };
+                edgeList.Add(cl - TunnelHalfWidth);
+                edgeList.Add(cl + TunnelHalfWidth);
+            }
+            edgeList.Add(hi);
+            float[] edges = edgeList.ToArray();
             for (int i = 0; i < edges.Length; i += 2)
             {
                 float s0 = edges[i];
@@ -612,18 +750,18 @@ namespace Groundfire
                     if (northSouth)
                     {
                         float x = c + side;
-                        a = new Vector3(x, FloorY, s0);
-                        b = new Vector3(x, CeilingY, s0);
-                        d = new Vector3(x, FloorY, s1);
-                        e = new Vector3(x, CeilingY, s1);
+                        a = new Vector3(x, FloorY + curY, s0);
+                        b = new Vector3(x, CeilingY + curY, s0);
+                        d = new Vector3(x, FloorY + curY, s1);
+                        e = new Vector3(x, CeilingY + curY, s1);
                     }
                     else
                     {
                         float z = c + side;
-                        a = new Vector3(s0, FloorY, z);
-                        b = new Vector3(s0, CeilingY, z);
-                        d = new Vector3(s1, FloorY, z);
-                        e = new Vector3(s1, CeilingY, z);
+                        a = new Vector3(s0, FloorY + curY, z);
+                        b = new Vector3(s0, CeilingY + curY, z);
+                        d = new Vector3(s1, FloorY + curY, z);
+                        e = new Vector3(s1, CeilingY + curY, z);
                     }
                     AddWallQuad(verts, tris, uvs, a, b, d, e, 8f);
                 }
@@ -631,22 +769,24 @@ namespace Groundfire
             // End caps: one quad across the corridor at each end.
             // Same vertex order as the side walls (bottom-start,
             // top-start, bottom-end, top-end) so the UVs map.
-            foreach (float end in new float[] { -HalfExtent, HalfExtent })
+            foreach (float end in new float[] {
+                northSouth ? MinZ : MinX,
+                northSouth ? MaxZ : MaxX })
             {
                 Vector3 a, b, d, e;
                 if (northSouth)
                 {
-                    a = new Vector3(c - TunnelHalfWidth, FloorY, end);
-                    b = new Vector3(c - TunnelHalfWidth, CeilingY, end);
-                    d = new Vector3(c + TunnelHalfWidth, FloorY, end);
-                    e = new Vector3(c + TunnelHalfWidth, CeilingY, end);
+                    a = new Vector3(c - TunnelHalfWidth, FloorY + curY, end);
+                    b = new Vector3(c - TunnelHalfWidth, CeilingY + curY, end);
+                    d = new Vector3(c + TunnelHalfWidth, FloorY + curY, end);
+                    e = new Vector3(c + TunnelHalfWidth, CeilingY + curY, end);
                 }
                 else
                 {
-                    a = new Vector3(end, FloorY, c - TunnelHalfWidth);
-                    b = new Vector3(end, CeilingY, c - TunnelHalfWidth);
-                    d = new Vector3(end, FloorY, c + TunnelHalfWidth);
-                    e = new Vector3(end, CeilingY, c + TunnelHalfWidth);
+                    a = new Vector3(end, FloorY + curY, c - TunnelHalfWidth);
+                    b = new Vector3(end, CeilingY + curY, c - TunnelHalfWidth);
+                    d = new Vector3(end, FloorY + curY, c + TunnelHalfWidth);
+                    e = new Vector3(end, CeilingY + curY, c + TunnelHalfWidth);
                 }
                 AddWallQuad(verts, tris, uvs, a, b, d, e, 8f);
             }
@@ -742,17 +882,26 @@ namespace Groundfire
             List<Matrix4x4> rods = new List<Matrix4x4>();
             List<Matrix4x4> cages = new List<Matrix4x4>();
             List<Matrix4x4> bulbs = new List<Matrix4x4>();
-            foreach (float c in Lines)
+            // Build #475: full-map grid; 75 m spacing (was
+            // 50) keeps the combined lamp meshes bounded
+            // (~1,500 fixtures, still 3 draw calls).
+            foreach (float c in LinesX)
             {
-                for (float s = -975f; s <= 975f; s += 50f)
+                for (float s = MinZ + 25f; s <= MaxZ - 25f; s += 75f)
                 {
                     AddLamp(rods, cages, bulbs, true, c, s, 1f);
+                }
+            }
+            foreach (float c in LinesZ)
+            {
+                for (float s = MinX + 25f; s <= MaxX - 25f; s += 75f)
+                {
                     AddLamp(rods, cages, bulbs, false, c, s, 1f);
                 }
             }
-            foreach (float cx in Lines)
+            foreach (float cx in LinesX)
             {
-                foreach (float cz in Lines)
+                foreach (float cz in LinesZ)
                 {
                     // Junction lamps hang a little lower and bigger
                     // so the crossings read as lit spaces.
@@ -772,9 +921,9 @@ namespace Groundfire
                 : new Vector3(s, 0f, c);
             float rodH = 1.2f * scale;
             rods.Add(Matrix4x4.TRS(
-                new Vector3(centre.x, CeilingY - rodH * 0.5f, centre.z),
+                new Vector3(centre.x, CeilingY + curY - rodH * 0.5f, centre.z),
                 Quaternion.identity, new Vector3(0.12f, rodH, 0.12f)));
-            float bulbY = CeilingY - rodH - 0.25f * scale;
+            float bulbY = CeilingY + curY - rodH - 0.25f * scale;
             cages.Add(Matrix4x4.TRS(
                 new Vector3(centre.x, bulbY, centre.z),
                 Quaternion.identity, new Vector3(0.55f * scale, 0.55f * scale, 0.55f * scale)));
@@ -1310,11 +1459,20 @@ namespace Groundfire
             }
             System.Random rng = new System.Random(1337);
             int spot = 0;
-            foreach (float c in Lines)
+            // Build #475: wall minerals throughout the
+            // full-map tunnels; 300 m spacing (was 150)
+            // bounds the combined mineral meshes.
+            foreach (float c in LinesX)
             {
-                for (float s = -900f; s <= 900f; s += 150f)
+                for (float s = MinZ + 100f; s <= MaxZ - 100f; s += 300f)
                 {
                     AddMineralSpot(perType, rng, ref spot, true, c, s);
+                }
+            }
+            foreach (float c in LinesZ)
+            {
+                for (float s = MinX + 100f; s <= MaxX - 100f; s += 300f)
+                {
                     AddMineralSpot(perType, rng, ref spot, false, c, s);
                 }
             }
@@ -1323,6 +1481,211 @@ namespace Groundfire
                 if (perType[i].Count > 0)
                 {
                     PlaceCombined("MineMineral" + specs[i].Name, specs[i], perType[i]);
+                }
+            }
+        }
+
+        // --- Build #475: ramps + elevators + labels ---
+        private readonly float[] elevatorY =
+            new float[] { -500f, -500f, -500f, -500f };
+        private readonly float[] elevatorTarget =
+            new float[] { -500f, -500f, -500f, -500f };
+        private readonly float[] elevatorWait =
+            new float[4];
+        private readonly int[] elevatorDir =
+            new int[] { 1, 1, 1, 1 };
+        private readonly GameObject[] elevatorPlatforms =
+            new GameObject[4];
+
+        private void BuildLabel(Vector3 pos, string text,
+            Color color)
+        {
+            GameObject go = new GameObject("MineLabel");
+            go.transform.SetParent(transform, false);
+            go.transform.position = pos;
+            go.transform.localRotation =
+                Quaternion.Euler(0f, 180f, 0f);
+            TextMesh tm = go.AddComponent<TextMesh>();
+            tm.font = Resources.GetBuiltinResource<Font>(
+                "Arial.ttf");
+            tm.fontSize = 64;
+            tm.characterSize = 0.7f;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.color = color;
+            tm.text = text;
+        }
+
+        private void BuildRampsAndElevators()
+        {
+            Material rampMat = MakeRockMaterial("Rock031",
+                new Color(0.35f, 0.32f, 0.28f));
+            Material steel = WorldMaterials.Get(
+                new Color(0.45f, 0.48f, 0.52f), 0.6f, 0.5f);
+            Material glow = WorldMaterials.GetEmissive(
+                new Color(1f, 0.75f, 0.3f), false);
+            // Angled ramp floors + side walls.
+            List<Vector3> v = new List<Vector3>();
+            List<int> tr = new List<int>();
+            List<Vector2> uv = new List<Vector2>();
+            for (int i = 0; i < Ramps.GetLength(0); i++)
+            {
+                float rz = Ramps[i, 0], x0 = Ramps[i, 1];
+                float x1 = Ramps[i, 2];
+                int upper = (int)Ramps[i, 3];
+                float y0 = LevelFloors[upper];
+                float y1 = LevelFloors[upper + 1];
+                AddQuad(v, tr, uv,
+                    new Vector3(x0, y0, rz - TunnelHalfWidth),
+                    new Vector3(x0, y0, rz + TunnelHalfWidth),
+                    new Vector3(x1, y1, rz - TunnelHalfWidth),
+                    new Vector3(x1, y1, rz + TunnelHalfWidth),
+                    10f);
+                foreach (float side in new float[]
+                    { -TunnelHalfWidth, TunnelHalfWidth })
+                {
+                    AddWallQuad(v, tr, uv,
+                        new Vector3(x0, y0, rz + side),
+                        new Vector3(x0, y0 + LevelHeight,
+                            rz + side),
+                        new Vector3(x1, y1, rz + side),
+                        new Vector3(x1, y1 + LevelHeight,
+                            rz + side), 8f);
+                }
+                BuildLabel(new Vector3(x0, y0 + 9f, rz),
+                    "RAMP TO LEVEL " + (upper + 2),
+                    new Color(1f, 0.8f, 0.4f));
+                BuildLabel(new Vector3(x1, y1 + 9f, rz),
+                    "RAMP TO LEVEL " + (upper + 1),
+                    new Color(1f, 0.8f, 0.4f));
+            }
+            BuildMeshObject("MineRamps", transform, v, tr, uv,
+                rampMat);
+            // Elevator shafts: frame + platform + labels.
+            for (int i = 0; i < Elevators.Length; i++)
+            {
+                float ex = Elevators[i].x, ez = Elevators[i].y;
+                for (int level = 0;
+                    level < LevelFloors.Length; level++)
+                {
+                    float fy = LevelFloors[level];
+                    foreach (Vector2 corner in new Vector2[]
+                    {
+                        new Vector2(-6f, -6f),
+                        new Vector2(6f, -6f),
+                        new Vector2(-6f, 6f),
+                        new Vector2(6f, 6f),
+                    })
+                    {
+                        GameObject post =
+                            GameObject.CreatePrimitive(
+                                PrimitiveType.Cube);
+                        Object.Destroy(post.GetComponent<
+                            Collider>());
+                        post.transform.SetParent(transform,
+                            false);
+                        post.transform.position = new Vector3(
+                            ex + corner.x, fy + 6f,
+                            ez + corner.y);
+                        post.transform.localScale =
+                            new Vector3(0.6f, 12f, 0.6f);
+                        post.GetComponent<MeshRenderer>()
+                            .sharedMaterial = steel;
+                    }
+                    BuildLabel(new Vector3(ex, fy + 10f, ez),
+                        "ELEVATOR — LEVEL " + (level + 1)
+                        + "\ndrive on, wait, ride",
+                        new Color(0.5f, 0.9f, 1f));
+                }
+                GameObject plat = GameObject.CreatePrimitive(
+                    PrimitiveType.Cube);
+                Object.Destroy(plat.GetComponent<Collider>());
+                plat.name = "MineElevatorPlatform";
+                plat.transform.SetParent(transform, false);
+                plat.transform.position = new Vector3(ex,
+                    elevatorY[i] - 0.3f, ez);
+                plat.transform.localScale =
+                    new Vector3(12f, 0.6f, 12f);
+                plat.GetComponent<MeshRenderer>()
+                    .sharedMaterial = glow;
+                elevatorPlatforms[i] = plat;
+            }
+        }
+
+        private void TickElevators(VehicleController player,
+            float dt)
+        {
+            Vector3 pp = player.transform.position;
+            for (int i = 0; i < Elevators.Length; i++)
+            {
+                bool onPlat = Mathf.Abs(pp.x - Elevators[i].x)
+                        <= 6f
+                    && Mathf.Abs(pp.z - Elevators[i].y) <= 6f
+                    && Mathf.Abs(pp.y - elevatorY[i]) < 4f;
+                if (elevatorY[i] != elevatorTarget[i])
+                {
+                    float step = 6f * dt;
+                    float old = elevatorY[i];
+                    elevatorY[i] = Mathf.MoveTowards(
+                        elevatorY[i], elevatorTarget[i], step);
+                    if (onPlat)
+                    {
+                        Vector3 np = pp;
+                        np.y += elevatorY[i] - old;
+                        player.transform.position = np;
+                        playerYHint = np.y;
+                    }
+                    if (elevatorY[i] == elevatorTarget[i]
+                        && onPlat && HUD.IsCreated
+                        && HUD.Instance != null)
+                    {
+                        HUD.Instance.ShowMessage(
+                            "Mine elevator — Level "
+                            + (CurrentLevel + 1), 3f);
+                    }
+                }
+                else if (onPlat)
+                {
+                    elevatorWait[i] += dt;
+                    if (elevatorWait[i] >= 2f)
+                    {
+                        elevatorWait[i] = 0f;
+                        int cur = 0;
+                        for (int l = 0;
+                            l < LevelFloors.Length; l++)
+                        {
+                            if (Mathf.Abs(elevatorY[i]
+                                - LevelFloors[l]) < 1f)
+                                cur = l;
+                        }
+                        int next = cur + elevatorDir[i];
+                        if (next < 0
+                            || next >= LevelFloors.Length)
+                        {
+                            elevatorDir[i] = -elevatorDir[i];
+                            next = cur + elevatorDir[i];
+                        }
+                        elevatorTarget[i] =
+                            LevelFloors[next];
+                        if (HUD.IsCreated
+                            && HUD.Instance != null)
+                        {
+                            HUD.Instance.ShowMessage(
+                                "Mine elevator to Level "
+                                + (next + 1) + "…", 3f);
+                        }
+                    }
+                }
+                else
+                {
+                    elevatorWait[i] = 0f;
+                }
+                if (elevatorPlatforms[i] != null)
+                {
+                    elevatorPlatforms[i].transform.position =
+                        new Vector3(Elevators[i].x,
+                            elevatorY[i] - 0.3f,
+                            Elevators[i].y);
                 }
             }
         }
@@ -1338,7 +1701,7 @@ namespace Groundfire
             // Skip: no wall at a crossing (the mineral would float
             // in the junction opening) and nothing inside a
             // station / return-portal clear zone.
-            foreach (float cross in Lines)
+            foreach (float cross in (northSouth ? LinesZ : LinesX))
             {
                 if (Mathf.Abs(s - cross) < 12f)
                 {
@@ -1371,7 +1734,7 @@ namespace Groundfire
             float tiltX = (float)(rng.NextDouble() * 24.0 - 12.0);
             float tiltZ = (float)(rng.NextDouble() * 24.0 - 12.0);
             float height = 1.0f + (spot % 3) * 0.6f;
-            pos.y = FloorY + height;
+            pos.y = FloorY + curY + height;
             perType[type].Add(Matrix4x4.TRS(pos,
                 Quaternion.Euler(tiltX, yaw, tiltZ), Vector3.one * 3f));
         }

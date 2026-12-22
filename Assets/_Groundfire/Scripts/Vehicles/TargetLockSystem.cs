@@ -5797,7 +5797,21 @@ namespace Groundfire
         // Tunnel-grid lines (project contract — the same five
         // lines the world worker builds; keep in sync with the
         // tunnel grid, not with any one station).
-        private static readonly float[] MineTunnelLines = new float[] { -750f, -375f, 0f, 375f, 750f };
+        // Build #475 (Jesse): full-map mine grid — 15 N-S
+        // lines x 9 E-W lines (keep in sync with
+        // UndergroundMine.LinesX/LinesZ).
+        private static readonly float[] MineTunnelLinesX = new float[]
+        {
+            -2625f, -2250f, -1875f, -1500f, -1125f, -750f,
+            -375f, 0f, 375f, 750f, 1125f, 1500f, 1875f,
+            2250f, 2625f,
+        };
+        private static readonly float[] MineTunnelLinesZ = new float[]
+        {
+            -375f, 0f, 375f, 750f, 1125f, 1500f, 1875f,
+            2250f, 2625f,
+        };
+        private static readonly float[] MineTunnelLines = MineTunnelLinesX;
 
         /// <summary>
         /// 2026-11-30 mine: the underground leg — a Manhattan route
@@ -5839,38 +5853,40 @@ namespace Groundfire
             // Nearest junction, reached along the player's current
             // tunnel: the nearer line wins (N-S tunnel when |dx| is
             // smaller, E-W tunnel otherwise).
-            int lineX = NearestMineLineIndex(from.x);
-            int lineZ = NearestMineLineIndex(from.z);
-            bool onNorthSouth = Mathf.Abs(from.x - MineTunnelLines[lineX])
-                <= Mathf.Abs(from.z - MineTunnelLines[lineZ]);
+            int lineX = NearestMineLineIndex(from.x, MineTunnelLinesX);
+            int lineZ = NearestMineLineIndex(from.z, MineTunnelLinesZ);
+            bool onNorthSouth = Mathf.Abs(from.x - MineTunnelLinesX[lineX])
+                <= Mathf.Abs(from.z - MineTunnelLinesZ[lineZ]);
             int startI;
             int startJ;
             if (onNorthSouth)
             {
                 startI = lineX;
-                startJ = NearestMineLineIndex(from.z);
+                startJ = NearestMineLineIndex(from.z, MineTunnelLinesZ);
             }
             else
             {
-                startI = NearestMineLineIndex(from.x);
+                startI = NearestMineLineIndex(from.x, MineTunnelLinesX);
                 startJ = lineZ;
             }
             // Portal rule (see the method doc): on the z = 0
             // tunnel, east of the portal, the nearest junction
             // (0, 0) is not reachable without crossing the portal
             // frame — drive east to (375, 0) instead.
-            if (!onNorthSouth && startJ == 2 && startI == 2
+            if (!onNorthSouth && startJ == 1 && startI == 7
                 && from.x > MineGateway.ReturnGatewayPosition.x)
             {
-                startI = 3;
+                startI = 8;
             }
-            int targetI = NearestMineLineIndex(to.x);
-            int targetJ = NearestMineLineIndex(to.z);
+            int targetI = NearestMineLineIndex(to.x, MineTunnelLinesX);
+            int targetJ = NearestMineLineIndex(to.z, MineTunnelLinesZ);
             // BFS over the junction grid, minus the portal edge.
-            int start = startJ * 5 + startI;
-            int goal = targetJ * 5 + targetI;
-            int[] prev = new int[25];
-            for (int i = 0; i < 25; i++)
+            int cols = MineTunnelLinesX.Length;
+            int rows = MineTunnelLinesZ.Length;
+            int start = startJ * cols + startI;
+            int goal = targetJ * cols + targetI;
+            int[] prev = new int[cols * rows];
+            for (int i = 0; i < prev.Length; i++)
             {
                 prev[i] = -1;
             }
@@ -5886,17 +5902,17 @@ namespace Groundfire
                 {
                     break;
                 }
-                int ci = cur % 5;
-                int cj = cur / 5;
+                int ci = cur % cols;
+                int cj = cur / cols;
                 for (int d = 0; d < 4; d++)
                 {
                     int ni = ci + di[d];
                     int nj = cj + dj[d];
-                    if (ni < 0 || ni > 4 || nj < 0 || nj > 4)
+                    if (ni < 0 || ni >= cols || nj < 0 || nj >= rows)
                     {
                         continue;
                     }
-                    int next = nj * 5 + ni;
+                    int next = nj * cols + ni;
                     if (prev[next] >= 0)
                     {
                         continue;
@@ -5904,8 +5920,8 @@ namespace Groundfire
                     // Portal edge: the E-W edge between (0, 0)
                     // [i=2, j=2] and (375, 0) [i=3, j=2] is the
                     // way home, not a through-route.
-                    if (cj == 2 && nj == 2
-                        && ((ci == 2 && ni == 3) || (ci == 3 && ni == 2)))
+                    if (cj == 1 && nj == 1
+                        && ((ci == 7 && ni == 8) || (ci == 8 && ni == 7)))
                     {
                         continue;
                     }
@@ -5932,9 +5948,9 @@ namespace Groundfire
             path.Reverse();
             for (int k = 0; k < path.Count; k++)
             {
-                int pi = path[k] % 5;
-                int pj = path[k] / 5;
-                Vector3 wp = new Vector3(MineTunnelLines[pi], floorY, MineTunnelLines[pj]);
+                int pi = path[k] % cols;
+                int pj = path[k] / cols;
+                Vector3 wp = new Vector3(MineTunnelLinesX[pi], floorY, MineTunnelLinesZ[pj]);
                 // The start junction is skipped when the vehicle is
                 // already standing on it; duplicates never repeat.
                 if (k == 0 && Vector3.Distance(from, wp) < 5f)
@@ -5980,13 +5996,13 @@ namespace Groundfire
             return world;
         }
 
-        private static int NearestMineLineIndex(float v)
+        private static int NearestMineLineIndex(float v, float[] lines)
         {
             int best = 0;
-            float bestDist = Mathf.Abs(v - MineTunnelLines[0]);
-            for (int i = 1; i < MineTunnelLines.Length; i++)
+            float bestDist = Mathf.Abs(v - lines[0]);
+            for (int i = 1; i < lines.Length; i++)
             {
-                float d = Mathf.Abs(v - MineTunnelLines[i]);
+                float d = Mathf.Abs(v - lines[i]);
                 if (d < bestDist)
                 {
                     bestDist = d;

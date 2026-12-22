@@ -199,12 +199,16 @@ namespace Groundfire
             return IsInsideUndergroundAreaFor(x, z, WorldId.Terran);
         }
 
-        /// <summary>True when (x, z) is inside the given world's 2000x2000 underground area.</summary>
+        /// <summary>True when (x, z) is inside the given
+        /// world's underground area (build #475: the full
+        /// Terran land rect, x -3000..3000, z -700..3000).</summary>
         public static bool IsInsideUndergroundAreaFor(float x, float z, WorldId world)
         {
             float cx = WorldData.WorldOffsetFor(world);
-            return Mathf.Abs(x - cx) <= UndergroundHalfExtent
-                && Mathf.Abs(z) <= UndergroundHalfExtent;
+            return x - cx >= UndergroundMine.MinX
+                && x - cx <= UndergroundMine.MaxX
+                && z >= UndergroundMine.MinZ
+                && z <= UndergroundMine.MaxZ;
         }
 
         private static MineGateway instance;

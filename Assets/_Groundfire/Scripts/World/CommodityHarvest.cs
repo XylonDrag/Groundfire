@@ -491,23 +491,26 @@ namespace Groundfire
                 // LinesX (15) / LinesZ (9), skipping the
                 // station junctions (7,1) (5,1) (9,1).
                 int vein = 0;
-                for (int rep = 0; rep < 1; rep++)
+                for (int rep = 0; rep < UndergroundMine.LevelFloors.Length; rep++)
                 {
                     for (int i = 0;
                         i < MineCommodities.Length; i++)
                     {
-                        float[] oldLines = new float[]
-                            { -750f, -375f, 0f, 375f, 750f };
-                        int ix = (vein * 4 + 1) % 5;
-                        int iz = (vein * 3 + rep) % 5;
-                        if (iz == 2 && (ix == 1 || ix == 2
-                            || ix == 3))
+                        int ix = (vein * 4 + 1)
+                            % UndergroundMine.LinesX.Length;
+                        int iz = (vein * 3 + rep)
+                            % UndergroundMine.LinesZ.Length;
+                        if (iz == 1 && (ix == 5 || ix == 7
+                            || ix == 9))
                         {
-                            ix = (ix + 2) % 5;
+                            ix = (ix + 2)
+                                % UndergroundMine.LinesX.Length;
                         }
                         Vector3 p = new Vector3(
-                            oldLines[ix] + 5f, -494f,
-                            oldLines[iz]);
+                            UndergroundMine.LinesX[ix] + 5f,
+                            UndergroundMine.LevelFloors[rep]
+                                + 6f,
+                            UndergroundMine.LinesZ[iz]);
                         int g = MineFamilyFor(i);
                         nodes.Add(BuildNode(MineCommodities[i],
                             MineHarvesters[g],
