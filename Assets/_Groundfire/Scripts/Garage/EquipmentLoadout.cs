@@ -641,6 +641,27 @@ namespace Groundfire
         /// inversion: tolerance (EffectValue) is better LOWER, so
         /// they rank by paralysis (EffectValue2) first and
         /// tolerance second.</summary>
+        /// <summary>Build #485 (Jesse): strictly higher tier for
+        /// buy auto-fit swaps — same ranking as CompareTier but
+        /// the id tiebreak does not count, so an equal-tier item
+        /// never auto-replaces the fitted one.</summary>
+        public static bool IsHigherTier(EquipmentDef a, EquipmentDef b)
+        {
+            if (a == null || b == null || a.Id == b.Id) return false;
+            if (a.Category == EquipmentCategory.Harpoon)
+            {
+                if (a.EffectValue2 != b.EffectValue2) return a.EffectValue2 > b.EffectValue2;
+                if (a.EffectValue != b.EffectValue) return a.EffectValue < b.EffectValue;
+            }
+            else
+            {
+                if (a.EffectValue != b.EffectValue) return a.EffectValue > b.EffectValue;
+                if (a.EffectValue2 != b.EffectValue2) return a.EffectValue2 > b.EffectValue2;
+            }
+            if (a.Price != b.Price) return a.Price > b.Price;
+            return a.Gof2Index > b.Gof2Index;
+        }
+
         private static int CompareTier(EquipmentDef a, EquipmentDef b)
         {
             if (a == null || b == null)

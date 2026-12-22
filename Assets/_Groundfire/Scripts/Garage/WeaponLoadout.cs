@@ -1469,6 +1469,17 @@ namespace Groundfire
         /// <summary>"Highest tier" within one role, best first:
         /// damage, then fire rate, then price, then id — a total
         /// order, so the pick is deterministic.</summary>
+        /// <summary>Build #485 (Jesse): strictly higher tier for
+        /// buy auto-fit swaps — damage, fire rate, then price;
+        /// equal tier never auto-replaces.</summary>
+        public static bool IsHigherTier(WeaponDef a, WeaponDef b)
+        {
+            if (a == null || b == null || a.Id == b.Id) return false;
+            if (a.Damage != b.Damage) return a.Damage > b.Damage;
+            if (a.FireRate != b.FireRate) return a.FireRate > b.FireRate;
+            return a.Price > b.Price;
+        }
+
         private static int CompareTier(WeaponDef a, WeaponDef b)
         {
             if (a == null || b == null)

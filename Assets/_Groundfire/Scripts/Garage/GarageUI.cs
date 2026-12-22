@@ -430,6 +430,7 @@ namespace Groundfire
         // into (may differ from selectedSlotEnv when that set
         // was full), for the bought-and-fitted message.
         private SlotEnvironment lastBuyFittedEnv = SlotEnvironment.Ground;
+        private string lastBuyReplacedName;
         // Build #448 (Jesse): Ship Stats ALL category — Space,
         // Ground and Underwater (ocean) together. Build #473
         // (Jesse): the ALL / SPACE / GROUND / SKY / UNDERWATER
@@ -8617,6 +8618,72 @@ namespace Groundfire
                     lastBuyFittedEnv = env;
                 }
             }
+            // Build #485 (Jesse): no empty slot — auto-fit may
+            // swap out the LOWEST-tier fitted weapon of the
+            // same role/set only when the bought weapon is a
+            // strictly higher tier. Equal/lower never replaces;
+            // it goes to cargo. Manual FIT is unchanged.
+            lastBuyReplacedName = null;
+            if (!fittedNow)
+            {
+                for (int e = 0; e < envOrder.Length && !fittedNow; e++)
+                {
+                    SlotEnvironment env = envOrder[e];
+                    if (e > 0 && env == selectedSlotEnv) continue;
+                    if (def.Role == WeaponRole.Turret)
+                    {
+                        int cap = VehicleSlots.ForKey(key, env).Turret;
+                        int lowSlot = -1; WeaponDef low = null;
+                        for (int slot = 1; slot <= cap; slot++)
+                        {
+                            WeaponDef cur = WeaponLoadoutStore.FittedTurret(key, slot, env);
+                            if (cur != null && cur.Id != def.Id
+                                && (low == null || WeaponLoadoutStore.IsHigherTier(low, cur)))
+                            { low = cur; lowSlot = slot; }
+                        }
+                        if (low != null && WeaponLoadoutStore.IsHigherTier(def, low))
+                        {
+                            WeaponLoadoutStore.FitTurret(key, lowSlot, def.Id, env);
+                            WeaponDef now = WeaponLoadoutStore.FittedTurret(key, lowSlot, env);
+                            fittedNow = now != null && now.Id == def.Id;
+                            if (fittedNow) { lastBuyFittedEnv = env; lastBuyReplacedName = low.Name; }
+                        }
+                    }
+                    else
+                    {
+                        System.Collections.Generic.List<WeaponSlot> slots =
+                            def.Role == WeaponRole.Primary
+                                ? WeaponLoadoutStore.FittedPrimarySlots(key, env)
+                                : WeaponLoadoutStore.FittedSecondarySlots(key, env);
+                        int lowIdx = -1; WeaponDef low = null;
+                        for (int i = 0; i < slots.Count; i++)
+                        {
+                            WeaponDef cur = WeaponCatalogue.Find(slots[i].id);
+                            if (cur != null && cur.Id != def.Id
+                                && (low == null || WeaponLoadoutStore.IsHigherTier(low, cur)))
+                            { low = cur; lowIdx = i; }
+                        }
+                        if (low != null && WeaponLoadoutStore.IsHigherTier(def, low))
+                        {
+                            if (def.Role == WeaponRole.Primary)
+                            {
+                                WeaponLoadoutStore.UnequipPrimary(key, lowIdx, env);
+                                fittedNow = WeaponLoadoutStore.FitPrimary(key, def.Id, env);
+                            }
+                            else
+                            {
+                                WeaponLoadoutStore.UnequipSecondary(key, lowIdx, env);
+                                fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id, env);
+                            }
+                            if (fittedNow) { lastBuyFittedEnv = env; lastBuyReplacedName = low.Name; }
+                            else if (def.Role == WeaponRole.Primary)
+                                WeaponLoadoutStore.FitPrimary(key, low.Id, env);
+                            else
+                                WeaponLoadoutStore.FitSecondary(key, low.Id, env);
+                        }
+                    }
+                }
+            }
             return true;
         }
 
@@ -8730,14 +8797,14 @@ namespace Groundfire
 
         private void ShowBuyWeaponMessage(WeaponDef def, bool fittedNow)
         {
-            NoteBuyTally(def.Name, fittedNow, null);
+            NoteBuyTally(def.Name, fittedNow, lastBuyReplacedName);
             if (buyTallyFitted + buyTallyCargo > 1)
             {
                 ShowMessage(BuyTallyAggregate(def.Name));
             }
             else if (fittedNow)
             {
-                ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set.");
+                ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set" + (lastBuyReplacedName != null ? " — replaced " + lastBuyReplacedName + " (it goes to cargo)." : "."));
             }
             else
             {
@@ -8829,7 +8896,7 @@ namespace Groundfire
                 // Single-copy wording, tally already noted.
                 if (buyTallyFitted > 0)
                 {
-                    ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set.");
+                    ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set" + (lastBuyReplacedName != null ? " — replaced " + lastBuyReplacedName + " (it goes to cargo)." : "."));
                 }
                 else
                 {
@@ -10989,13 +11056,47 @@ namespace Groundfire
             SlotEnvironment[] order = EquipmentEnvOrder(def);
             SlotEnvironment targetEnv = selectedSlotEnv;
             bool canFit = false;
-            for (int e = 0; e < order.Length; e++)
+            // Build #485 (Jesse): auto-fit fills an EMPTY
+            // category slot first; a same-category swap only
+            // happens when the bought item is strictly higher
+            // tier than the fitted one. Equal/lower goes to
+            // cargo — it never auto-replaces a higher item.
+            // Manual FIT is unchanged. Stacking categories
+            // (Compressor/Cabin) only ever fill empty slots.
+            bool stacking = def.Category == EquipmentCategory.Compressor
+                || def.Category == EquipmentCategory.Cabin;
+            for (int pass = 0; pass < 2 && !canFit; pass++)
             {
-                if (EquipmentCanFitIn(def, key, order[e]))
+                for (int e = 0; e < order.Length; e++)
                 {
-                    targetEnv = order[e];
-                    canFit = true;
-                    break;
+                    if (!EquipmentCanFitIn(def, key, order[e]))
+                    {
+                        continue;
+                    }
+                    if (stacking)
+                    {
+                        targetEnv = order[e]; canFit = true; break;
+                    }
+                    System.Collections.Generic.List<EquipmentDef> same =
+                        EquipmentLoadoutStore.FittedOfCategory(key, def.Category, order[e]);
+                    EquipmentDef other = null;
+                    for (int i = 0; i < same.Count; i++)
+                        if (same[i].Id != def.Id) { other = same[i]; break; }
+                    // Category fitted in another set would be
+                    // removed by Fit — that counts as a swap too.
+                    SlotEnvironment otherEnv; EquipmentDef otherDef;
+                    bool inOther = EquipmentLoadoutStore.CategoryFittedInOtherEnvironment(
+                        key, def.Category, order[e], out otherEnv, out otherDef)
+                        && otherDef != null && otherDef.Id != def.Id;
+                    if (pass == 0)
+                    {
+                        if (other == null && !inOther)
+                        { targetEnv = order[e]; canFit = true; break; }
+                    }
+                    else if ((other == null || EquipmentLoadoutStore.IsHigherTier(def, other))
+                        && (!inOther || EquipmentLoadoutStore.IsHigherTier(def, otherDef))
+                        && (other != null || inOther))
+                    { targetEnv = order[e]; canFit = true; break; }
                 }
             }
             if (canFit
