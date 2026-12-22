@@ -257,10 +257,38 @@ namespace Groundfire
         }
         public void ApplyEmpDisable(float seconds)
         {
+            bool wasDisabled = empDisableTimer > 0f;
             empDisableTimer = Mathf.Max(empDisableTimer, seconds);
+            // Build #466 (Jesse): a disabled raider drops its
+            // carried cargo for the tractor beam, same as a
+            // destroyed one — once per raider.
+            if (!wasDisabled && empDisableTimer > 0f)
+            {
+                DropCarriedCargo();
+            }
         }
         private NpcCargoDrop.CargoLoad carriedCargo;
         private bool cargoRolled;
+        private bool cargoDropped;
+
+        /// <summary>Build #466: float the carried cargo at
+        /// this raider's position for the tractor beam.
+        /// Called on death (Die) and on EMP/Ion disable
+        /// (ApplyEmpDisable); the first call wins.</summary>
+        private void DropCarriedCargo()
+        {
+            if (cargoDropped)
+            {
+                return;
+            }
+            cargoDropped = true;
+            if (!cargoRolled)
+            {
+                carriedCargo = NpcCargoDrop.RollCargo();
+                cargoRolled = true;
+            }
+            NpcCargoDrop.SpawnAt(transform.position, carriedCargo);
+        }
         public float CurrentHealth { get { return currentHealth; } }
         public float MaxHealth { get; private set; }
         public bool IsVex { get; private set; }
@@ -1229,13 +1257,10 @@ namespace Groundfire
             string scrapNote = GrantScrapDrop();
 
             // Build #409 (Jesse 2026-12-18): carried cargo drop,
-            // same rule as NpcAI.Die (NpcCargoDrop).
-            if (!cargoRolled)
-            {
-                carriedCargo = NpcCargoDrop.RollCargo();
-                cargoRolled = true;
-            }
-            NpcCargoDrop.SpawnAt(transform.position, carriedCargo);
+            // same rule as NpcAI.Die (NpcCargoDrop). Build
+            // #466: a raider already disabled by EMP/Ion
+            // dropped its cargo then — once only.
+            DropCarriedCargo();
 
             // Build #413 (Jesse 2026-12-18): credits for
             // destroying a hostile outlaw continue, and every

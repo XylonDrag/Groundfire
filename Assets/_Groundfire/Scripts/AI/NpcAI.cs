@@ -939,7 +939,15 @@ namespace Groundfire
         /// hit refreshes the timer, never shortens it.</summary>
         public void ApplyEmpParalyze(float seconds)
         {
+            bool wasDisabled = empParalyzeTimer > 0f;
             empParalyzeTimer = Mathf.Max(empParalyzeTimer, seconds);
+            // Build #466 (Jesse): a disabled NPC drops its
+            // carried cargo for the tractor beam, same as a
+            // destroyed one — once per NPC (DropCarriedCargo).
+            if (!wasDisabled && empParalyzeTimer > 0f)
+            {
+                DropCarriedCargo();
+            }
         }
 
         /// <summary>Build #415: seconds of EMP/Ion disable
@@ -951,17 +959,46 @@ namespace Groundfire
         }
 
         // Build #415: carried cargo, rolled once — scanner
-        // reveals it, death drops it.
+        // reveals it, death drops it. Build #466 (Jesse):
+        // EMP/Ion disable drops it too, once per NPC —
+        // destroying an NPC that already dropped on disable
+        // drops nothing more (no farming the same cargo).
         private NpcCargoDrop.CargoLoad carriedCargo;
         private bool cargoRolled;
+        private bool cargoDropped;
         public string ScannerCargoText()
         {
+            if (cargoDropped)
+            {
+                return "Cargo dropped";
+            }
             if (!cargoRolled)
             {
                 carriedCargo = NpcCargoDrop.RollCargo();
                 cargoRolled = true;
             }
             return carriedCargo.Describe();
+        }
+
+        /// <summary>Build #466: float the carried cargo at
+        /// this NPC's position for the tractor beam. Called
+        /// on death (Die) and on EMP/Ion disable
+        /// (ApplyEmpParalyze); the first call wins. Wingmen,
+        /// practice dummies and the Void Boss carry nothing.</summary>
+        private void DropCarriedCargo()
+        {
+            if (cargoDropped || IsWingman || IsPracticeTarget
+                || IsVoidBoss)
+            {
+                return;
+            }
+            cargoDropped = true;
+            if (!cargoRolled)
+            {
+                carriedCargo = NpcCargoDrop.RollCargo();
+                cargoRolled = true;
+            }
+            NpcCargoDrop.SpawnAt(transform.position, carriedCargo);
         }
 
         /// <summary>Build #415: this NPC's faction Signature
@@ -6244,16 +6281,10 @@ namespace Groundfire
             // destroying it floats the cargo at the death spot
             // for the tractor beam (NpcCargoDrop: 5 min lifetime,
             // gone beyond 1,000 m). The player's wingmen and
-            // practice-range dummies carry nothing.
-            if (!IsWingman && !IsPracticeTarget && !IsVoidBoss)
-            {
-                if (!cargoRolled)
-                {
-                    carriedCargo = NpcCargoDrop.RollCargo();
-                    cargoRolled = true;
-                }
-                NpcCargoDrop.SpawnAt(transform.position, carriedCargo);
-            }
+            // practice-range dummies carry nothing. Build #466:
+            // an NPC already disabled by EMP/Ion dropped its
+            // cargo then — DropCarriedCargo drops once only.
+            DropCarriedCargo();
 
             // No credits, no scrap, no mission credit, no toast about
             // the kill: Jesse asked for no rewards for killing NPCs.

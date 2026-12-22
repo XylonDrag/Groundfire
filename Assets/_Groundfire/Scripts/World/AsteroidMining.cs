@@ -841,6 +841,13 @@ namespace Groundfire
                     AsteroidMining.TractorBeamRayColor(beamId));
         }
 
+        // Build #466: never leak a pull slot — teardown can
+        // destroy a homing fragment without Collect/Expire.
+        private void OnDestroy()
+        {
+            AsteroidMining.ReleaseTractorPull(this);
+        }
+
         private void Collect()
         {
             resolved = true;
@@ -1153,42 +1160,56 @@ namespace Groundfire
         /// / TractorBeamArcHalfAngleDeg.</summary>
         public static EquipmentDef FittedTractorBeam()
         {
-            List<EquipmentDef> fitted = EquipmentLoadoutStore.FittedOfCategory(
-                EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                EquipmentCategory.TractorBeam);
-            if (fitted != null && fitted.Count > 0)
+            // Build #466 (Jesse): "The auto tractor beams are
+            // not working, they should be able to pull in any
+            // item dropped by the npcs." Root cause: a tractor
+            // beam category lives in only ONE slot set (build
+            // #428 unique-category rule) — fitted in the Space
+            // set, it was invisible while the active set was
+            // Sky / Ground / Underwater, because the lookup
+            // read only SlotEnvironments.Current. The beam is
+            // on the vehicle, so search every set: the active
+            // set first (its own gear still wins — e.g. the
+            // ground Winch on the ground), then the other
+            // sets. Category order inside a set is unchanged:
+            // AB beam, then Winch & Tow Rig (build #451, the
+            // ground tractor), then Magnetic Salvage Array /
+            // Salvage Winch Array (build #451 follow-up).
+            string key =
+                EquipmentLoadoutStore.KeyForCurrentVehicle();
+            EquipmentCategory[] categories =
             {
-                return fitted[0];
-            }
-            // Build #451 (Jesse): the Winch & Tow Rig is the
-            // ground tractor — with no tractor beam fitted it
-            // reels loot / ore in the same way (2 at a time,
-            // amber cable ray; tier values below).
-            List<EquipmentDef> winch =
-                EquipmentLoadoutStore.FittedOfCategory(
-                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                    EquipmentCategory.GroundWinch);
-            if (winch != null && winch.Count > 0)
+                EquipmentCategory.TractorBeam,
+                EquipmentCategory.GroundWinch,
+                EquipmentCategory.SpaceTractor,
+                EquipmentCategory.UnderTractor
+            };
+            SlotEnvironment current = SlotEnvironments.Current;
+            for (int pass = 0; pass < 2; pass++)
             {
-                return winch[0];
+                for (int e = 0;
+                    e < SlotEnvironments.All.Length; e++)
+                {
+                    SlotEnvironment env =
+                        SlotEnvironments.All[e];
+                    if ((pass == 0) != (env == current))
+                    {
+                        continue;
+                    }
+                    for (int c = 0; c < categories.Length; c++)
+                    {
+                        List<EquipmentDef> fitted =
+                            EquipmentLoadoutStore
+                                .FittedOfCategory(key,
+                                    categories[c], env);
+                        if (fitted != null && fitted.Count > 0)
+                        {
+                            return fitted[0];
+                        }
+                    }
+                }
             }
-            // Build #451 follow-up: Magnetic Salvage Array
-            // (space, 3 at a time) and Salvage Winch Array
-            // (underwater, 2) are tractor fallbacks too.
-            List<EquipmentDef> salvage =
-                EquipmentLoadoutStore.FittedOfCategory(
-                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                    EquipmentCategory.SpaceTractor);
-            if (salvage != null && salvage.Count > 0)
-            {
-                return salvage[0];
-            }
-            List<EquipmentDef> uwinch =
-                EquipmentLoadoutStore.FittedOfCategory(
-                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                    EquipmentCategory.UnderTractor);
-            return uwinch != null && uwinch.Count > 0
-                ? uwinch[0] : null;
+            return null;
         }
 
         /// <summary>Build #188: any tractor beam fitted on the
@@ -1234,6 +1255,38 @@ namespace Groundfire
             if (item == null)
             {
                 return false;
+            }
+            // Build #466: prune pull slots held by destroyed
+            // fragments / drops (scene or area teardown can
+            // destroy a homing piece without Collect/Expire
+            // releasing its slot) — a leaked slot would
+            // silently shrink the beam's capacity, and three
+            // leaks would stop an auto beam pulling at all.
+            if (tractorPullsInFlight.Count > 0)
+            {
+                List<object> stale = null;
+                foreach (object held in tractorPullsInFlight)
+                {
+                    UnityEngine.Object unityHeld =
+                        held as UnityEngine.Object;
+                    if (held == null
+                        || ((object)unityHeld != null
+                            && unityHeld == null))
+                    {
+                        if (stale == null)
+                        {
+                            stale = new List<object>();
+                        }
+                        stale.Add(held);
+                    }
+                }
+                if (stale != null)
+                {
+                    for (int i = 0; i < stale.Count; i++)
+                    {
+                        tractorPullsInFlight.Remove(stale[i]);
+                    }
+                }
             }
             if (tractorPullsInFlight.Contains(item))
             {

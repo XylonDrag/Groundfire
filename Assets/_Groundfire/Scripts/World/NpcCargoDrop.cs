@@ -60,6 +60,15 @@ namespace Groundfire
     ///     drive-only). Excluded: the player's wingmen and
     ///     practice-range dummies (not cargo carriers), and
     ///     despawns (only destruction drops cargo).
+    ///   - Build #466 (Jesse): EMP/Ion DISABLE also drops
+    ///     the carried cargo ("any item dropped by the npcs
+    ///     after they're destroyed or disabled") — once per
+    ///     NPC, whichever comes first; destroying an NPC
+    ///     that already dropped on disable drops nothing
+    ///     more. The beam lookup also searches every slot
+    ///     set now (AsteroidMining.FittedTractorBeam), so an
+    ///     AB-3/AB-4 fitted in the Space set still pulls
+    ///     while flying the sky / driving / diving.
     /// </summary>
     public class NpcCargoDrop : MonoBehaviour
     {
@@ -444,11 +453,18 @@ namespace Groundfire
                 }
                 float factor =
                     AsteroidMining.TractorBeamHomingSpeedFactor(beamId);
+                // Build #466 (Jesse): auto beams must actually
+                // catch the crate — homing capped at 120 m/s
+                // trailed a moving ship and the drop hit the
+                // 1,000 m abandon rule uncollected. Faster
+                // reel-in for drops (Jewel's call: 220 m/s cap,
+                // 40 + 0.9x distance, accel 90/s, beam factor
+                // still applies).
                 Vector3 desired = (ship.position - transform.position)
                     .normalized
-                    * Mathf.Min(120f, 25f + dist * 0.6f) * factor;
+                    * Mathf.Min(220f, 40f + dist * 0.9f) * factor;
                 velocity = Vector3.MoveTowards(velocity, desired,
-                    60f * factor * dt);
+                    90f * factor * dt);
             }
             else
             {
