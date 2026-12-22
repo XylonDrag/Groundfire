@@ -687,24 +687,27 @@ namespace Groundfire
             // The lock ticks whenever a batch exists (a beam is
             // fitted and the player was in reach at the shatter),
             // even while the fragment is out of the beam's arc.
-            bool locking = TractorPullAllowed && Batch != null
-                && lockTimer > 0f;
+            // Build #465 (Jesse): AB-1 manual lock never
+            // completed into a collection — the 4.0 s lock
+            // plus half-speed homing (one item at a time)
+            // outran the fragment's 10 s life, so pieces
+            // expired mid-lock/mid-home and the ray just
+            // died. The lock stays per-shatter (all pieces
+            // lock together, GoF2 timing kept), but life
+            // now pauses while a piece is in reach —
+            // locking, queued for a pull slot, or homing —
+            // so an engaged beam always finishes.
+            bool inReach = TractorPullAllowed && Batch != null
+                && ship != null
+                && InBeamArc(ship)
+                && Vector3.Distance(transform.position, ship.position)
+                    <= CollectRange;
+            bool locking = inReach && lockTimer > 0f;
             if (locking)
             {
                 lockTimer -= Time.deltaTime;
             }
-            bool inReach = TractorPullAllowed && Batch != null
-                && ship != null
-                && lockTimer <= 0f
-                && InBeamArc(ship)
-                && Vector3.Distance(transform.position, ship.position)
-                    <= CollectRange;
-            // Build #417 (Jesse): items at a time by beam
-            // type, max three beams — claim a shared pull
-            // slot before homing; queued pieces drift and
-            // their life pauses so a full pool cannot expire
-            // them uncollected.
-            bool homing = inReach
+            bool homing = inReach && lockTimer <= 0f
                 && AsteroidMining.TryClaimTractorPull(this,
                     AsteroidMining.FittedTractorBeam() != null
                         ? AsteroidMining.FittedTractorBeam().Id
@@ -712,10 +715,10 @@ namespace Groundfire
             if (!homing)
             {
                 AsteroidMining.ReleaseTractorPull(this);
-                if (inReach)
-                {
-                    life += Time.deltaTime;
-                }
+            }
+            if (inReach)
+            {
+                life += Time.deltaTime;
             }
             if (homing)
             {

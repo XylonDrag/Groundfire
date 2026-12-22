@@ -388,10 +388,6 @@ namespace Groundfire
                     lockTimer =
                         AsteroidMining.TractorBeamLockSeconds(beamId);
                 }
-                if (lockTimer > 0f)
-                {
-                    lockTimer -= dt;
-                }
                 if (retryTimer > 0f)
                 {
                     retryTimer -= dt;
@@ -403,23 +399,34 @@ namespace Groundfire
                 // floating; freeing space lets the beam take
                 // it on a later frame.
                 bool cargoRefused = !CanFitInCargo();
-                if (cargoRefused && lockTimer <= 0f
-                    && retryTimer <= 0f
+                if (cargoRefused && retryTimer <= 0f
                     && InBeamArc(ship, beamId))
                 {
                     ToastCargoFull();
                 }
-                // Build #417 (Jesse): items at a time by
-                // beam type, max three beams, shared with
-                // asteroid fragments.
-                homing = !cargoRefused
-                    && lockTimer <= 0f && retryTimer <= 0f
-                    && InBeamArc(ship, beamId)
+                // Build #465 (Jesse): pause the drop's life
+                // while the beam is engaged (locking,
+                // queued or homing) — AB-1's 4.0 s manual
+                // lock plus half-speed homing could outrun
+                // the drop's life, so the lock never
+                // completed into a collection.
+                bool engaged = !cargoRefused
+                    && retryTimer <= 0f
+                    && InBeamArc(ship, beamId);
+                if (engaged && lockTimer > 0f)
+                {
+                    lockTimer -= dt;
+                }
+                homing = engaged && lockTimer <= 0f
                     && AsteroidMining.TryClaimTractorPull(this,
                         beamId);
                 if (!homing)
                 {
                     AsteroidMining.ReleaseTractorPull(this);
+                }
+                if (engaged)
+                {
+                    life += dt;
                 }
             }
             else
