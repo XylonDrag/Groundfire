@@ -1322,8 +1322,14 @@ namespace Groundfire
             if (gameManager != null)
             {
                 gameManager.AddCredits(ScrapFallbackCredits);
+                // Build #469: salvage may simply be heavier
+                // than the free space — say the numbers.
+                int free = economy != null ? Mathf.Max(0,
+                    economy.CargoCapacity - economy.CargoUsed)
+                    : 0;
                 return " + salvaged +" + ScrapFallbackCredits
-                    + " cr (cargo full)";
+                    + " cr (" + qty + " t Scrap Metal, only "
+                    + free + " t free)";
             }
             return string.Empty;
         }

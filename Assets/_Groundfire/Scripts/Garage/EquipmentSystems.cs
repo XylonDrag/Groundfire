@@ -1317,8 +1317,16 @@ namespace Groundfire
                     if (cargoFullToastTimer <= 0f)
                     {
                         cargoFullToastTimer = 6f;
-                        Toast("Cargo full — plasma cloud left "
-                            + "uncollected.");
+                        // Build #469: truly full here (no
+                        // free ton) — still give the numbers.
+                        Toast("Cargo full (" + (economy != null
+                                ? economy.CargoUsed : 0)
+                            + "/" + (economy != null
+                                ? economy.CargoCapacity : 0)
+                            + " t, 0 t free) — " + cloud.Name
+                            + " plasma left uncollected ("
+                            + Mathf.RoundToInt(cloud.Yield)
+                            + " t in cloud).");
                     }
                     collectAccum = 0f;
                     return;

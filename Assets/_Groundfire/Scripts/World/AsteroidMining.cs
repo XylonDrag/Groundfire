@@ -938,7 +938,8 @@ namespace Groundfire
                 + CommodityData.DisplayName(Ore) + ".";
             if (lostFull > 0)
             {
-                msg += " Cargo full — " + lostFull + " t left behind.";
+                msg += AsteroidMining.CargoLeftBehindNote(
+                    lostFull, CommodityData.DisplayName(Ore));
             }
             if (lostDrifted > 0)
             {
@@ -1039,6 +1040,29 @@ namespace Groundfire
             {
                 hud.ShowMessage(message, seconds);
             }
+        }
+
+        /// <summary>Build #469 (Jesse): ore left behind for
+        /// lack of room, in numbers — tonnage + name, free
+        /// space, cargo used / capacity. "Full" is only said
+        /// when there is truly no free ton.</summary>
+        public static string CargoLeftBehindNote(int tons,
+            string name)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            int used = economy != null ? economy.CargoUsed : 0;
+            int capacity = economy != null
+                ? economy.CargoCapacity : 0;
+            int free = Mathf.Max(0, capacity - used);
+            if (free <= 0)
+            {
+                return " Cargo full (" + used + "/" + capacity
+                    + " t, 0 t free) — " + tons + " t " + name
+                    + " left behind.";
+            }
+            return " Only " + free + " t free (cargo " + used
+                + "/" + capacity + " t) — " + tons + " t "
+                + name + " left behind.";
         }
 
         private void BuildBeam()
@@ -1735,7 +1759,8 @@ namespace Groundfire
             msg += ".";
             if (oreLost > 0)
             {
-                msg += " Cargo full — " + oreLost + " t left behind.";
+                msg += CargoLeftBehindNote(oreLost,
+                    CommodityData.DisplayName(target.Ore));
             }
             ShowToast(msg, 5f);
             bankedOre = 0f;
@@ -1771,8 +1796,8 @@ namespace Groundfire
                         + " stored in cargo.";
                     if (oreLost > 0)
                     {
-                        msg += " Cargo full — " + oreLost
-                            + " t left behind.";
+                        msg += CargoLeftBehindNote(oreLost,
+                            CommodityData.DisplayName(target.Ore));
                     }
                     ShowToast(msg, 4f);
                 }

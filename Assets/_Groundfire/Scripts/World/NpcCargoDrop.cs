@@ -49,6 +49,12 @@ namespace Groundfire
     ///     draws it in once space frees up. The same refusal
     ///     covers an indivisible weapon / equipment drop
     ///     heavier than the free space.
+    ///   - Build #469 (Jesse): the refusal toast is specific
+    ///     — drop name + tonnage, free space, cargo used /
+    ///     capacity, and how much to free up. It only says
+    ///     "full" when there is truly no free ton (Jesse's
+    ///     screenshot: cargo 18/45 t, a heavier indivisible
+    ///     drop, message just said "Your cargo is full.").
     ///   - No tractor beam: no collection (Jesse's rule as
     ///     stated) — the crate just floats, labelled, for
     ///     5 minutes, and disappears early if the player moves
@@ -411,7 +417,7 @@ namespace Groundfire
                 if (cargoRefused && retryTimer <= 0f
                     && InBeamArc(ship, beamId))
                 {
-                    ToastCargoFull();
+                    ToastCargoRefused();
                 }
                 // Build #465 (Jesse): pause the drop's life
                 // while the beam is engaged (locking,
@@ -524,6 +530,18 @@ namespace Groundfire
             ray.SetPosition(1, transform.position);
         }
 
+        private static int CargoUsedTons()
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            return economy != null ? economy.CargoUsed : 0;
+        }
+
+        private static int CargoCapacityTons()
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            return economy != null ? economy.CargoCapacity : 0;
+        }
+
         private static int FreeCargoTons()
         {
             EconomyManager economy = EconomyManager.Instance;
@@ -545,18 +563,45 @@ namespace Groundfire
                 : Tons <= free;
         }
 
-        /// <summary>Build #450 (Jesse): "Your cargo is full."
+        /// <summary>Build #469 (Jesse): why this drop cannot
+        /// be pulled in, in numbers — drop tonnage + name,
+        /// free space, cargo used / capacity, and how much
+        /// to free up. "Full" is only said when there is
+        /// truly no free ton; an indivisible weapon /
+        /// equipment drop heavier than the free space says
+        /// so instead (cargo 18/45 t is not full).</summary>
+        private string CargoRefusalMessage()
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            int used = economy != null ? economy.CargoUsed : 0;
+            int capacity = economy != null
+                ? economy.CargoCapacity : 0;
+            int free = FreeCargoTons();
+            if (free <= 0)
+            {
+                return "Cargo full (" + used + "/" + capacity
+                    + " t, 0 t free) — can't pull in " + Tons
+                    + " t " + DisplayName + ". Free up " + Tons
+                    + " t.";
+            }
+            return "Can't pull in " + Tons + " t " + DisplayName
+                + " — only " + free + " t free (cargo " + used
+                + "/" + capacity + " t). Free up "
+                + (Tons - free) + " t.";
+        }
+
+        /// <summary>Build #450/#469 (Jesse): refusal toast
         /// near the top of the screen (the HUD toast is
         /// top-centre anchored), at most once per 5 s across
         /// all floating drops.</summary>
-        private static void ToastCargoFull()
+        private void ToastCargoRefused()
         {
             if (Time.time < nextCargoFullToastAt)
             {
                 return;
             }
             nextCargoFullToastAt = Time.time + 5f;
-            Toast("Your cargo is full.");
+            Toast(CargoRefusalMessage());
         }
 
         private void Collect()
@@ -583,12 +628,15 @@ namespace Groundfire
                 RefreshLabel();
                 retryTimer = RetrySeconds;
                 velocity = Vector3.zero;
+                // Build #469: partial take filled the hold;
+                // say the numbers, not just "full".
                 Toast(added > 0
-                    ? "Your cargo is full — +" + added + " t "
-                        + DisplayName + " taken, " + Tons
-                        + " t still floating."
-                    : "Your cargo is full — " + Tons + " t "
-                        + DisplayName + " left floating.");
+                    ? "+" + added + " t " + DisplayName
+                        + " taken, " + Tons + " t still floating"
+                        + " — cargo now full (" + CargoUsedTons()
+                        + "/" + CargoCapacityTons() + " t, "
+                        + FreeCargoTons() + " t free)."
+                    : CargoRefusalMessage());
                 return;
             }
 
@@ -599,8 +647,7 @@ namespace Groundfire
             {
                 retryTimer = RetrySeconds;
                 velocity = Vector3.zero;
-                Toast("Your cargo is full — " + Tons + " t "
-                    + DisplayName + " left floating.");
+                Toast(CargoRefusalMessage());
                 return;
             }
             bool owned = Kind == DropKind.Weapon
