@@ -1511,11 +1511,13 @@ namespace Groundfire
             bool haveCommodity = TryResolveCommodity(species, out commodity);
             EconomyManager economy = EconomyManager.Instance;
             bool stored = false;
+            // Build #470: exact fit counts; stored only if
+            // the whole catch actually landed.
             if (haveCommodity && economy != null
-                && economy.CargoUsed + species.Tons <= economy.CargoCapacity)
+                && economy.CanFitIndivisible(species.Tons, 0))
             {
-                economy.AddCargo(commodity, species.Tons);
-                stored = true;
+                stored = economy.AddCargo(commodity,
+                    species.Tons) == species.Tons;
             }
             if (stored)
             {

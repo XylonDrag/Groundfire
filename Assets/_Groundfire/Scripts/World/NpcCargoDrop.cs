@@ -557,10 +557,21 @@ namespace Groundfire
         /// copy is indivisible and needs its whole tonnage.</summary>
         private bool CanFitInCargo()
         {
-            int free = FreeCargoTons();
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null)
+            {
+                return false;
+            }
+            // Build #470 (Jesse): subtract tonnage other homing
+            // tractor items have reserved — simultaneous drops
+            // must not all read the same free space. Exact fit
+            // (tons == available) fits; weights are whole tons.
+            int available = economy.CargoFree
+                - AsteroidMining.TractorReservedTons(this);
             return Kind == DropKind.Commodity
-                ? free > 0
-                : Tons <= free;
+                ? available > 0
+                : economy.CanFitIndivisible(Tons,
+                    AsteroidMining.TractorReservedTons(this));
         }
 
         /// <summary>Build #469 (Jesse): why this drop cannot
@@ -577,17 +588,23 @@ namespace Groundfire
             int capacity = economy != null
                 ? economy.CargoCapacity : 0;
             int free = FreeCargoTons();
+            int reserved = AsteroidMining.TractorReservedTons(this);
+            // Build #470: free-up amount counts overfull cargo
+            // and other homing items' reservations.
+            int freeUp = economy != null
+                ? economy.TonsToFreeFor(Tons, reserved)
+                : Tons;
             if (free <= 0)
             {
                 return "Cargo full (" + used + "/" + capacity
                     + " t, 0 t free) — can't pull in " + Tons
-                    + " t " + DisplayName + ". Free up " + Tons
+                    + " t " + DisplayName + ". Free up " + freeUp
                     + " t.";
             }
             return "Can't pull in " + Tons + " t " + DisplayName
                 + " — only " + free + " t free (cargo " + used
                 + "/" + capacity + " t). Free up "
-                + (Tons - free) + " t.";
+                + freeUp + " t.";
         }
 
         /// <summary>Build #450/#469 (Jesse): refusal toast
@@ -611,12 +628,13 @@ namespace Groundfire
 
             if (Kind == DropKind.Commodity)
             {
-                int added = Mathf.Min(Tons, free);
-                if (added > 0 && economy != null)
-                {
-                    economy.AddCargo(commodity, added);
-                    Tons -= added;
-                }
+                // Build #470: decrement by what AddCargo
+                // actually added, never the pre-check amount.
+                int added = economy != null
+                    ? economy.AddCargo(commodity,
+                        Mathf.Min(Tons, free))
+                    : 0;
+                Tons -= added;
                 if (Tons <= 0)
                 {
                     Toast("Tractor beam recovered +" + added + " t "
@@ -643,7 +661,8 @@ namespace Groundfire
             // Weapon / equipment: one indivisible copy whose
             // tonnage must fit the free cargo space; it then
             // lives in the owned store (garage), not the hold.
-            if (Tons > free)
+            if (economy == null || !economy.CanFitIndivisible(Tons,
+                    AsteroidMining.TractorReservedTons(this)))
             {
                 retryTimer = RetrySeconds;
                 velocity = Vector3.zero;

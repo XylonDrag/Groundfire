@@ -864,6 +864,21 @@ namespace Groundfire
         // Build #422: killed by a Void incursion ground strike —
         // no police call, no faction-standing cost for the player.
         public bool KilledByVoidIncursion { get; private set; }
+
+        // Build #470 (Jesse 2026-12-22): this NPC IS a Void
+        // incursion ship (spawned by VoidIncursion through
+        // NpcSpawner.SpawnVoidIncursionNpc, which marks it).
+        // Regular Void-world NPCs are never marked — they pay
+        // nothing, as before. Destroying a marked ship pays
+        // VoidIncursionRewardCredits once (Die, isDead-guarded).
+        public bool IsVoidIncursion { get; private set; }
+
+        public const int VoidIncursionRewardCredits = 500;
+
+        public void MarkVoidIncursion()
+        {
+            IsVoidIncursion = true;
+        }
         private bool voidIncursionDamageInProgress;
 
         /// <summary>Build #422: Void incursion strafing damage.
@@ -6286,8 +6301,36 @@ namespace Groundfire
             // cargo then — DropCarriedCargo drops once only.
             DropCarriedCargo();
 
-            // No credits, no scrap, no mission credit, no toast about
-            // the kill: Jesse asked for no rewards for killing NPCs.
+            // Build #470 (Jesse 2026-12-22): 500 cr for each Void
+            // incursion ship destroyed. Killer is not
+            // distinguished — same convention as the RaiderAI
+            // 150 cr bounty and the hostile-kill standing deltas
+            // (a defending allied NPC / wingman kill pays too).
+            // Once only: Die is isDead-guarded above. No double
+            // with the raider reward: incursion ships are NpcAI,
+            // and NpcAI.Die never paid the RaiderAI bounty.
+            // A ship killed by an incursion ground strike pays
+            // nothing (the Void does not bounty itself; strafe
+            // targeting already excludes Voids faction).
+            if (IsVoidIncursion && !KilledByVoidIncursion)
+            {
+                GameManager rewardManager = GameManager.Instance;
+                if (rewardManager != null)
+                {
+                    rewardManager.AddCredits(
+                        VoidIncursionRewardCredits);
+                }
+                HUD rewardHud = HUD.Instance;
+                if (rewardHud != null)
+                {
+                    rewardHud.ShowMessage(
+                        "+500 cr — Void incursion destroyed", 3f);
+                }
+            }
+
+            // Otherwise no credits, no scrap, no mission credit,
+            // no toast about the kill: Jesse asked for no rewards
+            // for killing NPCs (incursion ships above excepted).
             // 2026-11-30 (moon NPCs): a moon rover reports to
             // MoonNpcSpawner, never to NpcSpawner — it is not in
             // the ground spawner's lists, and its death must NOT

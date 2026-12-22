@@ -862,12 +862,12 @@ namespace Groundfire
                 {
                     free = 0;
                 }
-                added = Mathf.Min(OreTons, free);
+                // Build #470: trust AddCargo's actual-added
+                // return, not the pre-check (capacity can
+                // shrink between check and add).
+                added = economy.AddCargo(Ore,
+                    Mathf.Min(OreTons, free));
                 lost = OreTons - added;
-                if (added > 0)
-                {
-                    economy.AddCargo(Ore, added);
-                }
             }
             else
             {
@@ -1331,6 +1331,37 @@ namespace Groundfire
             {
                 tractorPullsInFlight.Remove(item);
             }
+        }
+
+        /// <summary>Build #470 (Jesse): tonnage already spoken
+        /// for by OTHER homing tractor items (asteroid fragments
+        /// + NPC drops sharing the pull pool). A cargo check
+        /// that ignores these reads the same free space for
+        /// every simultaneous drop, so three 20 t crates could
+        /// all pass a 27 t-free check. Callers subtract this
+        /// from free space; the item asking excludes itself.</summary>
+        public static int TractorReservedTons(object exclude)
+        {
+            int reserved = 0;
+            foreach (object held in tractorPullsInFlight)
+            {
+                if (held == null || held == exclude)
+                {
+                    continue;
+                }
+                AsteroidFragment frag = held as AsteroidFragment;
+                if (frag != null)
+                {
+                    reserved += frag.OreTons;
+                    continue;
+                }
+                NpcCargoDrop drop = held as NpcCargoDrop;
+                if (drop != null)
+                {
+                    reserved += drop.Tons;
+                }
+            }
+            return reserved;
         }
 
         /// <summary>Build #193: the tractor beam ray's colour
@@ -1842,22 +1873,15 @@ namespace Groundfire
                     coreAdded = 0;
                     return;
                 }
-                oreAdded = Mathf.Min(wanted, free - 1);
+                oreAdded = economy.AddCargo(rock.Ore,
+                    Mathf.Min(wanted, free - 1));
                 oreLost = wanted - oreAdded;
-                if (oreAdded > 0)
-                {
-                    economy.AddCargo(rock.Ore, oreAdded);
-                }
-                economy.AddCargo(coreId, 1);
-                coreAdded = 1;
+                coreAdded = economy.AddCargo(coreId, 1);
                 return;
             }
-            oreAdded = Mathf.Min(wanted, free);
+            oreAdded = economy.AddCargo(rock.Ore,
+                Mathf.Min(wanted, free));
             oreLost = wanted - oreAdded;
-            if (oreAdded > 0)
-            {
-                economy.AddCargo(rock.Ore, oreAdded);
-            }
         }
 
         /// <summary>Core commodity for an ore (GoF2: every class-A

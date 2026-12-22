@@ -274,6 +274,38 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #470 (Jesse): raw free tons, negative
+        /// when overfull (capacity shrank under cargo / save
+        /// loaded overfull). All cargo weights are whole tons
+        /// (ints) — no floating-point boundary cases; an exact
+        /// fit (tons == free) always fits.</summary>
+        public int CargoFreeRaw { get { return CargoCapacity - CargoUsed; } }
+
+        /// <summary>Build #470: free tons for pickups, clamped
+        /// at 0 — an overfull hold takes nothing.</summary>
+        public int CargoFree
+        {
+            get { int f = CargoFreeRaw; return f > 0 ? f : 0; }
+        }
+
+        /// <summary>Build #470: indivisible pickup (weapon /
+        /// equipment drop) fits only if its whole tonnage fits
+        /// the free space minus tonnage other homing tractor
+        /// items have reserved. Exact fit counts.</summary>
+        public bool CanFitIndivisible(int tons, int reservedByOthers)
+        {
+            return tons >= 0 && tons <= CargoFree - reservedByOthers;
+        }
+
+        /// <summary>Build #470: tons to free up before an
+        /// indivisible pickup fits, counting overfull cargo
+        /// (used 50 / cap 45, drop 10: free up 15, not 10).</summary>
+        public int TonsToFreeFor(int tons, int reservedByOthers)
+        {
+            int need = tons - (CargoFreeRaw - reservedByOthers);
+            return need > 0 ? need : 0;
+        }
+
         /// <summary>
         /// Re-roll the price drift for a town. Called once per garage entry
         /// by GarageUI.OpenGarage (the single call site); increments that

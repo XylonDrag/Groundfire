@@ -130,6 +130,10 @@ namespace Groundfire
             npcAI.ApplyDarkGlow(World);
             npcAI.SetFaction(FactionId.Voids);
             npcAI.OwningSpawner = this;
+            // Build #470 (Jesse): mark as an incursion ship so
+            // destroying it pays 500 cr (NpcAI.Die). Regular
+            // Void-world spawns never call this.
+            npcAI.MarkVoidIncursion();
             npcAI.StartHostile();
             activeNpcs.Add(npcAI);
             if (garageHidden)

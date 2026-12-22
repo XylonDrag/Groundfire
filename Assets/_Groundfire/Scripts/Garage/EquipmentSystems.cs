@@ -1331,7 +1331,13 @@ namespace Groundfire
                     collectAccum = 0f;
                     return;
                 }
-                economy.AddCargo(cloud.Commodity, 1);
+                // Build #470: only drain the cloud for a ton
+                // that actually landed in cargo.
+                if (economy.AddCargo(cloud.Commodity, 1) <= 0)
+                {
+                    collectAccum = 0f;
+                    return;
+                }
                 cloud.Yield -= 1f;
                 collectAccum -= 1f;
                 Toast("Collecting " + cloud.Name + " +1 t ("

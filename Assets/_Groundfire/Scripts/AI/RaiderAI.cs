@@ -1314,9 +1314,11 @@ namespace Groundfire
 
             // AddCargo returns void (section 10), so capacity is pre-checked
             // here via CargoUsed / CargoCapacity.
-            if (economy != null && economy.CargoUsed + qty <= economy.CargoCapacity)
+            // Build #470: exact fit counts; trust the actual
+            // added amount before claiming the salvage.
+            if (economy != null && economy.CanFitIndivisible(qty, 0)
+                && economy.AddCargo(CommodityId.Scrap, qty) == qty)
             {
-                economy.AddCargo(CommodityId.Scrap, qty);
                 return " + salvaged " + qty + " Scrap Metal";
             }
             if (gameManager != null)
