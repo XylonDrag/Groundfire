@@ -56,7 +56,14 @@ namespace Groundfire
     /// slots exactly (GoF1/2/3/Deep original values, judgment
     /// for the rest, cargo literal tons) and the other two sets
     /// scale down by vehicle type (75% / 50%, Jewel's calls —
-    /// turrets floor, the rest ceil, a 0 base stays 0). The Void
+    /// turrets floor, the rest ceil). Build #467 (Jesse,
+    /// latest word): EVERY vehicle has at least one primary,
+    /// secondary, turret and equipment slot in EVERY set,
+    /// even where the original game / judgment table has 0
+    /// (296 table vehicles had no turret, 3 no primary, 1 no
+    /// secondary) — the minimum-one floor in ScaleProfile
+    /// overrides those zeros; paid upgrades add on top.
+    /// The Void
     /// Dragon Boss Ship equips everything in every set. Paid slot
     /// upgrades are one shared level per slot type: +1 slot (or
     /// +1,000 t cargo) in Space, Ground AND Underwater alike,
@@ -243,19 +250,41 @@ namespace Groundfire
         private static int ScaleSlots(int baseCount, float factor,
             bool turret)
         {
-            if (baseCount <= 0 || factor >= 1f) return baseCount;
+            // Build #467 (Jesse): minimum ONE slot of every
+            // type in every set for every vehicle. Flooring
+            // 1 x 75% / 50% gave Cloud Cutter Ground/Sky/
+            // Underwater 0 turret slots, so a bought Sky
+            // turret could never auto-equip; Jesse then ruled
+            // available slots for every weapon/equipment type
+            // before push, so a table 0 (no turret mount in
+            // the original game, Cormorant/Rhino 0 primary,
+            // Typhon 0 secondary, a mod declaring 0) also
+            // floors to 1. Caps only ever rise vs v458, so
+            // saves/presets/grandfathered fits stay safe and
+            // paid slot upgrades still add on top in For().
+            // Build #467 update (Jesse): at least TWO turret
+            // slots in every set for every vehicle, matching
+            // the two proper turret mounts every hull carries
+            // (HardpointSet.PadTurretMounts); turrets past the
+            // second share mount 1 / 2 exactly. Other types
+            // keep the minimum-one floor.
+            int floor = turret ? 2 : 1;
+            if (baseCount <= 0) return floor;
+            if (factor >= 1f) return System.Math.Max(floor, baseCount);
             float scaled = baseCount * factor;
             int result = turret
                 ? (int)System.Math.Floor(scaled)
                 : (int)System.Math.Ceiling(scaled);
-            return System.Math.Max(0, result);
+            return System.Math.Max(floor, result);
         }
 
         private static SlotProfile ScaleProfile(SlotProfile baseProfile,
             SlotEnvironment native, SlotEnvironment env)
         {
             float factor = EnvFactor(native, env);
-            if (factor >= 1f) return baseProfile;
+            // No native-set early return: the minimum-one
+            // floor applies in the native set too (a table
+            // 0 there is still 0 slots to buy/fit into).
             SlotProfile p = new SlotProfile(
                 ScaleSlots(baseProfile.Primary, factor, false),
                 ScaleSlots(baseProfile.Secondary, factor, false),

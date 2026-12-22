@@ -1746,6 +1746,24 @@ namespace Groundfire
         /// (the turret hangar gate stops firing) and their
         /// placement is world-space, not vehicle-space.
         /// </summary>
+        private static bool IsTurretHeadName(string partName)
+        {
+            if (partName == null
+                || !partName.StartsWith("Turret")
+                || partName.Length <= 6)
+            {
+                return false;
+            }
+            for (int i = 6; i < partName.Length; i++)
+            {
+                if (!char.IsDigit(partName[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         private static bool IsSpinAttachedPart(Transform part)
         {
             if (part == null)
@@ -1767,7 +1785,12 @@ namespace Groundfire
             if (partName == "FlameBlue" || partName == "FlameCore"
                 || partName == "ExhaustDisc" || partName == "ExhaustCore"
                 || partName == "Thruster" || partName == "ThrusterCore"
-                || partName == "Turret1" || partName == "Turret2"
+                // Build #467 (Jesse: all equipped turrets
+                // attached): EVERY turret head rides the
+                // turntable, not just Turret1/Turret2 — a
+                // third-or-later turret (sharing mount 1/2)
+                // was left behind while the hull spun.
+                || IsTurretHeadName(partName)
                 // 2026-12-18 (build #403, Jesse: "All lights
                 // should rotate with the vehicles in the
                 // hangar" — KITT's red scanner glow streaked

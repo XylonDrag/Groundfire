@@ -138,7 +138,7 @@ namespace Groundfire
         {
             if (turret != null && vehicleKey != null)
             {
-                WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, turret.Slot);
+                WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, turret.Slot, turret.Env);
                 if (def != null && def.Range > 0f && !IsPlasmaCollector(def))
                 {
                     // Build #417 (Jesse): turret fire max 100 m.
@@ -190,7 +190,30 @@ namespace Groundfire
 
         private readonly List<Turret> turrets = new List<Turret>();
         private int seenLoadoutVersion = -1;
+        private SlotEnvironment seenSlotEnv;
+        private bool seenSlotEnvValid;
         private string vehicleKey;
+
+        /// <summary>Build #467 (Jesse: all equipped turrets
+        /// attached, set switch updates): the slot set whose
+        /// fitted turrets are shown/fired — the set being
+        /// edited while the hangar is open, else the active
+        /// environment set. Rebuilds key off this changing,
+        /// so flying sky->ground, diving, docking, or
+        /// switching the hangar set chips swaps the attached
+        /// turret heads to that set's fitted turrets.</summary>
+        internal static SlotEnvironment EffectiveSlotEnv
+        {
+            get
+            {
+                GarageUI garage = GarageUI.Instance;
+                if (garage != null && garage.IsOpen)
+                {
+                    return garage.SelectedSlotEnvironment;
+                }
+                return SlotEnvironments.Current;
+            }
+        }
         // Build #410 / v402 (Jesse: stealth should hide the
         // turrets too): the player controller, read for cloak
         // state. Heads are root children, so a cloak started
@@ -203,6 +226,7 @@ namespace Groundfire
         private sealed class Turret
         {
             public int Slot;
+            public SlotEnvironment Env;
             public Vector3 Mount;
             public string WeaponId;
             public GameObject Head;
@@ -228,11 +252,15 @@ namespace Groundfire
 
         private void Update()
         {
-            if (vehicleKey == null)
+            string currentKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+            if (vehicleKey != currentKey)
             {
-                vehicleKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+                vehicleKey = currentKey;
+                seenLoadoutVersion = -1;
             }
-            if (WeaponLoadoutStore.Version != seenLoadoutVersion)
+            if (WeaponLoadoutStore.Version != seenLoadoutVersion
+                || !seenSlotEnvValid
+                || seenSlotEnv != EffectiveSlotEnv)
             {
                 RebuildTurrets();
             }
@@ -270,6 +298,8 @@ namespace Groundfire
         private void RebuildTurrets()
         {
             seenLoadoutVersion = WeaponLoadoutStore.Version;
+            seenSlotEnv = EffectiveSlotEnv;
+            seenSlotEnvValid = true;
             for (int i = 0; i < turrets.Count; i++)
             {
                 if (turrets[i].Head != null)
@@ -296,8 +326,11 @@ namespace Groundfire
             // collider (roof front/rear), the same derivation mod
             // vehicles get. Every equipped slot then builds a head
             // parented to the vehicle root at its mount.
-            if (TurretMounts == null || TurretMounts.Length < 2)
             {
+                // Always normalise to the two proper mounts
+                // (build #467): pads a short list, separates
+                // duplicate spots, drops mounts past the
+                // second — extras share mount 1/2 exactly.
                 BoxCollider box = GetComponent<BoxCollider>();
                 Vector3 centre = box != null ? box.center : new Vector3(0f, 1f, 0f);
                 Vector3 size = box != null ? box.size : new Vector3(2f, 2f, 6f);
@@ -307,18 +340,26 @@ namespace Groundfire
             // turret). Extra heads cycle the hull mounts with a
             // small offset so they do not stack invisibly.
             int turretCap = System.Math.Max(
-                VehicleSlots.ForKey(vehicleKey).Turret,
-                WeaponLoadoutStore.FittedTurretCount(vehicleKey));
+                VehicleSlots.ForKey(vehicleKey, seenSlotEnv).Turret,
+                WeaponLoadoutStore.FittedTurretCount(vehicleKey, seenSlotEnv));
             for (int slot = 0; slot < turretCap; slot++)
             {
-                WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, slot + 1);
+                WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, slot + 1, seenSlotEnv);
                 if (def == null)
                 {
                     continue; // Slot empty — nothing to build.
                 }
-                Vector3 mount = TurretMounts[slot % TurretMounts.Length]
-                    + new Vector3(0f, 0.12f * (slot / TurretMounts.Length), 0f);
+                // Build #467 (Jesse): turret 3+ mounts in the
+                // EXACT same spot as turret one or two
+                // (alternating), meshes sharing the spot —
+                // the old +0.12 m stacking offset is gone.
+                Vector3 mount = HardpointSet.MountForTurretSlot(
+                    TurretMounts, slot);
                 Turret turret = BuildTurret(slot + 1, def, mount);
+                if (turret != null)
+                {
+                    turret.Env = seenSlotEnv;
+                }
                 if (turret != null)
                 {
                     turrets.Add(turret);
@@ -1334,10 +1375,20 @@ namespace Groundfire
 
         private readonly List<GameObject> heads = new List<GameObject>();
         private int seenLoadoutVersion = -1;
+        private SlotEnvironment seenSlotEnv;
+        private bool seenSlotEnvValid;
+        private string seenVehicleKey;
 
         private void Update()
         {
-            if (WeaponLoadoutStore.Version != seenLoadoutVersion)
+            // Build #467: rebuild on loadout change (fit /
+            // unequip removes the head), on slot-set switch
+            // (hangar chips / environment), and on vehicle
+            // key change — equipped turrets always attached.
+            if (WeaponLoadoutStore.Version != seenLoadoutVersion
+                || !seenSlotEnvValid
+                || seenSlotEnv != VehicleTurretSystem.EffectiveSlotEnv
+                || seenVehicleKey != VehicleKey)
             {
                 Rebuild();
             }
@@ -1346,6 +1397,9 @@ namespace Groundfire
         private void Rebuild()
         {
             seenLoadoutVersion = WeaponLoadoutStore.Version;
+            seenSlotEnv = VehicleTurretSystem.EffectiveSlotEnv;
+            seenSlotEnvValid = true;
+            seenVehicleKey = VehicleKey;
             for (int i = 0; i < heads.Count; i++)
             {
                 if (heads[i] != null)
@@ -1358,26 +1412,26 @@ namespace Groundfire
             {
                 return;
             }
-            Vector3[] mounts = TurretMounts;
-            if (mounts == null || mounts.Length < 2)
+            Vector3[] mounts;
             {
                 BoxCollider box = GetComponent<BoxCollider>();
                 Vector3 centre = box != null ? box.center : new Vector3(0f, 1f, 0f);
                 Vector3 size = box != null ? box.size : new Vector3(2f, 2f, 6f);
-                mounts = HardpointSet.PadTurretMounts(mounts, centre, size);
+                mounts = HardpointSet.PadTurretMounts(TurretMounts, centre, size);
             }
             int turretCap = System.Math.Max(
-                VehicleSlots.ForKey(VehicleKey).Turret,
-                WeaponLoadoutStore.FittedTurretCount(VehicleKey));
+                VehicleSlots.ForKey(VehicleKey, seenSlotEnv).Turret,
+                WeaponLoadoutStore.FittedTurretCount(VehicleKey, seenSlotEnv));
             for (int slot = 0; slot < turretCap; slot++)
             {
-                WeaponDef def = WeaponLoadoutStore.FittedTurret(VehicleKey, slot + 1);
+                WeaponDef def = WeaponLoadoutStore.FittedTurret(VehicleKey, slot + 1, seenSlotEnv);
                 if (def == null)
                 {
                     continue; // Slot empty — nothing fitted, nothing shown.
                 }
-                Vector3 mount = mounts[slot % mounts.Length]
-                    + new Vector3(0f, 0.12f * (slot / mounts.Length), 0f);
+                // Exact shared mount 1/2 for turret 3+ (#467).
+                Vector3 mount = HardpointSet.MountForTurretSlot(
+                    mounts, slot);
                 heads.Add(VehicleTurretSystem.BuildTurretHead(
                     transform, slot + 1, def, mount));
             }

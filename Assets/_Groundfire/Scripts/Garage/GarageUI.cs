@@ -357,6 +357,13 @@ namespace Groundfire
         // hangar — Space / Ground / Underwater. Defaults to the
         // active set on every garage visit.
         private SlotEnvironment selectedSlotEnv = SlotEnvironment.Ground;
+        /// <summary>Build #467: the slot set being edited,
+        /// so hangar turret visuals show the fitted turrets
+        /// of the set on screen (set switch updates them).</summary>
+        public SlotEnvironment SelectedSlotEnvironment
+        {
+            get { return selectedSlotEnv; }
+        }
         // Build #455: set the last bought weapon auto-fitted
         // into (may differ from selectedSlotEnv when that set
         // was full), for the bought-and-fitted message.
@@ -4876,7 +4883,9 @@ namespace Groundfire
             // remains (see the cargo loop), so FIT is live whenever
             // the slot cap allows another copy — including a second
             // copy of an already-fitted item.
-            fitButton.interactable = EquipmentLoadoutStore.CanFit(key, def.Id, selectedSlotEnv);
+            // #467: live if ANY set can take it (purpose-set
+            // fallback in FitEquipmentForKey), not just selected.
+            fitButton.interactable = EquipmentFitLive(def, key);
             // Build #437 (Jesse): sell unequipped copies from
             // the cargo list too — same quantity selector,
             // refund and Kaamo STORE rule as the Equipment
@@ -8086,7 +8095,7 @@ namespace Groundfire
             }
             else if (buyTallyFitted == 0)
             {
-                message += "all to cargo (slots full).";
+                message += "all to cargo (no open slot).";
             }
             else
             {
@@ -8100,6 +8109,63 @@ namespace Groundfire
             return message;
         }
 
+        // Build #467 (Jesse): a bought weapon that did not
+        // auto-equip says WHY, against its PURPOSE set (not
+        // whichever set is on screen): no slots of that role
+        // at all vs slots full. All-purpose weapons check
+        // every set. Cargo either way.
+        private string BuyWeaponCargoMessage(WeaponDef def)
+        {
+            string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            string role = def.Role == WeaponRole.Primary
+                ? "primary"
+                : def.Role == WeaponRole.Secondary
+                    ? "secondary" : "turret";
+            SlotEnvironment reqEnv;
+            if (ItemPurposes.RequiredEnvironment(
+                    ItemPurposes.ForWeapon(def), out reqEnv))
+            {
+                SlotProfile profile =
+                    VehicleSlots.ForKey(key, reqEnv);
+                int cap = def.Role == WeaponRole.Primary
+                    ? profile.Primary
+                    : def.Role == WeaponRole.Secondary
+                        ? profile.Secondary : profile.Turret;
+                if (cap <= 0)
+                {
+                    return "Bought " + def.Name + " — this vehicle "
+                        + "has no " + role + " slots in the "
+                        + SlotEnvironments.Label(reqEnv)
+                        + " set. It's in your cargo — a " + role
+                        + " slot upgrade (Services) adds one.";
+                }
+                return "Bought " + def.Name + " — "
+                    + SlotEnvironments.Label(reqEnv) + " " + role
+                    + " slots are full (" + cap + "/" + cap
+                    + "). It's in your cargo — unequip one there "
+                    + "to fit it.";
+            }
+            bool anySlots = false;
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                SlotProfile profile = VehicleSlots.ForKey(
+                    key, SlotEnvironments.All[i]);
+                int cap = def.Role == WeaponRole.Primary
+                    ? profile.Primary
+                    : def.Role == WeaponRole.Secondary
+                        ? profile.Secondary : profile.Turret;
+                if (cap > 0) anySlots = true;
+            }
+            return anySlots
+                ? "Bought " + def.Name + " — " + role
+                    + " slots are full in every set. It's in "
+                    + "your cargo — unequip one to fit it."
+                : "Bought " + def.Name + " — this vehicle has "
+                    + "no " + role + " slots. It's in your "
+                    + "cargo — a " + role + " slot upgrade "
+                    + "(Services) adds one.";
+        }
+
         private void ShowBuyWeaponMessage(WeaponDef def, bool fittedNow)
         {
             NoteBuyTally(def.Name, fittedNow, null);
@@ -8111,35 +8177,9 @@ namespace Groundfire
             {
                 ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set.");
             }
-            else if (!ItemPurposes.WeaponFits(def, selectedSlotEnv))
-            {
-                // Build #459 (Jesse): bought while viewing a
-                // wrong set — it fitted in its purpose set
-                // if a slot was free there (handled above);
-                // here that set is full too.
-                SlotEnvironment reqEnv;
-                ItemPurposes.RequiredEnvironment(
-                    ItemPurposes.ForWeapon(def), out reqEnv);
-                ShowMessage("Bought " + def.Name + " — "
-                    + ItemPurposes.Label(
-                        ItemPurposes.ForWeapon(def))
-                    + " weapons fit in the "
-                    + SlotEnvironments.Label(reqEnv)
-                    + " set only, and its slots are full. "
-                    + "It's in your cargo — unequip one there "
-                    + "to fit it.");
-            }
-            else if (def.Role == WeaponRole.Primary)
-            {
-                ShowMessage("Bought " + def.Name + " — all primary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "). It's in your cargo — unequip one to fit it.");
-            }
-            else if (def.Role == WeaponRole.Secondary)
-            {
-                ShowMessage("Bought " + def.Name + " — all secondary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "). It's in your cargo — unequip one to fit it.");
-            }
             else
             {
-                ShowMessage("Bought " + def.Name + " — all turret slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "). It's in your cargo — unequip one to fit it.");
+                ShowMessage(BuyWeaponCargoMessage(def));
             }
         }
 
@@ -8229,17 +8269,9 @@ namespace Groundfire
                 {
                     ShowMessage("Bought and fitted " + def.Name + " in the " + SlotEnvironments.Label(lastBuyFittedEnv) + " set.");
                 }
-                else if (def.Role == WeaponRole.Primary)
-                {
-                    ShowMessage("Bought " + def.Name + " — all primary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Primary + "). It's in your cargo — unequip one to fit it.");
-                }
-                else if (def.Role == WeaponRole.Secondary)
-                {
-                    ShowMessage("Bought " + def.Name + " — all secondary slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Secondary + "). It's in your cargo — unequip one to fit it.");
-                }
                 else
                 {
-                    ShowMessage("Bought " + def.Name + " — all turret slots are full (" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "/" + VehicleSlots.ForKey(EquipmentLoadoutStore.KeyForCurrentVehicle(), selectedSlotEnv).Turret + "). It's in your cargo — unequip one to fit it.");
+                    ShowMessage(BuyWeaponCargoMessage(def));
                 }
                 return;
             }
@@ -9905,11 +9937,81 @@ namespace Groundfire
         /// never hand out an item that was never bought. Factored
         /// out of AddEquipmentCatalogueRow so the hold repeat can
         /// refresh it live with the exact same gate.</summary>
+        // Build #467 (Jesse): equipment buy/FIT try sets in
+        // the same order weapons do — selected set first,
+        // then the item's purpose set, then the rest — so a
+        // bought Sky/Ground/Space/Underwater item auto-equips
+        // into its own set (every set now has >= 1 equipment
+        // slot) instead of landing in cargo for being bought
+        // while another set was on screen. Guard: a fallback
+        // set is skipped when fitting there would silently
+        // move a unique category out of another set, unless
+        // that set IS the item's purpose set (its home) or
+        // the category stacks (Compressor/Cabin).
+        private SlotEnvironment[] EquipmentEnvOrder(EquipmentDef def)
+        {
+            List<SlotEnvironment> order = new List<SlotEnvironment>();
+            order.Add(selectedSlotEnv);
+            SlotEnvironment required;
+            if (EquipmentCatalogue.RequiredSlotEnvironment(
+                    def, out required)
+                && !order.Contains(required))
+            {
+                order.Add(required);
+            }
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                if (!order.Contains(SlotEnvironments.All[i]))
+                {
+                    order.Add(SlotEnvironments.All[i]);
+                }
+            }
+            return order.ToArray();
+        }
+
+        private bool EquipmentCanFitIn(EquipmentDef def, string key,
+            SlotEnvironment env)
+        {
+            if (!EquipmentLoadoutStore.CanFit(key, def.Id, env))
+            {
+                return false;
+            }
+            if (env == selectedSlotEnv
+                || !EquipmentLoadoutStore
+                    .CategoryUniqueAcrossEnvironments(def.Category))
+            {
+                return true;
+            }
+            SlotEnvironment required;
+            if (EquipmentCatalogue.RequiredSlotEnvironment(
+                    def, out required)
+                && env == required)
+            {
+                return true;
+            }
+            SlotEnvironment otherEnv;
+            EquipmentDef otherDef;
+            return !EquipmentLoadoutStore
+                .CategoryFittedInOtherEnvironment(key, def.Category,
+                    env, out otherEnv, out otherDef);
+        }
+
         private bool EquipmentFitLive(EquipmentDef def, string key)
         {
-            return def != null
-                && EquipmentLoadoutStore.OwnedCount(def.Id) > 0
-                && EquipmentLoadoutStore.CanFit(key, def.Id, selectedSlotEnv);
+            if (def == null
+                || EquipmentLoadoutStore.OwnedCount(def.Id) <= 0)
+            {
+                return false;
+            }
+            SlotEnvironment[] order = EquipmentEnvOrder(def);
+            for (int i = 0; i < order.Length; i++)
+            {
+                if (EquipmentCanFitIn(def, key, order[i]))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>2026-12-07 (Jesse, build #238): refresh the
@@ -10311,20 +10413,36 @@ namespace Groundfire
                 return false;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
-            // 2026-12-02 (Jesse): a same-category buy replaces the
-            // fitted item (except Compressor / Cabin, which stack) —
-            // capture it BEFORE the fit so the message can name what
-            // was swapped out. The replaced item stays owned, in the
-            // pool, and can be fitted again later. Build #236: the
-            // same id never "replaces" itself — buying a second copy
-            // of an already-fitted item adds another copy alongside
-            // it, so only a DIFFERENT id of the same category counts
-            // as replaced.
-            if (def.Category != EquipmentCategory.Compressor
+            // Build #467 (Jesse): auto-equip into the first
+            // set that can take it (selected, then purpose,
+            // then the rest — EquipmentEnvOrder), cargo only
+            // when no set has an open/replaceable slot.
+            // 2026-12-02 (Jesse): a same-category buy replaces
+            // the fitted item (except Compressor / Cabin,
+            // which stack) — capture it in the TARGET set
+            // BEFORE the fit so the message can name what was
+            // swapped out. The replaced item stays owned and
+            // can be fitted again later. Build #236: the same
+            // id never "replaces" itself.
+            SlotEnvironment[] order = EquipmentEnvOrder(def);
+            SlotEnvironment targetEnv = selectedSlotEnv;
+            bool canFit = false;
+            for (int e = 0; e < order.Length; e++)
+            {
+                if (EquipmentCanFitIn(def, key, order[e]))
+                {
+                    targetEnv = order[e];
+                    canFit = true;
+                    break;
+                }
+            }
+            if (canFit
+                && def.Category != EquipmentCategory.Compressor
                 && def.Category != EquipmentCategory.Cabin)
             {
                 List<EquipmentDef> sameCategory =
-                    EquipmentLoadoutStore.FittedOfCategory(key, def.Category, selectedSlotEnv);
+                    EquipmentLoadoutStore.FittedOfCategory(
+                        key, def.Category, targetEnv);
                 for (int i = 0; i < sameCategory.Count; i++)
                 {
                     if (sameCategory[i].Id != def.Id)
@@ -10335,10 +10453,9 @@ namespace Groundfire
                 }
             }
             EquipmentLoadoutStore.Own(def.Id);
-            // Buying fits at once (same-category item replaced, except
-            // compressors and cabins, which stack — see the store). A
-            // full 20 slots leaves the item owned but unfitted.
-            fittedNow = EquipmentLoadoutStore.Fit(key, def.Id, selectedSlotEnv);
+            lastBuyFittedEnv = targetEnv;
+            fittedNow = canFit && EquipmentLoadoutStore.Fit(
+                key, def.Id, targetEnv);
             return true;
         }
 
@@ -10352,17 +10469,23 @@ namespace Groundfire
             else if (fittedNow)
             {
                 ShowMessage(replaced != null
-                    ? "Bought and fitted " + def.Name + " — replaced " + replaced.Name + " (it goes to cargo)."
-                    : "Bought and fitted " + def.Name + ".");
+                    ? "Bought and fitted " + def.Name + " in the "
+                        + SlotEnvironments.Label(lastBuyFittedEnv)
+                        + " set — replaced " + replaced.Name
+                        + " (it goes to cargo)."
+                    : "Bought and fitted " + def.Name + " in the "
+                        + SlotEnvironments.Label(lastBuyFittedEnv)
+                        + " set.");
             }
             else if (NewGearWrongSet(def))
             {
+                // #467: buy already tried the purpose set, so
+                // cargo here means that set is full.
                 ShowMessage("Bought " + def.Name + " — "
-                    + EquipmentCatalogue.NewGearKindLabel(def)
-                    + " fits in the " + NewGearSetLabel(def)
-                    + " set only. It's in your cargo — switch "
-                    + "to the " + NewGearSetLabel(def)
-                    + " set to fit it.");
+                    + NewGearSetLabel(def)
+                    + " equipment slots are full. It's in your "
+                    + "cargo — unequip one in the "
+                    + NewGearSetLabel(def) + " set to fit it.");
             }
             else
             {
@@ -10450,17 +10573,21 @@ namespace Groundfire
                 if (buyTallyFitted > 0)
                 {
                     ShowMessage(buyTallyReplaced != null
-                        ? "Bought and fitted " + def.Name + " — replaced " + buyTallyReplaced + " (it goes to cargo)."
-                        : "Bought and fitted " + def.Name + ".");
+                        ? "Bought and fitted " + def.Name + " in the "
+                            + SlotEnvironments.Label(lastBuyFittedEnv)
+                            + " set — replaced " + buyTallyReplaced
+                            + " (it goes to cargo)."
+                        : "Bought and fitted " + def.Name + " in the "
+                            + SlotEnvironments.Label(lastBuyFittedEnv)
+                            + " set.");
                 }
                 else if (NewGearWrongSet(def))
                 {
                     ShowMessage("Bought " + def.Name + " — "
-                        + EquipmentCatalogue.NewGearKindLabel(def)
-                        + " fits in the " + NewGearSetLabel(def)
-                        + " set only. It's in your cargo "
-                        + "— switch to the " + NewGearSetLabel(def)
-                        + " set to fit it.");
+                        + NewGearSetLabel(def)
+                        + " equipment slots are full. It's in your "
+                        + "cargo — unequip one in the "
+                        + NewGearSetLabel(def) + " set to fit it.");
                 }
                 else
                 {
@@ -11071,6 +11198,22 @@ namespace Groundfire
             {
                 return;
             }
+            // Build #467 (Jesse): FIT falls back like weapons
+            // do — selected set first, then the purpose set,
+            // then the rest — and switches the selector to
+            // the set it landed in, instead of dead-ending
+            // with "switch sets to fit it".
+            SlotEnvironment fromEnv = selectedSlotEnv;
+            SlotEnvironment targetEnv = fromEnv;
+            SlotEnvironment[] order = EquipmentEnvOrder(def);
+            for (int e = 0; e < order.Length; e++)
+            {
+                if (EquipmentCanFitIn(def, key, order[e]))
+                {
+                    targetEnv = order[e];
+                    break;
+                }
+            }
             // Build #428 (Jesse): unique equipment lives in one
             // set only — capture where it sits now so the
             // message can say it moved.
@@ -11078,9 +11221,14 @@ namespace Groundfire
             EquipmentDef movedFromDef;
             bool movesSet = EquipmentLoadoutStore
                 .CategoryFittedInOtherEnvironment(key, def.Category,
-                    selectedSlotEnv, out movedFromEnv,
+                    targetEnv, out movedFromEnv,
                     out movedFromDef);
-            bool fittedNow = EquipmentLoadoutStore.Fit(key, def.Id, selectedSlotEnv);
+            bool fittedNow = EquipmentLoadoutStore.Fit(
+                key, def.Id, targetEnv);
+            if (fittedNow)
+            {
+                selectedSlotEnv = targetEnv;
+            }
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
             {
@@ -11091,10 +11239,15 @@ namespace Groundfire
             if (fittedNow && movesSet)
             {
                 ShowMessage("Fitted " + def.Name + " in the "
-                    + SlotEnvironments.Label(selectedSlotEnv)
+                    + SlotEnvironments.Label(targetEnv)
                     + " set — moved out of the "
                     + SlotEnvironments.Label(movedFromEnv)
                     + " set (one per ship).");
+            }
+            else if (fittedNow && targetEnv != fromEnv)
+            {
+                ShowMessage("Fitted " + def.Name + " in the "
+                    + SlotEnvironments.Label(targetEnv) + " set.");
             }
             else if (fittedNow)
             {
@@ -11102,11 +11255,10 @@ namespace Groundfire
             }
             else if (NewGearWrongSet(def))
             {
-                ShowMessage(def.Name + " is "
-                    + EquipmentCatalogue.NewGearKindLabel(def)
-                    + " — it fits in the " + NewGearSetLabel(def)
-                    + " set only. Switch to the "
-                    + NewGearSetLabel(def) + " set to fit it.");
+                ShowMessage(def.Name + " fits in the "
+                    + NewGearSetLabel(def)
+                    + " set only, and its equipment slots are "
+                    + "full — unequip one there first.");
             }
             else
             {

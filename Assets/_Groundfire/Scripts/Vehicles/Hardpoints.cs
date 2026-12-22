@@ -63,40 +63,92 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Pads a turret-mount list to exactly 2 entries. 0 mounts:
-        /// two roof slots derived from the collider (front / rear of
-        /// the roofline). 1 mount: the second mirrors it across X,
-        /// or sits 1 m behind it when the first is on the centreline.
-        /// 2+: the first two are kept.
+        /// Normalises a turret-mount list to exactly 2 PROPER,
+        /// DISTINCT mounts (build #467, Jesse: every vehicle
+        /// has proper placement for at least two turrets).
+        /// 0 usable mounts: two roof slots derived from the
+        /// collider (front / rear of the roofline). 1 usable
+        /// mount (or two mounts on the same spot): the second
+        /// mirrors it across X, or — centreline — sits behind
+        /// it by up to 1 m, shortened on short hulls so it
+        /// stays on the roof. 2+ distinct mounts: the first
+        /// two are kept verbatim (a mod's own hardpoints win);
+        /// mounts past the second are not separate spots —
+        /// see MountForTurretSlot.
         /// </summary>
         public static Vector3[] PadTurretMounts(Vector3[] mounts,
             Vector3 colliderCenter, Vector3 colliderSize)
         {
             float roofY = colliderCenter.y + colliderSize.y * 0.5f + 0.03f;
             float halfLen = colliderSize.z * 0.5f;
-            if (mounts == null || mounts.Length == 0)
+            System.Collections.Generic.List<Vector3> usable =
+                new System.Collections.Generic.List<Vector3>();
+            if (mounts != null)
             {
+                for (int i = 0; i < mounts.Length; i++)
+                {
+                    Vector3 m = mounts[i];
+                    if (!float.IsNaN(m.x) && !float.IsNaN(m.y)
+                        && !float.IsNaN(m.z)
+                        && !float.IsInfinity(m.x)
+                        && !float.IsInfinity(m.y)
+                        && !float.IsInfinity(m.z))
+                    {
+                        usable.Add(m);
+                    }
+                }
+            }
+            if (usable.Count == 0)
+            {
+                float frontZ = halfLen > 0.1f ? halfLen * 0.3f : 0.5f;
+                float rearZ = halfLen > 0.1f ? -halfLen * 0.4f : -0.5f;
                 return new Vector3[]
                 {
-                    new Vector3(0f, roofY, halfLen * 0.3f),
-                    new Vector3(0f, roofY, -halfLen * 0.4f),
+                    new Vector3(colliderCenter.x, roofY,
+                        colliderCenter.z + frontZ),
+                    new Vector3(colliderCenter.x, roofY,
+                        colliderCenter.z + rearZ),
                 };
             }
-            if (mounts.Length == 1)
+            Vector3 first = usable[0];
+            for (int i = 1; i < usable.Count; i++)
             {
-                Vector3 first = mounts[0];
-                Vector3 second;
-                if (Mathf.Abs(first.x) > 0.05f)
+                if ((usable[i] - first).sqrMagnitude > 0.0025f)
                 {
-                    second = new Vector3(-first.x, first.y, first.z);
+                    return new Vector3[] { first, usable[i] };
                 }
-                else
-                {
-                    second = new Vector3(first.x, first.y, first.z - 1f);
-                }
-                return new Vector3[] { first, second };
             }
-            return new Vector3[] { mounts[0], mounts[1] };
+            Vector3 second;
+            if (Mathf.Abs(first.x - colliderCenter.x) > 0.05f)
+            {
+                second = new Vector3(
+                    2f * colliderCenter.x - first.x, first.y, first.z);
+            }
+            else
+            {
+                float step = halfLen > 0.1f
+                    ? Mathf.Min(1f, halfLen * 0.7f) : 1f;
+                second = new Vector3(first.x, first.y, first.z - step);
+            }
+            return new Vector3[] { first, second };
+        }
+
+        /// <summary>Build #467 (Jesse): the mount for one
+        /// fitted turret slot (0-based). Slots 1 and 2 sit on
+        /// the hull's two proper mounts; every additional
+        /// turret (slot 3+) mounts in the EXACT same spot as
+        /// turret one or two, alternating — same position,
+        /// same rotation, meshes sharing the spot, no offset.
+        /// Callers pass PadTurretMounts output (length 2).</summary>
+        public static Vector3 MountForTurretSlot(Vector3[] mounts,
+            int slotIndex)
+        {
+            if (mounts == null || mounts.Length == 0)
+            {
+                return Vector3.zero;
+            }
+            int pair = slotIndex < 0 ? 0 : slotIndex % 2;
+            return mounts[pair < mounts.Length ? pair : 0];
         }
 
         /// <summary>
