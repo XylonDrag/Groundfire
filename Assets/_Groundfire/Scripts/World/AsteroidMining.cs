@@ -1212,6 +1212,13 @@ namespace Groundfire
         /// belt rocks are 0.6-1.4x scale on an 18 m collider, so
         /// this puts the ship roughly 20-35 m off the rock face.</summary>
         public const float DrillRange = 45f;
+        // Build #484 (v476, Jesse): lock-on mining. Aim at a rock
+        // within LockRange and press USE to lock it; fly within
+        // DrillRange and press USE again to drill the locked rock.
+        // Labels show class A-D, ore/core and tons remaining.
+        public const float LockRange = 400f;
+        public const float LockBreakRange = 1500f;
+        public const float LabelRange = 1200f;
 
         private const float BaseExtractRate = 1.5f;
         private const float StabilityRegenPerSec = 1.5f;
@@ -1220,6 +1227,11 @@ namespace Groundfire
         private const float PromptRepeatSeconds = 5f;
 
         private Asteroid drillingTarget;
+        private Asteroid lockedTarget;
+        public Asteroid LockedAsteroid { get { return lockedTarget; } }
+        private readonly System.Collections.Generic.Dictionary<Asteroid, TextMesh> labels =
+            new System.Collections.Generic.Dictionary<Asteroid, TextMesh>();
+        private float labelScanTimer;
         private EquipmentDef drillingDrill;
         private CommodityId drillingOre;
         private float bankedOre;
@@ -1326,6 +1338,8 @@ namespace Groundfire
                 {
                     StopDrilling(true, "Left the asteroid field");
                 }
+                lockedTarget = null;
+                UpdateLabels(playerPosUnused: true);
                 SetBeam(false);
                 return;
             }
@@ -1335,19 +1349,21 @@ namespace Groundfire
                 {
                     StopDrilling(true, "Docked");
                 }
+                lockedTarget = null;
+                UpdateLabels(playerPosUnused: true);
                 SetBeam(false);
                 return;
             }
             Vector3 playerPos = gm.PlayerVehicle.transform.position;
-            Asteroid nearest = NearestRockInRange(playerPos);
-            // USE is a single-consume edge shared with GarageZone
-            // and DialogueUI: only read it when it could be ours
-            // (drilling, or aimed at a rock in range), so a press
-            // anywhere else is never stolen. Rocks sit 300+ m from
-            // the station, so the garage prompt cannot overlap.
+            UpdateLabels(playerPos);
+            if (lockedTarget != null && (!lockedTarget.IsIntact
+                || Vector3.Distance(playerPos, lockedTarget.transform.position) > LockBreakRange))
+            {
+                lockedTarget = null;
+            }
+            Asteroid aimed = NearestAimedRock(playerPos, LockRange);
             bool interact = false;
-            if (drillingTarget != null
-                || (nearest != null && AimHitsTarget(nearest)))
+            if (drillingTarget != null || aimed != null)
             {
                 interact = InputProvider.InteractPressed;
             }
@@ -1367,25 +1383,156 @@ namespace Groundfire
                 TickDrilling(Time.deltaTime);
                 return;
             }
-            if (nearest == null || !AimHitsTarget(nearest))
+            EquipmentDef drill = FittedDrill();
+            if (aimed != null && aimed != lockedTarget)
+            {
+                ShowPrompt("Press USE to lock — " + Describe(aimed), aimed);
+                if (interact && !DialogueUI.IsDialogueOpen)
+                {
+                    lockedTarget = aimed;
+                    ShowToast("Locked — " + Describe(aimed)
+                        + ". Fly within " + (int)DrillRange
+                        + " m and press USE to drill.", 4f);
+                    RefreshLabel(aimed, true);
+                }
+                return;
+            }
+            if (lockedTarget == null)
             {
                 return;
             }
-            EquipmentDef drill = FittedDrill();
+            float lockDist = Vector3.Distance(playerPos,
+                lockedTarget.transform.position);
             if (drill == null)
             {
-                // GoF2's own message for scanning an asteroid
-                // without a drill installed.
-                ShowPrompt("No drill installed", nearest);
+                ShowPrompt("Locked — " + Describe(lockedTarget)
+                    + ". No drill installed", lockedTarget);
                 return;
             }
-            ShowPrompt("Press USE to drill — "
-                + CommodityData.DisplayName(nearest.Ore)
-                + " asteroid, class " + nearest.Class, nearest);
+            if (lockDist > DrillRange)
+            {
+                ShowPrompt("Locked — " + Describe(lockedTarget)
+                    + ". Fly closer (" + Mathf.CeilToInt(lockDist)
+                    + " m) to drill", lockedTarget);
+                return;
+            }
+            if (aimed != lockedTarget)
+            {
+                ShowPrompt("Locked — " + Describe(lockedTarget)
+                    + ". Aim at it and press USE to drill", lockedTarget);
+                return;
+            }
+            ShowPrompt("Press USE to drill — " + Describe(lockedTarget), lockedTarget);
             if (interact && !DialogueUI.IsDialogueOpen)
             {
-                StartDrilling(nearest, drill);
+                StartDrilling(lockedTarget, drill);
             }
+        }
+
+        public static string Describe(Asteroid rock)
+        {
+            if (rock == null) return "";
+            float tons = rock.OreCap >= 0f
+                ? Mathf.Max(0f, rock.OreCap - rock.OreMinedTotal)
+                : Mathf.Max(0f, rock.OreRemaining);
+            string text = "Class " + rock.Class + " "
+                + CommodityData.DisplayName(rock.Ore)
+                + " asteroid, " + Mathf.CeilToInt(tons) + " t";
+            if (rock.Class == AsteroidClass.A)
+            {
+                text += " + 1 t " + CommodityData.DisplayName(CoreForOre(rock.Ore)) + " core";
+            }
+            return text;
+        }
+
+        private Asteroid NearestAimedRock(Vector3 playerPos, float range)
+        {
+            Asteroid best = null;
+            float bestDist = float.MaxValue;
+            List<Asteroid> all = Asteroid.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Asteroid a = all[i];
+                if (a == null || !a.IsIntact) continue;
+                float d = Vector3.Distance(playerPos, a.transform.position);
+                if (d <= range && d < bestDist && AimHitsTarget(a, range + 100f))
+                {
+                    best = a; bestDist = d;
+                }
+            }
+            return best;
+        }
+
+        private void UpdateLabels(Vector3 playerPos)
+        {
+            labelScanTimer -= Time.deltaTime;
+            bool scan = labelScanTimer <= 0f;
+            if (scan) labelScanTimer = 0.15f;
+            Camera cam = Camera.main;
+            List<Asteroid> all = Asteroid.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Asteroid a = all[i];
+                if (a == null) continue;
+                TextMesh label;
+                labels.TryGetValue(a, out label);
+                bool visible = a.IsIntact && JumpGateSystem.IsInSpace
+                    && Vector3.Distance(playerPos, a.transform.position) <= LabelRange;
+                if (!visible)
+                {
+                    if (label != null && label.gameObject.activeSelf)
+                        label.gameObject.SetActive(false);
+                    continue;
+                }
+                if (label == null)
+                {
+                    GameObject obj = new GameObject("AsteroidLabel");
+                    label = obj.AddComponent<TextMesh>();
+                    label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                    label.fontSize = 48;
+                    label.characterSize = 0.55f;
+                    label.anchor = TextAnchor.MiddleCenter;
+                    label.alignment = TextAlignment.Center;
+                    labels[a] = label;
+                }
+                if (!label.gameObject.activeSelf) label.gameObject.SetActive(true);
+                label.transform.position = a.transform.position + Vector3.up * 30f;
+                if (cam != null)
+                {
+                    label.transform.rotation = Quaternion.LookRotation(
+                        label.transform.position - cam.transform.position);
+                }
+                if (scan) RefreshLabel(a, a == lockedTarget || a == drillingTarget);
+            }
+        }
+
+        private void UpdateLabels(bool playerPosUnused)
+        {
+            foreach (System.Collections.Generic.KeyValuePair<Asteroid, TextMesh> kv in labels)
+            {
+                if (kv.Value != null) kv.Value.gameObject.SetActive(false);
+            }
+        }
+
+        private void RefreshLabel(Asteroid rock, bool locked)
+        {
+            TextMesh label;
+            if (rock == null || !labels.TryGetValue(rock, out label) || label == null)
+                return;
+            float tons = rock.OreCap >= 0f
+                ? Mathf.Max(0f, rock.OreCap - rock.OreMinedTotal)
+                : Mathf.Max(0f, rock.OreRemaining);
+            string text = (locked ? "[ LOCKED ]\n" : "")
+                + "CLASS " + rock.Class + " · "
+                + CommodityData.DisplayName(rock.Ore).ToUpperInvariant()
+                + "\n" + Mathf.CeilToInt(tons) + " t";
+            if (rock.Class == AsteroidClass.A)
+            {
+                text += " + " + CommodityData.DisplayName(CoreForOre(rock.Ore)) + " core 1 t";
+            }
+            if (label.text != text) label.text = text;
+            label.color = locked ? new Color(1f, 0.85f, 0.3f)
+                : Asteroid.OreTint(rock.Ore);
         }
 
         private EquipmentDef FittedDrill()
@@ -1827,6 +1974,11 @@ namespace Groundfire
 
         private bool AimHitsTarget(Asteroid target)
         {
+            return AimHitsTarget(target, DrillRange + 100f);
+        }
+
+        private bool AimHitsTarget(Asteroid target, float range)
+        {
             Camera cam = Camera.main;
             if (cam == null || target == null)
             {
@@ -1836,7 +1988,7 @@ namespace Groundfire
                 ? MobileControls.ManualAimViewport
                 : new Vector2(0.5f, 0.5f);
             Ray ray = cam.ViewportPointToRay(new Vector3(vp.x, vp.y, 0f));
-            int count = Physics.RaycastNonAlloc(ray, aimBuffer, DrillRange + 100f);
+            int count = Physics.RaycastNonAlloc(ray, aimBuffer, range);
             GameManager gm = GameManager.Instance;
             Transform playerTransform = gm != null && gm.PlayerVehicle != null
                 ? gm.PlayerVehicle.transform : null;
@@ -2046,6 +2198,7 @@ namespace Groundfire
             ShowToast(msg, 5f);
             bankedOre = 0f;
             drillingTarget = null;
+            lockedTarget = null;
             SetBeam(false);
             // Build #417 (Jesse): mined out — its pieces may
             // be tractor pulled (empty; ore is in cargo).
