@@ -73,7 +73,7 @@ namespace Groundfire
         // order is the UI order and reordering would shuffle it.
         // 2026-12-08 (build #262 — wingmen store, Jesse): WINGMEN
         // is appended after LOUNGE the same way — the 12th tab.
-        private enum GarageTab { Vehicles, Upgrades, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge, Wingmen, Ship, Status }
+        private enum GarageTab { Vehicles, Upgrades, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge, Wingmen, Ship, Status, Cargo }
 
         private enum UpgradeKind { Engine, Armor, Cargo, Acceleration, Turn, Damage, FireRate, PrimarySlots, SecondarySlots, TurretSlots, EquipmentSlots }
 
@@ -1406,6 +1406,7 @@ namespace Groundfire
                 case GarageTab.Paint: return "Paint";
                 case GarageTab.Wingmen: return "Wingmen";
                 case GarageTab.Upgrades: return "Upgrades";
+                case GarageTab.Cargo: return "Cargo";
                 default: return tab.ToString();
             }
         }
@@ -2620,10 +2621,14 @@ namespace Groundfire
             // the club has been owned once. Nowhere else.
             // Build #438 (Jesse): no top-level Commodities tab —
             // commodities are under Store (fourth Store group).
-            string[] labels = new string[] { "Ship/Vehicle", "Store", "Mods", "Paint", "Wingmen", "Services", "Storage" };
+            // Build #472 (Jesse): top-level Cargo tab — view
+            // the hold and sell from it without digging
+            // through Ship/Vehicle categories.
+            string[] labels = new string[] { "Ship/Vehicle", "Store", "Cargo", "Mods", "Paint", "Wingmen", "Services", "Storage" };
             GarageTab[] targets = new GarageTab[] {
-                GarageTab.Ship, GarageTab.Vehicles, GarageTab.Mods,
-                GarageTab.Paint, GarageTab.Wingmen, GarageTab.Upgrades, GarageTab.Ship };
+                GarageTab.Ship, GarageTab.Vehicles, GarageTab.Cargo,
+                GarageTab.Mods, GarageTab.Paint, GarageTab.Wingmen,
+                GarageTab.Upgrades, GarageTab.Ship };
             for (int i = 0; i < labels.Length; i++)
             {
                 GarageTab tab = targets[i];
@@ -2631,7 +2636,7 @@ namespace Groundfire
                 // Build #355: 18 px tab text (was 20) so the
                 // longer Ship/Vehicle label fits even in the
                 // narrowed SHIP VIEW panel; see flexibleWidth below.
-                Button button = CreateButton(tabGO.transform, labels[i], 18, buttonNormal,
+                Button button = CreateButton(tabGO.transform, labels[i], 17, buttonNormal,
                     delegate
                     {
                         if (isStorage)
@@ -2651,7 +2656,10 @@ namespace Groundfire
                 // other tabs ~140 / ~93 px, widest label Wingmen).
                 // (Build #438: the wider Commodities tab is gone
                 // with the tab itself — commodities under Store.)
-                size.flexibleWidth = i == 0 ? 1.45f : 1f;
+                // Build #472: eight tabs — Ship/Vehicle 1.35x,
+                // 17 px text, so every label still fits both
+                // panel widths with no overlap.
+                size.flexibleWidth = i == 0 ? 1.35f : 1f;
                 tabButtons.Add(button);
                 primaryTabTargets.Add(tab);
                 if (isStorage) storageTabButton = button;
@@ -4195,6 +4203,9 @@ namespace Groundfire
                     break;
                 case GarageTab.Status:
                     ShowStatusTab();
+                    break;
+                case GarageTab.Cargo:
+                    ShowCargoTab();
                     break;
             }
             // 2026-11-29 fix3: force the new content to lay out and
@@ -5766,6 +5777,228 @@ namespace Groundfire
                 }
                 if (cargoRows == 0) AddInfoRow("Cargo hold is empty.");
             }
+            }
+        }
+
+        /// <summary>Build #472 (Jesse): top-level Cargo tab —
+        /// everything in the hold in one place, sellable
+        /// here: commodities (quantity selector x1/x5/x10/
+        /// MAX, sell-all row) and tractor-recovered weapon /
+        /// equipment copies at their drop tonnage (build
+        /// #471 ledger), capped at the looted copies so a
+        /// sale here never touches bought/fitted gear beyond
+        /// the hold. Same prices, 60% gear refund and Kaamo
+        /// STORE rule as every other sell path; selling or
+        /// storing looted gear frees its tonnage (the ledger
+        /// release in the loadout/storage stores).</summary>
+        private void ShowCargoTab()
+        {
+            ClearContent();
+            AddSectionRow("Cargo");
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null)
+            {
+                AddInfoRow("Economy data is not available yet.");
+                return;
+            }
+            int used = economy.CargoUsed;
+            int cap = economy.CargoCapacity;
+            int commodityTons = economy.CommodityCargoTons;
+            int lootedTons = economy.LootedCargoTons;
+            List<LootedCargoEntry> looted =
+                economy.LootedCargoSnapshot();
+            AddInfoRow("Hold: " + used + " / " + cap + " t · "
+                + Mathf.Max(0, cap - used) + " t free"
+                + (used > cap
+                    ? " · OVERFULL by " + (used - cap) + " t"
+                    : "")
+                + "\nCommodities: " + commodityTons + " t"
+                + " · Recovered gear: " + lootedTons + " t ("
+                + looted.Count
+                + (looted.Count == 1 ? " copy" : " copies") + ")"
+                + (AtKaamoStorageAccess
+                    ? "\nAt your Kaamo Club, SELL stores into "
+                        + "storage instead — no credits."
+                    : ""));
+            AddPurchaseQuantityRow();
+            AddSellAllCommoditiesRow(economy);
+
+            // Commodities, grouped by trade category.
+            AddSectionRow("Commodities — " + commodityTons + " t");
+            CommodityData.TradeCategory[] categories =
+                (CommodityData.TradeCategory[])Enum.GetValues(
+                    typeof(CommodityData.TradeCategory));
+            int commodityRows = 0;
+            for (int i = 0; i < categories.Length; i++)
+            {
+                CommodityData.TradeCategory category = categories[i];
+                int subTypes = 0;
+                int subTons = 0;
+                for (int c = 0; c < CommodityData.CommodityCount; c++)
+                {
+                    CommodityId commodity = (CommodityId)c;
+                    if (CommodityData.CategoryOf(commodity) != category)
+                    {
+                        continue;
+                    }
+                    int qty = economy.GetCargo(commodity);
+                    if (qty > 0)
+                    {
+                        subTypes++;
+                        subTons += qty;
+                    }
+                }
+                if (subTypes == 0) continue;
+                AddInfoRow("— " + CommodityData.TradeCategoryLabel(
+                        category)
+                    + " · " + subTypes
+                    + (subTypes == 1 ? " type" : " types")
+                    + " · " + subTons + " t —");
+                for (int c = 0; c < CommodityData.CommodityCount; c++)
+                {
+                    CommodityId commodity = (CommodityId)c;
+                    if (CommodityData.CategoryOf(commodity) != category)
+                    {
+                        continue;
+                    }
+                    int qty = economy.GetCargo(commodity);
+                    if (qty <= 0) continue;
+                    commodityRows++;
+                    GameObject rowGO = AddRow(80f);
+                    ItemIcons.AddIconChip(rowGO.transform,
+                        ItemIcons.ForCommodity(commodity));
+                    int priceHere = economy.GetPrice(
+                        commodity, currentTown);
+                    Text info = CreateText(rowGO.transform,
+                        CommodityData.DisplayName(commodity)
+                        + "\n" + qty + " t · " + priceHere
+                        + " cr each here · worth +"
+                        + ((long)priceHere * qty).ToString("N0")
+                        + " cr",
+                        20, textColor, TextAnchor.MiddleLeft);
+                    LayoutElement infoSize =
+                        info.gameObject.AddComponent<LayoutElement>();
+                    infoSize.flexibleWidth = 1f;
+                    CommodityId rowCommodity = commodity;
+                    Button sellButton = CreateButton(rowGO.transform,
+                        CommoditySellLabel(commodity), 20, sellColor,
+                        delegate
+                        {
+                            SellCommodityQuantity(rowCommodity);
+                        });
+                    AddFixedSize(sellButton.gameObject, 280f, 64f);
+                }
+            }
+            if (commodityRows == 0)
+            {
+                AddInfoRow("No commodities in the hold.");
+            }
+
+            // Tractor-recovered gear occupying cargo (build
+            // #471), aggregated per item.
+            AddSectionRow("Recovered gear in cargo — "
+                + lootedTons + " t");
+            if (looted.Count == 0)
+            {
+                AddInfoRow("No recovered weapons or equipment in "
+                    + "the hold. Gear your tractor beam pulls in "
+                    + "lists here at its tonnage; bought and "
+                    + "fitted gear takes no cargo space.");
+                return;
+            }
+            List<string> order = new List<string>();
+            Dictionary<string, List<LootedCargoEntry>> byItem =
+                new Dictionary<string, List<LootedCargoEntry>>();
+            for (int i = 0; i < looted.Count; i++)
+            {
+                string key = (looted[i].isWeapon ? "W|" : "E|")
+                    + looted[i].id;
+                List<LootedCargoEntry> list;
+                if (!byItem.TryGetValue(key, out list))
+                {
+                    list = new List<LootedCargoEntry>();
+                    byItem[key] = list;
+                    order.Add(key);
+                }
+                list.Add(looted[i]);
+            }
+            for (int i = 0; i < order.Count; i++)
+            {
+                List<LootedCargoEntry> copies = byItem[order[i]];
+                bool isWeapon = copies[0].isWeapon;
+                string id = copies[0].id;
+                int tons = 0;
+                string perCopy = "";
+                for (int c = 0; c < copies.Count; c++)
+                {
+                    tons += copies[c].tons;
+                    perCopy += (c == 0 ? "" : " + ")
+                        + copies[c].tons + " t";
+                }
+                GameObject rowGO = AddRow(96f);
+                string name;
+                string detail;
+                Button sellButton = null;
+                if (isWeapon)
+                {
+                    WeaponDef def = WeaponCatalogue.Find(id);
+                    name = def != null ? def.Name : id;
+                    detail = "Weapon · in cargo x" + copies.Count
+                        + " · " + tons + " t (" + perCopy + ")"
+                        + "\nOwned x"
+                        + WeaponLoadoutStore.OwnedCount(id)
+                        + " · selling frees the tonnage";
+                    if (def != null)
+                    {
+                        ItemIcons.AddIconChip(rowGO.transform,
+                            ItemIcons.ForWeapon(def));
+                        WeaponDef sellDef = def;
+                        int sellCap = copies.Count;
+                        sellButton = CreateButton(rowGO.transform,
+                            WeaponSellLabel(def, sellCap), 20,
+                            sellColor,
+                            delegate
+                            {
+                                SellWeaponQuantity(sellDef, sellCap);
+                            });
+                    }
+                }
+                else
+                {
+                    EquipmentDef def = EquipmentCatalogue.Find(id);
+                    name = def != null ? def.Name : id;
+                    detail = "Equipment · in cargo x" + copies.Count
+                        + " · " + tons + " t (" + perCopy + ")"
+                        + "\nOwned x"
+                        + EquipmentLoadoutStore.OwnedCount(id)
+                        + " · selling frees the tonnage";
+                    if (def != null)
+                    {
+                        ItemIcons.AddIconChip(rowGO.transform,
+                            ItemIcons.ForEquipment(def.Id));
+                        EquipmentDef sellDef = def;
+                        int sellCap = copies.Count;
+                        sellButton = CreateButton(rowGO.transform,
+                            GearSellLabel(def, sellCap), 20,
+                            sellColor,
+                            delegate
+                            {
+                                SellEquipmentQuantity(sellDef, sellCap);
+                            });
+                    }
+                }
+                Text info = CreateText(rowGO.transform,
+                    name + "\n" + detail, 20, textColor,
+                    TextAnchor.MiddleLeft);
+                LayoutElement infoSize =
+                    info.gameObject.AddComponent<LayoutElement>();
+                infoSize.flexibleWidth = 1f;
+                if (sellButton != null)
+                {
+                    AddFixedSize(sellButton.gameObject, 280f, 64f);
+                    // Keep the info column left of the button.
+                    info.transform.SetSiblingIndex(1);
+                }
             }
         }
 
@@ -10690,7 +10923,7 @@ namespace Groundfire
         /// <summary>Build #437: copies one SELL tap takes at
         /// the chosen quantity — MAX is every unequipped copy,
         /// a fixed quantity caps at what is unequipped.</summary>
-        private int EquipmentSellQty(EquipmentDef def)
+        private int EquipmentSellQty(EquipmentDef def, int cap = -1)
         {
             // Build #459 (Jesse): SELL takes fitted copies
             // too — they are unequipped first (anywhere:
@@ -10699,6 +10932,10 @@ namespace Groundfire
             // every owned copy.
             int owned = def == null ? 0
                 : EquipmentLoadoutStore.OwnedCount(def.Id);
+            // Build #472: the Cargo tab caps a looted row at
+            // its looted copies, so MAX never sells bought /
+            // fitted copies beyond what is in the hold.
+            if (cap >= 0) owned = Math.Min(owned, cap);
             return selectedQtyMode == QtyMax
                 ? owned
                 : Math.Min(selectedQtyMode, owned);
@@ -10804,13 +11041,13 @@ namespace Groundfire
         /// cr"), mirroring GearBuyLabel. At the owned Kaamo
         /// Club it reads STORE (own station, no credits — the
         /// vehicle / commodity rule there).</summary>
-        private string GearSellLabel(EquipmentDef def)
+        private string GearSellLabel(EquipmentDef def, int cap = -1)
         {
             int perCopy = Mathf.RoundToInt(
                 def.Price * SellRefundFraction);
             if (AtKaamoStorageAccess)
             {
-                int storeQty = EquipmentSellQty(def);
+                int storeQty = EquipmentSellQty(def, cap);
                 return selectedQtyMode == 1
                     ? "STORE"
                     : selectedQtyMode == QtyMax
@@ -10823,7 +11060,7 @@ namespace Groundfire
             }
             if (selectedQtyMode == QtyMax)
             {
-                int qty = EquipmentSellQty(def);
+                int qty = EquipmentSellQty(def, cap);
                 return qty > 0
                     ? "SELL MAX x" + qty + " · "
                         + ((long)qty * perCopy) + " cr"
@@ -10841,15 +11078,16 @@ namespace Groundfire
         /// the caller does that. False when nothing is
         /// unequipped (the message is shown inside).</summary>
         private bool SellEquipmentCore(EquipmentDef def,
-            out int sold, out long refund, out bool toStorage)
+            out int sold, out long refund, out bool toStorage,
+            int cap = -1)
         {
             return SellEquipmentCore(def, out sold, out refund,
-                out toStorage, out int unequippedFirst);
+                out toStorage, out int unequippedFirst, cap);
         }
 
         private bool SellEquipmentCore(EquipmentDef def,
             out int sold, out long refund, out bool toStorage,
-            out int unequippedFirst)
+            out int unequippedFirst, int cap = -1)
         {
             sold = 0;
             refund = 0;
@@ -10860,7 +11098,7 @@ namespace Groundfire
             {
                 return false;
             }
-            int qty = EquipmentSellQty(def);
+            int qty = EquipmentSellQty(def, cap);
             if (qty <= 0)
             {
                 ShowMessage("No " + def.Name + " owned to sell.");
@@ -10926,14 +11164,14 @@ namespace Groundfire
         /// <summary>Build #437: full sell (tap) — persist,
         /// header, tab rebuild, message, exactly like the
         /// full buy.</summary>
-        private void SellEquipmentQuantity(EquipmentDef def)
+        private void SellEquipmentQuantity(EquipmentDef def, int cap = -1)
         {
             if (def == null)
             {
                 return;
             }
             if (!SellEquipmentCore(def, out int sold,
-                    out long refund, out bool toStorage))
+                    out long refund, out bool toStorage, cap))
             {
                 return;
             }
@@ -11008,12 +11246,14 @@ namespace Groundfire
         /// takes at the chosen quantity — MAX is every
         /// unequipped copy, a fixed quantity caps at what is
         /// unequipped (as EquipmentSellQty).</summary>
-        private int WeaponSellQty(WeaponDef def)
+        private int WeaponSellQty(WeaponDef def, int cap = -1)
         {
             // Build #459 (Jesse): fitted copies sell too,
             // unequipped first — as EquipmentSellQty.
             int owned = def == null ? 0
                 : WeaponLoadoutStore.OwnedCount(def.Id);
+            // Build #472: Cargo-tab looted cap, as equipment.
+            if (cap >= 0) owned = Math.Min(owned, cap);
             return selectedQtyMode == QtyMax
                 ? owned
                 : Math.Min(selectedQtyMode, owned);
@@ -11023,13 +11263,13 @@ namespace Groundfire
         /// the chosen quantity and total refund, mirroring
         /// GearSellLabel. At the owned Kaamo Club it reads
         /// STORE (own station, no credits).</summary>
-        private string WeaponSellLabel(WeaponDef def)
+        private string WeaponSellLabel(WeaponDef def, int cap = -1)
         {
             int perCopy = Mathf.RoundToInt(
                 def.Price * SellRefundFraction);
             if (AtKaamoStorageAccess)
             {
-                int storeQty = WeaponSellQty(def);
+                int storeQty = WeaponSellQty(def, cap);
                 return selectedQtyMode == 1
                     ? "STORE"
                     : selectedQtyMode == QtyMax
@@ -11042,7 +11282,7 @@ namespace Groundfire
             }
             if (selectedQtyMode == QtyMax)
             {
-                int qty = WeaponSellQty(def);
+                int qty = WeaponSellQty(def, cap);
                 return qty > 0
                     ? "SELL MAX x" + qty + " · "
                         + ((long)qty * perCopy) + " cr"
@@ -11059,15 +11299,16 @@ namespace Groundfire
         /// caller does that. False when nothing is
         /// unequipped (the message is shown inside).</summary>
         private bool SellWeaponCore(WeaponDef def,
-            out int sold, out long refund, out bool toStorage)
+            out int sold, out long refund, out bool toStorage,
+            int cap = -1)
         {
             return SellWeaponCore(def, out sold, out refund,
-                out toStorage, out int unequippedFirst);
+                out toStorage, out int unequippedFirst, cap);
         }
 
         private bool SellWeaponCore(WeaponDef def,
             out int sold, out long refund, out bool toStorage,
-            out int unequippedFirst)
+            out int unequippedFirst, int cap = -1)
         {
             sold = 0;
             refund = 0;
@@ -11078,7 +11319,7 @@ namespace Groundfire
             {
                 return false;
             }
-            int qty = WeaponSellQty(def);
+            int qty = WeaponSellQty(def, cap);
             if (qty <= 0)
             {
                 ShowMessage("No " + def.Name + " owned to sell.");
@@ -11144,14 +11385,14 @@ namespace Groundfire
         /// <summary>Build #438: full weapon sell (tap) —
         /// persist, header, tab rebuild, message, exactly
         /// like SellEquipmentQuantity.</summary>
-        private void SellWeaponQuantity(WeaponDef def)
+        private void SellWeaponQuantity(WeaponDef def, int cap = -1)
         {
             if (def == null)
             {
                 return;
             }
             if (!SellWeaponCore(def, out int sold,
-                    out long refund, out bool toStorage))
+                    out long refund, out bool toStorage, cap))
             {
                 return;
             }
@@ -12139,7 +12380,7 @@ namespace Groundfire
                     ? "Nothing to sell — "
                         + CommodityData.DisplayName(selectedCommodity)
                         + " is not in your hold. Tap a commodity "
-                        + "you own, or sell from Ship/Vehicle > Cargo."
+                        + "you own, or sell from the Cargo tab."
                     : "Nothing to sell — your cargo hold is empty.");
                 return;
             }

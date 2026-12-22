@@ -473,6 +473,42 @@ namespace Groundfire
         /// hangar, tractor checks and capacity gates all
         /// read this, so a recovered item shows in the
         /// cargo count the moment it is pulled in.</summary>
+        /// <summary>Build #472 (Jesse): snapshot of the
+        /// looted-cargo ledger for the Cargo tab — copies,
+        /// so the UI can aggregate without touching the
+        /// live list.</summary>
+        public List<LootedCargoEntry> LootedCargoSnapshot()
+        {
+            List<LootedCargoEntry> copy =
+                new List<LootedCargoEntry>();
+            for (int i = 0; i < lootedCargo.Count; i++)
+            {
+                copy.Add(new LootedCargoEntry
+                {
+                    isWeapon = lootedCargo[i].isWeapon,
+                    id = lootedCargo[i].id,
+                    tons = lootedCargo[i].tons
+                });
+            }
+            return copy;
+        }
+
+        /// <summary>Build #472: tons of the hold taken by
+        /// commodities alone (CargoUsed minus recovered
+        /// gear), for the Cargo tab breakdown.</summary>
+        public int CommodityCargoTons
+        {
+            get
+            {
+                int tons = 0;
+                foreach (KeyValuePair<CommodityId, int> pair in cargo)
+                {
+                    tons += pair.Value;
+                }
+                return tons;
+            }
+        }
+
         public int CargoUsed
         {
             get
