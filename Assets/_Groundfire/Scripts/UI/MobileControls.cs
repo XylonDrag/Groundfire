@@ -2086,11 +2086,22 @@ namespace Groundfire
             }
             if (autoButton != null)
             {
-                bool autoActive = TargetLockSystem.Instance != null
-                    && TargetLockSystem.Instance.HasStationLock;
+                GameManager gmAuto = GameManager.Instance;
+                bool autoActive = gmAuto != null
+                    && gmAuto.PlayerVehicle != null
+                    && gmAuto.PlayerVehicle.StrategicAutopilotActive;
                 if (autoActive != autoButtonActive)
                 {
                     UpdateAutoButton(autoActive);
+                }
+            }
+            if (autoDockButton != null)
+            {
+                bool dockActive = TargetLockSystem.Instance != null
+                    && TargetLockSystem.Instance.HasStationLock;
+                if (dockActive != autoDockButtonActive)
+                {
+                    UpdateAutoDockButton(dockActive);
                 }
             }
             if (driveButton != null)
@@ -3198,8 +3209,16 @@ namespace Groundfire
         /// is cancelled and the player's choice stands.</summary>
         private void OnAutoDockTapped()
         {
-            autoDockRestorePending = false;
-            SetAutoDockEnabled(!AutoDockEnabled, true);
+            // Build #464 (Jesse): AUTO DOCK now does the old
+            // AUTO PILOT function — cycles the station lock and
+            // engages the destination autopilot (TargetLockSystem
+            // consumes autoPressed; arrivals auto-dock as before).
+            // The old auto-dock preference toggle is retired; the
+            // saved preference itself is left untouched.
+            autoPressed = true;
+            AudioManager.PlayClick();
+            CloseDestPicker();
+            CloseKahdorPicker();
         }
 
         // 2026-12-02 (Jesse): HIDE BUTTONS tap — flip the hidden
@@ -4256,13 +4275,19 @@ namespace Groundfire
         // station disengages).
         private void OnAutoTapped()
         {
-            autoPressed = true;
+            // Build #464 (Jesse): AUTO PILOT is now the strategic
+            // maneuver autopilot for the current drive mode
+            // (sky/space, ground, ocean). The old destination
+            // autopilot moved to the AUTO DOCK button.
             AudioManager.PlayClick();
-            // 2026-11-30 (Jesse): AUTO engages the autopilot to the
-            // cycled station — a picker left open over that would
-            // offer a second, stale choice, so it closes.
             CloseDestPicker();
             CloseKahdorPicker();
+            GameManager gm = GameManager.Instance;
+            VehicleController vc = gm != null ? gm.PlayerVehicle : null;
+            if (vc != null)
+            {
+                vc.ToggleStrategicAutopilot();
+            }
         }
 
         // Build #373 (Jesse): DRIVE tap — manual drive mode.

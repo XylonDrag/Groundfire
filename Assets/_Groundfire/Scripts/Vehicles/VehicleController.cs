@@ -476,6 +476,141 @@ namespace Groundfire
         /// </summary>
         public bool IsAutopilotActive { get { return autopilotActive; } }
 
+        // Build #464 (Jesse): STRATEGIC autopilot — the AUTO
+        // PILOT button. No destination: it cruises and runs
+        // strategic maneuvers for the CURRENT drive mode
+        // (sky/space flight, ground driving, ocean diving),
+        // sequencing the existing SpecialManeuver set. Any
+        // fresh player input cancels it; engaging the
+        // destination autopilot (AUTO DOCK / DEST) replaces it.
+        public bool StrategicAutopilotActive { get; private set; }
+        private float strategicTimer;
+        private int strategicIndex;
+        private bool strategicBaseSteer;
+        private bool strategicBaseThrottle;
+
+        public void ToggleStrategicAutopilot()
+        {
+            if (!IsPlayerVehicle)
+            {
+                return;
+            }
+            if (StrategicAutopilotActive)
+            {
+                StrategicAutopilotActive = false;
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Autopilot off", 1.5f);
+                }
+                return;
+            }
+            DisengageAutopilot();
+            StrategicAutopilotActive = true;
+            strategicTimer = 1.2f;
+            strategicBaseSteer = Mathf.Abs(InputProvider.Steer) > 0.2f;
+            strategicBaseThrottle = Mathf.Abs(InputProvider.Throttle) > 0.2f;
+            stopLatched = false;
+            MobileControls.ClearStopLatch();
+            if (HUD.IsCreated)
+            {
+                string mode = IsDiving ? "diving"
+                    : IsFlying ? (JumpGateSystem.IsInSpace ? "space flight" : "sky flight")
+                    : "driving";
+                HUD.Instance.ShowMessage(
+                    "AUTOPILOT — strategic " + mode + " maneuvers", 2.5f);
+            }
+        }
+
+        private void CancelStrategicAutopilot(bool toast)
+        {
+            if (!StrategicAutopilotActive)
+            {
+                return;
+            }
+            StrategicAutopilotActive = false;
+            if (toast && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Autopilot off", 1.5f);
+            }
+        }
+
+        // One strategic step: cruise weave + obstacle steer-away
+        // + sequence mode maneuvers. Rates are Jewel's calls.
+        private void UpdateStrategicAutopilot(float dt,
+            ref float steer, ref float throttle, ref bool brake)
+        {
+            brake = false;
+            throttle = IsDiving ? 0.55f : IsFlying ? 0.65f : 0.6f;
+            steer = Mathf.Sin(Time.time * 0.7f) * 0.55f;
+            // Steer away from anything solid dead ahead (buildings,
+            // stations, NPC hulls): sphere-cast along the nose.
+            RaycastHit hit;
+            Vector3 origin = transform.position + Vector3.up * 1.5f;
+            if (Physics.SphereCast(origin, 2.5f, HeadingForward,
+                    out hit, 28f, ~0, QueryTriggerInteraction.Ignore)
+                && hit.transform != transform
+                && !hit.transform.IsChildOf(transform))
+            {
+                float side = Vector3.Cross(HeadingForward,
+                    hit.point - transform.position).y;
+                steer = side > 0f ? -0.9f : 0.9f;
+            }
+            strategicTimer -= dt;
+            if (strategicTimer > 0f || maneuverTimer > 0f
+                || barrelRollTimer > 0f)
+            {
+                return;
+            }
+            SpecialManeuver[] set;
+            if (IsDiving)
+            {
+                set = new[] { SpecialManeuver.Plunge,
+                    SpecialManeuver.NoseDive,
+                    SpecialManeuver.BottomDrive };
+            }
+            else if (IsFlying && JumpGateSystem.IsInSpace)
+            {
+                set = new[] { SpecialManeuver.ZeroGBarrelRoll,
+                    SpecialManeuver.SnapTurn,
+                    SpecialManeuver.BoostDrift,
+                    SpecialManeuver.SpaceUTurn,
+                    SpecialManeuver.RetrogradeFlipBurn };
+            }
+            else if (IsFlying)
+            {
+                set = new[] { SpecialManeuver.Barrel,
+                    SpecialManeuver.Aileron,
+                    SpecialManeuver.Corkscrew,
+                    SpecialManeuver.Immelmann,
+                    SpecialManeuver.SplitS,
+                    SpecialManeuver.Hammerhead,
+                    SpecialManeuver.KnifeEdge,
+                    SpecialManeuver.Loop };
+            }
+            else
+            {
+                set = new[] { SpecialManeuver.Drifting,
+                    SpecialManeuver.JTurn,
+                    SpecialManeuver.BootlegTurn,
+                    SpecialManeuver.UTurn,
+                    SpecialManeuver.Donuts,
+                    SpecialManeuver.RockfordTurn };
+            }
+            // Try the next few in sequence; a mode-gated refusal
+            // (e.g. BottomDrive away from the seabed) just moves on.
+            for (int i = 0; i < set.Length; i++)
+            {
+                SpecialManeuver kind =
+                    set[(strategicIndex + i) % set.Length];
+                if (TryStartManeuver(kind))
+                {
+                    strategicIndex += i + 1;
+                    break;
+                }
+            }
+            strategicTimer = 3.5f;
+        }
+
         /// <summary>Build #381 / v373 piece B: true while the
         /// accelerating planet-approach run is engaged (see
         /// EngagePlanetApproach).</summary>
@@ -4809,6 +4944,7 @@ namespace Groundfire
             {
                 return;
             }
+            CancelStrategicAutopilot(false);
             autopilotWaypoints = waypoints;
             autopilotWaypointIndex = 0;
             autopilotGateIndex = gateIndex;
@@ -5649,6 +5785,30 @@ namespace Groundfire
                 if (Mathf.Repeat(Time.time, 4f) < dt)
                 {
                     TryStartBarrelRoll();
+                }
+            }
+
+            // Build #464: strategic autopilot drive + fresh-input
+            // cancel (input already held at engagement is baselined).
+            if (StrategicAutopilotActive && IsPlayerVehicle
+                && !useExternalInput && !inputBlocked
+                && !Missile.GuidingLiberator)
+            {
+                bool freshSteer = Mathf.Abs(steer) > 0.2f
+                    && !strategicBaseSteer;
+                bool freshThrottle = Mathf.Abs(throttle) > 0.2f
+                    && !strategicBaseThrottle;
+                if (Mathf.Abs(steer) <= 0.2f) { strategicBaseSteer = false; }
+                if (Mathf.Abs(throttle) <= 0.2f) { strategicBaseThrottle = false; }
+                if (freshSteer || freshThrottle || brake
+                    || InputProvider.BoostHeld)
+                {
+                    CancelStrategicAutopilot(true);
+                }
+                else
+                {
+                    UpdateStrategicAutopilot(dt,
+                        ref steer, ref throttle, ref brake);
                 }
             }
 
