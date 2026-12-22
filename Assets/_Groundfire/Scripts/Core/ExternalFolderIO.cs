@@ -445,6 +445,40 @@ namespace Groundfire
         /// Mod zips available to import: Groundfire/Mods first,
         /// then any .zip in the chosen folder itself.
         /// </summary>
+        /// <summary>
+        /// Build #481 (Jesse): writes an exported model zip into
+        /// Groundfire/Mods in the chosen folder, picking a free
+        /// _2/_3... name instead of overwriting anything already
+        /// there. Returns the final file name, or null on failure.
+        /// </summary>
+        public static string WriteExportZip(string fileName, byte[] zipBytes)
+        {
+            if (!FolderReady || zipBytes == null
+                || string.IsNullOrEmpty(fileName))
+            {
+                return null;
+            }
+            string stem = fileName.EndsWith(".zip",
+                StringComparison.OrdinalIgnoreCase)
+                ? fileName.Substring(0, fileName.Length - 4) : fileName;
+            for (int suffix = 1; suffix <= 99; suffix++)
+            {
+                string candidate = suffix == 1
+                    ? stem + ".zip" : stem + "_" + suffix + ".zip";
+                if (Exists(ModsSubFolder, candidate))
+                {
+                    continue;
+                }
+                if (Write(ModsSubFolder, candidate,
+                    "application/zip", zipBytes, false))
+                {
+                    return candidate;
+                }
+                return null;
+            }
+            return null;
+        }
+
         public static List<Entry> ListImportableMods()
         {
             List<Entry> result = new List<Entry>();

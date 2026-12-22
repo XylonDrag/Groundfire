@@ -133,7 +133,23 @@ namespace Groundfire
             VehicleExhaustStore.VehicleExhaustSettings effectiveExhaust,
             ModelExportFormat format, out string message)
         {
+            string ignoredPath;
+            return Export(baseId, displayName, data, previewRoot, paint,
+                musicPath, userScale, effectiveHp, effectiveExhaust,
+                format, out message, out ignoredPath);
+        }
+
+        /// <summary>Build #481: same export, also returning the
+        /// written zip's path so the caller can copy it into the
+        /// player's chosen external folder.</summary>
+        public static bool Export(string baseId, string displayName, VehicleData data,
+            GameObject previewRoot, PaintSave paint, string musicPath,
+            float userScale, HardpointSet effectiveHp,
+            VehicleExhaustStore.VehicleExhaustSettings effectiveExhaust,
+            ModelExportFormat format, out string message, out string zipPathOut)
+        {
             message = null;
+            zipPathOut = null;
             if (previewRoot == null)
             {
                 message = "Preview not ready — select the model again.";
@@ -400,6 +416,7 @@ namespace Groundfire
                 {
                     Debug.LogWarning("[ModelExporter] Scan after export failed: " + e.Message);
                 }
+                zipPathOut = zipPath;
                 string dl = TryCopyToDownloads(id + ".zip", zipPath);
                 message = "Exported " + id + ".zip to Mods/"
                     + (dl != null ? " and " + dl : "") + " — " + exportName

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -1443,7 +1444,31 @@ namespace Groundfire
         private void BuildExportSection()
         {
             AddSectionLabel("EXPORT MODEL");
-            AddDetailInfoRow("Saves this model — paint/seasonal, size, hardpoints and exhaust — as a zip in Mods + Downloads/Groundfire, ready to share. Choose the format: Groundfire mod, Galaxy on Fire 2 pack, or Galaxy on Fire 2 Remake pack. Separate copy; this model is untouched. FREE.");
+            AddDetailInfoRow("Saves this model — paint/seasonal, size, hardpoints and exhaust — as a zip ready to share. Exporting asks for an external folder (your chosen folder is reused; cancel and it falls back to Mods + Downloads/Groundfire). Choose the format: Groundfire mod, Galaxy on Fire 2 pack, or Galaxy on Fire 2 Remake pack. Separate copy; this model is untouched. FREE.");
+            if (ExternalFolderIO.IsSupported)
+            {
+                AddDetailInfoRow(ExternalFolderIO.FolderReady
+                    ? "External folder: " + ExternalFolderIO.FolderDisplayName
+                        + " (exports go to Groundfire/Mods there)."
+                    : "No external folder chosen yet — exporting will ask you to pick one.");
+                GameObject folderRow = AddDetailRow(48f);
+                Button folderButton = CreateButton(folderRow.transform,
+                    "CHOOSE EXPORT FOLDER", 16, buttonColor,
+                    delegate
+                    {
+                        ExternalFolderIO.PickFolder(delegate (bool ok, string msg)
+                        {
+                            exportStatus = ok
+                                ? "External folder set to " + msg + "."
+                                : msg;
+                            if (this != null)
+                            {
+                                RebuildDetail();
+                            }
+                        });
+                    });
+                FillRow(folderButton.gameObject);
+            }
             GameObject exportRow = AddDetailRow(48f);
             Button gfButton = CreateButton(exportRow.transform, "EXPORT GROUNDFIRE", 16, buttonColor,
                 delegate { OnExportClicked(ModelExportFormat.Groundfire); });
@@ -1460,11 +1485,86 @@ namespace Groundfire
 
         private void OnExportClicked(ModelExportFormat format)
         {
+            // Build #481 (Jesse): every export format prompts for
+            // an external folder — the already-chosen folder is
+            // reused, otherwise the system picker opens first.
+            // Cancelling (or a lost grant / write failure) falls
+            // back to the existing Mods + Downloads/Groundfire
+            // export, so an export is never lost. Selection values
+            // are captured now, before the picker opens.
+            string baseId = SelectedExportBaseId();
+            string displayName = SelectedDisplayName();
+            VehicleData data = SelectedData();
+            PaintSave paint = VehiclePaintStore.Get(SelectedKey);
+            string musicPath = SelectedMusicPath();
+            float scale = SelectedScale();
+            HardpointSet hardpoints = SelectedEffectiveHardpoints();
+            VehicleExhaustStore.VehicleExhaustSettings exhaust =
+                SelectedEffectiveExhaust();
+            Action<string> run = delegate (string folderNote)
+            {
+                if (this == null || previewRoot == null)
+                {
+                    return;
+                }
+                DoExport(format, baseId, displayName, data, paint,
+                    musicPath, scale, hardpoints, exhaust, folderNote);
+            };
+            if (!ExternalFolderIO.IsSupported)
+            {
+                run(null);
+            }
+            else if (ExternalFolderIO.FolderReady)
+            {
+                run("");
+            }
+            else
+            {
+                exportStatus = "Choose an external folder for the export...";
+                RebuildDetail();
+                ExternalFolderIO.PickFolder(delegate (bool ok, string msg)
+                {
+                    run(ok ? "" : msg + " Exported to Mods/Downloads instead.");
+                });
+            }
+        }
+
+        private void DoExport(ModelExportFormat format, string baseId,
+            string displayName, VehicleData data, PaintSave paint,
+            string musicPath, float scale, HardpointSet hardpoints,
+            VehicleExhaustStore.VehicleExhaustSettings exhaust,
+            string folderNote)
+        {
             string message;
-            bool ok = ModelExporter.Export(SelectedExportBaseId(), SelectedDisplayName(),
-                SelectedData(), previewRoot, VehiclePaintStore.Get(SelectedKey),
-                SelectedMusicPath(), SelectedScale(), SelectedEffectiveHardpoints(),
-                SelectedEffectiveExhaust(), format, out message);
+            string zipPath;
+            bool ok = ModelExporter.Export(baseId, displayName,
+                data, previewRoot, paint,
+                musicPath, scale, hardpoints,
+                exhaust, format, out message, out zipPath);
+            if (ok && folderNote != null && folderNote.Length == 0
+                && ExternalFolderIO.FolderReady
+                && !string.IsNullOrEmpty(zipPath) && File.Exists(zipPath))
+            {
+                string written = null;
+                try
+                {
+                    written = ExternalFolderIO.WriteExportZip(
+                        Path.GetFileName(zipPath), File.ReadAllBytes(zipPath));
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[ModelSettings] External export copy failed: "
+                        + e.Message);
+                }
+                message += written != null
+                    ? " Also saved " + written + " to "
+                        + ExternalFolderIO.FolderDisplayName + "/Groundfire/Mods."
+                    : " External folder copy failed — the Mods/Downloads copy above still stands.";
+            }
+            else if (ok && !string.IsNullOrEmpty(folderNote))
+            {
+                message += " " + folderNote;
+            }
             exportStatus = message;
             if (ok)
             {
