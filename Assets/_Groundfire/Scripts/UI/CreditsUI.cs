@@ -1341,9 +1341,17 @@ namespace Groundfire
             new CreditEntry("DOWNLOADED MODELS",
                 "Pteranodon (Pterodactyl)", "polyfork.dev", "CC BY 4.0",
                 "https://polyfork.dev/asset/pteranodon-base", ""),
+            // 2026-12-22 (build #478 / v470 — Jesse supplied the
+            // Galaxy on Fire 2 asteroid files and asked for them
+            // to replace the belt rocks, ore-coloured): the Mint
+            // asteroid entry is replaced by these.
             new CreditEntry("DOWNLOADED MODELS",
-                "Rocky Space Asteroid (space asteroid belt)", "Mint", "CC0 1.0",
-                "https://mint.gg/free-3d-models/rocky-space-asteroid", ""),
+                "Asteroid + Void Asteroid (space asteroid belts, ore-coloured)",
+                "Fishlabs Entertainment GmbH", "Galaxy on Fire 2",
+                "", "Original game meshes/textures (asteroid_01, asteroid_void and junk pieces) supplied by Jesse; tinted per ore type"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Rocky Space Asteroid (replaced v470)", "Mint", "CC0 1.0",
+                "https://mint.gg/free-3d-models/rocky-space-asteroid", "Belt rock until v470"),
             // 2026-11-30 (Jesse: artist-created models instead of
             // AI-generated). Moon rovers replaced with human-made
             // models — Quaternius "Rover" and Kay Lousberg "Space

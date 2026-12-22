@@ -191,6 +191,125 @@ namespace Groundfire
             CommodityId.Hypanium, CommodityId.VoidCrystals, CommodityId.Novanium
         };
 
+        /// <summary>Build #478 (v470, Jesse): the belt rocks are the
+        /// Galaxy on Fire 2 asteroid meshes he supplied
+        /// (asteroid_01, and asteroid_void with its magenta crystals
+        /// for Void Crystals), tinted per ore so each type reads by
+        /// colour like the GoF2 ore icons: gold orange, titanium
+        /// blue-grey, iron grey, orichalzine green, pyresium
+        /// yellow-olive, sodil purple, doxtrite teal, cesogen pink,
+        /// perrius red, hypanium slate blue, void crystals magenta,
+        /// novanium burnt orange. The diffuse texture is dark, so
+        /// the material colour is the ore colour brightened
+        /// (0.55 + 1.5x per channel) — the rock keeps its cratered
+        /// texture and still reads as its ore. Mining yields are
+        /// unchanged: the colour IS the ore the rock gives.</summary>
+        public static Color OreTint(CommodityId ore)
+        {
+            switch (ore)
+            {
+                case CommodityId.Gold: return new Color(1.00f, 0.62f, 0.15f);
+                case CommodityId.Titanium: return new Color(0.62f, 0.72f, 0.85f);
+                case CommodityId.Iron: return new Color(0.55f, 0.60f, 0.58f);
+                case CommodityId.Orichalzine: return new Color(0.25f, 0.85f, 0.35f);
+                case CommodityId.Pyresium: return new Color(0.85f, 0.80f, 0.35f);
+                case CommodityId.Sodil: return new Color(0.62f, 0.35f, 0.95f);
+                case CommodityId.Doxtrite: return new Color(0.30f, 0.75f, 0.72f);
+                case CommodityId.Cesogen: return new Color(0.95f, 0.55f, 0.75f);
+                case CommodityId.Perrius: return new Color(0.95f, 0.30f, 0.25f);
+                case CommodityId.Hypanium: return new Color(0.45f, 0.55f, 0.90f);
+                case CommodityId.VoidCrystals: return new Color(1.00f, 0.35f, 1.00f);
+                case CommodityId.Novanium: return new Color(1.00f, 0.45f, 0.20f);
+                default: return Color.white;
+            }
+        }
+
+        private static Mesh s_rockMesh;
+        private static Mesh s_voidMesh;
+        private static Mesh s_junkMesh;
+        private static Mesh s_voidJunkMesh;
+        private static readonly System.Collections.Generic.Dictionary<CommodityId, Material>
+            s_oreMaterials = new System.Collections.Generic.Dictionary<CommodityId, Material>();
+
+        private static void EnsureAppearanceAssets()
+        {
+            if (s_rockMesh != null)
+            {
+                return;
+            }
+            s_rockMesh = Resources.Load<Mesh>("Asteroids/Asteroid/Asteroid");
+            s_voidMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidVoid");
+            s_junkMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidJunk");
+            s_voidJunkMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidVoidJunk");
+        }
+
+        /// <summary>The GoF2 junk piece matching this rock's ore —
+        /// what a collapse shatters into (build #478).</summary>
+        public static Mesh JunkMeshFor(CommodityId ore)
+        {
+            EnsureAppearanceAssets();
+            return ore == CommodityId.VoidCrystals && s_voidJunkMesh != null
+                ? s_voidJunkMesh : s_junkMesh;
+        }
+
+        /// <summary>Shared material for one ore: GoF2 diffuse
+        /// (void diffuse for Void Crystals) under the ore tint.
+        /// Cached — 12 materials total, however many belts.</summary>
+        public static Material OreMaterial(CommodityId ore)
+        {
+            Material mat;
+            if (s_oreMaterials.TryGetValue(ore, out mat) && mat != null)
+            {
+                return mat;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                return null;
+            }
+            mat = new Material(shader);
+            Color tint = OreTint(ore);
+            mat.SetColor("_BaseColor", new Color(
+                0.55f + 1.5f * tint.r, 0.55f + 1.5f * tint.g,
+                0.55f + 1.5f * tint.b, 1f));
+            Texture2D albedo = Resources.Load<Texture2D>(
+                ore == CommodityId.VoidCrystals
+                    ? "Asteroids/Asteroid/AsteroidVoid_tex0"
+                    : "Asteroids/Asteroid/Asteroid_tex0");
+            if (albedo != null)
+            {
+                mat.SetTexture("_BaseMap", albedo);
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.5f);
+            s_oreMaterials[ore] = mat;
+            return mat;
+        }
+
+        /// <summary>Build #478: put this rock's ore on it — void
+        /// mesh for Void Crystals, asteroid_01 for everything else,
+        /// ore-tinted material. Called at Init and on every respawn
+        /// re-roll, so the colour always matches the ore inside.</summary>
+        private void ApplyOreAppearance()
+        {
+            EnsureAppearanceAssets();
+            MeshFilter mf = GetComponent<MeshFilter>();
+            Mesh wanted = Ore == CommodityId.VoidCrystals && s_voidMesh != null
+                ? s_voidMesh : s_rockMesh;
+            if (mf != null && wanted != null)
+            {
+                mf.sharedMesh = wanted;
+            }
+            if (meshRenderer != null)
+            {
+                Material mat = OreMaterial(Ore);
+                if (mat != null)
+                {
+                    meshRenderer.sharedMaterial = mat;
+                }
+            }
+        }
+
         private static readonly System.Random respawnRng = new System.Random(20261202);
         private static bool playerDestroyToastShown;
 
@@ -267,6 +386,24 @@ namespace Groundfire
         {
             baseScale = Vector3.one * scale;
             RollContents(rng);
+            ApplyOreAppearance();
+            ResetForSpawn();
+        }
+
+        /// <summary>Build #478 (v470, Jesse: a mixture of different
+        /// ore asteroids in each space area): the belt deals ores
+        /// from a shuffled deck — every one of the twelve ores
+        /// twice in a 24-rock belt — instead of rolling each rock
+        /// independently, so no area is missing a type or all one
+        /// colour. Class still rolls per rock; respawns re-roll
+        /// ore freely.</summary>
+        public void Init(int index, float scale, System.Random rng,
+            CommodityId dealtOre)
+        {
+            baseScale = Vector3.one * scale;
+            RollContents(rng);
+            Ore = dealtOre;
+            ApplyOreAppearance();
             ResetForSpawn();
         }
 
@@ -469,8 +606,15 @@ namespace Groundfire
         /// never in the pieces (drill-only).</summary>
         private void SpawnFragments(bool byDamage, bool minedOut)
         {
-            MeshFilter mf = GetComponent<MeshFilter>();
-            Mesh mesh = mf != null ? mf.sharedMesh : null;
+            // Build #478: pieces are the GoF2 junk mesh matching
+            // the ore (void junk for Void Crystals), falling back
+            // to the whole-rock mesh if it failed to load.
+            Mesh mesh = JunkMeshFor(Ore);
+            if (mesh == null)
+            {
+                MeshFilter mf = GetComponent<MeshFilter>();
+                mesh = mf != null ? mf.sharedMesh : null;
+            }
             Material mat = meshRenderer != null
                 ? meshRenderer.sharedMaterial : null;
             if (mesh == null || mat == null)
@@ -547,6 +691,7 @@ namespace Groundfire
                 if (respawnTimer <= 0f)
                 {
                     RollContents(respawnRng);
+                    ApplyOreAppearance();
                     ResetForSpawn();
                 }
                 return;

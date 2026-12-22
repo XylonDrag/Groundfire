@@ -8452,10 +8452,13 @@ namespace Groundfire
 
         private void Start()
         {
-            // The asteroid is scenery, not a creature, so it has no
-            // entry in CreatureSpawner's model spec table — its
-            // material is built here instead: albedo texture,
-            // vehicle-rule metallic.
+            // Build #478 (v470, Jesse): the belt rocks are the
+            // Galaxy on Fire 2 asteroid meshes he supplied
+            // (asteroid_01 + asteroid_void), ore-tinted per rock by
+            // Asteroid.ApplyOreAppearance. This load is the
+            // existence check; the material below is only the
+            // fallback until each rock's ore material is applied
+            // in Init.
             Mesh mesh = Resources.Load<Mesh>("Asteroids/Asteroid/Asteroid");
             if (mesh == null)
             {
@@ -8476,7 +8479,33 @@ namespace Groundfire
                 rockMat.SetFloat("_Metallic", 0.35f);
                 rockMat.SetFloat("_Smoothness", 0.5f);
             }
-            System.Random rng = new System.Random(20261130);
+            // Build #478 (v470, Jesse): each space area gets its
+            // own belt layout and a guaranteed mixture of ore
+            // asteroids — the seed is per world (belts used to be
+            // identical mirrors everywhere) and ores are dealt from
+            // a shuffled deck, every one of the twelve GoF2 ores
+            // twice in the 24-rock belt.
+            System.Random rng = new System.Random(
+                20261130 + (int)World * 7919);
+            CommodityId[] oreDeck = new CommodityId[AsteroidCount];
+            CommodityId[] oreTypes = new CommodityId[]
+            {
+                CommodityId.Gold, CommodityId.Titanium, CommodityId.Iron,
+                CommodityId.Orichalzine, CommodityId.Pyresium, CommodityId.Sodil,
+                CommodityId.Doxtrite, CommodityId.Cesogen, CommodityId.Perrius,
+                CommodityId.Hypanium, CommodityId.VoidCrystals, CommodityId.Novanium
+            };
+            for (int i = 0; i < AsteroidCount; i++)
+            {
+                oreDeck[i] = oreTypes[i % oreTypes.Length];
+            }
+            for (int i = AsteroidCount - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                CommodityId swap = oreDeck[i];
+                oreDeck[i] = oreDeck[j];
+                oreDeck[j] = swap;
+            }
             Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < AsteroidCount; i++)
             {
@@ -8489,10 +8518,8 @@ namespace Groundfire
                 // Belt: ring 300-900 m from the station, clear of the
                 // dock pad (25 m) and the traffic lanes by placement
                 // alone — the rocks are spread over the whole ring.
-                // 2026-12-02 (build 18): the seed is the same for
-                // both worlds, so the Vossk belt is the Terran belt's
-                // exact mirror (same angles, distances, classes and
-                // ores), offset +20000 m X.
+                // Build #478: per-world seed + ore deck (see above),
+                // so every area's belt is its own mixture.
                 float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
                 float dist = 300f + (float)rng.NextDouble() * 600f;
                 float y = 100f + (float)rng.NextDouble() * 300f;
@@ -8512,7 +8539,7 @@ namespace Groundfire
                 // class, ore, HP and the collapse/respawn cycle.
                 // Same seeded stream, so the belt is unchanged.
                 Asteroid asteroid = go.AddComponent<Asteroid>();
-                asteroid.Init(i, scale, rng);
+                asteroid.Init(i, scale, rng, oreDeck[i]);
                 rockComponents[i] = asteroid;
                 rockRenderers[i] = mr;
                 tumbleAxes[i] = new Vector3(
