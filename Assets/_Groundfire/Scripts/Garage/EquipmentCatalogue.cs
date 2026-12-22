@@ -72,7 +72,10 @@ namespace Groundfire
         SpaceHarvestCrystal, SpaceHarvestRegolith,
         // Build #475 (Jesse): spice harvester + Terran mine
         // equipment, appended last.
-        GroundHarvestSpice }
+        GroundHarvestSpice, GroundMineOre, GroundMineGem,
+        GroundMinePrecious, GroundMineDeep,
+        GroundMineGem2, GroundMineStone, GroundMineOre2,
+        GroundMineFossil }
 
     /// <summary>What an equipment item does in Groundfire. None = buyable
     /// and fittable, but the GoF2 effect has no equivalent here — the reason
@@ -619,6 +622,14 @@ namespace Groundfire
             new EquipmentDef("gf_space_harvest_005", 105, "Regolith Dredge", EquipmentCategory.SpaceHarvestRegolith, EquipmentEffectKind.None, 260, 8, 9700, 9700, "Space harvester — fits in the Space set only. Harvests Lunar Regolith, Radiation Cells and Antimatter Motes from space nodes within 260 m, 8 t a crate. Harvest first, then tractor the crate in."),
             // --- Build #475 (Jesse): spice + mine equipment ---
             new EquipmentDef("gf_ground_harvest_006", 106, "Spice Harvester Rig", EquipmentCategory.GroundHarvestSpice, EquipmentEffectKind.None, 240, 4, 25000, 25000, "Ground harvester — fits in the Ground set only. Desert sifters and melange condensers that mine Spice Melange from spice blows on Arrakis within 240 m, 4 t a crate. Harvest first, then tractor the crate in. Spice sells dear everywhere off Arrakis."),
+            new EquipmentDef("gf_ground_mine_001", 107, "Terran Ore Drill", EquipmentCategory.GroundMineOre, EquipmentEffectKind.None, 220, 11, 6200, 6200, "Ground mine equipment — fits in the Ground set only. Drills Terran Iron Ore, Copper Vein Ore and Tin Vein Ore from mineral veins in the Terran mine within 220 m, 11 t a crate. Mine first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_mine_002", 108, "Coal and Quartz Cutter", EquipmentCategory.GroundMineGem, EquipmentEffectKind.None, 220, 9, 7400, 7400, "Ground mine equipment — fits in the Ground set only. Cuts Anthracite Coal, Quartz Crystals and Amethyst Geodes from mineral veins in the Terran mine within 220 m, 9 t a crate. Mine first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_mine_003", 109, "Gem Vein Extractor", EquipmentCategory.GroundMinePrecious, EquipmentEffectKind.None, 200, 6, 12800, 12800, "Ground mine equipment — fits in the Ground set only. Extracts Emerald Vein Gems, Ruby Vein Gems and Sapphire Vein Gems from mineral veins in the Terran mine within 200 m, 6 t a crate. Mine first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_mine_004", 110, "Deep Vein Mining Rig", EquipmentCategory.GroundMineDeep, EquipmentEffectKind.None, 200, 5, 16400, 16400, "Ground mine equipment — fits in the Ground set only. Deep rig that mines Platinum Nuggets, Pitchblende Ore and Terran Mithril Ore from mineral veins in the Terran mine within 200 m, 5 t a crate. Mine first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_mine_005", 111, "Precious Gem Cutter", EquipmentCategory.GroundMineGem2, EquipmentEffectKind.None, 200, 5, 18900, 18900, "Ground mine equipment — fits in the Ground set only. Precision cutters for Diamond, Opal, Topaz, Jade, Turquoise, Garnet, Peridot, Aquamarine, Onyx and Moonstone veins in the Terran mine within 200 m, 5 t a crate. Mine first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_mine_006", 112, "Stone Quarry Rig", EquipmentCategory.GroundMineStone, EquipmentEffectKind.None, 240, 12, 7800, 7800, "Ground mine equipment — fits in the Ground set only. Quarries Marble, Slate, Basalt, Sandstone and Limestone in the Terran mine within 240 m, 12 t a crate. Mine first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_mine_007", 113, "Metal Vein Drill", EquipmentCategory.GroundMineOre2, EquipmentEffectKind.None, 220, 9, 9600, 9600, "Ground mine equipment — fits in the Ground set only. Drills Silver, Lead, Zinc and Nickel vein ore in the Terran mine within 220 m, 9 t a crate. Mine first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_mine_008", 114, "Fossil Excavator", EquipmentCategory.GroundMineFossil, EquipmentEffectKind.None, 220, 6, 11200, 11200, "Ground mine equipment — fits in the Ground set only. Gentle excavator for Fossil Shells, Dinosaur Bones and Petrified Wood in the Terran mine within 220 m, 6 t a crate. Mine first, then tractor the crate in."),
         };
 
         private static Dictionary<string, EquipmentDef> byId;

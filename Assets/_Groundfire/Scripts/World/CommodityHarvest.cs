@@ -179,10 +179,78 @@ namespace Groundfire
             "Regolith Dredge",
         };
 
+        // Build #475 (Jesse): spice blows on Arrakis and
+        // mineral veins in the Terran mine.
+        private static readonly CommodityId[] MineCommodities =
+        {
+            CommodityId.TerranIronOre,
+            CommodityId.CopperVeinOre,
+            CommodityId.TinVeinOre,
+            CommodityId.AnthraciteCoal,
+            CommodityId.QuartzCrystals,
+            CommodityId.AmethystGeodes,
+            CommodityId.EmeraldVeinGems,
+            CommodityId.RubyVeinGems,
+            CommodityId.SapphireVeinGems,
+            CommodityId.PlatinumNuggets,
+            CommodityId.PitchblendeOre,
+            CommodityId.TerranMithrilOre,
+            CommodityId.DiamondVeinGems,
+            CommodityId.OpalVeinGems,
+            CommodityId.TopazVeinGems,
+            CommodityId.JadeVeinStone,
+            CommodityId.TurquoiseVeinStone,
+            CommodityId.GarnetVeinGems,
+            CommodityId.PeridotVeinGems,
+            CommodityId.AquamarineVeinGems,
+            CommodityId.OnyxVeinStone,
+            CommodityId.MoonstoneVeinGems,
+            CommodityId.MarbleBlocks,
+            CommodityId.SlateSheets,
+            CommodityId.BasaltColumns,
+            CommodityId.SandstoneBlocks,
+            CommodityId.LimestoneBlocks,
+            CommodityId.SilverVeinOre,
+            CommodityId.LeadVeinOre,
+            CommodityId.ZincVeinOre,
+            CommodityId.NickelVeinOre,
+            CommodityId.FossilShells,
+            CommodityId.DinosaurBones,
+            CommodityId.PetrifiedWood,
+        };
+        private static readonly EquipmentCategory[] MineHarvesters =
+        {
+            EquipmentCategory.GroundMineOre,
+            EquipmentCategory.GroundMineGem,
+            EquipmentCategory.GroundMinePrecious,
+            EquipmentCategory.GroundMineDeep,
+            EquipmentCategory.GroundMineGem2,
+            EquipmentCategory.GroundMineStone,
+            EquipmentCategory.GroundMineOre2,
+            EquipmentCategory.GroundMineFossil,
+        };
+        private static readonly string[] MineHarvesterNames =
+        {
+            "Terran Ore Drill", "Coal and Quartz Cutter",
+            "Gem Vein Extractor", "Deep Vein Mining Rig",
+            "Precious Gem Cutter", "Stone Quarry Rig",
+            "Metal Vein Drill", "Fossil Excavator",
+        };
+        // Mineral index -> harvester family index.
+        private static int MineFamilyFor(int i)
+        {
+            if (i < 12) return i / 3;
+            if (i < 22) return 4;       // gems
+            if (i < 27) return 5;       // stone
+            if (i < 31) return 6;       // metal ores
+            return 7;                   // fossils
+        }
+
         private readonly List<HarvestNode> nodes =
             new List<HarvestNode>();
         private WorldId nodeWorld;
         private SlotEnvironment nodeEnv;
+        private int nodeSpecial;
         private bool nodesBuilt;
         private LineRenderer harvestBeam;
         private float hintTimer;
@@ -261,9 +329,13 @@ namespace Groundfire
             // Build #475: rebuild when entering/leaving the
             // Terran mine underground (mineral veins) — the
             // Arrakis spice blows ride the world change.
+            int special = MineGateway.IsUnderground
+                && GameManager.CurrentWorld == WorldId.Terran
+                ? 1 : 0;
             if (!nodesBuilt || nodeWorld != GameManager.CurrentWorld
-                || nodeEnv != env)
+                || nodeEnv != env || nodeSpecial != special)
             {
+                nodeSpecial = special;
                 BuildNodes(player.transform.position, env);
             }
             SetNodesVisible(true);
@@ -403,6 +475,45 @@ namespace Groundfire
                         CommodityId.SpiceMelange,
                         EquipmentCategory.GroundHarvestSpice,
                         "Spice Harvester Rig", p, rng));
+                }
+            }
+            // Build #475 (Jesse): mineral veins — Terran
+            // mine underground only, one vein per mineral,
+            // closer ring (tunnels), mined with the matching
+            // mine equipment, then tractor the crate in.
+            if (nodeSpecial == 1
+                && env == SlotEnvironment.Ground)
+            {
+                // Veins sit IN the tunnels (junction walls)
+                // spread across the full-map grid on all three
+                // levels: 36 veins, one per mineral per level.
+                // Junction indices into UndergroundMine
+                // LinesX (15) / LinesZ (9), skipping the
+                // station junctions (7,1) (5,1) (9,1).
+                int vein = 0;
+                for (int rep = 0; rep < 1; rep++)
+                {
+                    for (int i = 0;
+                        i < MineCommodities.Length; i++)
+                    {
+                        float[] oldLines = new float[]
+                            { -750f, -375f, 0f, 375f, 750f };
+                        int ix = (vein * 4 + 1) % 5;
+                        int iz = (vein * 3 + rep) % 5;
+                        if (iz == 2 && (ix == 1 || ix == 2
+                            || ix == 3))
+                        {
+                            ix = (ix + 2) % 5;
+                        }
+                        Vector3 p = new Vector3(
+                            oldLines[ix] + 5f, -494f,
+                            oldLines[iz]);
+                        int g = MineFamilyFor(i);
+                        nodes.Add(BuildNode(MineCommodities[i],
+                            MineHarvesters[g],
+                            MineHarvesterNames[g], p, rng));
+                        vein++;
+                    }
                 }
             }
         }

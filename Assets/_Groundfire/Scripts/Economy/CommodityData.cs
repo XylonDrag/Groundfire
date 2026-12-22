@@ -97,7 +97,7 @@ namespace Groundfire
     /// </summary>
     public static class CommodityData
     {
-        public const int CommodityCount = 206;
+        public const int CommodityCount = 240;
 
         // 2026-12-08 (build #292 — Trading freeze): total towns in
         // the TownId enum. Must match EconomyManager.TownCount.
@@ -331,6 +331,40 @@ namespace Groundfire
             // Jewel's calls; spice is the dearest regular
             // cargo in the game.
             12000,   // Spice Melange (build #475, Arrakis)
+            90,   // Terran Iron Ore (build #475, Terran mine)
+            160,   // Copper Vein Ore (build #475, Terran mine)
+            120,   // Tin Vein Ore (build #475, Terran mine)
+            70,   // Anthracite Coal (build #475, Terran mine)
+            340,   // Quartz Crystals (build #475, Terran mine)
+            780,   // Amethyst Geodes (build #475, Terran mine)
+            1600,   // Emerald Vein Gems (build #475, Terran mine)
+            2100,   // Ruby Vein Gems (build #475, Terran mine)
+            1900,   // Sapphire Vein Gems (build #475, Terran mine)
+            2400,   // Platinum Nuggets (build #475, Terran mine)
+            900,   // Pitchblende Ore (build #475, Terran mine)
+            3200,   // Terran Mithril Ore (build #475, Terran mine)
+            4200,   // Diamond Vein Gems (build #475)
+            1800,   // Opal Vein Gems (build #475)
+            1500,   // Topaz Vein Gems (build #475)
+            1300,   // Jade Vein Stone (build #475)
+            900,   // Turquoise Vein Stone (build #475)
+            1100,   // Garnet Vein Gems (build #475)
+            1200,   // Peridot Vein Gems (build #475)
+            1700,   // Aquamarine Vein Gems (build #475)
+            800,   // Onyx Vein Stone (build #475)
+            1400,   // Moonstone Vein Gems (build #475)
+            260,   // Marble Blocks (build #475)
+            140,   // Slate Sheets (build #475)
+            180,   // Basalt Columns (build #475)
+            110,   // Sandstone Blocks (build #475)
+            95,   // Limestone Blocks (build #475)
+            1500,   // Silver Vein Ore (build #475)
+            220,   // Lead Vein Ore (build #475)
+            260,   // Zinc Vein Ore (build #475)
+            480,   // Nickel Vein Ore (build #475)
+            650,   // Fossil Shells (build #475)
+            2800,   // Dinosaur Bones (build #475)
+            950,   // Petrified Wood (build #475)
         };
 
         // Legacy rows (ids 0-7): the hand-tuned table from the design doc,
@@ -587,6 +621,40 @@ namespace Groundfire
             TradeCategory.Energy,  // Radiation Cells
             TradeCategory.Water,  // Dark Ice
             TradeCategory.Luxury,  // Spice Melange
+            TradeCategory.Industrial,  // Terran Iron Ore
+            TradeCategory.Industrial,  // Copper Vein Ore
+            TradeCategory.Industrial,  // Tin Vein Ore
+            TradeCategory.Energy,  // Anthracite Coal
+            TradeCategory.Tech,  // Quartz Crystals
+            TradeCategory.Luxury,  // Amethyst Geodes
+            TradeCategory.Luxury,  // Emerald Vein Gems
+            TradeCategory.Luxury,  // Ruby Vein Gems
+            TradeCategory.Luxury,  // Sapphire Vein Gems
+            TradeCategory.Luxury,  // Platinum Nuggets
+            TradeCategory.Hazard,  // Pitchblende Ore
+            TradeCategory.Luxury,  // Terran Mithril Ore
+            TradeCategory.Luxury,  // Diamond Vein Gems
+            TradeCategory.Luxury,  // Opal Vein Gems
+            TradeCategory.Luxury,  // Topaz Vein Gems
+            TradeCategory.Luxury,  // Jade Vein Stone
+            TradeCategory.Luxury,  // Turquoise Vein Stone
+            TradeCategory.Luxury,  // Garnet Vein Gems
+            TradeCategory.Luxury,  // Peridot Vein Gems
+            TradeCategory.Luxury,  // Aquamarine Vein Gems
+            TradeCategory.Luxury,  // Onyx Vein Stone
+            TradeCategory.Luxury,  // Moonstone Vein Gems
+            TradeCategory.Industrial,  // Marble Blocks
+            TradeCategory.Industrial,  // Slate Sheets
+            TradeCategory.Industrial,  // Basalt Columns
+            TradeCategory.Industrial,  // Sandstone Blocks
+            TradeCategory.Industrial,  // Limestone Blocks
+            TradeCategory.Luxury,  // Silver Vein Ore
+            TradeCategory.Industrial,  // Lead Vein Ore
+            TradeCategory.Industrial,  // Zinc Vein Ore
+            TradeCategory.Industrial,  // Nickel Vein Ore
+            TradeCategory.Luxury,  // Fossil Shells
+            TradeCategory.Luxury,  // Dinosaur Bones
+            TradeCategory.Luxury,  // Petrified Wood
         };
 
         private static readonly string[] displayNames = new string[]
@@ -797,6 +865,40 @@ namespace Groundfire
             "Radiation Cells",
             "Dark Ice",
             "Spice Melange",
+            "Terran Iron Ore",
+            "Copper Vein Ore",
+            "Tin Vein Ore",
+            "Anthracite Coal",
+            "Quartz Crystals",
+            "Amethyst Geodes",
+            "Emerald Vein Gems",
+            "Ruby Vein Gems",
+            "Sapphire Vein Gems",
+            "Platinum Nuggets",
+            "Pitchblende Ore",
+            "Terran Mithril Ore",
+            "Diamond Vein Gems",
+            "Opal Vein Gems",
+            "Topaz Vein Gems",
+            "Jade Vein Stone",
+            "Turquoise Vein Stone",
+            "Garnet Vein Gems",
+            "Peridot Vein Gems",
+            "Aquamarine Vein Gems",
+            "Onyx Vein Stone",
+            "Moonstone Vein Gems",
+            "Marble Blocks",
+            "Slate Sheets",
+            "Basalt Columns",
+            "Sandstone Blocks",
+            "Limestone Blocks",
+            "Silver Vein Ore",
+            "Lead Vein Ore",
+            "Zinc Vein Ore",
+            "Nickel Vein Ore",
+            "Fossil Shells",
+            "Dinosaur Bones",
+            "Petrified Wood",
         };
 
         public static int BasePrice(CommodityId commodity)

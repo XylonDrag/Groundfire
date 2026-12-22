@@ -198,10 +198,10 @@ namespace Groundfire
         AbyssalPearls, CoralShards, KelpFiber, BioluminescentGel, HydrothermalMinerals, SeabedDiamonds, TrenchCrystals, SeaGrapes, BrineCrystals, VolcanicGlass, ManganeseNodules, SunkenRelics, AbyssalOil, MethaneHydrate, ReefResin, DesertGlass, CanyonCopper, MesaClay, PrairieGrain, ForestResin, MountainCrystal, AlluvialGold, ObsidianShards, AmberNuggets, CactusFruit, WildHoney, TimberLogs, GraniteBlocks, PeatMoss, ClayPigments, AsteroidIce, CometGas, SolarWindParticles, NebulaDust, PulsarCrystals, LunarRegolith, Helium3, ZeroGCrystals, InterstellarIce, AntimatterMotes, QuantumFoam, NeutronMatter, CosmicAmber, RadiationCells, DarkIce,
         // Build #475 (Jesse): Spice Melange (205, Arrakis
         // only) + 12 Terran mine minerals (206-217).
-        SpiceMelange,
+        SpiceMelange, TerranIronOre, CopperVeinOre, TinVeinOre, AnthraciteCoal, QuartzCrystals, AmethystGeodes, EmeraldVeinGems, RubyVeinGems, SapphireVeinGems, PlatinumNuggets, PitchblendeOre, TerranMithrilOre,
         // Build #475 expansion: gems/stones/ores/fossils
         // 218-239.
-        PetrifiedWood }
+        DiamondVeinGems, OpalVeinGems, TopazVeinGems, JadeVeinStone, TurquoiseVeinStone, GarnetVeinGems, PeridotVeinGems, AquamarineVeinGems, OnyxVeinStone, MoonstoneVeinGems, MarbleBlocks, SlateSheets, BasaltColumns, SandstoneBlocks, LimestoneBlocks, SilverVeinOre, LeadVeinOre, ZincVeinOre, NickelVeinOre, FossilShells, DinosaurBones, PetrifiedWood }
 
     public enum MissionType { Delivery, Bounty, Scan }
 

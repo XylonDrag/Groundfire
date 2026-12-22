@@ -198,7 +198,7 @@ namespace Groundfire
             if (v >= 175 && v <= 189) return ItemPurpose.Ground;
             // Build #475 (Jesse): spice + mine minerals are
             // Ground commodities.
-            if (v == 205) return ItemPurpose.Ground;
+            if (v >= 205 && v <= 239) return ItemPurpose.Ground;
             return v >= 96 && v <= 133
                 ? ItemPurpose.Underwater
                 : ItemPurpose.Space;
@@ -335,6 +335,15 @@ namespace Groundfire
                     detail = "Underwater harvester"; break;
                 case EquipmentCategory.GroundHarvestSpice:
                     detail = "Spice harvester"; break;
+                case EquipmentCategory.GroundMineGem2:
+                case EquipmentCategory.GroundMineStone:
+                case EquipmentCategory.GroundMineOre2:
+                case EquipmentCategory.GroundMineFossil:
+                case EquipmentCategory.GroundMineOre:
+                case EquipmentCategory.GroundMineGem:
+                case EquipmentCategory.GroundMinePrecious:
+                case EquipmentCategory.GroundMineDeep:
+                    detail = "Mine equipment"; break;
                 case EquipmentCategory.GroundHarvestDesert:
                 case EquipmentCategory.GroundHarvestCanyon:
                 case EquipmentCategory.GroundHarvestForest:

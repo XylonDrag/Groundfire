@@ -103,7 +103,7 @@ namespace Groundfire
             }
             // Build #474 (Jesse): sky commodities are
             // GroundFire-native, like the legacy goods.
-            if (v >= 145 && v <= 205)
+            if (v >= 145 && v <= 239)
             {
                 return BuiltInGame;
             }

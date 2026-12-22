@@ -561,6 +561,14 @@ namespace Groundfire
                 if (owned) return true;
                 return town.ToString().StartsWith("Arrakis");
             }
+            if (cid >= 206 && cid <= 239)
+            {
+                if (owned) return true;
+                string mn = town.ToString();
+                return mn.Contains("MineCentral")
+                    || mn.Contains("MineWestDrift")
+                    || mn.Contains("MineEastDrift");
+            }
             if (cid >= 145 && cid <= 204)
             {
                 string tn = town.ToString();
