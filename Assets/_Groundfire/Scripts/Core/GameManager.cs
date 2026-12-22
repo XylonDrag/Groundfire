@@ -543,6 +543,13 @@ namespace Groundfire
                     return;
                 }
                 WeaponLoadoutStore.WriteToSave(data);
+                // Build #471: the looted-cargo ledger moves
+                // with the owned list, or a hangar sell / fit
+                // would resurrect released tonnage.
+                if (EconomyManager.Instance != null)
+                {
+                    EconomyManager.Instance.WriteLootedToSave(data);
+                }
                 data.credits = Credits;
                 SaveSystem.SaveAutosave(data);
             }
@@ -572,6 +579,11 @@ namespace Groundfire
                     return;
                 }
                 EquipmentLoadoutStore.WriteToSave(data);
+                // Build #471: as PersistWeapons.
+                if (EconomyManager.Instance != null)
+                {
+                    EconomyManager.Instance.WriteLootedToSave(data);
+                }
                 data.credits = Credits;
                 SaveSystem.SaveAutosave(data);
             }
@@ -611,6 +623,8 @@ namespace Groundfire
                 {
                     data.cargo =
                         EconomyManager.Instance.GetCargoForSave();
+                    // Build #471: ledger with the cargo.
+                    EconomyManager.Instance.WriteLootedToSave(data);
                 }
                 KaamoClubStorage.WriteToSave(data);
                 data.credits = Credits;
@@ -677,6 +691,12 @@ namespace Groundfire
             // carried into the new game (and its save).
             KaamoPirateOutposts.ResetForNewGame();
             KaamoClubStorage.ResetForNewGame();
+            // Build #471 (Jesse): no looted-cargo tonnage
+            // carries into a new game.
+            if (EconomyManager.Instance != null)
+            {
+                EconomyManager.Instance.ResetLootedForNewGame();
+            }
             // Build #417 (Jesse): auto turret starts OFF on a
             // new game until the user taps TURRET — a session
             // toggle left on in the previous game must not

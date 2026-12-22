@@ -792,6 +792,12 @@ namespace Groundfire
                 {
                     loadout.primaries[i].qty++;
                     Version++;
+                    // Build #471: one more copy mounted — a
+                    // recovered copy's cargo tonnage frees
+                    // (copies are fungible; a bought copy has
+                    // no entry and frees nothing).
+                    EconomyManager.ReleaseLootedCargoCopies(
+                        true, weaponId, 1);
                     return true;
                 }
             }
@@ -828,6 +834,9 @@ namespace Groundfire
                 {
                     loadout.secondaries[i].qty++;
                     Version++;
+                    // Build #471: as AddPrimaryCopy.
+                    EconomyManager.ReleaseLootedCargoCopies(
+                        true, weaponId, 1);
                     return true;
                 }
             }
@@ -906,6 +915,10 @@ namespace Groundfire
             if (removed > 0)
             {
                 Version++;
+                // Build #471 (Jesse): a sold tractor-recovered
+                // copy frees its cargo tonnage.
+                EconomyManager.ReleaseLootedCargoCopies(
+                    true, weaponId, removed);
             }
             return removed;
         }
@@ -1018,6 +1031,11 @@ namespace Groundfire
             }
             loadout.primaries.Add(new WeaponSlot(weaponId, qty));
             Version++;
+            // Build #471 (Jesse): fitting mounts every owned
+            // copy, so tractor-recovered copies leave the
+            // cargo hold (mounted gear is not cargo).
+            EconomyManager.ReleaseAllLootedCargoCopies(
+                true, weaponId);
             return true;
         }
 
@@ -1082,6 +1100,10 @@ namespace Groundfire
             }
             loadout.secondaries.Add(new WeaponSlot(weaponId, qty));
             Version++;
+            // Build #471 (Jesse): as FitPrimary — every owned
+            // copy mounts, recovered copies leave the hold.
+            EconomyManager.ReleaseAllLootedCargoCopies(
+                true, weaponId);
             return true;
         }
 
@@ -1196,6 +1218,13 @@ namespace Groundfire
             }
             loadout.turrets[slot - 1] = weaponId;
             Version++;
+            // Build #471 (Jesse): a fitted turret is mounted,
+            // not cargo — one recovered copy's tonnage frees.
+            if (!string.IsNullOrEmpty(weaponId))
+            {
+                EconomyManager.ReleaseLootedCargoCopies(
+                    true, weaponId, 1);
+            }
         }
 
         public static void UnequipTurret(string key, int slot)
@@ -1668,6 +1697,37 @@ namespace Groundfire
                 loadout.stockMissilesUnequipped =
                     env == SlotEnvironment.Ground
                         ? stockUnequipped : true;
+            }
+            // Build #471 (Jesse): gear the preset just fitted
+            // is mounted, not cargo — release recovered
+            // copies' tonnage (primaries / secondaries mount
+            // every copy; a turret slot mounts one).
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                WeaponLoadout fittedLoadout = GetLoadout(key,
+                    SlotEnvironments.All[e]);
+                for (int i = 0;
+                    i < fittedLoadout.primaries.Count; i++)
+                {
+                    EconomyManager.ReleaseAllLootedCargoCopies(
+                        true, fittedLoadout.primaries[i].id);
+                }
+                for (int i = 0;
+                    i < fittedLoadout.secondaries.Count; i++)
+                {
+                    EconomyManager.ReleaseAllLootedCargoCopies(
+                        true, fittedLoadout.secondaries[i].id);
+                }
+                for (int i = 0;
+                    i < fittedLoadout.turrets.Count; i++)
+                {
+                    if (!string.IsNullOrEmpty(
+                            fittedLoadout.turrets[i]))
+                    {
+                        EconomyManager.ReleaseLootedCargoCopies(
+                            true, fittedLoadout.turrets[i], 1);
+                    }
+                }
             }
             Version++;
         }

@@ -281,6 +281,10 @@ namespace Groundfire
             if (removed > 0)
             {
                 Version++;
+                // Build #471 (Jesse): a sold tractor-recovered
+                // copy frees its cargo tonnage.
+                EconomyManager.ReleaseLootedCargoCopies(
+                    false, equipmentId, removed);
             }
             return removed;
         }
@@ -415,6 +419,10 @@ namespace Groundfire
                 def.Category, env);
             fitted.Add(equipmentId);
             Version++;
+            // Build #471 (Jesse): fitted equipment is mounted,
+            // not cargo — one recovered copy's tonnage frees.
+            EconomyManager.ReleaseLootedCargoCopies(
+                false, equipmentId, 1);
             return true;
         }
 
@@ -987,6 +995,14 @@ namespace Groundfire
                     }
                 }
                 fittedByKey[EnvKey(key, env)] = set;
+                // Build #471 (Jesse): gear the preset just
+                // fitted is mounted, not cargo — release one
+                // recovered copy's tonnage per fitted entry.
+                for (int i = 0; i < set.Count; i++)
+                {
+                    EconomyManager.ReleaseLootedCargoCopies(
+                        false, set[i], 1);
+                }
             }
             Version++;
         }

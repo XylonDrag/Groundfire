@@ -67,6 +67,21 @@ namespace Groundfire
         public int qty;
     }
 
+    /// <summary>Build #471 (Jesse): one weapon / equipment copy
+    /// recovered by the tractor beam, still riding in the cargo
+    /// hold at its drop tonnage. The copy itself lives in the
+    /// owned store (ownedWeaponIds / ownedEquipmentIds); this
+    /// entry is only its cargo weight, released when the copy
+    /// is sold, stored at a station, or fitted. Bought and
+    /// storage-taken copies never get an entry.</summary>
+    [Serializable]
+    public class LootedCargoEntry
+    {
+        public bool isWeapon;
+        public string id;
+        public int tons;
+    }
+
     /// <summary>Build #417 (Jesse): storage at any station /
     /// garage — one entry per town that has anything stored
     /// (the Kaamo Club keeps its legacy kaamoStored* lists).
@@ -567,5 +582,15 @@ namespace Groundfire
         // the empty list, and only the save's current world is
         // marked on load. Save version is NOT bumped.
         public List<int> visitedWorlds = new List<int>();
+
+        // Build #471 (Jesse): tractor-recovered weapon /
+        // equipment copies occupying cargo at their drop
+        // tonnage (see LootedCargoEntry). Written/read by
+        // EconomyManager via the save events. Additive — old
+        // saves have no entry and load with none, so gear
+        // recovered before #471 stays weightless. Save
+        // version is NOT bumped.
+        public List<LootedCargoEntry> lootedCargo =
+            new List<LootedCargoEntry>();
     }
 }

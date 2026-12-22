@@ -33,6 +33,23 @@ namespace Groundfire
 
         private readonly Dictionary<CommodityId, int> cargo = new Dictionary<CommodityId, int>();
 
+        // Build #471 (Jesse): weapon / equipment copies the
+        // tractor beam pulled in ride in the hold at their
+        // drop tonnage — "if the tractor beam does pull in
+        // something, the cargo should reflect it" (his video:
+        // cargo 4/45 t, a 26 t Black Hole recovered into the
+        // garage, cargo unchanged). One entry per recovered
+        // copy; the copy itself lives in the owned store.
+        // The weight is released when that copy is sold,
+        // stored at a station / the Kaamo Club, or fitted
+        // (mounted gear is not cargo; unequipping later puts
+        // it in the garage stockpile like a bought copy, it
+        // does not re-enter the hold). Bought copies and
+        // copies taken back from storage never get an entry,
+        // so buying gear does not suddenly eat cargo.
+        private readonly List<LootedCargoEntry> lootedCargo =
+            new List<LootedCargoEntry>();
+
         // Per-town state, indexed by (int)TownId — 3 towns + 3
         // stations (OilRig 3, SkyStation 4, WaterStation 5) + 8
         // ocean stations (2026-11-30: WaterStationNorth 6 ..
@@ -106,11 +123,16 @@ namespace Groundfire
             // not restore cargo — this subscription is the restore path.
             // Subscribed here, unsubscribed in OnDestroy.
             GameManager.OnApplySaveData += OnApplySaveData;
+            // Build #471: the looted-cargo ledger rides the
+            // same save events (GameManager's hangar patch
+            // paths call WriteLootedToSave directly).
+            GameManager.OnBuildSaveData += OnBuildSaveData;
         }
 
         private void OnDestroy()
         {
             GameManager.OnApplySaveData -= OnApplySaveData;
+            GameManager.OnBuildSaveData -= OnBuildSaveData;
         }
 
         private void OnApplySaveData(SaveData data)
@@ -118,6 +140,209 @@ namespace Groundfire
             if (data != null)
             {
                 LoadCargoFromSave(data.cargo);
+                LoadLootedFromSave(data);
+            }
+        }
+
+        private void OnBuildSaveData(SaveData data)
+        {
+            WriteLootedToSave(data);
+        }
+
+        /// <summary>Build #471: write the looted-cargo ledger
+        /// into a SaveData (full save via OnBuildSaveData;
+        /// GameManager's hangar autosave patches call this
+        /// directly so a hangar sell / store / fit cannot
+        /// resurrect released tonnage on CONTINUE).</summary>
+        public void WriteLootedToSave(SaveData data)
+        {
+            if (data == null)
+            {
+                return;
+            }
+            data.lootedCargo = new List<LootedCargoEntry>();
+            for (int i = 0; i < lootedCargo.Count; i++)
+            {
+                LootedCargoEntry e = lootedCargo[i];
+                data.lootedCargo.Add(new LootedCargoEntry
+                {
+                    isWeapon = e.isWeapon,
+                    id = e.id,
+                    tons = e.tons
+                });
+            }
+        }
+
+        /// <summary>Build #471: restore the ledger, pruned to
+        /// copies the save actually owns — an entry whose
+        /// copy was sold / stored under an older build (or a
+        /// hand-edited save) must not weigh the hold down
+        /// forever. Old saves have no list: nothing looted,
+        /// gear recovered before #471 stays weightless.</summary>
+        private void LoadLootedFromSave(SaveData data)
+        {
+            lootedCargo.Clear();
+            if (data == null || data.lootedCargo == null)
+            {
+                return;
+            }
+            Dictionary<string, int> ownedWeapons =
+                CountIds(data.ownedWeaponIds);
+            Dictionary<string, int> ownedEquipment =
+                CountIds(data.ownedEquipmentIds);
+            for (int i = 0; i < data.lootedCargo.Count; i++)
+            {
+                LootedCargoEntry e = data.lootedCargo[i];
+                if (e == null || string.IsNullOrEmpty(e.id)
+                    || e.tons <= 0)
+                {
+                    continue;
+                }
+                Dictionary<string, int> owned = e.isWeapon
+                    ? ownedWeapons : ownedEquipment;
+                int left;
+                if (!owned.TryGetValue(e.id, out left)
+                    || left <= 0)
+                {
+                    continue;
+                }
+                owned[e.id] = left - 1;
+                lootedCargo.Add(new LootedCargoEntry
+                {
+                    isWeapon = e.isWeapon,
+                    id = e.id,
+                    tons = e.tons
+                });
+            }
+        }
+
+        private static Dictionary<string, int> CountIds(
+            List<string> ids)
+        {
+            Dictionary<string, int> counts =
+                new Dictionary<string, int>();
+            if (ids != null)
+            {
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (string.IsNullOrEmpty(ids[i]))
+                    {
+                        continue;
+                    }
+                    int n;
+                    counts.TryGetValue(ids[i], out n);
+                    counts[ids[i]] = n + 1;
+                }
+            }
+            return counts;
+        }
+
+        /// <summary>Build #471: a new game starts with an
+        /// empty ledger (called from
+        /// GameManager.StartNewGame, beside the other store
+        /// resets — without it the previous game's looted
+        /// tonnage would weigh down the new hold).</summary>
+        public void ResetLootedForNewGame()
+        {
+            lootedCargo.Clear();
+        }
+
+        /// <summary>Build #471: tons of the hold taken by
+        /// tractor-recovered weapon / equipment copies.</summary>
+        public int LootedCargoTons
+        {
+            get
+            {
+                int tons = 0;
+                for (int i = 0; i < lootedCargo.Count; i++)
+                {
+                    tons += lootedCargo[i].tons;
+                }
+                return tons;
+            }
+        }
+
+        /// <summary>Build #471: the tractor beam recovered
+        /// one weapon / equipment copy — it now occupies
+        /// tons of cargo until sold, stored or fitted.
+        /// Called by NpcCargoDrop.Collect only; buying and
+        /// storage take-back never call this.</summary>
+        public void AddLootedCargo(bool isWeapon, string id,
+            int tons)
+        {
+            if (string.IsNullOrEmpty(id) || tons <= 0)
+            {
+                return;
+            }
+            lootedCargo.Add(new LootedCargoEntry
+            {
+                isWeapon = isWeapon,
+                id = id,
+                tons = tons
+            });
+        }
+
+        /// <summary>Build #471: release the cargo weight of
+        /// up to copies recovered copies of one id (sold /
+        /// stored / fitted). Heaviest first, so selling one
+        /// of two recovered copies frees the most room.
+        /// Returns the tons freed; no entry (bought copy)
+        /// frees nothing.</summary>
+        public int ReleaseLootedCargo(bool isWeapon, string id,
+            int copies)
+        {
+            int freed = 0;
+            for (int c = 0; c < copies; c++)
+            {
+                int best = -1;
+                for (int i = 0; i < lootedCargo.Count; i++)
+                {
+                    if (lootedCargo[i].isWeapon == isWeapon
+                        && lootedCargo[i].id == id
+                        && (best < 0
+                            || lootedCargo[i].tons
+                                > lootedCargo[best].tons))
+                    {
+                        best = i;
+                    }
+                }
+                if (best < 0)
+                {
+                    break;
+                }
+                freed += lootedCargo[best].tons;
+                lootedCargo.RemoveAt(best);
+            }
+            return freed;
+        }
+
+        /// <summary>Build #471: release every recovered copy
+        /// of one id — fitting a primary / secondary mounts
+        /// ALL owned copies, looted ones included.</summary>
+        public int ReleaseAllLootedCargo(bool isWeapon,
+            string id)
+        {
+            return ReleaseLootedCargo(isWeapon, id, int.MaxValue);
+        }
+
+        /// <summary>Build #471: null-safe release for the
+        /// loadout / storage stores, which run before an
+        /// EconomyManager exists in some menu paths.</summary>
+        public static void ReleaseLootedCargoCopies(
+            bool isWeapon, string id, int copies)
+        {
+            if (Instance != null)
+            {
+                Instance.ReleaseLootedCargo(isWeapon, id, copies);
+            }
+        }
+
+        public static void ReleaseAllLootedCargoCopies(
+            bool isWeapon, string id)
+        {
+            if (Instance != null)
+            {
+                Instance.ReleaseAllLootedCargo(isWeapon, id);
             }
         }
 
@@ -242,11 +467,17 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #471: everything in the hold —
+        /// commodities plus tractor-recovered weapon /
+        /// equipment copies at their drop tonnage. HUD,
+        /// hangar, tractor checks and capacity gates all
+        /// read this, so a recovered item shows in the
+        /// cargo count the moment it is pulled in.</summary>
         public int CargoUsed
         {
             get
             {
-                int used = 0;
+                int used = LootedCargoTons;
                 foreach (KeyValuePair<CommodityId, int> pair in cargo)
                 {
                     used += pair.Value;

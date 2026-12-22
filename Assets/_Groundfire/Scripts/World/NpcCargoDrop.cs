@@ -659,8 +659,13 @@ namespace Groundfire
             }
 
             // Weapon / equipment: one indivisible copy whose
-            // tonnage must fit the free cargo space; it then
-            // lives in the owned store (garage), not the hold.
+            // tonnage must fit the free cargo space. Build
+            // #471 (Jesse): the copy lives in the owned store
+            // (garage) but its tonnage now OCCUPIES the hold
+            // until it is sold, stored or fitted — before,
+            // the tonnage was a one-time gate and the cargo
+            // count never moved (his video: 4/45 t, 26 t
+            // Black Hole recovered, cargo still 4/45).
             if (economy == null || !economy.CanFitIndivisible(Tons,
                     AsteroidMining.TractorReservedTons(this)))
             {
@@ -677,8 +682,16 @@ namespace Groundfire
                 retryTimer = RetrySeconds;
                 return;
             }
+            // Build #471: the recovered copy rides in the
+            // hold at its drop tonnage (EconomyManager
+            // ledger) — CargoUsed, the HUD count and every
+            // capacity check reflect it from this moment.
+            economy.AddLootedCargo(Kind == DropKind.Weapon,
+                itemId, Tons);
             Toast("Tractor beam recovered " + DisplayName
-                + " (" + Tons + " t) — in your garage.");
+                + " (" + Tons + " t) — in your cargo ("
+                + CargoUsedTons() + "/" + CargoCapacityTons()
+                + " t).");
             resolved = true;
             Destroy(gameObject);
         }

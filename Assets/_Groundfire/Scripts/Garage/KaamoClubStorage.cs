@@ -406,6 +406,13 @@ namespace Groundfire
             }
             EquipmentLoadoutStore.OwnedIds.Remove(equipmentId);
             EquipmentList.Add(equipmentId);
+            // Build #471 (Jesse): stored gear leaves the ship
+            // — a recovered copy's cargo tonnage frees.
+            // Taking it back does not re-add tonnage (it
+            // returns to the garage stockpile, like a bought
+            // copy).
+            EconomyManager.ReleaseLootedCargoCopies(
+                false, equipmentId, 1);
             return true;
         }
 
@@ -439,6 +446,9 @@ namespace Groundfire
             }
             WeaponLoadoutStore.OwnedIds.Remove(weaponId);
             WeaponList.Add(weaponId);
+            // Build #471 (Jesse): as StoreEquipment.
+            EconomyManager.ReleaseLootedCargoCopies(
+                true, weaponId, 1);
             return true;
         }
 
