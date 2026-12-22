@@ -414,6 +414,7 @@ namespace Groundfire
         private SphereCollider sphereCollider;
         private Vector3 baseScale;
         private Vector3 collapseStartScale;
+        private float lastShrink = -1f;
         private float collapseTimer;
         private float respawnTimer;
 
@@ -519,6 +520,7 @@ namespace Groundfire
             DestroyedByDamage = false;
             respawnTimer = 0f;
             transform.localScale = baseScale;
+            lastShrink = 1f;
             if (meshRenderer != null)
             {
                 // Build #404 (Jesse v395 F'err: asteroids still in
@@ -769,9 +771,15 @@ namespace Groundfire
             }
             // Intact: the rock visibly shrinks as its ore is mined
             // out (GoF2's layers disappearing), down to 55%.
+            // Build #482: only touch the transform when the
+            // shrink actually moved (24 rocks/frame before).
             float shrink = MinShrinkScale + (1f - MinShrinkScale)
                 * Mathf.Clamp01(OreRemaining / OreMax);
-            transform.localScale = baseScale * shrink;
+            if (Mathf.Abs(shrink - lastShrink) > 0.001f)
+            {
+                lastShrink = shrink;
+                transform.localScale = baseScale * shrink;
+            }
         }
     }
 
@@ -930,11 +938,11 @@ namespace Groundfire
             {
                 lockTimer -= Time.deltaTime;
             }
+            EquipmentDef beamDef = inReach && lockTimer <= 0f
+                ? AsteroidMining.FittedTractorBeam() : null;
             bool homing = inReach && lockTimer <= 0f
                 && AsteroidMining.TryClaimTractorPull(this,
-                    AsteroidMining.FittedTractorBeam() != null
-                        ? AsteroidMining.FittedTractorBeam().Id
-                        : null);
+                    beamDef != null ? beamDef.Id : null);
             if (!homing)
             {
                 AsteroidMining.ReleaseTractorPull(this);
@@ -1405,7 +1413,26 @@ namespace Groundfire
         /// 24 lock time) and ARE modelled since build #194: see
         /// TractorBeamLockSeconds / TractorBeamHomingSpeedFactor
         /// / TractorBeamArcHalfAngleDeg.</summary>
+        // Build #482: cached fitted-beam lookup. The full
+        // search allocates a list per category per slot set
+        // and was called per fragment/drop per frame; the
+        // fitted beam only changes in the garage, so a
+        // 0.25 s cache is invisible.
+        private static EquipmentDef cachedBeam;
+        private static float cachedBeamUntil = -1f;
+
         public static EquipmentDef FittedTractorBeam()
+        {
+            if (Time.time < cachedBeamUntil)
+            {
+                return cachedBeam;
+            }
+            cachedBeamUntil = Time.time + 0.25f;
+            cachedBeam = FittedTractorBeamUncached();
+            return cachedBeam;
+        }
+
+        private static EquipmentDef FittedTractorBeamUncached()
         {
             // Build #466 (Jesse): "The auto tractor beams are
             // not working, they should be able to pull in any

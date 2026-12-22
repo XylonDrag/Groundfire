@@ -24,12 +24,30 @@ namespace Groundfire
     /// that environment so nodes are always reachable; a
     /// harvested node regrows after 3 minutes. Counts /
     /// ranges / yields / regrow are Jewel's calls.
+    /// Build #482 (Jesse: laggy after the new commodities):
+    /// nodes are distance-culled (only the few near the
+    /// player draw — the mine alone had 117 nodes x 7
+    /// transparent renderers all active), the nearest-node
+    /// scan + regrow timers run on a staggered 0.15 s tick
+    /// with squared distances, billboards turn only for
+    /// visible nodes, puff materials are shared per
+    /// commodity (3 puffs, not 5 unique-material ones), and
+    /// the fitted-harvester lookup is cached instead of
+    /// allocating lists every frame. Behaviour unchanged.
     /// </summary>
     public class CommodityHarvest : MonoBehaviour
     {
         public const float HarvestSeconds = 4f;
         public const float RegrowSeconds = 180f;
         public const float HintRange = 420f;
+        // Build #482: draw range for node puffs/labels.
+        // Harvest range tops out ~280 m and the hint fires
+        // at 420 m, so 1000 m keeps nodes readable on
+        // approach while culling most of the 650-2400 m
+        // ring; underground the fog ends at 240 m.
+        private const float CullRange = 1000f;
+        private const float MineCullRange = 340f;
+        private const float ScanInterval = 0.15f;
 
         private static CommodityHarvest instance;
 
@@ -44,6 +62,7 @@ namespace Groundfire
             public Color Tint;
             public float Regrow;
             public float Progress;
+            public bool Visible;
         }
 
         // Per-environment node tables: 15 commodities in
@@ -255,6 +274,17 @@ namespace Groundfire
         private LineRenderer harvestBeam;
         private float hintTimer;
         private HarvestNode activeNode;
+        // Build #482 staggered-scan state.
+        private float scanAccum = ScanInterval;
+        private HarvestNode cachedNearest;
+        private Camera cachedCam;
+        private bool nodesShown;
+        private EquipmentCategory cachedHarvesterCat;
+        private SlotEnvironment cachedHarvesterEnv;
+        private EquipmentDef cachedHarvester;
+        private float harvesterCacheTimer;
+        private static readonly Dictionary<int, Material>
+            puffMaterials = new Dictionary<int, Material>();
 
         [RuntimeInitializeOnLoadMethod(
             RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -320,7 +350,11 @@ namespace Groundfire
                 ? gm.PlayerVehicle : null;
             if (player == null || GarageUI.GarageOpen)
             {
-                SetNodesVisible(false);
+                if (nodesShown)
+                {
+                    SetNodesVisible(false);
+                    nodesShown = false;
+                }
                 HideBeam();
                 activeNode = null;
                 return;
@@ -338,7 +372,11 @@ namespace Groundfire
                 nodeSpecial = special;
                 BuildNodes(player.transform.position, env);
             }
-            SetNodesVisible(true);
+            if (!nodesShown)
+            {
+                scanAccum = ScanInterval;
+            }
+            nodesShown = true;
             TickHarvest(player, env, Time.deltaTime);
         }
 
@@ -349,6 +387,7 @@ namespace Groundfire
                 if (nodes[i].Root != null)
                 {
                     bool show = visible && nodes[i].Regrow <= 0f;
+                    nodes[i].Visible = show;
                     if (nodes[i].Root.activeSelf != show)
                     {
                         nodes[i].Root.SetActive(show);
@@ -398,6 +437,10 @@ namespace Groundfire
                 }
             }
             nodes.Clear();
+            cachedNearest = null;
+            activeNode = null;
+            scanAccum = ScanInterval;
+            harvesterCacheTimer = 0f;
             nodeWorld = GameManager.CurrentWorld;
             nodeEnv = env;
             nodesBuilt = true;
@@ -535,7 +578,7 @@ namespace Groundfire
             // Puffs in the commodity's tint, like the plasma
             // clouds but smaller and brighter — a node should
             // read from a few hundred metres.
-            for (int j = 0; j < 5; j++)
+            for (int j = 0; j < 3; j++)
             {
                 GameObject puff = GameObject.CreatePrimitive(
                     PrimitiveType.Sphere);
@@ -546,16 +589,27 @@ namespace Groundfire
                     (float)rng.NextDouble() * 46f - 23f,
                     (float)rng.NextDouble() * 22f - 11f,
                     (float)rng.NextDouble() * 46f - 23f);
-                float size = 26f
-                    + (float)rng.NextDouble() * 26f;
+                float size = 30f
+                    + (float)rng.NextDouble() * 30f;
                 puff.transform.localScale = Vector3.one * size;
-                Color puffColor = tint;
-                puffColor.a = 0.16f
-                    + (float)rng.NextDouble() * 0.12f;
                 MeshRenderer puffRenderer =
                     puff.GetComponent<MeshRenderer>();
-                puffRenderer.sharedMaterial =
-                    JumpGateSystem.MakeTransparentUnlit(puffColor);
+                // Build #482: one shared material per
+                // commodity instead of a unique transparent
+                // material per puff (batching + no material
+                // leak on every node rebuild).
+                Material puffMat;
+                if (!puffMaterials.TryGetValue(
+                        (int)commodity, out puffMat)
+                    || puffMat == null)
+                {
+                    Color puffColor = tint;
+                    puffColor.a = 0.22f;
+                    puffMat = JumpGateSystem
+                        .MakeTransparentUnlit(puffColor);
+                    puffMaterials[(int)commodity] = puffMat;
+                }
+                puffRenderer.sharedMaterial = puffMat;
                 puffRenderer.shadowCastingMode =
                     UnityEngine.Rendering.ShadowCastingMode.Off;
                 puffRenderer.receiveShadows = false;
@@ -612,15 +666,32 @@ namespace Groundfire
         /// up in its environment's slot set (where harvesters
         /// fit) so it works even when the active set reads
         /// differently (flying over ocean). Null if unfitted.</summary>
-        private static EquipmentDef FittedHarvester(
-            EquipmentCategory category, SlotEnvironment env)
+        private EquipmentDef FittedHarvester(
+            EquipmentCategory category, SlotEnvironment env,
+            float dt)
         {
+            // Build #482: cached — fitting only changes in
+            // the garage (nodes hidden then), so a 0.5 s
+            // refresh is invisible and kills the per-frame
+            // list allocations.
+            harvesterCacheTimer -= dt;
+            if (harvesterCacheTimer > 0f
+                && cachedHarvesterCat == category
+                && cachedHarvesterEnv == env)
+            {
+                return cachedHarvester;
+            }
+            harvesterCacheTimer = 0.5f;
+            cachedHarvesterCat = category;
+            cachedHarvesterEnv = env;
             string key =
                 EquipmentLoadoutStore.KeyForCurrentVehicle();
             List<EquipmentDef> fitted =
                 EquipmentLoadoutStore.FittedOfCategory(
                     key, category, env);
-            return fitted.Count > 0 ? fitted[0] : null;
+            cachedHarvester =
+                fitted.Count > 0 ? fitted[0] : null;
+            return cachedHarvester;
         }
 
         private void TickHarvest(VehicleController player,
@@ -628,30 +699,74 @@ namespace Groundfire
         {
             hintTimer -= dt;
             Vector3 shipPos = player.transform.position;
-            Camera cam = Camera.main;
-            HarvestNode nearest = null;
-            float nearestDist = float.MaxValue;
-            for (int i = 0; i < nodes.Count; i++)
+            // Build #482: staggered scan — regrow timers,
+            // distance culling and the nearest-node search
+            // run ~7x/second, not every frame; squared
+            // distances, no sqrt per node.
+            scanAccum += dt;
+            if (scanAccum >= ScanInterval
+                || cachedNearest == null)
             {
-                HarvestNode node = nodes[i];
-                if (node.Regrow > 0f)
+                float step = scanAccum;
+                scanAccum = 0f;
+                if (cachedCam == null)
                 {
-                    node.Regrow -= dt;
-                    node.Progress = 0f;
-                    continue;
+                    cachedCam = Camera.main;
                 }
-                if (cam != null && node.Billboard != null
-                    && node.Root.activeSelf)
+                float cull = nodeSpecial == 1
+                    ? MineCullRange : CullRange;
+                float cullSqr = cull * cull;
+                HarvestNode best = null;
+                float bestSqr = float.MaxValue;
+                for (int i = 0; i < nodes.Count; i++)
                 {
-                    node.Billboard.rotation = cam.transform.rotation;
+                    HarvestNode node = nodes[i];
+                    if (node.Regrow > 0f)
+                    {
+                        node.Regrow -= step;
+                        node.Progress = 0f;
+                        if (node.Visible)
+                        {
+                            node.Visible = false;
+                            node.Root.SetActive(false);
+                        }
+                        continue;
+                    }
+                    float dSqr = (shipPos - node.Pos)
+                        .sqrMagnitude;
+                    bool show = dSqr <= cullSqr;
+                    if (node.Visible != show)
+                    {
+                        node.Visible = show;
+                        node.Root.SetActive(show);
+                    }
+                    if (dSqr < bestSqr)
+                    {
+                        bestSqr = dSqr;
+                        best = node;
+                    }
                 }
-                float d = Vector3.Distance(shipPos, node.Pos);
-                if (d < nearestDist)
+                cachedNearest = best;
+            }
+            HarvestNode nearest = cachedNearest;
+            // Billboards turn every frame, but only the
+            // culled-in handful.
+            if (cachedCam != null)
+            {
+                Quaternion camRot =
+                    cachedCam.transform.rotation;
+                for (int i = 0; i < nodes.Count; i++)
                 {
-                    nearestDist = d;
-                    nearest = node;
+                    if (nodes[i].Visible
+                        && nodes[i].Billboard != null)
+                    {
+                        nodes[i].Billboard.rotation = camRot;
+                    }
                 }
             }
+            float nearestDist = nearest != null
+                ? Vector3.Distance(shipPos, nearest.Pos)
+                : float.MaxValue;
             if (nearest == null)
             {
                 HideBeam();
@@ -659,7 +774,7 @@ namespace Groundfire
                 return;
             }
             EquipmentDef harvester =
-                FittedHarvester(nearest.Harvester, env);
+                FittedHarvester(nearest.Harvester, env, dt);
             float range = harvester != null
                 ? harvester.EffectValue : 0f;
             if (harvester != null && nearestDist <= range)
