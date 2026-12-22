@@ -500,6 +500,40 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #468 (Jesse): the CURRENT vehicle's safe
+        /// depth band [min, max] in metres below the surface,
+        /// computed fresh from the fitted shield/armour (the same
+        /// derivation Rebuild caches), so the underwater autopilot
+        /// never dives past what the vehicle as currently fitted
+        /// can handle. Bare vehicle: [0, 3750].</summary>
+        public static void SafeDepthBandForCurrentVehicle(
+            out float minDepth, out float maxDepth)
+        {
+            minDepth = BareMinDepth;
+            maxDepth = BareMaxDepth;
+            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            if (string.IsNullOrEmpty(key))
+            {
+                return;
+            }
+            System.Collections.Generic.List<EquipmentDef> shields =
+                EquipmentLoadoutStore.FittedOfCategory(
+                    key, EquipmentCategory.Shield);
+            if (shields != null && shields.Count > 0
+                && shields[0] != null && shields[0].EffectValue2 > 0f)
+            {
+                minDepth = MapDeepDepth(shields[0].EffectValue2);
+            }
+            System.Collections.Generic.List<EquipmentDef> armours =
+                EquipmentLoadoutStore.FittedOfCategory(
+                    key, EquipmentCategory.Armour);
+            if (armours != null && armours.Count > 0
+                && armours[0] != null && armours[0].EffectValue2 > 0f)
+            {
+                maxDepth = MapDeepDepth(armours[0].EffectValue2);
+            }
+        }
+
         private EquipmentDef FittedShield()
         {
             if (string.IsNullOrEmpty(vehicleKey))

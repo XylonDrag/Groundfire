@@ -115,6 +115,19 @@ namespace Groundfire
         /// MobileControls polls this with FishButtonAvailable.</summary>
         public static bool ReelButtonAvailable { get; private set; }
 
+        // Build #468 (Jesse): underwater AUTOPILOT auto-fishing.
+        // VehicleController sets AutoFishing while strategic
+        // autopilot is engaged underwater; this class then hooks
+        // the nearest catchable fish in range by itself and reels
+        // it in (same harpoon, stamina, break-free, cargo/credits
+        // rules as manual FISH/REEL — nothing is caught for free).
+        // The target readouts let the autopilot steer toward the
+        // fish it is hunting / about to hook.
+        public static bool AutoFishing;
+        public static bool AutoFishHasTarget { get; private set; }
+        public static bool AutoFishHunting { get; private set; }
+        public static Vector3 AutoFishTargetPosition { get; private set; }
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
         // world's ocean this fishes. Set by OceanBuilder when the
         // instance is added (Terran in Awake, Vossk in
@@ -441,6 +454,8 @@ namespace Groundfire
             GameManager gm = GameManager.Instance;
             if (gm == null || gm.PlayerVehicle == null)
             {
+                AutoFishHasTarget = false;
+                AutoFishHunting = false;
                 FishButtonAvailable = false;
                 ReelButtonAvailable = false;
                 SetBeam(false);
@@ -504,6 +519,8 @@ namespace Groundfire
             // hunt (no catch); ground / space / mine never reach here.
             if (!OceanBuilder.IsInOcean(playerPos))
             {
+                AutoFishHasTarget = false;
+                AutoFishHunting = false;
                 if (huntTarget != null)
                 {
                     EndHunt(false, "Left the ocean — the "
@@ -563,6 +580,26 @@ namespace Groundfire
                 nearest = detected;
                 nearestSpecies = detectedSpecies;
             }
+            // Build #468: auto-fishing is not limited to the
+            // camera crosshair or the 50 m detection ring — the
+            // nearest catchable fish inside harpoon range is the
+            // target, and the autopilot steers to it.
+            if (AutoFishing && huntTarget == null && nearest == null)
+            {
+                nearest = NearestCatchable(playerPos, FishRange,
+                    out nearestSpecies);
+            }
+            AutoFishHunting = huntTarget != null;
+            AutoFishHasTarget = huntTarget != null || nearest != null;
+            if (huntTarget != null)
+            {
+                AutoFishTargetPosition = reeling && reelPosValid
+                    ? reelPos : huntTarget.position;
+            }
+            else if (nearest != null)
+            {
+                AutoFishTargetPosition = nearest.position;
+            }
             // USE is a single-consume edge shared with GarageZone
             // and DialogueUI: only read it when it could be ours
             // (hunting, or a fish target in range), so a press
@@ -596,11 +633,18 @@ namespace Groundfire
             }
             if (huntTarget != null)
             {
-                if (interact)
+                if (interact && !AutoFishing)
                 {
                     EndHunt(false, "Fishing stopped — the "
                         + huntSpecies.DisplayName + " got away!");
                     return;
+                }
+                // Build #468: auto-fishing reels by itself.
+                if (AutoFishing && !reeling)
+                {
+                    reeling = true;
+                    reelPos = huntTarget.position;
+                    reelPosValid = true;
                 }
                 // 2026-12-12 (build #378 — v370 fishing reel-in,
                 // Jesse): pressing FISH while hooked reels the
@@ -652,11 +696,16 @@ namespace Groundfire
             if (!harpoon.HasValue)
             {
                 // Deep's own wording for fishing without a harpoon.
-                ShowPrompt("No harpoon fitted", nearest);
+                ShowPrompt(AutoFishing
+                    ? "Autopilot fishing needs a harpoon fitted"
+                    : "No harpoon fitted", nearest);
                 return;
             }
-            ShowPrompt("Press FISH to fish — " + nearestSpecies.DisplayName, nearest);
-            if ((interact || fishPressed) && !DialogueUI.IsDialogueOpen)
+            if (!AutoFishing)
+            {
+                ShowPrompt("Press FISH to fish — " + nearestSpecies.DisplayName, nearest);
+            }
+            if ((AutoFishing || interact || fishPressed) && !DialogueUI.IsDialogueOpen)
             {
                 if (Time.time < nextFireTime)
                 {
@@ -936,6 +985,38 @@ namespace Groundfire
             return hiddenFish.Contains(t);
         }
 
+        /// <summary>Build #468: nearest catchable fish within
+        /// range in ANY direction (auto-fishing target pick).</summary>
+        private Transform NearestCatchable(Vector3 playerPos,
+            float range, out SpeciesDef species)
+        {
+            species = default(SpeciesDef);
+            Transform best = null;
+            float bestSq = range * range;
+            for (int i = 0; i < fishTargets.Count; i++)
+            {
+                Transform t = fishTargets[i];
+                if (t == null || IsHidden(t))
+                {
+                    continue;
+                }
+                float dSq = (t.position - playerPos).sqrMagnitude;
+                if (dSq >= bestSq)
+                {
+                    continue;
+                }
+                SpeciesDef s;
+                if (!SpeciesFor(t, out s))
+                {
+                    continue;
+                }
+                best = t;
+                species = s;
+                bestSq = dSq;
+            }
+            return best;
+        }
+
         /// <summary>
         /// One pass over the scanned sea-creature list (rebuilt
         /// every 5 s by ScanTargets; positions read live here)
@@ -1127,9 +1208,12 @@ namespace Groundfire
             // warning below, which replaces this toast and would
             // otherwise take the hint with it).
             nextHookedHintTime = Time.time + HookedHintDelaySeconds;
-            ShowToast("Harpoon fired — press REEL to reel the "
-                + species.DisplayName
-                + " to your ship, or follow it until it gives up. It tires faster further away.", 4f);
+            ShowToast(AutoFishing
+                ? "Autopilot harpooned the " + species.DisplayName
+                    + " — reeling it in."
+                : "Harpoon fired — press REEL to reel the "
+                    + species.DisplayName
+                    + " to your ship, or follow it until it gives up. It tires faster further away.", 4f);
             if (species.Difficulty == 2 && harpoon.Tier == 0)
             {
                 ShowToast("The " + species.DisplayName

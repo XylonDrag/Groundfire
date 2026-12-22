@@ -213,12 +213,18 @@ namespace Groundfire
         // clamps and unchanged. Prompt state machine:
         // UpdateSkyCeilingPrompt below.
         public const float FlyMaxAltitude = 1000f;
-        // Build #392: after answering NO (or arriving at the
-        // top of the sky), the prompt does not ask again until
-        // the ship has descended to this altitude and climbed
-        // back to the ceiling — no repeat popups while cruising
-        // at 1,000 m or dipping just under it.
-        public const float SkyCeilingPromptRearmAltitude = 950f;
+        // Build #468 (Jesse): leaving space for a planet must
+        // not ask "fly to space?" — the prompt only fires when
+        // the ship climbs back up to 1,000 FEET. ALT is in
+        // metres, so the trigger is 1,000 x 0.3048 = 304.8 m.
+        // It arms only after the ship has been below the
+        // rearm altitude (290 m, a small hysteresis under the
+        // trigger) in the sky: planet entry at the 1,000 m
+        // sky top, descent, terrain dips pushing ALT back up,
+        // and cruising above 1,000 ft never pop it. Answering
+        // NO disarms until the ship drops below rearm again.
+        public const float SkyCeilingPromptAltitude = 304.8f;
+        public const float SkyCeilingPromptRearmAltitude = 290f;
         public const float FlyMaxPitchAngle = 30f;
         public const float FlyPitchSlewRate = 90f;
         public const float FlyPitchLoopRate = 90f;
@@ -488,6 +494,14 @@ namespace Groundfire
         private int strategicIndex;
         private bool strategicBaseSteer;
         private bool strategicBaseThrottle;
+        // Build #468 (Jesse): underwater strategic autopilot —
+        // auto-fish + slow dive/ascend inside the safe depth
+        // band. strategicPitchInput is the gentle pitch command
+        // (throttle stays the cruise speed; the two were the
+        // same variable, which pitched the nose up all dive).
+        private float strategicPitchInput;
+        private float strategicDivePhase;
+        private float strategicTargetDepth = -1f;
 
         public void ToggleStrategicAutopilot()
         {
@@ -498,6 +512,7 @@ namespace Groundfire
             if (StrategicAutopilotActive)
             {
                 StrategicAutopilotActive = false;
+                OceanFishing.AutoFishing = false;
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("Autopilot off", 1.5f);
@@ -507,13 +522,14 @@ namespace Groundfire
             DisengageAutopilot();
             StrategicAutopilotActive = true;
             strategicTimer = 1.2f;
+            strategicTargetDepth = -1f;
             strategicBaseSteer = Mathf.Abs(InputProvider.Steer) > 0.2f;
             strategicBaseThrottle = Mathf.Abs(InputProvider.Throttle) > 0.2f;
             stopLatched = false;
             MobileControls.ClearStopLatch();
             if (HUD.IsCreated)
             {
-                string mode = IsDiving ? "diving"
+                string mode = IsDiving ? "auto-fishing, staying underwater"
                     : IsFlying ? (JumpGateSystem.IsInSpace ? "space flight" : "sky flight")
                     : "driving";
                 HUD.Instance.ShowMessage(
@@ -528,9 +544,151 @@ namespace Groundfire
                 return;
             }
             StrategicAutopilotActive = false;
+            OceanFishing.AutoFishing = false;
             if (toast && HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Autopilot off", 1.5f);
+            }
+        }
+
+        // Build #468 (Jesse): underwater strategic autopilot.
+        // Auto-fishes (OceanFishing.AutoFishing hooks + reels by
+        // itself), steers toward the fish, and otherwise cruises
+        // slowly diving and ascending between a shallow target
+        // and a deep target — always below the surface, never
+        // deeper than the safe depth for the vehicle as
+        // currently fitted (CrushDepth band, with a margin;
+        // a badly damaged hull stays shallower still), and
+        // never into the seabed/shore. No Plunge/NoseDive/
+        // BottomDrive maneuvers underwater any more — they
+        // could surface or over-dive. Rates/band margins are
+        // Jewel's calls.
+        private void UpdateStrategicDive(float dt,
+            ref float steer, ref float throttle, ref bool brake)
+        {
+            brake = false;
+            throttle = 0.35f;
+            OceanFishing.AutoFishing = true;
+            float minDepth;
+            float maxDepth;
+            CrushDepth.SafeDepthBandForCurrentVehicle(
+                out minDepth, out maxDepth);
+            // Current state: a hurt hull handles less pressure.
+            float hullFrac = health != null && health.MaxHealth > 0f
+                ? Mathf.Clamp01(health.Health / health.MaxHealth)
+                : 1f;
+            float safeMax = maxDepth * (0.55f + 0.45f * hullFrac);
+            float floorDepth = OceanBuilder.WaterY
+                - DiveFloorY(transform.position);
+            float shallow = Mathf.Max(minDepth + 8f, 15f);
+            float deep = Mathf.Min(safeMax - 25f, safeMax * 0.92f);
+            deep = Mathf.Min(deep, floorDepth - 12f);
+            if (deep < shallow + 10f)
+            {
+                // Shallow water / low safe depth: stay in what
+                // band there is, still submerged.
+                deep = Mathf.Max(8f, Mathf.Min(deep, floorDepth - 6f));
+                shallow = Mathf.Min(shallow, Mathf.Max(6f, deep - 4f));
+            }
+            // Slow dive/ascend cycle (~90 s), or hold near the
+            // fish's depth (clamped into the band) while hunting.
+            strategicDivePhase += dt * (Mathf.PI * 2f / 90f);
+            float cycle = 0.5f - 0.5f * Mathf.Cos(strategicDivePhase);
+            float targetDepth = Mathf.Lerp(shallow, deep, cycle);
+            bool haveFish = OceanFishing.AutoFishHasTarget;
+            Vector3 fishPos = OceanFishing.AutoFishTargetPosition;
+            if (haveFish)
+            {
+                float fishDepth = OceanBuilder.WaterY - fishPos.y;
+                targetDepth = Mathf.Clamp(fishDepth, shallow, deep);
+            }
+            // Rate-limit the target so the dive/ascend is slow
+            // even when the safe band is kilometres deep.
+            if (strategicTargetDepth < 0f)
+            {
+                strategicTargetDepth = Mathf.Clamp(
+                    Mathf.Max(0f, DiveDepth), shallow, deep);
+            }
+            strategicTargetDepth = Mathf.MoveTowards(
+                strategicTargetDepth, targetDepth, 2.5f * dt);
+            strategicTargetDepth = Mathf.Clamp(
+                strategicTargetDepth, shallow, deep);
+            float depth = Mathf.Max(0f, DiveDepth);
+            float depthError = strategicTargetDepth - depth;
+            // Gentle pitch toward the target depth (positive =
+            // nose up = ascend); hard limits override the cycle.
+            strategicPitchInput = Mathf.Clamp(
+                -depthError / 60f, -0.25f, 0.25f);
+            if (depth <= shallow && depthError < 0f)
+            {
+                strategicPitchInput = Mathf.Min(
+                    strategicPitchInput, -0.15f);
+            }
+            if (depth >= deep && depthError > 0f)
+            {
+                strategicPitchInput = Mathf.Max(
+                    strategicPitchInput, 0.15f);
+            }
+            // Steer: toward the fish when there is one (keep a
+            // little distance while reeling), else a slow weave.
+            steer = Mathf.Sin(Time.time * 0.35f) * 0.4f;
+            if (haveFish)
+            {
+                Vector3 toFish = fishPos - transform.position;
+                toFish.y = 0f;
+                float dist = toFish.magnitude;
+                if (dist > 1f)
+                {
+                    float want = Mathf.Atan2(toFish.x, toFish.z)
+                        * Mathf.Rad2Deg;
+                    float diff = Mathf.DeltaAngle(heading, want);
+                    steer = Mathf.Clamp(diff / 35f, -0.85f, 0.85f);
+                    if (OceanFishing.AutoFishHunting && dist < 25f)
+                    {
+                        throttle = 0.18f;
+                    }
+                }
+            }
+            // Shore / seabed ahead: turn away before the beach
+            // exit or the floor can take the vehicle out of
+            // the water. Probe ahead and to both sides.
+            Vector3 fwd = HeadingForward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude > 0.001f)
+            {
+                fwd.Normalize();
+                Vector3 probe = transform.position + fwd * 55f;
+                bool shoreAhead = !OceanBuilder.IsOutsideLandRect(probe)
+                    || TerrainGenerator.SampleHeight(probe.x, probe.z)
+                        > OceanBuilder.WaterY - 18f;
+                if (shoreAhead)
+                {
+                    Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+                    Vector3 probeR = transform.position
+                        + (fwd + right).normalized * 55f;
+                    Vector3 probeL = transform.position
+                        + (fwd - right).normalized * 55f;
+                    float hR = TerrainGenerator.SampleHeight(
+                        probeR.x, probeR.z);
+                    float hL = TerrainGenerator.SampleHeight(
+                        probeL.x, probeL.z);
+                    bool rBad = !OceanBuilder.IsOutsideLandRect(probeR);
+                    bool lBad = !OceanBuilder.IsOutsideLandRect(probeL);
+                    steer = (rBad || (!lBad && hL < hR)) ? -0.9f : 0.9f;
+                    throttle = 0.3f;
+                }
+            }
+            // Solid obstacle dead ahead (station, hull, rock).
+            RaycastHit hit;
+            Vector3 origin = transform.position + Vector3.up * 1.5f;
+            if (Physics.SphereCast(origin, 2.5f, HeadingForward,
+                    out hit, 28f, ~0, QueryTriggerInteraction.Ignore)
+                && hit.transform != transform
+                && !hit.transform.IsChildOf(transform))
+            {
+                float side = Vector3.Cross(HeadingForward,
+                    hit.point - transform.position).y;
+                steer = side > 0f ? -0.9f : 0.9f;
             }
         }
 
@@ -539,6 +697,13 @@ namespace Groundfire
         private void UpdateStrategicAutopilot(float dt,
             ref float steer, ref float throttle, ref bool brake)
         {
+            if (IsDiving)
+            {
+                UpdateStrategicDive(dt, ref steer,
+                    ref throttle, ref brake);
+                return;
+            }
+            OceanFishing.AutoFishing = false;
             brake = false;
             throttle = IsDiving ? 0.55f : IsFlying ? 0.65f : 0.6f;
             steer = Mathf.Sin(Time.time * 0.7f) * 0.55f;
@@ -5801,7 +5966,9 @@ namespace Groundfire
                 if (Mathf.Abs(steer) <= 0.2f) { strategicBaseSteer = false; }
                 if (Mathf.Abs(throttle) <= 0.2f) { strategicBaseThrottle = false; }
                 if (freshSteer || freshThrottle || brake
-                    || InputProvider.BoostHeld)
+                    || InputProvider.BoostHeld
+                    || (IsDiving && (InputProvider.DiveHeld
+                        || InputProvider.AscendHeld)))
                 {
                     CancelStrategicAutopilot(true);
                 }
@@ -6314,6 +6481,13 @@ namespace Groundfire
                 if (!inputBlocked && !stopLatched)
                 {
                     pitchInput = throttle;
+                    // Build #468: underwater autopilot pitch is
+                    // the gentle depth command, not the cruise
+                    // throttle.
+                    if (StrategicAutopilotActive && diving)
+                    {
+                        pitchInput = strategicPitchInput;
+                    }
                     if (InputProvider.ClimbHeld)
                     {
                         pitchInput = 1f;
@@ -6635,6 +6809,7 @@ namespace Groundfire
                 // vertical translation (movement override) and
                 // simply hold this attitude while they run.
                 bool manualDive = diving && !autopilotActive
+                    && !StrategicAutopilotActive
                     && maneuverTimer <= 0f && IsPlayerVehicle;
                 manualDiveFlight = manualDive;
                 divePitchInput = manualDive ? pitchInput : 0f;
@@ -8261,16 +8436,19 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Build #392 (Jesse): the 1,000 m sky ceiling asks
-        /// "Do you want to fly to space?" YES jumps to this
+        /// Build #392/#468 (Jesse): climbing back up to
+        /// 1,000 ft (304.8 m) asks "Do you want to fly to
+        /// space?" — never on planet entry/descent. YES jumps to this
         /// world's orbit (JumpGateSystem.RequestSkyAscent — the
         /// ground gate's own TeleportToSpace route, loading
         /// screen and station arrival included); NO stays in
         /// the sky. Repeat handling: fires once per manual
-        /// crossing into the ceiling, then stays disarmed until
-        /// the ship descends to SkyCeilingPromptRearmAltitude
-        /// (950 m) and climbs back — cruising at 1,000 m, or
-        /// dipping just under it, never re-pops the display.
+        /// ascending crossing of SkyCeilingPromptAltitude
+        /// (304.8 m), then stays disarmed until the ship
+        /// descends below SkyCeilingPromptRearmAltitude
+        /// (290 m) and climbs back — planet entry at the sky
+        /// top, descent, and cruising above 1,000 ft never
+        /// pop the display.
         /// Arrivals at the top of the sky never fire it
         /// (SyncHeading disarms; a crossing, not mere presence
         /// at the ceiling, is required). Manual flight only:
@@ -8301,6 +8479,10 @@ namespace Groundfire
                         HUD.Instance.HideSkyCeilingPrompt();
                     }
                 }
+                // Build #468: leaving the sky (space, ground,
+                // dive, dock) disarms — planet entry can never
+                // inherit an armed prompt from before space.
+                skyCeilingPromptArmed = false;
                 prevSkyAltitude = -1f;
                 return;
             }
@@ -8317,7 +8499,7 @@ namespace Groundfire
                 && !(GarageUI.Instance != null && GarageUI.Instance.IsOpen)
                 && !DialogueUI.IsDialogueOpen
                 && !PhotoMode.IsPhotoModeActive;
-            float trigger = FlyMaxAltitude - 0.05f;
+            float trigger = SkyCeilingPromptAltitude;
             if (skyCeilingPromptArmed && manual && !skyCeilingPromptOpen
                 && prevSkyAltitude >= 0f
                 && prevSkyAltitude < trigger
@@ -8783,6 +8965,7 @@ namespace Groundfire
             // without this guard a dive would be kicked into
             // drive mode mid-ocean.
             if (seabed > OceanBuilder.WaterY - DiveSubmergeDepth
+                && !StrategicAutopilotActive
                 && WorldData.WorldForX(pos.x) != WorldId.Water)
             {
                 IsDiving = false;
@@ -8820,7 +9003,8 @@ namespace Groundfire
             // same frame. Autopilot needs no handling here: any
             // ascent input disengages it in Update, and its dive leg
             // only ever descends.
-            if (IsPlayerVehicle && pos.y >= ceilingY - 0.05f
+            if (IsPlayerVehicle && !StrategicAutopilotActive
+                && pos.y >= ceilingY - 0.05f
                 && (InputProvider.AscendHeld || FlyPitchClimbing(flyPitch)
                     // 2026-12-01 (Jesse): DEST / AUTO from
                     // underwater — the autopilot's current waypoint
