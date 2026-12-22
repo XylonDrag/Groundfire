@@ -178,6 +178,23 @@ namespace Groundfire
             return ItemPurpose.Space;
         }
 
+        /// <summary>Build #473 (Jesse): commodity purpose
+        /// for the hangar ALL / SPACE / GROUND / SKY /
+        /// UNDERWATER category row, mirroring weapons:
+        /// Deep Odyssey goods (ids 96-133, the ocean game)
+        /// are Underwater; every other commodity (legacy,
+        /// GoF1/GoF2, Space Commander) is Space. No Ground
+        /// or Sky commodities exist in the catalogue yet,
+        /// so those categories list none — Jewel's call,
+        /// flagged. Id ranges match ItemOrigin.ForCommodity.</summary>
+        public static ItemPurpose ForCommodity(CommodityId id)
+        {
+            int v = (int)id;
+            return v >= 96 && v <= 133
+                ? ItemPurpose.Underwater
+                : ItemPurpose.Space;
+        }
+
         /// <summary>Row label, e.g. "Space · Missile",
         /// "Underwater · Torpedo", "All-purpose · Lava protection".</summary>
         public static string WeaponLabel(WeaponDef def)

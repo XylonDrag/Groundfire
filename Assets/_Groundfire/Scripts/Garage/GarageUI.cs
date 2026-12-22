@@ -364,15 +364,84 @@ namespace Groundfire
         {
             get { return selectedSlotEnv; }
         }
+
+        // Build #473 (Jesse): does an item purpose belong to
+        // the selected ALL / SPACE / GROUND / SKY /
+        // UNDERWATER category? ALL takes everything; an
+        // environment takes its own items plus all-purpose
+        // items (they fit every set, so they list in every
+        // environment — Jewel's call, flagged).
+        private bool EnvCategoryMatches(ItemPurpose purpose)
+        {
+            if (envCategoryAll
+                || purpose == ItemPurpose.AllPurpose)
+            {
+                return true;
+            }
+            SlotEnvironment required;
+            return ItemPurposes.RequiredEnvironment(purpose,
+                    out required)
+                && required == selectedSlotEnv;
+        }
+
+        private bool WeaponMatchesEnvCategory(WeaponDef def)
+        {
+            return def == null ? envCategoryAll
+                : EnvCategoryMatches(
+                    ItemPurposes.ForWeapon(def));
+        }
+
+        private bool EquipmentMatchesEnvCategory(
+            EquipmentDef def)
+        {
+            return def == null ? envCategoryAll
+                : EnvCategoryMatches(
+                    ItemPurposes.ForEquipment(def));
+        }
+
+        private bool CommodityMatchesEnvCategory(
+            CommodityId commodity)
+        {
+            return EnvCategoryMatches(
+                ItemPurposes.ForCommodity(commodity));
+        }
+
+        // Build #473: picking a purpose chip / category page
+        // keeps the environment row in step, so the two
+        // filters never fight (Space chip + Underwater row
+        // would list nothing). All-purpose has no single
+        // environment, so it leaves the row on ALL.
+        private void SyncEnvCategoryToPurpose(
+            ItemPurpose purpose)
+        {
+            SlotEnvironment required;
+            if (ItemPurposes.RequiredEnvironment(purpose,
+                    out required))
+            {
+                selectedSlotEnv = required;
+                envCategoryAll = false;
+            }
+            else
+            {
+                envCategoryAll = true;
+            }
+        }
         // Build #455: set the last bought weapon auto-fitted
         // into (may differ from selectedSlotEnv when that set
         // was full), for the bought-and-fitted message.
         private SlotEnvironment lastBuyFittedEnv = SlotEnvironment.Ground;
         // Build #448 (Jesse): Ship Stats ALL category — Space,
-        // Ground and Underwater (ocean) together. A viewing
-        // category only: selectedSlotEnv stays the set cargo
-        // FIT fits into. Opening Ship Stats starts on ALL.
-        private bool shipStatsAllSets = true;
+        // Ground and Underwater (ocean) together. Build #473
+        // (Jesse): the ALL / SPACE / GROUND / SKY / UNDERWATER
+        // category row is now on every hangar category —
+        // weapons, equipment and commodities alike — and it
+        // FILTERS the item lists: an environment shows only
+        // that environment's items (plus all-purpose items,
+        // which fit every set), ALL shows every category.
+        // A viewing category only: selectedSlotEnv stays the
+        // set cargo FIT / buy auto-fit fits into. Every
+        // garage visit and Ship Stats opening starts on ALL.
+        private bool envCategoryAll = true;
         // Build #444 (Jesse): two-tap confirm for UNEQUIP ALL —
         // the scope key armed by the first tap ("all|<key>",
         // "Primary|<key>", ...); the second tap on the same
@@ -625,6 +694,7 @@ namespace Groundfire
             selectedWeaponRole = null;
             weaponFittedOnly = false;
             selectedSlotEnv = SlotEnvironments.Current;
+            envCategoryAll = true; // build #473: lists start on ALL
             selectedEquipmentCategory = null;
             equipmentFittedOnly = false;
             selectedWeaponPurpose = null;
@@ -1694,6 +1764,7 @@ namespace Groundfire
                     categoryPageEntries.Add(MakeCategoryEntry("All",
                         total + " weapons", delegate
                         {
+                            envCategoryAll = true;
                             selectedWeaponRole = null;
                             selectedWeaponPurpose = null;
                             weaponFittedOnly = false;
@@ -1743,6 +1814,7 @@ namespace Groundfire
                             ItemPurposes.Label(purpose).ToUpperInvariant(),
                             purposeCounts[p] + " weapons", delegate
                             {
+                                SyncEnvCategoryToPurpose(purpose);
                                 selectedWeaponPurpose = purpose;
                                 selectedWeaponRole = null;
                                 weaponFittedOnly = false;
@@ -1784,6 +1856,7 @@ namespace Groundfire
                     categoryPageEntries.Add(MakeCategoryEntry("All",
                         total + " equipment items", delegate
                         {
+                            envCategoryAll = true;
                             selectedEquipmentCategory = null;
                             selectedEquipmentPurpose = null;
                             equipmentFittedOnly = false;
@@ -1855,6 +1928,7 @@ namespace Groundfire
                             ItemPurposes.Label(purpose).ToUpperInvariant(),
                             purposeCounts[p] + " items", delegate
                             {
+                                SyncEnvCategoryToPurpose(purpose);
                                 selectedEquipmentPurpose = purpose;
                                 selectedEquipmentCategory = null;
                                 equipmentFittedOnly = false;
@@ -1914,6 +1988,7 @@ namespace Groundfire
                     categoryPageEntries.Add(MakeCategoryEntry("All",
                         total + " commodities", delegate
                         {
+                            envCategoryAll = true;
                             selectedTradingCategory = null;
                         }));
                     categoryPageIndex = 0;
@@ -2260,6 +2335,12 @@ namespace Groundfire
                 if (selectedEquipmentPurpose.HasValue
                     && ItemPurposes.ForEquipment(def)
                         != selectedEquipmentPurpose.Value)
+                {
+                    continue;
+                }
+                // Build #473 (Jesse): ALL / environment
+                // category row filters the catalogue.
+                if (!EquipmentMatchesEnvCategory(def))
                 {
                     continue;
                 }
@@ -3861,6 +3942,7 @@ namespace Groundfire
 
         private void SetWeaponPurpose(ItemPurpose purpose)
         {
+            SyncEnvCategoryToPurpose(purpose);
             selectedWeaponPurpose = purpose;
             selectedWeaponRole = null;
             weaponFittedOnly = false;
@@ -3870,6 +3952,7 @@ namespace Groundfire
 
         private void SetEquipmentPurpose(ItemPurpose purpose)
         {
+            SyncEnvCategoryToPurpose(purpose);
             selectedEquipmentPurpose = purpose;
             selectedEquipmentCategory = null;
             equipmentFittedOnly = false;
@@ -4393,7 +4476,7 @@ namespace Groundfire
             shipStatsOpen = true;
             // Build #448 (Jesse): Ship Stats opens on the ALL
             // category (Space + Ground + Underwater together).
-            shipStatsAllSets = true;
+            envCategoryAll = true;
             RefreshTab();
         }
 
@@ -4486,7 +4569,7 @@ namespace Groundfire
                 + VehicleSlots.DescribeAll(equipKey);
             AddInfoRow(stats);
 
-            AddSlotEnvironmentRows(equipKey, true);
+            AddSlotEnvironmentRows(equipKey);
             if (owned)
             {
                 // Build #444 (Jesse): UNEQUIP ALL on Ship Stats
@@ -4507,7 +4590,7 @@ namespace Groundfire
             // fitted lists below. Build #448 (Jesse): it is
             // the ALL category's summary; a single-set
             // category shows just that set's fitted lists.
-            if (shipStatsAllSets)
+            if (envCategoryAll)
             {
                 AddShipStatsAllSection(weaponKey, equipKey,
                     isCurrentSelection);
@@ -4515,7 +4598,7 @@ namespace Groundfire
             for (int e = 0; e < SlotEnvironments.All.Length; e++)
             {
                 SlotEnvironment env = SlotEnvironments.All[e];
-                if (!shipStatsAllSets && env != selectedSlotEnv)
+                if (!envCategoryAll && env != selectedSlotEnv)
                 {
                     continue;
                 }
@@ -4615,7 +4698,8 @@ namespace Groundfire
                 bool anyRoleWeapon = false;
                 foreach (WeaponDef def in WeaponCatalogue.All)
                 {
-                    if (def == null || def.Role != cargoRoles[r] || !WeaponLoadoutStore.IsOwned(def.Id) || IsCargoWeaponHidden(def, weaponKey))
+                    if (def == null || def.Role != cargoRoles[r] || !WeaponLoadoutStore.IsOwned(def.Id) || IsCargoWeaponHidden(def, weaponKey)
+                        || !WeaponMatchesEnvCategory(def))
                     {
                         continue;
                     }
@@ -4632,7 +4716,8 @@ namespace Groundfire
             for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.All[i];
-                if (def == null)
+                if (def == null
+                    || !EquipmentMatchesEnvCategory(def))
                 {
                     continue;
                 }
@@ -5393,28 +5478,13 @@ namespace Groundfire
 
         private void AddShipUnequippedControls()
         {
-            AddInfoRow("FIT re-equips into the "
+            AddInfoRow(EnvCategoryInfoText()
+                + " FIT re-equips into the "
                 + SlotEnvironments.Label(selectedSlotEnv)
                 + " set. SELL sells unequipped copies only "
                 + "(60% refund) — fitted copies must be "
                 + "unequipped first.");
-            string[] labels = new string[]
-            {
-                "SPACE", "GROUND", "SKY", "UNDERWATER"
-            };
-            System.Action<int>[] actions =
-                new System.Action<int>[labels.Length];
-            for (int i = 0; i < labels.Length; i++)
-            {
-                SlotEnvironment env = SlotEnvironments.All[i];
-                actions[i] = delegate
-                {
-                    selectedSlotEnv = env;
-                    RefreshTabPreservingScroll();
-                };
-            }
-            AddCompactFilterRow(labels, (int)selectedSlotEnv,
-                actions);
+            AddEnvCategoryRow();
             AddPurchaseQuantityRow();
         }
 
@@ -5537,6 +5607,13 @@ namespace Groundfire
             for (int e = 0; e < SlotEnvironments.All.Length; e++)
             {
                 SlotEnvironment env = SlotEnvironments.All[e];
+                // Build #473 (Jesse): an environment category
+                // shows only that set's fitted section; ALL
+                // shows every set.
+                if (!envCategoryAll && env != selectedSlotEnv)
+                {
+                    continue;
+                }
                 SlotProfile envProfile = VehicleSlots.ForKey(detailKey, env);
                 int cap = categoryPageIndex == 1 ? envProfile.Primary
                     : categoryPageIndex == 2 ? envProfile.Secondary
@@ -5603,6 +5680,7 @@ namespace Groundfire
                 {
                     EquipmentDef def = EquipmentCatalogue.All[i];
                     if (def != null
+                        && EquipmentMatchesEnvCategory(def)
                         && UnequippedEquipmentCount(def) > 0)
                     {
                         unequippedGear.Add(def);
@@ -5636,6 +5714,7 @@ namespace Groundfire
                     WeaponCatalogue.ByRole(unequippedRole))
                 {
                     if (def != null
+                        && WeaponMatchesEnvCategory(def)
                         && UnequippedWeaponCount(def) > 0)
                     {
                         unequippedWeapons.Add(def);
@@ -5677,6 +5756,8 @@ namespace Groundfire
                 ? "Cargo — " + CommodityData.TradeCategoryLabel(
                     selectedCargoCategory.Value)
                 : "Cargo — All");
+            AddEnvCategoryRow();
+            AddInfoRow(EnvCategoryInfoText());
             EconomyManager economy = EconomyManager.Instance;
             if (economy == null)
             {
@@ -5715,7 +5796,9 @@ namespace Groundfire
                             continue;
                         }
                         int qty = economy.GetCargo(commodity);
-                        if (qty > 0)
+                        if (qty > 0
+                            && CommodityMatchesEnvCategory(
+                                commodity))
                         {
                             subTypes++;
                             subTons += qty;
@@ -5736,7 +5819,12 @@ namespace Groundfire
                             continue;
                         }
                         int qty = economy.GetCargo(commodity);
-                        if (qty <= 0) continue;
+                        if (qty <= 0
+                            || !CommodityMatchesEnvCategory(
+                                commodity))
+                        {
+                            continue;
+                        }
                         cargoRows++;
                         GameObject rowGO = AddRow(80f);
                         ItemIcons.AddIconChip(rowGO.transform,
@@ -5820,6 +5908,8 @@ namespace Groundfire
                     ? "\nAt your Kaamo Club, SELL stores into "
                         + "storage instead — no credits."
                     : ""));
+            AddEnvCategoryRow();
+            AddInfoRow(EnvCategoryInfoText());
             AddPurchaseQuantityRow();
             AddSellAllCommoditiesRow(economy);
 
@@ -5842,7 +5932,8 @@ namespace Groundfire
                         continue;
                     }
                     int qty = economy.GetCargo(commodity);
-                    if (qty > 0)
+                    if (qty > 0
+                        && CommodityMatchesEnvCategory(commodity))
                     {
                         subTypes++;
                         subTons += qty;
@@ -5862,7 +5953,11 @@ namespace Groundfire
                         continue;
                     }
                     int qty = economy.GetCargo(commodity);
-                    if (qty <= 0) continue;
+                    if (qty <= 0
+                        || !CommodityMatchesEnvCategory(commodity))
+                    {
+                        continue;
+                    }
                     commodityRows++;
                     GameObject rowGO = AddRow(80f);
                     ItemIcons.AddIconChip(rowGO.transform,
@@ -5891,7 +5986,11 @@ namespace Groundfire
             }
             if (commodityRows == 0)
             {
-                AddInfoRow("No commodities in the hold.");
+                AddInfoRow(envCategoryAll
+                    ? "No commodities in the hold."
+                    : "No " + SlotEnvironments.Label(selectedSlotEnv)
+                        + " commodities in the hold — tap ALL "
+                        + "for every category.");
             }
 
             // Tractor-recovered gear occupying cargo (build
@@ -5922,11 +6021,24 @@ namespace Groundfire
                 }
                 list.Add(looted[i]);
             }
+            int shownGear = 0;
             for (int i = 0; i < order.Count; i++)
             {
                 List<LootedCargoEntry> copies = byItem[order[i]];
                 bool isWeapon = copies[0].isWeapon;
                 string id = copies[0].id;
+                // Build #473 (Jesse): environment category
+                // filters recovered gear too.
+                bool gearMatches = isWeapon
+                    ? WeaponMatchesEnvCategory(
+                        WeaponCatalogue.Find(id))
+                    : EquipmentMatchesEnvCategory(
+                        EquipmentCatalogue.Find(id));
+                if (!gearMatches)
+                {
+                    continue;
+                }
+                shownGear++;
                 int tons = 0;
                 string perCopy = "";
                 for (int c = 0; c < copies.Count; c++)
@@ -5999,6 +6111,12 @@ namespace Groundfire
                     // Keep the info column left of the button.
                     info.transform.SetSiblingIndex(1);
                 }
+            }
+            if (shownGear == 0 && !envCategoryAll)
+            {
+                AddInfoRow("No " + SlotEnvironments.Label(selectedSlotEnv)
+                    + " recovered gear in the hold — tap ALL "
+                    + "for every category.");
             }
         }
 
@@ -7319,65 +7437,82 @@ namespace Groundfire
         /// Everything fitted/bought/unequipped on those tabs
         /// acts on the selected set; the set that applies in
         /// play follows the environment the ship is in.
-        /// Build #448 (Jesse): Ship Stats passes
-        /// includeAllCategory for a fourth ALL chip (Space +
-        /// Ground + Underwater together); the tabs keep the
-        /// three-set selector, since ALL is not a set
-        /// anything fits into.</summary>
-        private void AddSlotEnvironmentRows(string key,
-            bool includeAllCategory = false)
+        /// Build #448 (Jesse): Ship Stats ALL chip. Build
+        /// #473 (Jesse): ALL leads the row on every hangar
+        /// category and the row filters the item lists.</summary>
+        // Build #473 (Jesse): the ALL / SPACE / GROUND / SKY
+        // / UNDERWATER category row — ALL in front, on every
+        // hangar category (weapons, equipment, commodities).
+        // Tapping an environment filters the item lists to
+        // that environment (all-purpose items included);
+        // ALL shows every category. The row also picks the
+        // slot set being edited / fitted into. Purpose chip
+        // selections clear here so the filters never fight.
+        private void AddEnvCategoryRow()
         {
-            string[] labels = includeAllCategory
-                ? new string[]
-                {
-                    "ALL", "SPACE", "GROUND", "SKY",
-                    "UNDERWATER"
-                }
-                : new string[]
-                {
-                    "SPACE", "GROUND", "SKY", "UNDERWATER"
-                };
+            string[] labels = new string[]
+            {
+                "ALL", "SPACE", "GROUND", "SKY", "UNDERWATER"
+            };
             System.Action<int>[] actions =
                 new System.Action<int>[labels.Length];
-            int firstEnv = includeAllCategory ? 1 : 0;
-            if (includeAllCategory)
+            actions[0] = delegate
             {
-                actions[0] = delegate
-                {
-                    shipStatsAllSets = true;
-                    RefreshTabPreservingScroll();
-                };
-            }
+                envCategoryAll = true;
+                selectedWeaponPurpose = null;
+                selectedEquipmentPurpose = null;
+                RefreshSubcatBars();
+                RefreshTabPreservingScroll();
+            };
             for (int i = 0; i < SlotEnvironments.All.Length; i++)
             {
                 SlotEnvironment env = SlotEnvironments.All[i];
-                actions[firstEnv + i] = delegate
+                actions[1 + i] = delegate
                 {
                     selectedSlotEnv = env;
-                    shipStatsAllSets = false;
+                    envCategoryAll = false;
+                    selectedWeaponPurpose = null;
+                    selectedEquipmentPurpose = null;
+                    RefreshSubcatBars();
                     RefreshTabPreservingScroll();
                 };
             }
-            int active = includeAllCategory && shipStatsAllSets
-                ? 0 : firstEnv + (int)selectedSlotEnv;
+            int active = envCategoryAll
+                ? 0 : 1 + (int)selectedSlotEnv;
             AddCompactFilterRow(labels, active, actions);
-            if (includeAllCategory && shipStatsAllSets)
+        }
+
+        private string EnvCategoryInfoText()
+        {
+            return envCategoryAll
+                ? "ALL category — Space, Ground, Sky and "
+                    + "Underwater items together. Tap SPACE, "
+                    + "GROUND, SKY or UNDERWATER to show only "
+                    + "that category."
+                : "Showing only "
+                    + SlotEnvironments.Label(selectedSlotEnv)
+                    + " items (all-purpose items included). "
+                    + "Tap ALL for every category.";
+        }
+
+        private void AddSlotEnvironmentRows(string key)
+        {
+            AddEnvCategoryRow();
+            if (envCategoryAll)
             {
-                AddInfoRow("ALL category — Space, Ground, Sky "
-                    + "and Underwater (ocean) slot sets together "
-                    + "(active now: "
+                AddInfoRow(EnvCategoryInfoText()
+                    + " Slot sets together (active now: "
                     + SlotEnvironments.Label(
                         SlotEnvironments.Current)
                     + "). FIT from cargo below fits into the "
                     + SlotEnvironments.Label(selectedSlotEnv)
-                    + " set — tap SPACE, GROUND, SKY or "
-                    + "UNDERWATER "
-                    + "to view and edit one set.\n"
+                    + " set.\n"
                     + VehicleSlots.DescribeAll(key));
             }
             else
             {
-                AddInfoRow("Editing the "
+                AddInfoRow(EnvCategoryInfoText()
+                    + " Editing the "
                     + SlotEnvironments.Label(selectedSlotEnv)
                     + " slot set (active now: "
                     + SlotEnvironments.Label(
@@ -7671,6 +7806,7 @@ namespace Groundfire
             {
                 if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def))
                     && GarageStock.IsWeaponStocked(def, currentTown, WeaponLoadoutStore.OwnedCount(def.Id) > 0)
+                    && WeaponMatchesEnvCategory(def)
                     && (!purpose.HasValue
                         || ItemPurposes.ForWeapon(def) == purpose.Value)
                     && PassesBuyableOwnership(
@@ -11936,8 +12072,10 @@ namespace Groundfire
                     }
                 }
             }
+            AddEnvCategoryRow();
             AddCommodityOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
+            AddInfoRow(EnvCategoryInfoText());
             AddInfoRow(GarageStock.DescribeItems(currentTown));
             AddInfoRow("Prices here in " + DisplayTownName(currentTown) + ". Tap a commodity, pick a quantity below, then BUY or SELL — or SELL right on its row.");
             int commodityRows = 0;
@@ -11961,6 +12099,12 @@ namespace Groundfire
                 // 2026-12-02 (Jesse, build #33): subcategory filter.
                 if (selectedTradingCategory.HasValue
                     && CommodityData.CategoryOf(commodity) != selectedTradingCategory.Value)
+                {
+                    continue;
+                }
+                // Build #473 (Jesse): ALL / environment
+                // category row filters commodities too.
+                if (!CommodityMatchesEnvCategory(commodity))
                 {
                     continue;
                 }
@@ -12021,7 +12165,12 @@ namespace Groundfire
             }
             if (commodityRows == 0)
             {
-                AddInfoRow(commodityOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
+                AddInfoRow(!envCategoryAll
+                    ? "No " + SlotEnvironments.Label(selectedSlotEnv)
+                        + " commodities here — tap ALL for every "
+                        + "category. (Deep goods are Underwater; "
+                        + "the rest are Space.)"
+                    : commodityOwnershipFilter == VehicleOrigin.OwnershipFilter.Owned
                     ? "No owned commodities in this category yet — buy some under All or For Sale."
                     : "No commodities match the current filter.");
             }
