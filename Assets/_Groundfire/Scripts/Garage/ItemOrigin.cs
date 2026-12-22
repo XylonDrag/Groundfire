@@ -101,6 +101,12 @@ namespace Groundfire
             {
                 return Deep;
             }
+            // Build #474 (Jesse): sky commodities are
+            // GroundFire-native, like the legacy goods.
+            if (v >= 145 && v <= 204)
+            {
+                return BuiltInGame;
+            }
             if (v >= 134 && v <= 144)
             {
                 return SpaceCommander;

@@ -97,7 +97,7 @@ namespace Groundfire
     /// </summary>
     public static class CommodityData
     {
-        public const int CommodityCount = 145;
+        public const int CommodityCount = 205;
 
         // 2026-12-08 (build #292 — Trading freeze): total towns in
         // the TownId enum. Must match EconomyManager.TownCount.
@@ -260,6 +260,72 @@ namespace Groundfire
             450,   // Hardware (Space Cmdr; = Mechanical Supplies)
             370,   // Weapons (Space Cmdr; = Explosives)
             450,   // Ship Parts (Space Cmdr; = Mechanical Supplies)
+            // Build #474 (Jesse): 15 sky commodities, ids
+            // 145-159. Prices are Jewel's calls, scaled against
+            // comparable goods (Cloud Water near Water, Rainbow
+            // Prism Shards near Artefacts).
+            18,   // Cloud Water (Sky, build #474)
+            650,   // Storm Charge Cells (Sky, build #474)
+            95,   // High-Altitude Ice Crystals (Sky, build #474)
+            480,   // Aurora Gas (Sky, build #474)
+            720,   // Jet Stream Silk (Sky, build #474)
+            60,   // Sky Plankton (Sky, build #474)
+            210,   // Floating Island Timber (Sky, build #474)
+            340,   // Windstone (Sky, build #474)
+            160,   // Ozone Canisters (Sky, build #474)
+            890,   // Meteor Dust (Sky, build #474)
+            560,   // Cloud Coral (Sky, build #474)
+            430,   // Storm Petrel Feathers (Sky, build #474)
+            380,   // High-Altitude Herbs (Sky, build #474)
+            980,   // Solar Sail Cloth (Sky, build #474)
+            1250,   // Rainbow Prism Shards (Sky, build #474)
+            // Build #474 (Jesse): underwater 160-174, ground
+            // 175-189, space 190-204. Prices Jewel's calls.
+            1450,   // Abyssal Pearls (build #474)
+            320,   // Coral Shards (build #474)
+            85,   // Kelp Fiber (build #474)
+            640,   // Bioluminescent Gel (build #474)
+            520,   // Hydrothermal Minerals (build #474)
+            2100,   // Seabed Diamonds (build #474)
+            980,   // Trench Crystals (build #474)
+            140,   // Sea Grapes (build #474)
+            110,   // Brine Crystals (build #474)
+            260,   // Volcanic Glass (build #474)
+            430,   // Manganese Nodules (build #474)
+            1650,   // Sunken Relics (build #474)
+            380,   // Abyssal Oil (build #474)
+            560,   // Methane Hydrate (build #474)
+            290,   // Reef Resin (build #474)
+            240,   // Desert Glass (build #474)
+            180,   // Canyon Copper (build #474)
+            45,   // Mesa Clay (build #474)
+            35,   // Prairie Grain (build #474)
+            150,   // Forest Resin (build #474)
+            760,   // Mountain Crystal (build #474)
+            620,   // Alluvial Gold (build #474)
+            210,   // Obsidian Shards (build #474)
+            540,   // Amber Nuggets (build #474)
+            55,   // Cactus Fruit (build #474)
+            190,   // Wild Honey (build #474)
+            95,   // Timber Logs (build #474)
+            70,   // Granite Blocks (build #474)
+            40,   // Peat Moss (build #474)
+            130,   // Clay Pigments (build #474)
+            120,   // Asteroid Ice (build #474)
+            460,   // Comet Gas (build #474)
+            780,   // Solar Wind Particles (build #474)
+            690,   // Nebula Dust (build #474)
+            1850,   // Pulsar Crystals (build #474)
+            160,   // Lunar Regolith (build #474)
+            920,   // Helium-3 (build #474)
+            1340,   // Zero-G Crystals (build #474)
+            340,   // Interstellar Ice (build #474)
+            4800,   // Antimatter Motes (build #474)
+            2600,   // Quantum Foam (build #474)
+            3900,   // Neutron Matter (build #474)
+            1150,   // Cosmic Amber (build #474)
+            580,   // Radiation Cells (build #474)
+            720,   // Dark Ice (build #474)
         };
 
         // Legacy rows (ids 0-7): the hand-tuned table from the design doc,
@@ -455,6 +521,66 @@ namespace Groundfire
             TradeCategory.Industrial,  // Hardware (Space Cmdr)
             TradeCategory.Hazard,  // Weapons (Space Cmdr)
             TradeCategory.Industrial,  // Ship Parts (Space Cmdr)
+            TradeCategory.Water,  // Cloud Water (Sky)
+            TradeCategory.Energy,  // Storm Charge Cells (Sky)
+            TradeCategory.Water,  // High-Altitude Ice Crystals (Sky)
+            TradeCategory.Energy,  // Aurora Gas (Sky)
+            TradeCategory.Luxury,  // Jet Stream Silk (Sky)
+            TradeCategory.Food,  // Sky Plankton (Sky)
+            TradeCategory.Industrial,  // Floating Island Timber (Sky)
+            TradeCategory.Industrial,  // Windstone (Sky)
+            TradeCategory.Industrial,  // Ozone Canisters (Sky)
+            TradeCategory.Tech,  // Meteor Dust (Sky)
+            TradeCategory.Luxury,  // Cloud Coral (Sky)
+            TradeCategory.Luxury,  // Storm Petrel Feathers (Sky)
+            TradeCategory.Medical,  // High-Altitude Herbs (Sky)
+            TradeCategory.Tech,  // Solar Sail Cloth (Sky)
+            TradeCategory.Luxury,  // Rainbow Prism Shards (Sky)
+            TradeCategory.Luxury,  // Abyssal Pearls
+            TradeCategory.Luxury,  // Coral Shards
+            TradeCategory.Industrial,  // Kelp Fiber
+            TradeCategory.Tech,  // Bioluminescent Gel
+            TradeCategory.Industrial,  // Hydrothermal Minerals
+            TradeCategory.Luxury,  // Seabed Diamonds
+            TradeCategory.Tech,  // Trench Crystals
+            TradeCategory.Food,  // Sea Grapes
+            TradeCategory.Industrial,  // Brine Crystals
+            TradeCategory.Industrial,  // Volcanic Glass
+            TradeCategory.Industrial,  // Manganese Nodules
+            TradeCategory.Luxury,  // Sunken Relics
+            TradeCategory.Energy,  // Abyssal Oil
+            TradeCategory.Energy,  // Methane Hydrate
+            TradeCategory.Medical,  // Reef Resin
+            TradeCategory.Industrial,  // Desert Glass
+            TradeCategory.Industrial,  // Canyon Copper
+            TradeCategory.Industrial,  // Mesa Clay
+            TradeCategory.Food,  // Prairie Grain
+            TradeCategory.Medical,  // Forest Resin
+            TradeCategory.Luxury,  // Mountain Crystal
+            TradeCategory.Luxury,  // Alluvial Gold
+            TradeCategory.Industrial,  // Obsidian Shards
+            TradeCategory.Luxury,  // Amber Nuggets
+            TradeCategory.Food,  // Cactus Fruit
+            TradeCategory.Food,  // Wild Honey
+            TradeCategory.Industrial,  // Timber Logs
+            TradeCategory.Industrial,  // Granite Blocks
+            TradeCategory.Industrial,  // Peat Moss
+            TradeCategory.Luxury,  // Clay Pigments
+            TradeCategory.Water,  // Asteroid Ice
+            TradeCategory.Energy,  // Comet Gas
+            TradeCategory.Energy,  // Solar Wind Particles
+            TradeCategory.Tech,  // Nebula Dust
+            TradeCategory.Tech,  // Pulsar Crystals
+            TradeCategory.Industrial,  // Lunar Regolith
+            TradeCategory.Energy,  // Helium-3
+            TradeCategory.Luxury,  // Zero-G Crystals
+            TradeCategory.Water,  // Interstellar Ice
+            TradeCategory.Hazard,  // Antimatter Motes
+            TradeCategory.Tech,  // Quantum Foam
+            TradeCategory.Hazard,  // Neutron Matter
+            TradeCategory.Luxury,  // Cosmic Amber
+            TradeCategory.Energy,  // Radiation Cells
+            TradeCategory.Water,  // Dark Ice
         };
 
         private static readonly string[] displayNames = new string[]
@@ -604,6 +730,66 @@ namespace Groundfire
             "Hardware",
             "Weapons",
             "Ship Parts",
+            "Cloud Water",
+            "Storm Charge Cells",
+            "High-Altitude Ice Crystals",
+            "Aurora Gas",
+            "Jet Stream Silk",
+            "Sky Plankton",
+            "Floating Island Timber",
+            "Windstone",
+            "Ozone Canisters",
+            "Meteor Dust",
+            "Cloud Coral",
+            "Storm Petrel Feathers",
+            "High-Altitude Herbs",
+            "Solar Sail Cloth",
+            "Rainbow Prism Shards",
+            "Abyssal Pearls",
+            "Coral Shards",
+            "Kelp Fiber",
+            "Bioluminescent Gel",
+            "Hydrothermal Minerals",
+            "Seabed Diamonds",
+            "Trench Crystals",
+            "Sea Grapes",
+            "Brine Crystals",
+            "Volcanic Glass",
+            "Manganese Nodules",
+            "Sunken Relics",
+            "Abyssal Oil",
+            "Methane Hydrate",
+            "Reef Resin",
+            "Desert Glass",
+            "Canyon Copper",
+            "Mesa Clay",
+            "Prairie Grain",
+            "Forest Resin",
+            "Mountain Crystal",
+            "Alluvial Gold",
+            "Obsidian Shards",
+            "Amber Nuggets",
+            "Cactus Fruit",
+            "Wild Honey",
+            "Timber Logs",
+            "Granite Blocks",
+            "Peat Moss",
+            "Clay Pigments",
+            "Asteroid Ice",
+            "Comet Gas",
+            "Solar Wind Particles",
+            "Nebula Dust",
+            "Pulsar Crystals",
+            "Lunar Regolith",
+            "Helium-3",
+            "Zero-G Crystals",
+            "Interstellar Ice",
+            "Antimatter Motes",
+            "Quantum Foam",
+            "Neutron Matter",
+            "Cosmic Amber",
+            "Radiation Cells",
+            "Dark Ice",
         };
 
         public static int BasePrice(CommodityId commodity)
@@ -654,6 +840,26 @@ namespace Groundfire
             {
                 Debug.LogWarning("[CommodityData] Unknown commodity/town: " + c + "/" + t);
                 return 1.0f;
+            }
+            // Build #474 (Jesse): sky commodities are cheap at
+            // sky stations (where they are harvested) and dear
+            // elsewhere. Checked by town NAME so every world's
+            // sky station counts, not just the original column.
+            if (c >= 145)
+            {
+                // Cheap at its own environment's stations,
+                // dear elsewhere (Jewel's calls).
+                string townName = town.ToString();
+                bool skyTown = townName.Contains("SkyStation");
+                bool waterTown = townName.Contains("WaterStation")
+                    || townName.Contains("DeepStation");
+                bool spaceTown = townName.Contains("Station")
+                    && !skyTown && !waterTown;
+                bool groundTown = !townName.Contains("Station");
+                if (c <= 159) return skyTown ? 0.7f : 1.15f;
+                if (c <= 174) return waterTown ? 0.7f : 1.15f;
+                if (c <= 189) return groundTown ? 0.7f : 1.15f;
+                return spaceTown ? 0.7f : 1.15f;
             }
             if (t > 65)
             {

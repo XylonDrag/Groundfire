@@ -190,6 +190,12 @@ namespace Groundfire
         public static ItemPurpose ForCommodity(CommodityId id)
         {
             int v = (int)id;
+            // Build #474 (Jesse): sky 145-159, underwater
+            // 160-174, ground 175-189, space 190-204.
+            if (v >= 145 && v <= 159) return ItemPurpose.Sky;
+            if (v >= 160 && v <= 174)
+                return ItemPurpose.Underwater;
+            if (v >= 175 && v <= 189) return ItemPurpose.Ground;
             return v >= 96 && v <= 133
                 ? ItemPurpose.Underwater
                 : ItemPurpose.Space;
@@ -312,6 +318,30 @@ namespace Groundfire
                 case EquipmentCategory.SkyRepair: detail = "Repair drones"; break;
                 case EquipmentCategory.SkyWeaponMount: detail = "Aerial mount"; break;
                 case EquipmentCategory.SkyCamo: detail = "Cloud camo"; break;
+                case EquipmentCategory.SkyHarvestVapor:
+                case EquipmentCategory.SkyHarvestStorm:
+                case EquipmentCategory.SkyHarvestFlora:
+                case EquipmentCategory.SkyHarvestGather:
+                case EquipmentCategory.SkyHarvestCrystal:
+                    detail = "Sky harvester"; break;
+                case EquipmentCategory.UnderHarvestReef:
+                case EquipmentCategory.UnderHarvestKelp:
+                case EquipmentCategory.UnderHarvestDeep:
+                case EquipmentCategory.UnderHarvestTrench:
+                case EquipmentCategory.UnderHarvestSalvage:
+                    detail = "Underwater harvester"; break;
+                case EquipmentCategory.GroundHarvestDesert:
+                case EquipmentCategory.GroundHarvestCanyon:
+                case EquipmentCategory.GroundHarvestForest:
+                case EquipmentCategory.GroundHarvestMountain:
+                case EquipmentCategory.GroundHarvestPlains:
+                    detail = "Ground harvester"; break;
+                case EquipmentCategory.SpaceHarvestIce:
+                case EquipmentCategory.SpaceHarvestGas:
+                case EquipmentCategory.SpaceHarvestNebula:
+                case EquipmentCategory.SpaceHarvestCrystal:
+                case EquipmentCategory.SpaceHarvestRegolith:
+                    detail = "Space harvester"; break;
                 case EquipmentCategory.SpaceDrive: detail = "Ion drive"; break;
                 case EquipmentCategory.SpaceRcs: detail = "RCS grid"; break;
                 case EquipmentCategory.SpaceAccel: detail = "Accel coils"; break;

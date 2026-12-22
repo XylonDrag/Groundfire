@@ -548,6 +548,26 @@ namespace Groundfire
             // every garage/station stocks them (Jewel's call) —
             // random stock must never strand the drive.
             if (commodity == CommodityId.EnergyCells) return true;
+            // Build #474 (Jesse): sky commodities are always
+            // stocked at sky stations (their harvest market);
+            // elsewhere the usual random stock applies.
+            int cid = (int)commodity;
+            if (cid >= 145 && cid <= 204)
+            {
+                string tn = town.ToString();
+                bool skyTown = tn.Contains("SkyStation");
+                bool waterTown = tn.Contains("WaterStation")
+                    || tn.Contains("DeepStation");
+                bool spaceTown = tn.Contains("Station")
+                    && !skyTown && !waterTown;
+                bool groundTown = !tn.Contains("Station");
+                if (cid <= 159 && skyTown) return true;
+                if (cid >= 160 && cid <= 174 && waterTown)
+                    return true;
+                if (cid >= 175 && cid <= 189 && groundTown)
+                    return true;
+                if (cid >= 190 && spaceTown) return true;
+            }
             return IsItemStocked("commodity_" + (int)commodity,
                 CommodityData.DisplayName(commodity), town, owned);
         }

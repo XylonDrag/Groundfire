@@ -54,7 +54,22 @@ namespace Groundfire
         UnderJet, UnderRudder, UnderBallast, UnderBrakes,
         UnderBoost, UnderPlating, UnderShield, UnderSonar,
         UnderRepair, UnderWeaponMount, UnderTractor,
-        UnderCamo }
+        UnderCamo,
+        // Build #474 (Jesse): sky commodity harvesters — five
+        // grouped harvester categories, one per commodity
+        // family, so the whole set can fit together in the
+        // Sky slot set. Appended last, nothing renumbered.
+        SkyHarvestVapor, SkyHarvestStorm, SkyHarvestFlora,
+        SkyHarvestGather, SkyHarvestCrystal,
+        // Build #474 (Jesse): underwater / ground / space
+        // commodity harvesters, five grouped categories each.
+        UnderHarvestReef, UnderHarvestKelp, UnderHarvestDeep,
+        UnderHarvestTrench, UnderHarvestSalvage,
+        GroundHarvestDesert, GroundHarvestCanyon,
+        GroundHarvestForest, GroundHarvestMountain,
+        GroundHarvestPlains,
+        SpaceHarvestIce, SpaceHarvestGas, SpaceHarvestNebula,
+        SpaceHarvestCrystal, SpaceHarvestRegolith }
 
     /// <summary>What an equipment item does in Groundfire. None = buyable
     /// and fittable, but the GoF2 effect has no equivalent here — the reason
@@ -570,6 +585,35 @@ namespace Groundfire
             new EquipmentDef("gf_underwater_010", 10, "Deep Weapon Mount", EquipmentCategory.UnderWeaponMount, EquipmentEffectKind.WeaponMod, 15, 10, 9400, 9400, "Underwater equipment — fits in the Underwater set only. A pressure-stabilized deep weapon mount: +15% gun damage, +10% fire rate."),
             new EquipmentDef("gf_underwater_011", 11, "Salvage Winch Array", EquipmentCategory.UnderTractor, EquipmentEffectKind.None, 2, 0, 10200, 10200, "Underwater equipment — fits in the Underwater set only. A salvage winch array that reels in cargo crates from destroyed NPCs like a tractor beam, 2 at a time, when no tractor beam is fitted."),
             new EquipmentDef("gf_underwater_012", 12, "Kelp Camo", EquipmentCategory.UnderCamo, EquipmentEffectKind.None, 25, 30, 12200, 12200, "Underwater equipment — fits in the Underwater set only. Adaptive kelp camo that blends into the reef: STEALTH hides you for 25 s, 30 s recharge."),
+            // --- Sky commodity harvesters (gf_sky_harvest_001-005, ---
+            // --- build #474, Jesse). EffectValue = harvest range ---
+            // --- in metres, EffectValue2 = tons per crate. Fly ---
+            // --- within range of a matching sky node and the ---
+            // --- harvester cuts a floating crate loose; any ---
+            // --- tractor beam (AB-1 to AB-4) then draws it in. ---
+            // --- Prices / stats are Jewel's calls. ---
+            new EquipmentDef("gf_sky_harvest_001", 101, "Cloud Vapor Scoop", EquipmentCategory.SkyHarvestVapor, EquipmentEffectKind.None, 260, 8, 5400, 5400, "Sky harvester — fits in the Sky set only. Condenser scoops that wring Cloud Water, High-Altitude Ice Crystals and Ozone Canisters out of sky nodes within 260 m, 8 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_sky_harvest_002", 102, "Storm Charge Collector", EquipmentCategory.SkyHarvestStorm, EquipmentEffectKind.None, 240, 6, 8900, 8900, "Sky harvester — fits in the Sky set only. Lightning rods and aurora traps that bottle Storm Charge Cells, Aurora Gas and Meteor Dust from sky nodes within 240 m, 6 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_sky_harvest_003", 103, "Sky Flora Harvester", EquipmentCategory.SkyHarvestFlora, EquipmentEffectKind.None, 240, 7, 6700, 6700, "Sky harvester — fits in the Sky set only. Fine nets and shears that gather Jet Stream Silk, Sky Plankton and High-Altitude Herbs from sky nodes within 240 m, 7 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_sky_harvest_004", 104, "Sky Gatherer Rig", EquipmentCategory.SkyHarvestGather, EquipmentEffectKind.None, 220, 10, 7200, 7200, "Sky harvester — fits in the Sky set only. Saws, grapples and feather combs that take Floating Island Timber, Cloud Coral and Storm Petrel Feathers from sky nodes within 220 m, 10 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_sky_harvest_005", 105, "Wind Crystal Cutter", EquipmentCategory.SkyHarvestCrystal, EquipmentEffectKind.None, 220, 5, 9800, 9800, "Sky harvester — fits in the Sky set only. Resonance cutters and a sky loom that free Windstone, Solar Sail Cloth and Rainbow Prism Shards from sky nodes within 220 m, 5 t a crate. Harvest first, then tractor the crate in."),
+            // --- Underwater / ground / space harvesters ---
+            // --- (build #474, Jesse; same rules as sky). ---
+            new EquipmentDef("gf_underwater_harvest_001", 101, "Reef Gatherer", EquipmentCategory.UnderHarvestReef, EquipmentEffectKind.None, 220, 8, 6800, 6800, "Underwater harvester — fits in the Underwater set only. Harvests Abyssal Pearls, Coral Shards and Sea Grapes from underwater nodes within 220 m, 8 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_underwater_harvest_002", 102, "Kelp Harvester", EquipmentCategory.UnderHarvestKelp, EquipmentEffectKind.None, 240, 9, 5900, 5900, "Underwater harvester — fits in the Underwater set only. Harvests Kelp Fiber, Bioluminescent Gel and Reef Resin from underwater nodes within 240 m, 9 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_underwater_harvest_003", 103, "Deep Sea Miner", EquipmentCategory.UnderHarvestDeep, EquipmentEffectKind.None, 220, 10, 8400, 8400, "Underwater harvester — fits in the Underwater set only. Harvests Hydrothermal Minerals, Manganese Nodules and Volcanic Glass from underwater nodes within 220 m, 10 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_underwater_harvest_004", 104, "Trench Crystal Cutter", EquipmentCategory.UnderHarvestTrench, EquipmentEffectKind.None, 200, 5, 10900, 10900, "Underwater harvester — fits in the Underwater set only. Harvests Seabed Diamonds, Trench Crystals and Brine Crystals from underwater nodes within 200 m, 5 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_underwater_harvest_005", 105, "Abyssal Salvage Dredge", EquipmentCategory.UnderHarvestSalvage, EquipmentEffectKind.None, 220, 7, 9600, 9600, "Underwater harvester — fits in the Underwater set only. Harvests Sunken Relics, Abyssal Oil and Methane Hydrate from underwater nodes within 220 m, 7 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_harvest_001", 101, "Desert Gatherer", EquipmentCategory.GroundHarvestDesert, EquipmentEffectKind.None, 220, 8, 5200, 5200, "Ground harvester — fits in the Ground set only. Harvests Desert Glass, Cactus Fruit and Clay Pigments from ground nodes within 220 m, 8 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_harvest_002", 102, "Canyon Miner", EquipmentCategory.GroundHarvestCanyon, EquipmentEffectKind.None, 220, 11, 6400, 6400, "Ground harvester — fits in the Ground set only. Harvests Canyon Copper, Mesa Clay and Granite Blocks from ground nodes within 220 m, 11 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_harvest_003", 103, "Forest Harvester", EquipmentCategory.GroundHarvestForest, EquipmentEffectKind.None, 240, 9, 6100, 6100, "Ground harvester — fits in the Ground set only. Harvests Forest Resin, Wild Honey and Timber Logs from ground nodes within 240 m, 9 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_harvest_004", 104, "Mountain Crystal Cutter", EquipmentCategory.GroundHarvestMountain, EquipmentEffectKind.None, 200, 6, 9200, 9200, "Ground harvester — fits in the Ground set only. Harvests Mountain Crystal, Obsidian Shards and Amber Nuggets from ground nodes within 200 m, 6 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_ground_harvest_005", 105, "Plains Gatherer", EquipmentCategory.GroundHarvestPlains, EquipmentEffectKind.None, 260, 10, 4800, 4800, "Ground harvester — fits in the Ground set only. Harvests Prairie Grain, Alluvial Gold and Peat Moss from ground nodes within 260 m, 10 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_space_harvest_001", 101, "Asteroid Ice Miner", EquipmentCategory.SpaceHarvestIce, EquipmentEffectKind.None, 260, 9, 8800, 8800, "Space harvester — fits in the Space set only. Harvests Asteroid Ice, Interstellar Ice and Dark Ice from space nodes within 260 m, 9 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_space_harvest_002", 102, "Comet Gas Collector", EquipmentCategory.SpaceHarvestGas, EquipmentEffectKind.None, 280, 7, 10400, 10400, "Space harvester — fits in the Space set only. Harvests Comet Gas, Helium-3 and Solar Wind Particles from space nodes within 280 m, 7 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_space_harvest_003", 103, "Nebula Scoop", EquipmentCategory.SpaceHarvestNebula, EquipmentEffectKind.None, 280, 6, 11800, 11800, "Space harvester — fits in the Space set only. Harvests Nebula Dust, Quantum Foam and Cosmic Amber from space nodes within 280 m, 6 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_space_harvest_004", 104, "Pulsar Crystal Cutter", EquipmentCategory.SpaceHarvestCrystal, EquipmentEffectKind.None, 240, 5, 13900, 13900, "Space harvester — fits in the Space set only. Harvests Pulsar Crystals, Zero-G Crystals and Neutron Matter from space nodes within 240 m, 5 t a crate. Harvest first, then tractor the crate in."),
+            new EquipmentDef("gf_space_harvest_005", 105, "Regolith Dredge", EquipmentCategory.SpaceHarvestRegolith, EquipmentEffectKind.None, 260, 8, 9700, 9700, "Space harvester — fits in the Space set only. Harvests Lunar Regolith, Radiation Cells and Antimatter Motes from space nodes within 260 m, 8 t a crate. Harvest first, then tractor the crate in."),
         };
 
         private static Dictionary<string, EquipmentDef> byId;

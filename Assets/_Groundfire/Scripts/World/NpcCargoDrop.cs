@@ -139,10 +139,31 @@ namespace Groundfire
             load.Commodity = CommodityId.Scrap;
             if (load.Kind == DropKind.Commodity)
             {
+                // Build #474 (Jesse): an NPC destroyed in the
+                // sky usually carries sky commodities (ids
+                // 145-159) — half of sky commodity rolls come
+                // from the sky list, so any tractor beam can
+                // pull sky goods in from sky kills too.
+                int envLo = -1;
+                if (Random.value < 0.5f)
+                {
+                    switch (SlotEnvironments.Current)
+                    {
+                        case SlotEnvironment.Sky: envLo = 145; break;
+                        case SlotEnvironment.Underwater:
+                            envLo = 160; break;
+                        case SlotEnvironment.Ground:
+                            envLo = 175; break;
+                        case SlotEnvironment.Space:
+                            envLo = 190; break;
+                    }
+                }
                 for (int tries = 0; tries < 20; tries++)
                 {
-                    load.Commodity = (CommodityId)Random.Range(
-                        0, CommodityData.CommodityCount);
+                    load.Commodity = envLo >= 0
+                        ? (CommodityId)Random.Range(envLo, envLo + 15)
+                        : (CommodityId)Random.Range(
+                            0, CommodityData.CommodityCount);
                     if (CommodityData.BasePrice(load.Commodity) > 0)
                     {
                         break;

@@ -1,0 +1,630 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Build #474 (Jesse): commodity harvesting in every
+    /// environment. Sixty new commodities — 15 sky (145-159),
+    /// 15 underwater (160-174, non-fish), 15 ground (175-189),
+    /// 15 space (190-204) — grow / gather at nodes in EVERY
+    /// world (Jesse's every-world rule), in the matching
+    /// environment. A node is only harvested by its matching
+    /// harvester equipment (five grouped harvesters per
+    /// environment, fitted in that environment's slot set):
+    /// stay within the harvester's range and it cuts a
+    /// floating crate loose after a few seconds — harvested
+    /// FIRST, then any tractor beam (AB-1 Retractor, AB-2
+    /// Glue Gun, AB-3 Kingfisher, AB-4 Octopus) draws the
+    /// crate in, exactly like an NPC cargo drop, because the
+    /// crate IS an NpcCargoDrop. One self-bootstrapping
+    /// runtime component (the EquipmentSystems pattern — no
+    /// scene edit). Node layout is deterministic per world +
+    /// environment, anchored where the player first enters
+    /// that environment so nodes are always reachable; a
+    /// harvested node regrows after 3 minutes. Counts /
+    /// ranges / yields / regrow are Jewel's calls.
+    /// </summary>
+    public class CommodityHarvest : MonoBehaviour
+    {
+        public const float HarvestSeconds = 4f;
+        public const float RegrowSeconds = 180f;
+        public const float HintRange = 420f;
+
+        private static CommodityHarvest instance;
+
+        private class HarvestNode
+        {
+            public GameObject Root;
+            public Transform Billboard;
+            public Vector3 Pos;
+            public CommodityId Commodity;
+            public EquipmentCategory Harvester;
+            public string HarvesterName;
+            public Color Tint;
+            public float Regrow;
+            public float Progress;
+        }
+
+        // Per-environment node tables: 15 commodities in
+        // harvester groups of three (Jewel's grouping).
+        private static readonly CommodityId[] SkyCommodities =
+        {
+            CommodityId.CloudWater,
+            CommodityId.HighAltitudeIceCrystals,
+            CommodityId.OzoneCanisters,
+            CommodityId.StormChargeCells,
+            CommodityId.AuroraGas,
+            CommodityId.MeteorDust,
+            CommodityId.JetStreamSilk,
+            CommodityId.SkyPlankton,
+            CommodityId.HighAltitudeHerbs,
+            CommodityId.FloatingIslandTimber,
+            CommodityId.CloudCoral,
+            CommodityId.StormPetrelFeathers,
+            CommodityId.Windstone,
+            CommodityId.SolarSailCloth,
+            CommodityId.RainbowPrismShards,
+        };
+        private static readonly CommodityId[] UnderCommodities =
+        {
+            CommodityId.AbyssalPearls,
+            CommodityId.CoralShards,
+            CommodityId.SeaGrapes,
+            CommodityId.KelpFiber,
+            CommodityId.BioluminescentGel,
+            CommodityId.ReefResin,
+            CommodityId.HydrothermalMinerals,
+            CommodityId.ManganeseNodules,
+            CommodityId.VolcanicGlass,
+            CommodityId.SeabedDiamonds,
+            CommodityId.TrenchCrystals,
+            CommodityId.BrineCrystals,
+            CommodityId.SunkenRelics,
+            CommodityId.AbyssalOil,
+            CommodityId.MethaneHydrate,
+        };
+        private static readonly CommodityId[] GroundCommodities =
+        {
+            CommodityId.DesertGlass,
+            CommodityId.CactusFruit,
+            CommodityId.ClayPigments,
+            CommodityId.CanyonCopper,
+            CommodityId.MesaClay,
+            CommodityId.GraniteBlocks,
+            CommodityId.ForestResin,
+            CommodityId.WildHoney,
+            CommodityId.TimberLogs,
+            CommodityId.MountainCrystal,
+            CommodityId.ObsidianShards,
+            CommodityId.AmberNuggets,
+            CommodityId.PrairieGrain,
+            CommodityId.AlluvialGold,
+            CommodityId.PeatMoss,
+        };
+        private static readonly CommodityId[] SpaceCommodities =
+        {
+            CommodityId.AsteroidIce,
+            CommodityId.InterstellarIce,
+            CommodityId.DarkIce,
+            CommodityId.CometGas,
+            CommodityId.Helium3,
+            CommodityId.SolarWindParticles,
+            CommodityId.NebulaDust,
+            CommodityId.QuantumFoam,
+            CommodityId.CosmicAmber,
+            CommodityId.PulsarCrystals,
+            CommodityId.ZeroGCrystals,
+            CommodityId.NeutronMatter,
+            CommodityId.LunarRegolith,
+            CommodityId.RadiationCells,
+            CommodityId.AntimatterMotes,
+        };
+
+        private static readonly EquipmentCategory[] SkyHarvesters =
+        {
+            EquipmentCategory.SkyHarvestVapor,
+            EquipmentCategory.SkyHarvestStorm,
+            EquipmentCategory.SkyHarvestFlora,
+            EquipmentCategory.SkyHarvestGather,
+            EquipmentCategory.SkyHarvestCrystal,
+        };
+        private static readonly EquipmentCategory[] UnderHarvesters =
+        {
+            EquipmentCategory.UnderHarvestReef,
+            EquipmentCategory.UnderHarvestKelp,
+            EquipmentCategory.UnderHarvestDeep,
+            EquipmentCategory.UnderHarvestTrench,
+            EquipmentCategory.UnderHarvestSalvage,
+        };
+        private static readonly EquipmentCategory[] GroundHarvesters =
+        {
+            EquipmentCategory.GroundHarvestDesert,
+            EquipmentCategory.GroundHarvestCanyon,
+            EquipmentCategory.GroundHarvestForest,
+            EquipmentCategory.GroundHarvestMountain,
+            EquipmentCategory.GroundHarvestPlains,
+        };
+        private static readonly EquipmentCategory[] SpaceHarvesters =
+        {
+            EquipmentCategory.SpaceHarvestIce,
+            EquipmentCategory.SpaceHarvestGas,
+            EquipmentCategory.SpaceHarvestNebula,
+            EquipmentCategory.SpaceHarvestCrystal,
+            EquipmentCategory.SpaceHarvestRegolith,
+        };
+
+        private static readonly string[] SkyHarvesterNames =
+        {
+            "Cloud Vapor Scoop", "Storm Charge Collector",
+            "Sky Flora Harvester", "Sky Gatherer Rig",
+            "Wind Crystal Cutter",
+        };
+        private static readonly string[] UnderHarvesterNames =
+        {
+            "Reef Gatherer", "Kelp Harvester",
+            "Deep Sea Miner", "Trench Crystal Cutter",
+            "Abyssal Salvage Dredge",
+        };
+        private static readonly string[] GroundHarvesterNames =
+        {
+            "Desert Gatherer", "Canyon Miner",
+            "Forest Harvester", "Mountain Crystal Cutter",
+            "Plains Gatherer",
+        };
+        private static readonly string[] SpaceHarvesterNames =
+        {
+            "Asteroid Ice Miner", "Comet Gas Collector",
+            "Nebula Scoop", "Pulsar Crystal Cutter",
+            "Regolith Dredge",
+        };
+
+        private readonly List<HarvestNode> nodes =
+            new List<HarvestNode>();
+        private WorldId nodeWorld;
+        private SlotEnvironment nodeEnv;
+        private bool nodesBuilt;
+        private LineRenderer harvestBeam;
+        private float hintTimer;
+        private HarvestNode activeNode;
+
+        [RuntimeInitializeOnLoadMethod(
+            RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Bootstrap()
+        {
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("CommodityHarvest");
+            DontDestroyOnLoad(go);
+            instance = go.AddComponent<CommodityHarvest>();
+        }
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this)
+            {
+                instance = null;
+            }
+        }
+
+        private static void Toast(string message)
+        {
+            if (HUD.IsCreated && HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage(message, 3.5f);
+            }
+        }
+
+        private static SlotEnvironment CurrentEnv(
+            VehicleController player)
+        {
+            if (JumpGateSystem.IsInSpace)
+            {
+                return SlotEnvironment.Space;
+            }
+            if (player.IsDiving || player.IsOnWaterSurface())
+            {
+                return SlotEnvironment.Underwater;
+            }
+            if (player.IsFlying)
+            {
+                return SlotEnvironment.Sky;
+            }
+            return SlotEnvironment.Ground;
+        }
+
+        private void Update()
+        {
+            GameManager gm = GameManager.Instance;
+            VehicleController player = gm != null
+                ? gm.PlayerVehicle : null;
+            if (player == null || GarageUI.GarageOpen)
+            {
+                SetNodesVisible(false);
+                HideBeam();
+                activeNode = null;
+                return;
+            }
+            SlotEnvironment env = CurrentEnv(player);
+            if (!nodesBuilt || nodeWorld != GameManager.CurrentWorld
+                || nodeEnv != env)
+            {
+                BuildNodes(player.transform.position, env);
+            }
+            SetNodesVisible(true);
+            TickHarvest(player, env, Time.deltaTime);
+        }
+
+        private void SetNodesVisible(bool visible)
+        {
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i].Root != null)
+                {
+                    bool show = visible && nodes[i].Regrow <= 0f;
+                    if (nodes[i].Root.activeSelf != show)
+                    {
+                        nodes[i].Root.SetActive(show);
+                    }
+                }
+            }
+        }
+
+        private static void TablesFor(SlotEnvironment env,
+            out CommodityId[] commodities,
+            out EquipmentCategory[] harvesters,
+            out string[] harvesterNames)
+        {
+            switch (env)
+            {
+                case SlotEnvironment.Underwater:
+                    commodities = UnderCommodities;
+                    harvesters = UnderHarvesters;
+                    harvesterNames = UnderHarvesterNames;
+                    break;
+                case SlotEnvironment.Ground:
+                    commodities = GroundCommodities;
+                    harvesters = GroundHarvesters;
+                    harvesterNames = GroundHarvesterNames;
+                    break;
+                case SlotEnvironment.Space:
+                    commodities = SpaceCommodities;
+                    harvesters = SpaceHarvesters;
+                    harvesterNames = SpaceHarvesterNames;
+                    break;
+                default:
+                    commodities = SkyCommodities;
+                    harvesters = SkyHarvesters;
+                    harvesterNames = SkyHarvesterNames;
+                    break;
+            }
+        }
+
+        private void BuildNodes(Vector3 anchor,
+            SlotEnvironment env)
+        {
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i].Root != null)
+                {
+                    Destroy(nodes[i].Root);
+                }
+            }
+            nodes.Clear();
+            nodeWorld = GameManager.CurrentWorld;
+            nodeEnv = env;
+            nodesBuilt = true;
+            CommodityId[] commodities;
+            EquipmentCategory[] harvesters;
+            string[] harvesterNames;
+            TablesFor(env, out commodities, out harvesters,
+                out harvesterNames);
+            // Deterministic per world + environment: same
+            // layout every visit, anchored around the first
+            // position in that environment so the ring is
+            // always reachable. One node per commodity.
+            System.Random rng = new System.Random(
+                (int)nodeWorld * 104729 + (int)env * 7919 + 474);
+            float sectorBase = (float)(rng.NextDouble()
+                * System.Math.PI * 2.0);
+            for (int i = 0; i < commodities.Length; i++)
+            {
+                float angle = sectorBase
+                    + i * (float)(System.Math.PI * 2.0
+                        / commodities.Length)
+                    + ((float)rng.NextDouble() - 0.5f) * 0.25f;
+                float radius = 650f
+                    + (float)rng.NextDouble() * 1750f;
+                float yOff;
+                switch (env)
+                {
+                    case SlotEnvironment.Sky:
+                        yOff = 40f
+                            + (float)rng.NextDouble() * 300f;
+                        break;
+                    case SlotEnvironment.Underwater:
+                        yOff = -20f
+                            - (float)rng.NextDouble() * 160f;
+                        break;
+                    case SlotEnvironment.Space:
+                        yOff = (float)rng.NextDouble() * 600f
+                            - 300f;
+                        break;
+                    default: // Ground: just above the surface
+                        yOff = 6f;
+                        break;
+                }
+                Vector3 pos = anchor + new Vector3(
+                    Mathf.Cos(angle) * radius, yOff,
+                    Mathf.Sin(angle) * radius);
+                if (env == SlotEnvironment.Ground)
+                {
+                    pos.y = anchor.y + 6f;
+                }
+                int group = i / 3;
+                nodes.Add(BuildNode(commodities[i],
+                    harvesters[group], harvesterNames[group],
+                    pos, rng));
+            }
+        }
+
+        private HarvestNode BuildNode(CommodityId commodity,
+            EquipmentCategory harvester, string harvesterName,
+            Vector3 pos, System.Random rng)
+        {
+            // Stable tint from the commodity id.
+            int h = (int)commodity * 1103515245 + 12345;
+            float hue = ((h & 0x7fffffff) % 360) / 360f;
+            Color tint = Color.HSVToRGB(hue, 0.55f, 1f);
+            GameObject root = new GameObject("HarvestNode");
+            root.transform.SetParent(transform, false);
+            root.transform.position = pos;
+            // Puffs in the commodity's tint, like the plasma
+            // clouds but smaller and brighter — a node should
+            // read from a few hundred metres.
+            for (int j = 0; j < 5; j++)
+            {
+                GameObject puff = GameObject.CreatePrimitive(
+                    PrimitiveType.Sphere);
+                puff.name = "HarvestNodePuff";
+                Object.Destroy(puff.GetComponent<Collider>());
+                puff.transform.SetParent(root.transform, false);
+                puff.transform.localPosition = new Vector3(
+                    (float)rng.NextDouble() * 46f - 23f,
+                    (float)rng.NextDouble() * 22f - 11f,
+                    (float)rng.NextDouble() * 46f - 23f);
+                float size = 26f
+                    + (float)rng.NextDouble() * 26f;
+                puff.transform.localScale = Vector3.one * size;
+                Color puffColor = tint;
+                puffColor.a = 0.16f
+                    + (float)rng.NextDouble() * 0.12f;
+                MeshRenderer puffRenderer =
+                    puff.GetComponent<MeshRenderer>();
+                puffRenderer.sharedMaterial =
+                    JumpGateSystem.MakeTransparentUnlit(puffColor);
+                puffRenderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
+                puffRenderer.receiveShadows = false;
+            }
+            // Billboard icon + label, same pattern as cargo
+            // drops: what it is, and which harvester cuts it.
+            GameObject bb = new GameObject("HarvestNodeBillboard");
+            bb.transform.SetParent(root.transform, false);
+            bb.transform.localPosition = new Vector3(0f, 16f, 0f);
+            Sprite icon = ItemIcons.ForCommodity(commodity);
+            if (icon != null)
+            {
+                GameObject iconObj =
+                    new GameObject("HarvestNodeIcon");
+                iconObj.transform.SetParent(bb.transform, false);
+                iconObj.transform.localPosition =
+                    new Vector3(0f, 7f, 0f);
+                SpriteRenderer sr =
+                    iconObj.AddComponent<SpriteRenderer>();
+                sr.sprite = icon;
+                float ih = icon.bounds.size.y;
+                float s = ih > 0.001f ? 11f / ih : 1f;
+                iconObj.transform.localScale = Vector3.one * s;
+            }
+            GameObject labelObj =
+                new GameObject("HarvestNodeLabel");
+            labelObj.transform.SetParent(bb.transform, false);
+            labelObj.transform.localRotation =
+                Quaternion.Euler(0f, 180f, 0f);
+            TextMesh label = labelObj.AddComponent<TextMesh>();
+            label.font =
+                Resources.GetBuiltinResource<Font>("Arial.ttf");
+            label.fontSize = 48;
+            label.characterSize = 0.85f;
+            label.anchor = TextAnchor.MiddleCenter;
+            label.alignment = TextAlignment.Center;
+            label.color = tint;
+            label.text = CommodityData.DisplayName(commodity)
+                + "\n" + harvesterName;
+            root.SetActive(false);
+            return new HarvestNode
+            {
+                Root = root,
+                Billboard = bb.transform,
+                Pos = pos,
+                Commodity = commodity,
+                Harvester = harvester,
+                HarvesterName = harvesterName,
+                Tint = tint,
+            };
+        }
+
+        /// <summary>The fitted harvester for a family, looked
+        /// up in its environment's slot set (where harvesters
+        /// fit) so it works even when the active set reads
+        /// differently (flying over ocean). Null if unfitted.</summary>
+        private static EquipmentDef FittedHarvester(
+            EquipmentCategory category, SlotEnvironment env)
+        {
+            string key =
+                EquipmentLoadoutStore.KeyForCurrentVehicle();
+            List<EquipmentDef> fitted =
+                EquipmentLoadoutStore.FittedOfCategory(
+                    key, category, env);
+            return fitted.Count > 0 ? fitted[0] : null;
+        }
+
+        private void TickHarvest(VehicleController player,
+            SlotEnvironment env, float dt)
+        {
+            hintTimer -= dt;
+            Vector3 shipPos = player.transform.position;
+            Camera cam = Camera.main;
+            HarvestNode nearest = null;
+            float nearestDist = float.MaxValue;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                HarvestNode node = nodes[i];
+                if (node.Regrow > 0f)
+                {
+                    node.Regrow -= dt;
+                    node.Progress = 0f;
+                    continue;
+                }
+                if (cam != null && node.Billboard != null
+                    && node.Root.activeSelf)
+                {
+                    node.Billboard.rotation = cam.transform.rotation;
+                }
+                float d = Vector3.Distance(shipPos, node.Pos);
+                if (d < nearestDist)
+                {
+                    nearestDist = d;
+                    nearest = node;
+                }
+            }
+            if (nearest == null)
+            {
+                HideBeam();
+                activeNode = null;
+                return;
+            }
+            EquipmentDef harvester =
+                FittedHarvester(nearest.Harvester, env);
+            float range = harvester != null
+                ? harvester.EffectValue : 0f;
+            if (harvester != null && nearestDist <= range)
+            {
+                if (activeNode != nearest)
+                {
+                    activeNode = nearest;
+                    nearest.Progress = 0f;
+                    Toast("Harvesting "
+                        + CommodityData.DisplayName(
+                            nearest.Commodity)
+                        + " with the " + harvester.Name + "…");
+                }
+                ShowBeam(shipPos, nearest.Pos, nearest.Tint);
+                nearest.Progress += dt;
+                if (nearest.Progress >= HarvestSeconds)
+                {
+                    nearest.Progress = 0f;
+                    nearest.Regrow = RegrowSeconds;
+                    activeNode = null;
+                    HideBeam();
+                    int tons = Mathf.Max(1,
+                        Mathf.RoundToInt(harvester.EffectValue2));
+                    // Harvested first: the crate floats free,
+                    // then ANY tractor beam draws it in.
+                    NpcCargoDrop.SpawnAt(
+                        nearest.Pos + Vector3.down * 6f,
+                        new NpcCargoDrop.CargoLoad
+                        {
+                            Kind = NpcCargoDrop.DropKind.Commodity,
+                            Tons = tons,
+                            Commodity = nearest.Commodity,
+                            Name = CommodityData.DisplayName(
+                                nearest.Commodity),
+                        });
+                    Toast("Harvested " + tons + " t "
+                        + CommodityData.DisplayName(
+                            nearest.Commodity)
+                        + " — tractor beam will draw the crate in.");
+                }
+                return;
+            }
+            HideBeam();
+            if (activeNode != null)
+            {
+                activeNode.Progress = 0f;
+                activeNode = null;
+            }
+            if (nearestDist <= HintRange && hintTimer <= 0f)
+            {
+                hintTimer = 12f;
+                if (harvester == null)
+                {
+                    Toast(CommodityData.DisplayName(
+                            nearest.Commodity)
+                        + " node — fit a " + nearest.HarvesterName
+                        + " (" + SlotEnvironments.Label(env)
+                        + " set) to harvest it, then tractor "
+                        + "the crate in.");
+                }
+                else
+                {
+                    Toast(CommodityData.DisplayName(
+                            nearest.Commodity)
+                        + " node — close to "
+                        + Mathf.RoundToInt(range)
+                        + " m to harvest with the "
+                        + harvester.Name + ".");
+                }
+            }
+        }
+
+        private void ShowBeam(Vector3 from, Vector3 to, Color tint)
+        {
+            if (harvestBeam == null)
+            {
+                GameObject go = new GameObject("HarvestBeam");
+                go.transform.SetParent(transform, false);
+                harvestBeam = go.AddComponent<LineRenderer>();
+                harvestBeam.positionCount = 2;
+                harvestBeam.useWorldSpace = true;
+                harvestBeam.startWidth = 0.35f;
+                harvestBeam.endWidth = 1.4f;
+                Shader shader = RaiderAI.FindEffectShader();
+                if (shader != null)
+                {
+                    harvestBeam.material = new Material(shader);
+                }
+            }
+            harvestBeam.enabled = true;
+            if (harvestBeam.material != null)
+            {
+                Color c = tint;
+                c.a = 1f;
+                RaiderAI.SetFlatColor(harvestBeam.material, c);
+            }
+            harvestBeam.SetPosition(0, from);
+            harvestBeam.SetPosition(1, to);
+        }
+
+        private void HideBeam()
+        {
+            if (harvestBeam != null)
+            {
+                harvestBeam.enabled = false;
+            }
+        }
+    }
+}
