@@ -195,7 +195,13 @@ namespace Groundfire
         CloudWater, StormChargeCells, HighAltitudeIceCrystals, AuroraGas, JetStreamSilk, SkyPlankton, FloatingIslandTimber, Windstone, OzoneCanisters, MeteorDust, CloudCoral, StormPetrelFeathers, HighAltitudeHerbs, SolarSailCloth, RainbowPrismShards,
         // Build #474 (Jesse): 15 underwater (160-174), 15 ground
         // (175-189) and 15 space (190-204) commodities appended.
-        AbyssalPearls, CoralShards, KelpFiber, BioluminescentGel, HydrothermalMinerals, SeabedDiamonds, TrenchCrystals, SeaGrapes, BrineCrystals, VolcanicGlass, ManganeseNodules, SunkenRelics, AbyssalOil, MethaneHydrate, ReefResin, DesertGlass, CanyonCopper, MesaClay, PrairieGrain, ForestResin, MountainCrystal, AlluvialGold, ObsidianShards, AmberNuggets, CactusFruit, WildHoney, TimberLogs, GraniteBlocks, PeatMoss, ClayPigments, AsteroidIce, CometGas, SolarWindParticles, NebulaDust, PulsarCrystals, LunarRegolith, Helium3, ZeroGCrystals, InterstellarIce, AntimatterMotes, QuantumFoam, NeutronMatter, CosmicAmber, RadiationCells, DarkIce }
+        AbyssalPearls, CoralShards, KelpFiber, BioluminescentGel, HydrothermalMinerals, SeabedDiamonds, TrenchCrystals, SeaGrapes, BrineCrystals, VolcanicGlass, ManganeseNodules, SunkenRelics, AbyssalOil, MethaneHydrate, ReefResin, DesertGlass, CanyonCopper, MesaClay, PrairieGrain, ForestResin, MountainCrystal, AlluvialGold, ObsidianShards, AmberNuggets, CactusFruit, WildHoney, TimberLogs, GraniteBlocks, PeatMoss, ClayPigments, AsteroidIce, CometGas, SolarWindParticles, NebulaDust, PulsarCrystals, LunarRegolith, Helium3, ZeroGCrystals, InterstellarIce, AntimatterMotes, QuantumFoam, NeutronMatter, CosmicAmber, RadiationCells, DarkIce,
+        // Build #475 (Jesse): Spice Melange (205, Arrakis
+        // only) + 12 Terran mine minerals (206-217).
+        SpiceMelange,
+        // Build #475 expansion: gems/stones/ores/fossils
+        // 218-239.
+        PetrifiedWood }
 
     public enum MissionType { Delivery, Bounty, Scan }
 

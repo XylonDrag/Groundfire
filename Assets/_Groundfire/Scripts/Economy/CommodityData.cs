@@ -97,7 +97,7 @@ namespace Groundfire
     /// </summary>
     public static class CommodityData
     {
-        public const int CommodityCount = 205;
+        public const int CommodityCount = 206;
 
         // 2026-12-08 (build #292 — Trading freeze): total towns in
         // the TownId enum. Must match EconomyManager.TownCount.
@@ -326,6 +326,11 @@ namespace Groundfire
             1150,   // Cosmic Amber (build #474)
             580,   // Radiation Cells (build #474)
             720,   // Dark Ice (build #474)
+            // Build #475 (Jesse): Spice Melange (205) +
+            // Terran mine minerals (206-217). Prices
+            // Jewel's calls; spice is the dearest regular
+            // cargo in the game.
+            12000,   // Spice Melange (build #475, Arrakis)
         };
 
         // Legacy rows (ids 0-7): the hand-tuned table from the design doc,
@@ -581,6 +586,7 @@ namespace Groundfire
             TradeCategory.Luxury,  // Cosmic Amber
             TradeCategory.Energy,  // Radiation Cells
             TradeCategory.Water,  // Dark Ice
+            TradeCategory.Luxury,  // Spice Melange
         };
 
         private static readonly string[] displayNames = new string[]
@@ -790,6 +796,7 @@ namespace Groundfire
             "Cosmic Amber",
             "Radiation Cells",
             "Dark Ice",
+            "Spice Melange",
         };
 
         public static int BasePrice(CommodityId commodity)
@@ -859,7 +866,17 @@ namespace Groundfire
                 if (c <= 159) return skyTown ? 0.7f : 1.15f;
                 if (c <= 174) return waterTown ? 0.7f : 1.15f;
                 if (c <= 189) return groundTown ? 0.7f : 1.15f;
-                return spaceTown ? 0.7f : 1.15f;
+                if (c <= 204) return spaceTown ? 0.7f : 1.15f;
+                // Build #475 (Jesse): spice cheap on Arrakis,
+                // dear everywhere else; mine minerals cheap
+                // at the mine stations, dearer elsewhere.
+                if (c == 205)
+                    return townName.StartsWith("Arrakis")
+                        ? 0.7f : 1.3f;
+                bool mineTown = townName.Contains("MineCentral")
+                    || townName.Contains("MineWestDrift")
+                    || townName.Contains("MineEastDrift");
+                return mineTown ? 0.7f : 1.15f;
             }
             if (t > 65)
             {

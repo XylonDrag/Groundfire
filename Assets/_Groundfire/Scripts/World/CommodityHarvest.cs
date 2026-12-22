@@ -258,6 +258,9 @@ namespace Groundfire
                 return;
             }
             SlotEnvironment env = CurrentEnv(player);
+            // Build #475: rebuild when entering/leaving the
+            // Terran mine underground (mineral veins) — the
+            // Arrakis spice blows ride the world change.
             if (!nodesBuilt || nodeWorld != GameManager.CurrentWorld
                 || nodeEnv != env)
             {
@@ -377,6 +380,30 @@ namespace Groundfire
                 nodes.Add(BuildNode(commodities[i],
                     harvesters[group], harvesterNames[group],
                     pos, rng));
+            }
+            // Build #475 (Jesse): spice blows — Arrakis
+            // ground only, eight blows around the anchor,
+            // mined with the Spice Harvester Rig, then any
+            // tractor beam draws the crate in.
+            if (env == SlotEnvironment.Ground
+                && nodeWorld == WorldId.Arrakis)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = sectorBase + i
+                        * (float)(System.Math.PI / 4.0)
+                        + ((float)rng.NextDouble() - 0.5f)
+                            * 0.3f;
+                    float r = 500f
+                        + (float)rng.NextDouble() * 1600f;
+                    Vector3 p = anchor + new Vector3(
+                        Mathf.Cos(a) * r, 6f,
+                        Mathf.Sin(a) * r);
+                    nodes.Add(BuildNode(
+                        CommodityId.SpiceMelange,
+                        EquipmentCategory.GroundHarvestSpice,
+                        "Spice Harvester Rig", p, rng));
+                }
             }
         }
 

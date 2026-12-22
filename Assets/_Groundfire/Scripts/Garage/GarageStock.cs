@@ -552,6 +552,15 @@ namespace Groundfire
             // stocked at sky stations (their harvest market);
             // elsewhere the usual random stock applies.
             int cid = (int)commodity;
+            // Build #475 (Jesse): spice always stocked on
+            // Arrakis (its harvest market) and sellable
+            // everywhere owned; mine minerals always stocked
+            // at the mine stations.
+            if (cid == 205)
+            {
+                if (owned) return true;
+                return town.ToString().StartsWith("Arrakis");
+            }
             if (cid >= 145 && cid <= 204)
             {
                 string tn = town.ToString();

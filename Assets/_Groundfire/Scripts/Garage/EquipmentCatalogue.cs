@@ -69,7 +69,10 @@ namespace Groundfire
         GroundHarvestForest, GroundHarvestMountain,
         GroundHarvestPlains,
         SpaceHarvestIce, SpaceHarvestGas, SpaceHarvestNebula,
-        SpaceHarvestCrystal, SpaceHarvestRegolith }
+        SpaceHarvestCrystal, SpaceHarvestRegolith,
+        // Build #475 (Jesse): spice harvester + Terran mine
+        // equipment, appended last.
+        GroundHarvestSpice }
 
     /// <summary>What an equipment item does in Groundfire. None = buyable
     /// and fittable, but the GoF2 effect has no equivalent here — the reason
@@ -614,6 +617,8 @@ namespace Groundfire
             new EquipmentDef("gf_space_harvest_003", 103, "Nebula Scoop", EquipmentCategory.SpaceHarvestNebula, EquipmentEffectKind.None, 280, 6, 11800, 11800, "Space harvester — fits in the Space set only. Harvests Nebula Dust, Quantum Foam and Cosmic Amber from space nodes within 280 m, 6 t a crate. Harvest first, then tractor the crate in."),
             new EquipmentDef("gf_space_harvest_004", 104, "Pulsar Crystal Cutter", EquipmentCategory.SpaceHarvestCrystal, EquipmentEffectKind.None, 240, 5, 13900, 13900, "Space harvester — fits in the Space set only. Harvests Pulsar Crystals, Zero-G Crystals and Neutron Matter from space nodes within 240 m, 5 t a crate. Harvest first, then tractor the crate in."),
             new EquipmentDef("gf_space_harvest_005", 105, "Regolith Dredge", EquipmentCategory.SpaceHarvestRegolith, EquipmentEffectKind.None, 260, 8, 9700, 9700, "Space harvester — fits in the Space set only. Harvests Lunar Regolith, Radiation Cells and Antimatter Motes from space nodes within 260 m, 8 t a crate. Harvest first, then tractor the crate in."),
+            // --- Build #475 (Jesse): spice + mine equipment ---
+            new EquipmentDef("gf_ground_harvest_006", 106, "Spice Harvester Rig", EquipmentCategory.GroundHarvestSpice, EquipmentEffectKind.None, 240, 4, 25000, 25000, "Ground harvester — fits in the Ground set only. Desert sifters and melange condensers that mine Spice Melange from spice blows on Arrakis within 240 m, 4 t a crate. Harvest first, then tractor the crate in. Spice sells dear everywhere off Arrakis."),
         };
 
         private static Dictionary<string, EquipmentDef> byId;
