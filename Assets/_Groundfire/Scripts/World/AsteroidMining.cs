@@ -226,8 +226,11 @@ namespace Groundfire
 
         private static Mesh s_rockMesh;
         private static Mesh s_voidMesh;
+        private static Mesh s_magmaMesh;
+        private static Mesh s_iceMesh;
         private static Mesh s_junkMesh;
         private static Mesh s_voidJunkMesh;
+        private static Mesh s_magmaJunkMesh;
         private static readonly System.Collections.Generic.Dictionary<CommodityId, Material>
             s_oreMaterials = new System.Collections.Generic.Dictionary<CommodityId, Material>();
 
@@ -239,17 +242,72 @@ namespace Groundfire
             }
             s_rockMesh = Resources.Load<Mesh>("Asteroids/Asteroid/Asteroid");
             s_voidMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidVoid");
+            s_magmaMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidMagma");
+            s_iceMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidIce");
             s_junkMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidJunk");
             s_voidJunkMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidVoidJunk");
+            s_magmaJunkMesh = Resources.Load<Mesh>("Asteroids/Asteroid/AsteroidMagmaJunk");
+        }
+
+        /// <summary>Build #479 (v471, Jesse: use ALL the GoF2
+        /// asteroids, one unique ore per asteroid): every asteroid
+        /// type in the GoF2 game data is in the belt, and each
+        /// special type carries exactly one ore — asteroid_void =
+        /// Void Crystals, sn_asteroid_magma (Supernova) = Novanium,
+        /// v_asteroid_ice (Valkyrie) = Hypanium. The standard
+        /// asteroid_01 carries the other nine ores, each its own
+        /// tint. One asteroid, one ore, readable by sight.</summary>
+        public static Mesh MeshForOre(CommodityId ore)
+        {
+            EnsureAppearanceAssets();
+            switch (ore)
+            {
+                case CommodityId.VoidCrystals:
+                    return s_voidMesh != null ? s_voidMesh : s_rockMesh;
+                case CommodityId.Novanium:
+                    return s_magmaMesh != null ? s_magmaMesh : s_rockMesh;
+                case CommodityId.Hypanium:
+                    return s_iceMesh != null ? s_iceMesh : s_rockMesh;
+                default:
+                    return s_rockMesh;
+            }
         }
 
         /// <summary>The GoF2 junk piece matching this rock's ore —
-        /// what a collapse shatters into (build #478).</summary>
+        /// what a collapse shatters into (build #478). The ice
+        /// asteroid has no junk mesh in the game data, so its
+        /// pieces are the standard junk under the ice material.</summary>
         public static Mesh JunkMeshFor(CommodityId ore)
         {
             EnsureAppearanceAssets();
-            return ore == CommodityId.VoidCrystals && s_voidJunkMesh != null
-                ? s_voidJunkMesh : s_junkMesh;
+            switch (ore)
+            {
+                case CommodityId.VoidCrystals:
+                    return s_voidJunkMesh != null ? s_voidJunkMesh : s_junkMesh;
+                case CommodityId.Novanium:
+                    return s_magmaJunkMesh != null ? s_magmaJunkMesh : s_junkMesh;
+                default:
+                    return s_junkMesh;
+            }
+        }
+
+        /// <summary>Build #479 (v471, Jesse: asteroid pieces
+        /// small jagged random pieces, not small round copies):
+        /// each fragment picks a junk-shard mesh at random — its
+        /// own ore's junk half the time, another type's junk the
+        /// rest, always under its ore material — and Spawn scales
+        /// it unevenly per axis, so no two pieces match.</summary>
+        public static Mesh FragmentMeshFor(CommodityId ore)
+        {
+            EnsureAppearanceAssets();
+            Mesh own = JunkMeshFor(ore);
+            if (own == null || Random.value < 0.5f)
+            {
+                return own;
+            }
+            Mesh[] shards = new Mesh[] { s_junkMesh, s_voidJunkMesh, s_magmaJunkMesh };
+            Mesh pick = shards[Random.Range(0, shards.Length)];
+            return pick != null ? pick : own;
         }
 
         /// <summary>Shared material for one ore: GoF2 diffuse
@@ -268,14 +326,28 @@ namespace Groundfire
                 return null;
             }
             mat = new Material(shader);
-            Color tint = OreTint(ore);
-            mat.SetColor("_BaseColor", new Color(
-                0.55f + 1.5f * tint.r, 0.55f + 1.5f * tint.g,
-                0.55f + 1.5f * tint.b, 1f));
+            // Magma/ice textures already carry their colour at full
+            // strength — white base. The dark standard/void diffuse
+            // gets the brightened ore tint.
+            if (ore == CommodityId.Novanium || ore == CommodityId.Hypanium)
+            {
+                mat.SetColor("_BaseColor", Color.white);
+            }
+            else
+            {
+                Color tint = OreTint(ore);
+                mat.SetColor("_BaseColor", new Color(
+                    0.55f + 1.5f * tint.r, 0.55f + 1.5f * tint.g,
+                    0.55f + 1.5f * tint.b, 1f));
+            }
             Texture2D albedo = Resources.Load<Texture2D>(
                 ore == CommodityId.VoidCrystals
                     ? "Asteroids/Asteroid/AsteroidVoid_tex0"
-                    : "Asteroids/Asteroid/Asteroid_tex0");
+                    : ore == CommodityId.Novanium
+                        ? "Asteroids/Asteroid/AsteroidMagma_tex0"
+                        : ore == CommodityId.Hypanium
+                            ? "Asteroids/Asteroid/AsteroidIce_tex0"
+                            : "Asteroids/Asteroid/Asteroid_tex0");
             if (albedo != null)
             {
                 mat.SetTexture("_BaseMap", albedo);
@@ -292,10 +364,8 @@ namespace Groundfire
         /// re-roll, so the colour always matches the ore inside.</summary>
         private void ApplyOreAppearance()
         {
-            EnsureAppearanceAssets();
             MeshFilter mf = GetComponent<MeshFilter>();
-            Mesh wanted = Ore == CommodityId.VoidCrystals && s_voidMesh != null
-                ? s_voidMesh : s_rockMesh;
+            Mesh wanted = MeshForOre(Ore);
             if (mf != null && wanted != null)
             {
                 mf.sharedMesh = wanted;
@@ -606,9 +676,9 @@ namespace Groundfire
         /// never in the pieces (drill-only).</summary>
         private void SpawnFragments(bool byDamage, bool minedOut)
         {
-            // Build #478: pieces are the GoF2 junk mesh matching
-            // the ore (void junk for Void Crystals), falling back
-            // to the whole-rock mesh if it failed to load.
+            // Build #478/#479: pieces are GoF2 junk shards (see
+            // FragmentMeshFor), falling back to the whole-rock
+            // mesh only if no junk mesh loaded.
             Mesh mesh = JunkMeshFor(Ore);
             if (mesh == null)
             {
@@ -651,7 +721,8 @@ namespace Groundfire
             {
                 int share = batch != null
                     ? baseShare + (i < remainder ? 1 : 0) : 0;
-                AsteroidFragment.Spawn(mesh, mat,
+                Mesh pieceMesh = FragmentMeshFor(Ore);
+                AsteroidFragment.Spawn(pieceMesh != null ? pieceMesh : mesh, mat,
                     transform.position, baseScale, share, Ore, batch,
                     beamId, pullAllowed && batch != null);
             }
@@ -776,8 +847,15 @@ namespace Groundfire
             go.transform.position = centre
                 + Random.insideUnitSphere * parentScale.x * 9f;
             go.transform.rotation = Random.rotation;
-            float s = parentScale.x * Random.Range(0.22f, 0.42f);
-            go.transform.localScale = Vector3.one * s;
+            // Build #479 (Jesse): small jagged random pieces, not
+            // small round copies — smaller than before and scaled
+            // unevenly on every axis (one axis often stretched
+            // into a shard), so each piece is a different shape.
+            float s = parentScale.x * Random.Range(0.10f, 0.28f);
+            go.transform.localScale = new Vector3(
+                s * Random.Range(0.45f, 1.6f),
+                s * Random.Range(0.45f, 1.6f),
+                s * Random.Range(0.45f, 1.6f));
             MeshFilter mf = go.AddComponent<MeshFilter>();
             mf.sharedMesh = mesh;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();

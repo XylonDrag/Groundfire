@@ -1346,9 +1346,9 @@ namespace Groundfire
             // to replace the belt rocks, ore-coloured): the Mint
             // asteroid entry is replaced by these.
             new CreditEntry("DOWNLOADED MODELS",
-                "Asteroid + Void Asteroid (space asteroid belts, ore-coloured)",
+                "All Galaxy on Fire 2 Asteroids (space asteroid belts, one ore each)",
                 "Fishlabs Entertainment GmbH", "Galaxy on Fire 2",
-                "", "Original game meshes/textures (asteroid_01, asteroid_void and junk pieces) supplied by Jesse; tinted per ore type"),
+                "", "Original game meshes/textures: asteroid_01, asteroid_void, sn_asteroid_magma (Supernova), v_asteroid_ice (Valkyrie) and junk pieces, supplied by Jesse / from the game data; one unique ore per asteroid"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Rocky Space Asteroid (replaced v470)", "Mint", "CC0 1.0",
                 "https://mint.gg/free-3d-models/rocky-space-asteroid", "Belt rock until v470"),
