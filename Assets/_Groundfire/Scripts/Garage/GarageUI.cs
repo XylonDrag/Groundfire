@@ -7016,6 +7016,12 @@ namespace Groundfire
 
         private string modsStatus;
         private string modsDeleteConfirmId;
+        // Build #480 (Jesse): external-folder export/import.
+        // modsExternalConfirm holds the pending overwrite key
+        // ("all-mods", "all-saves", "mod:<id>", "import:<name>")
+        // while its OVERWRITE? YES/NO row is showing.
+        private string modsExternalConfirm;
+        private List<ExternalFolderIO.Entry> modsExternalImportList;
         // Build #411 export-any-vehicle picker state.
         private string exportSearch = "";
         private VehicleOrigin.OriginCategory exportCategory =
@@ -7050,6 +7056,8 @@ namespace Groundfire
             Button importButton = CreateButton(importRow.transform, "IMPORT", 22, buyColor,
                 delegate { ModBrowserUI.Instance.Show(); });
             AddFixedSize(importButton.gameObject, 340f, 64f);
+
+            AddExternalFolderSection();
 
             GameManager gm = GameManager.Instance;
             string currentName = gm != null ? gm.EffectiveVehicleData().DisplayName : "current vehicle";
@@ -7086,6 +7094,12 @@ namespace Groundfire
                 Button toggle = CreateButton(row.transform, enabled ? "DISABLE" : "ENABLE", 16, buyColor,
                     delegate { ModManager.SetEnabled(id, !ModManager.IsEnabled(id)); ShowModsTab(); });
                 AddFixedSize(toggle.gameObject, 160f, 52f);
+                ModVehicleDef exportDef = def;
+                Button exportFolder = CreateButton(row.transform,
+                    modsExternalConfirm == "mod:" + id
+                        ? "OVERWRITE? YES" : "EXPORT TO FOLDER", 16, buyColor,
+                    delegate { ExportModToFolder(exportDef); });
+                AddFixedSize(exportFolder.gameObject, 240f, 52f);
                 if (modsDeleteConfirmId == id)
                 {
                     Button yes = CreateButton(row.transform, "DELETE? YES", 16, buyColor,
@@ -7109,6 +7123,185 @@ namespace Groundfire
             string message;
             ModelExporter.ExportCurrentVehicle(format, out message);
             modsStatus = message;
+            ShowModsTab();
+        }
+
+        // Build #480 (Jesse): EXTERNAL FOLDER — export mods and
+        // saves to a folder of the player's choice (Android
+        // Storage Access Framework, persistable grant) and import
+        // mods back from it. Saves also export/import from the
+        // LOAD screen; both use ExternalFolderIO. Overwriting a
+        // file in the folder always takes a second tap on the
+        // OVERWRITE? YES button.
+        private void AddExternalFolderSection()
+        {
+            string folderLine = ExternalFolderIO.FolderReady
+                ? "EXTERNAL FOLDER — " + ExternalFolderIO.FolderDisplayName
+                    + " (Groundfire/Mods + Groundfire/Saves inside it)."
+                : ExternalFolderIO.HasFolder
+                    ? "EXTERNAL FOLDER — access to "
+                        + ExternalFolderIO.FolderDisplayName
+                        + " was lost. Choose the folder again."
+                    : "EXTERNAL FOLDER — none chosen yet. Pick any folder "
+                        + "(Downloads, SD card, Drive…) to export mods and "
+                        + "saves to, and import them back.";
+            AddInfoRow(folderLine);
+            GameObject row = AddRow(76f);
+            Button choose = CreateButton(row.transform, "CHOOSE FOLDER", 16,
+                buyColor, delegate
+                {
+                    modsStatus = "Opening the folder picker…";
+                    ShowModsTab();
+                    ExternalFolderIO.PickFolder(delegate (bool ok, string msg)
+                    {
+                        modsStatus = ok
+                            ? "External folder set to " + msg + "."
+                            : msg;
+                        modsExternalImportList = null;
+                        ShowModsTab();
+                    });
+                });
+            AddFixedSize(choose.gameObject, 220f, 64f);
+            Button exportAllMods = CreateButton(row.transform,
+                modsExternalConfirm == "all-mods"
+                    ? "OVERWRITE? YES" : "EXPORT ALL MODS", 16, buyColor,
+                delegate { ExportAllModsToFolder(); });
+            AddFixedSize(exportAllMods.gameObject, 240f, 64f);
+            Button exportAllSaves = CreateButton(row.transform,
+                modsExternalConfirm == "all-saves"
+                    ? "OVERWRITE? YES" : "EXPORT ALL SAVES", 16, buyColor,
+                delegate { ExportAllSavesToFolder(); });
+            AddFixedSize(exportAllSaves.gameObject, 240f, 64f);
+            Button scanImport = CreateButton(row.transform,
+                "IMPORT FROM FOLDER", 16, buyColor, delegate
+                {
+                    if (!ExternalFolderIO.FolderReady)
+                    {
+                        modsStatus = "Choose an external folder first.";
+                    }
+                    else
+                    {
+                        modsExternalImportList =
+                            ExternalFolderIO.ListImportableMods();
+                        modsStatus = modsExternalImportList.Count == 0
+                            ? "No mod zips found in "
+                                + ExternalFolderIO.FolderDisplayName
+                                + "/Groundfire/Mods."
+                            : modsExternalImportList.Count
+                                + " mod zip(s) found — tap IMPORT on one.";
+                    }
+                    ShowModsTab();
+                });
+            AddFixedSize(scanImport.gameObject, 260f, 64f);
+            if (modsExternalImportList != null)
+            {
+                for (int i = 0; i < modsExternalImportList.Count; i++)
+                {
+                    ExternalFolderIO.Entry entry = modsExternalImportList[i];
+                    AddInfoRow(entry.Name + "  (" + (entry.Size / 1024) + " KB)"
+                        + (string.IsNullOrEmpty(entry.SubFolder)
+                            ? "  — in the chosen folder itself"
+                            : "  — Groundfire/Mods"));
+                    GameObject importRow = AddRow(64f);
+                    string confirmKey = "import:" + entry.SubFolder
+                        + "/" + entry.Name;
+                    Button importOne = CreateButton(importRow.transform,
+                        modsExternalConfirm == confirmKey
+                            ? "OVERWRITE INSTALLED? YES" : "IMPORT THIS MOD",
+                        16, buyColor,
+                        delegate { ImportModFromFolder(entry, confirmKey); });
+                    AddFixedSize(importOne.gameObject, 320f, 52f);
+                }
+            }
+        }
+
+        private void ExportModToFolder(ModVehicleDef def)
+        {
+            string key = "mod:" + def.Id;
+            bool overwrite = modsExternalConfirm == key;
+            string message;
+            bool ok = ExternalFolderIO.ExportMod(def, overwrite, out message);
+            modsExternalConfirm = (!ok && !overwrite
+                && ExternalFolderIO.FolderReady
+                && ExternalFolderIO.Exists(ExternalFolderIO.ModsSubFolder,
+                    ExternalFolderIO.ModZipName(def)))
+                ? key : null;
+            modsStatus = modsExternalConfirm == key
+                ? message + " Tap OVERWRITE? YES to replace it."
+                : message;
+            ShowModsTab();
+        }
+
+        private void ExportAllModsToFolder()
+        {
+            if (!ExternalFolderIO.FolderReady)
+            {
+                modsStatus = "Choose an external folder first.";
+                ShowModsTab();
+                return;
+            }
+            bool overwrite = modsExternalConfirm == "all-mods";
+            int written = 0;
+            int conflicts = 0;
+            for (int i = 0; i < ModManager.AllMods.Count; i++)
+            {
+                string message;
+                if (ExternalFolderIO.ExportMod(
+                    ModManager.AllMods[i], overwrite, out message))
+                {
+                    written++;
+                }
+                else if (!overwrite && ExternalFolderIO.Exists(
+                    ExternalFolderIO.ModsSubFolder,
+                    ExternalFolderIO.ModZipName(ModManager.AllMods[i])))
+                {
+                    conflicts++;
+                }
+            }
+            modsExternalConfirm = conflicts > 0 ? "all-mods" : null;
+            modsStatus = "Exported " + written + " mod(s) to "
+                + ExternalFolderIO.FolderDisplayName + "/Groundfire/Mods."
+                + (conflicts > 0
+                    ? " " + conflicts + " already there — tap OVERWRITE? "
+                        + "YES to replace them."
+                    : "");
+            ShowModsTab();
+        }
+
+        private void ExportAllSavesToFolder()
+        {
+            bool overwrite = modsExternalConfirm == "all-saves";
+            List<string> conflicts;
+            string message;
+            ExternalFolderIO.ExportAllSaves(overwrite, out conflicts,
+                out message);
+            modsExternalConfirm = conflicts.Count > 0 ? "all-saves" : null;
+            modsStatus = conflicts.Count > 0
+                ? message + " " + conflicts.Count
+                    + " already there — tap OVERWRITE? YES to replace them."
+                : message;
+            ShowModsTab();
+        }
+
+        private void ImportModFromFolder(ExternalFolderIO.Entry entry,
+            string confirmKey)
+        {
+            bool overwrite = modsExternalConfirm == confirmKey;
+            string message;
+            bool ok = ExternalFolderIO.ImportMod(entry, overwrite, out message);
+            modsExternalConfirm = (!ok && !overwrite
+                && message != null
+                && message.IndexOf("already installed",
+                    System.StringComparison.Ordinal) >= 0)
+                ? confirmKey : null;
+            modsStatus = modsExternalConfirm == confirmKey
+                ? message + " Tap OVERWRITE INSTALLED? YES to replace it."
+                : message;
+            if (ok)
+            {
+                modsExternalImportList =
+                    ExternalFolderIO.ListImportableMods();
+            }
             ShowModsTab();
         }
 

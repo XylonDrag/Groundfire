@@ -121,6 +121,8 @@ namespace Groundfire
 
         // 2026-12-01 (Jesse): save import/export, Load mode only.
         private GameObject footerObj;
+        // Build #480 (Jesse): external-folder row under IMPORT/EXPORT.
+        private GameObject externalFooterObj;
         private Text exportPathText;
         private Button exportButton;
         private Text exportButtonLabel;
@@ -203,6 +205,11 @@ namespace Groundfire
             {
                 footerObj.SetActive(mode == Mode.Load);
             }
+            if (externalFooterObj != null)
+            {
+                externalFooterObj.SetActive(mode == Mode.Load);
+            }
+            RefreshExportPathText();
             if (exportPathText != null)
             {
                 exportPathText.gameObject.SetActive(mode == Mode.Load);
@@ -735,6 +742,33 @@ namespace Groundfire
 
         private void ExportSlot(int slot)
         {
+            // Build #480 (Jesse): with an external folder chosen,
+            // EXPORT writes there (Groundfire/Saves), confirming
+            // before overwriting; without one, the original
+            // SaveExports folder is used exactly as before.
+            if (ExternalFolderIO.FolderReady)
+            {
+                string name = SaveSystem.FileNameForSlot(slot);
+                if (SaveSystem.PeekSlot(slot) == null)
+                {
+                    statusText.text = "Slot " + slot
+                        + " is empty — nothing to export.";
+                    return;
+                }
+                if (ExternalFolderIO.Exists(
+                    ExternalFolderIO.SavesSubFolder, name))
+                {
+                    ShowConfirm(name + " already exists in "
+                        + ExternalFolderIO.FolderDisplayName
+                        + "/Groundfire/Saves. Overwrite it?",
+                        "OVERWRITE", "CANCEL",
+                        () => DoExportSlotExternal(slot, true),
+                        () => { statusText.text = "Export cancelled."; });
+                    return;
+                }
+                DoExportSlotExternal(slot, false);
+                return;
+            }
             string exportedName;
             if (!SaveSystem.ExportSlotToFolder(slot, out exportedName))
             {
@@ -744,6 +778,149 @@ namespace Groundfire
             SetExportMode(false);
             statusText.text = "Exported " + exportedName + " to SaveExports.";
             ShowHudToast("Exported " + exportedName + ".");
+        }
+
+        private void DoExportSlotExternal(int slot, bool overwrite)
+        {
+            string message;
+            bool ok = ExternalFolderIO.ExportSaveSlot(
+                slot, overwrite, out message);
+            if (ok)
+            {
+                SetExportMode(false);
+                ShowHudToast(message);
+            }
+            statusText.text = message;
+        }
+
+        // ---------- external folder (build #480, Jesse) ----------
+
+        private void RefreshExportPathText()
+        {
+            if (exportPathText == null)
+            {
+                return;
+            }
+            exportPathText.text = ExternalFolderIO.FolderReady
+                ? "External folder: " + ExternalFolderIO.FolderDisplayName
+                    + " — saves in Groundfire/Saves, mods in Groundfire/Mods"
+                : ExternalFolderIO.HasFolder
+                    ? "External folder access lost — CHOOSE FOLDER again. "
+                        + "Exports: " + SaveSystem.ExportFolderDisplayPath
+                    : "Exports: " + SaveSystem.ExportFolderDisplayPath
+                        + " — or CHOOSE FOLDER for your own folder";
+        }
+
+        private void OnChooseFolderClicked()
+        {
+            statusText.text = "Opening the folder picker…";
+            ExternalFolderIO.PickFolder(delegate (bool ok, string msg)
+            {
+                statusText.text = ok
+                    ? "External folder set to " + msg
+                        + ". EXPORT and IMPORT FOLDER now use it."
+                    : msg;
+                RefreshExportPathText();
+            });
+        }
+
+        private void OnExportAllClicked()
+        {
+            if (!ExternalFolderIO.FolderReady)
+            {
+                statusText.text = "Choose an external folder first.";
+                return;
+            }
+            System.Collections.Generic.List<string> conflicts;
+            string message;
+            ExternalFolderIO.ExportAllSaves(false, out conflicts,
+                out message);
+            if (conflicts.Count > 0)
+            {
+                ShowConfirm(conflicts.Count + " save file(s) already exist in "
+                    + ExternalFolderIO.FolderDisplayName
+                    + "/Groundfire/Saves:\n" + string.Join(", ", conflicts)
+                    + "\n\nOverwrite them?",
+                    "OVERWRITE", "CANCEL",
+                    () =>
+                    {
+                        System.Collections.Generic.List<string> again;
+                        string done;
+                        ExternalFolderIO.ExportAllSaves(true, out again,
+                            out done);
+                        statusText.text = done;
+                        ShowHudToast(done);
+                    },
+                    () => { statusText.text = message
+                        + " Existing files kept."; });
+                return;
+            }
+            statusText.text = message;
+            ShowHudToast(message);
+        }
+
+        private void OnImportFolderClicked()
+        {
+            if (!ExternalFolderIO.FolderReady)
+            {
+                statusText.text = "Choose an external folder first.";
+                return;
+            }
+            SetExportMode(false);
+            System.Collections.Generic.List<ExternalFolderIO.Entry> entries =
+                ExternalFolderIO.ListImportableSaves();
+            if (entries.Count == 0)
+            {
+                statusText.text = "No save files found in "
+                    + ExternalFolderIO.FolderDisplayName
+                    + "/Groundfire/Saves.";
+                return;
+            }
+            RebuildExternalImportRows(entries);
+            importObj.SetActive(true);
+        }
+
+        private void RebuildExternalImportRows(
+            System.Collections.Generic.List<ExternalFolderIO.Entry> entries)
+        {
+            string[] names = new string[entries.Count];
+            for (int i = 0; i < entries.Count; i++)
+            {
+                names[i] = entries[i].Name;
+            }
+            RebuildImportRows(names);
+            // Rebind the tap handlers to the external entries
+            // (RebuildImportRows wired them to SaveExports files).
+            for (int i = 0; i < entries.Count
+                && i < importContentObj.transform.childCount; i++)
+            {
+                ExternalFolderIO.Entry captured = entries[i];
+                SlotRowTapHandler tapHandler = importContentObj.transform
+                    .GetChild(i).GetComponent<SlotRowTapHandler>();
+                if (tapHandler != null)
+                {
+                    tapHandler.onTap = () =>
+                    {
+                        AudioManager.PlayClick();
+                        OnExternalImportFilePicked(captured);
+                    };
+                }
+            }
+        }
+
+        private void OnExternalImportFilePicked(ExternalFolderIO.Entry entry)
+        {
+            HideImportPanel();
+            string error;
+            string json = ExternalFolderIO.ReadValidatedSave(entry, out error);
+            if (string.IsNullOrEmpty(json))
+            {
+                statusText.text = "Not imported — " + error + ".";
+                return;
+            }
+            pendingImportFileName = entry.Name;
+            pendingImportJson = json;
+            SaveSlotPicker.Instance.ShowPickSlot(OnImportTargetPicked);
         }
 
         // ---------- save import (2026-12-01, Jesse) ----------
@@ -1080,6 +1257,7 @@ namespace Groundfire
             BuildContentScroll(mainGO.transform);
 
             BuildFooterRow(mainGO.transform);
+            BuildExternalFooterRow(mainGO.transform);
 
             statusText = CreateText(mainGO.transform, string.Empty, 18,
                 new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);
@@ -1129,6 +1307,51 @@ namespace Groundfire
             LayoutElement exportSize = exportButton.gameObject.AddComponent<LayoutElement>();
             exportSize.flexibleWidth = 1f;
             exportSize.minHeight = 56f;
+        }
+
+        /// <summary>
+        /// Build #480 (Jesse): CHOOSE FOLDER / EXPORT ALL /
+        /// IMPORT FOLDER row under IMPORT/EXPORT (Load mode only).
+        /// Flexible widths share the row — no button covers another.
+        /// </summary>
+        private void BuildExternalFooterRow(Transform parent)
+        {
+            externalFooterObj = new GameObject(
+                "ExternalFolderRow", typeof(RectTransform));
+            externalFooterObj.transform.SetParent(parent, false);
+            HorizontalLayoutGroup layout =
+                externalFooterObj.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 12f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            LayoutElement size =
+                externalFooterObj.AddComponent<LayoutElement>();
+            size.minHeight = 56f;
+            size.flexibleWidth = 1f;
+
+            Button choose = CreateButton(externalFooterObj.transform,
+                "CHOOSE FOLDER", 18, buttonNormal, OnChooseFolderClicked);
+            LayoutElement chooseSize =
+                choose.gameObject.AddComponent<LayoutElement>();
+            chooseSize.flexibleWidth = 1f;
+            chooseSize.minHeight = 56f;
+
+            Button exportAll = CreateButton(externalFooterObj.transform,
+                "EXPORT ALL SAVES", 18, buttonNormal, OnExportAllClicked);
+            LayoutElement exportAllSize =
+                exportAll.gameObject.AddComponent<LayoutElement>();
+            exportAllSize.flexibleWidth = 1f;
+            exportAllSize.minHeight = 56f;
+
+            Button importFolder = CreateButton(externalFooterObj.transform,
+                "IMPORT FROM FOLDER", 18, buttonNormal,
+                OnImportFolderClicked);
+            LayoutElement importFolderSize =
+                importFolder.gameObject.AddComponent<LayoutElement>();
+            importFolderSize.flexibleWidth = 1f;
+            importFolderSize.minHeight = 56f;
         }
 
         private void BuildContentScroll(Transform parent)
