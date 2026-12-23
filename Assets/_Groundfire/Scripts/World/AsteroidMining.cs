@@ -133,8 +133,9 @@ namespace Groundfire
     ///     beam's ray starts at once, and every ray stays up
     ///     while its fragment homes. Ordering: Retractor slowest,
     ///     Octopus fastest. Amounts and cargo rules unchanged.
-    ///   - Ore is banked while drilling and enters cargo when the
-    ///     operation ends (GoF2: ore reaches the hold only when you
+    ///   - Build #488 (Jesse): ore enters cargo ton by ton as
+    ///     it is collected while drilling (supersedes the old
+    ///     bank-until-the-operation-ends rule; GoF2: ore reaches the hold only when you
     ///     stop or finish), so a stability collapse loses it all.
     /// </summary>
     public enum AsteroidClass { A, B, C, D }
@@ -1165,8 +1166,11 @@ namespace Groundfire
             {
                 return;
             }
+            EconomyManager eco = EconomyManager.Instance;
             string msg = "Tractor beam recovered +" + collected + " t "
-                + CommodityData.DisplayName(Ore) + ".";
+                + CommodityData.DisplayName(Ore) + " in cargo (cargo "
+                + (eco != null ? eco.CargoUsed : 0) + "/"
+                + (eco != null ? eco.CargoCapacity : 0) + " t).";
             if (lostFull > 0)
             {
                 msg += AsteroidMining.CargoLeftBehindNote(
@@ -1235,6 +1239,12 @@ namespace Groundfire
         private EquipmentDef drillingDrill;
         private CommodityId drillingOre;
         private float bankedOre;
+        // Build #488 (Jesse): whole tons already moved into
+        // cargo during this drilling session — collected ore
+        // counts toward cargo the moment it is mined, not
+        // only when drilling ends.
+        private int sessionOreInCargo;
+        private float cargoFullToastTimer;
         private float slipTimer;
         private float slipPauseTimer;
         private float nextProgressMark = 25f;
@@ -2036,6 +2046,8 @@ namespace Groundfire
             drillingDrill = drill;
             drillingOre = target.Ore;
             bankedOre = 0f;
+            sessionOreInCargo = 0;
+            cargoFullToastTimer = 0f;
             slipTimer = 3f;
             slipPauseTimer = 0f;
             nextProgressMark = 25f;
@@ -2068,7 +2080,7 @@ namespace Groundfire
                     ShowToast("The asteroid collapsed — "
                         + Mathf.FloorToInt(lost) + " t of "
                         + CommodityData.DisplayName(drillingOre)
-                        + " was lost.", 4f);
+                        + " was lost. Ore already collected stays in cargo.", 4f);
                 }
                 return;
             }
@@ -2115,7 +2127,26 @@ namespace Groundfire
                     }
                 }
             }
-            if (aimed && slipPauseTimer <= 0f)
+            // Build #488: move every whole mined ton into
+            // cargo immediately. If the hold is full and a
+            // whole ton is waiting, extraction pauses instead
+            // of mining ore that would be lost at transfer.
+            TransferBankedWholeTons(target);
+            if (cargoFullToastTimer > 0f)
+            {
+                cargoFullToastTimer -= dt;
+            }
+            bool cargoBlocked = bankedOre >= 1f;
+            if (cargoBlocked && cargoFullToastTimer <= 0f)
+            {
+                cargoFullToastTimer = 5f;
+                EconomyManager eco = EconomyManager.Instance;
+                ShowToast("Cargo full ("
+                    + (eco != null ? eco.CargoUsed : 0) + "/"
+                    + (eco != null ? eco.CargoCapacity : 0)
+                    + " t) — drilling paused, mined ore is in cargo. Free up space or press USE to stop.", 4f);
+            }
+            if (aimed && slipPauseTimer <= 0f && !cargoBlocked)
             {
                 float handling = drillingDrill != null
                     ? drillingDrill.EffectValue : 0f;
@@ -2133,14 +2164,20 @@ namespace Groundfire
                     target.OreRemaining -= take;
                     target.OreMinedTotal += take;
                     bankedOre += take;
+                    TransferBankedWholeTons(target);
                     float pct = target.OreCap > 0f
                         ? target.OreMinedTotal / target.OreCap * 100f : 0f;
                     if (pct >= nextProgressMark && nextProgressMark <= 75f)
                     {
-                        ShowToast("Drilling… "
-                            + Mathf.FloorToInt(bankedOre) + " t of "
+                        EconomyManager eco2 = EconomyManager.Instance;
+                        ShowToast("Drilling… +" + sessionOreInCargo
+                            + " t of "
                             + CommodityData.DisplayName(target.Ore)
-                            + " (" + (int)nextProgressMark + "%)", 3f);
+                            + " in cargo (" + (int)nextProgressMark
+                            + "%, cargo "
+                            + (eco2 != null ? eco2.CargoUsed : 0)
+                            + "/" + (eco2 != null
+                                ? eco2.CargoCapacity : 0) + " t)", 3f);
                         nextProgressMark += 25f;
                     }
                 }
@@ -2151,6 +2188,33 @@ namespace Groundfire
                 }
             }
             UpdateBeam(target);
+        }
+
+        /// <summary>Build #488 (Jesse): collected ore counts
+        /// toward cargo once collected — every whole ton the
+        /// drill extracts is added to the hold immediately
+        /// (HUD cargo, capacity gates and the Cargo tab all
+        /// read EconomyManager.CargoUsed, so it shows at
+        /// once). Only the fractional remainder stays banked;
+        /// a full hold leaves whole tons banked and pauses
+        /// extraction (see TickDrilling).</summary>
+        private void TransferBankedWholeTons(Asteroid target)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null || target == null)
+            {
+                return;
+            }
+            while (bankedOre >= 1f)
+            {
+                int added = economy.AddCargo(target.Ore, 1);
+                if (added <= 0)
+                {
+                    break;
+                }
+                bankedOre -= added;
+                sessionOreInCargo += added;
+            }
         }
 
         private void CollapseLosingOre(Asteroid target)
@@ -2166,7 +2230,7 @@ namespace Groundfire
                 ShowToast("The asteroid collapsed — "
                     + Mathf.FloorToInt(lost) + " t of "
                     + CommodityData.DisplayName(ore)
-                    + " was lost.", 4f);
+                    + " was lost. Ore already collected stays in cargo.", 4f);
             }
             else
             {
@@ -2178,18 +2242,53 @@ namespace Groundfire
         /// core go to cargo, then the rock collapses.</summary>
         private void FinishDepleted(Asteroid target)
         {
-            bool withCore = target.Class == AsteroidClass.A;
-            int oreAdded, coreAdded, oreLost;
-            TransferOre(target, bankedOre, withCore,
-                out oreAdded, out coreAdded, out oreLost);
-            string msg = "Asteroid depleted — +" + oreAdded + " t "
-                + CommodityData.DisplayName(target.Ore);
+            // Build #488: ore already entered cargo ton by ton
+            // while drilling; only the fractional/full-hold
+            // remainder and the class-A core remain to settle.
+            TransferBankedWholeTons(target);
+            int oreLost = Mathf.FloorToInt(bankedOre);
+            int coreAdded = 0;
+            bool coreSwapped = false;
+            if (target.Class == AsteroidClass.A)
+            {
+                EconomyManager economy = EconomyManager.Instance;
+                if (economy != null)
+                {
+                    coreAdded = economy.AddCargo(
+                        CoreForOre(target.Ore), 1);
+                    if (coreAdded <= 0 && sessionOreInCargo > 0
+                        && economy.GetCargo(target.Ore) > 0)
+                    {
+                        // GoF2 core precedence: a full hold
+                        // swaps 1 t of the mined ore for the core.
+                        economy.AddCargo(target.Ore, -1);
+                        coreAdded = economy.AddCargo(
+                            CoreForOre(target.Ore), 1);
+                        if (coreAdded > 0)
+                        {
+                            sessionOreInCargo--;
+                            coreSwapped = true;
+                        }
+                        else
+                        {
+                            economy.AddCargo(target.Ore, 1);
+                        }
+                    }
+                }
+            }
+            EconomyManager eco = EconomyManager.Instance;
+            string msg = "Asteroid depleted — +" + sessionOreInCargo
+                + " t " + CommodityData.DisplayName(target.Ore)
+                + " in cargo";
             if (coreAdded > 0)
             {
                 msg += " + 1 t "
-                    + CommodityData.DisplayName(CoreForOre(target.Ore));
+                    + CommodityData.DisplayName(CoreForOre(target.Ore))
+                    + (coreSwapped ? " (core replaced 1 t ore)" : "");
             }
-            msg += ".";
+            msg += " (cargo " + (eco != null ? eco.CargoUsed : 0)
+                + "/" + (eco != null ? eco.CargoCapacity : 0)
+                + " t).";
             if (oreLost > 0)
             {
                 msg += CargoLeftBehindNote(oreLost,
@@ -2197,6 +2296,7 @@ namespace Groundfire
             }
             ShowToast(msg, 5f);
             bankedOre = 0f;
+            sessionOreInCargo = 0;
             drillingTarget = null;
             lockedTarget = null;
             SetBeam(false);
@@ -2214,77 +2314,33 @@ namespace Groundfire
                 return;
             }
             Asteroid target = drillingTarget;
-            float banked = bankedOre;
+            if (keepOre)
+            {
+                TransferBankedWholeTons(target);
+            }
+            int oreLost = keepOre
+                ? Mathf.FloorToInt(bankedOre) : 0;
+            int collected = sessionOreInCargo;
             bankedOre = 0f;
+            sessionOreInCargo = 0;
             drillingTarget = null;
             SetBeam(false);
-            if (keepOre && banked >= 1f)
+            if (keepOre && (collected > 0 || oreLost > 0))
             {
-                int oreAdded, coreAdded, oreLost;
-                TransferOre(target, banked, false,
-                    out oreAdded, out coreAdded, out oreLost);
-                if (oreAdded > 0 || oreLost > 0)
+                EconomyManager eco = EconomyManager.Instance;
+                string msg = reason + " — +" + collected + " t "
+                    + CommodityData.DisplayName(target.Ore)
+                    + " in cargo (cargo "
+                    + (eco != null ? eco.CargoUsed : 0) + "/"
+                    + (eco != null ? eco.CargoCapacity : 0)
+                    + " t).";
+                if (oreLost > 0)
                 {
-                    string msg = reason + " — +" + oreAdded + " t "
-                        + CommodityData.DisplayName(target.Ore)
-                        + " stored in cargo.";
-                    if (oreLost > 0)
-                    {
-                        msg += CargoLeftBehindNote(oreLost,
-                            CommodityData.DisplayName(target.Ore));
-                    }
-                    ShowToast(msg, 4f);
+                    msg += CargoLeftBehindNote(oreLost,
+                        CommodityData.DisplayName(target.Ore));
                 }
+                ShowToast(msg, 4f);
             }
-        }
-
-        /// <summary>Moves banked ore into cargo under GoF2's capacity
-        /// rule: what fits goes in, the rest is left behind; a core
-        /// takes precedence and replaces 1 t of the mined ore when
-        /// the hold is full.</summary>
-        private void TransferOre(Asteroid rock, float tons, bool withCore,
-            out int oreAdded, out int coreAdded, out int oreLost)
-        {
-            oreAdded = 0;
-            coreAdded = 0;
-            oreLost = 0;
-            EconomyManager economy = EconomyManager.Instance;
-            if (economy == null || rock == null)
-            {
-                return;
-            }
-            int wanted = Mathf.FloorToInt(tons);
-            if (wanted <= 0 && !withCore)
-            {
-                return;
-            }
-            int free = economy.CargoCapacity - economy.CargoUsed;
-            if (free < 0)
-            {
-                free = 0;
-            }
-            if (withCore)
-            {
-                CommodityId coreId = CoreForOre(rock.Ore);
-                if (free <= 0)
-                {
-                    // Hold full: the banked ore and the core stay
-                    // behind. (Build #417: the core used to come
-                    // aboard over capacity — cargo never exceeds
-                    // the hold now.)
-                    oreLost = wanted;
-                    coreAdded = 0;
-                    return;
-                }
-                oreAdded = economy.AddCargo(rock.Ore,
-                    Mathf.Min(wanted, free - 1));
-                oreLost = wanted - oreAdded;
-                coreAdded = economy.AddCargo(coreId, 1);
-                return;
-            }
-            oreAdded = economy.AddCargo(rock.Ore,
-                Mathf.Min(wanted, free));
-            oreLost = wanted - oreAdded;
         }
 
         /// <summary>Core commodity for an ore (GoF2: every class-A
