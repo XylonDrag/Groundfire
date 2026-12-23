@@ -2310,10 +2310,13 @@ namespace Groundfire
                 portraitImage.texture = portrait;
                 LayoutElement portraitSize =
                     portraitGO.AddComponent<LayoutElement>();
-                portraitSize.minWidth = 140f;
-                portraitSize.preferredWidth = 140f;
-                portraitSize.minHeight = 140f;
-                portraitSize.preferredHeight = 140f;
+                // Build #494 (Jesse 2026-12-23): small like the
+                // creator card portrait (96x96, MainMenuUI /
+                // LoadingScreen), down from 140x140.
+                portraitSize.minWidth = 96f;
+                portraitSize.preferredWidth = 96f;
+                portraitSize.minHeight = 96f;
+                portraitSize.preferredHeight = 96f;
                 portraitSize.flexibleWidth = 0f;
                 portraitSize.flexibleHeight = 0f;
             }
