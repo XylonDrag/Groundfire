@@ -163,10 +163,17 @@ namespace Groundfire
             // Build #463 (Jesse): new profile pictures for every
             // AI voice that had none.
             new CreditEntry("THE GAME",
-                "Voice profile pictures (Mara, Vex, Kess, Orrux, pirate captain, announcer, Paloma, Keith, station control, repair engineer)",
+                "Voice profile pictures (Mara, Vex, Kess, Orrux, pirate captain, announcer, Paloma, station control, repair engineer)",
                 "AI-generated for GroundFire",
                 "Non-commercial fan project", "",
                 "New character profile pictures generated for GroundFire's AI voices — shown in mission dialogue, the STORY header, the Void-incursion announcement, and while the docking / undocking / repaired lines play. New designs made for this game, not portraits from any source game"),
+            // Build #489 (Jesse 2026-12-22): Keith profile picture
+            // replaced with the portrait Jesse supplied.
+            new CreditEntry("THE GAME",
+                "Keith T. Maxwell profile picture",
+                "Jesse",
+                "Non-commercial fan project", "",
+                "Keith's character profile picture, supplied by Jesse (2026-12-22) — shown in mission dialogue and while the docking / undocking lines play"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),
