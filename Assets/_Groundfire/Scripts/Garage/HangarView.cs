@@ -458,6 +458,12 @@ namespace Groundfire
         // already standard via HangarExterior). The Kaamo
         // Club space-station hangar is unchanged.
         private Transform hangarModel;
+        // Build #496 (Jesse: nice underwater hangar inside too):
+        // procedural interior dressing (WaterStationMesh) shown
+        // only in the Underwater environment — pressure viewport,
+        // vault ribs, tanks, consoles, doorway arch. Built once
+        // with the shell, themed per world on every Show.
+        private Transform underwaterInterior;
         private bool hangarBuilt;
         private bool hangarFailed;
         // 2026-11-30 (Jesse): GoF2-style showroom lighting — a
@@ -2897,6 +2903,11 @@ namespace Groundfire
                         shells[i].gameObject.SetActive(false);
                     }
                 }
+                // Build #496: underwater dressing hides with the shell.
+                if (underwaterInterior != null)
+                {
+                    underwaterInterior.gameObject.SetActive(false);
+                }
             }
             else if (changed)
             {
@@ -3151,6 +3162,10 @@ namespace Groundfire
             // mesh only loses that world's space hangar (it falls
             // back to the GLB) — never the whole hangar.
             EnsureSpaceHangarsBuilt();
+            // Build #496: underwater interior dressing, inactive
+            // until ApplySpaceHangarVisibility picks it.
+            underwaterInterior =
+                WaterStationMesh.BuildUnderwaterHangarInterior(hangarRoot.transform);
             hangarRoot.SetActive(false);
             hangarBuilt = true;
             Debug.Log("[HangarView] Built " + built + " parts, floor top "
@@ -3507,6 +3522,21 @@ namespace Groundfire
             if (spaceHangarNivelian != null)
             {
                 spaceHangarNivelian.gameObject.SetActive(spaceHangarNivelian == root);
+            }
+            // Build #496: the underwater dressing rides with the
+            // GLB shell (never with a space hangar, never while
+            // the oversize shell-hide is up), themed per world.
+            if (underwaterInterior != null)
+            {
+                bool showInterior =
+                    CurrentEnvironment == HangarEnvironment.Underwater
+                    && root == null && !oversizeShellHidden;
+                underwaterInterior.gameObject.SetActive(showInterior);
+                if (showInterior)
+                {
+                    WaterStationMesh.ApplyInteriorTheme(
+                        underwaterInterior, world);
+                }
             }
         }
 

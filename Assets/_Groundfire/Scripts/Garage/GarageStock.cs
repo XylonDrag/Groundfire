@@ -583,6 +583,20 @@ namespace Groundfire
                     || mn.Contains("MineWestDrift")
                     || mn.Contains("MineEastDrift");
             }
+            // Build #496 (Jesse): shot-fish pieces are always
+            // stocked at water / deep stations (their harvest
+            // market, like the underwater commodities);
+            // elsewhere the usual random stock applies, and
+            // owned pieces list everywhere (IsItemStocked).
+            if (cid >= 240 && cid <= 252)
+            {
+                string fn = town.ToString();
+                if (fn.Contains("WaterStation")
+                    || fn.Contains("DeepStation"))
+                {
+                    return true;
+                }
+            }
             if (cid >= 145 && cid <= 204)
             {
                 string tn = town.ToString();

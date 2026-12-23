@@ -16,10 +16,11 @@ namespace Groundfire
     ///
     /// Fit rule (GoF2): one item per EquipmentCategory — except Compressor
     /// and Cabin, which stack in GoF2 (the wiki gallery marks them M) and
-    /// stack here too. Fitting a second item of the same (non-stacking)
-    /// category replaces the first (e.g. a better shield replaces the old
-    /// one; Overdrive replaces Overcharge and vice versa — the two weapon
-    /// mods cannot stack in GoF2 either).
+    /// stack here too. Build #496 (Jesse): a strictly higher-tier item
+    /// of the same (non-stacking) category swaps the fitted one out to
+    /// cargo on buy / manual FIT (FitOrHigherTierSwap); an equal/lower
+    /// item never displaces — unequip first. Plain Fit stays
+    /// empty-spot-only (auto-equip / presets / save load).
     ///
     /// Effects are NOT stored here: EquipmentEffects (EquipmentCatalogue.cs)
     /// reads the fitted ids live, so a fit / unequip takes effect without a
@@ -256,8 +257,13 @@ namespace Groundfire
         }
 
         /// <summary>True when Fit(key, id) would succeed.
-        /// Build #487 (Jesse): NO item swapping — a fit only
-        /// ever fills an EMPTY spot. A non-stacking category
+        /// Build #487 (Jesse): NO item swapping in Fit itself —
+        /// a plain fit only ever fills an EMPTY spot (build
+        /// #496: the one exception is the explicit
+        /// FitOrHigherTierSwap below, used only by buy
+        /// auto-fit and manual FIT; auto-equip, presets and
+        /// save load keep this no-swap rule exactly).
+        /// A non-stacking category
         /// already fitted on this vehicle (this set, or any
         /// other set — unique categories live in one set only)
         /// blocks the fit until that item is unequipped, even
@@ -326,10 +332,12 @@ namespace Groundfire
         }
 
         /// <summary>Equips an owned item on a vehicle into an
-        /// EMPTY spot only (build #487, Jesse: no item swapping —
-        /// a fitted item must be unequipped before a different
-        /// one can take its category spot; CanFit refuses
-        /// otherwise). Compressor and Cabin stack (GoF2).
+        /// EMPTY spot only (build #487, Jesse: no item swapping
+        /// in the plain fit — a fitted item must be unequipped
+        /// before a different one can take its category spot;
+        /// CanFit refuses otherwise. Build #496: buy / manual
+        /// FIT use FitOrHigherTierSwap for the higher-tier
+        /// exception). Compressor and Cabin stack (GoF2).
         /// Build #236 (Jesse: fit multiples of equipment too): the
         /// same item id may now be fitted more than once — each
         /// Fit adds another copy to the fitted list (the
@@ -378,6 +386,204 @@ namespace Groundfire
             EconomyManager.ReleaseLootedCargoCopies(
                 false, equipmentId, 1);
             return true;
+        }
+
+        /// <summary>Build #496 (Jesse, latest word superseding
+        /// build #487's no-swap rule for higher tiers only):
+        /// strictly higher tier — the build #485 ranking,
+        /// restored. Same order as CompareTier (primary stat,
+        /// then EffectValue2, then Price, then catalogue
+        /// index; harpoons inverted) but the id tiebreak does
+        /// not count, so an equal-tier item never swaps out
+        /// the fitted one. Only meaningful within one
+        /// category.</summary>
+        public static bool IsHigherTier(EquipmentDef a, EquipmentDef b)
+        {
+            if (a == null || b == null || a.Id == b.Id) return false;
+            if (a.Category == EquipmentCategory.Harpoon)
+            {
+                if (a.EffectValue2 != b.EffectValue2) return a.EffectValue2 > b.EffectValue2;
+                if (a.EffectValue != b.EffectValue) return a.EffectValue < b.EffectValue;
+            }
+            else
+            {
+                if (a.EffectValue != b.EffectValue) return a.EffectValue > b.EffectValue;
+                if (a.EffectValue2 != b.EffectValue2) return a.EffectValue2 > b.EffectValue2;
+            }
+            if (a.Price != b.Price) return a.Price > b.Price;
+            return a.Gof2Index > b.Gof2Index;
+        }
+
+        /// <summary>Build #496 (Jesse): true when the item can
+        /// fit into env either into an empty category spot
+        /// (CanFit, displaced = null) or by swapping out the
+        /// fitted same-category item(s) — only when the new
+        /// item is STRICTLY higher tier than every different
+        /// item of that category fitted on this vehicle (any
+        /// set; a unique category lives in one set only).
+        /// Equal/lower tier never swaps: false, and occupant
+        /// names the fitted item holding the spot. Stacking
+        /// Compressor / Cabin and EquipAll vehicles never
+        /// swap (they displace nothing — empty slot or
+        /// cargo). The swap needs room in env: a free slot,
+        /// or an occupant in env itself whose removal frees
+        /// one (a swap never grows env past its cap).</summary>
+        public static bool CanFitOrHigherTierSwap(string key,
+            string equipmentId, SlotEnvironment env,
+            out EquipmentDef occupant)
+        {
+            occupant = null;
+            EquipmentDef def = EquipmentCatalogue.Find(equipmentId);
+            if (def == null)
+            {
+                return false;
+            }
+            if (CanFit(key, equipmentId, env))
+            {
+                return true;
+            }
+            if (VehicleSlots.ForKey(key, env).EquipAll
+                || def.Category == EquipmentCategory.Compressor
+                || def.Category == EquipmentCategory.Cabin)
+            {
+                return false;
+            }
+            // Purpose set only, exactly as CanFit.
+            SlotEnvironment requiredEnv;
+            if (EquipmentCatalogue.RequiredSlotEnvironment(
+                    def, out requiredEnv)
+                && env != requiredEnv)
+            {
+                return false;
+            }
+            bool occupantInEnv = false;
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                List<EquipmentDef> same = FittedOfCategory(
+                    key, def.Category, SlotEnvironments.All[e]);
+                for (int i = 0; i < same.Count; i++)
+                {
+                    if (same[i].Id == equipmentId)
+                    {
+                        // Same id fitted in another set blocks
+                        // (unequip there to move it) — a swap
+                        // never moves the item itself. Same id
+                        // in THIS set is fine (another copy).
+                        if (SlotEnvironments.All[e] != env)
+                        {
+                            occupant = same[i];
+                            return false;
+                        }
+                        continue;
+                    }
+                    if (occupant == null)
+                    {
+                        occupant = same[i];
+                    }
+                    if (SlotEnvironments.All[e] == env)
+                    {
+                        occupantInEnv = true;
+                    }
+                    if (!IsHigherTier(def, same[i]))
+                    {
+                        occupant = same[i];
+                        return false;
+                    }
+                }
+            }
+            if (occupant == null)
+            {
+                // No category occupant at all — CanFit failed
+                // on the slot cap, and there is nothing of
+                // this category to swap out.
+                return false;
+            }
+            if (!occupantInEnv
+                && FittedIds(key, env).Count
+                    >= VehicleSlots.ForKey(key, env).Equipment)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Build #496 (Jesse): buy auto-fit / manual
+        /// FIT entry point — fits into an empty category spot
+        /// when one is open; otherwise, only when strictly
+        /// higher tier than the fitted same-category item(s),
+        /// swaps them out (they stay owned, i.e. they go to
+        /// cargo) and fits in their place. displaced names
+        /// the first swapped-out item (null on an empty-spot
+        /// fit); displacedCount counts every fitted copy
+        /// removed. Equal/lower tier fits nothing and
+        /// displaces nothing. Plain Fit / CanFit stay
+        /// empty-spot-only, so auto-equip on switch, presets
+        /// and save load never displace anything.</summary>
+        public static bool FitOrHigherTierSwap(string key,
+            string equipmentId, SlotEnvironment env,
+            out EquipmentDef displaced, out int displacedCount)
+        {
+            displaced = null;
+            displacedCount = 0;
+            EquipmentDef occupant;
+            if (!CanFitOrHigherTierSwap(key, equipmentId, env,
+                    out occupant))
+            {
+                displaced = occupant;
+                return false;
+            }
+            if (occupant == null)
+            {
+                return Fit(key, equipmentId, env);
+            }
+            EquipmentDef def = EquipmentCatalogue.Find(equipmentId);
+            // Remove every different item of the category, in
+            // every set (all verified lower tier above),
+            // remembering them so a failed fit restores the
+            // exact loadout instead of losing fitted gear.
+            List<SlotEnvironment> removedEnvs =
+                new List<SlotEnvironment>();
+            List<string> removedIds = new List<string>();
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment other = SlotEnvironments.All[e];
+                List<string> fitted;
+                if (!fittedByKey.TryGetValue(EnvKey(key, other),
+                        out fitted) || fitted == null)
+                {
+                    continue;
+                }
+                for (int i = fitted.Count - 1; i >= 0; i--)
+                {
+                    EquipmentDef old =
+                        EquipmentCatalogue.Find(fitted[i]);
+                    if (old != null && old.Category == def.Category
+                        && old.Id != equipmentId)
+                    {
+                        removedEnvs.Add(other);
+                        removedIds.Add(fitted[i]);
+                        fitted.RemoveAt(i);
+                    }
+                }
+            }
+            if (Fit(key, equipmentId, env))
+            {
+                displaced = occupant;
+                displacedCount = removedIds.Count;
+                return true;
+            }
+            for (int i = 0; i < removedIds.Count; i++)
+            {
+                List<string> fitted;
+                if (fittedByKey.TryGetValue(
+                        EnvKey(key, removedEnvs[i]), out fitted)
+                    && fitted != null)
+                {
+                    fitted.Add(removedIds[i]);
+                }
+            }
+            Version++;
+            return false;
         }
 
         /// <summary>Auto-equip on vehicle switch (2026-12-02, Jesse:

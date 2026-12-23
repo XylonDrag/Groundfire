@@ -1673,13 +1673,15 @@ namespace Groundfire
         }
 
         // ------------------------------------------------------------------
-        // Station build — the same floating-platform shape as
-        // OceanBuilder.BuildWaterStation (copied, not refactored):
-        // 40x40 m pad slab, habitat dome OFF the pad (west), walkway,
-        // dock tower + beacon on the pad's west edge, perimeter neon,
-        // GarageZone trigger (radius 15) on the pad. No supports to
-        // the seabed — the platform floats at its pad depth, like
-        // the sky station disc and the south water station.
+        // Station build — build #496: the procedural
+        // pressure-hull dock (WaterStationMesh, shared with
+        // OceanBuilder.BuildWaterStation): 40x40 m deck over a
+        // tapered hull + keel, habitat dome OFF the pad (west)
+        // joined by a pressure-tube walkway, dock tower + beacon
+        // on the pad's west edge, GarageZone trigger (radius 15)
+        // on the pad. No supports to the seabed — the station
+        // floats at its pad depth, like the sky station disc and
+        // the south water station.
         // ------------------------------------------------------------------
         private void BuildStation(TownId town, Vector3 padCentre)
         {
@@ -1692,12 +1694,14 @@ namespace Groundfire
             float px = padCentre.x;
             float pz = padCentre.z;
 
-            // Pad slab 40 x 40 m, top at the pad depth.
-            List<Matrix4x4> pad = new List<Matrix4x4>();
-            pad.Add(Matrix4x4.TRS(new Vector3(px, padY - 1f, pz),
-                Quaternion.identity, new Vector3(40f, 2f, 40f)));
-            PropMeshUtil.CreateCombined(town + "Pad", root.transform, PropMeshUtil.Cube,
-                pad, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.22f, 0.24f, 0.28f), world), 0.4f, 0.6f), false);
+            // Build #496 (Jesse: better water-station mesh, not
+            // flat): procedural pressure-hull dock (Jewel, no
+            // download), shared with OceanBuilder's main water
+            // station so every station in every world matches.
+            // Same 40 x 40 m deck square, top at the pad depth;
+            // TryDeckHeight / GarageZone unchanged.
+            WaterStationMesh.BuildExterior(root.transform,
+                town.ToString(), padCentre, world);
 
             // Habitat dome WEST of the pad (kept off the pad so the
             // hangar view never clips it), floating with the station
@@ -1710,11 +1714,7 @@ namespace Groundfire
             Vector3 domeCentre = new Vector3(px - 35f, padY, pz);
             StructureModels.Place(root.transform, "DomeHabitat", town + "Dome",
                 new Vector3(domeCentre.x, domeCentre.y + 1f, domeCentre.z), 0f, world);
-            List<Matrix4x4> walkway = new List<Matrix4x4>();
-            walkway.Add(Matrix4x4.TRS(new Vector3(px - 26f, padY - 0.5f, pz),
-                Quaternion.identity, new Vector3(12f, 1f, 4f)));
-            PropMeshUtil.CreateCombined(town + "Walkway", root.transform, PropMeshUtil.Cube,
-                walkway, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.30f, 0.32f, 0.36f), world), 0.4f, 0.5f), false);
+            // (Walkway is the pressure tube in WaterStationMesh.)
 
             // Dock tower on the pad's west edge + cyan beacon. Real
             // model (same pack, CC0) — communications relay mast,
@@ -1728,14 +1728,7 @@ namespace Groundfire
             PropMeshUtil.CreateCombined(town + "TowerBeacon", root.transform, PropMeshUtil.Sphere,
                 towerBeacon, WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.20f, 0.85f, 1f), world)), false);
 
-            // Perimeter neon on the pad edge.
-            List<Matrix4x4> neon = new List<Matrix4x4>();
-            neon.Add(Matrix4x4.TRS(new Vector3(px, padY + 0.2f, pz - 19.8f),
-                Quaternion.identity, new Vector3(40f, 0.35f, 0.3f)));
-            neon.Add(Matrix4x4.TRS(new Vector3(px, padY + 0.2f, pz + 19.8f),
-                Quaternion.identity, new Vector3(40f, 0.35f, 0.3f)));
-            PropMeshUtil.CreateCombined(town + "PadNeon", root.transform, PropMeshUtil.Cube,
-                neon, WorldMaterials.NeonBlueFor(world), false);
+            // (Perimeter neon is part of WaterStationMesh now.)
 
             // Garage trigger on the pad (dock: dive onto the pad and
             // INTERACT — same garage, same roster).

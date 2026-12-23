@@ -267,6 +267,16 @@ namespace Groundfire
         private bool ascendHeld;
         public bool AscendHeld { get { return ascendHeld || driveAscendHeld; } private set { ascendHeld = value; } }
 
+        /// <summary>Build #496 (Jesse): the ASCEND button's own
+        /// hold only, without DRIVE's surfacing leg
+        /// (driveAscendHeld). VehicleController's underwater
+        /// double-tap depth-level detection reads this raw hold
+        /// via InputProvider.AscendButtonHeld, so the automated
+        /// DRIVE ascent can never read as the second tap of a
+        /// double-tap (and get consumed, hanging the surfacing
+        /// leg at depth). No layout change — same button.</summary>
+        public bool AscendButtonHeld { get { return ascendHeld; } }
+
         /// <summary>2026-12-11 (build #337, Jesse): InputProvider
         /// reads: upper flight-pair button held. Build #342: the
         /// pair is PITCH UP in the sky (continuous vertical pitch)

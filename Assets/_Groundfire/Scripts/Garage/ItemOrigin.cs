@@ -103,7 +103,9 @@ namespace Groundfire
             }
             // Build #474 (Jesse): sky commodities are
             // GroundFire-native, like the legacy goods.
-            if (v >= 145 && v <= 239)
+            // Build #496: shot-fish pieces (240-252) are
+            // GroundFire-native too.
+            if (v >= 145 && v <= 252)
             {
                 return BuiltInGame;
             }

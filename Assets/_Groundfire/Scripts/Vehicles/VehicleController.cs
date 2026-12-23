@@ -1117,6 +1117,11 @@ namespace Groundfire
             pitchLoopSettling = false;
             pitchLoopInputHeld = false;
             ClearSkyPitchHold();
+            // Build #496: docking ends any underwater depth
+            // hold — its locked Y must never yank the vehicle
+            // back to the pre-dock depth on undocking.
+            ClearDiveDepthHold();
+            ResetDiveButtonTapTracking();
             spaceAutoLevelActive = false;
             Quaternion level = Quaternion.Euler(0f, heading, 0f);
             transform.rotation = level;
@@ -1157,6 +1162,56 @@ namespace Groundfire
         private bool diveOrientationValid;
         private float divePitchInput;
         private bool manualDiveFlight;
+        // Build #496 (Jesse): double-tap ASCEND or DIVE
+        // underwater levels the depth — the underwater twin of
+        // the sky PITCH double-tap (build #445). A second short
+        // tap of the SAME button within the window after a short
+        // first tap engages the depth hold: diveOrientation
+        // slews to the yaw-only level attitude at the heading
+        // captured on the second press (diveDepthLeveling, the
+        // space auto-level slerp), vertical velocity is zeroed
+        // and Y is locked to the depth at that press
+        // (diveDepthHoldY) from the first frame, so the vehicle
+        // cruises flat at that depth while the nose levels and
+        // keeps holding it after. The second press is consumed
+        // (holding it does not ascend/dive), exactly as the sky
+        // double-tap press is. A single tap or a hold is
+        // unchanged straight-vertical movement and answers at
+        // once — the first tap is never delayed waiting for a
+        // possible second. The hold ends on the next fresh
+        // ASCEND/DIVE press (which then moves vertically as
+        // normal), a stick pitch input, DRIVE's automated
+        // ascent, autopilot / strategic autopilot, a maneuver,
+        // docking, or leaving the dive; steering (yaw) during
+        // the leveling slew cancels it (space auto-level rule),
+        // steering after level keeps the depth. Timings match
+        // the sky pitch double-tap (Jewel's calls).
+        private const float DiveDepthDoubleTapWindow = 0.35f;
+        private const float DiveDepthTapMaxDuration = 0.35f;
+        private bool diveDepthHoldActive;
+        private bool diveDepthLeveling;
+        private Quaternion diveDepthLevelTarget = Quaternion.identity;
+        private float diveDepthHoldY;
+        private float diveButtonHeldDirection;
+        private float diveButtonPressTime;
+        private bool diveButtonPressConsumed;
+        private float diveLastTapDirection;
+        private float diveLastTapReleaseTime = -10f;
+        private float diveLastTapDuration;
+
+        private void ClearDiveDepthHold()
+        {
+            diveDepthHoldActive = false;
+            diveDepthLeveling = false;
+        }
+
+        private void ResetDiveButtonTapTracking()
+        {
+            diveButtonHeldDirection = 0f;
+            diveButtonPressConsumed = false;
+            diveLastTapDirection = 0f;
+            diveLastTapDuration = 0f;
+        }
         // Build #392 (Jesse): sky-ceiling prompt state. Armed
         // only after the ship has been at/below the rearm
         // altitude in the sky; firing needs a manual crossing
@@ -1938,6 +1993,10 @@ namespace Groundfire
             spaceOrientationValid = false;
             diveOrientationValid = false;
             manualDiveFlight = false;
+            // Build #496: spawn / teleport / save restore ends
+            // any underwater depth hold (stale locked Y).
+            ClearDiveDepthHold();
+            ResetDiveButtonTapTracking();
             // Build #392: SyncHeading runs on spawn / teleport /
             // save restore only, never in normal flight — an
             // arrival at the top of the sky must not read as
@@ -6335,6 +6394,103 @@ namespace Groundfire
             // ascending to the ceiling in open water switches fly
             // mode on (FollowDive).
             float verticalDive = 0f;
+            // Build #496 (Jesse): ASCEND / DIVE double-tap tap
+            // tracking, the sky PITCH pattern (build #445)
+            // underwater. Raw direction is the player's own
+            // buttons only: DIVE (DiveHeld) and the ASCEND
+            // button itself (AscendButtonHeld — NOT AscendHeld,
+            // which also carries DRIVE's automated surfacing
+            // hold; that hold must never read as a tap). DIVE
+            // keeps its existing priority when both are held.
+            // Tracking runs only in manual dive: autopilot /
+            // strategic autopilot / a maneuver / leaving the
+            // dive clear the depth hold and the tap state, so
+            // none of it carries across. Input-blocked frames
+            // (garage / dialogue) pause tracking without faking
+            // a release, and the hold itself survives them (the
+            // leveling slew pauses in the heading step).
+            float rawDiveButtonInput = 0f;
+            bool diveTapTracking = IsPlayerVehicle && diving
+                && maneuverTimer <= 0f && !autopilotActive
+                && !StrategicAutopilotActive;
+            if (!diveTapTracking)
+            {
+                ClearDiveDepthHold();
+                ResetDiveButtonTapTracking();
+            }
+            else if (!inputBlocked)
+            {
+                if (InputProvider.DiveHeld)
+                {
+                    rawDiveButtonInput = -1f;
+                }
+                else if (InputProvider.AscendButtonHeld)
+                {
+                    rawDiveButtonInput = 1f;
+                }
+                if (rawDiveButtonInput != diveButtonHeldDirection)
+                {
+                    float diveNow = Time.time;
+                    if (diveButtonHeldDirection != 0f
+                        && !diveButtonPressConsumed)
+                    {
+                        diveLastTapDirection =
+                            diveButtonHeldDirection;
+                        diveLastTapReleaseTime = diveNow;
+                        diveLastTapDuration = diveNow
+                            - diveButtonPressTime;
+                    }
+                    diveButtonPressConsumed = false;
+                    if (rawDiveButtonInput != 0f)
+                    {
+                        bool diveDoubleTap =
+                            diveLastTapDirection
+                                == rawDiveButtonInput
+                            && diveLastTapDuration
+                                <= DiveDepthTapMaxDuration
+                            && diveNow - diveLastTapReleaseTime
+                                <= DiveDepthDoubleTapWindow;
+                        diveButtonPressTime = diveNow;
+                        if (diveDoubleTap)
+                        {
+                            // Level the depth: lock Y where the
+                            // second press landed and slew the
+                            // nose to the yaw-only level attitude
+                            // at the current nose heading (a
+                            // near-vertical nose keeps the heading
+                            // readout — LevelForDocking pattern).
+                            // The press is consumed, so holding
+                            // it cannot ascend/dive.
+                            Vector3 diveNose = diveOrientationValid
+                                ? diveOrientation * Vector3.forward
+                                : transform.forward;
+                            float diveLevelHeading = heading;
+                            if (Mathf.Abs(diveNose.y) < 0.98f)
+                            {
+                                diveLevelHeading = Mathf.Repeat(
+                                    Mathf.Atan2(diveNose.x, diveNose.z)
+                                        * Mathf.Rad2Deg, 360f);
+                            }
+                            diveDepthLevelTarget = Quaternion.Euler(
+                                0f, diveLevelHeading, 0f);
+                            diveDepthHoldY = transform.position.y;
+                            diveDepthHoldActive = true;
+                            diveDepthLeveling = true;
+                            diveButtonPressConsumed = true;
+                            diveLastTapDirection = 0f;
+                        }
+                        else
+                        {
+                            // Any other fresh press is the player
+                            // taking the vertical back: the depth
+                            // hold ends and the press moves
+                            // vertically as normal below.
+                            ClearDiveDepthHold();
+                        }
+                    }
+                    diveButtonHeldDirection = rawDiveButtonInput;
+                }
+            }
             // 2026-12-05 (build #133): no vertical input while a
             // maneuver runs — the maneuver owns the vertical (the
             // pitch block below is gated the same way), so the
@@ -6344,7 +6500,15 @@ namespace Groundfire
             // this only ever bites on water maneuvers.
             if (IsPlayerVehicle && diving && !inputBlocked && maneuverTimer <= 0f)
             {
-                if (InputProvider.DiveHeld)
+                if (diveButtonPressConsumed
+                    && rawDiveButtonInput != 0f)
+                {
+                    // Build #496: the double-tap's second press
+                    // is consumed by the depth leveling — no
+                    // vertical movement while it is held.
+                    verticalDive = 0f;
+                }
+                else if (InputProvider.DiveHeld)
                 {
                     verticalDive = -1f;
                 }
@@ -6355,6 +6519,18 @@ namespace Groundfire
                 else if (autopilotActive && autopilotVerticalDescent)
                 {
                     verticalDive = -1f;
+                }
+                if (verticalDive != 0f && diveDepthHoldActive
+                    && rawDiveButtonInput == 0f)
+                {
+                    // Build #496: vertical movement with no
+                    // player button held is DRIVE's automated
+                    // ascent — it ends the depth hold and
+                    // surfaces as before. (A player press clears
+                    // the hold in the tap tracking above; the
+                    // autopilot descent leg never reaches here
+                    // with a hold, the tracking gate cleared it.)
+                    ClearDiveDepthHold();
                 }
             }
             // STOP latched: no vertical movement either — hold depth.
@@ -7674,6 +7850,45 @@ namespace Groundfire
                             levelNose.y, -1f, 1f)) * Mathf.Rad2Deg;
                     }
                 }
+                // Build #496 (Jesse): underwater depth leveling.
+                // Stick pitch takes the vertical back at once
+                // (hold and leveling end); steering during the
+                // leveling slew cancels it too (space auto-level
+                // rule), steering once level keeps the depth —
+                // yaw about the ship's own up holds a level
+                // attitude level. The slew itself is the space
+                // auto-level slerp to the captured yaw-only
+                // target, paused while input-blocked / STOPped
+                // (the depth lock in the movement step still
+                // holds Y; speed is already 0 there).
+                if (manualDiveFlight && diveDepthHoldActive)
+                {
+                    if (Mathf.Abs(divePitchInput) > 0.01f
+                        || (diveDepthLeveling
+                            && Mathf.Abs(steer) > 0.01f))
+                    {
+                        ClearDiveDepthHold();
+                        // A consumed double-tap press still held
+                        // becomes a normal press next frame (the
+                        // tap tracking sees a fresh edge), so the
+                        // button the player is holding answers.
+                        ResetDiveButtonTapTracking();
+                    }
+                    else if (diveDepthLeveling && !inputBlocked
+                        && !stopLatched)
+                    {
+                        float diveLevelK = 1f - Mathf.Exp(-2.2f * dt);
+                        diveOrientation = Quaternion.Normalize(
+                            Quaternion.Slerp(diveOrientation,
+                                diveDepthLevelTarget, diveLevelK));
+                        if (Quaternion.Angle(diveOrientation,
+                                diveDepthLevelTarget) < 0.1f)
+                        {
+                            diveOrientation = diveDepthLevelTarget;
+                            diveDepthLeveling = false;
+                        }
+                    }
+                }
                 // RCS Thruster Grid / Rudder Fin Array:
                 // +35% turn and pitch rate in space / underwater.
                 float envTurnMult = 1f + (manualDiveFlight
@@ -7685,6 +7900,7 @@ namespace Groundfire
                 float attitudePitchInput = manualDiveFlight
                     ? divePitchInput : spacePitchInput;
                 Quaternion localTurn = spaceAutoLevelActive
+                    || (manualDiveFlight && diveDepthLeveling)
                     ? Quaternion.identity
                     : Quaternion.AngleAxis(steer * rateDeg * dt, Vector3.up)
                     * Quaternion.AngleAxis(-attitudePitchInput * rateDeg * dt, Vector3.right);
@@ -7868,7 +8084,15 @@ namespace Groundfire
                 // release keeps travelling in held attitude
                 // (inverted included). DIVE/ASCEND override below
                 // still replaces this with straight vertical.
-                moveDir = diveOrientation * Vector3.forward;
+                // Build #496: while the double-tap depth hold is
+                // active the cruise is flat instead — heading
+                // forward at the locked depth (Y pinned below),
+                // so leveling the nose never climbs or sinks the
+                // vehicle on the way to level, like the sky
+                // pitch leveling's flat cruise (build #383/#445).
+                moveDir = diveDepthHoldActive
+                    ? forward
+                    : diveOrientation * Vector3.forward;
             }
             else if (airborne && IsPlayerVehicle && !autopilotActive
                 && maneuverTimer <= 0f && !diving)
@@ -8047,6 +8271,21 @@ namespace Groundfire
                     * (1f + groundDrive.UnderVerticalPct / 100f);
                 pos = transform.position + new Vector3(0f, verticalDive, 0f) * verticalSpeed * dt;
                 Velocity = new Vector3(0f, verticalDive, 0f) * verticalSpeed;
+            }
+
+            // Build #496 (Jesse): depth hold — vertical velocity
+            // zeroed and Y pinned to the double-tap depth, from
+            // the second press until the hold ends (fresh
+            // ASCEND/DIVE press, stick pitch, DRIVE ascent,
+            // autopilot, maneuver, docking, leaving the dive).
+            // FollowDive's floor/ceiling clamp still wins after
+            // this and the hold adopts the clamped Y there, so
+            // rising terrain lifts the held depth instead of
+            // the vehicle snapping back down past a drop.
+            if (diveDepthHoldActive && diving && verticalDive == 0f)
+            {
+                pos.y = diveDepthHoldY;
+                Velocity = new Vector3(Velocity.x, 0f, Velocity.z);
             }
 
             // 2026-12-11 (build #337 — Jesse): ALT UP / ALT DOWN —
@@ -9003,7 +9242,15 @@ namespace Groundfire
             // same frame. Autopilot needs no handling here: any
             // ascent input disengages it in Update, and its dive leg
             // only ever descends.
+            // Build #496: the depth hold never surfaces — a
+            // double-tap at the ceiling levels and holds there
+            // even while the nose is still slewing down from a
+            // climb (FlyPitchClimbing) or the consumed ASCEND
+            // press is still held (AscendHeld). The next fresh
+            // ASCEND press clears the hold in Update and
+            // surfaces through here as before.
             if (IsPlayerVehicle && !StrategicAutopilotActive
+                && !diveDepthHoldActive
                 && pos.y >= ceilingY - 0.05f
                 && (InputProvider.AscendHeld || FlyPitchClimbing(flyPitch)
                     // 2026-12-01 (Jesse): DEST / AUTO from
@@ -9048,6 +9295,14 @@ namespace Groundfire
             }
             pos.y = Mathf.Clamp(pos.y, floorY, ceilingY);
             transform.position = pos;
+            // Build #496: the depth hold adopts the clamped Y —
+            // rising terrain / the ceiling move the held depth
+            // with the clamp instead of the movement step
+            // snapping the vehicle back to the old depth.
+            if (diveDepthHoldActive)
+            {
+                diveDepthHoldY = pos.y;
+            }
             DiveDepth = OceanBuilder.WaterY - pos.y;
             float levelK = 1f - Mathf.Exp(-4f * dt);
             roll = Mathf.Lerp(roll, flyBankTarget, levelK);

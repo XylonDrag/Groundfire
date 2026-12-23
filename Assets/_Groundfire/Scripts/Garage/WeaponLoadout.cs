@@ -1179,7 +1179,10 @@ namespace Groundfire
 
         /// <summary>Equips an owned turret in an EMPTY slot 1
         /// or 2 (build #487: occupied slot refuses a different
-        /// turret — unequip first). Build
+        /// turret — unequip first; build #496: the explicit
+        /// FitOrHigherTierSwap is the one exception, for buy
+        /// auto-fit / manual FIT with a higher-tier turret).
+        /// Build
         /// #236 (Jesse: fit multiples of turrets too): the same
         /// turret id may now sit in BOTH slots at once — setting
         /// a slot only sets that slot, it no longer clears the
@@ -1218,9 +1221,12 @@ namespace Groundfire
             {
                 loadout.turrets.Add(null);
             }
-            // Build #487 (Jesse): no item swapping — an
+            // Build #487 (Jesse): no item swapping here — an
             // occupied turret slot refuses a different turret
-            // until the fitted one is unequipped. (Null id =
+            // until the fitted one is unequipped (build #496
+            // higher-tier swaps go through
+            // FitOrHigherTierSwap, never this plain fit).
+            // (Null id =
             // unequip, same id = no-op re-fit, both allowed.)
             if (!string.IsNullOrEmpty(weaponId)
                 && !string.IsNullOrEmpty(loadout.turrets[slot - 1])
@@ -1253,6 +1259,239 @@ namespace Groundfire
                 loadout.turrets[slot - 1] = null;
                 Version++;
             }
+        }
+
+        /// <summary>Build #496 (Jesse, latest word superseding
+        /// build #487's no-swap rule for higher tiers only):
+        /// strictly higher tier — the build #485 ranking,
+        /// restored: damage, then fire rate, then price.
+        /// Equal tier never swaps. Only meaningful within one
+        /// role (primary / secondary / turret).</summary>
+        public static bool IsHigherTier(WeaponDef a, WeaponDef b)
+        {
+            if (a == null || b == null || a.Id == b.Id) return false;
+            if (a.Damage != b.Damage) return a.Damage > b.Damage;
+            if (a.FireRate != b.FireRate) return a.FireRate > b.FireRate;
+            return a.Price > b.Price;
+        }
+
+        /// <summary>Build #496 (Jesse): the lowest-tier fitted
+        /// weapon of one role in one set (a different id than
+        /// excludeId), or null when none is fitted. This is
+        /// the weapon a higher-tier swap would displace.</summary>
+        public static WeaponDef LowestFittedWeapon(string key,
+            WeaponRole role, SlotEnvironment env,
+            string excludeId)
+        {
+            WeaponDef low = null;
+            if (role == WeaponRole.Turret)
+            {
+                int cap = VehicleSlots.ForKey(key, env).Turret;
+                for (int slot = 1; slot <= cap; slot++)
+                {
+                    WeaponDef cur = FittedTurret(key, slot, env);
+                    if (cur != null && cur.Id != excludeId
+                        && (low == null || IsHigherTier(low, cur)))
+                    {
+                        low = cur;
+                    }
+                }
+                return low;
+            }
+            List<WeaponSlot> slots = role == WeaponRole.Primary
+                ? FittedPrimarySlots(key, env)
+                : FittedSecondarySlots(key, env);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                WeaponDef cur = WeaponCatalogue.Find(slots[i].id);
+                if (cur != null && cur.Id != excludeId
+                    && (low == null || IsHigherTier(low, cur)))
+                {
+                    low = cur;
+                }
+            }
+            return low;
+        }
+
+        /// <summary>Build #496 (Jesse): true when the weapon
+        /// can fit into env either into an empty slot of its
+        /// role (occupant = null) or by swapping out a fitted
+        /// weapon of the same role — only when strictly
+        /// higher tier than the displaced one: the lowest-
+        /// tier fitted weapon of the role, or for a turret
+        /// FIT 1 / FIT 2 (turretSlot &gt; 0) that slot's
+        /// occupant. Equal/lower tier never swaps: false,
+        /// and occupant names the weapon holding the spot.
+        /// Purpose set only, exactly as the plain fits.</summary>
+        public static bool CanFitOrHigherTierSwap(string key,
+            string weaponId, SlotEnvironment env, int turretSlot,
+            out WeaponDef occupant)
+        {
+            occupant = null;
+            WeaponDef def = WeaponCatalogue.Find(weaponId);
+            if (def == null
+                || !ItemPurposes.WeaponFits(def, env))
+            {
+                return false;
+            }
+            SlotProfile profile = VehicleSlots.ForKey(key, env);
+            if (def.Role == WeaponRole.Turret)
+            {
+                if (turretSlot > 0)
+                {
+                    if (turretSlot > profile.Turret)
+                    {
+                        return false;
+                    }
+                    WeaponDef inSlot =
+                        FittedTurret(key, turretSlot, env);
+                    if (inSlot == null || inSlot.Id == weaponId)
+                    {
+                        return true;
+                    }
+                    occupant = inSlot;
+                    return IsHigherTier(def, inSlot);
+                }
+                for (int slot = 1; slot <= profile.Turret; slot++)
+                {
+                    if (FittedTurret(key, slot, env) == null)
+                    {
+                        return true;
+                    }
+                }
+                occupant = LowestFittedWeapon(key, def.Role,
+                    env, weaponId);
+                return occupant != null
+                    && IsHigherTier(def, occupant);
+            }
+            bool primary = def.Role == WeaponRole.Primary;
+            int fitted = primary
+                ? FittedPrimaryCount(key, env)
+                : FittedSecondaryCount(key, env);
+            int cap = primary ? profile.Primary : profile.Secondary;
+            bool alreadyFitted = primary
+                ? FittedPrimaryCopies(key, weaponId, env) > 0
+                : FittedSecondaryCopies(key, weaponId, env) > 0;
+            if (alreadyFitted || fitted < cap)
+            {
+                return true;
+            }
+            occupant = LowestFittedWeapon(key, def.Role, env,
+                weaponId);
+            return occupant != null
+                && IsHigherTier(def, occupant);
+        }
+
+        /// <summary>Build #496 (Jesse): buy auto-fit / manual
+        /// FIT entry point — fits into an empty slot of its
+        /// role when one is open; otherwise, only when
+        /// strictly higher tier, swaps out the lowest-tier
+        /// fitted weapon of the same role in this set (a
+        /// turret FIT 1 / FIT 2 swaps that slot's occupant)
+        /// and takes its slot. The displaced weapon stays
+        /// owned, i.e. it goes to cargo; displaced names it
+        /// (null on an empty-slot fit). Equal/lower tier fits
+        /// nothing and displaces nothing. The plain fits stay
+        /// empty-slot-only, so auto-equip on switch, presets
+        /// and save load never displace anything.</summary>
+        public static bool FitOrHigherTierSwap(string key,
+            string weaponId, SlotEnvironment env, int turretSlot,
+            out WeaponDef displaced)
+        {
+            displaced = null;
+            WeaponDef occupant;
+            if (!CanFitOrHigherTierSwap(key, weaponId, env,
+                    turretSlot, out occupant))
+            {
+                displaced = occupant;
+                return false;
+            }
+            WeaponDef def = WeaponCatalogue.Find(weaponId);
+            if (occupant == null)
+            {
+                if (def.Role == WeaponRole.Primary)
+                {
+                    return FitPrimary(key, weaponId, env);
+                }
+                if (def.Role == WeaponRole.Secondary)
+                {
+                    return FitSecondary(key, weaponId, env);
+                }
+                int cap = VehicleSlots.ForKey(key, env).Turret;
+                int first = turretSlot > 0 ? turretSlot : 1;
+                int last = turretSlot > 0 ? turretSlot : cap;
+                for (int slot = first; slot <= last; slot++)
+                {
+                    WeaponDef inSlot =
+                        FittedTurret(key, slot, env);
+                    if (inSlot == null || inSlot.Id == weaponId)
+                    {
+                        FitTurret(key, slot, weaponId, env);
+                        WeaponDef now =
+                            FittedTurret(key, slot, env);
+                        return now != null && now.Id == weaponId;
+                    }
+                }
+                return false;
+            }
+            WeaponLoadout loadout = GetLoadout(key, env);
+            if (def.Role == WeaponRole.Turret)
+            {
+                int cap = VehicleSlots.ForKey(key, env).Turret;
+                int first = turretSlot > 0 ? turretSlot : 1;
+                int last = turretSlot > 0 ? turretSlot : cap;
+                for (int slot = first; slot <= last; slot++)
+                {
+                    WeaponDef inSlot =
+                        FittedTurret(key, slot, env);
+                    if (inSlot != null
+                        && inSlot.Id == occupant.Id)
+                    {
+                        while (loadout.turrets.Count < slot)
+                        {
+                            loadout.turrets.Add(null);
+                        }
+                        loadout.turrets[slot - 1] = weaponId;
+                        Version++;
+                        EconomyManager.ReleaseLootedCargoCopies(
+                            true, weaponId, 1);
+                        displaced = occupant;
+                        return true;
+                    }
+                }
+                return false;
+            }
+            List<WeaponSlot> slots = def.Role == WeaponRole.Primary
+                ? loadout.primaries : loadout.secondaries;
+            if (slots == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].id == occupant.Id)
+                {
+                    int qty = OwnedCount(weaponId);
+                    if (qty < 1)
+                    {
+                        qty = 1;
+                    }
+                    slots[i] = new WeaponSlot(weaponId, qty);
+                    // A swapped-out default secondary hands
+                    // the default to its replacement.
+                    if (def.Role == WeaponRole.Secondary
+                        && loadout.defaultSecondary == occupant.Id)
+                    {
+                        loadout.defaultSecondary = weaponId;
+                    }
+                    Version++;
+                    EconomyManager.ReleaseAllLootedCargoCopies(
+                        true, weaponId);
+                    displaced = occupant;
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Build #459 (Jesse): unequip ONE fitted

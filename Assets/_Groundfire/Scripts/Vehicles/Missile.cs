@@ -914,9 +914,18 @@ namespace Groundfire
         /// <summary>True when any live NPC (NpcSpawner's NPCs or a
         /// ground raider) sits within radius metres of this
         /// projectile — the mine trigger and the dumb-fire fuse.
-        /// Same two populations as the turret scan.</summary>
+        /// Same two populations as the turret scan. Build #496
+        /// (Jesse): a catchable fish within radius also counts,
+        /// so a dumb-fire rocket / mine can be set off by a
+        /// fish (EMP/Ion secondaries excepted — they do not
+        /// harm fish, so a fish never triggers one).</summary>
         private bool AnyNpcWithin(float radius)
         {
+            if (!empIon && OceanFishing.AnyFishWithin(
+                    transform.position, radius))
+            {
+                return true;
+            }
             Vector3 centre = transform.position;
             float radiusSq = radius * radius;
             List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
@@ -1014,6 +1023,16 @@ namespace Groundfire
                     }
                     ApplyHit(health);
                 }
+            }
+            // Build #496 (Jesse, v488 piece 2): a blast that
+            // catches catchable fish damages / kills them too
+            // (pieces drop, tractor-beamed in) — shock blast,
+            // mine, dumb-fire and guided blasts all funnel
+            // through here. EMP/Ion blasts do not harm fish.
+            if (!empIon)
+            {
+                OceanFishing.ApplyBlastDamage(centre, radius,
+                    damage);
             }
             // 2026-12-09 (build #308): a blast that catches a
             // live Kaamo pirate outpost damages it too — a mine,

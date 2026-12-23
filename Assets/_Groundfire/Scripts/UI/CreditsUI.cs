@@ -234,6 +234,13 @@ namespace Groundfire
                 "Jewel",
                 "Non-commercial fan project", "",
                 "80 new GroundFire equipment items and their icons, made for this game (2026-12-23): 4 tiers of shield, armour, boost and cloak in every category, priced on Galaxy on Fire 2's tier ladders. Names and stats are Jewel's calls"),
+            // Build #496 (Jesse 2026-12-23): procedural underwater
+            // station + hangar mesh, drawn in code, no download.
+            new CreditEntry("THE GAME",
+                "Underwater station + hangar mesh (procedural)",
+                "Jewel",
+                "Non-commercial fan project", "",
+                "Pressure-hull water/deep station dock and underwater hangar interior (viewport, vault ribs, tanks, consoles), procedural geometry drawn in code for this game (2026-12-23) — original design, no downloaded model. The habitat dome and relay mast keep their existing credits"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),

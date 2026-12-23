@@ -6764,6 +6764,7 @@ namespace Groundfire
                     // here only a failed load ends the descent.
                     planetApproachPhaseTime += Time.deltaTime;
                     if (!JumpGateSystem.IsJumpInProgress
+                        && !JumpGateSystem.IsJumpRoutineActive
                         && planetApproachPhaseTime > 0.5f)
                     {
                         CancelPlanetApproach(true, false);
@@ -6784,6 +6785,7 @@ namespace Groundfire
                 }
                 planetApproachPhaseTime += Time.deltaTime;
                 if (!JumpGateSystem.IsJumpInProgress
+                    && !JumpGateSystem.IsJumpRoutineActive
                     && planetApproachPhaseTime > 0.5f)
                 {
                     // The destination build / teleport failed and
@@ -6818,7 +6820,16 @@ namespace Groundfire
                 CancelPlanetApproach(true, false);
                 return;
             }
-            if (TargetLockSystem.ActiveGalaxyTripTarget.HasValue)
+            // Build #496 (piece 4): a superseding galaxy trip
+            // cancels the approach — except the jumpgate
+            // route's own leg to its gate planet, which arms
+            // that trip itself before starting the approach.
+            // Cancelling that leg left the autopilot flying
+            // at the disc with no approach to load the gate
+            // planet's space, wedging every gate trip that
+            // starts on a non-gate planet.
+            if (TargetLockSystem.ActiveGalaxyTripTarget.HasValue
+                && !TargetLockSystem.IsGateRouteApproachTo(body.World))
             {
                 CancelPlanetApproach(false, false);
                 return;

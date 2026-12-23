@@ -455,7 +455,17 @@ namespace Groundfire
                 return;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
-            bool fittedNow = EquipmentLoadoutStore.Fit(key, equipmentId);
+            // Build #496 (Jesse): manual FIT — empty category
+            // spot, or a strictly higher-tier swap displacing
+            // the fitted same-category item to cargo.
+            // Equal/lower: unequip first, as build #487.
+            EquipmentDef displaced;
+            bool fittedNow = EquipmentLoadoutStore
+                .FitOrHigherTierSwap(key, equipmentId,
+                    SlotEnvironments.Current, out displaced,
+                    out _);
+            string replacedName = fittedNow && displaced != null
+                ? displaced.Name : null;
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
             {
@@ -463,8 +473,9 @@ namespace Groundfire
             }
             ReapplyEquipmentToLiveVehicle();
             RebuildRows();
-            // Build #487 (Jesse): no swapping — Fit refuses an
-            // occupied category spot; name the fitted item.
+            // Build #496 (Jesse): an occupied category spot
+            // refuses an equal/lower-tier item; name the
+            // fitted item that must be unequipped first.
             string occupantName = null;
             if (!fittedNow)
             {
@@ -474,14 +485,25 @@ namespace Groundfire
                     System.Collections.Generic.List<EquipmentDef> same =
                         EquipmentLoadoutStore.FittedOfCategory(key,
                             def.Category, SlotEnvironments.All[e]);
-                    if (same.Count > 0) occupantName = same[0].Name;
+                    for (int j = 0; j < same.Count; j++)
+                    {
+                        if (same[j].Id != def.Id)
+                        {
+                            occupantName = same[j].Name;
+                            break;
+                        }
+                    }
                 }
             }
             ShowToast(fittedNow
-                ? "Fitted " + def.Name + "."
+                ? replacedName != null
+                    ? "Fitted " + def.Name + " — replaced "
+                        + replacedName + " (it goes to cargo)."
+                    : "Fitted " + def.Name + "."
                 : occupantName != null
                     ? occupantName + " is fitted in that spot — "
-                        + "unequip it first."
+                        + "unequip it first (only a higher-tier "
+                        + "item swaps in automatically)."
                     : SlotEnvironments.Label(SlotEnvironments.Current)
                         + " equipment slots are full — unequip one first.");
         }

@@ -1211,7 +1211,7 @@ namespace Groundfire
         // the prompt stays up on a refusal.
         private bool StartSystemGatePlanetJump(WorldId destination)
         {
-            if (jumpInProgress
+            if (jumpInProgress || jumpRoutineActive
                 || destination == GameManager.CurrentWorld
                 || GalaxyTravel.SystemIndexFor(destination)
                     != GalaxyTravel.SystemIndexFor(
@@ -1228,7 +1228,8 @@ namespace Groundfire
         private bool StartSystemGateJump(int systemIndex)
         {
             WorldId destination = GateWorldForGalaxySystem(systemIndex);
-            if (destination == (WorldId)(-1) || jumpInProgress)
+            if (destination == (WorldId)(-1) || jumpInProgress
+                || jumpRoutineActive)
             {
                 return false;
             }
@@ -1326,6 +1327,14 @@ namespace Groundfire
         private static JumpGateSystem instance;
 
         private bool jumpInProgress;
+        // Build #496 (piece 4): true for the whole life of a
+        // jump coroutine, cleared only by its finally. The
+        // 30 s watchdog below may clear jumpInProgress during
+        // a long lazy build of an unvisited far world; route
+        // chaining must read THIS flag, or it reads the
+        // watchdog clearing as "prompt cancelled" and kills
+        // a multi-hop gate route mid-build.
+        private bool jumpRoutineActive;
         private float jumpStartedAt;
         private float jumpCooldownUntil;
         private float m_worldReconcileFrame;
@@ -1357,6 +1366,17 @@ namespace Groundfire
         public static bool IsJumpInProgress
         {
             get { return instance != null && instance.jumpInProgress; }
+        }
+
+        /// <summary>Build #496 (piece 4): true while a jump
+        /// coroutine is actually alive, watchdog-proof (see
+        /// jumpRoutineActive). Gate-route chaining and the
+        /// planet-approach Loading phase wait on this, so a
+        /// far hop whose destination world takes over 30 s
+        /// to build still chains to the next hop.</summary>
+        public static bool IsJumpRoutineActive
+        {
+            get { return instance != null && instance.jumpRoutineActive; }
         }
 
         // 2026-12-08 (build #283 — Jesse: "The land should be
@@ -2534,7 +2554,8 @@ namespace Groundfire
             {
                 return;
             }
-            if (jumpInProgress || Time.time < jumpCooldownUntil)
+            if (jumpInProgress || jumpRoutineActive
+                || Time.time < jumpCooldownUntil)
             {
                 return;
             }
@@ -2554,6 +2575,7 @@ namespace Groundfire
         private IEnumerator JumpRoutine(bool toGround, WorldId world)
         {
             jumpInProgress = true;
+            jumpRoutineActive = true;
             jumpStartedAt = Time.time;
             try
             {
@@ -2573,6 +2595,7 @@ namespace Groundfire
                 // stuck flag silently killed the return gate,
                 // the system gate AND sky-ceiling YES together.
                 jumpInProgress = false;
+                jumpRoutineActive = false;
             }
         }
 
@@ -2688,7 +2711,8 @@ namespace Groundfire
             {
                 return;
             }
-            if (jumpInProgress || Time.time < jumpCooldownUntil)
+            if (jumpInProgress || jumpRoutineActive
+                || Time.time < jumpCooldownUntil)
             {
                 return;
             }
@@ -2737,7 +2761,8 @@ namespace Groundfire
         public static bool RequestPlanetTravel(WorldId destination)
         {
             Ensure();
-            if (instance == null || instance.jumpInProgress)
+            if (instance == null || instance.jumpInProgress
+                || instance.jumpRoutineActive)
             {
                 return false;
             }
@@ -2771,7 +2796,8 @@ namespace Groundfire
         public static bool RequestHomeDescent(WorldId world)
         {
             Ensure();
-            if (instance == null || instance.jumpInProgress)
+            if (instance == null || instance.jumpInProgress
+                || instance.jumpRoutineActive)
             {
                 return false;
             }
@@ -2821,7 +2847,8 @@ namespace Groundfire
             // cooldown (armed by the arrival that put the ship
             // at the top of the sky) must not refuse it with
             // "Space jump unavailable" over and over.
-            if (instance == null || instance.jumpInProgress)
+            if (instance == null || instance.jumpInProgress
+                || instance.jumpRoutineActive)
             {
                 return false;
             }
@@ -2871,6 +2898,7 @@ namespace Groundfire
         private IEnumerator InterWorldJumpRoutine(WorldId destination)
         {
             jumpInProgress = true;
+            jumpRoutineActive = true;
             jumpStartedAt = Time.time;
             try
             {
@@ -3119,6 +3147,7 @@ namespace Groundfire
             finally
             {
                 jumpInProgress = false;
+                jumpRoutineActive = false;
                 planetTravelArrival = false;
             }
         }

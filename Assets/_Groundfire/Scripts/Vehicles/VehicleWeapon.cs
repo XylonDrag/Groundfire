@@ -685,6 +685,33 @@ namespace Groundfire
                     }
                 }
             }
+            // Build #496 (Jesse, v488 piece 2): fish aim
+            // assist — with no lock / outpost assist applied,
+            // underwater, bend the ray onto the nearest
+            // catchable fish within 5 degrees of the
+            // crosshair (tighter than the 15-degree lock cone:
+            // fish are plentiful, and a wide bend would steal
+            // shots meant for NPCs; manual aim skips it, the
+            // crosshair is the authority). The raycast below
+            // still occludes: a fish behind terrain / an NPC
+            // is not hit through them (FireProjectiles caps
+            // the fish test at the collider hit distance).
+            if (!MobileControls.ManualAimOn && !aimAssisted)
+            {
+                Vector3 fishCentre;
+                if (OceanFishing.NearestFishInArc(ray.origin,
+                        ray.direction, 5f, out fishCentre))
+                {
+                    Vector3 toFish = fishCentre - ray.origin;
+                    if (toFish.sqrMagnitude > 0.001f
+                        && Vector3.Dot(toFish,
+                            transform.forward) > 0f)
+                    {
+                        dir = toFish.normalized;
+                        aimAssisted = true;
+                    }
+                }
+            }
             // Build #206 (Jesse): AUTO TARGET — MINING ASTEROIDS.
             // With no lock assist applied, bend the ray onto the
             // nearest intact rock in the crosshairs (same 15° as
@@ -959,20 +986,40 @@ namespace Groundfire
                 Vector3 pv = points[i]; points[i] = points[j]; points[j] = pv;
             }
             ShotStyle scatterStyle = WeaponShotStyles.For(def);
-            int hits = System.Math.Min(8, pool.Count);
-            if (hits == 0)
+            // Build #496 (Jesse): a catchable fish in the
+            // crosshair is one of the scatter gun's 8 hits
+            // (deliberate aim, unlike the random NPC pool);
+            // EMP/Ion scatter does not harm fish.
+            float fishDistance = 0f;
+            Vector3 fishPoint = Vector3.zero;
+            bool fishHit = !def.IsEmpIon
+                && OceanFishing.TryApplyShot(rayOrigin, rayDir,
+                    range, damage, IsPlayerControlled,
+                    out fishDistance, out fishPoint);
+            int hits = System.Math.Min(fishHit ? 7 : 8,
+                pool.Count);
+            if (hits == 0 && !fishHit)
             {
                 ShowTracer(tracerBase, muzzlePos,
                     rayOrigin + rayDir * range, holdTime, scatterStyle);
                 ShowMuzzleFlash(tracerBase, muzzlePos, scatterStyle);
                 return;
             }
+            int tracer = 0;
+            if (fishHit)
+            {
+                ShowTracer(tracerBase, muzzlePos, fishPoint,
+                    holdTime, scatterStyle);
+                ShowMuzzleFlash(tracerBase, muzzlePos,
+                    scatterStyle);
+                tracer = 1;
+            }
             for (int i = 0; i < hits; i++)
             {
                 pool[i].ApplyDamage(damage);
-                ShowTracer(tracerBase + i, muzzlePos, points[i],
-                    holdTime, scatterStyle);
-                if (i == 0)
+                ShowTracer(tracerBase + tracer + i, muzzlePos,
+                    points[i], holdTime, scatterStyle);
+                if (tracer + i == 0)
                 {
                     ShowMuzzleFlash(tracerBase, muzzlePos, scatterStyle);
                 }
@@ -1053,10 +1100,33 @@ namespace Groundfire
                     }
                 }
 
-                if (found)
+                // (The old falloff expression read nearest >
+                // range, unreachable inside the raycast's own
+                // range; a fish hit with no collider behind
+                // it must not take falloff damage either.)
+                float applied = damage;
+                // Build #496 (Jesse, v488 piece 2): fish have
+                // no colliders, so the shot tests them
+                // analytically (OceanFishing.TryApplyShot),
+                // capped at the collider hit distance — a fish
+                // in front of the collider takes the shot, a
+                // fish behind terrain / an NPC is occluded.
+                // EMP/Ion primaries do not harm fish (their
+                // damage is shield/armour-only on vehicles).
+                float fishDistance = 0f;
+                Vector3 fishPoint = Vector3.zero;
+                bool fishHit = (def == null || !def.IsEmpIon)
+                    && OceanFishing.TryApplyShot(shotOrigin,
+                        rayDir, found ? nearest : range,
+                        applied, IsPlayerControlled,
+                        out fishDistance, out fishPoint);
+                if (fishHit)
+                {
+                    endPoint = fishPoint;
+                }
+                else if (found)
                 {
                     endPoint = nearestHit.point;
-                    float applied = nearest > range ? damage * FalloffFactor : damage;
                     VehicleHealth victim = nearestHit.collider.GetComponentInParent<VehicleHealth>();
                     if (victim != null && victim != ownHealth)
                     {

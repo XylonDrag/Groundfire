@@ -80,6 +80,31 @@ namespace Groundfire
     /// Deep goods.txt mid price in credits. The catch is never
     /// lost silently and the code never crashes on a missing enum.
     ///
+    /// SHOOTING FISH (build #496, Jesse, v488 piece 2): fish are
+    /// also shootable with ordinary weapons. Ambient creatures
+    /// still have no colliders (AmbientCreatures header), so the
+    /// hit test is analytic here — a ray-sphere test against each
+    /// catchable fish's renderer bounds (TryApplyShot, called by
+    /// VehicleWeapon's primary / scatter paths only when the fish
+    /// is nearer than the shot's collider hit, so terrain and
+    /// NPCs still occlude) plus a blast test for secondaries
+    /// (ApplyBlastDamage / AnyFishWithin, called by Missile's
+    /// DamageAllInRadius / proximity fuse). Turrets, sentries and
+    /// homing missiles do NOT auto-target fish (their target
+    /// lists stay NPC-only, so auto-fishing is never shot out
+    /// from under the player); EMP/Ion weapons do not harm fish
+    /// (their damage is shield/armour-only on vehicles). A fish
+    /// has shot health by difficulty (ShotHealthFor — Jewel's
+    /// call); at zero it drops PieceCount 1 t piece crates
+    /// (NpcCargoDrop, so the fitted tractor beam draws them in
+    /// exactly like NPC cargo / harvest crates, labelled with
+    /// the piece commodity's icon + name) and stays hidden for
+    /// the same 120 s as a harpoon catch, then swims again.
+    /// Shooting the hooked fish ends the hunt with no harpoon
+    /// recharge, so underwater AUTOPILOT auto-fishing simply
+    /// hooks the next fish. The Aquar stays detection-only and
+    /// algae stay unshootable (no SpeciesDef, as fishing).
+    ///
     /// INTERACTION (AsteroidMining's pattern, copied): the USE edge
     /// (InputProvider.InteractPressed) is read ONLY when it could
     /// be ours — mid-hunt, or aimed at a fish in range — so a press
@@ -258,6 +283,12 @@ namespace Groundfire
             public float FleeSpeed;
             public int MidPriceCr;
             public int Tons;
+            // Build #496 (Jesse): the shot-fish piece
+            // commodity this species drops, and how many
+            // 1 t pieces (CommodityData prices each piece
+            // so the yield totals near MidPriceCr).
+            public CommodityId PieceCommodity;
+            public int PieceCount;
         }
 
         // Mid prices are Deep goods.txt (min+max)/2 for the type-0
@@ -275,38 +306,61 @@ namespace Groundfire
         // fallback sale ~4x.
         private static readonly SpeciesDef[] EasyFish = new SpeciesDef[]
         {
-            new SpeciesDef { DisplayName = "Fish swarm", CommodityNames = new string[] { "FishSwarm" }, Difficulty = 0, Stamina = 100f, FleeSpeed = 6f, MidPriceCr = 96, Tons = 1 },
-            new SpeciesDef { DisplayName = "Jellyfish", CommodityNames = new string[] { "Jellyfish" }, Difficulty = 0, Stamina = 100f, FleeSpeed = 6f, MidPriceCr = 87, Tons = 1 },
-            new SpeciesDef { DisplayName = "Gulper eel", CommodityNames = new string[] { "GulperEel" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 163, Tons = 1 },
-            new SpeciesDef { DisplayName = "Anglerfish", CommodityNames = new string[] { "Anglerfish" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 135, Tons = 1 },
-            new SpeciesDef { DisplayName = "Colorsquid", CommodityNames = new string[] { "Colorsquid", "ColorSquid" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 112, Tons = 1 },
-            new SpeciesDef { DisplayName = "Goliath shrimp", CommodityNames = new string[] { "GoliathShrimp" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 81, Tons = 1 },
+            new SpeciesDef { DisplayName = "Fish swarm", CommodityNames = new string[] { "FishSwarm" }, Difficulty = 0, Stamina = 100f, FleeSpeed = 6f, MidPriceCr = 96, Tons = 1, PieceCommodity = CommodityId.FishSwarmPieces, PieceCount = 2 },
+            new SpeciesDef { DisplayName = "Jellyfish", CommodityNames = new string[] { "Jellyfish" }, Difficulty = 0, Stamina = 100f, FleeSpeed = 6f, MidPriceCr = 87, Tons = 1, PieceCommodity = CommodityId.JellyfishPieces, PieceCount = 2 },
+            new SpeciesDef { DisplayName = "Gulper eel", CommodityNames = new string[] { "GulperEel" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 163, Tons = 1, PieceCommodity = CommodityId.GulperEelPieces, PieceCount = 2 },
+            new SpeciesDef { DisplayName = "Anglerfish", CommodityNames = new string[] { "Anglerfish" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 135, Tons = 1, PieceCommodity = CommodityId.AnglerfishPieces, PieceCount = 2 },
+            new SpeciesDef { DisplayName = "Colorsquid", CommodityNames = new string[] { "Colorsquid", "ColorSquid" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 112, Tons = 1, PieceCommodity = CommodityId.ColorsquidPieces, PieceCount = 2 },
+            new SpeciesDef { DisplayName = "Goliath shrimp", CommodityNames = new string[] { "GoliathShrimp" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 81, Tons = 1, PieceCommodity = CommodityId.GoliathShrimpPieces, PieceCount = 2 },
         };
 
         private static readonly SpeciesDef[] Sharks = new SpeciesDef[]
         {
-            new SpeciesDef { DisplayName = "Bone shark", CommodityNames = new string[] { "BoneShark" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 143, Tons = 1 },
-            new SpeciesDef { DisplayName = "Devilfish", CommodityNames = new string[] { "Devilfish" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 241, Tons = 1 },
-            new SpeciesDef { DisplayName = "Marlin", CommodityNames = new string[] { "Marlin" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 194, Tons = 1 },
+            new SpeciesDef { DisplayName = "Bone shark", CommodityNames = new string[] { "BoneShark" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 143, Tons = 1, PieceCommodity = CommodityId.BoneSharkPieces, PieceCount = 3 },
+            new SpeciesDef { DisplayName = "Devilfish", CommodityNames = new string[] { "Devilfish" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 241, Tons = 1, PieceCommodity = CommodityId.DevilfishPieces, PieceCount = 3 },
+            new SpeciesDef { DisplayName = "Marlin", CommodityNames = new string[] { "Marlin" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 194, Tons = 1, PieceCommodity = CommodityId.MarlinPieces, PieceCount = 3 },
         };
 
         private static readonly SpeciesDef[] Whales = new SpeciesDef[]
         {
-            new SpeciesDef { DisplayName = "Tooth whale", CommodityNames = new string[] { "ToothWhale" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 111, Tons = 3 },
-            new SpeciesDef { DisplayName = "Manta", CommodityNames = new string[] { "Manta", "MantaRay" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 124, Tons = 1 },
-            new SpeciesDef { DisplayName = "Nautilus", CommodityNames = new string[] { "Nautilus" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 100, Tons = 1 },
+            new SpeciesDef { DisplayName = "Tooth whale", CommodityNames = new string[] { "ToothWhale" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 111, Tons = 3, PieceCommodity = CommodityId.ToothWhalePieces, PieceCount = 4 },
+            new SpeciesDef { DisplayName = "Manta", CommodityNames = new string[] { "Manta", "MantaRay" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 124, Tons = 1, PieceCommodity = CommodityId.MantaPieces, PieceCount = 2 },
+            new SpeciesDef { DisplayName = "Nautilus", CommodityNames = new string[] { "Nautilus" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 100, Tons = 1, PieceCommodity = CommodityId.NautilusPieces, PieceCount = 3 },
             // 2026-12-08 (build #273): Loricate-turtle had no
             // SpeciesDef despite being in the difficulty ladder and
             // goods.txt (row 11, 40-244 cr; CommodityId.LoricateTurtle
             // exists) — so it was uncatchable. MidPriceCr 142 is
             // (40+244)/2. Home: the Whales array (slow, hard,
             // whale-sized). FleeSpeed 12 follows the hard ladder.
-            new SpeciesDef { DisplayName = "Loricate-turtle", CommodityNames = new string[] { "LoricateTurtle" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 142, Tons = 1 },
+            new SpeciesDef { DisplayName = "Loricate-turtle", CommodityNames = new string[] { "LoricateTurtle" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 142, Tons = 1, PieceCommodity = CommodityId.LoricateTurtlePieces, PieceCount = 3 },
         };
 
         // ------------------------------------------------------------------
         // State
         // ------------------------------------------------------------------
+
+        // Build #496 (Jesse): every world's instance, so the
+        // static weapon-hit entry points below can find the
+        // current world's fish without a scene search per shot.
+        private static readonly List<OceanFishing> instances =
+            new List<OceanFishing>();
+
+        /// <summary>Build #496: how far a shot can reach a
+        /// fish, whatever the weapon's own range (Jewel's
+        /// call — primaries reach kilometres, but a 2 m fish
+        /// is not a 3 km target; 500 m is still well past
+        /// harpoon range).</summary>
+        public const float ShotRange = 500f;
+
+        // Build #496: wounded fish, by transform. Health
+        // resets if the fish is left alone for
+        // ShotHealthResetSeconds, and on respawn.
+        private readonly Dictionary<Transform, float> shotHealth =
+            new Dictionary<Transform, float>();
+        private readonly Dictionary<Transform, float> shotHealthAt =
+            new Dictionary<Transform, float>();
+        private const float ShotHealthResetSeconds = 30f;
+        private float nextShotToastTime;
 
         private readonly List<Transform> fishTargets = new List<Transform>();
         private bool targetsScanned;
@@ -372,6 +426,10 @@ namespace Groundfire
 
         private void Awake()
         {
+            if (!instances.Contains(this))
+            {
+                instances.Add(this);
+            }
             BuildBeam();
             WorldData.OnOriginShifted += OnOriginShifted407;
         }
@@ -385,6 +443,7 @@ namespace Groundfire
 
         private void OnDestroy()
         {
+            instances.Remove(this);
             WorldData.OnOriginShifted -= OnOriginShifted407;
         }
 
@@ -1607,6 +1666,9 @@ namespace Groundfire
                 }
                 if (Time.time >= hiddenUntil[i])
                 {
+                    // Build #496: a respawned fish is whole.
+                    shotHealth.Remove(t);
+                    shotHealthAt.Remove(t);
                     Renderer renderer = t.GetComponent<Renderer>();
                     if (renderer != null)
                     {
@@ -1664,6 +1726,475 @@ namespace Groundfire
             beam.enabled = true;
             beam.SetPosition(0, BeamOrigin());
             beam.SetPosition(1, target.position);
+        }
+
+        // ------------------------------------------------------------------
+        // Shooting fish (build #496, Jesse, v488 piece 2)
+        // ------------------------------------------------------------------
+
+        /// <summary>Shot health by difficulty (Jewel's call):
+        /// easy 10, medium 25, hard 50, +12 per extra ton
+        /// (tooth whale 74). The starter Nirai (damage 3)
+        /// needs 4 / 9 / 17 shots; a mid primary (damage ~10)
+        /// needs 1 / 3 / 5 — harpooning stays the gentle way,
+        /// shooting the fast way with a real gun.</summary>
+        private static float ShotHealthFor(SpeciesDef species)
+        {
+            float health = species.Difficulty == 0 ? 10f
+                : species.Difficulty == 1 ? 25f : 50f;
+            return health + Mathf.Max(0, species.Tons - 1) * 12f;
+        }
+
+        private static OceanFishing CurrentInstance()
+        {
+            for (int i = 0; i < instances.Count; i++)
+            {
+                OceanFishing instance = instances[i];
+                if (instance != null
+                    && instance.World == GameManager.CurrentWorld)
+                {
+                    return instance;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>A fish's shot centre + radius from its
+        /// renderer bounds (ambient creatures have no
+        /// colliders). The radius is forgiving — the largest
+        /// bounds extent, clamped 2-8 m (Jewel's call) — so a
+        /// small fish is hittable on a phone crosshair.
+        /// False when the renderer is off (caught / shot /
+        /// garage-hidden fish are not targets).</summary>
+        private static bool FishCentreRadius(Transform t,
+            out Vector3 centre, out float radius)
+        {
+            centre = t.position;
+            radius = 2f;
+            Renderer renderer = t.GetComponent<Renderer>();
+            if (renderer == null || !renderer.enabled)
+            {
+                return false;
+            }
+            Bounds bounds = renderer.bounds;
+            centre = bounds.center;
+            float extent = Mathf.Max(bounds.extents.x,
+                Mathf.Max(bounds.extents.y, bounds.extents.z));
+            radius = Mathf.Clamp(extent * 1.15f, 2f, 8f);
+            return true;
+        }
+
+        /// <summary>Build #496: one weapon shot against the
+        /// current world's fish. VehicleWeapon calls this
+        /// with maxRange already capped at its collider hit
+        /// distance, so a fish behind terrain / an NPC is
+        /// never hit through them, and a fish in front takes
+        /// the shot instead of whatever is behind it (the
+        /// asteroid rule). On a hit the damage is applied at
+        /// once and hitPoint is where the tracer should end.
+        /// Direction must be normalized.</summary>
+        public static bool TryApplyShot(Vector3 origin,
+            Vector3 direction, float maxRange, float damage,
+            bool byPlayer, out float hitDistance,
+            out Vector3 hitPoint)
+        {
+            hitDistance = 0f;
+            hitPoint = origin;
+            OceanFishing instance = CurrentInstance();
+            if (instance == null || damage <= 0f
+                || direction.sqrMagnitude < 0.5f)
+            {
+                return false;
+            }
+            float cap = Mathf.Min(maxRange, ShotRange);
+            if (cap <= 0f)
+            {
+                return false;
+            }
+            instance.ScanTargets();
+            Transform best = null;
+            SpeciesDef bestSpecies = default(SpeciesDef);
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < instance.fishTargets.Count; i++)
+            {
+                Transform t = instance.fishTargets[i];
+                if (t == null || instance.IsHidden(t))
+                {
+                    continue;
+                }
+                // Cheap prefilter on the transform before the
+                // bounds read (bounds centre can sit a few
+                // metres from the transform, hence the margin).
+                float reach = cap + 15f;
+                if ((t.position - origin).sqrMagnitude
+                    > reach * reach)
+                {
+                    continue;
+                }
+                Vector3 centre;
+                float radius;
+                if (!FishCentreRadius(t, out centre, out radius))
+                {
+                    continue;
+                }
+                Vector3 toCentre = centre - origin;
+                float along = Vector3.Dot(toCentre, direction);
+                if (along < -radius || along > cap + radius)
+                {
+                    continue;
+                }
+                float missSq = toCentre.sqrMagnitude
+                    - along * along;
+                if (missSq > radius * radius)
+                {
+                    continue;
+                }
+                float distance = along
+                    - Mathf.Sqrt(radius * radius - missSq);
+                if (distance < 0f)
+                {
+                    distance = 0f;
+                }
+                if (distance > cap || distance >= bestDistance)
+                {
+                    continue;
+                }
+                SpeciesDef species;
+                if (!SpeciesFor(t, out species))
+                {
+                    // Aquar: detection-only, never shootable.
+                    continue;
+                }
+                best = t;
+                bestSpecies = species;
+                bestDistance = distance;
+            }
+            if (best == null)
+            {
+                return false;
+            }
+            hitDistance = bestDistance;
+            hitPoint = origin + direction * bestDistance;
+            instance.ApplyShotDamage(best, bestSpecies, damage,
+                byPlayer, true);
+            return true;
+        }
+
+        /// <summary>Build #496: primary aim assist for fish,
+        /// the asteroid-bend pattern at a tighter cone
+        /// (VehicleWeapon passes 5 degrees, not the lock
+        /// assist's 15): the nearest catchable fish to the
+        /// crosshair within ShotRange, as its centre.
+        /// Underwater only — flying over the ocean, shots
+        /// stay exactly where the crosshair points (a direct
+        /// hit on a fish from above still counts, through
+        /// TryApplyShot).</summary>
+        public static bool NearestFishInArc(Vector3 origin,
+            Vector3 direction, float maxAngleDeg,
+            out Vector3 centre)
+        {
+            centre = Vector3.zero;
+            OceanFishing instance = CurrentInstance();
+            GameManager gm = GameManager.Instance;
+            if (instance == null || gm == null
+                || gm.PlayerVehicle == null
+                || !OceanBuilder.IsInOcean(
+                    gm.PlayerVehicle.transform.position)
+                || direction.sqrMagnitude < 0.5f)
+            {
+                return false;
+            }
+            instance.ScanTargets();
+            float bestAngle = maxAngleDeg;
+            bool found = false;
+            for (int i = 0; i < instance.fishTargets.Count; i++)
+            {
+                Transform t = instance.fishTargets[i];
+                if (t == null || instance.IsHidden(t))
+                {
+                    continue;
+                }
+                float reach = ShotRange + 15f;
+                if ((t.position - origin).sqrMagnitude
+                    > reach * reach)
+                {
+                    continue;
+                }
+                Vector3 fishCentre;
+                float radius;
+                if (!FishCentreRadius(t, out fishCentre,
+                        out radius))
+                {
+                    continue;
+                }
+                Vector3 toFish = fishCentre - origin;
+                float distance = toFish.magnitude;
+                if (distance < 0.5f || distance > ShotRange)
+                {
+                    continue;
+                }
+                float angle = Vector3.Angle(direction,
+                    toFish / distance);
+                if (angle > bestAngle)
+                {
+                    continue;
+                }
+                SpeciesDef species;
+                if (!SpeciesFor(t, out species))
+                {
+                    continue;
+                }
+                bestAngle = angle;
+                centre = fishCentre;
+                found = true;
+            }
+            return found;
+        }
+
+        /// <summary>Build #496: true when a catchable fish is
+        /// within radius of centre — Missile's dumb-fire /
+        /// mine proximity fuse, so a rocket or mine can be
+        /// set off by a fish exactly as by an NPC.</summary>
+        public static bool AnyFishWithin(Vector3 centre,
+            float radius)
+        {
+            OceanFishing instance = CurrentInstance();
+            if (instance == null || radius <= 0f)
+            {
+                return false;
+            }
+            instance.ScanTargets();
+            for (int i = 0; i < instance.fishTargets.Count; i++)
+            {
+                Transform t = instance.fishTargets[i];
+                if (t == null || instance.IsHidden(t))
+                {
+                    continue;
+                }
+                float reach = radius + 15f;
+                if ((t.position - centre).sqrMagnitude
+                    > reach * reach)
+                {
+                    continue;
+                }
+                Vector3 fishCentre;
+                float fishRadius;
+                if (!FishCentreRadius(t, out fishCentre,
+                        out fishRadius))
+                {
+                    continue;
+                }
+                if (Vector3.Distance(fishCentre, centre)
+                    > radius + fishRadius)
+                {
+                    continue;
+                }
+                SpeciesDef species;
+                if (SpeciesFor(t, out species))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Build #496: blast damage to every
+        /// catchable fish in radius — Missile's
+        /// DamageAllInRadius, so shock blasts, mines,
+        /// dumb-fire and guided blasts kill fish (and drop
+        /// their pieces) exactly as they damage NPCs. Full
+        /// damage, no falloff, same as the NPC blast.
+        /// EMP/Ion blasts never call this (Missile gates it:
+        /// EMP damage is shield/armour-only).</summary>
+        public static void ApplyBlastDamage(Vector3 centre,
+            float radius, float damage)
+        {
+            OceanFishing instance = CurrentInstance();
+            if (instance == null || radius <= 0f
+                || damage <= 0f)
+            {
+                return;
+            }
+            instance.ScanTargets();
+            int kills = 0;
+            int pieces = 0;
+            string lastKill = null;
+            for (int i = 0; i < instance.fishTargets.Count; i++)
+            {
+                Transform t = instance.fishTargets[i];
+                if (t == null || instance.IsHidden(t))
+                {
+                    continue;
+                }
+                float reach = radius + 15f;
+                if ((t.position - centre).sqrMagnitude
+                    > reach * reach)
+                {
+                    continue;
+                }
+                Vector3 fishCentre;
+                float fishRadius;
+                if (!FishCentreRadius(t, out fishCentre,
+                        out fishRadius))
+                {
+                    continue;
+                }
+                if (Vector3.Distance(fishCentre, centre)
+                    > radius + fishRadius)
+                {
+                    continue;
+                }
+                SpeciesDef species;
+                if (!SpeciesFor(t, out species))
+                {
+                    continue;
+                }
+                if (instance.ApplyShotDamage(t, species,
+                        damage, true, false))
+                {
+                    kills++;
+                    pieces += species.PieceCount;
+                    lastKill = species.DisplayName;
+                }
+            }
+            if (kills == 1)
+            {
+                instance.ShowKillToast(lastKill, pieces);
+            }
+            else if (kills > 1)
+            {
+                ShowToast("Blast killed " + kills + " fish — "
+                    + pieces + " pieces dropped. "
+                    + (AsteroidMining.TractorBeamFitted()
+                        ? "Tractor beam will draw them in."
+                        : "Fit a tractor beam to collect them."),
+                    5f);
+                instance.outcomeToastUntil =
+                    Time.time + OutcomeToastSeconds;
+            }
+        }
+
+        /// <summary>Apply one hit. Returns true when the fish
+        /// died (and dropped its pieces). toastHit shows the
+        /// wounded readout, throttled so a volley does not
+        /// spam it; blasts pass false and summarise.</summary>
+        private bool ApplyShotDamage(Transform t,
+            SpeciesDef species, float damage, bool byPlayer,
+            bool toastHit)
+        {
+            float full = ShotHealthFor(species);
+            float health;
+            float lastHitAt;
+            if (!shotHealth.TryGetValue(t, out health)
+                || !shotHealthAt.TryGetValue(t, out lastHitAt)
+                || Time.time - lastHitAt
+                    > ShotHealthResetSeconds)
+            {
+                health = full;
+            }
+            health -= damage;
+            if (health <= 0f)
+            {
+                KillFish(t, species, byPlayer, toastHit);
+                return true;
+            }
+            shotHealth[t] = health;
+            shotHealthAt[t] = Time.time;
+            if (toastHit && byPlayer
+                && Time.time >= nextShotToastTime)
+            {
+                nextShotToastTime = Time.time + 1.5f;
+                ShowToast("Hit the " + species.DisplayName
+                    + " — " + Mathf.CeilToInt(
+                        health / full * 100f) + "% left.", 2f);
+            }
+            return false;
+        }
+
+        private void ShowKillToast(string displayName,
+            int pieces)
+        {
+            ShowOutcomeToast("Shot the " + displayName
+                + " — " + pieces + " pieces dropped. "
+                + (AsteroidMining.TractorBeamFitted()
+                    ? "Tractor beam will draw them in."
+                    : "Fit a tractor beam to collect them."));
+        }
+
+        /// <summary>Build #496: a shot fish drops its pieces
+        /// as 1 t NpcCargoDrop crates around the body (icon +
+        /// "1 t Name" label, tractor-beam pickup, 5-minute /
+        /// 1,000 m abandon rules — all the drop system's),
+        /// then stays hidden for the harpoon catch's 120 s
+        /// and swims again. Shooting the hooked fish ends
+        /// the hunt silently with NO harpoon recharge, so
+        /// auto-fishing hooks the next fish at once.</summary>
+        private void KillFish(Transform t, SpeciesDef species,
+            bool byPlayer, bool toast)
+        {
+            Vector3 centre;
+            float radius;
+            if (!FishCentreRadius(t, out centre, out radius))
+            {
+                centre = t.position;
+            }
+            centre.y = Mathf.Min(centre.y,
+                OceanBuilder.WaterY - 2f);
+            shotHealth.Remove(t);
+            shotHealthAt.Remove(t);
+            int returning = returningFish.IndexOf(t);
+            if (returning >= 0)
+            {
+                returningFish.RemoveAt(returning);
+                returningOffsets.RemoveAt(returning);
+            }
+            if (huntTarget == t)
+            {
+                huntTarget = null;
+                reeling = false;
+                landing = false;
+                reelPosValid = false;
+                ReelButtonAvailable = false;
+                fleeOffset = Vector3.zero;
+                SetBeam(false);
+                SetHuntDistance(null);
+            }
+            Renderer renderer = t.GetComponent<Renderer>();
+            if (renderer != null)
+            {
+                renderer.enabled = false;
+            }
+            if (!hiddenFish.Contains(t))
+            {
+                hiddenFish.Add(t);
+                hiddenUntil.Add(Time.time + CatchHideSeconds);
+            }
+            int pieces = Mathf.Max(1, species.PieceCount);
+            for (int i = 0; i < pieces; i++)
+            {
+                float angle = pieces == 1 ? 0f
+                    : i * Mathf.PI * 2f / pieces;
+                Vector3 offset = new Vector3(
+                    Mathf.Cos(angle) * 3f,
+                    (i % 2 == 0 ? 1.2f : -1.2f),
+                    Mathf.Sin(angle) * 3f);
+                Vector3 pos = centre + offset;
+                pos.y = Mathf.Min(pos.y,
+                    OceanBuilder.WaterY - 2f);
+                NpcCargoDrop.SpawnAt(pos,
+                    new NpcCargoDrop.CargoLoad
+                    {
+                        Kind = NpcCargoDrop.DropKind.Commodity,
+                        Tons = 1,
+                        Commodity = species.PieceCommodity,
+                        Name = CommodityData.DisplayName(
+                            species.PieceCommodity),
+                    });
+            }
+            if (toast && byPlayer)
+            {
+                ShowKillToast(species.DisplayName, pieces);
+            }
         }
 
         private Vector3 BeamOrigin()

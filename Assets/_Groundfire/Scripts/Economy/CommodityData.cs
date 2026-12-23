@@ -97,7 +97,9 @@ namespace Groundfire
     /// </summary>
     public static class CommodityData
     {
-        public const int CommodityCount = 240;
+        // Build #496 (Jesse, v488 piece 2): +13 shot-fish
+        // piece commodities (ids 240-252).
+        public const int CommodityCount = 253;
 
         // 2026-12-08 (build #292 — Trading freeze): total towns in
         // the TownId enum. Must match EconomyManager.TownCount.
@@ -369,6 +371,28 @@ namespace Groundfire
             600,   // Fossil Shells (build #475)
             2700,   // Dinosaur Bones (build #475)
             875,   // Petrified Wood (build #475)
+            // Build #496 (Jesse): shot-fish pieces (ids
+            // 240-252). Prices are Jewel's calls snapped to
+            // GoF2 commodity price tiers (items_42 min prices:
+            // 35 Doxtrite, 40 Alien Remains, 50 Medical
+            // Supplies, 70 Sodil/Hypanium, 80 Gold/Pyresium),
+            // set so a fish's whole piece yield (OceanFishing
+            // PieceCount x this price) lands near its whole
+            // Deep catch mid price — shooting pays about what
+            // harpooning pays, in pieces you must tractor in.
+            50,   // Silverswarm Fish Pieces (x2 = 100; whole 96)
+            40,   // Jellyfish Bell Pieces (x2 = 80; whole 87)
+            80,   // Gulper Eel Fillet Pieces (x2 = 160; whole 163)
+            70,   // Anglerfish Lantern Pieces (x2 = 140; whole 135)
+            50,   // Colorsquid Ink Pieces (x2 = 100; whole 112)
+            40,   // Goliath Shrimp Meat Pieces (x2 = 80; whole 81)
+            50,   // Bone Shark Fillet Pieces (x3 = 150; whole 143)
+            80,   // Devilfish Wing Pieces (x3 = 240; whole 241)
+            70,   // Marlin Steak Pieces (x3 = 210; whole 194)
+            80,   // Tooth Whale Blubber Pieces (x4 = 320; whole 3 t x 111)
+            70,   // Manta Wing Pieces (x2 = 140; whole 124)
+            35,   // Nautilus Shell Pieces (x3 = 105; whole 100)
+            50,   // Loricate Turtle Shell Pieces (x3 = 150; whole 142)
         };
 
         // Legacy rows (ids 0-7): the hand-tuned table from the design doc,
@@ -659,6 +683,22 @@ namespace Groundfire
             TradeCategory.Luxury,  // Fossil Shells
             TradeCategory.Luxury,  // Dinosaur Bones
             TradeCategory.Luxury,  // Petrified Wood
+            // Build #496: shot-fish pieces — meat is Food,
+            // lantern/ink/shell pieces are Luxury, blubber
+            // is Industrial (Jewel's calls).
+            TradeCategory.Food,  // Silverswarm Fish Pieces
+            TradeCategory.Food,  // Jellyfish Bell Pieces
+            TradeCategory.Food,  // Gulper Eel Fillet Pieces
+            TradeCategory.Luxury,  // Anglerfish Lantern Pieces
+            TradeCategory.Luxury,  // Colorsquid Ink Pieces
+            TradeCategory.Food,  // Goliath Shrimp Meat Pieces
+            TradeCategory.Food,  // Bone Shark Fillet Pieces
+            TradeCategory.Food,  // Devilfish Wing Pieces
+            TradeCategory.Food,  // Marlin Steak Pieces
+            TradeCategory.Industrial,  // Tooth Whale Blubber Pieces
+            TradeCategory.Food,  // Manta Wing Pieces
+            TradeCategory.Luxury,  // Nautilus Shell Pieces
+            TradeCategory.Luxury,  // Loricate Turtle Shell Pieces
         };
 
         private static readonly string[] displayNames = new string[]
@@ -903,6 +943,21 @@ namespace Groundfire
             "Fossil Shells",
             "Dinosaur Bones",
             "Petrified Wood",
+            // Build #496 (Jesse): shot-fish pieces, ids
+            // 240-252 (names are Jewel's calls).
+            "Silverswarm Fish Pieces",
+            "Jellyfish Bell Pieces",
+            "Gulper Eel Fillet Pieces",
+            "Anglerfish Lantern Pieces",
+            "Colorsquid Ink Pieces",
+            "Goliath Shrimp Meat Pieces",
+            "Bone Shark Fillet Pieces",
+            "Devilfish Wing Pieces",
+            "Marlin Steak Pieces",
+            "Tooth Whale Blubber Pieces",
+            "Manta Wing Pieces",
+            "Nautilus Shell Pieces",
+            "Loricate Turtle Shell Pieces",
         };
 
         public static int BasePrice(CommodityId commodity)
@@ -973,6 +1028,12 @@ namespace Groundfire
                 if (c <= 174) return waterTown ? 0.7f : 1.15f;
                 if (c <= 189) return groundTown ? 0.7f : 1.15f;
                 if (c <= 204) return spaceTown ? 0.7f : 1.15f;
+                // Build #496 (Jesse): shot-fish pieces cheap
+                // at water / deep stations (where they are
+                // shot), dearer elsewhere — the underwater
+                // commodities' rule.
+                if (c >= 240)
+                    return waterTown ? 0.7f : 1.15f;
                 // Build #475 (Jesse): spice cheap on Arrakis,
                 // dear everywhere else; mine minerals cheap
                 // at the mine stations, dearer elsewhere.

@@ -6203,6 +6203,30 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #496 (piece 4): true while the armed
+        /// Galaxy Map jumpgate route is flying its planet-
+        /// approach leg to this system's gate planet.
+        /// SpaceEnvironment.UpdatePlanetApproach cancels an
+        /// approach when a galaxy trip is armed (a superseding
+        /// trip owns the ship) — but the gate route arms its
+        /// own trip before starting that leg, so without this
+        /// exemption the approach cancelled itself on its
+        /// first frame, leaving the autopilot flying at the
+        /// neighbour disc forever: every gate trip starting
+        /// on a non-gate planet wedged before its first hop.
+        /// Only the route's own expected gate planet is
+        /// exempt; any other approach still cancels.</summary>
+        public static bool IsGateRouteApproachTo(WorldId world)
+        {
+            TargetLockSystem system = Instance;
+            return system != null
+                && system.galaxyTripArmed
+                && system.galaxyTripMode == GalaxyTripMode.Gates
+                && system.galaxyTripPhase == GalaxyPhase.Leg1
+                && system.gateRouteStep == GateRouteStep.ToGatePlanet
+                && system.gateRouteExpectedWorld == world;
+        }
+
         /// <summary>
         /// 2026-12-02 (Jesse): galaxy map travel — fly to
         /// another homeworld, through space, not a teleport. From
@@ -7918,7 +7942,14 @@ namespace Groundfire
                 // next choice at the next system gate, hop
                 // after hop, until the destination. CANCEL
                 // starts no jump and still cancels below.
-                if (JumpGateSystem.IsJumpInProgress)
+                // Build #496 (piece 4): also wait on the
+                // watchdog-proof routine flag — a far hop
+                // building an unvisited world for over 30 s
+                // had jumpInProgress watchdog-cleared, and
+                // this poll then read the still-running jump
+                // as a cancelled prompt and killed the route.
+                if (JumpGateSystem.IsJumpInProgress
+                    || JumpGateSystem.IsJumpRoutineActive)
                 {
                     return;
                 }
@@ -8046,37 +8077,16 @@ namespace Groundfire
             // MarsDusthaven line fixes that latent gap in the same
             // chain; the Mars trip now lands at the Ares pad like
             // the other worlds.
-            TownId dusthaven = WorldData.IsGenericPlanetWorld(galaxyTripTarget)
-                ? WorldData.FirstTownFor(galaxyTripTarget)
-                : galaxyTripTarget == WorldId.Void
-                ? TownId.VoidDusthaven
-                : galaxyTripTarget == WorldId.Vossk
-                ? TownId.VosskDusthaven
-                : galaxyTripTarget == WorldId.Mars
-                ? TownId.MarsDusthaven
-                : galaxyTripTarget == WorldId.Nivelian
-                ? TownId.NivelianNehebru
-                : galaxyTripTarget == WorldId.Midorian
-                ? TownId.MidorianVarHastra
-                : galaxyTripTarget == WorldId.Pirate
-                ? TownId.PirateJackSparrow
-                : galaxyTripTarget == WorldId.Mercury
-                ? TownId.MercuryCaloris
-                : galaxyTripTarget == WorldId.Venus
-                ? TownId.VenusAphrodite
-                : galaxyTripTarget == WorldId.Jupiter
-                ? TownId.JupiterIo
-                : galaxyTripTarget == WorldId.Saturn
-                ? TownId.SaturnTitan
-                : galaxyTripTarget == WorldId.Uranus
-                ? TownId.UranusTitania
-                : galaxyTripTarget == WorldId.Neptune
-                ? TownId.NeptuneTriton
-                : galaxyTripTarget == WorldId.Pluto
-                ? TownId.PlutoCharon
-                : galaxyTripTarget == WorldId.Earth
-                ? TownId.EarthDusthaven
-                : TownId.Dusthaven;
+            // Build #496 (piece 4): FirstTownFor covers every
+            // world (generic planets and the named worlds
+            // alike). The old hand chain defaulted Octopod /
+            // Grey / Bobolian / Ceti / Leonid / Occular /
+            // Old Ones / Kaamo / Water and the four copy
+            // worlds to Terran Dusthaven, matched no station
+            // there, and ended those trips in space instead
+            // of flying Leg 2 to the pad.
+            TownId dusthaven =
+                WorldData.FirstTownFor(galaxyTripTarget);
             List<StationDestination> stations = BuildStationList();
             for (int i = 0; i < stations.Count; i++)
             {

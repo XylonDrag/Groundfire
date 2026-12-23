@@ -201,7 +201,17 @@ namespace Groundfire
         SpiceMelange, TerranIronOre, CopperVeinOre, TinVeinOre, AnthraciteCoal, QuartzCrystals, AmethystGeodes, EmeraldVeinGems, RubyVeinGems, SapphireVeinGems, PlatinumNuggets, PitchblendeOre, TerranMithrilOre,
         // Build #475 expansion: gems/stones/ores/fossils
         // 218-239.
-        DiamondVeinGems, OpalVeinGems, TopazVeinGems, JadeVeinStone, TurquoiseVeinStone, GarnetVeinGems, PeridotVeinGems, AquamarineVeinGems, OnyxVeinStone, MoonstoneVeinGems, MarbleBlocks, SlateSheets, BasaltColumns, SandstoneBlocks, LimestoneBlocks, SilverVeinOre, LeadVeinOre, ZincVeinOre, NickelVeinOre, FossilShells, DinosaurBones, PetrifiedWood }
+        DiamondVeinGems, OpalVeinGems, TopazVeinGems, JadeVeinStone, TurquoiseVeinStone, GarnetVeinGems, PeridotVeinGems, AquamarineVeinGems, OnyxVeinStone, MoonstoneVeinGems, MarbleBlocks, SlateSheets, BasaltColumns, SandstoneBlocks, LimestoneBlocks, SilverVeinOre, LeadVeinOre, ZincVeinOre, NickelVeinOre, FossilShells, DinosaurBones, PetrifiedWood,
+        // Build #496 (Jesse, v488 piece 2): shot-fish piece
+        // commodities, ids 240-252 appended (never insert —
+        // ids are stored in saves). One per OceanFishing
+        // species, in EasyFish / Sharks / Whales array order.
+        // A shot fish drops these as 1 t pieces (NpcCargoDrop
+        // crates, tractor-beamed in like any drop); the whole
+        // Deep catch commodities above stay the harpoon catch.
+        FishSwarmPieces, JellyfishPieces, GulperEelPieces, AnglerfishPieces, ColorsquidPieces, GoliathShrimpPieces,
+        BoneSharkPieces, DevilfishPieces, MarlinPieces,
+        ToothWhalePieces, MantaPieces, NautilusPieces, LoricateTurtlePieces }
 
     public enum MissionType { Delivery, Bounty, Scan }
 

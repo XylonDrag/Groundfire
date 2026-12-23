@@ -533,6 +533,32 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #496 (Jesse): True while the ASCEND
+        /// button itself is held — AscendHeld without DRIVE's
+        /// automated surfacing hold (MobileControls
+        /// .AscendButtonHeld). VehicleController's underwater
+        /// double-tap depth-level detection reads this, so a
+        /// DRIVE ascent starting right after a manual ASCEND tap
+        /// is never mistaken for the second tap and consumed.
+        /// Editor: C, same as AscendHeld.</summary>
+        public static bool AscendButtonHeld
+        {
+            get
+            {
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    return controls != null && controls.AscendButtonHeld;
+                }
+#if UNITY_EDITOR
+                Keyboard keyboard = Keyboard.current;
+                return keyboard != null && keyboard.cKey.isPressed;
+#else
+                return false;
+#endif
+            }
+        }
+
         /// <summary>2026-12-11 (build #337, Jesse): True while the
         /// upper flight-pair button is held. Build #342: PITCH UP
         /// in the sky (continuous 360° vertical pitch), ALT UP in

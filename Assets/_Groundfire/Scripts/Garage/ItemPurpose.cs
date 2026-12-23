@@ -199,6 +199,10 @@ namespace Groundfire
             // Build #475 (Jesse): spice + mine minerals are
             // Ground commodities.
             if (v >= 205 && v <= 239) return ItemPurpose.Ground;
+            // Build #496 (Jesse): shot-fish pieces are
+            // Underwater commodities.
+            if (v >= 240 && v <= 252)
+                return ItemPurpose.Underwater;
             return v >= 96 && v <= 133
                 ? ItemPurpose.Underwater
                 : ItemPurpose.Space;
