@@ -400,6 +400,13 @@ namespace Groundfire
             rowSize.flexibleWidth = 1f;
 
             string title = "SLOT " + slot;
+            // Build #501 (Jesse): the bundled maxed save seeded
+            // into slot 15 names itself on the LOAD screen.
+            if (slot == SaveSystem.BundledSaveSlot
+                && SaveSystem.IsOwnEverythingSave(data))
+            {
+                title += "  —  OWN EVERYTHING (MAXED)";
+            }
             if (slot == SaveSystem.ActiveSlot)
             {
                 title += "  —  ACTIVE";

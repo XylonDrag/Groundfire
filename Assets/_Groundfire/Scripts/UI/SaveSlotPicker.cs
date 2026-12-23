@@ -596,6 +596,14 @@ namespace Groundfire
             rowSize.flexibleWidth = 1f;
 
             string title = "SLOT " + slot;
+            // Build #501 (Jesse): same own-everything label as
+            // the LOAD screen, so saving over the bundled
+            // maxed save in slot 15 is a knowing choice.
+            if (slot == SaveSystem.BundledSaveSlot
+                && SaveSystem.IsOwnEverythingSave(data))
+            {
+                title += "  —  OWN EVERYTHING (MAXED)";
+            }
             if (isActive)
             {
                 title += "  —  ACTIVE";

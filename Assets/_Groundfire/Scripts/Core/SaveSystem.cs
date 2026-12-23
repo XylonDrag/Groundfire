@@ -85,6 +85,20 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-23 (build #501 / v493, Jesse): the maxed
+        // own-everything save ships INSIDE the APK as a bundled
+        // TextAsset and is seeded into slot 15 on first use, so
+        // a fresh install already has it on the LOAD screen.
+        // Seeding only ever writes when slot 15's file is
+        // ABSENT — an existing slot 15 (the player's own save,
+        // even a corrupt one) is never overwritten. Once seeded
+        // it is an ordinary slot-15 save: loading, saving over,
+        // exporting and importing all behave as for any slot.
+        public const int BundledSaveSlot = 15;
+        private const string BundledSaveResourcePath =
+            "Saves/OwnEverythingSave";
+        private static bool bundledSeedAttempted;
+
         private const string HasSaveKey = "hasSave";
         private const string ActiveSlotKey = "activeSaveSlot";
         private const string AutosaveSourceSlotKey = "autosaveSourceSlot";
@@ -244,10 +258,80 @@ namespace Groundfire
             return TryLoadFromPath(AutosavePath, out data) && data != null;
         }
 
+        // ---------- bundled own-everything save (build #501) ----------
+
+        /// <summary>
+        /// Seeds the bundled maxed own-everything save into slot
+        /// 15 when — and only when — slot 15 has no save file
+        /// yet (fresh install). An existing slot-15 file is
+        /// never touched, so the player's own slot 15 survives
+        /// every update. The bundled JSON is validated with the
+        /// same contract as a load before anything is written,
+        /// so a bad bundle can never create a corrupt slot.
+        /// Runs at most once per session; called from the slot
+        /// reads below so the LOAD screen, CONTINUE check and
+        /// slot-15 load all see the seeded save. Never throws,
+        /// never changes the active slot.
+        /// </summary>
+        public static void EnsureBundledSaveSeeded()
+        {
+            if (bundledSeedAttempted)
+            {
+                return;
+            }
+            bundledSeedAttempted = true;
+            try
+            {
+                string path = SavePathForSlot(BundledSaveSlot);
+                if (File.Exists(path))
+                {
+                    return;
+                }
+                TextAsset bundled = Resources.Load<TextAsset>(
+                    BundledSaveResourcePath);
+                if (bundled == null || string.IsNullOrEmpty(bundled.text))
+                {
+                    Debug.LogWarning("[SaveSystem] Bundled own-everything save missing from Resources; slot 15 left empty.");
+                    return;
+                }
+                SaveData data;
+                if (!TryValidateSaveJson(bundled.text, out data))
+                {
+                    Debug.LogWarning("[SaveSystem] Bundled own-everything save failed validation; slot 15 left empty.");
+                    return;
+                }
+                File.WriteAllText(path, bundled.text);
+                Debug.Log("[SaveSystem] Seeded bundled own-everything save into slot 15.");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SaveSystem] Bundled save seeding failed: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// True when a save is (still) the maxed own-everything
+        /// save — every vehicle owned and the bundled credit
+        /// balance intact. Drives the "OWN EVERYTHING (MAXED)"
+        /// slot-row label; a New Game or ordinary save written
+        /// over slot 15 drops the label on its own.
+        /// </summary>
+        public static bool IsOwnEverythingSave(SaveData data)
+        {
+            return data != null
+                && data.ownedVehicles != null
+                && data.ownedVehicles.Count >= 390
+                && data.credits >= 9999999999L;
+        }
+
         // ---------- load ----------
 
         public static SaveData Load()
         {
+            if (ActiveSlot == BundledSaveSlot)
+            {
+                EnsureBundledSaveSeeded();
+            }
             SaveData data;
             if (!TryLoad(out data))
             {
@@ -262,6 +346,10 @@ namespace Groundfire
         /// </summary>
         public static SaveData PeekSlot(int slot)
         {
+            if (Mathf.Clamp(slot, 1, SlotCount) == BundledSaveSlot)
+            {
+                EnsureBundledSaveSeeded();
+            }
             SaveData data;
             if (!TryLoadFromPath(SavePathForSlot(slot), out data))
             {
@@ -304,6 +392,10 @@ namespace Groundfire
         public static bool HasSaveInSlot(int slot)
         {
             slot = Mathf.Clamp(slot, 1, SlotCount);
+            if (slot == BundledSaveSlot)
+            {
+                EnsureBundledSaveSeeded();
+            }
             if (slot == 1 && PlayerPrefs.GetInt(HasSaveKey, 0) != 1)
             {
                 return false;
