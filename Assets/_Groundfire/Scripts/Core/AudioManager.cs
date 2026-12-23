@@ -950,6 +950,13 @@ namespace Groundfire
         // (queued on the docking-voice scheduler, event kind 3,
         // so it never overlaps a dock/undock line).
         private AudioClip hangarRepairedClip;
+        // Build #490 (Jesse): Carla's GoF2 greeting -- "Hi,
+        // Lovey. Are you ready to take me to Thynome?"
+        // (MISSION_END_86_0, FMOD_GOF2_DLC2_VOICE_eng.fsb,
+        // Supernova) -- played with her portrait every time
+        // Keith docks at the Kaamo Club station or anywhere
+        // in Thynome, in place of the station-control line.
+        private AudioClip carlaHiLoveyClip;
         private AudioSource dockingVoiceSource;
         private AudioSource dockingVoiceSourceB;
         private bool dockingVoiceUseB;
@@ -2392,7 +2399,7 @@ namespace Groundfire
         /// calls this method. Terran and Vossk are untouched. If the
         /// Void clip is missing, the Space Commander line plays
         /// instead (never silent).</summary>
-        public static void PlayWelcomeHome()
+        public static void PlayWelcomeHome(bool carlaGreeting = false)
         {
             if (MenuShowing())
             {
@@ -2426,6 +2433,31 @@ namespace Groundfire
             // fallback if both pools are missing.
             AudioClip userLine = manager.PickDockingVoice(UserDockingVoices, 0);
             AudioClip stationLine = manager.PickDockingVoice(StationDockingVoices, 1);
+            // Build #490 (Jesse): docking at the Kaamo Club
+            // station or in Thynome, Carla greets Keith herself
+            // -- her GoF2 line and portrait replace the
+            // station-control line (Keith's arrival line still
+            // plays first). Missing clip falls back to the
+            // station line, never silent.
+            string stationPortrait = "VoicePortraits/StationControl";
+            if (carlaGreeting)
+            {
+                if (manager.carlaHiLoveyClip == null)
+                {
+                    manager.carlaHiLoveyClip = Resources.Load<AudioClip>(
+                        "Audio/DockingVoices/CarlaHiLovey");
+                    if (manager.carlaHiLoveyClip == null)
+                    {
+                        Debug.LogWarning("[AudioManager] DockingVoices/"
+                            + "CarlaHiLovey not found -- station line instead.");
+                    }
+                }
+                if (manager.carlaHiLoveyClip != null)
+                {
+                    stationLine = manager.carlaHiLoveyClip;
+                    stationPortrait = "VoicePortraits/Carla";
+                }
+            }
             if (userLine != null || stationLine != null)
             {
                 // Build #463 (Jesse): Keith's picture with his
@@ -2437,7 +2469,7 @@ namespace Groundfire
                     new string[]
                     {
                         "VoicePortraits/Keith",
-                        "VoicePortraits/StationControl"
+                        stationPortrait
                     },
                     new bool[] { false, true });
                 return;

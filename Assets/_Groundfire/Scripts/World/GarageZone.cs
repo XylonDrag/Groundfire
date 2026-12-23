@@ -518,7 +518,12 @@ namespace Groundfire
             if (GarageUI.Instance != null)
             {
                 GarageUI.Instance.OpenGarage(town);
-                AudioManager.PlayWelcomeHome();
+                // Build #490 (Jesse): Carla greets Keith at the
+                // Kaamo Club station specifically (not the
+                // ground Jackpot town) and at any dock in
+                // Thynome.
+                AudioManager.PlayWelcomeHome(IsKaamoStationZone
+                    || GameManager.CurrentWorld == WorldId.Thynome);
             }
             if (GameManager.Instance != null)
             {

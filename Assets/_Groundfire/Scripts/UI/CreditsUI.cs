@@ -174,6 +174,19 @@ namespace Groundfire
                 "Jesse",
                 "Non-commercial fan project", "",
                 "Keith's character profile picture, supplied by Jesse (2026-12-22) — shown in mission dialogue and while the docking / undocking lines play"),
+            // Build #490 (Jesse 2026-12-22): Carla profile
+            // picture supplied by Jesse; her greeting line is
+            // the original GoF2 Supernova vocal.
+            new CreditEntry("THE GAME",
+                "Carla profile picture",
+                "Jesse",
+                "Non-commercial fan project", "",
+                "Carla's character profile picture, supplied by Jesse (2026-12-22) — shown while her greeting plays when docking at the Kaamo Club station or in Thynome"),
+            new CreditEntry("THE GAME",
+                "Carla greeting voice (\"Hi, Lovey\")",
+                "Fishlabs, Galaxy on Fire 2: Supernova",
+                "Non-commercial fan project", "",
+                "Carla's original Galaxy on Fire 2 vocal (MISSION_END_86_0, FMOD_GOF2_DLC2_VOICE_eng) — played when docking at the Kaamo Club station or in Thynome"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),
