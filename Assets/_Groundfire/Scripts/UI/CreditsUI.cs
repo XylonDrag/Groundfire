@@ -93,9 +93,20 @@ namespace Groundfire
             public string License;
             public string Source;
             public string Note;
+            // Build #492 (Jesse 2026-12-22): optional profile
+            // picture shown beside the entry in the credits —
+            // a Resources path, or null for text only.
+            public string PortraitResource;
 
             public CreditEntry(string section, string asset, string author,
                 string license, string source, string note)
+                : this(section, asset, author, license, source, note, null)
+            {
+            }
+
+            public CreditEntry(string section, string asset, string author,
+                string license, string source, string note,
+                string portraitResource)
             {
                 Section = section;
                 Asset = asset;
@@ -103,6 +114,7 @@ namespace Groundfire
                 License = license;
                 Source = source;
                 Note = note;
+                PortraitResource = portraitResource;
             }
         }
 
@@ -114,9 +126,12 @@ namespace Groundfire
                 "Game created by Jesse Middleton A.K.A. Batman"),
             // 2026-11-30 (Jesse, his wording): "Made using Muse,
             // used by my AI known as Jewel".
+            // Build #492 (Jesse 2026-12-22): Jewel's profile
+            // picture beside every credit that mentions her.
             new CreditEntry("THE GAME",
                 "Made using Muse", "Jewel", "Non-commercial fan project", "",
-                "Made using Muse, used by Jesse's AI known as Jewel"),
+                "Made using Muse, used by Jesse's AI known as Jewel",
+                "VoicePortraits/StationControl"),
             // Build #396/#397 (Jesse): Christmas + Halloween hangar
             // modifiers — every decoration is a procedural texture
             // motif drawn in code, no downloaded models.
@@ -198,11 +213,13 @@ namespace Groundfire
                 "Character profile pictures supplied by Jesse (2026-12-22): Vossk, Midorian, Nivelian and Multipod lounge agents, the pirate captain, the Void agent, and 5 alternate Terran faces the lounge agents rotate among"),
             // Build #491 (Jesse 2026-12-22): Jewel avatar as the
             // female station/hangar voice profile picture.
+            // Build #492: her picture beside this entry too.
             new CreditEntry("THE GAME",
                 "Station control profile picture (Jewel)",
                 "Jewel avatar, supplied by Jesse",
                 "Non-commercial fan project", "",
-                "Jewel's avatar as the female station/hangar voice profile picture, supplied by Jesse (2026-12-22) — shown while the station-control docking lines play"),
+                "Jewel's avatar as the female station/hangar voice profile picture, supplied by Jesse (2026-12-22) — shown while the station-control docking lines play",
+                "VoicePortraits/StationControl"),
             // Build #491 (Jesse 2026-12-22): creator profile
             // picture on main menu + loading screen.
             new CreditEntry("THE GAME",
@@ -1827,6 +1844,45 @@ namespace Groundfire
         /// section headers and asset names). Plain (no-tag) lines are
         /// also available via <see cref="GetPlainLines"/> for checks.
         /// </summary>
+        // One entry's display block, exactly as it appears in
+        // BuildCreditsText (build #492 factored this out so the
+        // portrait rows render the identical text).
+        private static void AppendEntry(StringBuilder sb, CreditEntry e)
+        {
+            sb.Append("<b><color=#FFC94D>");
+            sb.Append(e.Asset);
+            sb.Append("</color></b>\n");
+            if (!string.IsNullOrEmpty(e.Note))
+            {
+                sb.Append(e.Note);
+                sb.Append("\n");
+            }
+            sb.Append("Author: ");
+            sb.Append(e.Author);
+            sb.Append("\nLicense: ");
+            sb.Append(e.License);
+            sb.Append("\n");
+            if (!string.IsNullOrEmpty(e.Source))
+            {
+                sb.Append("Source: ");
+                sb.Append(e.Source);
+                sb.Append("\n");
+            }
+            sb.Append("\n");
+        }
+
+        private static void AppendSectionHeader(StringBuilder sb,
+            string section, bool first)
+        {
+            if (!first)
+            {
+                sb.Append("\n");
+            }
+            sb.Append("<size=26><color=#FFB82E><b>");
+            sb.Append(section);
+            sb.Append("</b></color></size>\n\n");
+        }
+
         public static string BuildCreditsText()
         {
             StringBuilder sb = new StringBuilder();
@@ -1837,37 +1893,80 @@ namespace Groundfire
                 if (e.Section != section)
                 {
                     section = e.Section;
-                    if (!first)
-                    {
-                        sb.Append("\n");
-                    }
-                    sb.Append("<size=26><color=#FFB82E><b>");
-                    sb.Append(section);
-                    sb.Append("</b></color></size>\n\n");
+                    AppendSectionHeader(sb, section, first);
                 }
                 first = false;
-                sb.Append("<b><color=#FFC94D>");
-                sb.Append(e.Asset);
-                sb.Append("</color></b>\n");
-                if (!string.IsNullOrEmpty(e.Note))
-                {
-                    sb.Append(e.Note);
-                    sb.Append("\n");
-                }
-                sb.Append("Author: ");
-                sb.Append(e.Author);
-                sb.Append("\nLicense: ");
-                sb.Append(e.License);
-                sb.Append("\n");
-                if (!string.IsNullOrEmpty(e.Source))
-                {
-                    sb.Append("Source: ");
-                    sb.Append(e.Source);
-                    sb.Append("\n");
-                }
-                sb.Append("\n");
+                AppendEntry(sb, e);
             }
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// One piece of the credits body (build #492): either a
+        /// run of plain entry text (PortraitResource null) or a
+        /// single entry shown beside its profile picture.
+        /// </summary>
+        public struct CreditsSegment
+        {
+            public string Text;
+            public string PortraitResource;
+        }
+
+        /// <summary>
+        /// The credits body as ordered segments for the UI: runs
+        /// of text-only entries stay together (the UI chunks them
+        /// under the vertex limit as before), and each entry with
+        /// a PortraitResource becomes its own segment so the UI
+        /// can put the picture beside it. The segment texts
+        /// joined are exactly BuildCreditsText().
+        /// </summary>
+        public static List<CreditsSegment> BuildCreditsSegments()
+        {
+            List<CreditsSegment> segments = new List<CreditsSegment>();
+            StringBuilder run = new StringBuilder();
+            string section = null;
+            bool first = true;
+            foreach (CreditEntry e in Entries)
+            {
+                if (e.Section != section)
+                {
+                    section = e.Section;
+                    AppendSectionHeader(run, section, first);
+                }
+                first = false;
+                if (string.IsNullOrEmpty(e.PortraitResource))
+                {
+                    AppendEntry(run, e);
+                }
+                else
+                {
+                    if (run.Length > 0)
+                    {
+                        segments.Add(new CreditsSegment
+                        {
+                            Text = run.ToString(),
+                            PortraitResource = null
+                        });
+                        run.Length = 0;
+                    }
+                    StringBuilder entryText = new StringBuilder();
+                    AppendEntry(entryText, e);
+                    segments.Add(new CreditsSegment
+                    {
+                        Text = entryText.ToString(),
+                        PortraitResource = e.PortraitResource
+                    });
+                }
+            }
+            if (run.Length > 0)
+            {
+                segments.Add(new CreditsSegment
+                {
+                    Text = run.ToString(),
+                    PortraitResource = null
+                });
+            }
+            return segments;
         }
 
         /// <summary>
@@ -1894,7 +1993,16 @@ namespace Groundfire
         /// </summary>
         public static List<string> BuildCreditsTextChunks()
         {
-            string full = BuildCreditsText();
+            return ChunkText(BuildCreditsText());
+        }
+
+        /// <summary>
+        /// Split any credits text into chunks of at most
+        /// <see cref="MaxChunkChars"/> characters at line
+        /// boundaries (build #492: also used per text segment).
+        /// </summary>
+        public static List<string> ChunkText(string full)
+        {
             List<string> chunks = new List<string>();
             StringBuilder cur = new StringBuilder();
             foreach (string line in full.Split('\n'))
@@ -2144,13 +2252,78 @@ namespace Groundfire
             // The text is now split into chunk Texts, each well under the
             // limit, stacked in order; joined they are exactly the same
             // string, so every section and entry renders unchanged.
-            foreach (string chunk in CreditsData.BuildCreditsTextChunks())
+            // Build #492 (Jesse 2026-12-22): Jewel's profile
+            // picture beside the credits that mention her. The
+            // body is built from segments — text runs chunked as
+            // before, portrait entries as a picture + text row.
+            // Joined, the text is exactly BuildCreditsText().
+            foreach (CreditsData.CreditsSegment segment
+                in CreditsData.BuildCreditsSegments())
             {
-                Text body = CreateText(contentGO.transform, chunk, 20, textColor, TextAnchor.UpperLeft);
-                body.supportRichText = true;
-                LayoutElement bodySize = body.gameObject.AddComponent<LayoutElement>();
-                bodySize.flexibleWidth = 1f;
+                if (string.IsNullOrEmpty(segment.PortraitResource))
+                {
+                    foreach (string chunk in CreditsData.ChunkText(segment.Text))
+                    {
+                        Text body = CreateText(contentGO.transform, chunk, 20, textColor, TextAnchor.UpperLeft);
+                        body.supportRichText = true;
+                        LayoutElement bodySize = body.gameObject.AddComponent<LayoutElement>();
+                        bodySize.flexibleWidth = 1f;
+                    }
+                }
+                else
+                {
+                    BuildPortraitRow(contentGO.transform, segment);
+                }
             }
+        }
+
+        // Build #492: one credit entry with its profile picture
+        // on the left and the entry text on the right. If the
+        // picture fails to load the row is just the text, so the
+        // credit itself always shows.
+        private void BuildPortraitRow(Transform parent,
+            CreditsData.CreditsSegment segment)
+        {
+            GameObject rowGO = new GameObject("PortraitCreditRow",
+                typeof(RectTransform));
+            rowGO.transform.SetParent(parent, false);
+            HorizontalLayoutGroup rowLayout =
+                rowGO.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.spacing = 12f;
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = false;
+            rowLayout.childForceExpandHeight = false;
+            rowLayout.childAlignment = TextAnchor.UpperLeft;
+            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+            rowSize.flexibleWidth = 1f;
+
+            Texture2D portrait =
+                Resources.Load<Texture2D>(segment.PortraitResource);
+            if (portrait != null)
+            {
+                GameObject portraitGO = new GameObject("Portrait",
+                    typeof(RectTransform));
+                portraitGO.transform.SetParent(rowGO.transform, false);
+                RawImage portraitImage =
+                    portraitGO.AddComponent<RawImage>();
+                portraitImage.texture = portrait;
+                LayoutElement portraitSize =
+                    portraitGO.AddComponent<LayoutElement>();
+                portraitSize.minWidth = 140f;
+                portraitSize.preferredWidth = 140f;
+                portraitSize.minHeight = 140f;
+                portraitSize.preferredHeight = 140f;
+                portraitSize.flexibleWidth = 0f;
+                portraitSize.flexibleHeight = 0f;
+            }
+
+            Text body = CreateText(rowGO.transform, segment.Text, 20,
+                textColor, TextAnchor.UpperLeft);
+            body.supportRichText = true;
+            LayoutElement bodySize =
+                body.gameObject.AddComponent<LayoutElement>();
+            bodySize.flexibleWidth = 1f;
         }
 
         private GameObject CreatePanel(Transform parent, Color color, string name)
