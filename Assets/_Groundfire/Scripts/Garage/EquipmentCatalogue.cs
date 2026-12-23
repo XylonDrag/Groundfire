@@ -75,7 +75,12 @@ namespace Groundfire
         GroundHarvestSpice, GroundMineOre, GroundMineGem,
         GroundMinePrecious, GroundMineDeep,
         GroundMineGem2, GroundMineStone, GroundMineOre2,
-        GroundMineFossil }
+        GroundMineFossil,
+        // Build #493 (Jesse): sky armour — Sky was the
+        // only set with a shield but no armour that fits
+        // it, so no ARMOUR bar could ever show in the
+        // sky. Appended last, nothing renumbered.
+        SkyPlating }
 
     /// <summary>What an equipment item does in Groundfire. None = buyable
     /// and fittable, but the GoF2 effect has no equivalent here — the reason
@@ -570,6 +575,7 @@ namespace Groundfire
             new EquipmentDef("gf_sky_009", 9, "Skyline Scanner", EquipmentCategory.SkyScanner, EquipmentEffectKind.Scanner, 1200, 0, 670, 33500, "Sky flying equipment — fits in the Sky set only. A skyline scanner that sees over the horizon: +1200 m target-lock range, and a locked NPC's cargo is shown."),
             new EquipmentDef("gf_sky_010", 10, "Sky Repair Drones", EquipmentCategory.SkyRepair, EquipmentEffectKind.HullRepair, 14, 0, 2360, 118000, "Sky flying equipment — fits in the Sky set only. A swarm of sky repair drones that patch the hull in flight: +14 hull HP/s while fitted."),
             new EquipmentDef("gf_sky_011", 11, "Aerial Weapon Mount", EquipmentCategory.SkyWeaponMount, EquipmentEffectKind.WeaponMod, 15, 10, 500, 25000, "Sky flying equipment — fits in the Sky set only. A gyro-stabilized aerial gun mount: +15% gun damage, +10% fire rate."),
+            new EquipmentDef("gf_sky_013", 13, "Stratos Plating", EquipmentCategory.SkyPlating, EquipmentEffectKind.Armour, 140, 0, 820, 41000, "Sky flying equipment — fits in the Sky set only. Lightweight stratos armour plates: +1400 armour pool, drained after the shield and before the hull."),
             new EquipmentDef("gf_sky_012", 12, "Cloud Camo", EquipmentCategory.SkyCamo, EquipmentEffectKind.None, 25, 25, 1240, 61750, "Sky flying equipment — fits in the Sky set only. Adaptive cloud camo that blends into the sky: STEALTH hides you for 25 s, 25 s recharge."),
             // --- NEW space equipment (gf_space_001-012) ---
             new EquipmentDef("gf_space_001", 1, "Ion Cruise Drive", EquipmentCategory.SpaceDrive, EquipmentEffectKind.None, 20, 0, 100, 1200, "Space equipment — fits in the Space set only. An ion cruise drive tuned for orbit: +20% top speed while flying in space."),

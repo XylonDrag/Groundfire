@@ -317,6 +317,7 @@ namespace Groundfire
                 case EquipmentCategory.SkyBoost: detail = "Aero boost"; break;
                 case EquipmentCategory.SkyBankWings: detail = "Bank wings"; break;
                 case EquipmentCategory.SkyShield: detail = "Storm shield"; break;
+                case EquipmentCategory.SkyPlating: detail = "Sky armour"; break;
                 case EquipmentCategory.SkyScanner: detail = "Sky scanner"; break;
                 case EquipmentCategory.SkyRepair: detail = "Repair drones"; break;
                 case EquipmentCategory.SkyWeaponMount: detail = "Aerial mount"; break;

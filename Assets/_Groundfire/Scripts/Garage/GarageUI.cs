@@ -11311,6 +11311,7 @@ namespace Groundfire
                 case EquipmentCategory.SkyBoost: return "AERO BOOST";
                 case EquipmentCategory.SkyBankWings: return "BANK WINGS";
                 case EquipmentCategory.SkyShield: return "STORM SHIELDS";
+                case EquipmentCategory.SkyPlating: return "STRATOS PLATING";
                 case EquipmentCategory.SkyScanner: return "SKYLINE SCANNERS";
                 case EquipmentCategory.SkyRepair: return "REPAIR DRONES";
                 case EquipmentCategory.SkyWeaponMount: return "AERIAL MOUNTS";

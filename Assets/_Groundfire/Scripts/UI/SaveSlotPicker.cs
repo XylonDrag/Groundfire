@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -77,6 +78,22 @@ namespace Groundfire
     /// at 120 could intercept the picker's taps. The picker is
     /// modal, so its canvas is now 130: above the whole 120 group,
     /// below StuntCourses 140 and the LoadingScreen 200.
+    ///
+    /// 2026-12-23 (build #493, Jesse): the SAVE screen carries
+    /// all the same export options as the LOAD screen — IMPORT /
+    /// EXPORT, CHOOSE FOLDER / EXPORT ALL SAVES / IMPORT FROM
+    /// FOLDER, plus the external-folder status line, in the same
+    /// order and button style. The handlers mirror SaveSlotUI's
+    /// Load-mode flow exactly (same ExternalFolderIO / SaveSystem
+    /// calls, same overwrite confirmations: export-to-folder and
+    /// export-all confirm before overwriting, import validates
+    /// first, an empty target slot asks once and an occupied one
+    /// twice). EXPORT arms export mode — the next slot tap
+    /// exports that slot instead of saving; IMPORT picks a file,
+    /// then the same rows become the target-slot chooser (CLOSE
+    /// there returns to the save screen). Pick-only mode (the
+    /// load screen's import chooser) hides the footer rows, so
+    /// the options never nest inside themselves.
     /// </summary>
     public class SaveSlotPicker : MonoBehaviour
     {
@@ -110,6 +127,7 @@ namespace Groundfire
         private static readonly Color buttonHighlighted = new Color(0.32f, 0.35f, 0.42f, 1.0f);
         private static readonly Color buttonPressed = new Color(0.15f, 0.17f, 0.21f, 1.0f);
         private static readonly Color buttonDisabled = new Color(0.13f, 0.13f, 0.14f, 1.0f);
+        private static readonly Color buttonNormal = new Color(0.22f, 0.24f, 0.28f, 1.0f);
         private static readonly Color closeColor = new Color(0.50f, 0.18f, 0.16f, 1.0f);
 
         private GameObject pickerObj;
@@ -127,6 +145,25 @@ namespace Groundfire
         private GameObject confirmObj;
         private Text confirmText;
         private int pendingOverwriteSlot;
+        // Build #493 (Jesse): generic confirm labels/actions, so
+        // the import/export flows share the overwrite box.
+        private Text confirmYesLabel;
+        private Text confirmNoLabel;
+        private Action pendingConfirmYes;
+        private Action pendingConfirmNo;
+        // Build #493 (Jesse): import/export footer, same options
+        // as the load screen (SaveSlotUI Load mode).
+        private GameObject footerObj;
+        private GameObject externalFooterObj;
+        private Text exportPathText;
+        private Text exportButtonLabel;
+        private bool exportMode;
+        private GameObject importObj;
+        private GameObject importContentObj;
+        private Text importHintText;
+        private bool importTargetMode;
+        private string pendingImportFileName;
+        private string pendingImportJson;
 
         private void Awake()
         {
@@ -173,6 +210,8 @@ namespace Groundfire
             onSaved = onSavedCallback;
             pickOnly = false;
             onPicked = null;
+            ResetImportExportState();
+            SetFooterVisible(true);
             if (pickerTitleText != null)
             {
                 pickerTitleText.text = "SAVE GAME — CHOOSE SLOT";
@@ -200,6 +239,10 @@ namespace Groundfire
             onPicked = onPickedCallback;
             pickOnly = true;
             onSaved = null;
+            ResetImportExportState();
+            // Pick-only is the load screen's import target
+            // chooser — no import/export footer inside it.
+            SetFooterVisible(false);
             if (pickerTitleText != null)
             {
                 pickerTitleText.text = "IMPORT — CHOOSE TARGET SLOT";
@@ -220,6 +263,7 @@ namespace Groundfire
         public void Hide()
         {
             HideOverwriteConfirm();
+            ResetImportExportState();
             if (pickerObj != null)
             {
                 pickerObj.SetActive(false);
@@ -348,6 +392,14 @@ namespace Groundfire
             SaveSlotUI.AddYellowScrollbar(scrollGO, scroll, viewportRect);
             pickerContent = contentGO.transform;
 
+            // Build #493 (Jesse): IMPORT / EXPORT and the
+            // external-folder row, same as the load screen,
+            // between the slot list and the status line. The
+            // vertical layout gives each row its own height, so
+            // no button covers another; the slot list shrinks.
+            BuildFooterRow(panelGO.transform);
+            BuildExternalFooterRow(panelGO.transform);
+
             Text statusText = CreateText(panelGO.transform,
                 "Tap a slot to save there. Saving over an existing save asks first.",
                 18, mutedColor, TextAnchor.MiddleCenter);
@@ -356,7 +408,15 @@ namespace Groundfire
             statusSize.minHeight = 26f;
             statusSize.flexibleWidth = 1f;
 
+            exportPathText = CreateText(panelGO.transform, string.Empty,
+                15, mutedColor, TextAnchor.MiddleCenter);
+            LayoutElement pathSize = exportPathText.gameObject.AddComponent<LayoutElement>();
+            pathSize.minHeight = 22f;
+            pathSize.flexibleWidth = 1f;
+            RefreshExportPathText();
+
             BuildConfirmPanel(canvasObj.transform);
+            BuildImportPanel(canvasObj.transform);
         }
 
         /// <summary>
@@ -410,13 +470,15 @@ namespace Groundfire
             buttonsSize.flexibleWidth = 1f;
 
             Button overwriteButton = CreateButton(buttonsGO.transform, "OVERWRITE", 20,
-                new Color(0.75f, 0.20f, 0.12f, 1f), OnOverwriteConfirmed);
+                new Color(0.75f, 0.20f, 0.12f, 1f), OnConfirmYesClicked);
+            confirmYesLabel = overwriteButton.GetComponentInChildren<Text>();
             LayoutElement overwriteSize = overwriteButton.gameObject.AddComponent<LayoutElement>();
             overwriteSize.flexibleWidth = 1f;
             overwriteSize.minHeight = 56f;
 
             Button cancelButton = CreateButton(buttonsGO.transform, "CANCEL", 20,
-                new Color(0.22f, 0.24f, 0.28f, 1f), OnOverwriteCancelled);
+                new Color(0.22f, 0.24f, 0.28f, 1f), OnConfirmNoClicked);
+            confirmNoLabel = cancelButton.GetComponentInChildren<Text>();
             LayoutElement cancelSize = cancelButton.gameObject.AddComponent<LayoutElement>();
             cancelSize.flexibleWidth = 1f;
             cancelSize.minHeight = 56f;
@@ -429,10 +491,39 @@ namespace Groundfire
             pendingOverwriteSlot = slot;
             string activeNote = slot == SaveSystem.ActiveSlot
                 ? " (the active slot)" : string.Empty;
-            confirmText.text = "Slot " + slot + activeNote
+            ShowConfirm("Slot " + slot + activeNote
                 + " already has a save:\n"
                 + SaveSlotUI.SlotDetailLine(data)
-                + "\n\nOverwrite it with the current game?";
+                + "\n\nOverwrite it with the current game?",
+                "OVERWRITE", "CANCEL",
+                () =>
+                {
+                    int picked = pendingOverwriteSlot;
+                    if (picked > 0)
+                    {
+                        SaveToSlot(picked);
+                    }
+                },
+                null);
+        }
+
+        /// <summary>Build #493 (Jesse): the shared confirm box,
+        /// same shape/labels as SaveSlotUI's. Any No runs the
+        /// no-action (may be null) and writes nothing.</summary>
+        private void ShowConfirm(string text, string yesLabel,
+            string noLabel, Action onYes, Action onNo)
+        {
+            confirmText.text = text;
+            if (confirmYesLabel != null)
+            {
+                confirmYesLabel.text = yesLabel;
+            }
+            if (confirmNoLabel != null)
+            {
+                confirmNoLabel.text = noLabel;
+            }
+            pendingConfirmYes = onYes;
+            pendingConfirmNo = onNo;
             confirmObj.SetActive(true);
         }
 
@@ -443,22 +534,29 @@ namespace Groundfire
                 confirmObj.SetActive(false);
             }
             pendingOverwriteSlot = 0;
+            pendingConfirmYes = null;
+            pendingConfirmNo = null;
         }
 
-        private void OnOverwriteConfirmed()
+        private void OnConfirmYesClicked()
         {
-            int slot = pendingOverwriteSlot;
+            Action yes = pendingConfirmYes;
             HideOverwriteConfirm();
-            if (slot > 0)
+            if (yes != null)
             {
-                SaveToSlot(slot);
+                yes();
             }
         }
 
-        private void OnOverwriteCancelled()
+        private void OnConfirmNoClicked()
         {
             // Nothing written; the picker stays open underneath.
+            Action no = pendingConfirmNo;
             HideOverwriteConfirm();
+            if (no != null)
+            {
+                no();
+            }
         }
 
         private void RebuildRows()
@@ -546,6 +644,23 @@ namespace Groundfire
 
         private void OnSlotPicked(int slot)
         {
+            // Build #493 (Jesse): import target / export picks
+            // route before the save flow; a confirm already up
+            // drops any tap in flight (its dim blocks the rows).
+            if (confirmObj != null && confirmObj.activeSelf)
+            {
+                return;
+            }
+            if (importTargetMode)
+            {
+                OnImportTargetPicked(slot);
+                return;
+            }
+            if (exportMode)
+            {
+                ExportSlot(slot);
+                return;
+            }
             if (pickOnly)
             {
                 // Chooser mode (save import): report the slot, save
@@ -560,12 +675,7 @@ namespace Groundfire
             }
             // 2026-12-15 (Jesse): saving over an existing save
             // asks first — supersedes the build #231 save-at-once
-            // flow. The confirm dim blocks the rows while it is
-            // up, and this guard drops any tap already in flight.
-            if (confirmObj != null && confirmObj.activeSelf)
-            {
-                return;
-            }
+            // flow. (The confirm-up guard is at the top.)
             SaveData existing = SaveSystem.PeekSlot(slot);
             if (existing != null)
             {
@@ -601,7 +711,637 @@ namespace Groundfire
 
         private void OnCloseClicked()
         {
+            // Build #493 (Jesse): CLOSE while choosing an import
+            // target cancels the import and returns to the save
+            // screen, like CLOSE on the load screen's picker
+            // returns to the load screen.
+            if (importTargetMode)
+            {
+                ExitImportTargetMode("Import cancelled.");
+                return;
+            }
             Hide();
+        }
+
+        // ---------- import / export (build #493, Jesse) ----------
+        // The same options as the load screen (SaveSlotUI Load
+        // mode), mirrored handler for handler so both screens
+        // behave identically: same folders, same validations,
+        // same confirmations, same status wording.
+
+        private void ResetImportExportState()
+        {
+            SetExportMode(false);
+            importTargetMode = false;
+            ClearPendingImport();
+            if (importObj != null)
+            {
+                importObj.SetActive(false);
+            }
+        }
+
+        private void SetFooterVisible(bool visible)
+        {
+            if (footerObj != null)
+            {
+                footerObj.SetActive(visible);
+            }
+            if (externalFooterObj != null)
+            {
+                externalFooterObj.SetActive(visible);
+            }
+            if (exportPathText != null)
+            {
+                exportPathText.gameObject.SetActive(visible);
+                if (visible)
+                {
+                    RefreshExportPathText();
+                }
+            }
+        }
+
+        private void SetExportMode(bool on)
+        {
+            exportMode = on;
+            if (exportButtonLabel != null)
+            {
+                exportButtonLabel.text = on ? "CANCEL EXPORT" : "EXPORT";
+            }
+        }
+
+        private void OnExportButtonClicked()
+        {
+            if (exportMode)
+            {
+                // Second tap cancels export mode.
+                SetExportMode(false);
+                pickerStatusText.text =
+                    "Tap a slot to save there. Saving over an existing save asks first.";
+                return;
+            }
+            SetExportMode(true);
+            pickerStatusText.text =
+                "Tap an occupied slot to export it. Tap EXPORT again to cancel.";
+        }
+
+        private void ExportSlot(int slot)
+        {
+            // With an external folder chosen, EXPORT writes there
+            // (Groundfire/Saves), confirming before overwriting;
+            // without one, the SaveExports folder is used.
+            if (ExternalFolderIO.FolderReady)
+            {
+                string name = SaveSystem.FileNameForSlot(slot);
+                if (SaveSystem.PeekSlot(slot) == null)
+                {
+                    pickerStatusText.text = "Slot " + slot
+                        + " is empty — nothing to export.";
+                    return;
+                }
+                if (ExternalFolderIO.Exists(
+                    ExternalFolderIO.SavesSubFolder, name))
+                {
+                    ShowConfirm(name + " already exists in "
+                        + ExternalFolderIO.FolderDisplayName
+                        + "/Groundfire/Saves. Overwrite it?",
+                        "OVERWRITE", "CANCEL",
+                        () => DoExportSlotExternal(slot, true),
+                        () => { pickerStatusText.text = "Export cancelled."; });
+                    return;
+                }
+                DoExportSlotExternal(slot, false);
+                return;
+            }
+            string exportedName;
+            if (!SaveSystem.ExportSlotToFolder(slot, out exportedName))
+            {
+                pickerStatusText.text = "Slot " + slot
+                    + " is empty — nothing to export.";
+                return;
+            }
+            SetExportMode(false);
+            pickerStatusText.text = "Exported " + exportedName
+                + " to SaveExports.";
+            ShowHudToast("Exported " + exportedName + ".");
+        }
+
+        private void DoExportSlotExternal(int slot, bool overwrite)
+        {
+            string message;
+            bool ok = ExternalFolderIO.ExportSaveSlot(
+                slot, overwrite, out message);
+            if (ok)
+            {
+                SetExportMode(false);
+                ShowHudToast(message);
+            }
+            pickerStatusText.text = message;
+        }
+
+        private void RefreshExportPathText()
+        {
+            if (exportPathText == null)
+            {
+                return;
+            }
+            exportPathText.text = ExternalFolderIO.FolderReady
+                ? "External folder: " + ExternalFolderIO.FolderDisplayName
+                    + " — saves in Groundfire/Saves, mods in Groundfire/Mods"
+                : ExternalFolderIO.HasFolder
+                    ? "External folder access lost — CHOOSE FOLDER again. "
+                        + "Exports: " + SaveSystem.ExportFolderDisplayPath
+                    : "Exports: " + SaveSystem.ExportFolderDisplayPath
+                        + " — or CHOOSE FOLDER for your own folder";
+        }
+
+        private void OnChooseFolderClicked()
+        {
+            pickerStatusText.text = "Opening the folder picker…";
+            ExternalFolderIO.PickFolder(delegate (bool ok, string msg)
+            {
+                pickerStatusText.text = ok
+                    ? "External folder set to " + msg
+                        + ". EXPORT and IMPORT FOLDER now use it."
+                    : msg;
+                RefreshExportPathText();
+            });
+        }
+
+        private void OnExportAllClicked()
+        {
+            if (!ExternalFolderIO.FolderReady)
+            {
+                pickerStatusText.text = "Choose an external folder first.";
+                return;
+            }
+            System.Collections.Generic.List<string> conflicts;
+            string message;
+            ExternalFolderIO.ExportAllSaves(false, out conflicts,
+                out message);
+            if (conflicts.Count > 0)
+            {
+                ShowConfirm(conflicts.Count
+                    + " save file(s) already exist in "
+                    + ExternalFolderIO.FolderDisplayName
+                    + "/Groundfire/Saves:\n"
+                    + string.Join(", ", conflicts)
+                    + "\n\nOverwrite them?",
+                    "OVERWRITE", "CANCEL",
+                    () =>
+                    {
+                        System.Collections.Generic.List<string> again;
+                        string done;
+                        ExternalFolderIO.ExportAllSaves(true, out again,
+                            out done);
+                        pickerStatusText.text = done;
+                        ShowHudToast(done);
+                    },
+                    () => { pickerStatusText.text = message
+                        + " Existing files kept."; });
+                return;
+            }
+            pickerStatusText.text = message;
+            ShowHudToast(message);
+        }
+
+        private void OnImportButtonClicked()
+        {
+            SetExportMode(false);
+            string[] files = SaveSystem.ListExportFiles();
+            if (files == null || files.Length == 0)
+            {
+                pickerStatusText.text =
+                    "No exported saves found — export a save first.";
+                return;
+            }
+            if (importHintText != null)
+            {
+                importHintText.text =
+                    "Files in SaveExports — tap one to import it.";
+            }
+            RebuildImportRows(files, null);
+            importObj.SetActive(true);
+        }
+
+        private void OnImportFolderClicked()
+        {
+            if (!ExternalFolderIO.FolderReady)
+            {
+                pickerStatusText.text = "Choose an external folder first.";
+                return;
+            }
+            SetExportMode(false);
+            System.Collections.Generic.List<ExternalFolderIO.Entry> entries =
+                ExternalFolderIO.ListImportableSaves();
+            if (entries.Count == 0)
+            {
+                pickerStatusText.text = "No save files found in "
+                    + ExternalFolderIO.FolderDisplayName
+                    + "/Groundfire/Saves.";
+                return;
+            }
+            if (importHintText != null)
+            {
+                importHintText.text = "Files in "
+                    + ExternalFolderIO.FolderDisplayName
+                    + "/Groundfire/Saves — tap one to import it.";
+            }
+            string[] names = new string[entries.Count];
+            for (int i = 0; i < entries.Count; i++)
+            {
+                names[i] = entries[i].Name;
+            }
+            RebuildImportRows(names, entries);
+            importObj.SetActive(true);
+        }
+
+        private void HideImportPanel()
+        {
+            if (importObj != null)
+            {
+                importObj.SetActive(false);
+            }
+        }
+
+        /// <summary>Import file rows; entries null = SaveExports
+        /// files, otherwise the external-folder entries in the
+        /// same order as fileNames.</summary>
+        private void RebuildImportRows(string[] fileNames,
+            System.Collections.Generic.List<ExternalFolderIO.Entry> entries)
+        {
+            for (int i = importContentObj.transform.childCount - 1; i >= 0; i--)
+            {
+                Destroy(importContentObj.transform.GetChild(i).gameObject);
+            }
+            for (int i = 0; i < fileNames.Length; i++)
+            {
+                string captured = fileNames[i];
+                ExternalFolderIO.Entry capturedEntry =
+                    entries != null && i < entries.Count ? entries[i] : null;
+                GameObject rowGO = new GameObject("ImportFileRow",
+                    typeof(RectTransform));
+                rowGO.transform.SetParent(importContentObj.transform, false);
+                Image rowImage = rowGO.AddComponent<Image>();
+                rowImage.color = rowColor;
+                Button button = rowGO.AddComponent<Button>();
+                button.colors = ButtonColorBlock(rowColor);
+                // Rows live in a ScrollRect: tapped through the
+                // tap handler, Button for visuals only (build 203).
+                LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+                rowSize.minHeight = 56f;
+                rowSize.flexibleWidth = 1f;
+
+                Text fileText = CreateText(rowGO.transform, captured, 18,
+                    textColor, TextAnchor.MiddleLeft);
+                RectTransform fileRect = fileText.rectTransform;
+                fileRect.anchorMin = Vector2.zero;
+                fileRect.anchorMax = Vector2.one;
+                fileRect.offsetMin = new Vector2(14f, 0f);
+                fileRect.offsetMax = new Vector2(-14f, 0f);
+
+                SaveSlotRowTapHandler tapHandler =
+                    rowGO.AddComponent<SaveSlotRowTapHandler>();
+                tapHandler.tapMaxMovementPx = TapThresholdPx();
+                tapHandler.onTap = () =>
+                {
+                    AudioManager.PlayClick();
+                    if (capturedEntry != null)
+                    {
+                        OnExternalImportFilePicked(capturedEntry);
+                    }
+                    else
+                    {
+                        OnImportFilePicked(captured);
+                    }
+                };
+            }
+        }
+
+        /// <summary>A SaveExports file was picked. Validated
+        /// BEFORE anything is written and before the target slot
+        /// is asked for, exactly as on the load screen.</summary>
+        private void OnImportFilePicked(string fileName)
+        {
+            HideImportPanel();
+            string json = null;
+            try
+            {
+                json = File.ReadAllText(
+                    SaveSystem.ExportFolderPath + "/" + fileName);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SaveSlotPicker] Could not read import file: "
+                    + e.Message);
+            }
+            SaveData data;
+            if (string.IsNullOrEmpty(json)
+                || !SaveSystem.TryValidateSaveJson(json, out data))
+            {
+                pickerStatusText.text = "Not a valid Groundfire save — "
+                    + fileName + " was not imported.";
+                return;
+            }
+            BeginImportTargetPick(fileName, json);
+        }
+
+        private void OnExternalImportFilePicked(ExternalFolderIO.Entry entry)
+        {
+            HideImportPanel();
+            string error;
+            string json = ExternalFolderIO.ReadValidatedSave(entry, out error);
+            if (string.IsNullOrEmpty(json))
+            {
+                pickerStatusText.text = "Not imported — " + error + ".";
+                return;
+            }
+            BeginImportTargetPick(entry.Name, json);
+        }
+
+        /// <summary>The rows become the import target chooser —
+        /// the same rows, footer hidden so nothing nests, CLOSE
+        /// returns to the save screen.</summary>
+        private void BeginImportTargetPick(string fileName, string json)
+        {
+            pendingImportFileName = fileName;
+            pendingImportJson = json;
+            importTargetMode = true;
+            SetFooterVisible(false);
+            if (pickerTitleText != null)
+            {
+                pickerTitleText.text = "IMPORT — CHOOSE TARGET SLOT";
+            }
+            pickerStatusText.text = "Tap a slot to import "
+                + fileName + " into. Importing into an occupied slot "
+                + "will overwrite it.";
+            RebuildRows();
+        }
+
+        private void ExitImportTargetMode(string status)
+        {
+            importTargetMode = false;
+            ClearPendingImport();
+            if (pickerTitleText != null)
+            {
+                pickerTitleText.text = "SAVE GAME — CHOOSE SLOT";
+            }
+            SetFooterVisible(true);
+            pickerStatusText.text = status;
+            RebuildRows();
+        }
+
+        /// <summary>Empty target: one confirmation. Occupied:
+        /// DOUBLE confirmation, in sequence — any No cancels
+        /// cleanly and nothing is written (load-screen flow).</summary>
+        private void OnImportTargetPicked(int slot)
+        {
+            string fileName = pendingImportFileName;
+            if (string.IsNullOrEmpty(fileName)
+                || string.IsNullOrEmpty(pendingImportJson))
+            {
+                return;
+            }
+            SaveData existing = SaveSystem.PeekSlot(slot);
+            if (existing == null)
+            {
+                ShowConfirm("Import " + fileName + " into slot "
+                    + slot + "?",
+                    "YES", "NO",
+                    () => DoImport(slot),
+                    () => ExitImportTargetMode("Import cancelled."));
+                return;
+            }
+            ShowConfirm("Slot " + slot + " already has a save:\n"
+                + SaveSlotUI.SlotDetailLine(existing)
+                + "\n\nImporting will OVERWRITE it.",
+                "YES", "NO",
+                () => ShowConfirm("Are you sure? The existing save in slot "
+                    + slot + " will be permanently replaced and cannot "
+                    + "be recovered.",
+                    "YES", "NO",
+                    () => DoImport(slot),
+                    () => ExitImportTargetMode("Import cancelled.")),
+                () => ExitImportTargetMode("Import cancelled."));
+        }
+
+        private void DoImport(int slot)
+        {
+            string fileName = pendingImportFileName;
+            string json = pendingImportJson;
+            if (string.IsNullOrEmpty(json)
+                || !SaveSystem.ImportSaveToSlot(json, slot))
+            {
+                ExitImportTargetMode(
+                    "Import failed — the file could not be written.");
+                return;
+            }
+            // Same semantics as SaveGameToSlot: the imported slot
+            // becomes the active slot, so later saves follow it.
+            SaveSystem.SetActiveSlot(slot);
+            ExitImportTargetMode("Imported " + fileName
+                + " into slot " + slot + ".");
+            ShowHudToast("Imported " + fileName
+                + " into slot " + slot + ".");
+        }
+
+        private void ClearPendingImport()
+        {
+            pendingImportFileName = null;
+            pendingImportJson = null;
+        }
+
+        private void ShowHudToast(string message)
+        {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(message, 3f);
+            }
+        }
+
+        /// <summary>IMPORT / EXPORT row under the slot list —
+        /// same labels, heights and spacing as the load screen.</summary>
+        private void BuildFooterRow(Transform parent)
+        {
+            footerObj = new GameObject("ImportExportRow",
+                typeof(RectTransform));
+            footerObj.transform.SetParent(parent, false);
+            HorizontalLayoutGroup footerLayout =
+                footerObj.AddComponent<HorizontalLayoutGroup>();
+            footerLayout.spacing = 12f;
+            footerLayout.childControlWidth = true;
+            footerLayout.childControlHeight = true;
+            footerLayout.childForceExpandWidth = true;
+            footerLayout.childForceExpandHeight = false;
+            LayoutElement footerSize = footerObj.AddComponent<LayoutElement>();
+            footerSize.minHeight = 56f;
+            footerSize.flexibleWidth = 1f;
+
+            Button importButton = CreateButton(footerObj.transform,
+                "IMPORT", 20, buttonNormal, OnImportButtonClicked);
+            LayoutElement importSize =
+                importButton.gameObject.AddComponent<LayoutElement>();
+            importSize.flexibleWidth = 1f;
+            importSize.minHeight = 56f;
+
+            Button exportButton = CreateButton(footerObj.transform,
+                "EXPORT", 20, buttonNormal, OnExportButtonClicked);
+            exportButtonLabel = exportButton.GetComponentInChildren<Text>();
+            LayoutElement exportSize =
+                exportButton.gameObject.AddComponent<LayoutElement>();
+            exportSize.flexibleWidth = 1f;
+            exportSize.minHeight = 56f;
+        }
+
+        /// <summary>CHOOSE FOLDER / EXPORT ALL SAVES / IMPORT
+        /// FROM FOLDER row — same as the load screen. Flexible
+        /// widths share the row, no button covers another.</summary>
+        private void BuildExternalFooterRow(Transform parent)
+        {
+            externalFooterObj = new GameObject("ExternalFolderRow",
+                typeof(RectTransform));
+            externalFooterObj.transform.SetParent(parent, false);
+            HorizontalLayoutGroup layout =
+                externalFooterObj.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 12f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            LayoutElement size =
+                externalFooterObj.AddComponent<LayoutElement>();
+            size.minHeight = 56f;
+            size.flexibleWidth = 1f;
+
+            Button choose = CreateButton(externalFooterObj.transform,
+                "CHOOSE FOLDER", 18, buttonNormal, OnChooseFolderClicked);
+            LayoutElement chooseSize =
+                choose.gameObject.AddComponent<LayoutElement>();
+            chooseSize.flexibleWidth = 1f;
+            chooseSize.minHeight = 56f;
+
+            Button exportAll = CreateButton(externalFooterObj.transform,
+                "EXPORT ALL SAVES", 18, buttonNormal, OnExportAllClicked);
+            LayoutElement exportAllSize =
+                exportAll.gameObject.AddComponent<LayoutElement>();
+            exportAllSize.flexibleWidth = 1f;
+            exportAllSize.minHeight = 56f;
+
+            Button importFolder = CreateButton(externalFooterObj.transform,
+                "IMPORT FROM FOLDER", 18, buttonNormal,
+                OnImportFolderClicked);
+            LayoutElement importFolderSize =
+                importFolder.gameObject.AddComponent<LayoutElement>();
+            importFolderSize.flexibleWidth = 1f;
+            importFolderSize.minHeight = 56f;
+        }
+
+        /// <summary>Import file list: centred box over a
+        /// full-screen dim on the picker canvas, same 640x440
+        /// shape as the load screen's.</summary>
+        private void BuildImportPanel(Transform canvasTransform)
+        {
+            importObj = new GameObject("ImportPanel",
+                typeof(RectTransform));
+            importObj.transform.SetParent(canvasTransform, false);
+            RectTransform importRect = importObj.GetComponent<RectTransform>();
+            importRect.anchorMin = Vector2.zero;
+            importRect.anchorMax = Vector2.one;
+            importRect.offsetMin = Vector2.zero;
+            importRect.offsetMax = Vector2.zero;
+            Image importDim = importObj.AddComponent<Image>();
+            importDim.color = new Color(0f, 0f, 0f, 0.60f);
+
+            GameObject panelGO = CreatePanel(importObj.transform,
+                panelColor, "ImportBox");
+            RectTransform panelRect = panelGO.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(640f, 440f);
+            VerticalLayoutGroup panelLayout =
+                panelGO.AddComponent<VerticalLayoutGroup>();
+            panelLayout.spacing = 10f;
+            panelLayout.padding = new RectOffset(16, 16, 16, 16);
+            panelLayout.childControlWidth = true;
+            panelLayout.childControlHeight = true;
+            panelLayout.childForceExpandWidth = true;
+            panelLayout.childForceExpandHeight = false;
+
+            Text titleText = CreateText(panelGO.transform,
+                "IMPORT SAVE — CHOOSE FILE", 24, messageColor,
+                TextAnchor.MiddleCenter);
+            LayoutElement titleSize =
+                titleText.gameObject.AddComponent<LayoutElement>();
+            titleSize.minHeight = 34f;
+            titleSize.flexibleWidth = 1f;
+
+            importHintText = CreateText(panelGO.transform,
+                "Files in SaveExports — tap one to import it.", 17,
+                mutedColor, TextAnchor.MiddleCenter);
+            LayoutElement hintSize =
+                importHintText.gameObject.AddComponent<LayoutElement>();
+            hintSize.minHeight = 24f;
+            hintSize.flexibleWidth = 1f;
+
+            GameObject scrollGO = new GameObject("ImportScroll",
+                typeof(RectTransform), typeof(ScrollRect));
+            scrollGO.transform.SetParent(panelGO.transform, false);
+            ScrollRect scroll = scrollGO.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            LayoutElement scrollSize =
+                scrollGO.AddComponent<LayoutElement>();
+            scrollSize.flexibleHeight = 1f;
+            scrollSize.flexibleWidth = 1f;
+            scrollSize.minHeight = 120f;
+
+            GameObject viewportGO = new GameObject("Viewport",
+                typeof(RectTransform));
+            viewportGO.transform.SetParent(scrollGO.transform, false);
+            RectTransform viewportRect =
+                viewportGO.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportGO.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportGO.AddComponent<RectMask2D>();
+
+            importContentObj = new GameObject("Content",
+                typeof(RectTransform));
+            importContentObj.transform.SetParent(viewportGO.transform, false);
+            RectTransform contentRect =
+                importContentObj.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 0f);
+            VerticalLayoutGroup contentLayout =
+                importContentObj.AddComponent<VerticalLayoutGroup>();
+            contentLayout.spacing = 8f;
+            contentLayout.padding = new RectOffset(4, 4, 4, 4);
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter fitter =
+                importContentObj.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll.viewport = viewportRect;
+            scroll.content = contentRect;
+            SaveSlotUI.AddYellowScrollbar(scrollGO, scroll, viewportRect);
+
+            Button closeButton = CreateButton(panelGO.transform, "CLOSE",
+                20, buttonNormal, HideImportPanel);
+            LayoutElement closeSize =
+                closeButton.gameObject.AddComponent<LayoutElement>();
+            closeSize.minHeight = 56f;
+            closeSize.flexibleWidth = 1f;
+
+            importObj.SetActive(false);
         }
 
         private GameObject CreatePanel(Transform parent, Color color, string name)

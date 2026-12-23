@@ -576,8 +576,40 @@ namespace Groundfire
             EquipmentDef armour = FittedArmour();
             shieldDef = shield;
 
-            float shieldMax = shield != null ? shield.EffectValue * 10f : 0f;
-            float armourMax = armour != null ? armour.EffectValue * 10f : 0f;
+            // Build #493 (Jesse): pools sum EVERY fitted
+            // Shield/Armour-kind item in the ACTIVE set —
+            // the same criterion VehicleData.WithEquipment
+            // uses. The old code read only the generic
+            // Shield/Armour categories, so this rebuild
+            // (spawn / refit / environment change) zeroed
+            // the pools of the environment gear (Trail /
+            // Storm / Starshield / Bubble shields, Sand /
+            // Void / Pressure plating) and their HUD bars
+            // vanished in Ground / Sky / Space /
+            // Underwater / mine (Ground set). The depth
+            // band below still reads the generic Deep
+            // shield/armour defs only.
+            float shieldMax = 0f;
+            float armourMax = 0f;
+            System.Collections.Generic.List<string> fittedIds =
+                EquipmentLoadoutStore.FittedIds(vehicleKey);
+            for (int i = 0; i < fittedIds.Count; i++)
+            {
+                EquipmentDef def =
+                    EquipmentCatalogue.Find(fittedIds[i]);
+                if (def == null)
+                {
+                    continue;
+                }
+                if (def.Kind == EquipmentEffectKind.Shield)
+                {
+                    shieldMax += def.EffectValue * 10f;
+                }
+                else if (def.Kind == EquipmentEffectKind.Armour)
+                {
+                    armourMax += def.EffectValue * 10f;
+                }
+            }
             VehicleHealth health = HealthOf(player);
             if (health != null)
             {
