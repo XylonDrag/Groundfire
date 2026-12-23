@@ -604,6 +604,12 @@ namespace Groundfire
             {
                 title += "  —  OWN EVERYTHING (MAXED)";
             }
+            // Build #502 (Jesse): bundled starter save, slot 14.
+            if (slot == SaveSystem.StarterSaveSlot
+                && SaveSystem.IsStarterSave(data))
+            {
+                title += "  —  STARTER + CREDITS";
+            }
             if (isActive)
             {
                 title += "  —  ACTIVE";

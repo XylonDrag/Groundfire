@@ -97,6 +97,15 @@ namespace Groundfire
         public const int BundledSaveSlot = 15;
         private const string BundledSaveResourcePath =
             "Saves/OwnEverythingSave";
+
+        // 2026-12-23 (build #502 / v494, Jesse): a second
+        // bundled save in slot 14 — a fresh new game (starter
+        // Cloud Cutter only, nothing else owned) carrying the
+        // same credit balance as the slot-15 maxed save. Same
+        // seeding rule: written only when slot 14 is absent.
+        public const int StarterSaveSlot = 14;
+        private const string StarterSaveResourcePath =
+            "Saves/StarterSave";
         private static bool bundledSeedAttempted;
 
         private const string HasSaveKey = "hasSave";
@@ -280,28 +289,37 @@ namespace Groundfire
                 return;
             }
             bundledSeedAttempted = true;
+            SeedBundledSave(BundledSaveSlot,
+                BundledSaveResourcePath, "own-everything");
+            SeedBundledSave(StarterSaveSlot,
+                StarterSaveResourcePath, "starter");
+        }
+
+        private static void SeedBundledSave(int slot,
+            string resourcePath, string label)
+        {
             try
             {
-                string path = SavePathForSlot(BundledSaveSlot);
+                string path = SavePathForSlot(slot);
                 if (File.Exists(path))
                 {
                     return;
                 }
                 TextAsset bundled = Resources.Load<TextAsset>(
-                    BundledSaveResourcePath);
+                    resourcePath);
                 if (bundled == null || string.IsNullOrEmpty(bundled.text))
                 {
-                    Debug.LogWarning("[SaveSystem] Bundled own-everything save missing from Resources; slot 15 left empty.");
+                    Debug.LogWarning("[SaveSystem] Bundled " + label + " save missing from Resources; slot " + slot + " left empty.");
                     return;
                 }
                 SaveData data;
                 if (!TryValidateSaveJson(bundled.text, out data))
                 {
-                    Debug.LogWarning("[SaveSystem] Bundled own-everything save failed validation; slot 15 left empty.");
+                    Debug.LogWarning("[SaveSystem] Bundled " + label + " save failed validation; slot " + slot + " left empty.");
                     return;
                 }
                 File.WriteAllText(path, bundled.text);
-                Debug.Log("[SaveSystem] Seeded bundled own-everything save into slot 15.");
+                Debug.Log("[SaveSystem] Seeded bundled " + label + " save into slot " + slot + ".");
             }
             catch (Exception e)
             {
@@ -324,11 +342,27 @@ namespace Groundfire
                 && data.credits >= 9999999999L;
         }
 
+        /// <summary>
+        /// True when a save is (still) the bundled starter save
+        /// — only the Cloud Cutter owned, at the slot-15 credit
+        /// balance. Drives the "STARTER + CREDITS" slot-row
+        /// label; playing/saving over slot 14 drops it.
+        /// </summary>
+        public static bool IsStarterSave(SaveData data)
+        {
+            return data != null
+                && data.ownedVehicles != null
+                && data.ownedVehicles.Count == 1
+                && data.currentVehicle == VehicleId.CloudCutter
+                && data.credits >= 9999999999L;
+        }
+
         // ---------- load ----------
 
         public static SaveData Load()
         {
-            if (ActiveSlot == BundledSaveSlot)
+            if (ActiveSlot == BundledSaveSlot
+                || ActiveSlot == StarterSaveSlot)
             {
                 EnsureBundledSaveSeeded();
             }
@@ -346,7 +380,9 @@ namespace Groundfire
         /// </summary>
         public static SaveData PeekSlot(int slot)
         {
-            if (Mathf.Clamp(slot, 1, SlotCount) == BundledSaveSlot)
+            int clampedSlot = Mathf.Clamp(slot, 1, SlotCount);
+            if (clampedSlot == BundledSaveSlot
+                || clampedSlot == StarterSaveSlot)
             {
                 EnsureBundledSaveSeeded();
             }
@@ -392,7 +428,7 @@ namespace Groundfire
         public static bool HasSaveInSlot(int slot)
         {
             slot = Mathf.Clamp(slot, 1, SlotCount);
-            if (slot == BundledSaveSlot)
+            if (slot == BundledSaveSlot || slot == StarterSaveSlot)
             {
                 EnsureBundledSaveSeeded();
             }
