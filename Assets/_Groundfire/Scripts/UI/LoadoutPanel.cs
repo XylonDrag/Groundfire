@@ -463,10 +463,27 @@ namespace Groundfire
             }
             ReapplyEquipmentToLiveVehicle();
             RebuildRows();
+            // Build #487 (Jesse): no swapping — Fit refuses an
+            // occupied category spot; name the fitted item.
+            string occupantName = null;
+            if (!fittedNow)
+            {
+                for (int e = 0; e < SlotEnvironments.All.Length
+                    && occupantName == null; e++)
+                {
+                    System.Collections.Generic.List<EquipmentDef> same =
+                        EquipmentLoadoutStore.FittedOfCategory(key,
+                            def.Category, SlotEnvironments.All[e]);
+                    if (same.Count > 0) occupantName = same[0].Name;
+                }
+            }
             ShowToast(fittedNow
                 ? "Fitted " + def.Name + "."
-                : SlotEnvironments.Label(SlotEnvironments.Current)
-                    + " equipment slots are full — unequip one first.");
+                : occupantName != null
+                    ? occupantName + " is fitted in that spot — "
+                        + "unequip it first."
+                    : SlotEnvironments.Label(SlotEnvironments.Current)
+                        + " equipment slots are full — unequip one first.");
         }
 
         private void OnUnequipClicked(string equipmentId)

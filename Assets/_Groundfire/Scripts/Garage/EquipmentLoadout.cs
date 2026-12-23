@@ -184,40 +184,6 @@ namespace Groundfire
             return false;
         }
 
-        private static void RemoveCategoryFromOtherEnvironments(
-            string key, EquipmentCategory category,
-            SlotEnvironment env)
-        {
-            if (!CategoryUniqueAcrossEnvironments(category)
-                || VehicleSlots.ForKey(key, env).EquipAll)
-            {
-                return;
-            }
-            for (int e = 0; e < SlotEnvironments.All.Length; e++)
-            {
-                SlotEnvironment other = SlotEnvironments.All[e];
-                if (other == env)
-                {
-                    continue;
-                }
-                List<string> fitted;
-                if (!fittedByKey.TryGetValue(EnvKey(key, other),
-                        out fitted) || fitted == null)
-                {
-                    continue;
-                }
-                for (int i = fitted.Count - 1; i >= 0; i--)
-                {
-                    EquipmentDef old =
-                        EquipmentCatalogue.Find(fitted[i]);
-                    if (old != null && old.Category == category)
-                    {
-                        fitted.RemoveAt(i);
-                    }
-                }
-            }
-        }
-
         public static bool IsOwned(string equipmentId)
         {
             return !string.IsNullOrEmpty(equipmentId) && owned.Contains(equipmentId);
@@ -289,15 +255,18 @@ namespace Groundfire
             return removed;
         }
 
-        /// <summary>True when Fit(key, id) would succeed: the fit
-        /// would add another copy (or replace a same-category
-        /// item) without growing the list past the 20-slot cap.
-        /// Build #236: fitting the same id again ADDS another
-        /// copy, so "already fitted" is no longer a no-op — it
-        /// only matters at the cap. At the cap a fit is allowed
-        /// only when a DIFFERENT item of the same (non-stacking)
-        /// category can be replaced (the list does not grow); a
-        /// stacking Compressor / Cabin at the cap is blocked.</summary>
+        /// <summary>True when Fit(key, id) would succeed.
+        /// Build #487 (Jesse): NO item swapping — a fit only
+        /// ever fills an EMPTY spot. A non-stacking category
+        /// already fitted on this vehicle (this set, or any
+        /// other set — unique categories live in one set only)
+        /// blocks the fit until that item is unequipped, even
+        /// at the slot cap and even for a higher-tier item.
+        /// The same id fitted in THIS set may add another copy
+        /// into a free slot (build #236); the same id fitted in
+        /// another set blocks (unequip it there to move it).
+        /// Stacking Compressor / Cabin and EquipAll vehicles
+        /// displace nothing, so they only need a free slot.</summary>
         public static bool CanFit(string key, string equipmentId)
         {
             return CanFit(key, equipmentId,
@@ -323,37 +292,44 @@ namespace Groundfire
                 return false;
             }
             List<string> fitted = FittedIds(key, env);
-            if (fitted.Count < VehicleSlots.ForKey(key, env).Equipment)
+            if (fitted.Count >= VehicleSlots.ForKey(key, env).Equipment)
+            {
+                return false;
+            }
+            if (VehicleSlots.ForKey(key, env).EquipAll
+                || def.Category == EquipmentCategory.Compressor
+                || def.Category == EquipmentCategory.Cabin)
             {
                 return true;
             }
-            if (VehicleSlots.ForKey(key, env).EquipAll)
-            {
-                return false;
-            }
-            if (def.Category == EquipmentCategory.Compressor
-                || def.Category == EquipmentCategory.Cabin)
-            {
-                return false;
-            }
+            // Build #487: category spot must be empty — a
+            // different item of the category in this set, or
+            // any item of the category in another set, blocks
+            // the fit. Nothing is ever swapped out.
             for (int i = 0; i < fitted.Count; i++)
             {
                 EquipmentDef old = EquipmentCatalogue.Find(fitted[i]);
-                // A same-category replacement never grows the
-                // list — but replacing the item with itself would
-                // (the copy is kept, not swapped), so only a
-                // DIFFERENT id of the category counts here.
                 if (old != null && old.Category == def.Category
                     && old.Id != equipmentId)
                 {
-                    return true;
+                    return false;
                 }
             }
-            return false;
+            SlotEnvironment otherEnv;
+            EquipmentDef otherDef;
+            if (CategoryFittedInOtherEnvironment(key,
+                    def.Category, env, out otherEnv, out otherDef))
+            {
+                return false;
+            }
+            return true;
         }
 
-        /// <summary>Equips an owned item on a vehicle. Same-category items
-        /// are replaced, except Compressor and Cabin, which stack (GoF2).
+        /// <summary>Equips an owned item on a vehicle into an
+        /// EMPTY spot only (build #487, Jesse: no item swapping —
+        /// a fitted item must be unequipped before a different
+        /// one can take its category spot; CanFit refuses
+        /// otherwise). Compressor and Cabin stack (GoF2).
         /// Build #236 (Jesse: fit multiples of equipment too): the
         /// same item id may now be fitted more than once — each
         /// Fit adds another copy to the fitted list (the
@@ -364,10 +340,9 @@ namespace Groundfire
         /// fitted list (EquipmentEffects.ForVehicle), so two
         /// copies of one item double its bonus — except
         /// AntiCollision (highest tier wins) and Lava Shield
-        /// (a bool). Returns false when the 20-slot cap blocks
-        /// the fit (the caller reports it); a replacement never
-        /// grows the list, so it is always allowed even at the
-        /// cap.</summary>
+        /// (a bool). Returns false when the slot cap or an
+        /// occupied category spot blocks the fit (the caller
+        /// reports it).</summary>
         public static bool Fit(string key, string equipmentId)
         {
             return Fit(key, equipmentId, SlotEnvironments.Current);
@@ -396,27 +371,6 @@ namespace Groundfire
                 fitted = new List<string>();
                 fittedByKey[EnvKey(key, env)] = fitted;
             }
-            if (!VehicleSlots.ForKey(key, env).EquipAll
-                && def.Category != EquipmentCategory.Compressor
-                && def.Category != EquipmentCategory.Cabin)
-            {
-                for (int i = fitted.Count - 1; i >= 0; i--)
-                {
-                    EquipmentDef old = EquipmentCatalogue.Find(fitted[i]);
-                    // Same-category items are replaced — except
-                    // the item itself (build #236): a second copy
-                    // of one id keeps the first.
-                    if (old != null && old.Category == def.Category
-                        && old.Id != equipmentId)
-                    {
-                        fitted.RemoveAt(i);
-                    }
-                }
-            }
-            // Build #428 (Jesse): one set only — fitting here
-            // removes the same category from the other sets.
-            RemoveCategoryFromOtherEnvironments(key,
-                def.Category, env);
             fitted.Add(equipmentId);
             Version++;
             // Build #471 (Jesse): fitted equipment is mounted,
@@ -641,27 +595,6 @@ namespace Groundfire
         /// inversion: tolerance (EffectValue) is better LOWER, so
         /// they rank by paralysis (EffectValue2) first and
         /// tolerance second.</summary>
-        /// <summary>Build #485 (Jesse): strictly higher tier for
-        /// buy auto-fit swaps — same ranking as CompareTier but
-        /// the id tiebreak does not count, so an equal-tier item
-        /// never auto-replaces the fitted one.</summary>
-        public static bool IsHigherTier(EquipmentDef a, EquipmentDef b)
-        {
-            if (a == null || b == null || a.Id == b.Id) return false;
-            if (a.Category == EquipmentCategory.Harpoon)
-            {
-                if (a.EffectValue2 != b.EffectValue2) return a.EffectValue2 > b.EffectValue2;
-                if (a.EffectValue != b.EffectValue) return a.EffectValue < b.EffectValue;
-            }
-            else
-            {
-                if (a.EffectValue != b.EffectValue) return a.EffectValue > b.EffectValue;
-                if (a.EffectValue2 != b.EffectValue2) return a.EffectValue2 > b.EffectValue2;
-            }
-            if (a.Price != b.Price) return a.Price > b.Price;
-            return a.Gof2Index > b.Gof2Index;
-        }
-
         private static int CompareTier(EquipmentDef a, EquipmentDef b)
         {
             if (a == null || b == null)

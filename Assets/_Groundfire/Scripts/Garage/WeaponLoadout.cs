@@ -1177,7 +1177,9 @@ namespace Groundfire
             return count;
         }
 
-        /// <summary>Equips an owned turret in slot 1 or 2. Build
+        /// <summary>Equips an owned turret in an EMPTY slot 1
+        /// or 2 (build #487: occupied slot refuses a different
+        /// turret — unequip first). Build
         /// #236 (Jesse: fit multiples of turrets too): the same
         /// turret id may now sit in BOTH slots at once — setting
         /// a slot only sets that slot, it no longer clears the
@@ -1215,6 +1217,16 @@ namespace Groundfire
             while (loadout.turrets.Count < slot)
             {
                 loadout.turrets.Add(null);
+            }
+            // Build #487 (Jesse): no item swapping — an
+            // occupied turret slot refuses a different turret
+            // until the fitted one is unequipped. (Null id =
+            // unequip, same id = no-op re-fit, both allowed.)
+            if (!string.IsNullOrEmpty(weaponId)
+                && !string.IsNullOrEmpty(loadout.turrets[slot - 1])
+                && loadout.turrets[slot - 1] != weaponId)
+            {
+                return;
             }
             loadout.turrets[slot - 1] = weaponId;
             Version++;
@@ -1469,17 +1481,6 @@ namespace Groundfire
         /// <summary>"Highest tier" within one role, best first:
         /// damage, then fire rate, then price, then id — a total
         /// order, so the pick is deterministic.</summary>
-        /// <summary>Build #485 (Jesse): strictly higher tier for
-        /// buy auto-fit swaps — damage, fire rate, then price;
-        /// equal tier never auto-replaces.</summary>
-        public static bool IsHigherTier(WeaponDef a, WeaponDef b)
-        {
-            if (a == null || b == null || a.Id == b.Id) return false;
-            if (a.Damage != b.Damage) return a.Damage > b.Damage;
-            if (a.FireRate != b.FireRate) return a.FireRate > b.FireRate;
-            return a.Price > b.Price;
-        }
-
         private static int CompareTier(WeaponDef a, WeaponDef b)
         {
             if (a == null || b == null)
