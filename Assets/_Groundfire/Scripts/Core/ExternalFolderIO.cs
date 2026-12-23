@@ -748,6 +748,41 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// Build #504 (Jesse): slot number named by a save file
+        /// (groundfire_save_slot14.json / groundfire_save_slot15.json,
+        /// also slot05 style), or 0 when the name names no slot.
+        /// Importing such a file targets that slot directly.
+        /// </summary>
+        public static int SlotFromSaveFileName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return 0;
+            }
+            string lower = name.ToLowerInvariant();
+            int at = lower.IndexOf("_slot", StringComparison.Ordinal);
+            if (at < 0 || !lower.StartsWith("groundfire_save",
+                StringComparison.Ordinal))
+            {
+                return 0;
+            }
+            int i = at + 5;
+            int slot = 0;
+            bool any = false;
+            while (i < lower.Length && char.IsDigit(lower[i]))
+            {
+                slot = slot * 10 + (lower[i] - '0');
+                any = true;
+                i++;
+            }
+            if (!any || slot < 1 || slot > SaveSystem.SlotCount)
+            {
+                return 0;
+            }
+            return slot;
+        }
+
+        /// <summary>
         /// Reads and validates an external save file. Returns the
         /// JSON only when it is a valid Groundfire save, so the
         /// caller can run its normal slot-pick + overwrite

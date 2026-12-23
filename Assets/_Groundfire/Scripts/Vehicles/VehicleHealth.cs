@@ -73,6 +73,14 @@ namespace Groundfire
         /// </summary>
         public float ArmourPool { get; private set; }
         public float ArmourPoolMax { get; private set; }
+        // v496: pools follow the ACTIVE slot set live, so
+        // landing/driving (Ground) or flying (Sky) shows that
+        // set's fitted shield/armour instead of the spawn set.
+        private SlotEnvironment poolEnv;
+        private bool poolEnvReady;
+        private readonly float[] shieldFracByEnv = { 1f, 1f, 1f, 1f };
+        private readonly float[] armourFracByEnv = { 1f, 1f, 1f, 1f };
+        private float poolRefreshTimer;
 
         /// <summary>Fired once, when HP first reaches 0.</summary>
         public event Action OnDestroyed;
@@ -129,6 +137,12 @@ namespace Groundfire
             if (!IsPlayer || Destroyed)
             {
                 return;
+            }
+            poolRefreshTimer -= Time.deltaTime;
+            if (poolRefreshTimer <= 0f)
+            {
+                poolRefreshTimer = 0.25f;
+                RefreshPoolsForActiveSet();
             }
             // Build #417 (Jesse, Ginoya video): hull regen
             // pauses while supernova radiation is damaging
@@ -217,6 +231,7 @@ namespace Groundfire
         {
             ShieldPool = ShieldPoolMax;
             ArmourPool = ArmourPoolMax;
+            for (int i = 0; i < 4; i++) { shieldFracByEnv[i] = 1f; armourFracByEnv[i] = 1f; }
         }
 
         public void RestoreFull()
@@ -478,6 +493,44 @@ namespace Groundfire
             return IsPlayer
                 && GarageUI.Instance != null
                 && GarageUI.Instance.IsOpen;
+        }
+
+        private void RefreshPoolsForActiveSet()
+        {
+            SlotEnvironment env = SlotEnvironments.Current;
+            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            float shieldMax = 0f;
+            float armourMax = 0f;
+            System.Collections.Generic.List<string> fitted =
+                EquipmentLoadoutStore.FittedIds(key, env);
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def == null) continue;
+                if (def.Kind == EquipmentEffectKind.Shield) shieldMax += def.EffectValue * 10f;
+                else if (def.Kind == EquipmentEffectKind.Armour) armourMax += def.EffectValue * 10f;
+            }
+            if (poolEnvReady && env == poolEnv
+                && Mathf.Approximately(shieldMax, ShieldPoolMax)
+                && Mathf.Approximately(armourMax, ArmourPoolMax))
+            {
+                return;
+            }
+            if (poolEnvReady && env != poolEnv)
+            {
+                shieldFracByEnv[(int)poolEnv] = ShieldPoolMax > 0.001f ? Mathf.Clamp01(ShieldPool / ShieldPoolMax) : 1f;
+                armourFracByEnv[(int)poolEnv] = ArmourPoolMax > 0.001f ? Mathf.Clamp01(ArmourPool / ArmourPoolMax) : 1f;
+                ShieldPoolMax = shieldMax;
+                ArmourPoolMax = armourMax;
+                ShieldPool = shieldMax * shieldFracByEnv[(int)env];
+                ArmourPool = armourMax * armourFracByEnv[(int)env];
+            }
+            else
+            {
+                SetPools(shieldMax, armourMax, false);
+            }
+            poolEnv = env;
+            poolEnvReady = true;
         }
 
         private void SyncPoolsFromController(bool restoreFull)

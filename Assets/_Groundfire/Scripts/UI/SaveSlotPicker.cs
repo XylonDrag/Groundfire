@@ -939,9 +939,24 @@ namespace Groundfire
 
         private void OnImportFolderClicked()
         {
+            // Build #504 (Jesse): no folder chosen yet — open the
+            // system folder picker right here, then list the saves
+            // in it automatically once a folder is picked.
             if (!ExternalFolderIO.FolderReady)
             {
-                pickerStatusText.text = "Choose an external folder first.";
+                pickerStatusText.text = "Pick the folder your save is in\u2026";
+                ExternalFolderIO.PickFolder(delegate (bool ok, string msg)
+                {
+                    RefreshExportPathText();
+                    if (ok)
+                    {
+                        OnImportFolderClicked();
+                    }
+                    else
+                    {
+                        pickerStatusText.text = msg;
+                    }
+                });
                 return;
             }
             SetExportMode(false);
@@ -951,19 +966,20 @@ namespace Groundfire
             {
                 pickerStatusText.text = "No save files found in "
                     + ExternalFolderIO.FolderDisplayName
-                    + "/Groundfire/Saves.";
+                    + " or its Groundfire/Saves folder.";
                 return;
             }
             if (importHintText != null)
             {
                 importHintText.text = "Files in "
                     + ExternalFolderIO.FolderDisplayName
-                    + "/Groundfire/Saves — tap one to import it.";
+                    + " (and its Groundfire/Saves folder) — tap one to import it.";
             }
             string[] names = new string[entries.Count];
             for (int i = 0; i < entries.Count; i++)
             {
-                names[i] = entries[i].Name;
+                names[i] = (string.IsNullOrEmpty(entries[i].SubFolder)
+                    ? "" : entries[i].SubFolder + "/") + entries[i].Name;
             }
             RebuildImportRows(names, entries);
             importObj.SetActive(true);
@@ -1080,6 +1096,16 @@ namespace Groundfire
             pendingImportFileName = fileName;
             pendingImportJson = json;
             importTargetMode = true;
+            // Build #504 (Jesse): groundfire_save_slot14/15.json
+            // imports straight into the slot it names (the usual
+            // overwrite confirmations still apply).
+            int namedSlot = ExternalFolderIO.SlotFromSaveFileName(fileName);
+            if (namedSlot > 0)
+            {
+                SetFooterVisible(false);
+                OnImportTargetPicked(namedSlot);
+                return;
+            }
             SetFooterVisible(false);
             if (pickerTitleText != null)
             {

@@ -3392,8 +3392,13 @@ namespace Groundfire
             {
                 if (IsOwned(id))
                 {
-                    ownedCount++;
-                    if (IsDockedHere(id))
+                    // v496: Owned here only — current, docked
+                    // here or stored here. Owned elsewhere is
+                    // not carried/listed at this hangar.
+                    if (GarageStock.IsOwnedHere(id, currentTown))
+                        ownedCount++;
+                    if (IsDockedHere(id)
+                        || KaamoClubStorage.IsVehicleStoredAt(id, currentTown))
                     {
                         dockedCount++;
                     }
@@ -3412,8 +3417,10 @@ namespace Groundfire
                 }
                 if (ModManager.IsOwned(def.Id))
                 {
-                    ownedCount++;
-                    if (IsModDockedHere(def))
+                    if (GarageStock.IsModOwnedHere(def.Id, currentTown))
+                        ownedCount++;
+                    if (IsModDockedHere(def)
+                        || KaamoClubStorage.IsModStoredAt(def.Id, currentTown))
                     {
                         dockedCount++;
                     }
@@ -3457,7 +3464,13 @@ namespace Groundfire
         {
             if (selectedOwnershipFilter == VehicleOrigin.OwnershipFilter.Docked)
             {
-                return IsDockedHere(id);
+                return IsDockedHere(id)
+                    || KaamoClubStorage.IsVehicleStoredAt(id, currentTown);
+            }
+            if (IsOwned(id)
+                && !GarageStock.IsOwnedHere(id, currentTown))
+            {
+                return false;
             }
             return VehicleOrigin.PassesOwnership(IsOwned(id),
                 selectedOwnershipFilter);
@@ -3467,7 +3480,13 @@ namespace Groundfire
         {
             if (selectedOwnershipFilter == VehicleOrigin.OwnershipFilter.Docked)
             {
-                return IsModDockedHere(def);
+                return IsModDockedHere(def)
+                    || KaamoClubStorage.IsModStoredAt(def.Id, currentTown);
+            }
+            if (ModManager.IsOwned(def.Id)
+                && !GarageStock.IsModOwnedHere(def.Id, currentTown))
+            {
+                return false;
             }
             return VehicleOrigin.PassesOwnership(ModManager.IsOwned(def.Id),
                 selectedOwnershipFilter);
@@ -13862,9 +13881,11 @@ namespace Groundfire
             {
                 return;
             }
-            if (RefuseIfDockedElsewhere(
-                VehicleData.Get(id).DisplayName, DockedTownOf(id)))
+            if (!GarageStock.IsOwnedHere(id, currentTown))
             {
+                ShowMessage("Your " + VehicleData.Get(id).DisplayName
+                    + " is not docked here — owned vehicles stay at "
+                    + "the station where they are docked/stored.");
                 return;
             }
             EconomyManager economy = EconomyManager.Instance;

@@ -13,9 +13,9 @@ namespace Groundfire
     /// of others; the Void stocks only Void ships; Dune stocks ONLY
     /// Dune vehicles; underwater stations stock only underwater
     /// vehicles; every other hangar/station stocks a random mixture.
-    /// Owned vehicles, the current vehicle and the Cloud Cutter
-    /// starter are always listed everywhere, so stock can never
-    /// strand the player away from a vehicle they own or fly.
+    /// Owned vehicles list only where docked/stored (v496,
+    /// Jesse — not carried everywhere); the current vehicle
+    /// always lists.
     /// "Random" is a stable per-town hash: a given station's misc
     /// selection is the same on every visit (no reshuffle per open),
     /// but differs station to station.
@@ -52,27 +52,27 @@ namespace Groundfire
             if (town == TownId.VoidBossStation)
                 return "Stock here: EVERYTHING — every vehicle, weapon, equipment item and commodity in the game.";
             if (town == TownId.KaamoJackpot)
-                return "Stock here: Kaamo Club — every vehicle for sale. Owned vehicles always listed.";
+                return "Stock here: Kaamo Club — every vehicle for sale. Owned vehicles list only where docked/stored.";
             if (town == TownId.KaamoJackpot)
-                return "Stock here: Kaamo Club — every vehicle for sale. Owned vehicles always listed.";
+                return "Stock here: Kaamo Club — every vehicle for sale. Owned vehicles list only where docked/stored.";
             switch (KindForTown(town))
             {
                 case StockKind.Terran:
-                    return "Stock here: 15 vehicles for sale — primarily Terran ships, plus a random miscellany. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — primarily Terran ships, plus a random miscellany. Owned vehicles list only where docked/stored.";
                 case StockKind.Vossk:
-                    return "Stock here: 15 vehicles for sale — primarily Vossk ships, plus a random miscellany. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — primarily Vossk ships, plus a random miscellany. Owned vehicles list only where docked/stored.";
                 case StockKind.Nivelian:
-                    return "Stock here: 15 vehicles for sale — primarily Nivelian ships, plus a random miscellany. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — primarily Nivelian ships, plus a random miscellany. Owned vehicles list only where docked/stored.";
                 case StockKind.Midorian:
-                    return "Stock here: 15 vehicles for sale — primarily Midorian ships, plus a random miscellany. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — primarily Midorian ships, plus a random miscellany. Owned vehicles list only where docked/stored.";
                 case StockKind.Void:
-                    return "Stock here: Void ships only, up to 15 for sale. Owned vehicles always listed.";
+                    return "Stock here: Void ships only, up to 15 for sale. Owned vehicles list only where docked/stored.";
                 case StockKind.Dune:
-                    return "Stock here: Dune vehicles only, up to 15 for sale. Owned vehicles always listed.";
+                    return "Stock here: Dune vehicles only, up to 15 for sale. Owned vehicles list only where docked/stored.";
                 case StockKind.Underwater:
-                    return "Stock here: underwater vehicles only, up to 15 for sale. Owned vehicles always listed.";
+                    return "Stock here: underwater vehicles only, up to 15 for sale. Owned vehicles list only where docked/stored.";
                 default:
-                    return "Stock here: 15 vehicles for sale — a random mixture. Owned vehicles always listed.";
+                    return "Stock here: 15 vehicles for sale — a random mixture. Owned vehicles list only where docked/stored.";
             }
         }
 
@@ -173,6 +173,35 @@ namespace Groundfire
         {
             return town == TownId.VoidBossStation
                 || town == TownId.KaamoJackpot;
+        }
+
+        public static bool IsOwnedHere(VehicleId id, TownId town)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.OwnedVehicles == null) return false;
+            if (string.IsNullOrEmpty(ModManager.SelectedModId)
+                && gm.CurrentVehicle == id) return true;
+            // Save15 fleet sits at the Kaamo + Thynome SPACE
+            // stations: their ground-town twins do not list it.
+            if ((town == TownId.KaamoJackpot || town == TownId.ThynomePort)
+                && !JumpGateSystem.IsInSpace) return false;
+            for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+            {
+                VehicleSaveData e = gm.OwnedVehicles[i];
+                if (e != null && e.id == id
+                    && e.dockedTownPlusOne == (int)town + 1) return true;
+            }
+            return KaamoClubStorage.IsVehicleStoredAt(id, town);
+        }
+
+        public static bool IsModOwnedHere(string modId, TownId town)
+        {
+            if (ModManager.SelectedModId == modId) return true;
+            if ((town == TownId.KaamoJackpot || town == TownId.ThynomePort)
+                && !JumpGateSystem.IsInSpace) return false;
+            if (ModManager.DockedTownPlusOne(modId) == (int)town + 1)
+                return true;
+            return KaamoClubStorage.IsModStoredAt(modId, town);
         }
 
         private static bool IsOwnedBuiltin(VehicleId id)
@@ -370,12 +399,18 @@ namespace Groundfire
         public static bool IsStocked(VehicleId id, TownId town,
             bool ownedOrCurrent)
         {
-            if (UnlimitedVehicleStock(town)) return true;
-            // Owned vehicles always list (not for sale). The
-            // ownedOrCurrent flag alone is not enough: a
-            // previewed/featured unowned vehicle must be one
-            // of the 15 or it would list as a 16th for sale.
-            if (IsOwnedBuiltin(id)) return true;
+            if (UnlimitedVehicleStock(town))
+            {
+                // Kaamo/Void Boss stock everything for sale, but
+                // an owned vehicle lists there only when it is
+                // current, docked there or stored there (v496).
+                if (!IsOwnedBuiltin(id)) return true;
+                return IsOwnedHere(id, town);
+            }
+            // v496 (Jesse): owned vehicles are not carried
+            // everywhere — only current / docked here / stored
+            // here list. Others stay at their station.
+            if (IsOwnedBuiltin(id)) return IsOwnedHere(id, town);
             EnsureSaleSelection(town);
             return s_saleBuiltins.Contains(id);
         }
@@ -642,10 +677,9 @@ namespace Groundfire
             bool ownedOrCurrent)
         {
             if (def == null) return false;
+            if (ModManager.IsOwned(def.Id))
+                return IsModOwnedHere(def.Id, town);
             if (UnlimitedVehicleStock(town)) return true;
-            // Owned mods always list; an unowned mod must be
-            // one of the town's 15 for sale (build #417).
-            if (ModManager.IsOwned(def.Id)) return true;
             EnsureSaleSelection(town);
             return s_saleMods.Contains(def.Id);
         }

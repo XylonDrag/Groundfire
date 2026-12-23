@@ -128,6 +128,24 @@ namespace Groundfire
         public static List<string> StoredEquipment { get { return EquipmentList; } }
         public static List<string> StoredWeapons { get { return WeaponList; } }
         public static List<VehicleSaveData> StoredVehicles { get { return VehicleList; } }
+
+        // v496 (Jesse): owned vehicles are NOT carried
+        // everywhere — they list only where docked/stored.
+        public static bool IsVehicleStoredAt(VehicleId id, TownId town)
+        {
+            List<VehicleSaveData> list = town == TownId.KaamoJackpot
+                ? s_vehicles : ListsFor(town).Vehicles;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null && list[i].id == id) return true;
+            return false;
+        }
+
+        public static bool IsModStoredAt(string modId, TownId town)
+        {
+            List<string> list = town == TownId.KaamoJackpot
+                ? s_modVehicles : ListsFor(town).ModVehicles;
+            return list.Contains(modId);
+        }
         public static List<CargoEntry> StoredCommodities { get { return CommodityList; } }
         public static List<string> StoredModVehicles { get { return ModVehicleList; } }
 
