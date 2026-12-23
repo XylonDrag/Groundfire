@@ -4030,10 +4030,10 @@ namespace Groundfire
                 if (otherWorld == WorldId.VoidBoss)
                 {
                     // Build #416: Khador-only system — station
-                    // row always offered (25 cells, build #428), no gate row.
+                    // row always offered (8 cells, build #508), no gate row.
                     list.Add(new AutopilotDestination
                     {
-                        Name = "Void Boss Station — 25 Energy Cells",
+                        Name = "Void Boss Station — 8 Energy Cells",
                         Position = StationMaterials.StationDockPositionFor(WorldId.VoidBoss),
                         IsJumpgate = false,
                         IsInterWorldGate = false,
@@ -6312,7 +6312,7 @@ namespace Groundfire
                 || GameManager.CurrentWorld == WorldId.VoidBoss)
             {
                 if (HUD.IsCreated)
-                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 25 Energy Cells each way", 3.5f);
+                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 8 Energy Cells each way", 3.5f);
                 return;
             }
             if (!GalaxyTripGuardsPass(target))
@@ -6518,7 +6518,7 @@ namespace Groundfire
                 || GameManager.CurrentWorld == WorldId.VoidBoss)
             {
                 if (HUD.IsCreated)
-                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 25 Energy Cells each way", 3.5f);
+                    HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 8 Energy Cells each way", 3.5f);
                 return;
             }
             if (!GalaxyTripGuardsPass(target))

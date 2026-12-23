@@ -11183,7 +11183,7 @@ namespace Groundfire
             }
             if (def.Category == EquipmentCategory.KhadorDrive)
             {
-                return "Powers KAHDOR jumps — Energy Cells by distance (1 per 100,000 m, min 1; sold at every hangar)";
+                return "Powers KAHDOR jumps — Energy Cells by distance (1 per 312,500 m, min 1, max 8; sold at every hangar)";
             }
             // Build #415 (Jesse): GoF2 equipment now functional.
             switch (def.Category)

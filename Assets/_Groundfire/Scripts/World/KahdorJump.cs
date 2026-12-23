@@ -27,8 +27,9 @@ namespace Groundfire
 /// is in progress, and tapping KAHDOR mid-jump aborts it.
 /// Build #416 (Jesse 2026-12-19): the drive requires Energy
 /// Cells like GoF2, priced by distance travelled — 1 Energy
-/// Cell (the GoF2 commodity, from cargo) per 100,000 m or
-/// part of it, minimum 1 (rate is Jewel's call). Not enough
+/// Cell (the GoF2 commodity, from cargo) per 312,500 m or
+/// part of it, minimum 1, maximum 8 (build #508, Jesse:
+/// the furthest trip costs only 8 Energy Cells). Not enough
 /// cells aboard = refused with a toast before anything
 /// builds or moves; the cells are consumed when the portal
 /// opens and refunded if the jump aborts, times out or
@@ -56,14 +57,16 @@ public class KahdorJump : MonoBehaviour
 
     // Build #416 (Jesse): cells by distance — 1 Energy Cell
     // per this many metres travelled (or part of it),
-    // minimum 1. Rate is Jewel's call.
-    public const float EnergyCellMetresPerCell = 100000f;
+    // minimum 1. Build #508 (Jesse): scaled from 100,000 m
+    // so the furthest trip costs only 8 cells (was 25):
+    // 100,000 x 25/8 = 312,500 m per cell.
+    public const float EnergyCellMetresPerCell = 312500f;
 
-    // Build #428 (Jesse): no trip costs more than this many
-    // Energy Cells, to any world — Void Boss included (its
-    // flat cost is 25, was 100). Near trips still cost by
+    // Build #508 (Jesse): no trip costs more than 8 Energy
+    // Cells, to any world — Void Boss included (its flat
+    // cost is 8 each way). Near trips still cost by
     // distance under the cap.
-    public const int MaxEnergyCellCost = 25;
+    public const int MaxEnergyCellCost = 8;
 
     /// <summary>Energy Cells a jump of this distance costs.</summary>
     public static int EnergyCellCostForDistance(float metres)
@@ -80,8 +83,8 @@ public class KahdorJump : MonoBehaviour
         TargetLockSystem.AutopilotDestination dest, Vector3 fromPos)
     {
         // Build #416 (Jesse): Void Boss system is Khador-only.
-        // Build #428 (Jesse): exactly 25 Energy Cells to reach
-        // it, 25 to leave — and 25 is the cap for any world.
+        // Build #508 (Jesse): exactly 8 Energy Cells to reach
+        // it, 8 to leave — and 8 is the cap for any world.
         if (dest.World == WorldId.VoidBoss
             || GameManager.CurrentWorld == WorldId.VoidBoss)
         {
