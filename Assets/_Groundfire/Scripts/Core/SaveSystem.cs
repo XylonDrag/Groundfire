@@ -86,7 +86,8 @@ namespace Groundfire
         }
 
         // 2026-12-23 (build #501 / v493, Jesse): the maxed
-        // own-everything save ships INSIDE the APK as a bundled
+        // own-everything save ships INSIDE the APK as
+        // Resources/Saves/groundfire_save_slot15.json, a bundled
         // TextAsset and is seeded into slot 15 on first use, so
         // a fresh install already has it on the LOAD screen.
         // Seeding only ever writes when slot 15's file is
@@ -96,16 +97,17 @@ namespace Groundfire
         // exporting and importing all behave as for any slot.
         public const int BundledSaveSlot = 15;
         private const string BundledSaveResourcePath =
-            "Saves/OwnEverythingSave";
+            "Saves/groundfire_save_slot15";
 
         // 2026-12-23 (build #502 / v494, Jesse): a second
-        // bundled save in slot 14 — a fresh new game (starter
+        // bundled save, Resources/Saves/
+        // groundfire_save_slot14.json, in slot 14 — a fresh new game (starter
         // Cloud Cutter only, nothing else owned) carrying the
         // same credit balance as the slot-15 maxed save. Same
         // seeding rule: written only when slot 14 is absent.
         public const int StarterSaveSlot = 14;
         private const string StarterSaveResourcePath =
-            "Saves/StarterSave";
+            "Saves/groundfire_save_slot14";
         private static bool bundledSeedAttempted;
 
         private const string HasSaveKey = "hasSave";
