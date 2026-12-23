@@ -488,6 +488,15 @@ namespace Groundfire
 
         private void ShowOverwriteConfirm(int slot, SaveData data)
         {
+            // Build #507 (Jesse): capture the slot in a local.
+            // The Yes closure used to read pendingOverwriteSlot,
+            // but OnConfirmYesClicked hides the confirm first
+            // and HideOverwriteConfirm zeroes that field — so
+            // OVERWRITE silently saved nothing, on slot 1 and
+            // every other occupied slot. (Empty slots saved on
+            // the tap, which hid the bug.) The local capture
+            // cannot be cleared out from under the closure.
+            int capturedSlot = slot;
             pendingOverwriteSlot = slot;
             string activeNote = slot == SaveSystem.ActiveSlot
                 ? " (the active slot)" : string.Empty;
@@ -496,14 +505,7 @@ namespace Groundfire
                 + SaveSlotUI.SlotDetailLine(data)
                 + "\n\nOverwrite it with the current game?",
                 "OVERWRITE", "CANCEL",
-                () =>
-                {
-                    int picked = pendingOverwriteSlot;
-                    if (picked > 0)
-                    {
-                        SaveToSlot(picked);
-                    }
-                },
+                () => SaveToSlot(capturedSlot),
                 null);
         }
 
@@ -708,12 +710,20 @@ namespace Groundfire
         private void SaveToSlot(int slot)
         {
             GameManager gameManager = GameManager.Instance;
-            if (gameManager != null)
+            if (gameManager == null
+                || !gameManager.SaveGameToSlot(slot))
             {
-                // Save-As: the picked slot becomes the active slot
-                // first (see GameManager.SaveGameToSlot) — later saves
-                // follow it. Writes only this slot.
-                gameManager.SaveGameToSlot(slot);
+                // Build #507 (Jesse): a failed write must not
+                // report "saved". Stay open, rows refreshed,
+                // so the player can retry or pick another slot.
+                if (pickerStatusText != null)
+                {
+                    pickerStatusText.text = "Saving to slot " + slot
+                        + " failed — nothing was overwritten. "
+                        + "Tap a slot to try again.";
+                }
+                RebuildRows();
+                return;
             }
             Action<int> callback = onSaved;
             Hide();

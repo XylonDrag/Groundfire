@@ -723,10 +723,19 @@ namespace Groundfire
             SeedAutosave();
         }
 
-        public void SaveGame()
+        public bool SaveGame()
         {
-            SaveData data = BuildSaveData();
-            SaveSystem.Save(data);
+            try
+            {
+                SaveData data = BuildSaveData();
+                return SaveSystem.Save(data);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[GameManager] Save failed in world "
+                    + CurrentWorld + ": " + e.Message);
+                return false;
+            }
         }
 
         /// <summary>
@@ -739,10 +748,32 @@ namespace Groundfire
         /// another manual slot. Story completion still calls
         /// AutosaveGame() and is untouched by this.
         /// </summary>
-        public void SaveGameToSlot(int slot)
+        public bool SaveGameToSlot(int slot)
         {
+            // Build #507 (Jesse): write first, and only make
+            // the picked slot active once the write is verified
+            // — a failed overwrite must not silently move later
+            // saves (or the autosave source) to that slot.
+            try
+            {
+                SaveData data = BuildSaveData();
+                if (!SaveSystem.SaveToSlot(data, slot))
+                {
+                    return false;
+                }
+            }
+            catch (Exception e)
+            {
+                // Includes Kaamo storage/world save subscribers:
+                // report failure to the picker instead of the
+                // confirm closing with nothing written.
+                Debug.LogError("[GameManager] Save to slot " + slot
+                    + " failed in world " + CurrentWorld + ": "
+                    + e.Message);
+                return false;
+            }
             SaveSystem.SetActiveSlot(slot);
-            SaveGame();
+            return true;
         }
 
         /// <summary>

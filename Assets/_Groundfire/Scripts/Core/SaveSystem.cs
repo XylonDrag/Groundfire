@@ -160,32 +160,77 @@ namespace Groundfire
             get { return SavePathForSlot(ActiveSlot); }
         }
 
-        public static void Save(SaveData data)
+        public static bool Save(SaveData data)
         {
-            SaveToSlot(data, ActiveSlot);
+            return SaveToSlot(data, ActiveSlot);
         }
 
-        public static void SaveToSlot(SaveData data, int slot)
+        /// <summary>
+        /// Build #507 (Jesse): returns true only when the slot
+        /// file was written AND reads back as a valid save, so
+        /// callers never report "saved" for a failed write.
+        /// Any slot 1-15 may be written/overwritten, including
+        /// after loading the autosave.
+        /// </summary>
+        public static bool SaveToSlot(SaveData data, int slot)
         {
             if (data == null)
             {
                 Debug.LogWarning("[SaveSystem] Save called with null data; nothing written.");
-                return;
+                return false;
             }
+            slot = Mathf.Clamp(slot, 1, SlotCount);
             try
             {
                 data.version = CurrentSaveVersion;
                 string json = JsonUtility.ToJson(data, true);
+                // Build #507 follow-up (Jesse): nothing from
+                // Kaamo world/station was saving over any save.
+                // Validate the serialized game BEFORE touching
+                // the target slot, including that world 14 /
+                // KaamoJackpot station dock state survives the
+                // round-trip. A bad build therefore cannot
+                // clobber the old save or falsely report success.
+                SaveData parsed;
+                if (!TryValidateSaveJson(json, out parsed)
+                    || parsed == null
+                    || parsed.currentWorld != data.currentWorld
+                    || parsed.currentTown != data.currentTown
+                    || parsed.dockedInHangar != data.dockedInHangar
+                    || parsed.dockedGarageTown != data.dockedGarageTown
+                    || parsed.credits != data.credits
+                    || parsed.ownedVehicles.Count
+                        != data.ownedVehicles.Count)
+                {
+                    Debug.LogError("[SaveSystem] Save to slot " + slot
+                        + " failed pre-write validation for world "
+                        + data.currentWorld + " town "
+                        + data.currentTown + "; old save kept.");
+                    return false;
+                }
                 File.WriteAllText(SavePathForSlot(slot), json);
+                SaveData check;
+                if (!TryLoadFromPath(SavePathForSlot(slot), out check)
+                    || check == null
+                    || check.currentWorld != data.currentWorld
+                    || check.currentTown != data.currentTown
+                    || check.dockedGarageTown != data.dockedGarageTown)
+                {
+                    Debug.LogError("[SaveSystem] Save to slot " + slot
+                        + " did not read back as the same valid save.");
+                    return false;
+                }
                 if (slot == 1)
                 {
                     PlayerPrefs.SetInt(HasSaveKey, 1);
                     PlayerPrefs.Save();
                 }
+                return true;
             }
             catch (Exception e)
             {
                 Debug.LogError("[SaveSystem] Save failed: " + e.Message);
+                return false;
             }
         }
 
@@ -418,9 +463,11 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// True only when the active slot holds a valid save. Slot 1
-        /// keeps the original PlayerPrefs-flag requirement; slots 2–15
-        /// (which never had a flag) check file + parse only.
+        /// True only when the active slot holds a valid save.
+        /// Build #507 (Jesse): every slot, slot 1 included,
+        /// checks file + parse only — a valid slot-1 file is a
+        /// save even when the legacy PlayerPrefs flag is missing
+        /// (reinstall/restore/import), and the flag is healed.
         /// </summary>
         public static bool HasSave()
         {
@@ -434,16 +481,20 @@ namespace Groundfire
             {
                 EnsureBundledSaveSeeded();
             }
-            if (slot == 1 && PlayerPrefs.GetInt(HasSaveKey, 0) != 1)
-            {
-                return false;
-            }
             if (!File.Exists(SavePathForSlot(slot)))
             {
                 return false;
             }
             SaveData data;
-            return TryLoadFromPath(SavePathForSlot(slot), out data) && data != null;
+            bool valid = TryLoadFromPath(SavePathForSlot(slot), out data)
+                && data != null;
+            if (valid && slot == 1
+                && PlayerPrefs.GetInt(HasSaveKey, 0) != 1)
+            {
+                PlayerPrefs.SetInt(HasSaveKey, 1);
+                PlayerPrefs.Save();
+            }
+            return valid;
         }
 
         private static bool TryLoad(out SaveData data)
