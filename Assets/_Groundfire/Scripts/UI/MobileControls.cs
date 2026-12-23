@@ -2539,6 +2539,9 @@ namespace Groundfire
             // anyway. Hidden with HIDE BUTTONS like the rest.
             if (kahdorButton != null)
             {
+                // Build #510 (Jesse): fitted in ANY set =
+                // visible in EVERY mode (space/sky/ground/
+                // ocean/underwater); only HIDE BUTTONS hides it.
                 bool showKahdor = EquipmentEffects.HasFittedKhadorDrive() && !ButtonsHidden;
                 if (showKahdor != kahdorButtonVisible
                     || kahdorButton.gameObject.activeSelf != showKahdor)

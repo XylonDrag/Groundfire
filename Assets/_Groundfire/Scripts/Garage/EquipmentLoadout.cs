@@ -1278,6 +1278,17 @@ namespace Groundfire
                     // lost in any environment. Every saved item
                     // loads even past a smaller set cap
                     // (grandfathered, storage maximum only).
+                    // Build #510 (Jesse: KAHDOR missing over
+                    // ocean): purpose-mismatched fitted gear
+                    // (e.g. a Space-purpose Khador Drive saved
+                    // in the Ground/Underwater set) used to be
+                    // DROPPED on load, so the drive was owned
+                    // but fitted nowhere and the KAHDOR button
+                    // never showed. Now it migrates to its
+                    // required set instead of being lost.
+                    List<string> migrateIds = new List<string>();
+                    List<SlotEnvironment> migrateEnvs =
+                        new List<SlotEnvironment>();
                     for (int e = 0; e < SlotEnvironments.All.Length; e++)
                     {
                         SlotEnvironment env = SlotEnvironments.All[e];
@@ -1314,18 +1325,35 @@ namespace Groundfire
                                 EquipmentDef loadDef =
                                     EquipmentCatalogue.Find(id);
                                 SlotEnvironment loadReq;
+                                bool hasReq = EquipmentCatalogue
+                                    .RequiredSlotEnvironment(
+                                        loadDef, out loadReq);
                                 if (!string.IsNullOrEmpty(id)
                                     && fitted.Count < MaxEquipmentSlots
-                                    && (!EquipmentCatalogue
-                                            .RequiredSlotEnvironment(
-                                                loadDef, out loadReq)
-                                        || env == loadReq))
+                                    && (!hasReq || env == loadReq))
                                 {
                                     fitted.Add(id);
+                                }
+                                else if (!string.IsNullOrEmpty(id)
+                                    && hasReq && env != loadReq
+                                    && !migrateIds.Contains(id))
+                                {
+                                    migrateIds.Add(id);
+                                    migrateEnvs.Add(loadReq);
                                 }
                             }
                         }
                         fittedByKey[EnvKey(saved.vehicleKey, env)] = fitted;
+                    }
+                    for (int m = 0; m < migrateIds.Count; m++)
+                    {
+                        List<string> target = fittedByKey[EnvKey(
+                            saved.vehicleKey, migrateEnvs[m])];
+                        if (!target.Contains(migrateIds[m])
+                            && target.Count < MaxEquipmentSlots)
+                        {
+                            target.Add(migrateIds[m]);
+                        }
                     }
                     // Build #428 (Jesse): a unique category lives
                     // in one set only. Existing saves (incl. the

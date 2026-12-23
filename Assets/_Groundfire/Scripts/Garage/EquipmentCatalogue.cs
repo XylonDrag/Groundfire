@@ -1233,30 +1233,30 @@ namespace Groundfire
         /// drive carries Kind None (its GoF2 effect is travel,
         /// not a stat). True = the KAHDOR button shows (see
         /// MobileControls); false = it stays hidden.</summary>
-        private static int khadorCacheVersion = -1;
-        private static string khadorCacheKey;
-        private static bool khadorCacheValue;
-
+        // Build #510 (Jesse: KAHDOR button missing over the
+        // ocean, ALT 14 m — "Khador visible everywhere
+        // fitted"): NO cache. The build #506 version/key cache
+        // could hold a stale false across a load / vehicle
+        // switch / set change, hiding the button while a drive
+        // was fitted. The any-set scan is four short fitted
+        // lists, cheap enough for the HUD poll, and it reads
+        // EVERY environment set (Space/Ground/Sky/Underwater),
+        // so the button shows in every mode — space, sky,
+        // ground, ocean surface and underwater — whenever a
+        // Khador Drive is fitted in any set.
         public static bool HasFittedKhadorDrive()
         {
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
-            int version = EquipmentLoadoutStore.Version;
-            if (khadorCacheVersion == version
-                && khadorCacheKey == key)
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
             {
-                return khadorCacheValue;
+                if (EquipmentLoadoutStore.FirstFittedOfCategory(
+                        key, EquipmentCategory.KhadorDrive,
+                        SlotEnvironments.All[e]) != null)
+                {
+                    return true;
+                }
             }
-            bool found = false;
-            for (int e = 0; e < SlotEnvironments.All.Length && !found; e++)
-            {
-                found = EquipmentLoadoutStore.FirstFittedOfCategory(
-                    key, EquipmentCategory.KhadorDrive,
-                    SlotEnvironments.All[e]) != null;
-            }
-            khadorCacheVersion = version;
-            khadorCacheKey = key;
-            khadorCacheValue = found;
-            return found;
+            return false;
         }
 
         /// <summary>2026-12-01 (Jesse): the fitted cloak for the
