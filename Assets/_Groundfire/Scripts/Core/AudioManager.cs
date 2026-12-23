@@ -958,6 +958,15 @@ namespace Groundfire
         // at the Alioth/Kothar stations, in place of the
         // station-control line (build #499; not Thynome).
         private AudioClip carlaHiLoveyClip;
+        // Build #500 (Jesse): Carla at Thynome -- a
+        // shortened edit of her GoF2 greeting, only
+        // "Hi, Lovey." (trimmed from MISSION_END_86_0,
+        // FMOD_GOF2_DLC2_VOICE_eng.fsb, Supernova) --
+        // played with her portrait when Keith docks at the
+        // Thynome SPACE station (not the ground planet
+        // town), in place of the station-control line.
+        // Kaamo/Alioth/Kothar keep the full line (#490/#499).
+        private AudioClip carlaHiLoveyShortClip;
         private AudioSource dockingVoiceSource;
         private AudioSource dockingVoiceSourceB;
         private bool dockingVoiceUseB;
@@ -2400,7 +2409,8 @@ namespace Groundfire
         /// calls this method. Terran and Vossk are untouched. If the
         /// Void clip is missing, the Space Commander line plays
         /// instead (never silent).</summary>
-        public static void PlayWelcomeHome(bool carlaGreeting = false)
+        public static void PlayWelcomeHome(bool carlaGreeting = false,
+            bool carlaThynomeWelcome = false)
         {
             if (MenuShowing())
             {
@@ -2442,7 +2452,30 @@ namespace Groundfire
             // plays first). Missing clip falls back to the
             // station line, never silent.
             string stationPortrait = "VoicePortraits/StationControl";
-            if (carlaGreeting)
+            // Build #500 (Jesse): Thynome station -- Carla's
+            // shortened "Hi, Lovey." line + portrait
+            // replace the station-control line (Keith's
+            // arrival line still plays first). Missing clip
+            // falls back to the station line, never silent.
+            if (carlaThynomeWelcome)
+            {
+                if (manager.carlaHiLoveyShortClip == null)
+                {
+                    manager.carlaHiLoveyShortClip = Resources.Load<AudioClip>(
+                        "Audio/DockingVoices/CarlaHiLoveyShort");
+                    if (manager.carlaHiLoveyShortClip == null)
+                    {
+                        Debug.LogWarning("[AudioManager] DockingVoices/"
+                            + "CarlaHiLoveyShort not found -- station line instead.");
+                    }
+                }
+                if (manager.carlaHiLoveyShortClip != null)
+                {
+                    stationLine = manager.carlaHiLoveyShortClip;
+                    stationPortrait = "VoicePortraits/Carla";
+                }
+            }
+            else if (carlaGreeting)
             {
                 if (manager.carlaHiLoveyClip == null)
                 {

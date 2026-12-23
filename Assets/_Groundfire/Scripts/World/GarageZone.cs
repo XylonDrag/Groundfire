@@ -475,6 +475,22 @@ namespace Groundfire
                     StationMaterials.StationDockPositionFor(world)) < 1f;
         }
 
+        /// <summary>Build #500 (Jesse): true only for the
+        /// Thynome SPACE station zone (ThynomePort twin at
+        /// the station dock centre) — the ground Thynome
+        /// Port planet town sits far below and never
+        /// matches. Carla's shortened "Hi, Lovey."
+        /// greeting plays here, station only.</summary>
+        private bool IsThynomeStationZone
+        {
+            get
+            {
+                return town == TownId.ThynomePort
+                    && Vector3.Distance(transform.position,
+                        StationMaterials.StationDockPositionFor(WorldId.Thynome)) < 1f;
+            }
+        }
+
         /// <summary>Build #363 (Jesse): docking at the Kaamo
         /// station is locked the first time in the game — club
         /// never owned and pirate outposts still standing (see
@@ -535,11 +551,14 @@ namespace Groundfire
                 // Kaamo Club station. Build #499 (Jesse):
                 // also at the Alioth and Kothar SPACE stations
                 // (Beidan system) — stations only, never the
-                // ground planet towns, and no longer in
-                // Thynome.
+                // ground planet towns. Build #500 (Jesse):
+                // at the Thynome SPACE station she instead
+                // says only a shortened "Hi, Lovey."
+                // line — station only, not the planet town.
                 AudioManager.PlayWelcomeHome(IsKaamoStationZone
                     || IsCarlaStationZone(WorldId.Alioth)
-                    || IsCarlaStationZone(WorldId.Kothar));
+                    || IsCarlaStationZone(WorldId.Kothar),
+                    IsThynomeStationZone);
             }
             if (GameManager.Instance != null)
             {
