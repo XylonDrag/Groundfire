@@ -11184,11 +11184,11 @@ namespace Groundfire
                 case EquipmentCategory.SkyBrakeFlaps:
                     return "+60% sky braking";
                 case EquipmentCategory.SkyBoost:
-                    return "BOOST +60% sky speed";
+                    return "BOOST +" + def.EffectValue + "% sky speed";
                 case EquipmentCategory.SkyBankWings:
                     return "+40% sky bank angle";
                 case EquipmentCategory.SkyCamo:
-                    return "STEALTH 25 s, 25 s recharge";
+                    return "STEALTH " + def.EffectValue + " s, " + def.EffectValue2 + " s recharge";
                 case EquipmentCategory.SpaceDrive:
                     return "+20% space top speed";
                 case EquipmentCategory.SpaceRcs:
@@ -11198,11 +11198,11 @@ namespace Groundfire
                 case EquipmentCategory.SpaceBrakes:
                     return "+60% space braking";
                 case EquipmentCategory.SpaceBoost:
-                    return "BOOST +70% space speed";
+                    return "BOOST +" + def.EffectValue + "% space speed";
                 case EquipmentCategory.SpaceTractor:
                     return "Tractor-salvages loot, 3 at a time";
                 case EquipmentCategory.SpaceCamo:
-                    return "STEALTH 30 s, 30 s recharge";
+                    return "STEALTH " + def.EffectValue + " s, " + def.EffectValue2 + " s recharge";
                 case EquipmentCategory.UnderJet:
                     return "+22% underwater top speed";
                 case EquipmentCategory.UnderRudder:
@@ -11212,11 +11212,19 @@ namespace Groundfire
                 case EquipmentCategory.UnderBrakes:
                     return "+60% underwater braking";
                 case EquipmentCategory.UnderBoost:
-                    return "BOOST +60% underwater speed";
+                    return "BOOST +" + def.EffectValue + "% underwater speed";
                 case EquipmentCategory.UnderTractor:
                     return "Winches loot, 2 at a time";
                 case EquipmentCategory.UnderCamo:
-                    return "STEALTH 25 s, 30 s recharge";
+                    return "STEALTH " + def.EffectValue + " s, " + def.EffectValue2 + " s recharge";
+                // Build #495 (Jesse): Dune/Mine boost + cloak.
+                case EquipmentCategory.DuneBoost:
+                    return "BOOST +" + def.EffectValue + "% dune speed";
+                case EquipmentCategory.MineBoost:
+                    return "BOOST +" + def.EffectValue + "% mine speed";
+                case EquipmentCategory.DuneCamo:
+                case EquipmentCategory.MineCamo:
+                    return "STEALTH " + def.EffectValue + " s, " + def.EffectValue2 + " s recharge";
             }
             if (def.Kind == EquipmentEffectKind.HullRepair)
             {
@@ -11340,6 +11348,14 @@ namespace Groundfire
                 case EquipmentCategory.UnderWeaponMount: return "DEEP MOUNTS";
                 case EquipmentCategory.UnderTractor: return "SALVAGE WINCHES";
                 case EquipmentCategory.UnderCamo: return "KELP CAMO";
+                case EquipmentCategory.DuneShield: return "DUNE SHIELDS";
+                case EquipmentCategory.DunePlating: return "DUNE ARMOUR";
+                case EquipmentCategory.DuneBoost: return "DUNE BOOST";
+                case EquipmentCategory.DuneCamo: return "DUNE CLOAKS";
+                case EquipmentCategory.MineShield: return "MINE SHIELDS";
+                case EquipmentCategory.MinePlating: return "MINE ARMOUR";
+                case EquipmentCategory.MineBoost: return "MINE BOOST";
+                case EquipmentCategory.MineCamo: return "MINE CLOAKS";
                 default: return category.ToString().ToUpper();
             }
         }

@@ -381,6 +381,14 @@ namespace Groundfire
                 case EquipmentCategory.UnderWeaponMount: detail = "Deep mount"; break;
                 case EquipmentCategory.UnderTractor: detail = "Salvage winch"; break;
                 case EquipmentCategory.UnderCamo: detail = "Kelp camo"; break;
+                case EquipmentCategory.DuneShield: detail = "Dune shield"; break;
+                case EquipmentCategory.DunePlating: detail = "Dune armour"; break;
+                case EquipmentCategory.DuneBoost: detail = "Dune boost"; break;
+                case EquipmentCategory.DuneCamo: detail = "Dune cloak"; break;
+                case EquipmentCategory.MineShield: detail = "Mine shield"; break;
+                case EquipmentCategory.MinePlating: detail = "Mine armour"; break;
+                case EquipmentCategory.MineBoost: detail = "Mine boost"; break;
+                case EquipmentCategory.MineCamo: detail = "Mine cloak"; break;
                 default: detail = "Equipment"; break;
             }
             return Label(ForEquipment(def)) + " · " + detail;

@@ -227,6 +227,13 @@ namespace Groundfire
                 "Jesse Middleton A.K.A. Batman",
                 "Non-commercial fan project", "",
                 "Creator card bottom-left of the main menu and loading screen: Jesse Middleton A.K.A. Batman, picture supplied by Jesse (2026-12-22)"),
+            // Build #495 (Jesse): shield/armour/boost/cloak
+            // 4 tiers in every category + their icons.
+            new CreditEntry("THE GAME",
+                "Shield / armour / boost / cloak tiers (Space, Sky, Ground, Underwater, Dune, Mine) + icons",
+                "Jewel",
+                "Non-commercial fan project", "",
+                "80 new GroundFire equipment items and their icons, made for this game (2026-12-23): 4 tiers of shield, armour, boost and cloak in every category, priced on Galaxy on Fire 2's tier ladders. Names and stats are Jewel's calls"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),

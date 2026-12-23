@@ -525,10 +525,24 @@ namespace Groundfire
                     return true;
                 }
                 StockKind kind = KindForTown(town);
-                if (kind == StockKind.Void
-                    || kind == StockKind.Dune)
+                // Build #495 (Jesse): Dune gear stocks at Dune
+                // stations, Mine gear at the mine stations
+                // (both also at regular garages below).
+                if (kind == StockKind.Dune)
+                {
+                    return def.Id.Contains("_dune_");
+                }
+                if (kind == StockKind.Void)
                 {
                     return false;
+                }
+                string tn = town.ToString();
+                if (def.Id.Contains("_minegear_")
+                    && (tn.Contains("MineCentral")
+                        || tn.Contains("MineWestDrift")
+                        || tn.Contains("MineEastDrift")))
+                {
+                    return true;
                 }
                 if (kind == StockKind.Underwater)
                 {
