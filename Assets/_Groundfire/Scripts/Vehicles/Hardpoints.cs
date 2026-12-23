@@ -848,6 +848,16 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.70f, 0.34f, -3.80f), new Vector3(-0.70f, 0.34f, -3.80f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.34f, -3.95f), new Vector3(-0.70f, 0.34f, -3.95f) },
                     };
+                case VehicleId.JamesBondLotusEspritOriginal:
+                    // 2026-12-23 build #498 (v490): computed defaults (source GLB has no hardpoints) from original bounds 4.37 W x 2.32 H x 7.45 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof/rear deck, engines/exhaust at the rear.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(0.95f, 1.15f, 2.70f), new Vector3(-0.95f, 1.15f, 2.70f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.60f, 0.95f, -0.60f), new Vector3(-1.60f, 0.95f, -0.60f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 2.35f, 0.10f), new Vector3(0f, 1.80f, -1.90f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.70f, 0.34f, -3.95f), new Vector3(-0.70f, 0.34f, -3.95f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.34f, -4.10f), new Vector3(-0.70f, 0.34f, -4.10f) },
+                    };
                 case VehicleId.OscarMayerWienermobile:
                     // 2026-12-19 build #415: computed defaults (source GLB has no hardpoints) from converted bounds 3.74 W x 3.56 H x 8.23 L m, y from ground: primaries on the front bun flanks, secondaries on the mid flanks, turrets on the wiener roof, engines/exhaust at the twin rear bun pipes.
                     return new HardpointSet
@@ -4276,32 +4286,34 @@ namespace Groundfire
                     // (mesh now W 3.76 x H 2.71 x L 27.00 m, centre
                     // at GroundOffset 1.35; mounts are root-space so
                     // plain x3 is exact).
+                    // 2026-12-23 (Jesse, v490): 5x again — mounts x5
+                    // for the 135 m hull (centre GroundOffset 6.75).
                     return new HardpointSet
                     {
                         PrimaryMounts = new Vector3[]
                     {
-                        new Vector3(0.93f, 1.50f, 12.15f),
-                        new Vector3(-0.93f, 1.50f, 12.15f),
+                        new Vector3(4.65f, 7.50f, 60.75f),
+                        new Vector3(-4.65f, 7.50f, 60.75f),
                     },
                     SecondaryMounts = new Vector3[]
                     {
-                        new Vector3(0.75f, 1.80f, 6.75f),
-                        new Vector3(-0.75f, 1.80f, 6.75f),
+                        new Vector3(3.75f, 9.00f, 33.75f),
+                        new Vector3(-3.75f, 9.00f, 33.75f),
                     },
                     TurretMounts = new Vector3[]
                     {
-                        new Vector3(0.00f, 2.85f, 4.50f),
-                        new Vector3(0.00f, 2.85f, -6.75f),
+                        new Vector3(0.00f, 14.25f, 22.50f),
+                        new Vector3(0.00f, 14.25f, -33.75f),
                     },
                     EngineMounts = new Vector3[]
                     {
-                        new Vector3(0.00f, 1.20f, -13.50f),
+                        new Vector3(0.00f, 6.00f, -67.50f),
                     },
                     // 2 underside jets (narrow hull — rear pair).
                     ExhaustPorts = new Vector3[]
                     {
-                        new Vector3(0.93f, 0.18f, -6.75f),
-                        new Vector3(-0.93f, 0.18f, -6.75f),
+                        new Vector3(4.65f, 0.90f, -33.75f),
+                        new Vector3(-4.65f, 0.90f, -33.75f),
                     },
                     };
                 // 2026-12-08: 20 new submarines (enums 334..353) —

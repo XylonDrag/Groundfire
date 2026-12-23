@@ -538,7 +538,12 @@ namespace Groundfire
         // Esprit submarine car — supplied by Jesse (GLB, no
         // author in metadata), credited Jesse; mesh/texture
         // rebuilt to his reference pictures.
-        JamesBondLotusEsprit = 390 }
+        JamesBondLotusEsprit = 390,
+        // 2026-12-23 build #498 (v490): Jesse's original
+        // James Bond car mesh and texture, unchanged as
+        // supplied, credited to Jesse. Separate variant
+        // alongside the rebuilt JamesBondLotusEsprit.
+        JamesBondLotusEspritOriginal = 391 }
 
     public static class WorldData
     {

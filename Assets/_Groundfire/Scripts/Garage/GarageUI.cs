@@ -6432,6 +6432,8 @@ namespace Groundfire
                 VehicleId.TieFighter,
                 // 2026-12-23 build #497 (v489): James Bond Lotus Esprit, 65,000 cr proposed — regular/faction garages only (GarageStock gate).
                 VehicleId.JamesBondLotusEsprit,
+                // 2026-12-23 build #498 (v490): Jesse's original James Bond Lotus Esprit credited to Jesse, original mesh/texture plus propellers/wheel-well covers — regular/faction garages only (GarageStock gate).
+                VehicleId.JamesBondLotusEspritOriginal,
                 VehicleId.VoidDragonBossShip,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —

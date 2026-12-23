@@ -207,6 +207,7 @@ namespace Groundfire
             // everything (UnlimitedVehicleStock).
             if (id == VehicleId.OscarMayerWienermobile
                 || id == VehicleId.JamesBondLotusEsprit
+                || id == VehicleId.JamesBondLotusEspritOriginal
                 || id == VehicleId.XWingT65B
                 || id == VehicleId.TieFighter)
             {

@@ -282,11 +282,15 @@ namespace Groundfire
                     // 2026-12-01 (Jesse): 3x scale — OBJ vertices x3
                     // (3.76 x 2.71 x 27.00 m); spec + GroundOffset x3
                     // to match (collider, FrontZ, hangar framing).
+                    // 2026-12-23 (Jesse, v490): 5x current size —
+                    // 27 m -> 135 m. BodyScale 5 on the 27 m OBJ;
+                    // spec dims + GroundOffset x5 (collider, FrontZ
+                    // 67.5, hangar/chase framing read the bounds).
                     return new SubmarineSpec
                     {
                         ResourcePath = "SeaQuest",
-                        Width = 3.75f, Height = 2.70f, Length = 27.00f,
-                        GroundOffset = 1.35f,
+                        Width = 18.75f, Height = 13.50f, Length = 135.00f,
+                        GroundOffset = 6.75f, BodyScale = 5f,
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {

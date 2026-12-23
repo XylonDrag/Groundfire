@@ -1387,6 +1387,12 @@ namespace Groundfire
                 // 2026-12-23 build #497 (v489): James Bond Lotus Esprit submarine car supplied by Jesse (GLB, no author in metadata), credited Jesse; mesh/texture rebuilt to his reference pictures (white wedge, black louvres, side fins, rear vertical fins, four prop tubes, PPW 306R plates). Nose +Z, exhaust at the prop tubes — flame diameter 0.30 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "JamesBondLotusEsprit", "JamesBondLotusEsprit", 0.00373287f, 0.885f, 4.22f, 1.77f, 7.45f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.JamesBondLotusEspritOriginal)
+            {
+                frontZ = 3.718f;
+                // 2026-12-23 build #498 (v490): Jesse's original James Bond car mesh and texture as supplied (GLB), credited to Jesse / Made by Jesse, plus propellers/prop tubes from the rebuilt Bond car and wheel-well covers; otherwise original. Nose +Z, exhaust at the prop tubes — flame diameter 0.30 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "JamesBondLotusEspritOriginal", "JamesBondLotusEspritOriginal", 0.00373538f, 1.174f, 4.37f, 2.32f, 7.80f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.XWingT65B)
             {
                 frontZ = 6.250f;
