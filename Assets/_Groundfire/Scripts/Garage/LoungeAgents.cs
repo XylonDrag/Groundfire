@@ -83,6 +83,7 @@ namespace Groundfire
                 case LoungeVoiceRace.TerranFemale: return "TERRAN_FEMALE";
                 case LoungeVoiceRace.TerranMale: return "TERRAN_MALE";
                 case LoungeVoiceRace.Vossk: return "VOSSK";
+                case LoungeVoiceRace.Midorian: return "TERRAN_MALE"; // #491 borrowed voice, see enum note
             }
             return "TERRAN_MALE";
         }
@@ -210,6 +211,8 @@ namespace Groundfire
                     return "Lounge/Portraits/Gof2_TerranMale";
                 case LoungeVoiceRace.Vossk:
                     return "Lounge/Portraits/Gof2_Vossk";
+                case LoungeVoiceRace.Midorian:
+                    return "Lounge/Portraits/Gof2_Midorian";
             }
             return "Lounge/Portraits/Gof2_TerranMale";
         }
@@ -269,7 +272,7 @@ namespace Groundfire
         /// only for the existing call shape.</summary>
         public static string DetailPortraitResource(LoungeVoiceRace race, int index)
         {
-            return GoF2PortraitResource(race);
+            return PortraitResource(race, index);
         }
 
         /// <summary>The GoF3 Manticore detail portraits per voice race
@@ -312,6 +315,16 @@ namespace Groundfire
         /// unused (one portrait per race).</summary>
         public static string PortraitResource(LoungeVoiceRace race, int index)
         {
+            // Build #491 (Jesse 2026-12-22): Terran agents rotate
+            // among 5 Jesse-supplied alternate profile pictures,
+            // picked per agent (hangar + slot), so different
+            // Terran encounters show different faces.
+            if (race == LoungeVoiceRace.TerranMale ||
+                race == LoungeVoiceRace.TerranFemale)
+            {
+                int alt = ((index % 5) + 5) % 5 + 1;
+                return "Lounge/Portraits/TerranAlt" + alt;
+            }
             return GoF2PortraitResource(race);
         }
 
@@ -335,6 +348,8 @@ namespace Groundfire
                 case WorldId.Octopod: return LoungeVoiceRace.Multipod;
                 case WorldId.Grey: return LoungeVoiceRace.Grey;
                 case WorldId.Bobolian: return LoungeVoiceRace.Bobolan;
+                case WorldId.Midorian: return LoungeVoiceRace.Midorian;
+                case WorldId.Midorian2: return LoungeVoiceRace.Midorian;
                 case WorldId.Kaamo: return null; // casino: Terran-leaning, see GetRoster
             }
             return null;
@@ -344,7 +359,7 @@ namespace Groundfire
         {
             LoungeVoiceRace.Bobolan, LoungeVoiceRace.Grey, LoungeVoiceRace.Multipod,
             LoungeVoiceRace.Nivelian, LoungeVoiceRace.TerranFemale, LoungeVoiceRace.TerranMale,
-            LoungeVoiceRace.Vossk
+            LoungeVoiceRace.Vossk, LoungeVoiceRace.Midorian
         };
 
         /// <summary>The SpeciesId for a voice race (for the agent card's
@@ -360,6 +375,7 @@ namespace Groundfire
                 case LoungeVoiceRace.TerranFemale: return SpeciesId.Terrans;
                 case LoungeVoiceRace.TerranMale: return SpeciesId.Terrans;
                 case LoungeVoiceRace.Vossk: return SpeciesId.Vossk;
+                case LoungeVoiceRace.Midorian: return SpeciesId.Terrans;
             }
             return SpeciesId.Terrans;
         }
@@ -376,6 +392,7 @@ namespace Groundfire
                 case LoungeVoiceRace.TerranFemale: return "Terran";
                 case LoungeVoiceRace.TerranMale: return "Terran";
                 case LoungeVoiceRace.Vossk: return "Vossk";
+                case LoungeVoiceRace.Midorian: return "Midorian";
             }
             return "Terran";
         }
@@ -608,6 +625,13 @@ namespace Groundfire
         // kept deterministic so the roster shape is unchanged.
         private static int PickPortraitIndex(LoungeVoiceRace race, TownId town, int slot, System.Random rng)
         {
+            // Build #491: Terran index selects among the 5
+            // alternate profile pictures (see PortraitResource).
+            if (race == LoungeVoiceRace.TerranMale ||
+                race == LoungeVoiceRace.TerranFemale)
+            {
+                return ((int)town * 7 + slot * 3) % 5;
+            }
             string[] portraits = GoF3DPortraits(race);
             if (portraits.Length == 0)
             {
@@ -655,6 +679,10 @@ namespace Groundfire
                 case LoungeVoiceRace.Vossk:
                     first = LoungeNames.VosskFirst[rng.Next(LoungeNames.VosskFirst.Length)];
                     surname = LoungeNames.VosskSurnames[rng.Next(LoungeNames.VosskSurnames.Length)];
+                    break;
+                case LoungeVoiceRace.Midorian:
+                    first = LoungeNames.TerranMaleFirst[rng.Next(LoungeNames.TerranMaleFirst.Length)];
+                    surname = LoungeNames.TerranSurnames[rng.Next(LoungeNames.TerranSurnames.Length)];
                     break;
             }
             if (string.IsNullOrEmpty(first))
@@ -1128,7 +1156,12 @@ namespace Groundfire
         Nivelian,
         TerranFemale,
         TerranMale,
-        Vossk
+        Vossk,
+        // Build #491 (Jesse 2026-12-22): Midorian lounge agents
+        // with Jesse-supplied profile picture. GoF2 has no
+        // Midorian lounge voice/name pool, so voice = Terran male
+        // bank and names = Terran pools (Jewel's calls).
+        Midorian
         }
 
     /// <summary>What an agent offers. The offer payload lives on

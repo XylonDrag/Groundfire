@@ -582,6 +582,35 @@ namespace Groundfire
             footerRect.anchoredPosition = new Vector2(0f, 24f);
             footerRect.sizeDelta = new Vector2(900f, 24f);
 
+
+            // Build #491 (Jesse 2026-12-22): creator card,
+            // bottom-left — Jesse's Batman profile picture and
+            // exact creator name.
+            Texture2D creatorTex = Resources.Load<Texture2D>("Creator/JesseBatman");
+            if (creatorTex != null)
+            {
+                GameObject creatorGO = new GameObject("CreatorPortrait");
+                creatorGO.transform.SetParent(canvasObj.transform, false);
+                RawImage creatorImage = creatorGO.AddComponent<RawImage>();
+                creatorImage.texture = creatorTex;
+                creatorImage.raycastTarget = false;
+                RectTransform creatorRect = creatorGO.GetComponent<RectTransform>();
+                creatorRect.anchorMin = Vector2.zero;
+                creatorRect.anchorMax = Vector2.zero;
+                creatorRect.pivot = Vector2.zero;
+                creatorRect.anchoredPosition = new Vector2(18f, 18f);
+                creatorRect.sizeDelta = new Vector2(96f, 96f);
+            }
+            Text creatorText = CreateText(canvasObj.transform, "CreatorName",
+                "Creator\nJesse Middleton A.K.A. Batman", 17,
+                new Color(1f, 0.85f, 0.4f, 1f), TextAnchor.LowerLeft);
+            RectTransform creatorTextRect = creatorText.rectTransform;
+            creatorTextRect.anchorMin = Vector2.zero;
+            creatorTextRect.anchorMax = Vector2.zero;
+            creatorTextRect.pivot = Vector2.zero;
+            creatorTextRect.anchoredPosition = new Vector2(124f, 18f);
+            creatorTextRect.sizeDelta = new Vector2(340f, 56f);
+
             BuildQuitConfirm();
         }
 
