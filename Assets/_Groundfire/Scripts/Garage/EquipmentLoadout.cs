@@ -49,6 +49,17 @@ namespace Groundfire
         private static readonly List<string> owned = new List<string>();
         private static readonly Dictionary<string, List<string>> fittedByKey =
             new Dictionary<string, List<string>>();
+        // Build #506 (perf): shared empty + cached keys so
+        // per-frame equipment reads allocate nothing.
+        private static readonly List<string> EmptyFitted =
+            new List<string>();
+        private static string cachedCurrentKey;
+        private static VehicleId cachedCurrentVehicle;
+        private static string cachedCurrentModId;
+        private static bool cachedCurrentKeyReady;
+        private static string cachedEnvKeyInput;
+        private static SlotEnvironment cachedEnvKeyEnv;
+        private static string cachedEnvKey;
 
         public static List<string> OwnedIds
         {
@@ -62,11 +73,20 @@ namespace Groundfire
             {
                 return VehicleId.Batmobile.ToString();
             }
-            if (!string.IsNullOrEmpty(ModManager.SelectedModId))
+            string modId = ModManager.SelectedModId;
+            if (cachedCurrentKeyReady
+                && cachedCurrentVehicle == gm.CurrentVehicle
+                && cachedCurrentModId == modId)
             {
-                return "mod:" + ModManager.SelectedModId;
+                return cachedCurrentKey;
             }
-            return gm.CurrentVehicle.ToString();
+            cachedCurrentVehicle = gm.CurrentVehicle;
+            cachedCurrentModId = modId;
+            cachedCurrentKey = !string.IsNullOrEmpty(modId)
+                ? "mod:" + modId
+                : gm.CurrentVehicle.ToString();
+            cachedCurrentKeyReady = true;
+            return cachedCurrentKey;
         }
 
         public static string KeyFor(VehicleId id)
@@ -98,6 +118,40 @@ namespace Groundfire
             return new List<string>(fitted);
         }
 
+        /// <summary>Build #506 (perf): no-copy fitted view for
+        /// read-only per-frame callers. Callers must not mutate
+        /// the returned list.</summary>
+        public static List<string> FittedIdsView(string key,
+            SlotEnvironment env)
+        {
+            List<string> fitted;
+            return fittedByKey.TryGetValue(EnvKey(key, env), out fitted)
+                && fitted != null ? fitted : EmptyFitted;
+        }
+
+        public static List<string> FittedIdsView(string key)
+        {
+            return FittedIdsView(key, SlotEnvironments.Current);
+        }
+
+        /// <summary>Build #506 (perf): first fitted def of a
+        /// category without allocating a result list.</summary>
+        public static EquipmentDef FirstFittedOfCategory(
+            string key, EquipmentCategory category,
+            SlotEnvironment env)
+        {
+            List<string> fitted = FittedIdsView(key, env);
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def != null && def.Category == category)
+                {
+                    return def;
+                }
+            }
+            return null;
+        }
+
         /// <summary>Fitted defs of one category for a key (usually 0 or 1;
         /// more for the stacking categories).</summary>
         public static List<EquipmentDef> FittedOfCategory(string key, EquipmentCategory category)
@@ -110,7 +164,7 @@ namespace Groundfire
             EquipmentCategory category, SlotEnvironment env)
         {
             List<EquipmentDef> result = new List<EquipmentDef>();
-            List<string> fitted = FittedIds(key, env);
+            List<string> fitted = FittedIdsView(key, env);
             for (int i = 0; i < fitted.Count; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
@@ -132,7 +186,7 @@ namespace Groundfire
             SlotEnvironment env)
         {
             return !string.IsNullOrEmpty(equipmentId)
-                && FittedIds(key, env).Contains(equipmentId);
+                && FittedIdsView(key, env).Contains(equipmentId);
         }
 
         /// <summary>Build #428 (Jesse): one-per-category
@@ -945,7 +999,16 @@ namespace Groundfire
             {
                 key = VehicleId.Batmobile.ToString();
             }
-            return key + "|" + (int)env;
+            if (cachedEnvKey != null
+                && cachedEnvKeyInput == key
+                && cachedEnvKeyEnv == env)
+            {
+                return cachedEnvKey;
+            }
+            cachedEnvKeyInput = key;
+            cachedEnvKeyEnv = env;
+            cachedEnvKey = key + "|" + (int)env;
+            return cachedEnvKey;
         }
 
         /// <summary>Environment changed under the ship: bump

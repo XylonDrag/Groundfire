@@ -832,9 +832,20 @@ namespace Groundfire
             }
         }
 
+        // Build #506 (perf): category lists cached once —
+        // callers treat them read-only.
+        private static readonly Dictionary<EquipmentCategory,
+            List<EquipmentDef>> byCategory =
+            new Dictionary<EquipmentCategory, List<EquipmentDef>>();
+
         public static List<EquipmentDef> ByCategory(EquipmentCategory category)
         {
-            List<EquipmentDef> list = new List<EquipmentDef>();
+            List<EquipmentDef> list;
+            if (byCategory.TryGetValue(category, out list))
+            {
+                return list;
+            }
+            list = new List<EquipmentDef>();
             for (int i = 0; i < All.Length; i++)
             {
                 if (All[i].Category == category)
@@ -842,6 +853,7 @@ namespace Groundfire
                     list.Add(All[i]);
                 }
             }
+            byCategory[category] = list;
             return list;
         }
     }
@@ -916,14 +928,81 @@ namespace Groundfire
             public float UnderVerticalPct;
             public float UnderBrakePct;
             public float UnderBoostPct;
+            // Build #506 (perf): category answers folded into
+            // the one cached aggregation, so per-frame callers
+            // never rescan the fitted list.
+            public bool HasBooster;
+            public bool HasCloak;
+            public float CloakDurationS;
+            public float CloakRechargeS;
+            public float RepairBotRatePerSec;
+            public int PassengerCapacity;
+            public int SpectralTier;
+            public float GammaBlockPct;
+            public bool HasScanner;
+            public string SignatureId;
+            public float ShieldPoolMax;
+            public float ArmourPoolMax;
         }
 
+        // Build #506 (perf): aggregated effects cached per
+        // vehicle+set, invalidated by loadout Version (bumped
+        // on every fit/unequip/env change). Memory traded for
+        // frame time: one small struct per vehicle/set.
+        private static readonly Dictionary<string, Effects>
+            effectsCache = new Dictionary<string, Effects>();
+        private static int effectsCacheVersion = -1;
+        private static string cachedEffectsKey;
+        private static SlotEnvironment cachedEffectsEnv;
+        private static int cachedEffectsVersion = -1;
+        private static Effects cachedEffects;
+
         public static Effects ForVehicle(string vehicleKey)
+        {
+            return ForVehicle(vehicleKey, SlotEnvironments.Current);
+        }
+
+        public static Effects ForVehicle(string vehicleKey,
+            SlotEnvironment env)
+        {
+            int version = EquipmentLoadoutStore.Version;
+            if (cachedEffectsVersion == version
+                && cachedEffectsKey == vehicleKey
+                && cachedEffectsEnv == env)
+            {
+                return cachedEffects;
+            }
+            if (effectsCacheVersion != version)
+            {
+                effectsCache.Clear();
+                effectsCacheVersion = version;
+            }
+            string cacheKey = vehicleKey + "|" + (int)env;
+            Effects hit;
+            if (effectsCache.TryGetValue(cacheKey, out hit))
+            {
+                cachedEffectsKey = vehicleKey;
+                cachedEffectsEnv = env;
+                cachedEffectsVersion = version;
+                cachedEffects = hit;
+                return hit;
+            }
+            Effects e = ComputeForVehicle(vehicleKey, env);
+            effectsCache[cacheKey] = e;
+            cachedEffectsKey = vehicleKey;
+            cachedEffectsEnv = env;
+            cachedEffectsVersion = version;
+            cachedEffects = e;
+            return e;
+        }
+
+        private static Effects ComputeForVehicle(string vehicleKey,
+            SlotEnvironment env)
         {
             Effects e = new Effects();
             e.GunDamageMult = 1f;
             e.GunFireRateMult = 1f;
-            List<string> fitted = EquipmentLoadoutStore.FittedIds(vehicleKey);
+            List<string> fitted = EquipmentLoadoutStore.FittedIdsView(vehicleKey, env);
             if (fitted == null)
             {
                 return e;
@@ -934,6 +1013,63 @@ namespace Groundfire
                 if (def == null)
                 {
                     continue;
+                }
+                // Build #506: fold category answers in here.
+                switch (def.Category)
+                {
+                    case EquipmentCategory.Booster:
+                    case EquipmentCategory.GroundNitro:
+                    case EquipmentCategory.SkyBoost:
+                    case EquipmentCategory.SpaceBoost:
+                    case EquipmentCategory.UnderBoost:
+                    case EquipmentCategory.DuneBoost:
+                    case EquipmentCategory.MineBoost:
+                        e.HasBooster = true; break;
+                    case EquipmentCategory.Cloak:
+                    case EquipmentCategory.GroundCamo:
+                    case EquipmentCategory.SkyCamo:
+                    case EquipmentCategory.SpaceCamo:
+                    case EquipmentCategory.UnderCamo:
+                    case EquipmentCategory.DuneCamo:
+                    case EquipmentCategory.MineCamo:
+                        if (!e.HasCloak
+                            || def.EffectValue > e.CloakDurationS)
+                        {
+                            e.CloakDurationS = def.EffectValue;
+                            e.CloakRechargeS = def.EffectValue2;
+                        }
+                        e.HasCloak = true; break;
+                    case EquipmentCategory.RepairBot:
+                        e.RepairBotRatePerSec += def.EffectValue; break;
+                    case EquipmentCategory.Cabin:
+                        e.PassengerCapacity +=
+                            Mathf.RoundToInt(def.EffectValue); break;
+                    case EquipmentCategory.SpectralFilter:
+                        e.SpectralTier = Mathf.Max(e.SpectralTier,
+                            Mathf.RoundToInt(def.EffectValue)); break;
+                    case EquipmentCategory.GammaShield:
+                        e.GammaBlockPct = Mathf.Max(
+                            e.GammaBlockPct, def.EffectValue); break;
+                    case EquipmentCategory.Scanner:
+                    case EquipmentCategory.GroundScanner:
+                    case EquipmentCategory.SkyScanner:
+                    case EquipmentCategory.SpaceScanner:
+                    case EquipmentCategory.UnderSonar:
+                        e.HasScanner = true; break;
+                    case EquipmentCategory.Signature:
+                        if (e.SignatureId == null)
+                        {
+                            e.SignatureId = def.Id;
+                        }
+                        break;
+                }
+                if (def.Kind == EquipmentEffectKind.Shield)
+                {
+                    e.ShieldPoolMax += def.EffectValue * 10f;
+                }
+                else if (def.Kind == EquipmentEffectKind.Armour)
+                {
+                    e.ArmourPoolMax += def.EffectValue * 10f;
                 }
                 // Build #451 follow-up: driving ground gear
                 // carries Kind None — aggregate by category.
@@ -1086,34 +1222,8 @@ namespace Groundfire
         /// BoostTopSpeedBonus).</summary>
         public static bool HasFittedBooster()
         {
-            List<string> fitted = EquipmentLoadoutStore.FittedIds(
-                EquipmentLoadoutStore.KeyForCurrentVehicle());
-            for (int i = 0; i < fitted.Count; i++)
-            {
-                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                if (def != null
-                    && (def.Category == EquipmentCategory.Booster
-                        // Build #451: the Nitro Trail Tank is a
-                        // ground booster — it enables BOOST too.
-                        || def.Category
-                            == EquipmentCategory.GroundNitro
-                        // Sky/space/underwater boosters too.
-                        || def.Category
-                            == EquipmentCategory.SkyBoost
-                        || def.Category
-                            == EquipmentCategory.SpaceBoost
-                        || def.Category
-                            == EquipmentCategory.UnderBoost
-                        // Build #495: Dune/Mine boosters too.
-                        || def.Category
-                            == EquipmentCategory.DuneBoost
-                        || def.Category
-                            == EquipmentCategory.MineBoost))
-                {
-                    return true;
-                }
-            }
-            return false;
+            return ForVehicle(
+                EquipmentLoadoutStore.KeyForCurrentVehicle()).HasBooster;
         }
 
         /// <summary>2026-12-02 (Jesse): the fitted Khador drive
@@ -1123,27 +1233,30 @@ namespace Groundfire
         /// drive carries Kind None (its GoF2 effect is travel,
         /// not a stat). True = the KAHDOR button shows (see
         /// MobileControls); false = it stays hidden.</summary>
+        private static int khadorCacheVersion = -1;
+        private static string khadorCacheKey;
+        private static bool khadorCacheValue;
+
         public static bool HasFittedKhadorDrive()
         {
-            // Build #428 (Jesse): the drive now lives in ONE
-            // environment set only, so check every set — one
-            // drive aboard powers the KAHDOR button on the
-            // ground, in the sky, underwater and in space.
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
-            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            int version = EquipmentLoadoutStore.Version;
+            if (khadorCacheVersion == version
+                && khadorCacheKey == key)
             {
-                List<string> fitted = EquipmentLoadoutStore.FittedIds(
-                    key, SlotEnvironments.All[e]);
-                for (int i = 0; i < fitted.Count; i++)
-                {
-                    EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                    if (def != null && def.Category == EquipmentCategory.KhadorDrive)
-                    {
-                        return true;
-                    }
-                }
+                return khadorCacheValue;
             }
-            return false;
+            bool found = false;
+            for (int e = 0; e < SlotEnvironments.All.Length && !found; e++)
+            {
+                found = EquipmentLoadoutStore.FirstFittedOfCategory(
+                    key, EquipmentCategory.KhadorDrive,
+                    SlotEnvironments.All[e]) != null;
+            }
+            khadorCacheVersion = version;
+            khadorCacheKey = key;
+            khadorCacheValue = found;
+            return found;
         }
 
         /// <summary>2026-12-01 (Jesse): the fitted cloak for the
@@ -1159,42 +1272,39 @@ namespace Groundfire
         /// not a tracked inventory item in Groundfire.</summary>
         public static bool CloakForCurrentVehicle(out float durationS, out float rechargeS)
         {
-            durationS = 0f;
-            rechargeS = 0f;
-            List<string> fitted = EquipmentLoadoutStore.FittedIds(
-                EquipmentLoadoutStore.KeyForCurrentVehicle());
-            bool found = false;
-            for (int i = 0; i < fitted.Count; i++)
+            string key =
+                EquipmentLoadoutStore.KeyForCurrentVehicle();
+            // Build #506 (Jesse: sky cloaks not working):
+            // SlotEnvironments.Current reads Underwater while
+            // flying over ocean (his leave-as-is call for the
+            // slot sets generally), so a fitted SkyCamo was
+            // invisible to this lookup — no STEALTH button, no
+            // activation — for most sky flight. While actually
+            // flying in a planet sky, read the SKY set's cloak
+            // first; fall back to the current set only when no
+            // sky cloak is fitted. The STEALTH button poll and
+            // TryActivateCloak both come through here, so both
+            // are fixed together. Other sets unchanged.
+            GameManager gm = GameManager.Instance;
+            VehicleController player = gm != null
+                ? gm.PlayerVehicle : null;
+            if (player != null && player.IsFlying
+                && !player.IsDiving
+                && !JumpGateSystem.IsInSpace)
             {
-                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                // Build #451: Camo Netting is a ground cloak —
-                // same duration / recharge reading.
-                if (def == null
-                    || (def.Category != EquipmentCategory.Cloak
-                        && def.Category
-                            != EquipmentCategory.GroundCamo
-                        && def.Category
-                            != EquipmentCategory.SkyCamo
-                        && def.Category
-                            != EquipmentCategory.SpaceCamo
-                        && def.Category
-                            != EquipmentCategory.UnderCamo
-                        // Build #495: Dune/Mine cloaks too.
-                        && def.Category
-                            != EquipmentCategory.DuneCamo
-                        && def.Category
-                            != EquipmentCategory.MineCamo))
+                Effects sky = ForVehicle(key,
+                    SlotEnvironment.Sky);
+                if (sky.HasCloak)
                 {
-                    continue;
-                }
-                if (!found || def.EffectValue > durationS)
-                {
-                    durationS = def.EffectValue;
-                    rechargeS = def.EffectValue2;
-                    found = true;
+                    durationS = sky.CloakDurationS;
+                    rechargeS = sky.CloakRechargeS;
+                    return true;
                 }
             }
-            return found;
+            Effects e = ForVehicle(key);
+            durationS = e.CloakDurationS;
+            rechargeS = e.CloakRechargeS;
+            return e.HasCloak;
         }
 
         /// <summary>Hull HP regenerated per second from the fitted
@@ -1248,11 +1358,9 @@ namespace Groundfire
         public static EquipmentDef FittedOfCategory(
             EquipmentCategory category)
         {
-            List<EquipmentDef> fitted = EquipmentLoadoutStore
-                .FittedOfCategory(
-                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                    category);
-            return fitted.Count > 0 ? fitted[0] : null;
+            return EquipmentLoadoutStore.FirstFittedOfCategory(
+                EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                category, SlotEnvironments.Current);
         }
 
         /// <summary>Ketar repair-bot rate (hull + armour HP/s),
@@ -1260,32 +1368,16 @@ namespace Groundfire
         /// Groundfire rate (GoF2 publishes none).</summary>
         public static float RepairBotRatePerSec()
         {
-            float rate = 0f;
-            List<EquipmentDef> fitted = EquipmentLoadoutStore
-                .FittedOfCategory(
-                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                    EquipmentCategory.RepairBot);
-            for (int i = 0; i < fitted.Count; i++)
-            {
-                rate += fitted[i].EffectValue;
-            }
-            return rate;
+            return ForVehicle(
+                EquipmentLoadoutStore.KeyForCurrentVehicle()).RepairBotRatePerSec;
         }
 
         /// <summary>Passenger capacity from fitted cabins
         /// (Small 3 / Medium 5 / Large 10, stacking — GoF2).</summary>
         public static int PassengerCapacity()
         {
-            int capacity = 0;
-            List<EquipmentDef> fitted = EquipmentLoadoutStore
-                .FittedOfCategory(
-                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                    EquipmentCategory.Cabin);
-            for (int i = 0; i < fitted.Count; i++)
-            {
-                capacity += Mathf.RoundToInt(fitted[i].EffectValue);
-            }
-            return capacity;
+            return ForVehicle(
+                EquipmentLoadoutStore.KeyForCurrentVehicle()).PassengerCapacity;
         }
 
 
@@ -1294,49 +1386,25 @@ namespace Groundfire
         /// 3 Omega + radar plot). Highest fitted wins.</summary>
         public static int SpectralTier()
         {
-            int tier = 0;
-            List<EquipmentDef> fitted = EquipmentLoadoutStore
-                .FittedOfCategory(
-                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                    EquipmentCategory.SpectralFilter);
-            for (int i = 0; i < fitted.Count; i++)
-            {
-                tier = Mathf.Max(tier,
-                    Mathf.RoundToInt(fitted[i].EffectValue));
-            }
-            return tier;
+            return ForVehicle(
+                EquipmentLoadoutStore.KeyForCurrentVehicle()).SpectralTier;
         }
 
         /// <summary>Gamma radiation blocked (%) by the fitted
         /// Gamma Shield (I 40 / II 60 — GoF2 values).</summary>
         public static float GammaBlockPct()
         {
-            float pct = 0f;
-            List<EquipmentDef> fitted = EquipmentLoadoutStore
-                .FittedOfCategory(
-                    EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                    EquipmentCategory.GammaShield);
-            for (int i = 0; i < fitted.Count; i++)
-            {
-                pct = Mathf.Max(pct, fitted[i].EffectValue);
-            }
-            return Mathf.Clamp(pct, 0f, 100f);
+            return Mathf.Clamp(ForVehicle(
+                EquipmentLoadoutStore.KeyForCurrentVehicle())
+                .GammaBlockPct, 0f, 100f);
         }
 
         /// <summary>True while any scanner is fitted — a locked
         /// NPC's cargo is then shown (Jesse 2026-12-19).</summary>
         public static bool HasScanner()
         {
-            // Build #451: the Seismic Ground Scanner counts.
-            return HasFittedCategory(EquipmentCategory.Scanner)
-                || HasFittedCategory(
-                    EquipmentCategory.GroundScanner)
-                || HasFittedCategory(
-                    EquipmentCategory.SkyScanner)
-                || HasFittedCategory(
-                    EquipmentCategory.SpaceScanner)
-                || HasFittedCategory(
-                    EquipmentCategory.UnderSonar);
+            return ForVehicle(
+                EquipmentLoadoutStore.KeyForCurrentVehicle()).HasScanner;
         }
 
         /// <summary>Faction whose Signature is fitted, if any.
@@ -1344,13 +1412,13 @@ namespace Groundfire
         public static bool SignatureFaction(out FactionId faction)
         {
             faction = FactionId.TerranFederation;
-            EquipmentDef def = FittedOfCategory(
-                EquipmentCategory.Signature);
-            if (def == null)
+            string signatureId = ForVehicle(
+                EquipmentLoadoutStore.KeyForCurrentVehicle()).SignatureId;
+            if (signatureId == null)
             {
                 return false;
             }
-            switch (def.Id)
+            switch (signatureId)
             {
                 case "gof2_189": faction = FactionId.TerranFederation; return true;
                 case "gof2_190": faction = FactionId.VosskEmpire; return true;

@@ -13804,14 +13804,33 @@ namespace Groundfire
         /// owned. Returns the message suffix.</summary>
         private string DockCurrentVehicleHere()
         {
+            return DockCurrentVehicle(false);
+        }
+
+        /// <summary>Build #506 (Jesse): buying a new vehicle
+        /// sends the old/current vehicle straight to the
+        /// Kaamo Club station when the player owns the club;
+        /// if they do not own it, the old vehicle remains
+        /// docked at the station where the new one was
+        /// bought. Switching (not buying) is unchanged.</summary>
+        private string DockCurrentVehicleOnPurchase()
+        {
+            return DockCurrentVehicle(true);
+        }
+
+        private string DockCurrentVehicle(bool purchase)
+        {
             GameManager gameManager = GameManager.Instance;
+            bool sendToKaamo = purchase && KaamoPirateOutposts.IsOwned;
+            TownId dockTown = sendToKaamo
+                ? TownId.KaamoJackpot : currentTown;
             string leftName;
             if (!string.IsNullOrEmpty(ModManager.SelectedModId))
             {
                 ModVehicleDef def = ModManager.FindDef(ModManager.SelectedModId);
                 leftName = def != null ? def.DisplayName : "vehicle";
                 ModManager.SetDockedTownPlusOne(
-                    ModManager.SelectedModId, (int)currentTown + 1);
+                    ModManager.SelectedModId, (int)dockTown + 1);
             }
             else
             {
@@ -13819,13 +13838,21 @@ namespace Groundfire
                 VehicleSaveData entry = OwnedEntry(gameManager.CurrentVehicle);
                 if (entry != null)
                 {
-                    entry.dockedTownPlusOne = (int)currentTown + 1;
+                    entry.dockedTownPlusOne = (int)dockTown + 1;
                 }
+            }
+            if (sendToKaamo)
+            {
+                return " Your " + leftName + " is now docked at your "
+                    + "Kaamo Club station — no docking fee, it's your station.";
             }
             if (AtKaamoStorageAccess)
             {
-                return " Your " + leftName + " stays docked at your "
-                    + "Kaamo Club — no docking fee, it's your station.";
+                return " Your " + leftName + " stays docked at "
+                    + (AtThynomeStation
+                        ? "the Thynome station"
+                        : "your Kaamo Club")
+                    + " — no docking fee.";
             }
             int fee = (int)System.Math.Min(DockingFee, gameManager.Credits);
             if (fee > 0)
@@ -13863,7 +13890,7 @@ namespace Groundfire
                 ShowMessage("Not enough credits for the " + data.DisplayName + ".");
                 return;
             }
-            string dockNote = DockCurrentVehicleHere();
+            string dockNote = DockCurrentVehicleOnPurchase();
             // A fresh vehicle starts with no upgrades.
             gameManager.OwnedVehicles.Add(new VehicleSaveData { id = id, engineLv = 0, armorLv = 0, cargoLv = 0 });
             gameManager.SetCurrentVehicle(id);
@@ -14004,7 +14031,7 @@ namespace Groundfire
                 ShowMessage("Not enough credits for the " + def.DisplayName + ".");
                 return;
             }
-            string dockNote = DockCurrentVehicleHere();
+            string dockNote = DockCurrentVehicleOnPurchase();
             ModManager.MarkOwned(def.Id);
             ModManager.SetDockedTownPlusOne(def.Id, 0);
             gameManager.SetCurrentModVehicle(def.Id);

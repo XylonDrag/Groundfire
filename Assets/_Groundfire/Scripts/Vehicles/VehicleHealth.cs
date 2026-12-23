@@ -81,6 +81,10 @@ namespace Groundfire
         private readonly float[] shieldFracByEnv = { 1f, 1f, 1f, 1f };
         private readonly float[] armourFracByEnv = { 1f, 1f, 1f, 1f };
         private float poolRefreshTimer;
+        // Build #506 (perf): skip pool recompute unless the
+        // loadout version / set / vehicle actually changed.
+        private int poolLoadoutVersion = -1;
+        private string poolVehicleKey;
 
         /// <summary>Fired once, when HP first reaches 0.</summary>
         public event Action OnDestroyed;
@@ -499,17 +503,19 @@ namespace Groundfire
         {
             SlotEnvironment env = SlotEnvironments.Current;
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
-            float shieldMax = 0f;
-            float armourMax = 0f;
-            System.Collections.Generic.List<string> fitted =
-                EquipmentLoadoutStore.FittedIds(key, env);
-            for (int i = 0; i < fitted.Count; i++)
+            int version = EquipmentLoadoutStore.Version;
+            if (poolEnvReady && env == poolEnv
+                && version == poolLoadoutVersion
+                && key == poolVehicleKey)
             {
-                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                if (def == null) continue;
-                if (def.Kind == EquipmentEffectKind.Shield) shieldMax += def.EffectValue * 10f;
-                else if (def.Kind == EquipmentEffectKind.Armour) armourMax += def.EffectValue * 10f;
+                return;
             }
+            poolLoadoutVersion = version;
+            poolVehicleKey = key;
+            EquipmentEffects.Effects effects =
+                EquipmentEffects.ForVehicle(key, env);
+            float shieldMax = effects.ShieldPoolMax;
+            float armourMax = effects.ArmourPoolMax;
             if (poolEnvReady && env == poolEnv
                 && Mathf.Approximately(shieldMax, ShieldPoolMax)
                 && Mathf.Approximately(armourMax, ArmourPoolMax))
