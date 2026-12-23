@@ -89,7 +89,10 @@ namespace Groundfire
         // Build #436 (Jesse): no paid-repair / paid-refuel rates
         // — docking fully auto-repairs free and fuel never runs
         // out, so there is nothing to charge for.
-        private const float SellRefundFraction = 0.6f; // DESIGN.md section 3: 60% sell refund.
+        // Build #486 (Jesse): weapons, equipment and commodities
+        // sell for the full buy price. Vehicles keep the old
+        // 60% sell refund (not part of this change).
+        private const float VehicleSellRefundFraction = 0.6f;
         // Build #417: upgrade ceilings/costs live in
         // UpgradeMaxLevelFor / UpgradeCostFor (upgrade everything).
 
@@ -100,7 +103,10 @@ namespace Groundfire
         // UI colours (flat, high contrast for a phone screen).
         private static readonly Color panelColor = new Color(0.015f, 0.035f, 0.075f, 0.985f);
         private static readonly Color rowColor = new Color(0.035f, 0.075f, 0.13f, 1.0f);
-        private static readonly Color rowSelectedColor = new Color(0.08f, 0.22f, 0.42f, 1.0f);
+        // Build #486 (Jesse): selected row = light gray (dark
+        // text on it, see selectedTextColor).
+        private static readonly Color rowSelectedColor = new Color(0.74f, 0.76f, 0.78f, 1.0f);
+        private static readonly Color selectedTextColor = new Color(0.05f, 0.08f, 0.12f, 1.0f);
         private static readonly Color dimColor = new Color(0.0f, 0.0f, 0.0f, 0.55f);
         // 2026-12-08 (build #261 — hangar lounges): internal, not
         // private, so LoungeUI (same assembly, no asmdefs) can build
@@ -124,16 +130,25 @@ namespace Groundfire
         private static readonly Color featuredRowColor = new Color(0.38f, 0.27f, 0.06f, 1.0f);
 
         // 2026-11-30 (Jesse): try-before-you-buy — the row of the
-        // vehicle currently previewed in the hangar. Distinct teal,
-        // vs featured gold and row grey.
-        private static readonly Color previewRowColor = new Color(0.04f, 0.30f, 0.42f, 1.0f);
+        // vehicle currently previewed in the hangar wears
+        // the selected light gray (build #486), vs featured
+        // gold and row grey.
 
-        // Build #445 (Jesse): Store rows show at a glance what
-        // is already equipped or owned — green tint + [EQUIPPED]
-        // badge when fitted (this vehicle, any set, or another
-        // owned vehicle), blue tint + [OWNED] when owned but
-        // not equipped. Unowned rows keep the plain row colour.
-        private static readonly Color equippedRowColor = new Color(0.03f, 0.24f, 0.11f, 1.0f);
+        // Build #445/#486 (Jesse): Store rows show at a glance
+        // what is equipped / owned / selected. Equipped colour
+        // follows the set it is fitted in: purple Space, sky
+        // blue Sky, tan Ground, teal Underwater; dune gear
+        // (spice rig, Dune signature) orange and Terran-mine
+        // gear brown, overriding their Ground set. Owned but
+        // not equipped stays blue; unowned keeps the plain row
+        // colour; a selected row is light gray and overrides
+        // every other tint. Legend: AddRowColourLegend.
+        private static readonly Color spaceEquippedRowColor = new Color(0.32f, 0.14f, 0.48f, 1.0f);
+        private static readonly Color skyEquippedRowColor = new Color(0.10f, 0.42f, 0.68f, 1.0f);
+        private static readonly Color groundEquippedRowColor = new Color(0.48f, 0.36f, 0.20f, 1.0f);
+        private static readonly Color underwaterEquippedRowColor = new Color(0.0f, 0.42f, 0.42f, 1.0f);
+        private static readonly Color duneEquippedRowColor = new Color(0.72f, 0.34f, 0.05f, 1.0f);
+        private static readonly Color mineEquippedRowColor = new Color(0.36f, 0.20f, 0.10f, 1.0f);
         private static readonly Color ownedRowColor = new Color(0.05f, 0.14f, 0.32f, 1.0f);
 
         private Canvas garageCanvas;
@@ -353,6 +368,11 @@ namespace Groundfire
         private GameObject tradingSubcatBar;
         private Transform tradingSubcatContent;
         private WeaponRole? selectedWeaponRole = null;
+        // Build #486 (Jesse): tapped Store / Ship Stats item
+        // row ("weapon|<id>" / "equipment|<id>") — light gray,
+        // overriding its equipped / owned tint until another
+        // row is tapped. Commodities keep selectedCommodity.
+        private string selectedStoreRowKey;
         // Build #417 (Jesse): the slot set being edited in the
         // hangar — Space / Ground / Underwater. Defaults to the
         // active set on every garage visit.
@@ -2182,12 +2202,16 @@ namespace Groundfire
                     OpenCategoryPageEntry(index);
                 });
                 Text info = CreateText(rowGO.transform,
-                    entry.label + "\n" + entry.detail, 20, textColor,
+                    entry.label + "\n" + entry.detail, 20,
+                    i == categoryPageIndex
+                        ? selectedTextColor : textColor,
                     TextAnchor.MiddleLeft);
                 LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
                 infoSize.flexibleWidth = 1f;
                 Text open = CreateText(rowGO.transform, "OPEN >", 20,
-                    messageColor, TextAnchor.MiddleRight);
+                    i == categoryPageIndex
+                        ? selectedTextColor : messageColor,
+                    TextAnchor.MiddleRight);
                 AddFixedSize(open.gameObject, 120f, 56f);
             }
         }
@@ -4539,6 +4563,7 @@ namespace Groundfire
             string title = "SHIP STATS — " + baseData.DisplayName + "  ·  " + origin + "  ·  " + faction;
             title += owned ? (isCurrentSelection ? "\nCURRENT VEHICLE" : "\nOwned") : "\nPrice: " + baseData.Price + " cr — tap to preview";
             AddInfoRow(title);
+            AddRowColourLegend();
 
             int fittedPrimaries = WeaponLoadoutStore.FittedPrimaryCount(weaponKey, selectedSlotEnv);
             int fittedSecondaries = WeaponLoadoutStore.FittedSecondaryCount(weaponKey, selectedSlotEnv);
@@ -4727,21 +4752,13 @@ namespace Groundfire
                 // than one slot, so a fitted item stays in cargo
                 // while owned copies outnumber fitted ones and the
                 // slot cap allows another copy.
-                int ownedCount = EquipmentLoadoutStore.OwnedCount(def.Id);
-                int fittedCount = 0;
-                List<string> fittedIds = EquipmentLoadoutStore.FittedIds(equipKey, selectedSlotEnv);
-                for (int j = 0; j < fittedIds.Count; j++)
-                {
-                    if (fittedIds[j] == def.Id)
-                    {
-                        fittedCount++;
-                    }
-                }
-                // Build #357 (Jesse): spare copies show in cargo
-                // even at the 20-slot cap (previously skipped
-                // exactly then, so overflow looked lost); the
-                // row's FIT button stays gated on CanFit.
-                if (ownedCount <= fittedCount)
+                // Build #486 (Jesse): cargo means a genuinely
+                // unequipped spare copy exists (owned minus
+                // fitted on EVERY vehicle/set). Counting only
+                // the selected set listed items fitted in
+                // another set as "in cargo, unequipped x0"
+                // with a live FIT that just re-fitted them.
+                if (UnequippedEquipmentCount(def) <= 0)
                 {
                     continue;
                 }
@@ -4821,13 +4838,15 @@ namespace Groundfire
             GameObject rowGO = AddRow(fitted != null ? 120f : 96f);
             if (fitted != null)
             {
-                ApplyStoreRowStatus(rowGO, true, true);
+                ApplyRowColour(rowGO,
+                    FittedWeaponRowColour(fitted, env));
                 ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(fitted));
             }
             else if (role == WeaponRole.Secondary && slot == 0)
             {
-                ApplyStoreRowStatus(rowGO,
-                    WeaponLoadoutStore.StockMissilesEquipped(key, env), false);
+                ApplyRowColour(rowGO,
+                    WeaponLoadoutStore.StockMissilesEquipped(key, env)
+                        ? EquippedEnvColour(env) : rowColor);
                 ItemIcons.AddIconChip(rowGO.transform,
                     ItemIcons.ForStockMissiles());
             }
@@ -4860,21 +4879,20 @@ namespace Groundfire
             // Build #357: spare copies waiting in cargo (owned
             // beyond the fitted quantity); a turret with a free
             // slot and no spare still lists its owned copy.
-            int fittedCopies = def.Role == WeaponRole.Primary
-                ? WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id, selectedSlotEnv)
-                : def.Role == WeaponRole.Secondary
-                    ? WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id, selectedSlotEnv)
-                    : WeaponLoadoutStore.FittedTurretCopies(key, def.Id, selectedSlotEnv);
-            int spareCopies = WeaponLoadoutStore.OwnedCount(def.Id) - fittedCopies;
-            if (spareCopies < 1)
-            {
-                spareCopies = 1;
-            }
-            string stats = "[OWNED] " + def.Name + "  ·  " + ItemOrigin.ForWeapon(def) + "  ·  " + ItemPurposes.WeaponLabel(def)
+            // Build #486 (Jesse): spare = genuinely unequipped
+            // copies fleet-wide; never invent a cargo copy.
+            int spareCopies = UnequippedWeaponCount(def);
+            string equippedSets = WeaponEquippedSets(def, key);
+            bool equippedHere = equippedSets.Length > 0;
+            string stats = (spareCopies > 0 ? "[OWNED] " : "[EQUIPPED] ")
+                + def.Name + "  ·  " + ItemOrigin.ForWeapon(def) + "  ·  " + ItemPurposes.WeaponLabel(def)
                 + "\nDmg " + def.Damage + "   Rate " + def.FireRate.ToString("F2") + "/s"
-                + "\nIn cargo ×" + spareCopies
-                + " (owned ×" + WeaponLoadoutStore.OwnedCount(def.Id) + ")"
-                + " · unequipped ×" + UnequippedWeaponCount(def);
+                + (spareCopies > 0
+                    ? "\nIn cargo ×" + spareCopies + " — not equipped"
+                    : "\nEQUIPPED on this vehicle: " + equippedSets)
+                + " · owned ×" + WeaponLoadoutStore.OwnedCount(def.Id)
+                + (equippedHere && spareCopies > 0
+                    ? " · also EQUIPPED: " + equippedSets : "");
             if (!string.IsNullOrEmpty(def.Notes))
             {
                 stats += "   " + def.Notes;
@@ -4884,13 +4902,30 @@ namespace Groundfire
             // row — FIT (FIT 1 / FIT 2) + SELL narrow the
             // info column.
             GameObject rowGO = AddRow(132f);
-            ApplyStoreRowStatus(rowGO, false, true);
+            ApplyRowColour(rowGO, WeaponRowColour(def, key));
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(def));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
+            MakeRowSelectable(info, "weapon|" + def.Id);
 
-            if (def.Role == WeaponRole.Turret)
+            // Build #486: no silent greyed FIT — the button is
+            // always tappable and the handler says why (slots
+            // full / already equipped). No spare copy and not
+            // a turret that can share into a free slot: the
+            // honest action is UNEQUIP.
+            bool turretShare = def.Role == WeaponRole.Turret
+                && WeaponLoadoutStore.FittedTurretCopies(key, def.Id, selectedSlotEnv)
+                    < VehicleSlots.ForKey(key, selectedSlotEnv).Turret;
+            if (spareCopies <= 0 && !turretShare && equippedHere)
+            {
+                WeaponDef unDef = def;
+                Button unequipButton = CreateButton(rowGO.transform,
+                    "UNEQUIP", 22, sellColor,
+                    delegate { UnequipWeaponEverywhere(unDef, key); });
+                AddFixedSize(unequipButton.gameObject, 170f, 64f);
+            }
+            else if (def.Role == WeaponRole.Turret)
             {
                 WeaponDef fitDef = def;
                 int turretCap = VehicleSlots.ForKey(key, selectedSlotEnv).Turret;
@@ -4898,12 +4933,9 @@ namespace Groundfire
                     turretCap == 2 ? "FIT 1" : "FIT", 22, buttonNormal,
                     delegate { FitWeaponForKey(fitDef, turretCap == 2 ? 1 : 0, key); });
                 AddFixedSize(fit1Button.gameObject, 110f, 64f);
-                fit1Button.interactable = TurretFitLive(def, key,
-                    turretCap == 2 ? 1 : 0);
                 Button fit2Button = CreateButton(rowGO.transform, "FIT 2", 22, buttonNormal,
                     delegate { FitWeaponForKey(fitDef, 2, key); });
                 AddFixedSize(fit2Button.gameObject, 110f, 64f);
-                fit2Button.interactable = TurretFitLive(def, key, 2);
                 fit2Button.gameObject.SetActive(turretCap == 2);
             }
             else
@@ -4912,11 +4944,6 @@ namespace Groundfire
                 Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                     delegate { FitWeaponForKey(fitDef, 0, key); });
                 AddFixedSize(fitButton.gameObject, 130f, 64f);
-                // Build #236: FIT is live while the role still has a
-                // free slot. The row itself is hidden once the weapon
-                // is fitted (IsCargoWeaponHidden), so this gate only
-                // ever sees unfitted weapons.
-                fitButton.interactable = WeaponFitLive(def, key);
             }
             // Build #438 (Jesse): sell unequipped copies from
             // the cargo list — same quantity selector, refund
@@ -4942,47 +4969,50 @@ namespace Groundfire
             // Build #236: the cargo row shows the SPARE copies —
             // owned minus fitted (a fitted item stays in cargo while
             // a spare copy remains to fit).
-            int spareCount = EquipmentLoadoutStore.OwnedCount(def.Id);
-            List<string> fittedIds = EquipmentLoadoutStore.FittedIds(key, selectedSlotEnv);
-            for (int i = 0; i < fittedIds.Count; i++)
-            {
-                if (fittedIds[i] == def.Id)
-                {
-                    spareCount--;
-                }
-            }
-            if (spareCount < 1)
-            {
-                spareCount = 1;
-            }
-            string stats = "[OWNED] " + def.Name + "  ·  " + ItemOrigin.ForEquipment(def) + "  ·  " + ItemPurposes.EquipmentLabel(def)
+            // Build #486 (Jesse): spare = genuinely unequipped
+            // copies fleet-wide; never invent a cargo copy.
+            int spareCount = UnequippedEquipmentCount(def);
+            string equippedSets = EquipmentEquippedSets(def, key);
+            bool equippedHere = equippedSets.Length > 0;
+            string stats = (spareCount > 0 ? "[OWNED] " : "[EQUIPPED] ")
+                + def.Name + "  ·  " + ItemOrigin.ForEquipment(def) + "  ·  " + ItemPurposes.EquipmentLabel(def)
                 + ": " + EquipmentEffectSummary(def);
             if (!string.IsNullOrEmpty(def.Notes))
             {
                 stats += "\n" + def.Notes;
             }
-            stats += "\nOwned ×" + spareCount + " — in cargo"
-                + " · unequipped ×" + UnequippedEquipmentCount(def);
+            stats += (spareCount > 0
+                    ? "\nIn cargo ×" + spareCount + " — not equipped"
+                    : "\nEQUIPPED on this vehicle: " + equippedSets)
+                + " · owned ×" + EquipmentLoadoutStore.OwnedCount(def.Id)
+                + (equippedHere && spareCount > 0
+                    ? " · also EQUIPPED: " + equippedSets : "");
 
             // Build #437: taller row, as the catalogue row.
             GameObject rowGO = AddRow(132f);
-            ApplyStoreRowStatus(rowGO, false, true);
+            ApplyRowColour(rowGO, EquipmentRowColour(def, key));
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
+            MakeRowSelectable(info, "equipment|" + def.Id);
 
+            // Build #486: FIT always tappable (handler explains
+            // full slots); no spare copy = UNEQUIP instead.
             EquipmentDef fitDef = def;
-            Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
-                delegate { FitEquipmentForKey(fitDef, key); });
-            AddFixedSize(fitButton.gameObject, 130f, 64f);
-            // Build #236: the row is only drawn while a spare copy
-            // remains (see the cargo loop), so FIT is live whenever
-            // the slot cap allows another copy — including a second
-            // copy of an already-fitted item.
-            // #467: live if ANY set can take it (purpose-set
-            // fallback in FitEquipmentForKey), not just selected.
-            fitButton.interactable = EquipmentFitLive(def, key);
+            if (spareCount <= 0 && equippedHere)
+            {
+                Button unequipButton = CreateButton(rowGO.transform,
+                    "UNEQUIP", 22, sellColor,
+                    delegate { UnequipEquipmentEverywhere(fitDef, key); });
+                AddFixedSize(unequipButton.gameObject, 170f, 64f);
+            }
+            else
+            {
+                Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
+                    delegate { FitEquipmentForKey(fitDef, key); });
+                AddFixedSize(fitButton.gameObject, 130f, 64f);
+            }
             // Build #437 (Jesse): sell unequipped copies from
             // the cargo list too — same quantity selector,
             // refund and Kaamo STORE rule as the Equipment
@@ -5483,7 +5513,7 @@ namespace Groundfire
                 + " FIT re-equips into the "
                 + SlotEnvironments.Label(selectedSlotEnv)
                 + " set. SELL sells unequipped copies only "
-                + "(60% refund) — fitted copies must be "
+                + "(full buy price) — fitted copies must be "
                 + "unequipped first.");
             AddEnvCategoryRow();
             AddPurchaseQuantityRow();
@@ -5876,13 +5906,14 @@ namespace Groundfire
         /// equipment copies at their drop tonnage (build
         /// #471 ledger), capped at the looted copies so a
         /// sale here never touches bought/fitted gear beyond
-        /// the hold. Same prices, 60% gear refund and Kaamo
+        /// the hold. Same prices, full buy-price gear refund and Kaamo
         /// STORE rule as every other sell path; selling or
         /// storing looted gear frees its tonnage (the ledger
         /// release in the loadout/storage stores).</summary>
         private void ShowCargoTab()
         {
             ClearContent();
+            AddRowColourLegend();
             AddSectionRow("Cargo");
             EconomyManager economy = EconomyManager.Instance;
             if (economy == null)
@@ -5961,6 +5992,9 @@ namespace Groundfire
                     }
                     commodityRows++;
                     GameObject rowGO = AddRow(80f);
+                    ApplyRowColour(rowGO,
+                        commodity == selectedCommodity
+                            ? rowSelectedColor : ownedRowColor);
                     ItemIcons.AddIconChip(rowGO.transform,
                         ItemIcons.ForCommodity(commodity));
                     int priceHere = economy.GetPrice(
@@ -5975,7 +6009,21 @@ namespace Groundfire
                     LayoutElement infoSize =
                         info.gameObject.AddComponent<LayoutElement>();
                     infoSize.flexibleWidth = 1f;
+                    if (commodity == selectedCommodity)
+                    {
+                        info.color = selectedTextColor;
+                    }
                     CommodityId rowCommodity = commodity;
+                    Button cargoTap = info.gameObject
+                        .AddComponent<Button>();
+                    cargoTap.transition =
+                        Selectable.Transition.None;
+                    cargoTap.onClick.AddListener(
+                        AudioManager.PlayClick);
+                    cargoTap.onClick.AddListener(delegate
+                    {
+                        SelectCommodity(rowCommodity);
+                    });
                     Button sellButton = CreateButton(rowGO.transform,
                         CommoditySellLabel(commodity), 20, sellColor,
                         delegate
@@ -6049,6 +6097,9 @@ namespace Groundfire
                         + copies[c].tons + " t";
                 }
                 GameObject rowGO = AddRow(96f);
+                ApplyRowColour(rowGO, IsStoreRowSelected(
+                        (isWeapon ? "weapon|" : "equipment|") + id)
+                    ? rowSelectedColor : ownedRowColor);
                 string name;
                 string detail;
                 Button sellButton = null;
@@ -6106,6 +6157,8 @@ namespace Groundfire
                 LayoutElement infoSize =
                     info.gameObject.AddComponent<LayoutElement>();
                 infoSize.flexibleWidth = 1f;
+                MakeRowSelectable(info,
+                    (isWeapon ? "weapon|" : "equipment|") + id);
                 if (sellButton != null)
                 {
                     AddFixedSize(sellButton.gameObject, 280f, 64f);
@@ -6690,11 +6743,15 @@ namespace Groundfire
             return equipped ? "[EQUIPPED] " : owned ? "[OWNED] " : "";
         }
 
-        // Build #445 (Jesse): green row when equipped, blue
-        // when owned, plain otherwise (live hold refresh calls
-        // this too, so buying flips the tint at once).
-        private static void ApplyStoreRowStatus(GameObject rowGO,
-            bool equipped, bool owned)
+        // Build #486 (Jesse): row tint by state — equipped
+        // colour by fitted set (purple Space / sky blue Sky /
+        // tan Ground / teal Underwater / orange dune / brown
+        // mine), blue owned-not-equipped, plain unowned, and
+        // light gray selected overriding all of it. Live hold
+        // refresh calls these too, so buying flips the tint
+        // at once.
+        private static void ApplyRowColour(GameObject rowGO,
+            Color colour)
         {
             if (rowGO == null)
             {
@@ -6703,9 +6760,212 @@ namespace Groundfire
             Image rowImage = rowGO.GetComponent<Image>();
             if (rowImage != null)
             {
-                rowImage.color = equipped ? equippedRowColor
-                    : owned ? ownedRowColor : rowColor;
+                rowImage.color = colour;
             }
+        }
+
+        private static Color EquippedEnvColour(SlotEnvironment env)
+        {
+            switch (env)
+            {
+                case SlotEnvironment.Sky:
+                    return skyEquippedRowColor;
+                case SlotEnvironment.Ground:
+                    return groundEquippedRowColor;
+                case SlotEnvironment.Underwater:
+                    return underwaterEquippedRowColor;
+                default:
+                    return spaceEquippedRowColor;
+            }
+        }
+
+        // Dune / mine gear fits the Ground set but keeps its
+        // own colour: spice rig + Dune signature = dune
+        // orange; the eight Terran-mine categories = mine
+        // brown. Asteroid mining lasers are Space gear and
+        // stay purple. Returns false for ordinary gear.
+        private static bool SpecialEquippedColour(
+            EquipmentDef def, out Color colour)
+        {
+            colour = rowColor;
+            if (def == null)
+            {
+                return false;
+            }
+            if (def.Category == EquipmentCategory.GroundHarvestSpice
+                || def.Id == "gf_signature_dune")
+            {
+                colour = duneEquippedRowColor;
+                return true;
+            }
+            switch (def.Category)
+            {
+                case EquipmentCategory.GroundMineOre:
+                case EquipmentCategory.GroundMineGem:
+                case EquipmentCategory.GroundMinePrecious:
+                case EquipmentCategory.GroundMineDeep:
+                case EquipmentCategory.GroundMineGem2:
+                case EquipmentCategory.GroundMineStone:
+                case EquipmentCategory.GroundMineOre2:
+                case EquipmentCategory.GroundMineFossil:
+                    colour = mineEquippedRowColor;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        // The set whose colour an equipped row wears when it
+        // is fitted in several: the set on screen if fitted
+        // there, else its purpose set if fitted there, else
+        // the first fitted set (Space, Ground, Sky,
+        // Underwater). Fitted only on another vehicle: its
+        // purpose set (Space for all-purpose).
+        private SlotEnvironment EquippedColourEnv(
+            List<SlotEnvironment> fittedEnvs, ItemPurpose purpose)
+        {
+            if (fittedEnvs.Contains(selectedSlotEnv))
+            {
+                return selectedSlotEnv;
+            }
+            SlotEnvironment required;
+            bool hasRequired = ItemPurposes.RequiredEnvironment(
+                purpose, out required);
+            if (hasRequired && fittedEnvs.Contains(required))
+            {
+                return required;
+            }
+            if (fittedEnvs.Count > 0)
+            {
+                return fittedEnvs[0];
+            }
+            return hasRequired ? required : SlotEnvironment.Space;
+        }
+
+        private List<SlotEnvironment> WeaponFittedEnvs(
+            WeaponDef def, string key)
+        {
+            List<SlotEnvironment> envs = new List<SlotEnvironment>();
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[i];
+                int copies = def.Role == WeaponRole.Primary
+                    ? WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id, env)
+                    : def.Role == WeaponRole.Secondary
+                        ? WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id, env)
+                        : WeaponLoadoutStore.FittedTurretCopies(key, def.Id, env);
+                if (copies > 0)
+                {
+                    envs.Add(env);
+                }
+            }
+            return envs;
+        }
+
+        private List<SlotEnvironment> EquipmentFittedEnvs(
+            EquipmentDef def, string key)
+        {
+            List<SlotEnvironment> envs = new List<SlotEnvironment>();
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[i];
+                if (EquipmentLoadoutStore.FittedIds(key, env)
+                    .Contains(def.Id))
+                {
+                    envs.Add(env);
+                }
+            }
+            return envs;
+        }
+
+        private bool IsStoreRowSelected(string rowKey)
+        {
+            return rowKey != null
+                && selectedStoreRowKey == rowKey;
+        }
+
+        private Color WeaponRowColour(WeaponDef def, string key)
+        {
+            if (IsStoreRowSelected("weapon|" + def.Id))
+            {
+                return rowSelectedColor;
+            }
+            if (WeaponStoreEquipped(def, key))
+            {
+                return EquippedEnvColour(EquippedColourEnv(
+                    WeaponFittedEnvs(def, key),
+                    ItemPurposes.ForWeapon(def)));
+            }
+            return WeaponLoadoutStore.OwnedCount(def.Id) > 0
+                ? ownedRowColor : rowColor;
+        }
+
+        private Color EquipmentRowColour(
+            EquipmentDef def, string key)
+        {
+            if (IsStoreRowSelected("equipment|" + def.Id))
+            {
+                return rowSelectedColor;
+            }
+            if (EquipmentStoreEquipped(def, key))
+            {
+                Color special;
+                if (SpecialEquippedColour(def, out special))
+                {
+                    return special;
+                }
+                return EquippedEnvColour(EquippedColourEnv(
+                    EquipmentFittedEnvs(def, key),
+                    ItemPurposes.ForEquipment(def)));
+            }
+            return EquipmentLoadoutStore.OwnedCount(def.Id) > 0
+                ? ownedRowColor : rowColor;
+        }
+
+        // Fitted-slot row: the set is known exactly.
+        private Color FittedWeaponRowColour(
+            WeaponDef def, SlotEnvironment env)
+        {
+            return IsStoreRowSelected("weapon|" + def.Id)
+                ? rowSelectedColor : EquippedEnvColour(env);
+        }
+
+        private Color FittedEquipmentRowColour(
+            EquipmentDef def, SlotEnvironment env)
+        {
+            if (IsStoreRowSelected("equipment|" + def.Id))
+            {
+                return rowSelectedColor;
+            }
+            Color special;
+            return SpecialEquippedColour(def, out special)
+                ? special : EquippedEnvColour(env);
+        }
+
+        // Tap the row's text to select it (light gray). The
+        // BUY / SELL / FIT buttons are siblings, so tapping
+        // them never selects. Text goes dark on light gray.
+        private void MakeRowSelectable(Text info, string rowKey)
+        {
+            if (info == null)
+            {
+                return;
+            }
+            if (IsStoreRowSelected(rowKey))
+            {
+                info.color = selectedTextColor;
+            }
+            Button tapButton = info.gameObject.AddComponent<Button>();
+            tapButton.transition = Selectable.Transition.None;
+            tapButton.onClick.AddListener(AudioManager.PlayClick);
+            string capturedKey = rowKey;
+            tapButton.onClick.AddListener(delegate
+            {
+                selectedStoreRowKey =
+                    selectedStoreRowKey == capturedKey
+                        ? null : capturedKey;
+                RefreshTabPreservingScroll();
+            });
         }
 
         // Build #445 (Jesse): the set(s) of THIS vehicle a
@@ -6833,8 +7093,12 @@ namespace Groundfire
                 Image rowImage = rowGO.GetComponent<Image>();
                 if (rowImage != null)
                 {
-                    rowImage.color = previewRowColor;
+                    rowImage.color = rowSelectedColor;
                 }
+            }
+            else if (isCurrent)
+            {
+                ApplyRowColour(rowGO, rowSelectedColor);
             }
             else if (featured)
             {
@@ -6846,11 +7110,16 @@ namespace Groundfire
             }
             else if (owned)
             {
-                // Build #445 (Jesse): owned vehicle = blue row
-                // (current vehicle green), at a glance in Store.
-                ApplyStoreRowStatus(rowGO, isCurrent, owned);
+                // Build #445/#486 (Jesse): owned vehicle =
+                // blue row, current vehicle = selected
+                // light gray, at a glance in Store.
+                ApplyRowColour(rowGO, isCurrent
+                    ? rowSelectedColor : ownedRowColor);
             }
-            Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
+            Text info = CreateText(rowGO.transform, stats, 20,
+                isPreviewed || isCurrent
+                    ? selectedTextColor : textColor,
+                TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
             // 2026-11-30 (Jesse): tap the vehicle's name to select
@@ -6951,18 +7220,22 @@ namespace Groundfire
                 Image rowImage = rowGO.GetComponent<Image>();
                 if (rowImage != null)
                 {
-                    rowImage.color = previewRowColor;
+                    rowImage.color = rowSelectedColor;
                 }
             }
             else if (owned)
             {
-                ApplyStoreRowStatus(rowGO, isCurrent, owned);
+                ApplyRowColour(rowGO, isCurrent
+                    ? rowSelectedColor : ownedRowColor);
             }
             // 2026-11-29 chip icons: mod vehicles get their icon from
             // inside the mod folder first (icons/*.png, icon.png), then
             // a shipped Resources icon by mod id, then the generic chip.
             VehicleIcons.AddIconChip(rowGO.transform, VehicleIcons.ForMod(def));
-            Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
+            Text info = CreateText(rowGO.transform, stats, 20,
+                isPreviewed || isCurrent
+                    ? selectedTextColor : textColor,
+                TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
             // 2026-11-30 (Jesse): tap the mod's name to select it —
@@ -7642,6 +7915,22 @@ namespace Groundfire
         // ALL shows every category. The row also picks the
         // slot set being edited / fitted into. Purpose chip
         // selections clear here so the filters never fight.
+        // Build #486 (Jesse): legend for the row colours at
+        // the top of every Store list.
+        private void AddRowColourLegend()
+        {
+            AddInfoRow("Row colours — equipped: "
+                + "<color=#a366e6>■ purple Space</color>"
+                + "   <color=#4db8ff>■ sky blue Sky</color>"
+                + "   <color=#d9b380>■ tan Ground</color>"
+                + "   <color=#2ee6d6>■ teal Underwater</color>"
+                + "   <color=#ff8c1a>■ orange Dune</color>"
+                + "   <color=#b3804d>■ brown Mine</color>");
+            AddInfoRow("<color=#4da3ff>■ Blue row = OWNED, not equipped</color>"
+                + "   ■ Dark row = not owned"
+                + "   <color=#d9dde0>■ Light gray row = selected (tap a row)</color>");
+        }
+
         private void AddEnvCategoryRow()
         {
             string[] labels = new string[]
@@ -7830,6 +8119,7 @@ namespace Groundfire
                 return;
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            AddRowColourLegend();
             AddSlotEnvironmentRows(key);
             AddWeaponOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
@@ -7841,7 +8131,7 @@ namespace Groundfire
                 + " slots: " + profile.Primary + " primary, "
                 + profile.Secondary + " secondary, " + profile.Turret
                 + " turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo. "
-                + "Unequipped copies can be sold (60% refund).");
+                + "Copies can be sold for the full buy price.");
             // Build #444 (Jesse): UNEQUIP ALL WEAPONS — every
             // role + stock missiles, all sets (equipment stays).
             int weaponsCount = WeaponLoadoutStore
@@ -8101,13 +8391,15 @@ namespace Groundfire
             GameObject rowGO = AddRow(hasFitted ? 120f : 96f);
             if (hasFitted)
             {
-                ApplyStoreRowStatus(rowGO, true, true);
+                ApplyRowColour(rowGO,
+                    FittedWeaponRowColour(fitted, env));
                 ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(fitted));
             }
             else if (role == WeaponRole.Secondary && slot == 0)
             {
-                ApplyStoreRowStatus(rowGO,
-                    WeaponLoadoutStore.StockMissilesEquipped(key, env), false);
+                ApplyRowColour(rowGO,
+                    WeaponLoadoutStore.StockMissilesEquipped(key, env)
+                        ? EquippedEnvColour(env) : rowColor);
                 ItemIcons.AddIconChip(rowGO.transform,
                     ItemIcons.ForStockMissiles());
             }
@@ -8335,25 +8627,16 @@ namespace Groundfire
             }
             info.text = WeaponRowStats(def, key);
             // Build #445 (Jesse): badge tint flips live on buy.
-            ApplyStoreRowStatus(rowGO, WeaponStoreEquipped(def, key),
-                WeaponLoadoutStore.OwnedCount(def.Id) > 0);
+            ApplyRowColour(rowGO, WeaponRowColour(def, key));
             if (buyButton != null)
             {
                 GameManager gameManager = GameManager.Instance;
                 buyButton.interactable = gameManager != null && gameManager.Credits >= def.Price;
             }
-            if (fitButton != null)
-            {
-                fitButton.interactable = WeaponFitLive(def, key);
-            }
-            if (fit1Button != null)
-            {
-                fit1Button.interactable = TurretFitLive(def, key, 1);
-            }
-            if (fit2Button != null)
-            {
-                fit2Button.interactable = TurretFitLive(def, key, 2);
-            }
+            // #486: always tappable, handler explains.
+            if (fitButton != null) fitButton.interactable = true;
+            if (fit1Button != null) fit1Button.interactable = true;
+            if (fit2Button != null) fit2Button.interactable = true;
             // Build #457 (Jesse): SELL label/gate refresh live
             // during hold-buy / hold-sell, as equipment rows.
             if (sellButton != null)
@@ -8383,12 +8666,12 @@ namespace Groundfire
             // Build #445: taller row for the equipped/owned
             // detail line (as equipment catalogue rows).
             GameObject rowGO = AddRow(132f);
-            ApplyStoreRowStatus(rowGO, WeaponStoreEquipped(def, key),
-                WeaponLoadoutStore.OwnedCount(def.Id) > 0);
+            ApplyRowColour(rowGO, WeaponRowColour(def, key));
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(def));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
+            MakeRowSelectable(info, "weapon|" + def.Id);
 
             // Build #236: BUY is always shown — a second copy costs
             // the full price again. The hold repeats while the
@@ -8402,7 +8685,7 @@ namespace Groundfire
             // the Store row, the same way as equipment (build
             // #437) — SELL sits between BUY and FIT, live only
             // while an unequipped copy exists (fitted copies
-            // must be unequipped first), 60% refund, STORE at
+            // must be unequipped first), full buy price, STORE at
             // the owned Kaamo Club.
             WeaponDef sellDef = def;
             Button sellButton = CreateButton(rowGO.transform,
@@ -8421,21 +8704,41 @@ namespace Groundfire
                     turretCap == 2 ? "FIT 1" : "FIT", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, turretCap == 2 ? 1 : 0); });
                 AddFixedSize(fit1Button.gameObject, 110f, 64f);
-                fit1Button.interactable = TurretFitLive(def, key,
-                    turretCap == 2 ? 1 : 0);
                 fit2Button = CreateButton(rowGO.transform, "FIT 2", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 2); });
                 AddFixedSize(fit2Button.gameObject, 110f, 64f);
-                fit2Button.interactable = TurretFitLive(def, key, 2);
                 fit2Button.gameObject.SetActive(turretCap == 2);
             }
             else
             {
                 WeaponDef fitDef = def;
-                fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
-                    delegate { FitWeapon(fitDef, 0); });
-                AddFixedSize(fitButton.gameObject, 130f, 64f);
-                fitButton.interactable = WeaponFitLive(def, key);
+                // Build #486: UNEQUIP/EQUIPPED when no spare
+                // copy, FIT otherwise, always tappable.
+                bool noSpareW = WeaponLoadoutStore.OwnedCount(def.Id) > 0
+                    && UnequippedWeaponCount(def) <= 0;
+                bool equippedHereW = WeaponEquippedSets(def, key).Length > 0;
+                fitButton = CreateButton(rowGO.transform,
+                    noSpareW && equippedHereW ? "UNEQUIP"
+                        : noSpareW ? "EQUIPPED" : "FIT",
+                    22, noSpareW && equippedHereW ? sellColor : buttonNormal,
+                    delegate
+                    {
+                        if (UnequippedWeaponCount(fitDef) <= 0
+                            && WeaponLoadoutStore.OwnedCount(fitDef.Id) > 0
+                            && WeaponEquippedSets(fitDef, key).Length > 0)
+                        {
+                            UnequipWeaponEverywhere(fitDef, key);
+                        }
+                        else if (WeaponLoadoutStore.OwnedCount(fitDef.Id) <= 0)
+                        {
+                            ShowMessage("Buy " + fitDef.Name + " first, then FIT it.");
+                        }
+                        else
+                        {
+                            FitWeapon(fitDef, 0);
+                        }
+                    });
+                AddFixedSize(fitButton.gameObject, 170f, 64f);
             }
             // Build #238: the hold repeat is the quiet buy + a live
             // row refresh (no save, no tab rebuild — that is what
@@ -8489,19 +8792,22 @@ namespace Groundfire
             // copy is waiting: owned copies beyond the fitted
             // quantity are cargo. A turret also shows while a
             // slot is free for it (one copy may sit in both).
+            // Build #486 (Jesse): hide when no genuinely
+            // unequipped copy exists fleet-wide (fitted in
+            // another set/vehicle is not cargo). A turret
+            // still shows while a slot in the viewed set is
+            // free for the same copy to share into.
+            if (UnequippedWeaponCount(def) > 0)
+            {
+                return false;
+            }
             if (def.Role == WeaponRole.Turret)
             {
                 int fittedTurrets = WeaponLoadoutStore.FittedTurretCopies(key, def.Id, selectedSlotEnv);
                 return fittedTurrets >= VehicleSlots.ForKey(key, selectedSlotEnv).Turret
-                    && WeaponLoadoutStore.OwnedCount(def.Id) <= fittedTurrets;
+                    || fittedTurrets <= 0;
             }
-            if (def.Role == WeaponRole.Primary)
-            {
-                return WeaponLoadoutStore.OwnedCount(def.Id)
-                    <= WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id, selectedSlotEnv);
-            }
-            return WeaponLoadoutStore.OwnedCount(def.Id)
-                <= WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id, selectedSlotEnv);
+            return true;
         }
 
         private bool IsWeaponFitted(WeaponDef def, string key)
@@ -8967,6 +9273,32 @@ namespace Groundfire
             if (def == null)
             {
                 return;
+            }
+            // Build #486: no unequipped copy (turrets may share
+            // one copy into a free slot) = already equipped;
+            // say so instead of a silent / misleading re-fit.
+            if (def.Role != WeaponRole.Turret
+                && UnequippedWeaponCount(def) <= 0)
+            {
+                string sets = WeaponEquippedSets(def, key);
+                ShowMessage(sets.Length > 0
+                    ? def.Name + " is already EQUIPPED on this vehicle: "
+                        + sets + ". Unequip it first to move it."
+                    : def.Name + " is EQUIPPED on another vehicle — "
+                        + "unequip it there first, or buy another copy.");
+                return;
+            }
+            if (def.Role == WeaponRole.Turret && turretSlot > 0)
+            {
+                WeaponDef inSlot = WeaponLoadoutStore.FittedTurret(
+                    key, turretSlot, selectedSlotEnv);
+                if (inSlot != null && inSlot.Id == def.Id)
+                {
+                    ShowMessage(def.Name + " is already EQUIPPED in turret slot "
+                        + turretSlot + " (" + SlotEnvironments.Label(selectedSlotEnv)
+                        + " set).");
+                    return;
+                }
             }
             bool fittedNow = true;
             // Build #443 (Jesse): the selected set first; when
@@ -9758,7 +10090,9 @@ namespace Groundfire
             {
                 allRowImage.color = rowSelectedColor;
             }
-            Text allInfo = CreateText(allRowGO.transform, "All", 20, textColor, TextAnchor.MiddleLeft);
+            Text allInfo = CreateText(allRowGO.transform, "All", 20,
+                wingmanRaceAll ? selectedTextColor : textColor,
+                TextAnchor.MiddleLeft);
             LayoutElement allInfoSize = allInfo.gameObject.AddComponent<LayoutElement>();
             allInfoSize.flexibleWidth = 1f;
             List<SpeciesId> races = WingmanStore.WingmanRaces;
@@ -9776,7 +10110,10 @@ namespace Groundfire
                     {
                         rowImage.color = rowSelectedColor;
                     }
-                    Text info = CreateText(rowGO.transform, FactionData.SpeciesName(rowRace), 20, textColor, TextAnchor.MiddleLeft);
+                    Text info = CreateText(rowGO.transform, FactionData.SpeciesName(rowRace), 20,
+                        !wingmanRaceAll && rowRace == wingmanSelectedRace
+                            ? selectedTextColor : textColor,
+                        TextAnchor.MiddleLeft);
                     LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
                     infoSize.flexibleWidth = 1f;
                 }
@@ -9844,7 +10181,10 @@ namespace Groundfire
                 {
                     rowImage.color = rowSelectedColor;
                 }
-                Text info = CreateText(rowGO.transform, VehicleData.Get(rowShip).DisplayName, 20, textColor, TextAnchor.MiddleLeft);
+                Text info = CreateText(rowGO.transform, VehicleData.Get(rowShip).DisplayName, 20,
+                    rowShip == wingmanSelectedShip
+                        ? selectedTextColor : textColor,
+                    TextAnchor.MiddleLeft);
                 LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
                 infoSize.flexibleWidth = 1f;
             }
@@ -10352,6 +10692,7 @@ namespace Groundfire
                 return;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            AddRowColourLegend();
             AddSlotEnvironmentRows(key);
             AddEquipmentOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
@@ -10370,7 +10711,7 @@ namespace Groundfire
                     + " fitted " + fitted.Count + " / "
                     + VehicleSlots.ForKey(key, selectedSlotEnv).Equipment
                     + " slots. Buying fits at once; overflow goes to cargo. "
-                    + "Unequipped copies can be sold (60% refund).");
+                    + "Copies can be sold for the full buy price.");
                 // Build #444 (Jesse): UNEQUIP ALL EQUIPMENT,
                 // all sets (weapons stay fitted).
                 int equipAllCount = EquipmentLoadoutStore
@@ -10492,11 +10833,13 @@ namespace Groundfire
                 + "\n" + def.Notes
                 + "\nEQUIPPED in the " + SlotEnvironments.Label(env) + " set · Owned ×" + EquipmentLoadoutStore.OwnedCount(def.Id);
             GameObject rowGO = AddRow(120f);
-            ApplyStoreRowStatus(rowGO, true, true);
+            ApplyRowColour(rowGO,
+                FittedEquipmentRowColour(def, env));
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
+            MakeRowSelectable(info, "equipment|" + def.Id);
             EquipmentDef unequipDef = def;
             Button unequipButton = CreateButton(rowGO.transform, "UNEQUIP", 22, sellColor,
                 delegate { UnequipEquipment(key, unequipDef.Id, env); });
@@ -10660,8 +11003,7 @@ namespace Groundfire
                 return;
             }
             info.text = EquipmentRowStats(def, key);
-            ApplyStoreRowStatus(rowGO, EquipmentStoreEquipped(def, key),
-                EquipmentLoadoutStore.OwnedCount(def.Id) > 0);
+            ApplyRowColour(rowGO, EquipmentRowColour(def, key));
             if (buyButton != null)
             {
                 GameManager gameManager = GameManager.Instance;
@@ -10669,7 +11011,7 @@ namespace Groundfire
             }
             if (fitButton != null)
             {
-                fitButton.interactable = EquipmentFitLive(def, key);
+                fitButton.interactable = true; // #486 no silent taps
             }
             if (sellButton != null)
             {
@@ -10690,12 +11032,12 @@ namespace Groundfire
             // Build #437: taller row — BUY / SELL / FIT narrow
             // the info column and the notes wrap to more lines.
             GameObject rowGO = AddRow(132f);
-            ApplyStoreRowStatus(rowGO, EquipmentStoreEquipped(def, key),
-                EquipmentLoadoutStore.OwnedCount(def.Id) > 0);
+            ApplyRowColour(rowGO, EquipmentRowColour(def, key));
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
+            MakeRowSelectable(info, "equipment|" + def.Id);
 
             // Build #236: BUY is always shown — a second copy costs
             // the full price again. The hold repeats while the
@@ -10716,18 +11058,36 @@ namespace Groundfire
             AddFixedSize(sellButton.gameObject, 210f, 64f);
             sellButton.interactable =
                 EquipmentLoadoutStore.OwnedCount(def.Id) > 0; // #459 fitted sells too
+            // Build #486 (Jesse): fitted with no spare copy reads
+            // UNEQUIP (this vehicle) / EQUIPPED (another vehicle,
+            // tap explains); otherwise FIT, always tappable so
+            // a full slot explains itself instead of silence.
             EquipmentDef fitDef = def;
-            Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
-                delegate { FitEquipment(fitDef); });
-            AddFixedSize(fitButton.gameObject, 130f, 64f);
-            // FIT is live while the item is owned AND the 20-slot
-            // cap allows another copy (a same-category replacement
-            // is always allowed — see EquipmentLoadoutStore.CanFit;
-            // the same id may be fitted again into another slot).
-            // The owned gate matters: the button is now drawn on
-            // unowned rows too, and fitting must never hand out an
-            // item that was never bought.
-            fitButton.interactable = EquipmentFitLive(def, key);
+            bool noSpare = EquipmentLoadoutStore.OwnedCount(def.Id) > 0
+                && UnequippedEquipmentCount(def) <= 0;
+            bool equippedHere = EquipmentEquippedSets(def, key).Length > 0;
+            Button fitButton = CreateButton(rowGO.transform,
+                noSpare && equippedHere ? "UNEQUIP"
+                    : noSpare ? "EQUIPPED" : "FIT",
+                22, noSpare && equippedHere ? sellColor : buttonNormal,
+                delegate
+                {
+                    if (UnequippedEquipmentCount(fitDef) <= 0
+                        && EquipmentLoadoutStore.OwnedCount(fitDef.Id) > 0
+                        && EquipmentEquippedSets(fitDef, key).Length > 0)
+                    {
+                        UnequipEquipmentEverywhere(fitDef, key);
+                    }
+                    else if (EquipmentLoadoutStore.OwnedCount(fitDef.Id) <= 0)
+                    {
+                        ShowMessage("Buy " + fitDef.Name + " first, then FIT it.");
+                    }
+                    else
+                    {
+                        FitEquipment(fitDef);
+                    }
+                });
+            AddFixedSize(fitButton.gameObject, 170f, 64f);
             // Build #238: the hold repeat is the quiet buy + a live
             // row refresh (no save, no tab rebuild — that is what
             // keeps the repeat at the designed 0.12 s rate instead
@@ -11473,8 +11833,7 @@ namespace Groundfire
         /// vehicle / commodity rule there).</summary>
         private string GearSellLabel(EquipmentDef def, int cap = -1)
         {
-            int perCopy = Mathf.RoundToInt(
-                def.Price * SellRefundFraction);
+            int perCopy = def.Price; // full buy price
             if (AtKaamoStorageAccess)
             {
                 int storeQty = EquipmentSellQty(def, cap);
@@ -11501,7 +11860,7 @@ namespace Groundfire
         }
 
         /// <summary>Build #437 (Jesse): the equipment sell
-        /// itself — remove the unequipped copies, pay the 60%
+        /// itself — remove the copies, pay the full buy-price
         /// refund (or move them to storage at the owned Kaamo
         /// Club). Shared by the tap (full sell) and the hold
         /// repeat (quiet sell). Does NOT persist or refresh —
@@ -11557,8 +11916,7 @@ namespace Groundfire
             {
                 sold = EquipmentLoadoutStore.RemoveOwnedCopies(
                     def.Id, qty);
-                refund = (long)sold * Mathf.RoundToInt(
-                    def.Price * SellRefundFraction);
+                refund = (long)sold * def.Price; // full buy price
                 if (refund > 0)
                 {
                     gameManager.AddCredits(
@@ -11695,8 +12053,7 @@ namespace Groundfire
         /// STORE (own station, no credits).</summary>
         private string WeaponSellLabel(WeaponDef def, int cap = -1)
         {
-            int perCopy = Mathf.RoundToInt(
-                def.Price * SellRefundFraction);
+            int perCopy = def.Price; // full buy price
             if (AtKaamoStorageAccess)
             {
                 int storeQty = WeaponSellQty(def, cap);
@@ -11724,7 +12081,7 @@ namespace Groundfire
 
         /// <summary>Build #438 (Jesse): the weapon sell
         /// itself — remove the unequipped copies, pay the
-        /// 60% refund (or move them to storage at the owned
+        /// full buy-price refund (or move them to storage at the owned
         /// Kaamo Club). Does NOT persist or refresh — the
         /// caller does that. False when nothing is
         /// unequipped (the message is shown inside).</summary>
@@ -11778,8 +12135,7 @@ namespace Groundfire
             {
                 sold = WeaponLoadoutStore.RemoveOwnedCopies(
                     def.Id, qty);
-                refund = (long)sold * Mathf.RoundToInt(
-                    def.Price * SellRefundFraction);
+                refund = (long)sold * def.Price; // full buy price
                 if (refund > 0)
                 {
                     gameManager.AddCredits(
@@ -11863,10 +12219,83 @@ namespace Groundfire
         /// the current one. The Equipment tab keeps calling
         /// FitEquipment (current vehicle).
         /// </summary>
+        // Build #486 (Jesse): unequip every copy of an item
+        // from this vehicle (all sets) — the cargo/catalogue
+        // UNEQUIP action when no spare copy exists.
+        private void UnequipEquipmentEverywhere(EquipmentDef def, string key)
+        {
+            if (def == null) return;
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                EquipmentLoadoutStore.Unequip(key, def.Id,
+                    SlotEnvironments.All[i]);
+            }
+            GameManager gm = GameManager.Instance;
+            if (gm != null) gm.PersistEquipment();
+            ReapplyEquipmentToLiveVehicle();
+            RefreshTabPreservingScroll();
+            ShowMessage("Unequipped " + def.Name
+                + " — it is in cargo now.");
+        }
+
+        private void UnequipWeaponEverywhere(WeaponDef def, string key)
+        {
+            if (def == null) return;
+            for (int i = 0; i < SlotEnvironments.All.Length; i++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[i];
+                if (def.Role == WeaponRole.Primary)
+                {
+                    for (int slot = 0; slot < 64; slot++)
+                    {
+                        WeaponDef f = WeaponLoadoutStore.FittedPrimary(key, slot, env);
+                        if (f != null && f.Id == def.Id)
+                            WeaponLoadoutStore.UnequipPrimary(key, slot, env);
+                    }
+                }
+                else if (def.Role == WeaponRole.Secondary)
+                {
+                    for (int slot = 0; slot < 64; slot++)
+                    {
+                        WeaponDef f = WeaponLoadoutStore.FittedSecondary(key, slot, env);
+                        if (f != null && f.Id == def.Id)
+                            WeaponLoadoutStore.UnequipSecondary(key, slot, env);
+                    }
+                }
+                else
+                {
+                    for (int slot = 1; slot <= 64; slot++)
+                    {
+                        WeaponDef f = WeaponLoadoutStore.FittedTurret(key, slot, env);
+                        if (f != null && f.Id == def.Id)
+                            WeaponLoadoutStore.UnequipTurret(key, slot, env);
+                    }
+                }
+            }
+            GameManager gm = GameManager.Instance;
+            if (gm != null) gm.PersistWeapons();
+            RefreshTabPreservingScroll();
+            ShowMessage("Unequipped " + def.Name
+                + " — it is in cargo now.");
+        }
+
         private void FitEquipmentForKey(EquipmentDef def, string key)
         {
             if (def == null)
             {
+                return;
+            }
+            // Build #486: no unequipped copy = already fitted
+            // somewhere; say so instead of silently re-fitting
+            // / swapping it between sets.
+            if (UnequippedEquipmentCount(def) <= 0)
+            {
+                string sets = EquipmentEquippedSets(def, key);
+                ShowMessage(sets.Length > 0
+                    ? def.Name + " is already EQUIPPED on this vehicle: "
+                        + sets + ". Unequip it first to move it."
+                    : def.Name + " is EQUIPPED on another vehicle — "
+                        + "unequip it there first, or buy another copy.");
                 return;
             }
             // Build #467 (Jesse): FIT falls back like weapons
@@ -12366,6 +12795,7 @@ namespace Groundfire
                     }
                 }
             }
+            AddRowColourLegend();
             AddEnvCategoryRow();
             AddCommodityOwnershipCompactFilterRow();
             AddItemOriginCompactFilterRow();
@@ -12434,9 +12864,12 @@ namespace Groundfire
                 }
                 else if (heldQty > 0)
                 {
-                    ApplyStoreRowStatus(rowGO, false, true);
+                    ApplyRowColour(rowGO, ownedRowColor);
                 }
-                Text info = CreateText(rowGO.transform, label, 20, textColor, TextAnchor.MiddleLeft);
+                Text info = CreateText(rowGO.transform, label, 20,
+                    commodity == selectedCommodity
+                        ? selectedTextColor : textColor,
+                    TextAnchor.MiddleLeft);
                 LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
                 infoSize.flexibleWidth = 1f;
                 // Build #457 (Jesse): sell commodities right on
@@ -13422,7 +13855,7 @@ namespace Groundfire
             }
             else
             {
-                refund = Mathf.RoundToInt(VehicleData.Get(id).Price * SellRefundFraction);
+                refund = Mathf.RoundToInt(VehicleData.Get(id).Price * VehicleSellRefundFraction);
                 gameManager.AddCredits(refund);
                 for (int i = 0; i < gameManager.OwnedVehicles.Count; i++)
                 {
@@ -13543,7 +13976,7 @@ namespace Groundfire
             }
             else
             {
-                refund = Mathf.RoundToInt(def.Price * SellRefundFraction);
+                refund = Mathf.RoundToInt(def.Price * VehicleSellRefundFraction);
                 gameManager.AddCredits(refund);
                 ModManager.MarkNotOwned(def.Id);
             }
