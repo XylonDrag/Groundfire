@@ -196,12 +196,12 @@ namespace Groundfire
                 "Carla profile picture",
                 "Jesse",
                 "Non-commercial fan project", "",
-                "Carla's character profile picture, supplied by Jesse (2026-12-22) — shown while her greeting plays when docking at the Kaamo Club station or in Thynome"),
+                "Carla's character profile picture, supplied by Jesse (2026-12-22) — shown while her greeting plays when docking at the Kaamo Club, Alioth or Kothar station"),
             new CreditEntry("THE GAME",
                 "Carla greeting voice (\"Hi, Lovey\")",
                 "Fishlabs, Galaxy on Fire 2: Supernova",
                 "Non-commercial fan project", "",
-                "Carla's original Galaxy on Fire 2 vocal (MISSION_END_86_0, FMOD_GOF2_DLC2_VOICE_eng) — played when docking at the Kaamo Club station or in Thynome"),
+                "Carla's original Galaxy on Fire 2 vocal (MISSION_END_86_0, FMOD_GOF2_DLC2_VOICE_eng) — played when docking at the Kaamo Club, Alioth or Kothar station"),
             // Build #491 (Jesse 2026-12-22): Vossk, Midorian,
             // Nivelian and Multipod profile pictures supplied
             // by Jesse, replacing the GoF2 bar-visitor art

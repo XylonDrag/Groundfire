@@ -13124,12 +13124,31 @@ namespace Groundfire
         /// (StorageAccessGranted); before the club has ever been
         /// owned, selling here is a normal sale. Everywhere else
         /// selling is unchanged.</summary>
+        // Build #499 (Jesse): the Thynome SPACE station gets
+        // the same free storage setup as the Kaamo Club —
+        // STORE moves items in with no credits, taking back
+        // is free. Station only: the ground Thynome Port
+        // town twins the station's TownId, so IsInSpace
+        // tells them apart (the Kaamo station/ground twin
+        // rule in GarageZone). No ownership gate — Thynome
+        // station storage is always available.
+        private bool AtThynomeStation
+        {
+            get
+            {
+                return currentTown == TownId.ThynomePort
+                    && GameManager.CurrentWorld == WorldId.Thynome
+                    && JumpGateSystem.IsInSpace;
+            }
+        }
+
         private bool AtKaamoStorageAccess
         {
             get
             {
-                return AtKaamoClub
-                    && KaamoPirateOutposts.StorageAccessGranted;
+                return (AtKaamoClub
+                    && KaamoPirateOutposts.StorageAccessGranted)
+                    || AtThynomeStation;
             }
         }
 

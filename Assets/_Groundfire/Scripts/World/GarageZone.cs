@@ -462,6 +462,19 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #499 (Jesse): true only for a generic
+        /// world's SPACE station zone (slot-0 town twin at the
+        /// station dock centre) — the ground planet town with
+        /// the same TownId sits far below and never matches.
+        /// Used for Carla's greeting at the Alioth and Kothar
+        /// stations.</summary>
+        private bool IsCarlaStationZone(WorldId world)
+        {
+            return town == WorldData.GenericTown(world, 0)
+                && Vector3.Distance(transform.position,
+                    StationMaterials.StationDockPositionFor(world)) < 1f;
+        }
+
         /// <summary>Build #363 (Jesse): docking at the Kaamo
         /// station is locked the first time in the game — club
         /// never owned and pirate outposts still standing (see
@@ -519,11 +532,14 @@ namespace Groundfire
             {
                 GarageUI.Instance.OpenGarage(town);
                 // Build #490 (Jesse): Carla greets Keith at the
-                // Kaamo Club station specifically (not the
-                // ground Jackpot town) and at any dock in
+                // Kaamo Club station. Build #499 (Jesse):
+                // also at the Alioth and Kothar SPACE stations
+                // (Beidan system) — stations only, never the
+                // ground planet towns, and no longer in
                 // Thynome.
                 AudioManager.PlayWelcomeHome(IsKaamoStationZone
-                    || GameManager.CurrentWorld == WorldId.Thynome);
+                    || IsCarlaStationZone(WorldId.Alioth)
+                    || IsCarlaStationZone(WorldId.Kothar));
             }
             if (GameManager.Instance != null)
             {

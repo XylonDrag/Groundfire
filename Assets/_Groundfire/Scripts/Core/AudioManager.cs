@@ -955,7 +955,8 @@ namespace Groundfire
         // (MISSION_END_86_0, FMOD_GOF2_DLC2_VOICE_eng.fsb,
         // Supernova) -- played with her portrait every time
         // Keith docks at the Kaamo Club station or anywhere
-        // in Thynome, in place of the station-control line.
+        // at the Alioth/Kothar stations, in place of the
+        // station-control line (build #499; not Thynome).
         private AudioClip carlaHiLoveyClip;
         private AudioSource dockingVoiceSource;
         private AudioSource dockingVoiceSourceB;
@@ -2433,8 +2434,9 @@ namespace Groundfire
             // fallback if both pools are missing.
             AudioClip userLine = manager.PickDockingVoice(UserDockingVoices, 0);
             AudioClip stationLine = manager.PickDockingVoice(StationDockingVoices, 1);
-            // Build #490 (Jesse): docking at the Kaamo Club
-            // station or in Thynome, Carla greets Keith herself
+            // Build #490/#499 (Jesse): docking at the Kaamo
+            // Club, Alioth or Kothar station, Carla greets
+            // Keith herself
             // -- her GoF2 line and portrait replace the
             // station-control line (Keith's arrival line still
             // plays first). Missing clip falls back to the
