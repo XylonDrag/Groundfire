@@ -1381,6 +1381,12 @@ namespace Groundfire
                 // 2026-12-19 build #415: Oscar Mayer Wienermobile supplied by Jesse (no author in GLB metadata), credited Jesse; windows repainted smooth tinted glass with dark frames (his request). Nose +Z (windshield/cab), upturned wiener tail -Z, twin rear exhausts under the bun — flame diameter 0.30 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "OscarMayerWienermobile", "OscarMayerWienermobile", 0.00412646f, 1.781f, 3.74f, 3.56f, 8.23f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.JamesBondLotusEsprit)
+            {
+                frontZ = 3.490f;
+                // 2026-12-23 build #497 (v489): James Bond Lotus Esprit submarine car supplied by Jesse (GLB, no author in metadata), credited Jesse; mesh/texture rebuilt to his reference pictures (white wedge, black louvres, side fins, rear vertical fins, four prop tubes, PPW 306R plates). Nose +Z, exhaust at the prop tubes — flame diameter 0.30 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "JamesBondLotusEsprit", "JamesBondLotusEsprit", 0.00373287f, 0.885f, 4.22f, 1.77f, 7.45f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.XWingT65B)
             {
                 frontZ = 6.250f;

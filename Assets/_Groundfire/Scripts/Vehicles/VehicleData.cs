@@ -2324,6 +2324,10 @@ namespace Groundfire
                     // 2026-12-19 build #415: stats PROPOSED (Jewel's calls) — Oscar Mayer Wienermobile, 8.23 m (real ~27 ft), slow and sturdy.
                     return new VehicleData(VehicleId.OscarMayerWienermobile, "Oscar Mayer Wienermobile",
                         25000, 38f, 22f, 1.2f, 1100f, 20, "Heavy MG", 10f, 5f);
+                case VehicleId.JamesBondLotusEsprit:
+                    // 2026-12-23 build #497 (v489): stats PROPOSED (Jewel's calls) — James Bond Lotus Esprit submarine car, 7.45 m incl. prop tubes, fast wedge.
+                    return new VehicleData(VehicleId.JamesBondLotusEsprit, "James Bond Lotus Esprit",
+                        65000, 62f, 42f, 1.7f, 850f, 6, "Heavy MG", 14f, 6f);
                 case VehicleId.XWingT65B:
                     // 2026-12-20 build #445 (v437): stats PROPOSED (Jewel's calls) — X-Wing T-65B by Blue-Six6, 12.50 m fighter, fast and agile, light cargo.
                     return new VehicleData(VehicleId.XWingT65B, "X-Wing T-65B",

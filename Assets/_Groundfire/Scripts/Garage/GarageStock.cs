@@ -206,6 +206,7 @@ namespace Groundfire
             // always listed (caller), Kaamo/Void Boss stock
             // everything (UnlimitedVehicleStock).
             if (id == VehicleId.OscarMayerWienermobile
+                || id == VehicleId.JamesBondLotusEsprit
                 || id == VehicleId.XWingT65B
                 || id == VehicleId.TieFighter)
             {

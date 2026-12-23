@@ -838,6 +838,16 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.55f, 0.55f, -3.30f), new Vector3(-0.55f, 0.55f, -3.30f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.55f, 0.55f, -3.45f), new Vector3(-0.55f, 0.55f, -3.45f) },
                     };
+                case VehicleId.JamesBondLotusEsprit:
+                    // 2026-12-23 build #497 (v489): computed defaults (source GLB has no hardpoints) from rebuilt bounds 4.22 W (fin tip to fin tip) x 1.77 H x 7.45 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof/rear deck, engines/exhaust at the prop tubes.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(0.95f, 1.00f, 2.70f), new Vector3(-0.95f, 1.00f, 2.70f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.50f, 0.85f, -0.60f), new Vector3(-1.50f, 0.85f, -0.60f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 1.85f, 0.10f), new Vector3(0f, 1.45f, -1.90f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.70f, 0.34f, -3.80f), new Vector3(-0.70f, 0.34f, -3.80f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.34f, -3.95f), new Vector3(-0.70f, 0.34f, -3.95f) },
+                    };
                 case VehicleId.OscarMayerWienermobile:
                     // 2026-12-19 build #415: computed defaults (source GLB has no hardpoints) from converted bounds 3.74 W x 3.56 H x 8.23 L m, y from ground: primaries on the front bun flanks, secondaries on the mid flanks, turrets on the wiener roof, engines/exhaust at the twin rear bun pipes.
                     return new HardpointSet

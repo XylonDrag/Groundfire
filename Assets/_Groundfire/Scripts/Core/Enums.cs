@@ -533,7 +533,12 @@ namespace Groundfire
         // Scheissgeist (as named by Jesse; no author/license
         // in GLB metadata, flagged in CreditsUI). Star Wars
         // hangar section (VehicleOrigin).
-        TieFighter = 389 }
+        TieFighter = 389,
+        // 2026-12-23 build #497 (v489): James Bond Lotus
+        // Esprit submarine car — supplied by Jesse (GLB, no
+        // author in metadata), credited Jesse; mesh/texture
+        // rebuilt to his reference pictures.
+        JamesBondLotusEsprit = 390 }
 
     public static class WorldData
     {

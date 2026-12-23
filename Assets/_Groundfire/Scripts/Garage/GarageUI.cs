@@ -6430,6 +6430,8 @@ namespace Groundfire
                 VehicleId.XWingT65B,
                 // 2026-12-20 build #445 (v437): TIE Fighter, 65,000 cr proposed — Star Wars hangar section (also Downloaded), regular/faction garages only (GarageStock gate).
                 VehicleId.TieFighter,
+                // 2026-12-23 build #497 (v489): James Bond Lotus Esprit, 65,000 cr proposed — regular/faction garages only (GarageStock gate).
+                VehicleId.JamesBondLotusEsprit,
                 VehicleId.VoidDragonBossShip,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
