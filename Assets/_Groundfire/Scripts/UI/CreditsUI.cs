@@ -166,7 +166,7 @@ namespace Groundfire
                 "Mission dialogue + planetary announcement voices",
                 "AI voices (Mara, Vex, Kess, Orrux, pirates, announcer)",
                 "Non-commercial fan project", "",
-                "Every storyline mission dialogue line is read aloud by an appropriate AI voice per speaker, and a planetary announcement voice warns of each Void incursion"),
+                "Every storyline mission dialogue line is read aloud by an appropriate AI voice per speaker, and a planetary announcement voice warns of each Void incursion and each Unknown Alien Invasion from the black hole"),
             // Build #436 (Jesse): male American AI voice 60 s after
             // docking, once docking fully auto-repairs free and
             // fuel never runs out.
@@ -181,7 +181,7 @@ namespace Groundfire
                 "Voice profile pictures (Mara, Vex, Kess, Orrux, announcer, Paloma, repair engineer)",
                 "AI-generated for GroundFire",
                 "Non-commercial fan project", "",
-                "New character profile pictures generated for GroundFire's AI voices — shown in mission dialogue, the STORY header, the Void-incursion announcement, and while the docking / undocking / repaired lines play. New designs made for this game, not portraits from any source game"),
+                "New character profile pictures generated for GroundFire's AI voices — shown in mission dialogue, the STORY header, the Void-incursion and Unknown Alien Invasion announcements, and while the docking / undocking / repaired lines play. New designs made for this game, not portraits from any source game"),
             // Build #489 (Jesse 2026-12-22): Keith profile picture
             // replaced with the portrait Jesse supplied.
             new CreditEntry("THE GAME",

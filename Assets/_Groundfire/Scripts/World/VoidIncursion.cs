@@ -28,9 +28,15 @@
 // the same purple fire as the fighters at The Black Hole).
 // Same planet rules/exclusions as the Void incursions (main
 // menu, space, underground, docked, Dune system, Void Boss /
-// Black Hole space areas). HUD message names the invasion;
-// the recorded announcement voice is Void-specific, so Black
-// Hole incursions play no announcement clip (flagged).
+// Black Hole space areas). HUD message names the invasion.
+// Build #517 (Jesse 2026-12-24): "Add an Unknown Alien
+// Invasion announcement coming from a black hole when the
+// id4 incursions begin, similar tone and request" — three
+// recorded planetary-announcement clips in the same announcer
+// voice/tone as the Void ones (Audio/Incursion/
+// blackhole_announce_1..3) now play when a Black Hole
+// incursion begins, with the announcer portrait and music
+// ducking, exactly like the Void announcement.
 // First incursion of a session is Void, as before (Jewel's
 // call, flagged); alternation persists across planets.
 //
@@ -104,7 +110,13 @@ namespace Groundfire
         private Light wormholeLight;
         private AudioSource announceSource;
         private readonly List<AudioClip> announceClips = new List<AudioClip>();
+        // Build #517: Black Hole "Unknown Alien Invasion"
+        // announcement clips, same announcer voice as the Void
+        // ones, picked without repeating the last one played.
+        private readonly List<AudioClip> blackHoleAnnounceClips =
+            new List<AudioClip>();
         private int lastAnnounce = -1;
+        private int lastBlackHoleAnnounce = -1;
         private readonly List<LineRenderer> tracers = new List<LineRenderer>();
         private readonly List<float> tracerUntil = new List<float>();
 
@@ -122,6 +134,12 @@ namespace Groundfire
                 if (clip != null)
                 {
                     announceClips.Add(clip);
+                }
+                AudioClip bhClip = Resources.Load<AudioClip>(
+                    "Audio/Incursion/blackhole_announce_" + i);
+                if (bhClip != null)
+                {
+                    blackHoleAnnounceClips.Add(bhClip);
                 }
             }
             BuildWormhole();
@@ -303,10 +321,14 @@ namespace Groundfire
                 if (incursionIsBlackHole)
                 {
                     HUD.Instance.ShowMessage(
-                        "BLACK HOLE INCURSION — unknown alien "
-                        + "fighters are invading " + planet
-                        + "! Fifteen of them, firing purple "
-                        + "plasma!", 7f);
+                        "UNKNOWN ALIEN INVASION — alien fighters "
+                        + "from the black hole are invading "
+                        + planet + "! Fifteen of them, firing "
+                        + "purple plasma!", 7f);
+                    // Build #517: announcer portrait beside the
+                    // toast, same as the Void announcement.
+                    HUD.Instance.ShowVoicePortrait(
+                        "VoicePortraits/Announcer", 7f, 0f);
                 }
                 else
                 {
@@ -321,32 +343,40 @@ namespace Groundfire
                         "VoicePortraits/Announcer", 7f, 0f);
                 }
             }
-            // Announcement clips are Void-specific; Black Hole
-            // incursions get the HUD message only (flagged).
-            if (!incursionIsBlackHole)
-            {
-                PlayAnnouncement();
-            }
+            // Build #517: each incursion kind plays its own
+            // planetary announcement — Void clips for Void,
+            // Unknown Alien Invasion clips for Black Hole.
+            PlayAnnouncement(incursionIsBlackHole);
         }
 
-        private void PlayAnnouncement()
+        private void PlayAnnouncement(bool blackHole)
         {
             if (!GameInProgress() || InDuneSystem())
             {
                 return;
             }
-            if (announceClips.Count == 0 || announceSource == null)
+            List<AudioClip> clips = blackHole
+                ? blackHoleAnnounceClips : announceClips;
+            if (clips.Count == 0 || announceSource == null)
             {
                 return;
             }
-            int pick = Random.Range(0, announceClips.Count);
-            if (announceClips.Count > 1 && pick == lastAnnounce)
+            int last = blackHole ? lastBlackHoleAnnounce : lastAnnounce;
+            int pick = Random.Range(0, clips.Count);
+            if (clips.Count > 1 && pick == last)
             {
-                pick = (pick + 1) % announceClips.Count;
+                pick = (pick + 1) % clips.Count;
             }
-            lastAnnounce = pick;
+            if (blackHole)
+            {
+                lastBlackHoleAnnounce = pick;
+            }
+            else
+            {
+                lastAnnounce = pick;
+            }
             AudioManager.SetNarrationMusicDuck(true);
-            announceSource.clip = announceClips[pick];
+            announceSource.clip = clips[pick];
             announceSource.time = 0f;
             announceSource.Play();
         }
