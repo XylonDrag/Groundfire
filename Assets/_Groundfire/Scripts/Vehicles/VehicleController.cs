@@ -8401,16 +8401,23 @@ namespace Groundfire
                 else
                 {
                     float spaceCenterX = JumpGateSystem.SpaceCenterXFor(GameManager.CurrentWorld);
-                    spaceMinX = spaceCenterX - JumpGateSystem.SpaceHalfExtent;
-                    spaceMaxX = spaceCenterX + JumpGateSystem.SpaceHalfExtent;
+                    // Build #516: The Black Hole is a big room
+                    // (4,400 m box); every other world keeps
+                    // the standard 2,000 m box.
+                    float half = JumpGateSystem.SpaceHalfExtentFor(
+                        GameManager.CurrentWorld);
+                    spaceMinX = spaceCenterX - half;
+                    spaceMaxX = spaceCenterX + half;
                 }
                 pos.x = Mathf.Clamp(pos.x, spaceMinX, spaceMaxX);
                 // 2026-12-07 (build #251): the space box is centred
                 // on SpaceCenterZ (550) now, not on z=0 — the whole
                 // space layer moved rigidly by (-9550, +550).
+                float halfZ = JumpGateSystem.SpaceHalfExtentFor(
+                    GameManager.CurrentWorld);
                 pos.z = Mathf.Clamp(pos.z,
-                    JumpGateSystem.SpaceCenterZ - JumpGateSystem.SpaceHalfExtent,
-                    JumpGateSystem.SpaceCenterZ + JumpGateSystem.SpaceHalfExtent);
+                    JumpGateSystem.SpaceCenterZ - halfZ,
+                    JumpGateSystem.SpaceCenterZ + halfZ);
             }
             else if (!IsPlayerVehicle || !JumpGateSystem.IsInSpace)
             {

@@ -3620,7 +3620,8 @@ namespace Groundfire
             // of portalling for this row). Position is the
             // disc's top point, so the row distance reads as
             // the drop to the planet.
-            if (inSpace && !underground)
+            if (inSpace && !underground
+                && GameManager.CurrentWorld != WorldId.BlackHole)
             {
                 InsertDestinationByDistance(list, new AutopilotDestination
                 {
@@ -3673,7 +3674,8 @@ namespace Groundfire
                     }, myPos);
                 }
             }
-            if (!underground)
+            if (!underground
+                && GameManager.CurrentWorld != WorldId.BlackHole)
             {
                 InsertDestinationByDistance(list, new AutopilotDestination
                 {
@@ -3729,7 +3731,8 @@ namespace Groundfire
                     || GameManager.CurrentWorld == WorldId.Neptune
                     || GameManager.CurrentWorld == WorldId.Pluto
                     || GameManager.CurrentWorld == WorldId.Earth
-                    || WorldData.IsGenericPlanetWorld(GameManager.CurrentWorld))) // build #383/#390
+                    || GameManager.CurrentWorld == WorldId.BlackHole
+                    || WorldData.IsGenericPlanetWorld(GameManager.CurrentWorld))) // build #383/#390; #516 Black Hole
             {
                 // 2026-12-02 (galaxy map, build 20 — inter-world
                 // gate): this world's end of the inter-world link
@@ -3778,6 +3781,20 @@ namespace Groundfire
                         World = GameManager.CurrentWorld
                     });
                 }
+                if (GameManager.CurrentWorld == WorldId.BlackHole)
+                {
+                    // Build #516: DEST centre row; leaving is
+                    // the system jumpgate row above (prev/next).
+                    list.Add(new AutopilotDestination
+                    {
+                        Name = "The Black Hole — Space",
+                        Position = BlackHoleArea.ArrivalPosition,
+                        IsJumpgate = false,
+                        IsInterWorldGate = false,
+                        Kind = StationKind.Space,
+                        World = WorldId.BlackHole
+                    });
+                }
                 List<WorldId> others = OtherWorlds();
                 WorldId pairA = JumpGateSystem.InterWorldGatePairADestinationFor(GameManager.CurrentWorld);
                 others.Remove(pairA);
@@ -3785,6 +3802,10 @@ namespace Groundfire
                 foreach (WorldId otherWorld in others)
                 {
                     WorldId other = otherWorld;
+                    if (GameManager.CurrentWorld == WorldId.BlackHole)
+                    {
+                        continue; // #516: system gate only, no pair ring
+                    }
                     if (!JumpGateSystem.AreInterWorldPairAdjacent(GameManager.CurrentWorld, other))
                     {
                         continue;
@@ -3902,7 +3923,8 @@ namespace Groundfire
             bool inSpace = JumpGateSystem.IsInSpace;
             bool undergroundHere = MineGateway.IsUnderground
                 && GameManager.CurrentWorld == WorldId.Terran;
-            if (!undergroundHere && GameManager.CurrentWorld != WorldId.VoidBoss)
+            if (!undergroundHere && GameManager.CurrentWorld != WorldId.VoidBoss
+                && GameManager.CurrentWorld != WorldId.BlackHole)
             {
                 GameManager kahdorGameManager = GameManager.Instance;
                 Vector3 kahdorMyPos = kahdorGameManager != null
@@ -4012,6 +4034,21 @@ namespace Groundfire
                         IsInterWorldGate = false,
                         Kind = StationKind.Space,
                         World = WorldId.VoidBoss,
+                        IsMineExit = false
+                    });
+                }
+                else if (otherWorld == WorldId.BlackHole)
+                {
+                    // Build #516: no station/planet/return gate
+                    // — Khador row is the space area itself.
+                    list.Add(new AutopilotDestination
+                    {
+                        Name = "The Black Hole — Space",
+                        Position = BlackHoleArea.ArrivalPosition,
+                        IsJumpgate = false,
+                        IsInterWorldGate = false,
+                        Kind = StationKind.Space,
+                        World = WorldId.BlackHole,
                         IsMineExit = false
                     });
                 }
@@ -4210,7 +4247,8 @@ namespace Groundfire
         /// </summary>
         private static bool IsWorldBuilt(WorldId world)
         {
-            if (world == WorldId.Terran || world == WorldId.VoidBoss)
+            if (world == WorldId.Terran || world == WorldId.VoidBoss
+                || world == WorldId.BlackHole)
             {
                 return true;
             }
@@ -6275,7 +6313,9 @@ namespace Groundfire
         public void BeginGalaxyTravel(WorldId target,
             GalaxySubDestination sub)
         {
-            galaxySubDestination = sub;
+            // Build #516: Black Hole is space-area only.
+            galaxySubDestination = target == WorldId.BlackHole
+                ? GalaxySubDestination.SpaceArea : sub;
             BeginGalaxyTravel(target);
         }
 
@@ -6481,7 +6521,9 @@ namespace Groundfire
         public void BeginGateTrip(WorldId target,
             GalaxySubDestination sub)
         {
-            galaxySubDestination = sub;
+            // Build #516: Black Hole is space-area only.
+            galaxySubDestination = target == WorldId.BlackHole
+                ? GalaxySubDestination.SpaceArea : sub;
             BeginGateTrip(target);
         }
 
@@ -6531,7 +6573,9 @@ namespace Groundfire
         public void BeginKhadorTrip(WorldId target,
             GalaxySubDestination sub)
         {
-            galaxySubDestination = sub;
+            // Build #516: Black Hole is space-area only.
+            galaxySubDestination = target == WorldId.BlackHole
+                ? GalaxySubDestination.SpaceArea : sub;
             BeginKhadorTrip(target);
         }
 
@@ -7160,7 +7204,9 @@ namespace Groundfire
             {
                 points.Add(new Vector3(x, 250f, JumpGateSystem.SpaceCenterZ + 280f));
             }
-            Vector3 destArrival = JumpGateSystem.SpaceArrivalPositionFor(target);
+            Vector3 destArrival = target == WorldId.BlackHole
+                ? BlackHoleArea.ArrivalPosition
+                : JumpGateSystem.SpaceArrivalPositionFor(target);
             points.Add(destArrival);
             galaxyTripArmed = true;
             if (finalLeg)
@@ -7564,6 +7610,10 @@ namespace Groundfire
             {
                 sub = GalaxySubDestination.SpaceStation;
             }
+            if (target == WorldId.BlackHole)
+            {
+                sub = GalaxySubDestination.SpaceArea;
+            }
             Vector3 subPos;
             StationKind subKind;
             string subSuffix;
@@ -7576,7 +7626,9 @@ namespace Groundfire
                     subSuffix = " — Sky";
                     break;
                 case GalaxySubDestination.SpaceArea:
-                    subPos = JumpGateSystem.SpaceArrivalPositionFor(target);
+                    subPos = target == WorldId.BlackHole
+                        ? BlackHoleArea.ArrivalPosition
+                        : JumpGateSystem.SpaceArrivalPositionFor(target);
                     subKind = StationKind.Space;
                     subSuffix = " — Space";
                     break;
@@ -8161,7 +8213,9 @@ namespace Groundfire
                     {
                         Name = GalaxyTravel.DisplayName(target) + " — Space",
                         Kind = StationKind.Space,
-                        Position = JumpGateSystem.SpaceArrivalPositionFor(target),
+                        Position = target == WorldId.BlackHole
+                            ? BlackHoleArea.ArrivalPosition
+                            : JumpGateSystem.SpaceArrivalPositionFor(target),
                         ArriveRadius = 25f,
                         Town = WorldData.FirstTownFor(target),
                         World = target,

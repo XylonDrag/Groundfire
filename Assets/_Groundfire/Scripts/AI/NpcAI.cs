@@ -552,8 +552,15 @@ namespace Groundfire
             // the same, so no special case is needed.
             if (IsSpaceNpc)
             {
-                float centreX = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).x;
-                return Mathf.Clamp(x, centreX - SpaceRoamHalfX, centreX + SpaceRoamHalfX);
+                WorldId world = WorldData.WorldForX(transform.position.x);
+                float centreX = JumpGateSystem.StationPositionFor(world).x;
+                // Build #516: Black Hole aliens roam the big
+                // room (inset 200 m from its walls), not the
+                // standard 800 m space roam box.
+                float halfX = world == WorldId.BlackHole
+                    ? JumpGateSystem.BlackHoleSpaceHalfExtent - 200f
+                    : SpaceRoamHalfX;
+                return Mathf.Clamp(x, centreX - halfX, centreX + halfX);
             }
             if (IsStuntNpc)
             {
@@ -589,8 +596,12 @@ namespace Groundfire
             // space box in Z too (see ClampWorldX).
             if (IsSpaceNpc)
             {
-                float centreZ = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).z;
-                return Mathf.Clamp(z, centreZ - SpaceRoamHalfZ, centreZ + SpaceRoamHalfZ);
+                WorldId world = WorldData.WorldForX(transform.position.x);
+                float centreZ = JumpGateSystem.StationPositionFor(world).z;
+                float halfZ = world == WorldId.BlackHole
+                    ? JumpGateSystem.BlackHoleSpaceHalfExtent - 200f
+                    : SpaceRoamHalfZ;
+                return Mathf.Clamp(z, centreZ - halfZ, centreZ + halfZ);
             }
             if (IsStuntNpc)
             {
@@ -879,6 +890,34 @@ namespace Groundfire
         {
             IsVoidIncursion = true;
         }
+
+        // Build #516 (Jesse 2026-12-24): Black Hole alien
+        // fighter (the ID4 craft at The Black Hole and in
+        // Black Hole incursions). Its shots are purple energy
+        // plasma blasts — thick purple plasma spheres with a
+        // pale core — whatever faction colour it was dressed
+        // in. Mark AFTER SetFaction (which sets tracerColor).
+        public bool IsBlackHoleAlien { get; private set; }
+
+        public static readonly Color BlackHolePlasmaColor =
+            new Color(0.62f, 0.18f, 1f);
+
+        public void MarkBlackHoleAlien()
+        {
+            IsBlackHoleAlien = true;
+            tracerColor = BlackHolePlasmaColor;
+            if (tracerMaterial != null)
+            {
+                RaiderAI.SetFlatColor(tracerMaterial, tracerColor);
+            }
+            if (muzzleFlashRenderer != null
+                && muzzleFlashRenderer.material != null)
+            {
+                RaiderAI.SetFlatColor(
+                    muzzleFlashRenderer.material,
+                    BlackHolePlasmaColor);
+            }
+        }
         private bool voidIncursionDamageInProgress;
 
         /// <summary>Build #422: Void incursion strafing damage.
@@ -1003,7 +1042,7 @@ namespace Groundfire
         private void DropCarriedCargo()
         {
             if (cargoDropped || IsWingman || IsPracticeTarget
-                || IsVoidBoss)
+                || IsVoidBoss || IsStationaryBlackHoleDestroyer)
             {
                 return;
             }
@@ -1021,6 +1060,7 @@ namespace Groundfire
         private bool SignatureSuppressesMe()
         {
             return !IsWingman && !IsVoidBoss && !IsGiediHostile
+                && !IsStationaryBlackHoleDestroyer
                 && EquipmentEffects.SignatureSuppresses(Faction);
         }
         /// <summary>
@@ -1072,6 +1112,30 @@ namespace Groundfire
         public void MarkVoidBoss()
         {
             IsVoidBoss = true;
+        }
+
+        /// <summary>Build #516 follow-up (Jesse): one of the
+        /// nine ID4 City Destroyers ringing The Black Hole. It
+        /// sits completely still (no movement, no firing of its
+        /// own — its five ID4 fighters do the fighting), is
+        /// hostile-marked and destructible, and its death
+        /// reports to nobody (no spawner, police, standing,
+        /// cargo or respawn — BlackHoleArea owns the slot).</summary>
+        public bool IsStationaryBlackHoleDestroyer { get; private set; }
+        private Vector3 stationaryHoldPosition;
+        private float stationaryHoldYaw;
+
+        public void MarkStationaryBlackHoleDestroyer()
+        {
+            IsStationaryBlackHoleDestroyer = true;
+            stationaryHoldPosition = transform.position;
+            stationaryHoldYaw = transform.eulerAngles.y;
+            wasHostile = true;
+            CurrentState = NpcState.Wander;
+            SetMarkerHostile();
+            // Root is scaled down for the arena; keep the
+            // hostile marker readable above the disc.
+            markerBaseScale = 18f;
         }
 
         /// <summary>
@@ -1551,6 +1615,7 @@ namespace Groundfire
             standDownPosition.x += deltaX;
             repositionPoint.x += deltaX;
             practiceHoldPosition.x += deltaX;
+            stationaryHoldPosition.x += deltaX;
             proximityPassTarget.x += deltaX;
         }
 
@@ -1838,7 +1903,9 @@ namespace Groundfire
             // health pools (the player CAN destroy their own
             // wingman); the standing cost lands in Die, as for a
             // neutral.
-            if (IsWingman || IsVoidBoss || voidIncursionDamageInProgress)
+            if (IsWingman || IsVoidBoss
+                || IsStationaryBlackHoleDestroyer
+                || voidIncursionDamageInProgress)
             {
                 SyncHealth();
                 return;
@@ -2389,6 +2456,15 @@ namespace Groundfire
             {
                 UpdateMarker(dt);
                 KeepOutOfHangar();
+                return;
+            }
+            if (IsStationaryBlackHoleDestroyer)
+            {
+                transform.position = stationaryHoldPosition;
+                transform.rotation = Quaternion.Euler(
+                    0f, stationaryHoldYaw, 0f);
+                UpdateMarker(dt);
+                UpdateDarkGlowTick(dt);
                 return;
             }
             ResolvePendingShots();
@@ -4729,7 +4805,8 @@ namespace Groundfire
                 NpcAI npc = s_sepNpcs[i];
                 if (npc == null || (MonoBehaviour)npc == self
                     || npc.CurrentState == NpcState.Dead
-                    || npc.IsMoonNpc || npc.IsPracticeTarget || npc.IsWater)
+                    || npc.IsMoonNpc || npc.IsPracticeTarget || npc.IsWater
+                    || npc.IsStationaryBlackHoleDestroyer)
                 {
                     // 2026-12-03 (build #79): water NPCs never
                     // repel ground/air NPCs — the repulsion is
@@ -4786,7 +4863,8 @@ namespace Groundfire
                 NpcAI npc = s_sepNpcs[i];
                 if (npc == null || (MonoBehaviour)npc == self
                     || npc.CurrentState == NpcState.Dead
-                    || npc.IsMoonNpc || npc.IsPracticeTarget || npc.IsWater)
+                    || npc.IsMoonNpc || npc.IsPracticeTarget || npc.IsWater
+                    || npc.IsStationaryBlackHoleDestroyer)
                 {
                     continue;
                 }
@@ -6380,6 +6458,11 @@ namespace Groundfire
                     moonSpawner.OnMoonNpcDestroyed(this);
                 }
             }
+            else if (IsStationaryBlackHoleDestroyer)
+            {
+                // BlackHoleArea owns the slot; no spawner,
+                // police, standing or respawn report.
+            }
             else if (IsPracticeTarget)
             {
                 TargetRange.OnPracticeTargetDestroyed(this);
@@ -7036,6 +7119,19 @@ namespace Groundfire
             style.Core = Color.Lerp(tracerColor, Color.white,
                 0.55f);
             style.Glow = tracerColor;
+            if (IsBlackHoleAlien)
+            {
+                // Build #516 (Jesse): purple energy plasma
+                // blasts — fat purple plasma spheres with a
+                // pale violet core, not thin bolts.
+                style = new ShotStyle(ShotVisualKind.Sphere,
+                    new Color(0.88f, 0.72f, 1f),
+                    BlackHolePlasmaColor, 0.17f, 0.55f);
+                style.BurstCount = 3;
+                style.SegmentMetres = 16f;
+                style.GapMetres = 12f;
+                style.TravelSec = 0.30f;
+            }
             tracerFrom = from;
             tracerTo = to;
             tracerStyle = style;

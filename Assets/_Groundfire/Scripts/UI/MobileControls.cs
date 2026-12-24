@@ -9861,7 +9861,9 @@ namespace Groundfire
                     Position = new Vector2(
                         -384f + col * 128f, 228f - row * 76f),
                     Worlds = systems[i].Members,
-                    MemberLabel = count == 1 ? "1 planet"
+                    MemberLabel = systems[i].Name == "The Black Hole"
+                        ? "1 space area — no station, no planet"
+                        : count == 1 ? "1 planet"
                         : count + " planets",
                 };
             }
@@ -10105,6 +10107,11 @@ namespace Groundfire
             {
                 "Void Boss System",
             }));
+            // Build #516 (Jesse): The Black Hole — own region.
+            addPage("The Black Hole", byNames(new string[]
+            {
+                "The Black Hole",
+            }));
             addPage("Dune System", byNames(new string[]
             {
                 "Dune System",
@@ -10164,6 +10171,7 @@ namespace Groundfire
             // "Void Outpost" — it fell through to the
             // "Terran Outpost" default before.
             if (world == WorldId.VoidBoss) return "Void Outpost";
+            if (world == WorldId.BlackHole) return "The Black Hole";
             if (world == WorldId.Vossk) return "Vossk Outpost";
             if (world == WorldId.Nivelian) return "Nivelian Outpost";
             if (world == WorldId.Midorian) return "Midorian Outpost";
@@ -10424,7 +10432,7 @@ namespace Groundfire
             // Title.
             TryBuildChrome("GalaxyMap title", () =>
             {
-                Text titleText = CreateGalaxyMapLabel(panelObj.transform, "GALAXY MAP", 22);
+                Text titleText = CreateGalaxyMapLabel(panelObj.transform, "EXPLORE GALAXY", 22); // build #516 regions
                 RectTransform titleRect = titleText.rectTransform;
                 titleRect.anchorMin = new Vector2(0f, 1f);
                 titleRect.anchorMax = new Vector2(1f, 1f);
@@ -11068,6 +11076,79 @@ namespace Groundfire
         // current system is marked YOU ARE HERE and tinted
         // gold. Tap a link to open that subpage; BACK on a
         // subpage returns here.
+        private static readonly System.Collections.Generic.Dictionary<string, Sprite>
+            s_galaxyRegionSprites =
+                new System.Collections.Generic.Dictionary<string, Sprite>();
+
+        // Build #516: procedural galaxy image per region
+        // (current category), tinted by its first system's
+        // accent; deterministic per title, cached. No
+        // downloaded art, so no new credit is owed.
+        private static Sprite GalaxyRegionSprite(GalaxyMapPage region)
+        {
+            Sprite cached;
+            if (s_galaxyRegionSprites.TryGetValue(region.Title, out cached))
+            {
+                return cached;
+            }
+            Color accent = region.Systems.Length > 0
+                ? GalaxySystems[region.Systems[0]].AccentColor
+                : new Color(0.4f, 0.6f, 1f, 1f);
+            if (region.Title == "The Black Hole")
+            {
+                accent = new Color(1f, 0.62f, 0.18f, 1f);
+            }
+            const int w = 256;
+            const int h = 96;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.name = "GalaxyRegion_" + region.Title;
+            int seed = 17;
+            foreach (char c in region.Title) seed = seed * 31 + c;
+            System.Random rng = new System.Random(seed);
+            float cx = w * (0.32f + (float)rng.NextDouble() * 0.36f);
+            float cy = h * (0.38f + (float)rng.NextDouble() * 0.24f);
+            Color[] px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x - cx) / (w * 0.42f);
+                    float dy = (y - cy) / (h * 0.62f);
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float nebula = Mathf.Exp(-r * r * 2.6f);
+                    float band = Mathf.Exp(-Mathf.Abs(dy - dx * 0.35f) * 3.2f)
+                        * Mathf.Exp(-r * 1.4f);
+                    Color col = new Color(0.015f, 0.02f, 0.05f, 1f);
+                    col += accent * (nebula * 0.55f + band * 0.35f);
+                    col += new Color(1f, 0.92f, 0.75f, 0f)
+                        * Mathf.Exp(-r * r * 14f) * 0.9f;
+                    if (region.Title == "The Black Hole")
+                    {
+                        // Dark core inside the bright disk ring.
+                        float ring = Mathf.Exp(
+                            -Mathf.Pow(r - 0.34f, 2f) * 55f);
+                        col += new Color(1f, 0.72f, 0.3f, 0f) * ring;
+                        if (r < 0.24f) col = Color.black;
+                    }
+                    col.a = 0.96f;
+                    px[y * w + x] = col;
+                }
+            }
+            for (int i = 0; i < 260; i++)
+            {
+                int x = rng.Next(w);
+                int y = rng.Next(h);
+                float b = 0.35f + (float)rng.NextDouble() * 0.65f;
+                px[y * w + x] = new Color(b, b, b, 1f);
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            Sprite sprite = Sprite.Create(tex,
+                new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f));
+            s_galaxyRegionSprites[region.Title] = sprite;
+            return sprite;
+        }
+
         private void RebuildGalaxyMainView(WorldId current)
         {
             int currentSystem = GalaxySystemIndexFor(current);
@@ -11105,7 +11186,8 @@ namespace Groundfire
                             ? "  •  YOU ARE HERE" : "");
                     Button link = CreateGalaxyMapTextButton(
                         galaxyMapContent,
-                        "GalaxyMainLink" + p, label, 17,
+                        "GalaxyMainLink" + p, label,
+                        count > 18 ? 13 : 17,
                         GalaxyMainLinkSize(count, dunePage >= 0));
                     RectTransform linkRect =
                         link.GetComponent<RectTransform>();
@@ -11114,16 +11196,22 @@ namespace Groundfire
                     linkRect.pivot = new Vector2(0.5f, 0.5f);
                     linkRect.anchoredPosition =
                         GalaxyMainLinkPosition(p, count, dunePage);
-                    if (here)
-                    {
-                        Image linkImage =
-                            link.GetComponent<Image>();
-                        linkImage.color =
-                            new Color(0.35f, 0.26f, 0.08f, 0.95f);
-                        ColorBlock colors = link.colors;
-                        colors.normalColor = linkImage.color;
-                        link.colors = colors;
-                    }
+                    // Build #516 (Jesse): Explore Galaxy —
+                    // regions are the current categories, each
+                    // link is a galaxy image for that region;
+                    // tapping the image opens the region.
+                    Image regionImage = link.GetComponent<Image>();
+                    regionImage.sprite = GalaxyRegionSprite(category);
+                    regionImage.color = here
+                        ? new Color(1f, 0.9f, 0.55f, 1f)
+                        : Color.white;
+                    ColorBlock linkColors = link.colors;
+                    linkColors.normalColor = regionImage.color;
+                    linkColors.highlightedColor =
+                        new Color(1.15f, 1.15f, 1.15f, 1f);
+                    linkColors.pressedColor =
+                        new Color(0.85f, 0.55f, 0.10f, 1f);
+                    link.colors = linkColors;
                     link.onClick.AddListener(delegate
                     {
                         OnGalaxyCategoryLinkTapped(page);
@@ -11530,8 +11618,8 @@ namespace Groundfire
             {
                 galaxyPageIndicatorText.gameObject.SetActive(!detail);
                 galaxyPageIndicatorText.text = main
-                    ? "Main Galaxy Map  •  "
-                        + GalaxyMapPages.Length + " categories"
+                    ? "Explore Galaxy  •  "
+                        + GalaxyMapPages.Length + " regions"
                     : GalaxyMapPages[galaxyMapPage].Title
                         + "  •  Page " + (galaxyMapPage + 1)
                         + " / " + GalaxyMapPages.Length;
@@ -11540,7 +11628,7 @@ namespace Groundfire
             {
                 galaxyPageTitleText.gameObject.SetActive(!detail);
                 galaxyPageTitleText.text = main
-                    ? "Choose a category"
+                    ? "Choose a region"
                     : GalaxyMapPages[galaxyMapPage].Title;
             }
             HideGalaxyLegend();
@@ -12220,7 +12308,9 @@ namespace Groundfire
             // the planet cells in Refresh below.
             galaxySubDestination = world == WorldId.VoidBoss
                 ? TargetLockSystem.GalaxySubDestination.SpaceStation
-                : TargetLockSystem.GalaxySubDestination.PlanetGround;
+                : world == WorldId.BlackHole
+                    ? TargetLockSystem.GalaxySubDestination.SpaceArea
+                    : TargetLockSystem.GalaxySubDestination.PlanetGround;
             RefreshGalaxySubDestinationButtons();
             RefreshGalaxyKhadorButtonLabel();
             if (galaxyTravelPromptTitle != null)
@@ -12318,6 +12408,7 @@ namespace Groundfire
         private void RefreshGalaxySubDestinationButtons()
         {
             bool noPlanet = galaxyTravelPromptWorld == WorldId.VoidBoss;
+            bool spaceOnly = galaxyTravelPromptWorld == WorldId.BlackHole;
             for (int i = 0; i < galaxySubDestinationButtons.Length; i++)
             {
                 Button b = galaxySubDestinationButtons[i];
@@ -12325,7 +12416,8 @@ namespace Groundfire
                 {
                     continue;
                 }
-                b.interactable = !(noPlanet && i < 2);
+                b.interactable = !(noPlanet && i < 2)
+                    && !(spaceOnly && i != 2);
                 ColorBlock colors = b.colors;
                 colors.normalColor =
                     i == (int)galaxySubDestination

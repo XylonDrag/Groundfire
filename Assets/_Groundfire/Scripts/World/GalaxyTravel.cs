@@ -375,7 +375,7 @@ namespace Groundfire
 
         private static HomeworldInfo[] BuildHomeworlds()
         {
-            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length + 1]; // build #416: + Void Boss
+            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length + 2]; // build #416: + Void Boss; #516: + The Black Hole
             for (int i = 0; i < BaseHomeworlds.Length; i++)
             {
                 all[i] = BaseHomeworlds[i];
@@ -437,13 +437,23 @@ namespace Groundfire
                         RowColor = new Color(accent.r*0.35f, accent.g*0.35f, accent.b*0.35f, 0.85f),
                         AccentColor = accent };
             }
-            all[all.Length - 1] = new HomeworldInfo
+            all[all.Length - 2] = new HomeworldInfo
             {
                 Id = WorldId.VoidBoss,
                 Name = "Void Boss Station",
                 Subtitle = "1 station — defeat the Void Dragon Boss",
                 RowColor = new Color(0.19f, 0.13f, 0.19f, 0.85f),
                 AccentColor = new Color(1f, 0.25f, 0.85f, 1f),
+            };
+            // Build #516 (Jesse): The Black Hole — one space
+            // area, no station, no planet.
+            all[all.Length - 1] = new HomeworldInfo
+            {
+                Id = WorldId.BlackHole,
+                Name = "The Black Hole",
+                Subtitle = "Space area — no station, no planet",
+                RowColor = new Color(0.05f, 0.03f, 0.02f, 0.85f),
+                AccentColor = new Color(1f, 0.72f, 0.25f, 1f),
             };
             return all;
         }
@@ -689,7 +699,7 @@ namespace Groundfire
             // Occular, Old Ones, Aqua, Void, Dune. 49 systems.
             SystemInfo[] all = new SystemInfo[
                 2 + Gof2Data.Systems.Length + NeoxData.Systems.Length + ExtraData.Systems.Length
-                + (BaseSystems.Length - 3) + 2]; // build #416: + Void Boss
+                + (BaseSystems.Length - 3) + 3]; // build #416: + Void Boss; #516: + The Black Hole
             all[0] = BaseSystems[0]; // Sol
             all[1] = BaseSystems[1]; // Astere
             int at = 2;
@@ -748,12 +758,22 @@ namespace Groundfire
                 MemberNames = memberNames,
                 AccentColor = DuneData.Planets[0].AccentColor,
             };
-            all[at] = new SystemInfo
+            all[at++] = new SystemInfo
             {
                 Name = "Void Boss System",
                 Members = new WorldId[] { WorldId.VoidBoss },
                 MemberNames = new string[] { "Void Boss Station" },
                 AccentColor = new Color(1f, 0.25f, 0.85f, 1f),
+            };
+            // Build #516 (Jesse): The Black Hole gets its own
+            // system (and its own Galaxy Map category page —
+            // standing rule for systems in no existing category).
+            all[at] = new SystemInfo
+            {
+                Name = "The Black Hole",
+                Members = new WorldId[] { WorldId.BlackHole },
+                MemberNames = new string[] { "The Black Hole" },
+                AccentColor = new Color(1f, 0.72f, 0.25f, 1f),
             };
             return all;
         }
@@ -1198,7 +1218,7 @@ namespace Groundfire
             // and non-adjacent spans alike (a direct trip flies
             // straight through the worlds in between).
             WorldId lo = WorldData.WorldOffsetFor(from) <= WorldData.WorldOffsetFor(to) ? from : to;
-            return JumpGateSystem.SpaceCenterXFor(lo) + JumpGateSystem.SpaceHalfExtent;
+            return JumpGateSystem.SpaceCenterXFor(lo) + JumpGateSystem.SpaceHalfExtentFor(lo);
         }
 
         public static float CorridorMaxXFor(WorldId from, WorldId to)
@@ -1208,7 +1228,7 @@ namespace Groundfire
             // (centre - 1000). Same answers as the old if-chain
             // for every existing pair.
             WorldId hi = WorldData.WorldOffsetFor(from) >= WorldData.WorldOffsetFor(to) ? from : to;
-            return JumpGateSystem.SpaceCenterXFor(hi) - JumpGateSystem.SpaceHalfExtent;
+            return JumpGateSystem.SpaceCenterXFor(hi) - JumpGateSystem.SpaceHalfExtentFor(hi);
         }
 
         /// <summary>Transit clamp (both space boxes) for a trip
@@ -1227,7 +1247,7 @@ namespace Groundfire
             // (centre - 1000). Same answers as the old if-chain
             // for every existing pair.
             WorldId lo = WorldData.WorldOffsetFor(from) <= WorldData.WorldOffsetFor(to) ? from : to;
-            return JumpGateSystem.SpaceCenterXFor(lo) - JumpGateSystem.SpaceHalfExtent;
+            return JumpGateSystem.SpaceCenterXFor(lo) - JumpGateSystem.SpaceHalfExtentFor(lo);
         }
 
         public static float TransitClampMaxXFor(WorldId from, WorldId to)
@@ -1237,7 +1257,7 @@ namespace Groundfire
             // (centre + 1000). Same answers as the old if-chain
             // for every existing pair.
             WorldId hi = WorldData.WorldOffsetFor(from) >= WorldData.WorldOffsetFor(to) ? from : to;
-            return JumpGateSystem.SpaceCenterXFor(hi) + JumpGateSystem.SpaceHalfExtent;
+            return JumpGateSystem.SpaceCenterXFor(hi) + JumpGateSystem.SpaceHalfExtentFor(hi);
         }
 
         /// <summary>True while a cross-world trip is active. Set
@@ -1434,8 +1454,9 @@ namespace Groundfire
             // 2026-12-07 (build #251): the box is centred on
             // SpaceCenterZ (550) now, not on z=0 — the whole
             // space layer moved rigidly by (-9550, +550).
-            return Mathf.Abs(pos.x - centreX) <= JumpGateSystem.SpaceHalfExtent
-                && Mathf.Abs(pos.z - JumpGateSystem.SpaceCenterZ) <= JumpGateSystem.SpaceHalfExtent;
+            float half = JumpGateSystem.SpaceHalfExtentFor(world);
+            return Mathf.Abs(pos.x - centreX) <= half
+                && Mathf.Abs(pos.z - JumpGateSystem.SpaceCenterZ) <= half;
         }
 
         /// <summary>Is this position on the given world's ground

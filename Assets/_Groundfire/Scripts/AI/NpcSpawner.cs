@@ -143,6 +143,58 @@ namespace Groundfire
             return npcObject;
         }
 
+        /// <summary>Build #516 (Jesse 2026-12-24): one Black
+        /// Hole incursion fighter — an alien ID4 craft, flying,
+        /// hostile from spawn, emerging at the portal point,
+        /// firing purple energy plasma blasts. Same incursion
+        /// marking as the Void ships, so destroying it pays
+        /// the same 500 cr (Jewel's call, flagged).</summary>
+        public GameObject SpawnBlackHoleIncursionNpc(
+            Vector3 spawnPosition)
+        {
+            VehicleId id = VehicleId.AlienFighterID4;
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Black Hole "
+                    + "incursion build failed (skipped): "
+                    + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+            npcObject.name = "BlackHoleIncursion_ID4";
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+            npcAI.Setup(spawnPosition, true, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * PlayerMaxHealth());
+            npcAI.ApplyDarkGlow(World);
+            npcAI.SetFaction(FactionId.Voids);
+            npcAI.MarkBlackHoleAlien();
+            npcAI.OwningSpawner = this;
+            npcAI.MarkVoidIncursion();
+            npcAI.StartHostile();
+            activeNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
+            return npcObject;
+        }
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
         // population per world. Awake runs synchronously inside
         // AddComponent, so EnsureVossk stages the world in

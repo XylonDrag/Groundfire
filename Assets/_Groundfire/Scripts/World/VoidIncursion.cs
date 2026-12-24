@@ -19,6 +19,21 @@
 // Excluded: Void Boss system (no planet). Every other planet —
 // water and Void itself included — can be hit.
 //
+// Build #516 (Jesse 2026-12-24): Black Hole incursions
+// alternate with the Void incursions on the same timer —
+// Void, then Black Hole, then Void... In a Black Hole
+// incursion 15 alien ID4 fighter craft invade the current
+// planet, emerging from the portal and strafing the ground
+// with purple energy plasma blasts (NpcAI.MarkBlackHoleAlien;
+// the same purple fire as the fighters at The Black Hole).
+// Same planet rules/exclusions as the Void incursions (main
+// menu, space, underground, docked, Dune system, Void Boss /
+// Black Hole space areas). HUD message names the invasion;
+// the recorded announcement voice is Void-specific, so Black
+// Hole incursions play no announcement clip (flagged).
+// First incursion of a session is Void, as before (Jewel's
+// call, flagged); alternation persists across planets.
+//
 // Build #427 (Jesse 2026-12-19): "The void incursions should not
 // happen in the dune system." All 24 Dune worlds (Arrakis..Sikun,
 // WorldData.IsDuneWorld) are excluded: no timer, no wormhole, no
@@ -49,6 +64,8 @@ namespace Groundfire
         public const float RepeatMinSeconds = 240f;
         public const float RepeatMaxSeconds = 420f;
         public const int ShipCount = 5;
+        // Build #516 (Jesse): Black Hole incursion size.
+        public const int BlackHoleShipCount = 15;
         public const float WormholeOpenSeconds = 2.5f;
         public const float ShipStaggerSeconds = 0.7f;
         public const float StrafeIntervalSeconds = 1.1f;
@@ -71,6 +88,11 @@ namespace Groundfire
         private float nextIncursionAt = -1f;
         private float incursionStartAt = -1f;
         private int shipsSpawned;
+        // Build #516: incursion kind alternates Void / Black
+        // Hole. nextIsBlackHole flips at every BeginIncursion.
+        private bool nextIsBlackHole;
+        private bool incursionIsBlackHole;
+        private int incursionShipCount = ShipCount;
         private Vector3 wormholePos;
         private WorldId incursionWorld;
         private readonly List<NpcAI> ships = new List<NpcAI>();
@@ -135,7 +157,8 @@ namespace Groundfire
             {
                 return false;
             }
-            if (GameManager.CurrentWorld == WorldId.VoidBoss)
+            if (GameManager.CurrentWorld == WorldId.VoidBoss
+                || GameManager.CurrentWorld == WorldId.BlackHole)
             {
                 return false;
             }
@@ -258,6 +281,10 @@ namespace Groundfire
             wormholePos = new Vector3(x, groundY + 95f, z);
             incursionWorld = GameManager.CurrentWorld;
             incursionStartAt = now;
+            incursionIsBlackHole = nextIsBlackHole;
+            nextIsBlackHole = !nextIsBlackHole;
+            incursionShipCount = incursionIsBlackHole
+                ? BlackHoleShipCount : ShipCount;
             shipsSpawned = 0;
             ships.Clear();
             nextStrafeAt = now + WormholeOpenSeconds + 1f;
@@ -273,17 +300,33 @@ namespace Groundfire
             string planet = GalaxyTravel.DisplayName(incursionWorld);
             if (HUD.Instance != null)
             {
-                HUD.Instance.ShowMessage(
-                    "VOID INCURSION — a wormhole has opened over "
-                    + planet + "! Void ships are attacking the ground!",
-                    7f);
-                // Build #463 (Jesse): the announcer's profile
-                // picture beside the incursion toast, for the
-                // toast's 7 s (the announcement voice plays with it).
-                HUD.Instance.ShowVoicePortrait(
-                    "VoicePortraits/Announcer", 7f, 0f);
+                if (incursionIsBlackHole)
+                {
+                    HUD.Instance.ShowMessage(
+                        "BLACK HOLE INCURSION — unknown alien "
+                        + "fighters are invading " + planet
+                        + "! Fifteen of them, firing purple "
+                        + "plasma!", 7f);
+                }
+                else
+                {
+                    HUD.Instance.ShowMessage(
+                        "VOID INCURSION — a wormhole has opened over "
+                        + planet + "! Void ships are attacking the ground!",
+                        7f);
+                    // Build #463 (Jesse): the announcer's profile
+                    // picture beside the incursion toast, for the
+                    // toast's 7 s (the announcement voice plays with it).
+                    HUD.Instance.ShowVoicePortrait(
+                        "VoicePortraits/Announcer", 7f, 0f);
+                }
             }
-            PlayAnnouncement();
+            // Announcement clips are Void-specific; Black Hole
+            // incursions get the HUD message only (flagged).
+            if (!incursionIsBlackHole)
+            {
+                PlayAnnouncement();
+            }
         }
 
         private void PlayAnnouncement()
@@ -316,15 +359,21 @@ namespace Groundfire
             }
             float t = now - incursionStartAt;
             // Ships emerge staggered while the hole is open.
-            while (shipsSpawned < ShipCount
+            while (shipsSpawned < incursionShipCount
                 && t >= 0.6f + shipsSpawned * ShipStaggerSeconds)
             {
                 SpawnShip(shipsSpawned);
                 shipsSpawned++;
             }
             float open = Mathf.Clamp01(t / WormholeOpenSeconds);
-            float close = t > 9f
-                ? Mathf.Clamp01(1f - (t - 9f) / 2f) : 1f;
+            // Portal stays open until the last ship is out
+            // (15 Black Hole fighters take ~11 s to emerge);
+            // Void timing unchanged (close from 9 s).
+            float closeStart = Mathf.Max(9f,
+                0.6f + incursionShipCount * ShipStaggerSeconds
+                + 1.5f);
+            float close = t > closeStart
+                ? Mathf.Clamp01(1f - (t - closeStart) / 2f) : 1f;
             float scale = Mathf.Max(0.01f, open * close);
             if (wormholeObj != null)
             {
@@ -345,8 +394,8 @@ namespace Groundfire
             // hole has closed; the repeat timer already runs.
             ships.RemoveAll(s => s == null
                 || s.CurrentState == NpcState.Dead);
-            if (shipsSpawned >= ShipCount && ships.Count == 0
-                && t > 11f)
+            if (shipsSpawned >= incursionShipCount
+                && ships.Count == 0 && t > closeStart + 2f)
             {
                 incursionStartAt = -1f;
                 if (wormholeObj != null)
@@ -375,8 +424,11 @@ namespace Groundfire
             Vector3 offset = new Vector3(
                 Random.Range(-18f, 18f), Random.Range(-8f, 8f),
                 Random.Range(-18f, 18f));
-            GameObject obj = spawner.SpawnVoidIncursionNpc(
-                wormholePos + offset);
+            GameObject obj = incursionIsBlackHole
+                ? spawner.SpawnBlackHoleIncursionNpc(
+                    wormholePos + offset)
+                : spawner.SpawnVoidIncursionNpc(
+                    wormholePos + offset);
             if (obj != null)
             {
                 NpcAI ai = obj.GetComponent<NpcAI>();
@@ -429,7 +481,8 @@ namespace Groundfire
                 target.y = TerrainGenerator.SampleHeight(
                     target.x, target.z) + 1f;
             }
-            FireTracer(from, target, now);
+            FireTracer(from, target, now,
+                incursionIsBlackHole);
         }
 
         private NpcAI NearestGroundNpc(Vector3 from)
@@ -457,7 +510,8 @@ namespace Groundfire
             return best;
         }
 
-        private void FireTracer(Vector3 from, Vector3 to, float now)
+        private void FireTracer(Vector3 from, Vector3 to, float now,
+            bool blackHolePlasma)
         {
             LineRenderer line = null;
             for (int i = 0; i < tracers.Count; i++)
@@ -477,6 +531,7 @@ namespace Groundfire
                 line.positionCount = 2;
                 line.startWidth = 0.35f;
                 line.endWidth = 0.18f;
+                line.numCapVertices = 4;
                 line.useWorldSpace = true;
                 Shader shader = Shader.Find(
                     "Universal Render Pipeline/Unlit");
@@ -489,6 +544,17 @@ namespace Groundfire
                 }
                 tracers.Add(line);
                 tracerUntil.Add(now + 0.16f);
+            }
+            // Build #516: Black Hole ground strikes are fat
+            // purple plasma; Void strikes keep their colour.
+            line.startWidth = blackHolePlasma ? 0.55f : 0.35f;
+            line.endWidth = blackHolePlasma ? 0.30f : 0.18f;
+            if (line.material != null)
+            {
+                line.material.SetColor("_BaseColor",
+                    blackHolePlasma
+                        ? NpcAI.BlackHolePlasmaColor
+                        : new Color(0.85f, 0.35f, 1f));
             }
             line.SetPosition(0, from);
             line.SetPosition(1, to);

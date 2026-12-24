@@ -1076,6 +1076,25 @@ namespace Groundfire
             s_voidBossBuilt = true;
         }
 
+        private static bool s_blackHoleBuilt;
+
+        /// <summary>Build #516 (Jesse): The Black Hole — star
+        /// shell + nebula + its system jumpgate only. NO
+        /// planet, NO station, NO dock zone, NO return gate.
+        /// The hole mesh + fighters are BlackHoleArea's.</summary>
+        public static void EnsureBlackHole()
+        {
+            if (s_blackHoleBuilt) return;
+            if (instance == null)
+            {
+                Ensure();
+            }
+            instance.BuildStarShell(WorldId.BlackHole);
+            instance.BuildNebulaShell(WorldId.BlackHole);
+            instance.BuildSystemGate(WorldId.BlackHole);
+            s_blackHoleBuilt = true;
+        }
+
         private void BuildVoid()
         {
             BuildStarShell(WorldId.Void);
@@ -3538,7 +3557,7 @@ namespace Groundfire
         {
             int id = (int)world;
             if (Gof2Data.IsGinoyaWorld(world)) return "Ginoya";
-            if (world == WorldId.VoidBoss) return "VoidBoss";
+            if (world == WorldId.VoidBoss || world == WorldId.BlackHole) return "VoidBoss";
             if (world == WorldId.Void) return "Void";
             if (world == WorldId.Kaamo) return "Kaamo";
             if (id >= 28 && id <= 51) return "Dune";
@@ -4078,7 +4097,7 @@ namespace Groundfire
             // (a descent to it loaded generated terrain under
             // the system, ALT 2 m over land that must not
             // exist).
-            if (host == WorldId.VoidBoss) return;
+            if (host == WorldId.VoidBoss || host == WorldId.BlackHole) return;
             for (int i = 0; i < neighborBodies.Count; i++)
             {
                 if (neighborBodies[i].IsHomePlanet
@@ -4153,7 +4172,7 @@ namespace Groundfire
             WorldId current = GameManager.CurrentWorld;
             // Build #417 (Jesse): no planet below the Void
             // Boss system — descent never starts there.
-            if (current == WorldId.VoidBoss) return false;
+            if (current == WorldId.VoidBoss || current == WorldId.BlackHole) return false;
             NeighborBody home = instance.HomePlanetBody(current);
             if (home == null)
             {
@@ -4178,7 +4197,7 @@ namespace Groundfire
             WorldId neighbor, out Vector3 center)
         {
             center = Vector3.zero;
-            if (instance == null || host == WorldId.VoidBoss)
+            if (instance == null || host == WorldId.VoidBoss || host == WorldId.BlackHole)
             {
                 return false;
             }
@@ -4245,7 +4264,7 @@ namespace Groundfire
         {
             // Build #417 (Jesse): no planet, no neighbour
             // discs in the Void Boss system.
-            if (host == WorldId.VoidBoss) return;
+            if (host == WorldId.VoidBoss || host == WorldId.BlackHole) return;
             EnsureHomePlanetBody(host);
             if (neighborHostsBuilt.Contains(host))
             {

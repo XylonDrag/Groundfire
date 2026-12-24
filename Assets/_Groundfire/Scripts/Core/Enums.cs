@@ -64,7 +64,11 @@ namespace Groundfire
         Gof1Vega15, Gof1Phoebos, Gof1Isinor12, Gof1Walhalla, Gof1IhIv, Gof1OdoruX, Gof1QSigruo, Gof1JeRe9, Gof1Arcturius, Gof1HweNroh2, Gof1Egayo, Gof1Nousys, Gof1Veneno, Gof1EkugudiDecimus, Gof1Stellar, Gof1StMartin, Gof1AbewaSecundus, Gof1Osome, Gof1SyacNyopua, Gof1Rift, Gof1Oyakia, Gof1Aikag9, Gof1NoassV, Gof1AfoarVii, Gof1ZionIi, Gof1Dotajou, Gof1Eop7, Gof1Gyro, Gof1Buk, Gof1AfosaoQuintus, Gof1Lequidi2, Gof1Efuku, Gof1Upoha, Gof1BoTeyV, Gof1Ruhisa, Gof1Danube, Gof1Platon, Gof1ErumSeaLambda, Gof1Trup, Gof1Agum9, Gof1Leria, Gof1Messina, Gof1BawQuio, Gof1Rahui, Gof1Alexandria, Gof1Valkyrie, Gof1EypXi, Gof1KoXoEpsilon, Gof1Tetuo7, Gof1LuoyIv, Gof1Mekka, Gof1Saggitarius, Gof1Koiss, Gof1Figawa4, Gof1OppayX, Gof1Nautilus, Gof1NewChicago, Gof1Idufae6, Gof1OtaruaOctavus, Gof1LordNelson, Gof1ZuxeGo, Gof1Pertess, Gof1Ness, Gof1Hazeka, Gof1Tomabori6, Gof1KatarIv, Gof1UzerIx, Gof1VascoDaGama, Gof1Iary, Gof1OmariMu, Gof1Kagoshima, Gof1Irotexo, Gof1PugeJoTertius, Gof1AudoaruVii, Gof1PortRoyal, Gof1PolpuRik, Gof1Itnou, Gof1Byac, Gof1UsohaNonus, Gof1Majesty, Gof1JokXor, Gof1KaxoIi, Gof1Uanuaquo, Gof1CehLibSextus, Gof1MurnmulPlanet1, Gof1MurnmulPlanet2, Gof1MurnmulPlanet3, Gof1MurnmulPlanet4, Gof1KutoquialPlanet1, Gof1KutoquialPlanet2, Gof1HeliosPlanet1, Gof1HeliosPlanet2, Gof1HeliosPlanet3, Gof1NoleralaPlanet1, Gof1NoleralaPlanet2, Gof1NoleralaPlanet3, Gof1CookPlanet1, Gof1CookPlanet2, Gof1CookPlanet3, Gof1CookPlanet4, Gof1UnkoPlanet1, Gof1UnkoPlanet2, Gof1UnkoPlanet3, Gof1Murrawain, Gof1KumbegoPlanet1, Gof1KumbegoPlanet2, Gof1KumbegoPlanet3, Gof1KumbegoPlanet4, Gof1CasiopeiaPlanet1, Gof1CasiopeiaPlanet2, Gof1CasiopeiaPlanet3, Gof1VespucciPlanet1, Gof1VespucciPlanet2, Gof1AlumeriamPlanet1, Gof1AlumeriamPlanet2, Gof1NumongenPlanet1, Gof1NumongenPlanet2, Gof1NumongenPlanet3, Gof1Nulu, Gof1UngeikalaPlanet1, Gof1UngeikalaPlanet2, Gof1UngeikalaPlanet3, Gof1Kumerapa, Gof1Monminda, Gof1NulakaiPlanet1, Gof1NulakaiPlanet2, Gof1NulakaiPlanet3, Gof1NulakaiPlanet4, Gof1NulakaiPlanet5, Gof1TjeykPlanet1, Gof1TjeykPlanet2, Gof1OogutoquiPlanet1, Gof1OogutoquiPlanet2, Gof1Lupus, Gof1MurnePlanet1, Gof1MurnePlanet2, Gof1MurnePlanet3, Gof1MurnePlanet4, Gof1NamakorowPlanet1, Gof1NamakorowPlanet2, Gof1KutoraminPlanet1, Gof1KutoraminPlanet2, Gof1KutoraminPlanet3, Gof1MitiungarPlanet1, Gof1MitiungarPlanet2, Gof1MitiungarPlanet3, Gof1Onuji, Gof1NoleromiPlanet1, Gof1NoleromiPlanet2, Gof1ArumaPlanet1, Gof1ArumaPlanet2, Gof1ArumaPlanet3, Gof1MudadindaPlanet1, Gof1MudadindaPlanet2, Gof1MudadindaPlanet3, Gof1MarePlanet1, Gof1MarePlanet2, Gof1MitjaliPlanet1, Gof1MitjaliPlanet2, Gof1Buriamako, Gof1MurnmoromPlanet1, Gof1MurnmoromPlanet2, Gof1OogutjeriPlanet1, Gof1OogutjeriPlanet2, Gof1PeesovPlanet1, Gof1PeesovPlanet2, Gof1PeesovPlanet3, Gof1MuriPlanet1, Gof1MuriPlanet2, Gof1TorosPlanet1, Gof1TorosPlanet2, Gof1Kudijeya, Gof1MurraparaPlanet1, Gof1MurraparaPlanet2, Gof1MurraparaPlanet3, Gof1NumbegoPlanet1, Gof1NumbegoPlanet2, Gof1NumbegoPlanet3, Gof1ZaiphabPlanet1, Gof1ZaiphabPlanet2, Gof1MitiuPlanet1, Gof1MitiuPlanet2, Gof1MitiuPlanet3, Gof1MitiuPlanet4, Gof1UnkoriallPlanet1, Gof1UnkoriallPlanet2, Gof1UnkoriallPlanet3, Gof1UnkoriallPlanet4, Gof1Murraonge, Gof1OuduaraonPlanet1, Gof1OuduaraonPlanet2, Gof1UngbuPlanet1, Gof1UngbuPlanet2, Gof1Inniu, Gof1NumPlanet1, Gof1NumPlanet2, Gof1NumPlanet3, Gof1KopereyaPlanet1, Gof1KopereyaPlanet2, Gof1KopereyaPlanet3, Gof1KopereyaPlanet4, Gof1KopereyaPlanet5, Gof1AloiPlanet1, Gof1AloiPlanet2, Gof1AloiPlanet3, Gof1AloiPlanet4, Gof1Murnminje, Gof1NgaraiyauPlanet1, Gof1NgaraiyauPlanet2, Gof1NgaraiyauPlanet3, Gof1Montorpun, Gof1FuryPlanet1, Gof1FuryPlanet2, Gof1FuryPlanet3, Gof1NordaparePlanet1, Gof1NordaparePlanet2, Gof1NordaparePlanet3, Gof1NordaparePlanet4, Gof1NordaparePlanet5, Gof1NumbaiPlanet1, Gof1NumbaiPlanet2, Gof1MinguPlanet1, Gof1MinguPlanet2, Gof1MinguPlanet3, Gof1Aries, Gof1NulPlanet1, Gof1NulPlanet2, Gof1MonakoraPlanet1, Gof1MonakoraPlanet2, Gof1Virgo, Gof1MukallontPlanet1, Gof1MukallontPlanet2, Gof1MukallontPlanet3, Gof1Turnminn, Gof1UngarbukaPlanet1, Gof1UngarbukaPlanet2, Gof1MirowaPlanet1, Gof1MirowaPlanet2, Gof1MirowaPlanet3, Gof1NungayaPlanet1, Gof1NungayaPlanet2, Gof1NungayaPlanet3, Gof1NungayaPlanet4, AlliancesTerranHomeSystem, AlliancesNivelianHomeSystem, AlliancesVosskHomeSystem, AlliancesShroudNebula, AlliancesInnerRealm, AlliancesVoidCluster, AlliancesBajeefawio1, AlliancesCitadel, DeepKappaColonialNavy, DeepKappaRebel, DeepKappaPirate, DeepKappaAquarianMysteriousMarineSpecies,
         // Build #416 (Jesse 2026-12-19): Void Boss system —
         // no planet, one Void-copy station, one boss NPC.
-        VoidBoss = 466 }
+        VoidBoss = 466,
+        // Build #516 (Jesse 2026-12-24): The Black Hole — one
+        // space area, no station, no planet, giant black hole
+        // + 15 ID4 alien fighters spawning out of it.
+        BlackHole = 467 }
 
     // 2026-12-02 (Jesse: galaxy map, build 16 world layer): the
     // Vossk mirror towns, APPENDED (never insert — the int values
@@ -1143,9 +1147,9 @@ namespace Groundfire
                     GenericTown(world, 17), GenericTown(world, 18),
                 };
             }
-            if (world == WorldId.VoidBoss)
+            if (world == WorldId.VoidBoss || world == WorldId.BlackHole)
             {
-                // Build #416: no planet, no ground towns.
+                // Build #416/#516: no planet, no ground towns.
                 return new TownId[0];
             }
             if (world == WorldId.Water)
@@ -1571,6 +1575,7 @@ namespace Groundfire
             // 69200, Nivelian ocean west 70800 → 70000).
             // 2026-12-13 (build #383): Pluto/Earth midpoint
             // 530000 joins the chain (twenty-eight worlds).
+            if (x >= 9330000f - OriginX) return WorldId.BlackHole;
             if (x >= 9310000f - OriginX) return WorldId.VoidBoss;
             if (x >= 550000f - OriginX)
             {
@@ -1689,8 +1694,8 @@ namespace Groundfire
         // and no land-based centre/clamp can read a real
         // rect. (LandMinZ/LandMaxZ have no per-world
         // accessor, so the X empty rect is the carve-out.)
-        public static float LandMinXFor(WorldId world) { if (world == WorldId.Water) return WaterOffsetX + 1f; return LandMinX + WorldOffsetFor(world); }
-        public static float LandMaxXFor(WorldId world) { if (world == WorldId.Water) return WaterOffsetX - 1f; return LandMaxX + WorldOffsetFor(world); }
+        public static float LandMinXFor(WorldId world) { if (world == WorldId.Water) return WaterOffsetX + 1f; if (world == WorldId.BlackHole) return WorldOffsetFor(world) + 1f; return LandMinX + WorldOffsetFor(world); }
+        public static float LandMaxXFor(WorldId world) { if (world == WorldId.Water) return WaterOffsetX - 1f; if (world == WorldId.BlackHole) return WorldOffsetFor(world) - 1f; return LandMaxX + WorldOffsetFor(world); }
         // 2026-12-08 (build #266): Water's ocean IS the
         // world — the standard ocean rect (x -9200..9200,
         // z -6900..9200, world-relative) covers the whole

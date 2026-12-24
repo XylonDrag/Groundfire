@@ -131,11 +131,23 @@ namespace Groundfire
                 new StoryChunk(false, "And this is not a threat waiting in some distant future. The first Void attacks have already fallen on people’s home planets. From Terran cities and Vossk hives to Nivelian and Midorian worlds, pirate havens, frontier towns and colonies whose names Keith has never heard, the same desperate message is going out across the galaxy: every planet is calling for help. Mothers, fathers, children, soldiers and farmers are looking up at skies darkened by Void ships, knowing their own fleets cannot save them. Their distress calls are piling up faster than any faction can answer them, and behind every call is a home that may not survive another night. That is why Keith cannot turn away. Every world is begging for a champion, and the whole galaxy is calling his name."),
                 new StoryChunk(false, "Almost. Because there is one pilot the Void have never been able to kill — the man who helped break their mothership, who survived Ginoya, and who has beaten every enemy the galaxy ever threw at him. Only Keith T. Maxwell can reach the Void Boss System, face the dragon in single combat, defeat it, and stop the apocalypse before it begins. The Void know it too. That is why the dragon is waiting for him."),
                 new StoryChunk(false, "Five years after the supernova, Keith T. Maxwell is off on new adventures. Carla is waiting at home. The galaxy is wide open. And somewhere beyond the charts, in the dark, a dragon is opening its eyes. Trouble usually finds Keith first. This time, Keith is going to find it."),
+                // Build #516 (Jesse 2026-12-24): the Black Hole
+                // story addition — unknown alien race invading
+                // all known regions, Keith tasked to investigate
+                // the Black Hole the invaders come from, nine
+                // City Destroyers ringing it. Narration clips
+                // regenerated for BOTH stories (follow-up).
+                new StoryChunk(true, "THE BLACK HOLE INVASION"),
+                new StoryChunk(false, "As if a dragon apocalypse were not enough, a second enemy has appeared — and this one nobody can name. An unknown alien race has begun invading all the known regions. Their sleek fighters strike without warning, spitting purple energy plasma, and they answer to no faction Keith has ever met. They are not the Void. They are something else entirely, and every region they touch sends out the same desperate call for help."),
+                new StoryChunk(false, "The attacks fall like a second front in a war the galaxy is already losing. Between the Void incursions, Black Hole incursions now strike the worlds Keith visits — fifteen alien fighters at a time, pouring into the sky over the planet below him and attacking everything they find. Tracking the invaders back, scout after scout has traced them to the same impossible place: a giant black hole beyond the charts, with the alien fighters streaming out of it without end."),
+                new StoryChunk(false, "And the hole is not unguarded. Nine colossal City Destroyers hang in a vast circle around it, spread far apart in the dark, never moving, never speaking — each one endlessly launching its own alien fighters into the fight. Whoever these invaders are, they did not stumble through that black hole by accident. They built a fortress around it, and they are using it as a door into every known region."),
+                new StoryChunk(false, "So Keith has been given a new task, on top of everything else: investigate the Black Hole itself. Fly to the place the invaders are coming from, find out who they are and what they want, and stop the invasion at its source before every known region falls. Carla told him to be careful. Keith promised he would. Then he pointed his ship at the darkest place in the galaxy, and went to see what was looking back."),
                 new StoryChunk(true, "— GROUNDFIRE —"),
         };
 
-        // SHORT STORY: the previous story (build #418 text,
-        // verbatim). Its Paloma clip
+        // SHORT STORY: the previous story (build #418 text)
+        // plus a short Black Hole chapter (build #516
+        // follow-up, Jesse). Its Paloma clip
         // (Resources/Audio/StoryNarrationShort) was generated
         // from exactly this text.
         private static readonly StoryChunk[] ShortChunks =
@@ -156,6 +168,8 @@ namespace Groundfire
                 new StoryChunk(false, "But the Dustlands are only the beginning. Beyond them lies the whole galaxy Keith saved: Terran and Vossk homeworlds, the Nivelian Republic and the Midorian Confederation, the pirate systems, the Kaamo Club, the deep oceans, the desert world of Arrakis, and hundreds of systems besides — every one of them open to him, every hangar with work for a pilot of his reputation."),
                 new StoryChunk(false, "Old enemies are out there too. The Void never truly left, and somewhere beyond the charts waits the Void Boss System and the dragon that guards it. Factions will remember what Keith does: help them, and they will stand with him; cross them, and their rivals will welcome him instead."),
                 new StoryChunk(false, "Five years after the supernova, Keith T. Maxwell is off on new adventures. Carla is waiting at home. The galaxy is wide open. And somewhere out there, trouble is already looking for him. It usually finds him first."),
+                new StoryChunk(true, "THE BLACK HOLE INVASION"),
+                new StoryChunk(false, "Now a second enemy has appeared — an unknown alien race invading all the known regions, its fighters spitting purple energy plasma. Between the Void incursions, Black Hole incursions strike the worlds Keith visits, fifteen alien fighters at a time. The invaders come from a giant black hole beyond the charts, ringed by nine colossal City Destroyers that hang motionless in a vast circle, each endlessly launching fighters of its own. Keith has been tasked to investigate the Black Hole itself and stop the invasion at its source."),
                 new StoryChunk(true, "— GROUNDFIRE —"),
         };
 

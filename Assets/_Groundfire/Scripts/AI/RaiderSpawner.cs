@@ -240,6 +240,7 @@ namespace Groundfire
                 // NpcSpawner raider roll.
                 if (GameManager.CurrentWorld == WorldId.Void
                     || GameManager.CurrentWorld == WorldId.VoidBoss
+                    || GameManager.CurrentWorld == WorldId.BlackHole
                     || GameManager.CurrentWorld == WorldId.Mars)
                 {
                     pending.DueTime = Time.time + 5f;
@@ -296,6 +297,7 @@ namespace Groundfire
         {
             if (GameManager.CurrentWorld == WorldId.Void
                 || GameManager.CurrentWorld == WorldId.VoidBoss
+                    || GameManager.CurrentWorld == WorldId.BlackHole
                 || GameManager.CurrentWorld == WorldId.Mars)
             {
                 return null;

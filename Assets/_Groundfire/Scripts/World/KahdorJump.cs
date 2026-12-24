@@ -327,6 +327,11 @@ public class KahdorJump : MonoBehaviour
             ShowNoEnergyCells(dest);
             return;
         }
+        if (dest.World == WorldId.BlackHole)
+        {
+            SpaceEnvironment.EnsureBlackHole();
+            BlackHoleArea.Ensure();
+        }
         if (dest.World == WorldId.Vossk && !VosskWorld.IsBuilt)
         {
             StartCoroutine(BuildVosskThenJump(dest));
@@ -1399,16 +1404,22 @@ public class KahdorJump : MonoBehaviour
             else
             {
                 float spaceCenterX = JumpGateSystem.SpaceCenterXFor(GameManager.CurrentWorld);
-                spaceMinX = spaceCenterX - JumpGateSystem.SpaceHalfExtent;
-                spaceMaxX = spaceCenterX + JumpGateSystem.SpaceHalfExtent;
+                float half = JumpGateSystem.SpaceHalfExtentFor(
+                    GameManager.CurrentWorld);
+                spaceMinX = spaceCenterX - half;
+                spaceMaxX = spaceCenterX + half;
             }
             boundaryDistance = RayBoxDistance(shipPos, forward,
                 new Vector3(spaceMinX,
                     JumpGateSystem.SpaceMinYFor(GameManager.CurrentWorld),
-                    JumpGateSystem.SpaceCenterZ - JumpGateSystem.SpaceHalfExtent),
+                    JumpGateSystem.SpaceCenterZ
+                        - JumpGateSystem.SpaceHalfExtentFor(
+                            GameManager.CurrentWorld)),
                 new Vector3(spaceMaxX,
                     JumpGateSystem.SpaceMaxY,
-                    JumpGateSystem.SpaceCenterZ + JumpGateSystem.SpaceHalfExtent));
+                    JumpGateSystem.SpaceCenterZ
+                        + JumpGateSystem.SpaceHalfExtentFor(
+                            GameManager.CurrentWorld)));
         }
         else if (MineGateway.IsUnderground)
         {
