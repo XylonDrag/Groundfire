@@ -1106,6 +1106,16 @@ namespace Groundfire
             pendingImportFileName = fileName;
             pendingImportJson = json;
             importTargetMode = true;
+            // Build #523 (Jesse): groundfire_save_crash.json
+            // imports straight into the crash-save slot (internal
+            // SaveExports and external folder alike), with the
+            // same confirmations as the load screen.
+            if (SaveSystem.IsCrashSaveFileName(fileName))
+            {
+                SetFooterVisible(false);
+                OnImportCrashSavePicked();
+                return;
+            }
             // Build #504 (Jesse): groundfire_save_slot14/15.json
             // imports straight into the slot it names (the usual
             // overwrite confirmations still apply).
@@ -1125,6 +1135,55 @@ namespace Groundfire
                 + fileName + " into. Importing into an occupied slot "
                 + "will overwrite it.";
             RebuildRows();
+        }
+
+        private void OnImportCrashSavePicked()
+        {
+            string fileName = pendingImportFileName;
+            if (string.IsNullOrEmpty(fileName)
+                || string.IsNullOrEmpty(pendingImportJson))
+            {
+                ExitImportTargetMode("Import cancelled.");
+                return;
+            }
+            SaveData existing = SaveSystem.PeekCrashSave();
+            if (existing == null)
+            {
+                ShowConfirm("Import " + fileName
+                    + " into the crash save?",
+                    "YES", "NO",
+                    () => DoImportCrashSave(),
+                    () => ExitImportTargetMode("Import cancelled."));
+                return;
+            }
+            ShowConfirm("The crash save already holds:\n"
+                + SaveSlotUI.SlotDetailLine(existing)
+                + "\n\nImporting will OVERWRITE it.",
+                "YES", "NO",
+                () => ShowConfirm("Are you sure? The existing crash "
+                    + "save will be permanently replaced and cannot "
+                    + "be recovered.",
+                    "YES", "NO",
+                    () => DoImportCrashSave(),
+                    () => ExitImportTargetMode("Import cancelled.")),
+                () => ExitImportTargetMode("Import cancelled."));
+        }
+
+        private void DoImportCrashSave()
+        {
+            string fileName = pendingImportFileName;
+            string json = pendingImportJson;
+            if (string.IsNullOrEmpty(json)
+                || !SaveSystem.ImportCrashSave(json))
+            {
+                ExitImportTargetMode(
+                    "Import failed \u2014 the file could not be written.");
+                return;
+            }
+            ExitImportTargetMode("Imported " + fileName
+                + " into the crash save.");
+            ShowHudToast("Imported " + fileName
+                + " into the crash save.");
         }
 
         private void ExitImportTargetMode(string status)

@@ -140,6 +140,9 @@ namespace Groundfire
         private static readonly Color rowColor = new Color(0.16f, 0.17f, 0.20f, 1.0f);
         private static readonly Color emptyRowColor = new Color(0.12f, 0.12f, 0.14f, 1.0f);
         private static readonly Color autosaveRowColor = new Color(0.13f, 0.20f, 0.28f, 1.0f);
+        // Build #523 (Jesse): crash-save row, red-tinted so it
+        // cannot be mistaken for the autosave or a slot.
+        private static readonly Color crashSaveRowColor = new Color(0.28f, 0.15f, 0.13f, 1.0f);
         private static readonly Color mutedColor = new Color(0.65f, 0.65f, 0.62f, 1.0f);
         private static readonly Color overwriteColor = new Color(0.75f, 0.20f, 0.12f, 1.0f);
 
@@ -284,6 +287,11 @@ namespace Groundfire
             if (currentMode == Mode.Load)
             {
                 BuildAutosaveRow(SaveSystem.PeekAutosave());
+                // Build #523 (Jesse): CRASH SAVE directly below
+                // the autosave — overwritten every 60 seconds of
+                // gameplay, loadable/exportable like a slot, never
+                // a manual-save or new-game target.
+                BuildCrashSaveRow(SaveSystem.PeekCrashSave());
             }
             for (int slot = 1; slot <= SaveSystem.SlotCount; slot++)
             {
@@ -373,6 +381,130 @@ namespace Groundfire
                 "LOAD", "CANCEL",
                 () => LoadAutosave(),
                 null);
+        }
+
+        /// <summary>Build #523 (Jesse): the CRASH SAVE row below
+        /// the autosave — same shape, red-tinted. Tap loads it
+        /// (confirmed); in export mode the tap exports it
+        /// (internal SaveExports or the external folder).</summary>
+        private void BuildCrashSaveRow(SaveData data)
+        {
+            bool occupied = data != null;
+            GameObject rowGO = new GameObject("CrashSaveRow", typeof(RectTransform));
+            rowGO.transform.SetParent(contentObj.transform, false);
+            Image rowImage = rowGO.AddComponent<Image>();
+            rowImage.color = crashSaveRowColor;
+            Button button = rowGO.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = crashSaveRowColor;
+            colors.highlightedColor = new Color(0.42f, 0.24f, 0.20f, 1.0f);
+            colors.pressedColor = new Color(0.10f, 0.11f, 0.13f, 1.0f);
+            button.colors = colors;
+            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+            rowSize.minHeight = 64f;
+            rowSize.flexibleWidth = 1f;
+
+            Text titleText = CreateText(rowGO.transform, "CRASH SAVE", 22, goldColor, TextAnchor.MiddleLeft);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 0.5f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.offsetMin = new Vector2(14f, 0f);
+            titleRect.offsetMax = new Vector2(-14f, -2f);
+
+            string detail = occupied
+                ? SlotDetailLine(data) + "  \u2022  Saved every 60 seconds"
+                : "Empty \u2014 written every 60 seconds while playing";
+            Text detailText = CreateText(rowGO.transform, detail, 17, textColor, TextAnchor.MiddleLeft);
+            RectTransform detailRect = detailText.rectTransform;
+            detailRect.anchorMin = new Vector2(0f, 0f);
+            detailRect.anchorMax = new Vector2(1f, 0.5f);
+            detailRect.offsetMin = new Vector2(14f, 2f);
+            detailRect.offsetMax = new Vector2(-14f, 0f);
+
+            SlotRowTapHandler tapHandler =
+                rowGO.AddComponent<SlotRowTapHandler>();
+            tapHandler.tapMaxMovementPx = TapThresholdPx();
+            tapHandler.onTap = () =>
+            {
+                AudioManager.PlayClick();
+                OnCrashSaveClicked(occupied);
+            };
+        }
+
+        private void OnCrashSaveClicked(bool occupied)
+        {
+            if (exportMode)
+            {
+                ExportCrashSave();
+                return;
+            }
+            if (!occupied)
+            {
+                statusText.text = "No crash save yet \u2014 it is written every 60 seconds while playing.";
+                return;
+            }
+            if (pendingConfirmYes != null)
+            {
+                return;
+            }
+            SaveData data = SaveSystem.PeekCrashSave();
+            ShowConfirm("Load the crash save?\n"
+                + SlotDetailLine(data)
+                + "\n\nUnsaved progress will be lost.",
+                "LOAD", "CANCEL",
+                () => LoadCrashSave(),
+                null);
+        }
+
+        /// <summary>Build #523: export the crash save — external
+        /// folder when chosen (overwrite confirmed), otherwise the
+        /// internal SaveExports folder, exactly like a slot.</summary>
+        private void ExportCrashSave()
+        {
+            if (!SaveSystem.HasCrashSave())
+            {
+                statusText.text = "No crash save yet \u2014 nothing to export.";
+                return;
+            }
+            if (ExternalFolderIO.FolderReady)
+            {
+                string name = SaveSystem.CrashSaveFileName;
+                if (ExternalFolderIO.Exists(
+                    ExternalFolderIO.SavesSubFolder, name))
+                {
+                    ShowConfirm(name + " already exists in "
+                        + ExternalFolderIO.FolderDisplayName
+                        + "/Groundfire/Saves. Overwrite it?",
+                        "OVERWRITE", "CANCEL",
+                        () => DoExportCrashSaveExternal(true),
+                        () => { statusText.text = "Export cancelled."; });
+                    return;
+                }
+                DoExportCrashSaveExternal(false);
+                return;
+            }
+            string exportedName;
+            if (!SaveSystem.ExportCrashSaveToFolder(out exportedName))
+            {
+                statusText.text = "No crash save yet \u2014 nothing to export.";
+                return;
+            }
+            SetExportMode(false);
+            statusText.text = "Exported " + exportedName + " to SaveExports.";
+            ShowHudToast("Exported " + exportedName + ".");
+        }
+
+        private void DoExportCrashSaveExternal(bool overwrite)
+        {
+            string message;
+            bool ok = ExternalFolderIO.ExportCrashSave(
+                overwrite, out message);
+            if (ok)
+            {
+                SetExportMode(false);
+                ShowHudToast(message);
+            }
+            statusText.text = message;
         }
 
         private void BuildRow(int slot, SaveData data)
@@ -643,6 +775,67 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #523 (Jesse): loads the crash save
+        /// behind the loading screen, mirroring the autosave load
+        /// (hangar close first when opened from a hangar).</summary>
+        private void LoadCrashSave()
+        {
+            StartCoroutine(LoadCrashSaveWithLoading());
+        }
+
+        private IEnumerator LoadCrashSaveWithLoading()
+        {
+            bool loaded = false;
+            bool wasGarage = returnToGarage;
+            bool garageClosed = false;
+            yield return LoadingScreen.Run(() =>
+            {
+                GameManager gameManager = GameManager.Instance;
+                if (wasGarage && SaveSystem.PeekCrashSave() != null
+                    && GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                {
+                    GarageUI.Instance.CloseGarageForLoad();
+                    garageClosed = true;
+                }
+                loaded = gameManager != null && gameManager.LoadGameFromCrashSave();
+            }, "Loading crash save\u2026");
+            if (!loaded)
+            {
+                if (garageClosed)
+                {
+                    returnToGarage = false;
+                }
+                statusText.text = "The crash save could not be loaded \u2014 it may be corrupt.";
+                yield break;
+            }
+            bool wasPause = returnToPause;
+            returnToPause = false;
+            returnToGarage = false;
+            if (slotCanvas != null)
+            {
+                slotCanvas.sortingOrder = 70;
+            }
+            IsShowing = false;
+            SetVisible(false);
+            if (wasPause)
+            {
+                Time.timeScale = 1f;
+                AudioManager.ResumeMusic();
+                if (MobileControls.IsCreated)
+                {
+                    MobileControls.Instance.SetVisible(InputProvider.UsingTouch);
+                }
+            }
+            else if (!wasGarage && MainMenuUI.IsCreated)
+            {
+                MainMenuUI.Instance.Hide();
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Loaded crash save.", 3f);
+            }
+        }
+
         private void StartNewGameInSlot(int slot)
         {
             StartCoroutine(StartNewGameWithLoading(slot));
@@ -741,7 +934,7 @@ namespace Groundfire
                 return;
             }
             SetExportMode(true);
-            statusText.text = "Tap an occupied slot to export it. Tap EXPORT again to cancel.";
+            statusText.text = "Tap an occupied slot or the crash save to export it. Tap EXPORT again to cancel.";
         }
 
         private void SetExportMode(bool on)
@@ -949,6 +1142,13 @@ namespace Groundfire
             }
             pendingImportFileName = entry.Name;
             pendingImportJson = json;
+            // Build #523 (Jesse): groundfire_save_crash.json
+            // imports straight into the crash-save slot.
+            if (SaveSystem.IsCrashSaveFileName(entry.Name))
+            {
+                OnImportCrashSavePicked();
+                return;
+            }
             // Build #504 (Jesse): groundfire_save_slot14/15.json
             // imports straight into the slot it names (the usual
             // overwrite confirmations still apply).
@@ -1062,7 +1262,63 @@ namespace Groundfire
             }
             pendingImportFileName = fileName;
             pendingImportJson = json;
+            // Build #523 (Jesse): groundfire_save_crash.json
+            // imports straight into the crash-save slot.
+            if (SaveSystem.IsCrashSaveFileName(fileName))
+            {
+                OnImportCrashSavePicked();
+                return;
+            }
             SaveSlotPicker.Instance.ShowPickSlot(OnImportTargetPicked);
+        }
+
+        /// <summary>Build #523 (Jesse): a crash-save file was
+        /// picked — confirm (twice when a crash save already
+        /// exists, like an occupied slot), then write it into
+        /// the crash-save slot. Active slot unchanged.</summary>
+        private void OnImportCrashSavePicked()
+        {
+            string fileName = pendingImportFileName;
+            if (string.IsNullOrEmpty(fileName)
+                || string.IsNullOrEmpty(pendingImportJson))
+            {
+                return;
+            }
+            SaveData existing = SaveSystem.PeekCrashSave();
+            if (existing == null)
+            {
+                ShowConfirm("Import " + fileName + " into the crash save?",
+                    "YES", "NO",
+                    () => DoImportCrashSave(),
+                    ClearPendingImport);
+                return;
+            }
+            ShowConfirm("The crash save already holds:\n"
+                + SlotDetailLine(existing)
+                + "\n\nImporting will OVERWRITE it.",
+                "YES", "NO",
+                () => ShowConfirm("Are you sure? The existing crash save "
+                    + "will be permanently replaced and cannot be recovered.",
+                    "YES", "NO",
+                    () => DoImportCrashSave(),
+                    ClearPendingImport),
+                ClearPendingImport);
+        }
+
+        private void DoImportCrashSave()
+        {
+            string fileName = pendingImportFileName;
+            string json = pendingImportJson;
+            ClearPendingImport();
+            if (string.IsNullOrEmpty(json)
+                || !SaveSystem.ImportCrashSave(json))
+            {
+                statusText.text = "Import failed \u2014 the file could not be written.";
+                return;
+            }
+            RebuildRows();
+            statusText.text = "Imported " + fileName + " into the crash save.";
+            ShowHudToast("Imported " + fileName + " into the crash save.");
         }
 
         /// <summary>

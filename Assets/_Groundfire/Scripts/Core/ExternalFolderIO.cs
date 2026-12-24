@@ -655,10 +655,52 @@ namespace Groundfire
             return true;
         }
 
+        /// <summary>Build #523 (Jesse): exports the crash save to
+        /// the external folder under its own file name, confirming
+        /// via the caller's overwrite flow like a slot export.</summary>
+        public static bool ExportCrashSave(bool overwrite,
+            out string message)
+        {
+            message = null;
+            if (!FolderReady)
+            {
+                message = "Choose an external folder first.";
+                return false;
+            }
+            if (!SaveSystem.HasCrashSave())
+            {
+                message = "No crash save yet — nothing to export.";
+                return false;
+            }
+            string name = SaveSystem.CrashSaveFileName;
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(SaveSystem.CrashSavePath);
+            }
+            catch (Exception e)
+            {
+                message = "Could not read the crash save: " + e.Message;
+                return false;
+            }
+            if (!Write(SavesSubFolder, name, "application/json",
+                bytes, overwrite))
+            {
+                message = Exists(SavesSubFolder, name) && !overwrite
+                    ? name + " already exists in " + FolderDisplayName + "."
+                    : "Export of " + name + " failed.";
+                return false;
+            }
+            message = "Exported " + name + " to " + FolderDisplayName
+                + "/Groundfire/Saves.";
+            return true;
+        }
+
         /// <summary>
-        /// Exports every occupied slot plus the autosave (when
-        /// valid). Returns how many files were written; conflicts
-        /// lists names that already exist when overwrite is false.
+        /// Exports every occupied slot plus the autosave and the
+        /// crash save (when valid). Returns how many files were
+        /// written; conflicts lists names that already exist when
+        /// overwrite is false.
         /// </summary>
         public static int ExportAllSaves(bool overwrite,
             out List<string> conflicts, out string message)
@@ -711,6 +753,24 @@ namespace Groundfire
                     {
                         Debug.LogWarning("[ExternalFolder] Autosave export "
                             + "failed: " + e.Message);
+                    }
+                }
+            }
+            // Build #523 (Jesse): the crash save rides along in
+            // export-all, same conflict rule as the autosave.
+            if (SaveSystem.HasCrashSave())
+            {
+                string name = SaveSystem.CrashSaveFileName;
+                if (!overwrite && Exists(SavesSubFolder, name))
+                {
+                    conflicts.Add(name);
+                }
+                else
+                {
+                    string crashMessage;
+                    if (ExportCrashSave(overwrite, out crashMessage))
+                    {
+                        written++;
                     }
                 }
             }

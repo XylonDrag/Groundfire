@@ -50,6 +50,18 @@ namespace Groundfire
         // guarantee that docking can never overwrite slots 1–15.
         public const string AutosaveFileName = "groundfire_save_autosave.json";
 
+        // 2026-12-24 (build #523 / v515, Jesse): a dedicated
+        // CRASH SAVE slot below the autosave on the load screen.
+        // GameManager overwrites it with the full current state
+        // every 60 seconds of gameplay, so a crash/lag-kill loses
+        // at most a minute. Like the autosave it is its own file,
+        // never a numbered slot, so the 60-second write can never
+        // overwrite slots 1-15 or the dock autosave. Unlike the
+        // autosave it IS importable/exportable (internal
+        // SaveExports and the external folder, export-all
+        // included) under this same file name.
+        public const string CrashSaveFileName = "groundfire_save_crash.json";
+
         // 2026-12-01 (Jesse): save import/export. Exported saves
         // live in "<persistentDataPath>/SaveExports/" so the player
         // can reach them from a file manager
@@ -113,6 +125,7 @@ namespace Groundfire
         private const string HasSaveKey = "hasSave";
         private const string ActiveSlotKey = "activeSaveSlot";
         private const string AutosaveSourceSlotKey = "autosaveSourceSlot";
+        private const string CrashSaveSourceSlotKey = "crashSaveSourceSlot";
         private const int CurrentSaveVersion = 1;
 
         private static int activeSlot = -1;
@@ -314,6 +327,183 @@ namespace Groundfire
             return TryLoadFromPath(AutosavePath, out data) && data != null;
         }
 
+        // ---------- crash save (build #523 / v515, Jesse) ----------
+        //
+        // Same separation as the autosave: own file, never routed
+        // through the slot-clamped helpers, never changes
+        // ActiveSlot. The write is validated BEFORE the old crash
+        // save is touched and lands via a temp file + replace, so
+        // a crash DURING the 60-second write cannot leave a
+        // half-written crash save behind — the previous one (or
+        // the new one) is always whole.
+
+        public static string CrashSavePath
+        {
+            get { return Application.persistentDataPath + "/" + CrashSaveFileName; }
+        }
+
+        /// <summary>The slot the player was on when the crash save
+        /// was last written/imported, or -1 when none recorded.</summary>
+        public static int CrashSaveSourceSlot
+        {
+            get
+            {
+                int slot = PlayerPrefs.GetInt(CrashSaveSourceSlotKey, -1);
+                return (slot >= 1 && slot <= SlotCount) ? slot : -1;
+            }
+        }
+
+        /// <summary>Writes the full game state to the crash-save
+        /// file ONLY (the 60-second overwrite). Returns true on
+        /// success; a failed/invalid build keeps the old crash
+        /// save. Never touches slots 1-15 or the autosave.</summary>
+        public static bool SaveCrashSave(SaveData data)
+        {
+            if (data == null)
+            {
+                Debug.LogWarning("[SaveSystem] SaveCrashSave called with null data; nothing written.");
+                return false;
+            }
+            try
+            {
+                data.version = CurrentSaveVersion;
+                string json = JsonUtility.ToJson(data, true);
+                SaveData parsed;
+                if (!TryValidateSaveJson(json, out parsed) || parsed == null
+                    || parsed.currentWorld != data.currentWorld
+                    || parsed.currentTown != data.currentTown
+                    || parsed.credits != data.credits
+                    || parsed.ownedVehicles.Count != data.ownedVehicles.Count)
+                {
+                    Debug.LogError("[SaveSystem] Crash save failed pre-write validation; old crash save kept.");
+                    return false;
+                }
+                WriteFileAtomically(CrashSavePath, json);
+                PlayerPrefs.SetInt(CrashSaveSourceSlotKey, ActiveSlot);
+                PlayerPrefs.Save();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[SaveSystem] Crash save failed: " + e.Message);
+                return false;
+            }
+        }
+
+        // Temp file in the same folder, then replace — a crash
+        // mid-write leaves the previous file whole.
+        private static void WriteFileAtomically(string path, string contents)
+        {
+            string tempPath = path + ".tmp";
+            File.WriteAllText(tempPath, contents);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    File.Replace(tempPath, path, null);
+                    return;
+                }
+                catch (Exception)
+                {
+                    // Some Android filesystems refuse Replace;
+                    // fall through to copy-overwrite.
+                }
+            }
+            File.Copy(tempPath, path, true);
+            File.Delete(tempPath);
+        }
+
+        /// <summary>Reads the crash save WITHOUT changing the
+        /// active slot. Null when absent or corrupt.</summary>
+        public static SaveData PeekCrashSave()
+        {
+            SaveData data;
+            if (!TryLoadFromPath(CrashSavePath, out data))
+            {
+                return null;
+            }
+            return data;
+        }
+
+        /// <summary>True when the crash-save file holds a valid save.</summary>
+        public static bool HasCrashSave()
+        {
+            if (!File.Exists(CrashSavePath))
+            {
+                return false;
+            }
+            SaveData data;
+            return TryLoadFromPath(CrashSavePath, out data) && data != null;
+        }
+
+        /// <summary>True when a file name names the crash save
+        /// (groundfire_save_crash.json, any case) — importing such
+        /// a file targets the crash-save slot directly, internal
+        /// and external alike.</summary>
+        public static bool IsCrashSaveFileName(string name)
+        {
+            return !string.IsNullOrEmpty(name)
+                && string.Equals(Path.GetFileName(name), CrashSaveFileName,
+                    StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Writes validated JSON into the crash-save slot
+        /// (import). Source slot follows the active slot, same as a
+        /// 60-second write. Returns false, writing nothing, for
+        /// invalid JSON.</summary>
+        public static bool ImportCrashSave(string json)
+        {
+            try
+            {
+                SaveData data;
+                if (!TryValidateSaveJson(json, out data))
+                {
+                    return false;
+                }
+                WriteFileAtomically(CrashSavePath, json);
+                PlayerPrefs.SetInt(CrashSaveSourceSlotKey, ActiveSlot);
+                PlayerPrefs.Save();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[SaveSystem] Crash-save import failed: " + e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Copies the crash save into the internal
+        /// SaveExports folder (same _2, _3 naming as slot export).
+        /// Only a valid crash save exports.</summary>
+        public static bool ExportCrashSaveToFolder(out string exportedFileName)
+        {
+            exportedFileName = null;
+            try
+            {
+                if (PeekCrashSave() == null)
+                {
+                    return false;
+                }
+                Directory.CreateDirectory(ExportFolderPath);
+                string nameNoExt = Path.GetFileNameWithoutExtension(CrashSaveFileName);
+                string candidate = CrashSaveFileName;
+                int n = 2;
+                while (File.Exists(ExportFolderPath + "/" + candidate))
+                {
+                    candidate = nameNoExt + "_" + n + ".json";
+                    n++;
+                }
+                File.Copy(CrashSavePath, ExportFolderPath + "/" + candidate);
+                exportedFileName = candidate;
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[SaveSystem] Crash-save export failed: " + e.Message);
+                return false;
+            }
+        }
+
         // ---------- bundled own-everything save (build #501) ----------
 
         /// <summary>
@@ -448,7 +638,7 @@ namespace Groundfire
         /// </summary>
         public static bool AnySave()
         {
-            if (HasAutosave())
+            if (HasAutosave() || HasCrashSave())
             {
                 return true;
             }

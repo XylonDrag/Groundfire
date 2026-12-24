@@ -142,6 +142,9 @@ namespace Groundfire
         // BuildSaveData reads them so a save written in that window
         // — the SeedAutosave right after a slot load — still records
         // the dock, and the next autosave load restores docked too.
+        // Build #523 (Jesse): crash-save timer — seconds of
+        // gameplay since the last crash-save overwrite.
+        private float crashSaveTimer;
         private bool restoringDockedHangar;
         private TownId restoringDockedTown;
         private bool started;
@@ -292,6 +295,7 @@ namespace Groundfire
         private void Update()
         {
             PlaytimeSeconds += Time.deltaTime;
+            UpdateCrashSaveTimer();
             if (PlayerVehicle == null)
             {
                 return;
@@ -305,6 +309,53 @@ namespace Groundfire
             if (dx * dx + dz * dz < 200f * 200f)
             {
                 CurrentTown = nearest;
+            }
+        }
+
+        /// <summary>
+        /// Build #523 / v515 (Jesse): every 60 seconds of gameplay
+        /// the full current state overwrites the CRASH SAVE slot
+        /// (below the autosave on the load screen), so a crash or
+        /// lag-kill loses at most a minute. Gameplay only: never
+        /// on the main menu (its world is the default backdrop,
+        /// not the player's game), never behind the loading
+        /// screen, and Time.deltaTime is 0 while paused, so the
+        /// pause menu cannot trigger a write either. A destroyed
+        /// vehicle is skipped — the crash save keeps the last
+        /// living state instead of the wreck. Silent: no toast
+        /// every minute. The timer restarts on load/new game, so
+        /// the first write is a full minute into the new state.
+        /// </summary>
+        private void UpdateCrashSaveTimer()
+        {
+            if (PlayerVehicle == null
+                || (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing)
+                || (LoadingScreen.IsCreated && LoadingScreen.Instance.IsShowing))
+            {
+                return;
+            }
+            crashSaveTimer += Time.deltaTime;
+            if (crashSaveTimer < 60f)
+            {
+                return;
+            }
+            crashSaveTimer = 0f;
+            VehicleHealth health =
+                PlayerVehicle.GetComponent<VehicleHealth>();
+            if (health != null && health.Destroyed)
+            {
+                return;
+            }
+            try
+            {
+                SaveSystem.SaveCrashSave(BuildSaveData());
+            }
+            catch (Exception e)
+            {
+                // A failed crash save must never break gameplay;
+                // the previous crash save stays whole.
+                Debug.LogWarning("[GameManager] Crash save failed: "
+                    + e.Message);
             }
         }
 
@@ -799,6 +850,10 @@ namespace Groundfire
         private void SeedAutosave()
         {
             SaveSystem.SaveAutosave(BuildSaveData());
+            // Build #523: a load/new game restarts the crash-save
+            // minute, so the crash slot is first overwritten a
+            // full 60 seconds into the new state.
+            crashSaveTimer = 0f;
         }
 
         public bool LoadGame()
@@ -870,6 +925,36 @@ namespace Groundfire
                 SaveSystem.SetActiveSlot(sourceSlot);
             }
             ApplySaveData(data);
+            crashSaveTimer = 0f;
+            return true;
+        }
+
+        /// <summary>
+        /// Build #523 / v515 (Jesse): loads the crash save (the
+        /// 60-second overwrite below the autosave). Same contract
+        /// as the autosave load: the active slot is restored to
+        /// the slot the crash save was written from, so later
+        /// manual saves go back there. False when no valid crash
+        /// save exists.
+        /// </summary>
+        public bool LoadGameFromCrashSave()
+        {
+            if (!SaveSystem.HasCrashSave())
+            {
+                return false;
+            }
+            SaveData data = SaveSystem.PeekCrashSave();
+            if (data == null)
+            {
+                return false;
+            }
+            int sourceSlot = SaveSystem.CrashSaveSourceSlot;
+            if (sourceSlot >= 1 && sourceSlot <= SaveSystem.SlotCount)
+            {
+                SaveSystem.SetActiveSlot(sourceSlot);
+            }
+            ApplySaveData(data);
+            crashSaveTimer = 0f;
             return true;
         }
 
