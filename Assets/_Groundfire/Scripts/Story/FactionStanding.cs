@@ -49,11 +49,20 @@ namespace Groundfire
         // to neutral. Rates are Jewel's calls (GoF2 publishes
         // none).
         /// <summary>Minimum gain per enemy kill while the
-        /// beneficiary faction is below neutral.</summary>
-        public const int RestoreKillDelta = 4;
+        /// beneficiary faction is below neutral.
+        /// Build #531 (v523, Jesse): destroying a faction's
+        /// enemies regains its reputation — +10 per enemy
+        /// kill while below neutral (Jewel's call), so five
+        /// enemy kills bring a Hostile (-50) faction back
+        /// to neutral.</summary>
+        public const int RestoreKillDelta = 10;
         /// <summary>Share of hangars (per day) where a diplomat
-        /// bribe offer appears, percent.</summary>
-        public const int BribeChancePercent = 35;
+        /// bribe offer appears, percent.
+        /// Build #531 (v523, Jesse): reputation can be bought
+        /// back at the hangar — the diplomat is always
+        /// waiting in the lounge while any faction is below
+        /// neutral (was an occasional 35% offer).</summary>
+        public const int BribeChancePercent = 100;
         /// <summary>Bribe price per point below neutral.</summary>
         public const int BribeCreditsPerPoint = 250;
         /// <summary>Minimum bribe price.</summary>
@@ -126,7 +135,26 @@ namespace Groundfire
             bool hostileRaider)
         {
             EnsureSubscribed();
-            Add(victim, FactionData.NeutralKillVictimDelta);
+            // Build #531 (v523, Jesse): one kill makes the
+            // faction your enemy. Destroying one of a
+            // faction's NPCs (neutral or provoked, police
+            // included) drops that faction straight to
+            // Hostile, however friendly it was — no tolerance
+            // build-up. Hostile raiders are already enemies,
+            // so their faction keeps the small old delta.
+            // Regain it by destroying that faction's enemies
+            // (RestoreKillDelta per kill while below neutral)
+            // or by buying reputation back from the hangar
+            // lounge diplomat (BribeChancePercent).
+            if (hostileRaider)
+            {
+                Add(victim, FactionData.NeutralKillVictimDelta);
+            }
+            else if (Get(victim) > FactionData.HostileThreshold)
+            {
+                Add(victim, FactionData.HostileThreshold
+                    - Get(victim));
+            }
             FactionId rival = FactionData.RivalOf(victim);
             AddRestoration(rival, FactionData.NeutralKillRivalDelta);
             FactionId[] foes = FactionData.EnemiesOf(victim);
