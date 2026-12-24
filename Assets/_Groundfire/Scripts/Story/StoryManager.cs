@@ -39,10 +39,10 @@ namespace Groundfire
 
         public static bool IsCreated { get { return instance != null; } }
 
-        /// <summary>§10 API: story missions completed, 0–6.</summary>
+        /// <summary>§10 API: story missions completed, 0–7.</summary>
         public int StoryStep { get; private set; }
 
-        public bool IsStoryComplete { get { return StoryStep >= 6; } }
+        public bool IsStoryComplete { get { return StoryStep >= 7; } }
 
         private void Awake()
         {
@@ -124,6 +124,18 @@ namespace Groundfire
                     // Rustport for the delivery phase.
                     step6.secondPhasePos = new Vector3(300f, 0f, 100f);
                     return step6;
+                case 7:
+                    // Build #520 (Jesse 2026-12-24): after The Last
+                    // Convoy, Vex returns in the purple Flying Car
+                    // with 10 Void Wingmen. DestroyPirates runtime
+                    // spawns/counts the 11 hostile ships (see
+                    // MissionManager.StartSpaceMission story case).
+                    return new MissionTemplate("story_7",
+                        MissionType.DestroyPirates,
+                        TownId.Rustport, TownId.Rustport,
+                        CommodityId.Scrap, 11,
+                        50000, // Jesse: enough to buy a new ship
+                        new Vector3(300f, 120f, 100f), true, 7);
                 default:
                     return null;
             }
@@ -135,7 +147,7 @@ namespace Groundfire
         /// </summary>
         public void StartStoryMission(int step)
         {
-            if (step < 1 || step > 6)
+            if (step < 1 || step > 7)
             {
                 return;
             }
@@ -170,7 +182,7 @@ namespace Groundfire
         /// </summary>
         public void RetryPendingStep()
         {
-            if (StoryStep >= 6)
+            if (StoryStep >= 7)
             {
                 return;
             }
@@ -182,7 +194,7 @@ namespace Groundfire
         /// Advances StoryStep, autosaves (dedicated autosave file only —
         /// never a manual slot, see item 5 note below), plays the
         /// completion dialogue, then starts the next mission (or the
-        /// ending on step 6).
+        /// ending on step 7).
         /// </summary>
         public void OnStoryMissionComplete(int step)
         {
@@ -210,7 +222,7 @@ namespace Groundfire
                 gameManager.AutosaveGame();
             }
 
-            if (step >= 6)
+            if (step >= 7)
             {
                 PlayEnding();
                 return;
@@ -271,8 +283,8 @@ namespace Groundfire
             string[] lines = new string[]
             {
                 "The convoy made it to Rustport. Every last crate, through raiders and a Void incursion. You did that, Keith.",
-                "Vex is running — not dead, just driven off. But the wormholes are still opening over home planets, and every distress call in the galaxy is saying the same thing: the dragon ship is coming.",
-                "The council paid your bonus: 1,000 credits. Captain Sable and the Manticore Mercenaries send their regards — they know as well as I do that no fleet can stop what the Void built in secret.",
+                "Vex is down — his purple Flying Car and all ten Void Wingmen with him. But the wormholes are still opening over home planets, and every distress call in the galaxy is saying the same thing: the dragon ship is coming.",
+                "The council paid out: 50,000 credits for Vex and his Wingmen, plus your 1,000-credit bonus. Go buy yourself a new ship, Keith. Captain Sable and the Manticore Mercenaries send their regards — they know as well as I do that no fleet can stop what the Void built in secret.",
                 "Carla called while you were out. She said to tell you: come home safe, then go save everybody else. Every planet is calling your name, Keith.",
                 "— To be continued… —",
             };
@@ -328,7 +340,16 @@ namespace Groundfire
         /// <summary>Save restore: set the completed-step count without dialogue.</summary>
         public void SetStoryStepForLoad(int step)
         {
-            StoryStep = Mathf.Clamp(step, 0, 6);
+            StoryStep = Mathf.Clamp(step, 0, 7);
+            // Build #520: saves that finished The Last Convoy
+            // before step 7 existed pick the Vex battle up on
+            // load (missions are restored before this call).
+            // AcceptMission rejects duplicates, so a save with
+            // story_7 already active is untouched.
+            if (StoryStep == 6)
+            {
+                RetryPendingStep();
+            }
         }
 
         private void ShowStepIntroDialogue(int step)
@@ -373,6 +394,13 @@ namespace Groundfire
                 "Last run, Keith. Eight Med Kits, Dusthaven to Rustport — the convoy rolls behind you, and every town on the road is calling for help at once.",
                 "Vex won't let this one go easy, and neither will the Voids. Whatever happens on that road… finish it.",
             }, null);
+                    break;
+                case 7:
+                    DialogueUI.Instance.ShowDialogue("VEX", new string[]
+                    {
+                        "Miss me, Maxwell? The convoy was never the prize — you were. Nice car, isn't it? Purple suits a Void king.",
+                        "Ten Void Wingmen ride with me now. Come finish this — if your little convoy can spare you.",
+                    }, null);
                     break;
                 default:
                     break;
@@ -432,6 +460,12 @@ namespace Groundfire
                 "The Nivelian Republic's envoy sent word — the Black Guard are rogues, disavowed. The Republic doesn't back Vex, whatever his guns say. Every faction is too busy answering its own planets' calls for help.",
                 "One run left. The Last Convoy. Make it count, Keith.",
             };
+                case 6:
+                    return new string[]
+                    {
+                        "The convoy made it, Keith — every crate. But Vex slipped away in a purple Flying Car, and Mara's scopes count ten Void ships forming up on him over the Rustport road.",
+                        "He's calling you out by name. Finish him and his Void Wingmen, and the Rustjackals are done. The council put 50,000 credits on it — enough to buy yourself a new ship, Keith.",
+                    };
                 default:
                     return null;
             }

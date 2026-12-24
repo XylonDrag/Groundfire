@@ -835,6 +835,32 @@ namespace Groundfire
                     runtime.waveTimer = 6f;
                     break;
                 case MissionType.DestroyPirates:
+                    if (mission.isStory && mission.storyStep == 7)
+                    {
+                        // Build #520 (Jesse): Vex in the purple
+                        // Flying Car, 10 Void Wingmen around him.
+                        GameObject vex = SpawnMissionShip(runtime,
+                            VehicleId.FlyingCar, mission.targetPos,
+                            FactionId.Voids, true, false, 4f);
+                        if (vex != null) vex.name = "Vex";
+                        for (int i = 0; i < 10; i++)
+                        {
+                            float ang = i * Mathf.PI * 2f / 10f;
+                            Vector3 pos = mission.targetPos + new Vector3(
+                                Mathf.Cos(ang) * 160f,
+                                (i % 3 - 1) * 35f,
+                                Mathf.Sin(ang) * 160f);
+                            GameObject wing = SpawnMissionShip(runtime,
+                                NpcSpawner.PickVoidShipId(), pos,
+                                FactionId.Voids, true, false, 1f);
+                            if (wing != null)
+                                wing.name = "Void Wingman " + (i + 1);
+                        }
+                        if (HUD.Instance != null)
+                            HUD.Instance.ShowMessage(
+                                "Vex and his 10 Void Wingmen!", 4f);
+                        break;
+                    }
                     for (int i = 0; i < mission.qty; i++)
                     {
                         Vector3 pos = mission.targetPos + new Vector3(

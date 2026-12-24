@@ -285,6 +285,11 @@ namespace Groundfire
                     Add(FactionId.Voids, -10);
                     Add(FactionId.MidorianConfederation, 10);
                     break;
+                case 7:
+                    Add(FactionId.Voids, -10);
+                    Add(FactionId.Pirates, -10);
+                    Add(FactionId.MidorianConfederation, 10);
+                    break;
                 default:
                     break;
             }

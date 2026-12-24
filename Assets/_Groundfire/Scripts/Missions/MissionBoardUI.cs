@@ -110,10 +110,14 @@ namespace Groundfire
             scrollRect.anchorMax = new Vector2(1f, 1f);
             scrollRect.offsetMin = new Vector2(8f, 8f);
             scrollRect.offsetMax = new Vector2(-8f, -64f);
-            ScrollRect scroll = scrollObj.AddComponent<ScrollRect>();
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.scrollSensitivity = 18f;
+            // Build #520 (Jesse: mission board scrolling
+            // trouble): NO nested ScrollRect. The board sits
+            // inside GarageUI's content scroll; two same-axis
+            // ScrollRects fought over the drag (and with 9
+            // board rows since build #518 the board must
+            // scroll). The board now sizes its host to its
+            // full row height (see RebuildRows) and the
+            // garage's one outer scroll does all scrolling.
 
             GameObject viewport = new GameObject("Viewport");
             viewport.transform.SetParent(scrollObj.transform, false);
@@ -122,16 +126,9 @@ namespace Groundfire
             viewportRect.anchorMax = Vector2.one;
             viewportRect.offsetMin = Vector2.zero;
             viewportRect.offsetMax = Vector2.zero;
-            viewport.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
-            // 2026-11-29 fix3: RectMask2D, not stencil-based Mask —
-            // the garage's own scroll content drew nothing on Jesse's
-            // phone under a Mask (fix2), and this board is embedded in
-            // the garage's Missions tab, so it gets the same swap.
-            // RectMask2D clips by rect in canvas space, no stencil
-            // buffer needed. The viewport Image stays (alpha 0) as the
-            // ScrollRect's drag / raycast target.
-            viewport.AddComponent<RectMask2D>();
-            scroll.viewport = viewportRect;
+            Image viewportImage = viewport.AddComponent<Image>();
+            viewportImage.color = new Color(0f, 0f, 0f, 0f);
+            viewportImage.raycastTarget = false;
 
             rowsContainer = new GameObject("Rows");
             rowsContainer.transform.SetParent(viewport.transform, false);
@@ -150,7 +147,6 @@ namespace Groundfire
             layout.childForceExpandHeight = false;
             ContentSizeFitter fitter = rowsContainer.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            scroll.content = rowsRect;
 
             RebuildRows();
         }
@@ -249,6 +245,36 @@ namespace Groundfire
                         alreadyActive || logFull);
                 }
             }
+            SizeHostToRows();
+        }
+
+        // Build #520: host height = header + every row, so
+        // the garage outer scroll can reach the last row.
+        private void SizeHostToRows()
+        {
+            if (boardParent == null || rowsContainer == null)
+            {
+                return;
+            }
+            float height = 64f + 16f;
+            int count = rowsContainer.transform.childCount;
+            for (int i = 0; i < count; i++)
+            {
+                LayoutElement element = rowsContainer.transform
+                    .GetChild(i).GetComponent<LayoutElement>();
+                height += element != null
+                    ? element.preferredHeight : 108f;
+                if (i > 0) height += 10f;
+            }
+            LayoutElement host = boardParent
+                .GetComponent<LayoutElement>();
+            if (host == null)
+            {
+                host = boardParent.gameObject
+                    .AddComponent<LayoutElement>();
+            }
+            host.minHeight = height;
+            host.preferredHeight = height;
         }
 
         private bool IsActive(string missionId)

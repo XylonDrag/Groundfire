@@ -1338,6 +1338,7 @@ namespace Groundfire
                     case 4: return "Smuggler's Trail — Guns for the Convoy";
                     case 5: return "Siege of Iron Flats";
                     case 6: return "The Last Convoy";
+                    case 7: return "Vex's Last Flight";
                     default: return "Story Mission";
                 }
             }
@@ -1406,6 +1407,7 @@ namespace Groundfire
                     case 6: return "Carry " + qty + " " + CommodityName(commodity) + " from "
                         + TownName(from) + " to " + TownName(to)
                         + ", then deal with Vex when he ambushes you on the road — the Voids ride with him, and their wormholes open wherever he points.";
+                    case 7: return "Battle Vex in his purple Flying Car and destroy his 10 Void Wingmen over the Rustport road.";
                     default: return "Story mission.";
                 }
             }
