@@ -158,7 +158,7 @@ namespace Groundfire
             // storyline from the PLAY button.
             new CreditEntry("THE GAME",
                 "Story narration", "Paloma (British female voice)", "Non-commercial fan project", "",
-                "Keith T. Maxwell bio and the entire Groundfire story, read aloud by Paloma from the main-menu STORY section PLAY button"),
+                "Keith T. Maxwell bio and the Groundfire story, read aloud by Paloma from the main-menu STORY page PLAY button — LONG STORY (the current full story) and SHORT STORY (the previous shorter story), each read from its own text"),
             // Build #422 (Jesse): AI voices for every mission
             // dialogue line + the Void incursion planetary
             // announcement.

@@ -66,6 +66,14 @@ namespace Groundfire
         public bool IsShowing { get; private set; }
 
         public const string NarrationPath = "Audio/StoryNarration";
+        // Build #513 (Jesse 2026-12-24): the story page offers
+        // LONG STORY (the current full chronology above) and
+        // SHORT STORY (the previous, shorter story from build
+        // #418). Each has its own Paloma narration clip recorded
+        // from exactly its own text, so PLAY always reads the
+        // story on screen.
+        public const string ShortNarrationPath =
+            "Audio/StoryNarrationShort";
 
         private struct StoryChunk
         {
@@ -78,8 +86,9 @@ namespace Groundfire
             }
         }
 
-        // The entire storyline, in reading order. The Paloma
-        // narration clip was generated from this exact text.
+        // LONG STORY: the entire current storyline, in reading
+        // order. The Paloma narration clip was generated from
+        // this exact text.
         private static readonly StoryChunk[] Chunks = new StoryChunk[]
         {
                 new StoryChunk(true, "KEITH T. MAXWELL"),
@@ -125,9 +134,42 @@ namespace Groundfire
                 new StoryChunk(true, "— GROUNDFIRE —"),
         };
 
+        // SHORT STORY: the previous story (build #418 text,
+        // verbatim). Its Paloma clip
+        // (Resources/Audio/StoryNarrationShort) was generated
+        // from exactly this text.
+        private static readonly StoryChunk[] ShortChunks =
+            new StoryChunk[]
+        {
+                new StoryChunk(true, "KEITH T. MAXWELL"),
+                new StoryChunk(false, "Keith T. Maxwell is a Terran pilot, mercenary and adventurer — and the hero of Galaxy on Fire 2. Quick with a joke, quicker on the trigger, Keith has flown for federations, empires, republics and confederations, and somehow lived through all of it."),
+                new StoryChunk(false, "He is married to Carla, the love of his life. They have been married for five years, ever since Keith came home from the supernova mission. Five quiet years — well, quiet for Keith. A pilot like him can only sit still for so long before the stars start calling again."),
+                new StoryChunk(true, "THE STORY SO FAR"),
+                new StoryChunk(false, "Years ago, Keith was just another freelance pilot trying to make a living among the stars, when the Void came. Alien ships poured through wormholes, striking without warning, and no faction — Terran, Vossk, Nivelian or Midorian — could stand against them alone."),
+                new StoryChunk(false, "Keith became the pilot everybody called. He ran cargo through war zones, escorted convoys, hunted pirates, and fought the Void wherever they appeared. Along the way he earned the trust of every great faction, made friends in every hangar in the galaxy, and found Carla — the one person who could keep up with him."),
+                new StoryChunk(false, "The war led at last to Ginoya, and to the supernova mission: a desperate flight into the fire of a dying star, the only way to break the Void's hold and give the galaxy its future back. Keith flew it. Against every odd, he came home."),
+                new StoryChunk(true, "FIVE YEARS LATER"),
+                new StoryChunk(false, "That was five years ago. Keith and Carla married soon after he returned, and for five years they have built a life together in a galaxy at peace — or as close to peace as this galaxy ever gets. The factions still squabble. Pirates still prowl the trade lanes. And out on the frontier, in a hard land called the Dustlands, ordinary people still need somebody willing to fly the dangerous runs."),
+                new StoryChunk(false, "So when the call came from Dusthaven — a Midorian frontier town whose lifeline, the Iron Convoy, was being bled dry by raiders calling themselves the Rustjackals — Keith did what Keith has always done. He kissed Carla goodbye, promised he'd be careful, and went. Carla, who knows him better than anyone, just smiled. Careful was never really his style."),
+                new StoryChunk(true, "THE NEW ADVENTURE"),
+                new StoryChunk(false, "In the Dustlands, Keith flies and drives for Mara, who runs the Dusthaven hangar. Food for Iron Flats. A road ambush by the Rustjackals and their leader, Vex. A buried relay, a Grey informant named Kess, and a frequency list that points to the raiders' camp. Machine parts for Rustport, arranged by an Octopod broker named Orrux. An attack on Iron Flats itself. And one last run — the Last Convoy, eight med kits from Dusthaven to Rustport, with Vex waiting on the road and the Void riding with him."),
+                new StoryChunk(false, "But the Dustlands are only the beginning. Beyond them lies the whole galaxy Keith saved: Terran and Vossk homeworlds, the Nivelian Republic and the Midorian Confederation, the pirate systems, the Kaamo Club, the deep oceans, the desert world of Arrakis, and hundreds of systems besides — every one of them open to him, every hangar with work for a pilot of his reputation."),
+                new StoryChunk(false, "Old enemies are out there too. The Void never truly left, and somewhere beyond the charts waits the Void Boss System and the dragon that guards it. Factions will remember what Keith does: help them, and they will stand with him; cross them, and their rivals will welcome him instead."),
+                new StoryChunk(false, "Five years after the supernova, Keith T. Maxwell is off on new adventures. Carla is waiting at home. The galaxy is wide open. And somewhere out there, trouble is already looking for him. It usually finds him first."),
+                new StoryChunk(true, "— GROUNDFIRE —"),
+        };
+
         private GameObject canvasObj;
         private AudioSource narrationSource;
         private AudioClip narrationClip;
+        private AudioClip shortNarrationClip;
+        // False = LONG STORY (default), true = SHORT STORY.
+        private bool shortStorySelected;
+        private Button longStoryButton;
+        private Button shortStoryButton;
+        private Transform contentTransform;
+        private RectTransform contentRectTransform;
+        private ScrollRect contentScroll;
         private Button playButton;
         private Text playLabel;
         private Button pauseButton;
@@ -150,6 +192,8 @@ namespace Groundfire
             narrationSource.playOnAwake = false;
             narrationSource.loop = false;
             narrationClip = Resources.Load<AudioClip>(NarrationPath);
+            shortNarrationClip =
+                Resources.Load<AudioClip>(ShortNarrationPath);
             BuildUI();
             SetVisible(false);
         }
@@ -189,9 +233,18 @@ namespace Groundfire
             }
         }
 
+        private AudioClip SelectedClip
+        {
+            get
+            {
+                return shortStorySelected
+                    ? shortNarrationClip : narrationClip;
+            }
+        }
+
         private void OnPlayClicked()
         {
-            if (narrationClip == null || narrationSource == null)
+            if (SelectedClip == null || narrationSource == null)
             {
                 return;
             }
@@ -203,7 +256,7 @@ namespace Groundfire
                 return;
             }
             AudioManager.SetNarrationMusicDuck(true);
-            narrationSource.clip = narrationClip;
+            narrationSource.clip = SelectedClip;
             narrationSource.time = 0f;
             narrationPaused = false;
             narrationSource.Play();
@@ -218,7 +271,7 @@ namespace Groundfire
         // carry on from the same spot, no restart.
         private void OnPauseClicked()
         {
-            if (narrationClip == null || narrationSource == null)
+            if (SelectedClip == null || narrationSource == null)
             {
                 return;
             }
@@ -385,7 +438,130 @@ namespace Groundfire
             closeSize.minWidth = 140f;
             closeSize.minHeight = 56f;
 
+            BuildStoryChoiceRow(mainGO.transform);
             BuildContentScroll(mainGO.transform);
+        }
+
+        // LONG STORY / SHORT STORY choice row (Jesse): two
+        // disjoint buttons under the header; the selected one
+        // is highlighted. Switching stops any narration so
+        // Paloma never reads the other story over this text.
+        private void BuildStoryChoiceRow(Transform parent)
+        {
+            GameObject rowGO = new GameObject("StoryChoice",
+                typeof(RectTransform));
+            rowGO.transform.SetParent(parent, false);
+            HorizontalLayoutGroup rowLayout =
+                rowGO.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.spacing = 10f;
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = true;
+            rowLayout.childForceExpandHeight = false;
+            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+            rowSize.minHeight = 52f;
+            rowSize.flexibleWidth = 1f;
+
+            longStoryButton = CreateButton(rowGO.transform,
+                "LONG STORY", 22,
+                new Color(0.55f, 0.30f, 0.05f, 1f),
+                delegate { SelectStory(false); });
+            LayoutElement longSize =
+                longStoryButton.gameObject.AddComponent<LayoutElement>();
+            longSize.flexibleWidth = 1f;
+            longSize.minHeight = 52f;
+
+            shortStoryButton = CreateButton(rowGO.transform,
+                "SHORT STORY", 22,
+                new Color(0.10f, 0.30f, 0.38f, 1f),
+                delegate { SelectStory(true); });
+            LayoutElement shortSize =
+                shortStoryButton.gameObject.AddComponent<LayoutElement>();
+            shortSize.flexibleWidth = 1f;
+            shortSize.minHeight = 52f;
+            RefreshStoryChoiceButtons();
+        }
+
+        private void SelectStory(bool shortStory)
+        {
+            if (shortStorySelected == shortStory)
+            {
+                return;
+            }
+            StopNarration();
+            shortStorySelected = shortStory;
+            RefreshStoryChoiceButtons();
+            RebuildContent();
+            if (playButton != null)
+            {
+                playButton.interactable = SelectedClip != null;
+            }
+        }
+
+        private void RefreshStoryChoiceButtons()
+        {
+            SetChoiceButtonColor(longStoryButton, !shortStorySelected);
+            SetChoiceButtonColor(shortStoryButton, shortStorySelected);
+        }
+
+        private void SetChoiceButtonColor(Button button, bool selected)
+        {
+            if (button == null)
+            {
+                return;
+            }
+            Color color = selected
+                ? new Color(0.55f, 0.30f, 0.05f, 1f)
+                : new Color(0.16f, 0.18f, 0.22f, 1f);
+            ColorBlock colors = button.colors;
+            colors.normalColor = color;
+            colors.selectedColor = color;
+            button.colors = colors;
+            Image image = button.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+        }
+
+        private void RebuildContent()
+        {
+            if (contentTransform == null)
+            {
+                return;
+            }
+            for (int i = contentTransform.childCount - 1; i >= 0; i--)
+            {
+                Destroy(contentTransform.GetChild(i).gameObject);
+            }
+            FillContent(contentTransform);
+            if (contentRectTransform != null)
+            {
+                contentRectTransform.anchoredPosition = Vector2.zero;
+            }
+            if (contentScroll != null)
+            {
+                contentScroll.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void FillContent(Transform contentParent)
+        {
+            StoryChunk[] chunks =
+                shortStorySelected ? ShortChunks : Chunks;
+            foreach (StoryChunk chunk in chunks)
+            {
+                Text body = CreateText(contentParent, chunk.Text,
+                    chunk.Heading ? 26 : 20,
+                    chunk.Heading
+                        ? new Color(1f, 0.72f, 0.15f, 1f)
+                        : new Color(0.92f, 0.90f, 0.85f, 1f),
+                    chunk.Heading ? TextAnchor.MiddleCenter
+                        : TextAnchor.UpperLeft);
+                LayoutElement bodySize =
+                    body.gameObject.AddComponent<LayoutElement>();
+                bodySize.flexibleWidth = 1f;
+            }
         }
 
         private void BuildContentScroll(Transform parent)
@@ -436,18 +612,10 @@ namespace Groundfire
 
             scroll.viewport = viewportRect;
             scroll.content = contentRect;
-
-            foreach (StoryChunk chunk in Chunks)
-            {
-                Text body = CreateText(contentGO.transform, chunk.Text,
-                    chunk.Heading ? 26 : 20,
-                    chunk.Heading
-                        ? new Color(1f, 0.72f, 0.15f, 1f)
-                        : new Color(0.92f, 0.90f, 0.85f, 1f),
-                    chunk.Heading ? TextAnchor.MiddleCenter : TextAnchor.UpperLeft);
-                LayoutElement bodySize = body.gameObject.AddComponent<LayoutElement>();
-                bodySize.flexibleWidth = 1f;
-            }
+            contentTransform = contentGO.transform;
+            contentRectTransform = contentRect;
+            contentScroll = scroll;
+            FillContent(contentGO.transform);
         }
 
         private GameObject CreatePanel(Transform parent, Color color, string name)
