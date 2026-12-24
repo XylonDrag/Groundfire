@@ -854,7 +854,7 @@ namespace Groundfire
             // Enum bands (Core/Enums.cs) — the game each roster
             // block was extracted from.
             int v = (int)id;
-            if ((v >= 22 && v <= 80) || (v >= 392 && v <= 397)) return "GoF2"; // build #518 capitals
+            if ((v >= 22 && v <= 80) || (v >= 392 && v <= 398)) return "GoF2"; // build #518 capitals
             if (v >= 81 && v <= 97) return "GoF1";
             if (v >= 99 && v <= 124) return "Space Commander: War and Trade";
             // 2026-12-01 spacecommander variants (222..244): same game
@@ -891,7 +891,7 @@ namespace Groundfire
         public static string FactionFor(VehicleId id)
         {
             int v = (int)id;
-            if (((v >= 22 && v <= 80) || (v >= 392 && v <= 397)) && Gof2ShipSpecs.IsImported(id))
+            if (((v >= 22 && v <= 80) || (v >= 392 && v <= 398)) && Gof2ShipSpecs.IsImported(id))
             {
                 FactionId? faction = FromGof2Faction(Gof2ShipSpecs.Get(id).Faction);
                 if (faction.HasValue)

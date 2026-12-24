@@ -324,7 +324,9 @@ namespace Groundfire
             {
                 // Build #518: GoF2 capital ships — freighter
                 // cargo, battleship guns/turrets (Jewel's).
-                if (id == VehicleId.Gof2TerranBattleship
+                if (id == VehicleId.Gof2TerranCarrier)
+                    profile = new SlotProfile(8, 8, 8, 20, 2000);
+                else if (id == VehicleId.Gof2TerranBattleship
                     || id == VehicleId.Gof2VosskBattleship)
                     profile = new SlotProfile(6, 6, 6, 16, 600);
                 else if (Gof2ShipSpecs.IsCapital(id))

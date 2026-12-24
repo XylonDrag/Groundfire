@@ -560,7 +560,11 @@ namespace Groundfire
         // freighter exists there). Append only.
         Gof2TerranFreighter = 392, Gof2VosskFreighter = 393,
         Gof2NivelianFreighter = 394, Gof2MidorianFreighter = 395,
-        Gof2TerranBattleship = 396, Gof2VosskBattleship = 397 }
+        Gof2TerranBattleship = 396, Gof2VosskBattleship = 397,
+        // Build #519 (Jesse 2026-12-24): GoF2 Supernova
+        // Terran carrier — giant space aircraft carrier
+        // (sn_carrier_terran_1/2/3 merged). Append only.
+        Gof2TerranCarrier = 398 }
 
     public static class WorldData
     {

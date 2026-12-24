@@ -138,6 +138,7 @@ namespace Groundfire
                 case VehicleId.Gof2MidorianFreighter:
                 case VehicleId.Gof2TerranBattleship:
                 case VehicleId.Gof2VosskBattleship:
+                case VehicleId.Gof2TerranCarrier:
                     return true;
                 default:
                     return false;
@@ -161,6 +162,8 @@ namespace Groundfire
                 case VehicleId.Gof2TerranBattleship:
                 case VehicleId.Gof2VosskBattleship:
                     return 18f;
+                case VehicleId.Gof2TerranCarrier:
+                    return 36f; // ~216 m long (Jewel's call)
                 default:
                     return 1f;
             }
@@ -187,7 +190,10 @@ namespace Groundfire
                 // Second submesh (Midorian container) — unused
                 // by single-submesh capitals.
                 new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f,
-                    resource + "_tex1.png")
+                    resource + "_tex1.png"),
+                // Third submesh (Terran carrier part 3).
+                new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f,
+                    resource + "_tex2.png")
             };
             return spec;
         }
@@ -1043,6 +1049,9 @@ namespace Groundfire
                 case VehicleId.Gof2VosskBattleship:
                     return CapitalSpec("BattleshipVossk", "vossk",
                         3.39f, 0.78f, 6f, 0.39f);
+                case VehicleId.Gof2TerranCarrier:
+                    return CapitalSpec("CarrierTerran", "terran",
+                        1.737f, 1.714f, 6f, 0.857f);
                 default:
                     return null;
             }

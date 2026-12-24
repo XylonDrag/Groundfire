@@ -2427,6 +2427,10 @@ namespace Groundfire
                 case VehicleId.Gof2VosskBattleship:
                     return new VehicleData(id, "Vossk Battleship",
                         4500000, 24f, 9f, 0.45f, 32000f, 600, "Cannon", 90f, 2f);
+                case VehicleId.Gof2TerranCarrier:
+                    // Build #519: giant carrier (Jewel's stats).
+                    return new VehicleData(id, "Terran Carrier",
+                        12000000, 22f, 8f, 0.35f, 60000f, 2000, "Cannon", 90f, 2f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

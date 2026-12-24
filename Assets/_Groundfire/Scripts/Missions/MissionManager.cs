@@ -829,7 +829,8 @@ namespace Groundfire
             {
                 case MissionType.Escort:
                     runtime.freighter = SpawnMissionShip(runtime,
-                        freighterId, mission.targetPos, faction,
+                        NpcSpawner.PickEscortId(world),
+                        mission.targetPos, faction,
                         false, false, 3f);
                     runtime.waveTimer = 6f;
                     break;

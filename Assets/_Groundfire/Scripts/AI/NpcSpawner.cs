@@ -263,6 +263,17 @@ namespace Groundfire
                 : VehicleId.Gof2TerranBattleship;
         }
 
+        /// Build #519: Terran carrier flagship for Terran/
+        /// Colonial escort missions; other worlds keep
+        /// their faction freighter.
+        public static VehicleId PickEscortId(WorldId world)
+        {
+            string kind = WorldMaterials.FactionBuildingKind(world);
+            return (kind == "Terran" || kind == "Colonial")
+                ? VehicleId.Gof2TerranCarrier
+                : PickFreighterId(world);
+        }
+
         public static FactionId FactionForWorld(WorldId world)
         {
             switch (WorldMaterials.FactionBuildingKind(world))
