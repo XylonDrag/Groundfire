@@ -193,6 +193,22 @@
 // build #175 Cornelius Tenner line); Terran and Vossk keep the Space
 // Commander line.
 //
+// Terran / Mido space-station music (2026-12-23, Jesse,
+// build #511): his "Station Quiet" track
+// (Resources/Audio/StationQuiet.mp3, supplied by Jesse,
+// converted from his 40 MB WAV to 320 kbps MP3) is the
+// docked-station music at Terran and Midorian (Mido) SPACE
+// stations, looped while the station screen / hangar is
+// open. It wins over vehicle and world music while docked
+// there (the station is the place you are in); undocking
+// crossfades back to the normal rules. Ground hangars, sky
+// stations, water stations and every other faction's
+// stations keep today's music. The Kaamo Club station is
+// excluded (Jewel's call — it has its own identity; flag
+// for Jesse). Docking voice lines still play over it,
+// ducked as usual; the lounge ambience still layers on the
+// LOUNGE tab. Credited to Jesse in the credits.
+//
 // Behaviour (simple, robust — polled every frame, no event wiring that
 // can miss):
 //   * Music: the main menu plays Jesse's "Ground Fire" menu track
@@ -770,6 +786,15 @@ namespace Groundfire
         // Blue Discovery clip reuses terranUnderwaterRetryTimer.
         private float terranUnderwaterRetryTimer;
         private float marsRetryTimer;
+        // 2026-12-23 (Jesse, build #511): "Station Quiet"
+        // (Resources/Audio/StationQuiet.mp3, supplied by
+        // Jesse) — docked music at Terran and Midorian (Mido)
+        // space stations, looped while docked there. Wins
+        // over vehicle/world music while the station screen
+        // is open (see DesiredMusicClip head); undocking
+        // returns to the normal rules through the crossfade.
+        private AudioClip stationQuietClip;
+        private float stationQuietRetryTimer;
         // 2026-12-15 (Jesse, build #394): the Dune System music
         // playlist — his four Dune (1984) tracks in screenshot
         // order, staged in Resources/Audio/DuneMusic/. The
@@ -3172,6 +3197,29 @@ namespace Groundfire
                     }
                 }
             }
+            // 2026-12-23 (Jesse, build #511): same retry as the
+            // world-track blocks above, for "Station Quiet" —
+            // once a second while docked at a Terran/Mido space
+            // station with a null clip, so a silent load failure
+            // names itself in logcat instead of playing the
+            // vehicle/world track quietly.
+            if (stationQuietClip == null && AtTerranOrMidoSpaceStation())
+            {
+                stationQuietRetryTimer -= dt;
+                if (stationQuietRetryTimer <= 0f)
+                {
+                    stationQuietRetryTimer = 1f;
+                    stationQuietClip = Resources.Load<AudioClip>("Audio/StationQuiet");
+                    if (stationQuietClip == null)
+                    {
+                        Debug.LogError("[AudioManager] StationQuiet STILL missing at a Terran/Mido space station — the clip is not in this build (clean rebuild needed); playing the normal track.");
+                    }
+                    else
+                    {
+                        Debug.Log("[AudioManager] StationQuiet loaded on retry — the station track should start now.");
+                    }
+                }
+            }
             // 2026-12-15 (Jesse, build #394): same retry as the
             // world-track blocks above, for the Dune playlist —
             // once a second while in the Dune System with any
@@ -3877,8 +3925,52 @@ namespace Groundfire
         /// Car is a separate garage vehicle with its own id, so it
         /// keeps the cyberpunk loop; the SelectedDef == null guard
         /// also keeps a mod vehicle from ever matching it.</summary>
+        /// <summary>2026-12-23 (Jesse, build #511): true while
+        /// docked at a Terran or Midorian (Mido) SPACE station —
+        /// the garage/station screen is open, the player is in
+        /// space (JumpGateSystem.IsInSpace, so ground hangars,
+        /// sky stations and water stations never count), and
+        /// the station town's faction (GarageStock.KindForTown,
+        /// the same faction routing garage stock uses) is
+        /// Terran or Midorian. The Kaamo Club station is
+        /// excluded (Jewel's call, flagged for Jesse).</summary>
+        private static bool AtTerranOrMidoSpaceStation()
+        {
+            if (!JumpGateSystem.IsInSpace)
+            {
+                return false;
+            }
+            GarageUI garage = GarageUI.Instance;
+            if (garage == null || !garage.IsOpen)
+            {
+                return false;
+            }
+            TownId town = garage.CurrentGarageTown;
+            if (town == TownId.KaamoJackpot)
+            {
+                return false;
+            }
+            GarageStock.StockKind kind = GarageStock.KindForTown(town);
+            return kind == GarageStock.StockKind.Terran
+                || kind == GarageStock.StockKind.Midorian;
+        }
+
         private AudioClip DesiredMusicClip()
         {
+            // 2026-12-23 (Jesse, build #511): docked at a
+            // Terran or Midorian (Mido) space station, his
+            // "Station Quiet" track is the station music —
+            // first statement, before the game-default choice
+            // and every vehicle rule, because the station is
+            // the place the player is in. Undocking (garage
+            // closes) drops this branch and the crossfade in
+            // UpdateMusic returns to the normal track. If the
+            // clip is missing, fall through to the normal
+            // rules (the UpdateMusic retry names it in the log).
+            if (stationQuietClip != null && AtTerranOrMidoSpaceStation())
+            {
+                return stationQuietClip;
+            }
             // 2026-12-06 (Jesse, build #177): the Options "game
             // default" music choice — when the player picks it,
             // vehicle tracks (built-in and per-mod) never override
@@ -5195,6 +5287,19 @@ namespace Groundfire
                 if (marsHomeworldClip == null)
                 {
                     Debug.LogWarning("[AudioManager] RedPlanetWhispers not found — Mars falls back to the normal track rules.");
+                }
+            }
+            if (stationQuietClip == null)
+            {
+                // 2026-12-23 (Jesse, build #511): his track —
+                // "Station Quiet"
+                // (Resources/Audio/StationQuiet.mp3, supplied by
+                // Jesse) is the docked music at Terran and
+                // Midorian (Mido) space stations.
+                stationQuietClip = Resources.Load<AudioClip>("Audio/StationQuiet");
+                if (stationQuietClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] StationQuiet not found — Terran/Mido space stations fall back to the normal track rules.");
                 }
             }
             // 2026-12-15 (Jesse, build #394): the Dune playlist

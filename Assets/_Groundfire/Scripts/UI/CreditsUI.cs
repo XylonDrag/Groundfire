@@ -450,6 +450,18 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Red Planet Whispers — Mars homeworld music", "Jesse", "Made by AI with Suno", "",
                 "\"Red Planet Whispers\" by Jesse, played on Mars"),
+            // 2026-12-23 (Jesse, build #511): his track —
+            // "Station Quiet", supplied by Jesse for Terran and
+            // Midorian (Mido) space stations. The file's own
+            // metadata names no title or artist, so Jesse is
+            // credited as the author, same as his other tracks.
+            // No composer is claimed — the file names none, and
+            // no Suno wording is claimed either (unlike the
+            // tracks above, nothing in the file says how it was
+            // made).
+            new CreditEntry("MUSIC",
+                "Station Quiet — Terran and Mido space-station music", "Jesse", "Supplied by Jesse", "",
+                "\"Station Quiet\" by Jesse, played while docked at Terran and Midorian (Mido) space stations"),
             // 2026-12-15 (Jesse, build #394): his four Dune
             // (1984) tracks, supplied by Jesse, played as the
             // Dune System's music playlist in his screenshot
