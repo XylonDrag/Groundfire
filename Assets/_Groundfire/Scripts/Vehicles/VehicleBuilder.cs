@@ -3581,10 +3581,13 @@ namespace Groundfire
                     new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
                     MatMetal("subFallbackBody", new Color(0.35f, 0.45f, 0.55f), 0.5f, 0.5f));
             }
-            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset, 0f);
-            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            float scale518 = Gof2ShipSpecs.CapitalScale(id);
+            Vector3 colliderCenter = new Vector3(0f,
+                spec.GroundOffset * scale518, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width * scale518,
+                spec.Height * scale518, spec.Length * scale518);
             AddCollider(root, colliderCenter, colliderSize);
-            return spec.FrontZ;
+            return spec.FrontZ * scale518;
         }
 
         /// <summary>
@@ -4186,8 +4189,11 @@ namespace Groundfire
             {
                 GameObject body = new GameObject("Body");
                 body.transform.SetParent(root.transform, false);
-                body.transform.localPosition = new Vector3(0f, spec.GroundOffset, 0f);
-                body.transform.localScale = Vector3.one;
+                float capitalScale = Gof2ShipSpecs.CapitalScale(id);
+                body.transform.localPosition = new Vector3(0f,
+                    spec.GroundOffset * capitalScale, 0f);
+                body.transform.localScale = new Vector3(capitalScale,
+                    capitalScale, capitalScale);
                 MeshFilter filter = body.AddComponent<MeshFilter>();
                 filter.mesh = mesh;
                 MeshRenderer renderer = body.AddComponent<MeshRenderer>();
@@ -4200,10 +4206,13 @@ namespace Groundfire
                     new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
                     MatMetal("gof2FallbackBody", new Color(0.55f, 0.55f, 0.58f), 0.5f, 0.5f));
             }
-            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset, 0f);
-            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            float scale518 = Gof2ShipSpecs.CapitalScale(id);
+            Vector3 colliderCenter = new Vector3(0f,
+                spec.GroundOffset * scale518, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width * scale518,
+                spec.Height * scale518, spec.Length * scale518);
             AddCollider(root, colliderCenter, colliderSize);
-            return spec.FrontZ;
+            return spec.FrontZ * scale518;
         }
 
         /// <summary>
