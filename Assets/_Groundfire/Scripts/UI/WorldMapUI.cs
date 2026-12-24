@@ -910,17 +910,8 @@ namespace Groundfire
                 }
             }
 
-            // Terran stunt gate (-450, -450): inside the land rect,
-            // so it gets a real dot. No Vossk stunt gate exists.
-            // 2026-12-04 (build #92, Jesse): the gate is named
-            // "Stunt Area" — the dot carries the name, like the
-            // DEST / KAHDOR row and the in-world label.
-            if (shownWorld == WorldId.Terran)
-            {
-                Vector3 gatePos = new Vector3(
-                    StuntGate.TerranGateXZ.x, 0f, StuntGate.TerranGateXZ.y);
-                AddDot(gatePos, "STUNT AREA", StuntGateColor, TapKind.StuntGate);
-            }
+            // 2026-12-24 (build #514, Jesse): no stunt gate dot —
+            // the stunt area and its jump gate are removed.
 
             // 2026-12-02 (build #46 — target practice range): a
             // real dot inside the land rect in both worlds (the
@@ -957,15 +948,7 @@ namespace Groundfire
                 TargetLockSystem.InterWorldGateDestinationName(shownWorld),
                 GateEdgeColor, TapKind.InterWorldGate);
 
-            // Stunt area itself: far east off-map (build #103 rect x
-            // 60,000–61,500, z 0–1,500). Edge marker at the gate
-            // arrival's map height (plan z 974, the new arrival
-            // latitude) on the rect's west edge; Terran only.
-            if (shownWorld == WorldId.Terran)
-            {
-                AddEdgeMarker(new Vector3(StuntArea.OriginX, 0f, 974f), // build #407: render-space
-                    "STUNT AREA", StuntGateColor, TapKind.StuntGate);
-            }
+            // Build #514: no stunt-area edge marker either.
 
             // Space + Moon stations, only while in space (the
             // same visibility rule as the DEST list): their

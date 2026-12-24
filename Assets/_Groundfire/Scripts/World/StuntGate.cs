@@ -179,12 +179,7 @@ namespace Groundfire
         private bool brakingAfterArrival;
         private VehicleController brakeVehicle;
 
-        // 2026-12-04 (build #92): the Terran gate's floating
-        // "STUNT AREA" label (billboarded in Update).
         private Transform terranGateLabel;
-
-        private Material terranDiscMat;
-        private Material stuntDiscMat;
 
         public static void Ensure()
         {
@@ -199,9 +194,13 @@ namespace Groundfire
         private void Awake()
         {
             instance = this;
-            BuildGate(TerranGateXZ, TerranGateYaw, "StuntGateTerran", false, out terranDiscMat);
-            BuildGate(new Vector2(StuntGatePosition.x, StuntGatePosition.z), StuntGateYaw,
-                "StuntGateReturn", true, out stuntDiscMat);
+            // 2026-12-24 (build #514, Jesse): the stunt area and its
+            // jump gate are removed — neither gate is built (no ring,
+            // disc, plaque, beacons, label or triggers on any Terran
+            // planet, and no return gate in the old area). This object
+            // remains only as the save-migration hook below.
+            IsInStuntArea = false;
+            ReturnGateRoot = null;
 
             if (GameManager.Instance != null)
             {
@@ -220,46 +219,7 @@ namespace Groundfire
 
         private void Update()
         {
-            // Pulse the discs slowly, so the gate reads as live.
-            // 2026-12-05 (build #154): a textured disc pulses
-            // near-opaque through the shared helper — the old
-            // faint magenta pulse would wash the picture out. A
-            // plain disc (missing texture) keeps the old magenta
-            // pulse, so the gate never reads as a space gate.
-            float a = 0.20f + 0.08f * Mathf.Sin(Time.time * 1.4f);
-            if (terranDiscMat != null)
-            {
-                if (terranDiscMat.GetTexture("_BaseMap") != null)
-                {
-                    JumpGateSystem.PulseGateDisc(terranDiscMat, StuntGateWorld, Time.time, 0f);
-                }
-                else
-                {
-                    terranDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
-                }
-            }
-            if (stuntDiscMat != null)
-            {
-                if (stuntDiscMat.GetTexture("_BaseMap") != null)
-                {
-                    JumpGateSystem.PulseGateDisc(stuntDiscMat, StuntGateWorld, Time.time, 0f);
-                }
-                else
-                {
-                    stuntDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
-                }
-            }
-
-            // 2026-12-04 (build #92): billboard the "STUNT
-            // AREA" label so it reads from any approach —
-            // Y-only, so it never tips over.
-            if (terranGateLabel != null && Camera.main != null)
-            {
-                Vector3 toCam = Camera.main.transform.position - terranGateLabel.position;
-                float yaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg;
-                terranGateLabel.rotation = Quaternion.Euler(0f, yaw, 0f);
-            }
-
+            // Build #514: no gate discs or label to pulse/billboard.
             // 2026-12-04 (build #92): release the arrival
             // brake once the vehicle has stopped (or the
             // autopilot has taken over — it overwrites the
@@ -499,76 +459,39 @@ namespace Groundfire
 
         private void OnApplySaveData(SaveData data)
         {
-            // A save in the stunt area restores there: build the area
-            // before anything that needs it runs (same shape as the
-            // Vossk save restore in GameManager). The load runs behind
-            // LoadingScreen.Run already, so the synchronous build happens
-            // under that screen; Terran/Vossk loads are untouched.
+            // 2026-12-24 (build #514, Jesse — stunt area removed): a
+            // Terran save made inside the old stunt area (the current
+            // rect, the #87 rect or the old x40 rect) loads back in
+            // the Dusthaven desert where the Terran gate used to
+            // stand, instead of stranding in the removed area. A Mars
+            // save inside the rect is Mars land, not a stunt save: it
+            // loads exactly where it was, and the Mars bones/rocks
+            // landscape (kept per build #213) is built for it.
             if (data == null)
             {
                 return;
             }
-
-            // 2026-12-04 (build #87 — CD2 area rescaled x40 -> x1): a save
-            // made inside the old x40 area loads at a stale position (up
-            // to 60 km across, far outside the new rect) and would strand
-            // the player in the void. Remap it through the plan coords
-            // (same plan point, new scale) so the player lands at the same
-            // spot in the shrunken area, then restore normally. A save
-            // already inside the new rect is untouched.
-            if (!StuntArea.Contains(data.playerPosition.x, data.playerPosition.z)
-                && StuntArea.ContainsOld(data.playerPosition.x, data.playerPosition.z))
-            {
-                data.playerPosition = StuntArea.RemapOldPosition(data.playerPosition);
-            }
-
-            // 2026-12-04 (build #103 — LVL1 exact copy): the #87 rect
-            // (x 59300..60820, z -650..600) no longer matches the area
-            // (now x 60000..61500, z 0..1500). A save in the #87 rect but
-            // outside the new rect is moved to the new arrival (near
-            // Spawnpoint1) instead of loading in the void. And a save
-            // within 150 m of the OLD arrival (60016, 480) — inside the
-            // new rect, but on top of the west canyon wall in the exact
-            // copy (terrain 144.1 m there) — is moved to the new arrival
-            // too. A save already inside the new rect and clear of the
-            // old arrival is untouched (SnapToGround handles a wall-top
-            // load anywhere else).
-            if (!StuntArea.Contains(data.playerPosition.x, data.playerPosition.z)
-                && StuntArea.ContainsPrevRect(data.playerPosition.x, data.playerPosition.z))
-            {
-                data.playerPosition = NewArrivalPosition();
-            }
-            else
-            {
-                float dx = data.playerPosition.x - OldStuntArrivalPosition.x;
-                float dz = data.playerPosition.z - OldStuntArrivalPosition.z;
-                if (dx * dx + dz * dz <= OldArrivalMoveRadius * OldArrivalMoveRadius)
-                {
-                    data.playerPosition = NewArrivalPosition();
-                }
-            }
-
-            if (!StuntArea.Contains(data.playerPosition.x, data.playerPosition.z))
+            IsInStuntArea = false;
+            float x = data.playerPosition.x;
+            float z = data.playerPosition.z;
+            bool inOldStuntArea = StuntArea.Contains(x, z)
+                || StuntArea.ContainsPrevRect(x, z)
+                || StuntArea.ContainsOld(x, z);
+            if (!inOldStuntArea)
             {
                 return;
             }
-            // Build #209 (Jesse — "remove all the blue rings from
-            // mars"): only a Terran save restores the stunt flag.
-            // The CD2 rect (x 60000+) is Mars land now, so a save
-            // made on Mars inside the rect is a Mars save, not a
-            // stunt-area save — restoring the flag would show the
-            // race rings (and course popups) on Mars after the
-            // load. SaveData.currentWorld is the source of truth:
-            // a CD2 save records Terran (the gate transit never
-            // changes CurrentWorld) and old saves default to
-            // Terran, so both restore exactly as before. The area
-            // itself still builds for any save in the rect (the
-            // player is standing in it) — only the flag changes.
             if (data.currentWorld == WorldId.Terran)
             {
-                IsInStuntArea = true;
+                data.playerPosition = TerranArrivalPosition;
+                data.playerRotationY = TerranArrivalYaw;
+                data.dockedInHangar = false;
             }
-            StuntArea.EnsureBuilt();
+            else if (data.currentWorld == WorldId.Mars
+                && StuntArea.Contains(x, z))
+            {
+                StuntArea.EnsureBuilt();
+            }
         }
 
         // --- gate construction (JumpGateSystem.BuildGate recipe, ground scale) ---

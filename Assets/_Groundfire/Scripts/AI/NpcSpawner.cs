@@ -3670,8 +3670,9 @@ namespace Groundfire
             // NPC spawn into the stunt area (or vice versa).
             if (World == WorldId.Terran)
             {
-                Vector3 playerPos = PlayerPosition();
-                bool playerInStunt = StuntArea.Contains(playerPos.x, playerPos.z);
+                // 2026-12-24 (build #514, Jesse): stunt area removed —
+                // the Terran population never swaps to a stunt manifest.
+                bool playerInStunt = false;
                 if (playerInStunt != stuntPopulationActive)
                 {
                     ClearPopulation();

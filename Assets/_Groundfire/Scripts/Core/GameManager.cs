@@ -219,19 +219,14 @@ namespace Groundfire
             // underground return gateway. Idempotent; creates its own
             // GameObject when the scene has none.
             MineGateway.Ensure();
-            // 2026-12-02 (build #27 — CD2 stunt area): the gate pair
-            // between the Terran desert (near Dusthaven) and the stunt
-            // area. Idempotent; creates its own GameObject when the
-            // scene has none. The area itself is built lazily on the
-            // first trip, never at startup.
+            // 2026-12-24 (build #514, Jesse): stunt area and its
+            // jump gate removed from the Terran planets - no gate
+            // pair is built and the stunt courses are never ensured,
+            // so no gate, ring, label, trigger or course exists.
+            // StuntGate.Ensure creates only the save-migration hook:
+            // a Terran save inside the old stunt area loads back in
+            // the Dusthaven desert instead of stranding there.
             StuntGate.Ensure();
-            // 2026-12-02 (build #28 — CD2 stunt courses): the nine
-            // ring-style ground courses in the stunt area (one per
-            // zone — proximity popup, sequential gates, +10,000 cr
-            // for a clean run). Idempotent; creates its own GameObject
-            // when the scene has none. The rings are built at once;
-            // the popup only opens inside the stunt area, grounded.
-            StuntCourses.Ensure();
             // 2026-12-02 (build #29 — CD2 stunt scoring + controls):
             // the CD2 point system (spins, flips, airtime, drift,
             // gaps, clean landings — combo / multiplier / banking)

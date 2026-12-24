@@ -805,14 +805,19 @@ namespace Groundfire
         public static bool IsBuilt { get { return s_built; } }
         public static string LastBuildError { get; private set; }
 
+        // 2026-12-24 (build #514, Jesse): the stunt park is removed
+        // — no stunt terrain, arena floor, park meshes or gap
+        // markers are ever built. Only the Mars bones/rocks landscape
+        // (kept on Mars per build #213) still builds, so Mars land
+        // in the rect is unchanged.
         private static readonly string[] s_stepNames = new string[]
         {
-            "Terrain", "Floor", "Park", "Bones", "Rocks", "GapMarkers",
+            "Bones", "Rocks",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
         {
-            BuildTerrain, BuildFloor, BuildPark, BuildBones, BuildRocks, BuildGapMarkers,
+            BuildBones, BuildRocks,
         };
 
         public static void EnsureBuilt()
@@ -930,8 +935,13 @@ namespace Groundfire
         // rings, which read the flag alone.)
         public static bool PlayerInStuntArea()
         {
-            return StuntGate.IsInStuntArea
-                && GameManager.CurrentWorld == WorldId.Terran;
+            // 2026-12-24 (build #514, Jesse): the stunt area is
+            // removed from the Terran planets — nobody is ever in it,
+            // so the park surfaces, stunt HUD allowances and stunt
+            // mode never engage. The rect constants remain only as
+            // Mars-land geometry (the rect is Mars land at +60,000 X)
+            // and for migrating old Terran stunt saves.
+            return false;
         }
 
         private static bool s_modeApplied;
@@ -1173,7 +1183,7 @@ namespace Groundfire
         // ground (MarsBones); ApplyStuntMode shows exactly one copy.
         private static void BuildBones()
         {
-            PlaceTypes("StuntBones", "Bones");
+            // Build #514: Mars copy only — no Terran stunt copy.
             PlaceTypesMars("MarsBones", "Bones");
         }
 
@@ -1183,7 +1193,7 @@ namespace Groundfire
         // (StuntRocks) and Mars-grounded copy (MarsRocks).
         private static void BuildRocks()
         {
-            PlaceTypes("StuntRocks", "Rock_06", "Rock_06_Grp");
+            // Build #514: Mars copy only — no Terran stunt copy.
             PlaceTypesMars("MarsRocks", "Rock_06", "Rock_06_Grp");
         }
 

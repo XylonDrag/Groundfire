@@ -3524,36 +3524,9 @@ namespace Groundfire
                     IsMineExit = stations[i].IsMineExit
                 });
             }
-            // 2026-12-04 (build #90, Jesse): the Stunt Area
-            // gate — the purple ring in the desert NE of
-            // Dusthaven, a destination in its own right (DEST
-            // and KAHDOR share this list — see
-            // GetKahdorDestinations — so it shows in both
-            // pickers). Terran only: the stunt area is
-            // Terran-only (no Vossk copy yet), so there is no
-            // such row in Vossk. Never underground: no route
-            // from the mine (same rule as the jumpgate row —
-            // EngageStuntGate refuses there too). In space it
-            // stays, like the other ground stations: the route
-            // runs the return-gate leg first (see
-            // EngageStuntGate). Kind Ground, so the HUD marker
-            // and the world-map dot follow from this same list,
-            // and the AUTO cycle never sees it (the cycle reads
-            // BuildStationList, not this list).
-            if (!MineGateway.IsUnderground && GameManager.CurrentWorld == WorldId.Terran)
-            {
-                list.Add(new AutopilotDestination
-                {
-                    Name = StuntGateDestinationName,
-                    Position = StuntGate.TerranGateGroundPosition,
-                    IsJumpgate = false,
-                    IsInterWorldGate = false,
-                    IsStuntGate = true,
-                    Kind = StationKind.Ground,
-                    World = WorldId.Terran,
-                    IsMineExit = false
-                });
-            }
+            // 2026-12-24 (build #514, Jesse): no Stunt Area row -
+            // the stunt area and its jump gate are removed, so DEST
+            // and KAHDOR (which shares this list) never offer it.
             // Underground the exit is already in the station list
             // above (sorted by distance); the ground gate has no
             // route from the mine, so no Jumpgate row at all.
