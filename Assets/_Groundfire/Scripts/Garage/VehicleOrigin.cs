@@ -242,6 +242,8 @@ namespace Groundfire
             if (category == OriginCategory.StarWars && IsStarWarsVehicle(id)) return true;
             if (category == OriginCategory.StarTrek && IsStarTrekVehicle(id)) return true;
             if (category == OriginCategory.HotWheels && DieCastCatalog.IsDieCast(id)) return true;
+            // 2026-12-24 (Jesse): die-cast cars also in Made by Jesse.
+            if (category == OriginCategory.MadeByJesse && DieCastCatalog.IsDieCast(id)) return true;
             return false;
         }
 
