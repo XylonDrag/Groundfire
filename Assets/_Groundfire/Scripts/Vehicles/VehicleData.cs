@@ -2406,6 +2406,27 @@ namespace Groundfire
                     // MoonRover (26,000), same band, no tie.
                     return new VehicleData(VehicleId.TumblerCanon, "Tumbler + Canon",
                         25500, 44f, 24f, 1.4f, 600f, 6, "Cannon", 40f, 1.2f);
+                // Build #518: GoF2 capital ships (Jewel's
+                // stats — slow, huge hull/cargo; GoF2 gives
+                // NPC capitals no player stats).
+                case VehicleId.Gof2TerranFreighter:
+                    return new VehicleData(id, "Terran Freighter",
+                        850000, 26f, 10f, 0.55f, 9000f, 900, "Heavy MG", 20f, 5f);
+                case VehicleId.Gof2VosskFreighter:
+                    return new VehicleData(id, "Vossk Freighter",
+                        850000, 26f, 10f, 0.55f, 9500f, 900, "Heavy MG", 20f, 5f);
+                case VehicleId.Gof2NivelianFreighter:
+                    return new VehicleData(id, "Nivelian Freighter",
+                        850000, 27f, 11f, 0.6f, 8500f, 850, "Heavy MG", 20f, 5f);
+                case VehicleId.Gof2MidorianFreighter:
+                    return new VehicleData(id, "Midorian Freighter",
+                        800000, 26f, 10f, 0.55f, 8500f, 950, "Heavy MG", 20f, 5f);
+                case VehicleId.Gof2TerranBattleship:
+                    return new VehicleData(id, "Terran Battleship",
+                        4500000, 24f, 9f, 0.45f, 30000f, 600, "Cannon", 90f, 2f);
+                case VehicleId.Gof2VosskBattleship:
+                    return new VehicleData(id, "Vossk Battleship",
+                        4500000, 24f, 9f, 0.45f, 32000f, 600, "Cannon", 90f, 2f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

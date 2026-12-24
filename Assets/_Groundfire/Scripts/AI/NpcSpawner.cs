@@ -195,6 +195,92 @@ namespace Groundfire
             return npcObject;
         }
 
+        /// Build #518 (Jesse 2026-12-24): one mission ship —
+        /// escort freighter, pirate attacker, space-waste
+        /// chunk (practice hull), stranded rescue ship.
+        /// Same build/setup path as the incursion spawns.
+        public GameObject SpawnMissionNpc(VehicleId id,
+            Vector3 spawnPosition, FactionId faction, bool hostile,
+            bool practice, float hullScale)
+        {
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Mission build failed for "
+                    + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null) return null;
+            npcObject.name = "Mission_" + id.ToString();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+                npcAI = npcObject.AddComponent<NpcAI>();
+            npcAI.Setup(spawnPosition, true, false, id,
+                NpcAI.HullForNpcVehicle(id) * Mathf.Max(0.05f, hullScale),
+                NpcAI.HostileDamageFraction * PlayerMaxHealth());
+            npcAI.SetFaction(faction);
+            npcAI.OwningSpawner = this;
+            if (practice) npcAI.MarkPracticeTarget();
+            if (hostile) npcAI.StartHostile();
+            activeNpcs.Add(npcAI);
+            if (garageHidden) HideNpcRenderers(npcAI);
+            return npcObject;
+        }
+
+        /// Build #518: the GoF2 freighter of a world's
+        /// faction (Terran/Vossk/Nivelian/Midorian; other
+        /// worlds get the Midorian freighter — GoF2 has no
+        /// pirate/other-faction freighter hull).
+        public static VehicleId PickFreighterId(WorldId world)
+        {
+            switch (WorldMaterials.FactionBuildingKind(world))
+            {
+                case "Terran":
+                case "Colonial":
+                    return VehicleId.Gof2TerranFreighter;
+                case "Vossk":
+                    return VehicleId.Gof2VosskFreighter;
+                case "Nivelian":
+                    return VehicleId.Gof2NivelianFreighter;
+                default:
+                    return VehicleId.Gof2MidorianFreighter;
+            }
+        }
+
+        /// Build #518: GoF2 battleships exist only for
+        /// Terran and Vossk in the game data.
+        public static VehicleId PickBattleshipId(WorldId world)
+        {
+            return WorldMaterials.FactionBuildingKind(world) == "Vossk"
+                ? VehicleId.Gof2VosskBattleship
+                : VehicleId.Gof2TerranBattleship;
+        }
+
+        public static FactionId FactionForWorld(WorldId world)
+        {
+            switch (WorldMaterials.FactionBuildingKind(world))
+            {
+                case "Terran":
+                case "Colonial":
+                    return FactionId.TerranFederation;
+                case "Vossk":
+                    return FactionId.VosskEmpire;
+                case "Nivelian":
+                    return FactionId.NivelianRepublic;
+                case "Void":
+                    return FactionId.Voids;
+                default:
+                    return FactionId.MidorianConfederation;
+            }
+        }
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
         // population per world. Awake runs synchronously inside
         // AddComponent, so EnsureVossk stages the world in
@@ -1829,6 +1915,13 @@ namespace Groundfire
                 // Void rosters are fixed lists/ranges that do not
                 // contain enum 368. It stays in every garage.
                 if (id == VehicleId.CityDestroyerID4)
+                {
+                    continue;
+                }
+                // Build #518: GoF2 capital ships never drive
+                // roads / generic traffic — they spawn as
+                // faction space traffic and mission ships.
+                if (Gof2ShipSpecs.IsCapital(id))
                 {
                     continue;
                 }

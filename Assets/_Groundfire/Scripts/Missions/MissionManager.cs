@@ -83,6 +83,21 @@ namespace Groundfire
         private bool wasGarageOpen;
         private bool garageEntryDone;
         private TownId garageEntryTown;
+        // Build #518: live objective state for GoF2/new mission
+        // types (spawned ships/waste, escort freighter, cargo
+        // baselines, patrol checkpoint). Runtime-only: on save
+        // load it is rebuilt and objectives respawn.
+        private class MissionRuntime
+        {
+            public List<GameObject> spawned = new List<GameObject>();
+            public GameObject freighter;
+            public int baselineCargo;
+            public int checkpoint;
+            public float waveTimer;
+            public bool started;
+        }
+        private Dictionary<string, MissionRuntime> runtimes =
+            new Dictionary<string, MissionRuntime>();
 
         /// <summary>§10 API: live list of accepted missions (max 3).</summary>
         public List<MissionInstance> ActiveMissions { get { return activeMissions; } }
@@ -245,6 +260,8 @@ namespace Groundfire
 
             // Self-driven scan progress (see class notes).
             OnScanProgress(gameManager.PlayerVehicle.transform.position, Time.deltaTime);
+            UpdateSpaceMissions(gameManager.PlayerVehicle.transform.position,
+                Time.deltaTime);
 
             // Delivery progress = cargo currently held, refreshed at 2 Hz.
             deliveryRefreshTimer += Time.deltaTime;
@@ -320,8 +337,33 @@ namespace Groundfire
                 return;
             }
 
-            List<MissionTemplate> board = new List<MissionTemplate>(3);
+            // Build #518 (Jesse 2026-12-24): the board now
+            // carries the GoF2 basic mission types plus new
+            // Groundfire types, every visit, in every world
+            // (space objectives spawn in that world's sky/space
+            // approaches). Rows scroll; max active stays 3.
+            List<MissionTemplate> board = new List<MissionTemplate>(9);
             board.Add(MakeDelivery(town, rng, visits, 0));
+            board.Add(MakeSpaceMission(town, rng, visits, 3,
+                MissionType.Escort));
+            board.Add(MakeSpaceMission(town, rng, visits, 4,
+                MissionType.DestroyPirates));
+            board.Add(MakeSpaceMission(town, rng, visits, 5,
+                MissionType.SpaceWaste));
+            board.Add(MakeSpaceMission(town, rng, visits, 6,
+                MissionType.CommodityRequest));
+            board.Add(MakeSpaceMission(town, rng, visits, 7,
+                MissionType.MissingFolder));
+            board.Add(MakeSpaceMission(town, rng, visits, 8,
+                MissionType.AsteroidMining));
+            MissionType[] rotating = new MissionType[]
+            {
+                MissionType.Patrol, MissionType.Rescue,
+                MissionType.PassengerTransport,
+                MissionType.BlockadeRun, MissionType.Salvage
+            };
+            board.Add(MakeSpaceMission(town, rng, visits, 9,
+                rotating[(visits + (int)town) % rotating.Length]));
             // 2026-12-08 (build #296 — per-world missions):
             // a bounty is offered only where it can be completed
             // in this world (WorldHasBountyTargets — Terran and
@@ -609,6 +651,387 @@ namespace Groundfire
                 CommodityId.Scrap, 1, reward, point, false, 0);
         }
 
+
+        // ---------- build #518 GoF2 / new mission types ----------
+
+        private TownId OtherTownInWorld(TownId town, System.Random rng)
+        {
+            TownId dest = town;
+            int guard = 0;
+            while (dest == town && guard++ < 20)
+            {
+                dest = (TownId)(BaseTownFor(WorldData.WorldOf(town))
+                    + rng.Next(0, 6));
+            }
+            return dest;
+        }
+
+        private Vector3 SpaceObjectivePos(TownId town, System.Random rng)
+        {
+            Vector3 point = ScanPoints[rng.Next(ScanPoints.Length)];
+            point.x += WorldData.WorldOffsetFor(WorldData.WorldOf(town));
+            point.y = 260f;
+            return point;
+        }
+
+        private MissionTemplate MakeSpaceMission(TownId town,
+            System.Random rng, int visits, int slot, MissionType type)
+        {
+            TownId dest = OtherTownInWorld(town, rng);
+            Vector3 target = SpaceObjectivePos(town, rng);
+            CommodityId commodity = (CommodityId)rng.Next(0, 8);
+            int qty = 3;
+            int baseReward = 600;
+            switch (type)
+            {
+                case MissionType.Escort:
+                    qty = 1; baseReward = 1800; break;
+                case MissionType.DestroyPirates:
+                    qty = rng.Next(3, 7); baseReward = 400 + 250 * qty; break;
+                case MissionType.SpaceWaste:
+                    commodity = CommodityId.SpaceWaste;
+                    qty = rng.Next(3, 7); baseReward = 300 + 120 * qty; break;
+                case MissionType.CommodityRequest:
+                    qty = rng.Next(4, 11);
+                    baseReward = 500 + 220 * qty; break;
+                case MissionType.MissingFolder:
+                    qty = 1; baseReward = 900; break;
+                case MissionType.AsteroidMining:
+                    commodity = CommodityId.Titanium;
+                    qty = rng.Next(5, 13); baseReward = 400 + 150 * qty; break;
+                case MissionType.Patrol:
+                    qty = 3; baseReward = 1000; break;
+                case MissionType.Rescue:
+                    qty = 1; baseReward = 1200; break;
+                case MissionType.PassengerTransport:
+                    qty = rng.Next(2, 7); baseReward = 350 + 180 * qty; break;
+                case MissionType.BlockadeRun:
+                    qty = rng.Next(3, 8); baseReward = 900 + 200 * qty; break;
+                case MissionType.Salvage:
+                    commodity = CommodityId.Scrap;
+                    qty = rng.Next(4, 10); baseReward = 350 + 130 * qty; break;
+            }
+            string id = "board_" + (int)town + "_" + visits + "_" + slot
+                + "_" + type.ToString().ToLowerInvariant();
+            MissionTemplate template = new MissionTemplate(id, type, town,
+                dest, commodity, qty,
+                ApplyReputationMultiplier(baseReward), target, false, 0);
+            if (type == MissionType.PassengerTransport)
+            {
+                template.passengers = qty;
+            }
+            return template;
+        }
+
+        private MissionRuntime RuntimeFor(MissionInstance mission)
+        {
+            MissionRuntime runtime;
+            if (!runtimes.TryGetValue(mission.id, out runtime)
+                || runtime == null)
+            {
+                runtime = new MissionRuntime();
+                runtime.baselineCargo = CargoBaselineFor(mission);
+                runtimes[mission.id] = runtime;
+            }
+            return runtime;
+        }
+
+        private static readonly CommodityId[] OreCommodities =
+            new CommodityId[]
+        {
+            CommodityId.Gold, CommodityId.Titanium, CommodityId.Iron,
+            CommodityId.Orichalzine, CommodityId.Pyresium,
+            CommodityId.Sodil, CommodityId.Doxtrite,
+            CommodityId.Cesogen, CommodityId.Perrius,
+            CommodityId.Hypanium, CommodityId.VoidCrystals
+        };
+
+        private int CargoBaselineFor(MissionInstance mission)
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null) return 0;
+            if (mission.type == MissionType.SpaceWaste)
+                return economy.GetCargo(CommodityId.SpaceWaste);
+            if (mission.type == MissionType.Salvage)
+                return economy.GetCargo(CommodityId.Scrap);
+            if (mission.type == MissionType.AsteroidMining)
+            {
+                int total = 0;
+                for (int i = 0; i < OreCommodities.Length; i++)
+                    total += economy.GetCargo(OreCommodities[i]);
+                return total;
+            }
+            return 0;
+        }
+
+        private void CleanupRuntime(MissionInstance mission,
+            bool destroySpawned)
+        {
+            MissionRuntime runtime;
+            if (!runtimes.TryGetValue(mission.id, out runtime))
+                return;
+            runtimes.Remove(mission.id);
+            if (!destroySpawned || runtime == null) return;
+            for (int i = 0; i < runtime.spawned.Count; i++)
+            {
+                if (runtime.spawned[i] != null)
+                    Destroy(runtime.spawned[i]);
+            }
+            if (runtime.freighter != null)
+                Destroy(runtime.freighter);
+        }
+
+        private void FailMission(MissionInstance mission, string why)
+        {
+            CleanupRuntime(mission, true);
+            activeMissions.Remove(mission);
+            trackedIndex = Mathf.Clamp(trackedIndex, 0,
+                Mathf.Max(0, activeMissions.Count - 1));
+            if (HUD.Instance != null)
+                HUD.Instance.ShowMessage("Mission failed: "
+                    + mission.title + " — " + why, 4f);
+            RefreshObjectives();
+        }
+
+        private static NpcCargoDrop.CargoLoad CommodityDrop(
+            CommodityId commodity, string name)
+        {
+            NpcCargoDrop.CargoLoad load = new NpcCargoDrop.CargoLoad();
+            load.Kind = NpcCargoDrop.DropKind.Commodity;
+            load.Tons = 1;
+            load.Commodity = commodity;
+            load.ItemId = null;
+            load.Name = name;
+            return load;
+        }
+
+        private GameObject SpawnMissionShip(MissionRuntime runtime,
+            VehicleId id, Vector3 pos, FactionId faction, bool hostile,
+            bool practice, float hullScale)
+        {
+            NpcSpawner spawner = NpcSpawner.EnsureFor(
+                WorldData.WorldForX(pos.x));
+            if (spawner == null) return null;
+            GameObject ship = spawner.SpawnMissionNpc(id, pos, faction,
+                hostile, practice, hullScale);
+            if (ship != null) runtime.spawned.Add(ship);
+            return ship;
+        }
+
+        private void StartSpaceMission(MissionInstance mission,
+            MissionRuntime runtime)
+        {
+            runtime.started = true;
+            WorldId world = WorldData.WorldOf(mission.from);
+            VehicleId freighterId = NpcSpawner.PickFreighterId(world);
+            FactionId faction = NpcSpawner.FactionForWorld(world);
+            switch (mission.type)
+            {
+                case MissionType.Escort:
+                    runtime.freighter = SpawnMissionShip(runtime,
+                        freighterId, mission.targetPos, faction,
+                        false, false, 3f);
+                    runtime.waveTimer = 6f;
+                    break;
+                case MissionType.DestroyPirates:
+                    for (int i = 0; i < mission.qty; i++)
+                    {
+                        Vector3 pos = mission.targetPos + new Vector3(
+                            (i % 3 - 1) * 90f, (i / 3) * 35f,
+                            (i % 2 == 0 ? 70f : -70f));
+                        SpawnMissionShip(runtime,
+                            NpcSpawner.PickPirateShipId(), pos,
+                            FactionId.Pirates, true, false, 1f);
+                    }
+                    break;
+                case MissionType.SpaceWaste:
+                    for (int i = 0; i < mission.qty; i++)
+                    {
+                        Vector3 pos = mission.targetPos + new Vector3(
+                            (i % 3 - 1) * 70f, (i / 3) * 30f,
+                            (i % 2 == 0 ? 55f : -55f));
+                        // Waste chunks ride the practice-target
+                        // hull: stationary, shootable, no return
+                        // fire. Death drops Space Waste (below).
+                        SpawnMissionShip(runtime,
+                            NpcSpawner.PickPirateShipId(), pos,
+                            FactionId.Pirates, false, true, 0.25f);
+                    }
+                    break;
+                case MissionType.Rescue:
+                    runtime.freighter = SpawnMissionShip(runtime,
+                        freighterId, mission.targetPos, faction,
+                        false, true, 2f);
+                    break;
+                case MissionType.Salvage:
+                    for (int i = 0; i < mission.qty; i++)
+                    {
+                        NpcCargoDrop.SpawnAt(mission.targetPos
+                            + new Vector3((i % 3 - 1) * 45f,
+                                (i / 3) * 20f, (i % 2 == 0 ? 40f : -40f)),
+                            CommodityDrop(CommodityId.Scrap,
+                                "Scrap Metal"));
+                    }
+                    break;
+                case MissionType.BlockadeRun:
+                    {
+                        Vector3 destPos = WorldData.TownPos(mission.to);
+                        destPos.y = 260f;
+                        for (int i = 0; i < 4; i++)
+                        {
+                            SpawnMissionShip(runtime,
+                                NpcSpawner.PickPirateShipId(),
+                                destPos + new Vector3((i % 2 == 0 ? 140f : -140f),
+                                    30f * i, (i < 2 ? 120f : -120f)),
+                                FactionId.Pirates, true, false, 1f);
+                        }
+                    }
+                    break;
+            }
+        }
+
+        private void UpdateSpaceMissions(Vector3 playerPos, float dt)
+        {
+            for (int i = activeMissions.Count - 1; i >= 0; i--)
+            {
+                MissionInstance mission = activeMissions[i];
+                switch (mission.type)
+                {
+                    case MissionType.Escort:
+                    case MissionType.DestroyPirates:
+                    case MissionType.SpaceWaste:
+                    case MissionType.AsteroidMining:
+                    case MissionType.Patrol:
+                    case MissionType.Rescue:
+                    case MissionType.Salvage:
+                    case MissionType.BlockadeRun:
+                        break;
+                    default:
+                        continue;
+                }
+                MissionRuntime runtime = RuntimeFor(mission);
+                if (!runtime.started)
+                    StartSpaceMission(mission, runtime);
+
+                if (mission.type == MissionType.DestroyPirates)
+                {
+                    int alive = 0;
+                    for (int j = 0; j < runtime.spawned.Count; j++)
+                        if (runtime.spawned[j] != null) alive++;
+                    int killed = mission.qty - alive;
+                    if (killed != mission.progress)
+                    {
+                        mission.progress = killed;
+                        RefreshObjectives();
+                    }
+                    if (mission.progress >= mission.target)
+                        CompleteMission(mission);
+                    continue;
+                }
+
+                if (mission.type == MissionType.SpaceWaste)
+                {
+                    // Destroyed waste chunks drop tractable
+                    // Space Waste commodity crates.
+                    for (int j = runtime.spawned.Count - 1; j >= 0; j--)
+                    {
+                        if (runtime.spawned[j] == null)
+                        {
+                            runtime.spawned.RemoveAt(j);
+                            NpcCargoDrop.SpawnAt(mission.targetPos,
+                                CommodityDrop(CommodityId.SpaceWaste,
+                                    "Space Waste"));
+                        }
+                    }
+                }
+
+                if (mission.type == MissionType.Escort)
+                {
+                    if (runtime.freighter == null)
+                    {
+                        FailMission(mission,
+                            "the freighter was destroyed");
+                        continue;
+                    }
+                    Vector3 destPos = WorldData.TownPos(mission.to);
+                    destPos.y = 260f;
+                    Vector3 pos = runtime.freighter.transform.position;
+                    Vector3 next = Vector3.MoveTowards(pos, destPos,
+                        14f * dt);
+                    runtime.freighter.transform.position = next;
+                    Vector3 dir = destPos - pos;
+                    if (dir.sqrMagnitude > 1f)
+                        runtime.freighter.transform.rotation =
+                            Quaternion.LookRotation(dir.normalized);
+                    mission.targetPos = next;
+                    if (Vector3.Distance(playerPos, next) <= 600f)
+                    {
+                        mission.scanTimer += dt;
+                        int whole = (int)mission.scanTimer;
+                        if (whole != mission.progress)
+                        {
+                            mission.progress = Mathf.Min(whole,
+                                mission.target);
+                            RefreshObjectives();
+                        }
+                    }
+                    runtime.waveTimer -= dt;
+                    if (runtime.waveTimer <= 0f)
+                    {
+                        runtime.waveTimer = 20f;
+                        for (int w = 0; w < 2; w++)
+                        {
+                            SpawnMissionShip(runtime,
+                                NpcSpawner.PickPirateShipId(),
+                                next + new Vector3(w == 0 ? 220f : -220f,
+                                    40f, 160f),
+                                FactionId.Pirates, true, false, 1f);
+                        }
+                        if (HUD.Instance != null)
+                            HUD.Instance.ShowMessage(
+                                "Pirates attacking the freighter!", 3f);
+                    }
+                    if (Vector3.Distance(next, destPos) <= 90f
+                        || mission.progress >= mission.target)
+                    {
+                        CompleteMission(mission);
+                    }
+                    continue;
+                }
+
+                if (mission.type == MissionType.Patrol)
+                {
+                    Vector3[] points = new Vector3[]
+                    {
+                        mission.targetPos,
+                        mission.targetPos + new Vector3(500f, 40f, 300f),
+                        mission.targetPos + new Vector3(-200f, 80f, 650f)
+                    };
+                    if (runtime.checkpoint < points.Length
+                        && Vector3.Distance(playerPos,
+                            points[runtime.checkpoint]) <= 60f)
+                    {
+                        runtime.checkpoint++;
+                        mission.progress = runtime.checkpoint;
+                        if (runtime.checkpoint < points.Length)
+                            mission.targetPos = points[runtime.checkpoint];
+                        RefreshObjectives();
+                        if (runtime.checkpoint == 2)
+                        {
+                            SpawnMissionShip(runtime,
+                                NpcSpawner.PickPirateShipId(),
+                                playerPos + new Vector3(180f, 30f, 120f),
+                                FactionId.Pirates, true, false, 1f);
+                        }
+                    }
+                    if (mission.progress >= mission.target)
+                        CompleteMission(mission);
+                    continue;
+                }
+                // Cargo-based types settle in RefreshDeliveryProgress.
+            }
+        }
+
         // ---------- accept / abandon ----------
 
         /// <summary>§10 API. False when full (3 active) or already accepted.</summary>
@@ -697,6 +1120,7 @@ namespace Groundfire
                 if (activeMissions[i].id == missionId)
                 {
                     string title = activeMissions[i].title;
+                    CleanupRuntime(activeMissions[i], true);
                     activeMissions.RemoveAt(i);
                     trackedIndex = Mathf.Clamp(trackedIndex, 0, Mathf.Max(0, activeMissions.Count - 1));
                     RefreshObjectives();
@@ -883,8 +1307,20 @@ namespace Groundfire
             for (int i = activeMissions.Count - 1; i >= 0; i--)
             {
                 MissionInstance mission = activeMissions[i];
-                if (mission.type != MissionType.Delivery || mission.to != town)
+                bool cargoSettle = mission.type == MissionType.Delivery
+                    || mission.type == MissionType.CommodityRequest
+                    || mission.type == MissionType.BlockadeRun;
+                bool passengerSettle =
+                    mission.type == MissionType.PassengerTransport;
+                if ((!cargoSettle && !passengerSettle)
+                    || mission.to != town)
                 {
+                    continue;
+                }
+                if (passengerSettle)
+                {
+                    settled = true;
+                    CompleteMission(mission);
                     continue;
                 }
                 if (mission.hasSecondPhase && mission.secondPhaseActive)
@@ -932,13 +1368,19 @@ namespace Groundfire
             for (int i = activeMissions.Count - 1; i >= 0; i--)
             {
                 MissionInstance mission = activeMissions[i];
-                if (mission.type != MissionType.Scan)
+                if (mission.type != MissionType.Scan
+                    && mission.type != MissionType.MissingFolder
+                    && mission.type != MissionType.Rescue)
                 {
                     continue;
                 }
+                float radius = mission.type == MissionType.MissingFolder
+                    ? 25f : mission.type == MissionType.Rescue
+                    ? 40f : ScanRadius;
                 float dx = point.x - mission.targetPos.x;
                 float dz = point.z - mission.targetPos.z;
-                if (dx * dx + dz * dz > ScanRadius * ScanRadius)
+                float dy = point.y - mission.targetPos.y;
+                if (dx * dx + dz * dz + dy * dy > radius * radius)
                 {
                     // Leaving the radius resets the scan.
                     if (mission.scanTimer > 0f)
@@ -957,12 +1399,12 @@ namespace Groundfire
                 {
                     mission.lastScanSecond = whole;
                     RefreshObjectives();
-                    if (HUD.Instance != null && mission.scanTimer < ScanDuration)
+                    if (HUD.Instance != null && mission.scanTimer < mission.target)
                     {
-                        HUD.Instance.ShowMessage("Scanning… " + whole + "/" + (int)ScanDuration + "s", 1f);
+                        HUD.Instance.ShowMessage("Scanning… " + whole + "/" + mission.target + "s", 1f);
                     }
                 }
-                if (mission.scanTimer >= ScanDuration)
+                if (mission.scanTimer >= mission.target)
                 {
                     CompleteMission(mission);
                 }
@@ -982,7 +1424,13 @@ namespace Groundfire
             for (int i = 0; i < activeMissions.Count; i++)
             {
                 MissionInstance mission = activeMissions[i];
-                if (mission.type != MissionType.Delivery)
+                bool cargoType = mission.type == MissionType.Delivery
+                    || mission.type == MissionType.CommodityRequest
+                    || mission.type == MissionType.BlockadeRun
+                    || mission.type == MissionType.SpaceWaste
+                    || mission.type == MissionType.Salvage
+                    || mission.type == MissionType.AsteroidMining;
+                if (!cargoType)
                 {
                     continue;
                 }
@@ -990,7 +1438,27 @@ namespace Groundfire
                 {
                     continue;
                 }
-                int held = Mathf.Min(economy.GetCargo(mission.commodity), mission.qty);
+                int held;
+                if (mission.type == MissionType.SpaceWaste
+                    || mission.type == MissionType.Salvage
+                    || mission.type == MissionType.AsteroidMining)
+                {
+                    MissionRuntime runtime = RuntimeFor(mission);
+                    int now = CargoBaselineFor(mission);
+                    held = Mathf.Clamp(now - runtime.baselineCargo,
+                        0, mission.qty);
+                    if (held >= mission.target)
+                    {
+                        CompleteMission(mission);
+                        changed = true;
+                        continue;
+                    }
+                }
+                else
+                {
+                    held = Mathf.Min(
+                        economy.GetCargo(mission.commodity), mission.qty);
+                }
                 if (held != mission.progress)
                 {
                     mission.progress = held;
@@ -1005,6 +1473,7 @@ namespace Groundfire
 
         private void CompleteMission(MissionInstance mission)
         {
+            CleanupRuntime(mission, true);
             activeMissions.Remove(mission);
             completedMissionIds.Add(mission.id);
             trackedIndex = Mathf.Clamp(trackedIndex, 0, Mathf.Max(0, activeMissions.Count - 1));
@@ -1083,6 +1552,7 @@ namespace Groundfire
                 completedMissionIds.AddRange(completedIds);
             }
             trackedIndex = 0;
+            runtimes.Clear();
             RefreshObjectives();
         }
 

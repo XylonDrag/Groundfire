@@ -217,7 +217,12 @@ namespace Groundfire
         BoneSharkPieces, DevilfishPieces, MarlinPieces,
         ToothWhalePieces, MantaPieces, NautilusPieces, LoricateTurtlePieces }
 
-    public enum MissionType { Delivery, Bounty, Scan }
+    // Build #518 (Jesse 2026-12-24): GoF2 basic mission types +
+    // new Groundfire types APPENDED (ints stored in saves).
+    public enum MissionType { Delivery, Bounty, Scan,
+        Escort, DestroyPirates, SpaceWaste, CommodityRequest,
+        MissingFolder, AsteroidMining, Patrol, Rescue,
+        PassengerTransport, BlockadeRun, Salvage }
 
     // 2026-11-29 garagevehicles: 17 converted GLB vehicles APPENDED (never
     // insert - the int values are stored in saves). Warthog = 20 and
@@ -547,7 +552,15 @@ namespace Groundfire
         // James Bond car mesh and texture, unchanged as
         // supplied, credited to Jesse. Separate variant
         // alongside the rebuilt JamesBondLotusEsprit.
-        JamesBondLotusEspritOriginal = 391 }
+        JamesBondLotusEspritOriginal = 391,
+        // Build #518 (Jesse 2026-12-24): GoF2 NPC capital
+        // ships — the 4 faction freighters + Terran/Vossk
+        // battleships (all the capital hulls in GoF2's data;
+        // no pirate/Nivelian/Midorian battleship or pirate
+        // freighter exists there). Append only.
+        Gof2TerranFreighter = 392, Gof2VosskFreighter = 393,
+        Gof2NivelianFreighter = 394, Gof2MidorianFreighter = 395,
+        Gof2TerranBattleship = 396, Gof2VosskBattleship = 397 }
 
     public static class WorldData
     {

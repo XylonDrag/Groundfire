@@ -322,7 +322,15 @@ namespace Groundfire
             SlotProfile profile;
             if (!Table.TryGetValue(id, out profile))
             {
-                profile = new SlotProfile(2, 2, 0, 6, 40);
+                // Build #518: GoF2 capital ships — freighter
+                // cargo, battleship guns/turrets (Jewel's).
+                if (id == VehicleId.Gof2TerranBattleship
+                    || id == VehicleId.Gof2VosskBattleship)
+                    profile = new SlotProfile(6, 6, 6, 16, 600);
+                else if (Gof2ShipSpecs.IsCapital(id))
+                    profile = new SlotProfile(2, 2, 4, 14, 900);
+                else
+                    profile = new SlotProfile(2, 2, 0, 6, 40);
             }
             return ScaleProfile(profile, NativeEnvironment(id), env);
         }

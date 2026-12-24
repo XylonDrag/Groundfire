@@ -131,10 +131,65 @@ namespace Groundfire
                 case VehicleId.Gof2Ghost:
                 case VehicleId.Gof2DarkAngel:
                 case VehicleId.Gof2NTirrk:
+                // Build #518: GoF2 capital ships.
+                case VehicleId.Gof2TerranFreighter:
+                case VehicleId.Gof2VosskFreighter:
+                case VehicleId.Gof2NivelianFreighter:
+                case VehicleId.Gof2MidorianFreighter:
+                case VehicleId.Gof2TerranBattleship:
+                case VehicleId.Gof2VosskBattleship:
                     return true;
                 default:
                     return false;
             }
+        }
+
+        /// Build #518: capital hulls are converted at the
+        /// same 6 m normalization as fighters; the builder
+        /// scales the body/collider by this so a freighter
+        /// reads ~48 m and a battleship ~108 m (Jewel's
+        /// calls, from GoF2 raw-size ratios).
+        public static float CapitalScale(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.Gof2TerranFreighter:
+                case VehicleId.Gof2VosskFreighter:
+                case VehicleId.Gof2NivelianFreighter:
+                case VehicleId.Gof2MidorianFreighter:
+                    return 8f;
+                case VehicleId.Gof2TerranBattleship:
+                case VehicleId.Gof2VosskBattleship:
+                    return 18f;
+                default:
+                    return 1f;
+            }
+        }
+
+        public static bool IsCapital(VehicleId id)
+        {
+            return CapitalScale(id) > 1f;
+        }
+
+        private static Gof2ShipSpec CapitalSpec(string resource,
+            string faction, float w, float h, float l, float ground)
+        {
+            Gof2ShipSpec spec = new Gof2ShipSpec();
+            spec.ResourcePath = resource;
+            spec.Width = w; spec.Height = h; spec.Length = l;
+            spec.GroundOffset = ground;
+            spec.HasModel = true;
+            spec.Faction = faction;
+            spec.Materials = new Gof2ShipMaterialSpec[]
+            {
+                new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f,
+                    resource + "_tex0.png"),
+                // Second submesh (Midorian container) — unused
+                // by single-submesh capitals.
+                new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f,
+                    resource + "_tex1.png")
+            };
+            return spec;
         }
 
         public static Gof2ShipSpec Get(VehicleId id)
@@ -967,6 +1022,27 @@ namespace Groundfire
                             new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "NTirrk_tex0.png"),
                         },
                     };
+                // Build #518: GoF2 capital ships (dims are the
+                // 6 m-normalized converted bounds; builder
+                // applies CapitalScale).
+                case VehicleId.Gof2TerranFreighter:
+                    return CapitalSpec("FreighterTerran", "terran",
+                        2.72f, 1.69f, 6f, 0.85f);
+                case VehicleId.Gof2VosskFreighter:
+                    return CapitalSpec("FreighterVossk", "vossk",
+                        1.72f, 1.29f, 6f, 0.65f);
+                case VehicleId.Gof2NivelianFreighter:
+                    return CapitalSpec("FreighterNivelian", "nivelian",
+                        2.41f, 1.51f, 6f, 0.76f);
+                case VehicleId.Gof2MidorianFreighter:
+                    return CapitalSpec("FreighterMidorian", "midorian",
+                        2.44f, 0.92f, 6f, 0.46f);
+                case VehicleId.Gof2TerranBattleship:
+                    return CapitalSpec("BattleshipTerran", "terran",
+                        1.527f, 1.672f, 6f, 0.836f);
+                case VehicleId.Gof2VosskBattleship:
+                    return CapitalSpec("BattleshipVossk", "vossk",
+                        3.39f, 0.78f, 6f, 0.39f);
                 default:
                     return null;
             }

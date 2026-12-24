@@ -174,6 +174,10 @@ namespace Groundfire
                 case MissionType.Delivery: return template.qty;
                 case MissionType.Bounty: return template.qty;
                 case MissionType.Scan: return 3;
+                case MissionType.MissingFolder: return 3;
+                case MissionType.Rescue: return 5;
+                case MissionType.Escort: return 60;
+                case MissionType.Patrol: return 3;
                 default: return template.qty;
             }
         }
@@ -211,6 +215,9 @@ namespace Groundfire
             switch (type)
             {
                 case MissionType.Delivery:
+                case MissionType.CommodityRequest:
+                case MissionType.PassengerTransport:
+                case MissionType.BlockadeRun:
                     return WorldData.TownPos(to);
                 case MissionType.Scan:
                 case MissionType.Bounty:
@@ -233,7 +240,17 @@ namespace Groundfire
                 case MissionType.Bounty:
                     return title + "  " + progress + "/" + target;
                 case MissionType.Scan:
+                case MissionType.MissingFolder:
+                case MissionType.Rescue:
+                case MissionType.Escort:
                     return title + "  " + progress + "/" + target + "s";
+                case MissionType.DestroyPirates:
+                case MissionType.SpaceWaste:
+                case MissionType.AsteroidMining:
+                case MissionType.Patrol:
+                case MissionType.Salvage:
+                case MissionType.CommodityRequest:
+                    return title + "  " + Mathf.Min(progress, target) + "/" + target;
                 default:
                     return title;
             }
@@ -1293,6 +1310,17 @@ namespace Groundfire
                 case MissionType.Delivery: return "Delivery";
                 case MissionType.Bounty: return "Bounty";
                 case MissionType.Scan: return "Scan";
+                case MissionType.Escort: return "Escort";
+                case MissionType.DestroyPirates: return "Destroy Pirates";
+                case MissionType.SpaceWaste: return "Space Waste";
+                case MissionType.CommodityRequest: return "Commodity Request";
+                case MissionType.MissingFolder: return "Missing Folder";
+                case MissionType.AsteroidMining: return "Asteroid Mining";
+                case MissionType.Patrol: return "Patrol";
+                case MissionType.Rescue: return "Rescue";
+                case MissionType.PassengerTransport: return "Passenger Transport";
+                case MissionType.BlockadeRun: return "Blockade Run";
+                case MissionType.Salvage: return "Salvage";
                 default: return type.ToString();
             }
         }
@@ -1334,6 +1362,28 @@ namespace Groundfire
                     return "Destroy " + qty + " raiders";
                 case MissionType.Scan:
                     return "Scan the old relay";
+                case MissionType.Escort:
+                    return "Escort the freighter to " + TownName(to);
+                case MissionType.DestroyPirates:
+                    return "Destroy " + qty + " pirates";
+                case MissionType.SpaceWaste:
+                    return "Destroy space waste (" + qty + " t)";
+                case MissionType.CommodityRequest:
+                    return "Wanted: " + qty + " " + CommodityName(commodity);
+                case MissionType.MissingFolder:
+                    return "Find the missing folder";
+                case MissionType.AsteroidMining:
+                    return "Mine " + qty + " t of asteroid ore";
+                case MissionType.Patrol:
+                    return "Patrol the " + TownName(from) + " approaches";
+                case MissionType.Rescue:
+                    return "Rescue the stranded ship";
+                case MissionType.PassengerTransport:
+                    return "Carry passengers to " + TownName(to);
+                case MissionType.BlockadeRun:
+                    return "Blockade run to " + TownName(to);
+                case MissionType.Salvage:
+                    return "Salvage " + qty + " t of scrap";
                 default:
                     return "Mission";
             }
@@ -1379,6 +1429,51 @@ namespace Groundfire
                     return "Destroy " + qty + " raiders, anywhere in the Dustlands.";
                 case MissionType.Scan:
                     return "Drive to the marked point and stay within 15 m for 3 s to scan it.";
+                case MissionType.Escort:
+                    return "A faction freighter is flying the marked route to "
+                        + TownName(to) + " and pirates are hunting it. Stay within "
+                        + "500 m of the freighter and destroy its attackers until "
+                        + "it reaches safety. If the freighter is destroyed, the "
+                        + "mission fails.";
+                case MissionType.DestroyPirates:
+                    return "Pirate ships are raiding traffic near the marked point. "
+                        + "Destroy " + qty + " of them.";
+                case MissionType.SpaceWaste:
+                    return "Destroy the marked space waste, then tractor the "
+                        + "Space Waste into your cargo hold (" + qty + " t). "
+                        + "Space Waste can be bought and sold in hangars like "
+                        + "any commodity.";
+                case MissionType.CommodityRequest:
+                    return TownName(to) + " urgently needs " + qty + " "
+                        + CommodityName(commodity) + ". Buy or haul it from "
+                        + "anywhere and deliver it to the hangar there — the "
+                        + "request pays well above market.";
+                case MissionType.MissingFolder:
+                    return "A courier lost a data folder somewhere in this system. "
+                        + "Search the marked area and stay within 25 m for 3 s "
+                        + "to recover it.";
+                case MissionType.AsteroidMining:
+                    return "Mine asteroid ore in space (drill locked rocks) and "
+                        + "tractor in " + qty + " t of ore. Any asteroid ore counts.";
+                case MissionType.Patrol:
+                    return "Fly the three marked patrol points in order, staying "
+                        + "within 60 m of each. Pirates may test the patrol.";
+                case MissionType.Rescue:
+                    return "A ship is stranded at the marked point with failing "
+                        + "life support. Stay within 40 m for 5 s to transfer "
+                        + "power and crew.";
+                case MissionType.PassengerTransport:
+                    return "Carry " + qty + " passengers to " + TownName(to)
+                        + ". You need fitted cabin capacity for them. Completes "
+                        + "on arrival at the hangar.";
+                case MissionType.BlockadeRun:
+                    return "Pirates are blockading " + TownName(to) + ". Carry "
+                        + qty + " " + CommodityName(commodity) + " through to "
+                        + "its hangar — expect to be attacked on the way in.";
+                case MissionType.Salvage:
+                    return "Recover " + qty + " t of Scrap Metal from wrecks and "
+                        + "tractor drops, then keep it aboard — salvage crews "
+                        + "pay on the spot.";
                 default:
                     return string.Empty;
             }
