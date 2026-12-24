@@ -816,7 +816,9 @@ namespace Groundfire
         HotWheels247 = 645,
         HotWheels248 = 646,
         HotWheels249 = 647,
-        HotWheels250 = 648 }
+        HotWheels250 = 648,
+        // 2026-12-24 (Jesse): blue Hot Wheels shark car, his supplied model.
+        BlueShark = 649 }
 
     public static class WorldData
     {
