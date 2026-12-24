@@ -841,7 +841,7 @@ namespace Groundfire
                         // Flying Car, 10 Void Wingmen around him.
                         GameObject vex = SpawnMissionShip(runtime,
                             VehicleId.FlyingCar, mission.targetPos,
-                            FactionId.Voids, true, false, 4f);
+                            FactionId.Voids, true, false, 10f);
                         if (vex != null) vex.name = "Vex";
                         for (int i = 0; i < 10; i++)
                         {
