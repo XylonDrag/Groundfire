@@ -4465,15 +4465,31 @@ namespace Groundfire
                     s_glowEntries.RemoveAt(i);
                     continue;
                 }
-                e.material.SetColor("_BaseColor",
-                    GateDiscColorFor(e.world, GateGlowAlpha(time, e.phase)));
+                // Build #512 / v504: every built world's gates
+                // register a glow here and all of them pulsed
+                // (SetColor + billboard LookRotation) every
+                // frame forever, however far away — hundreds of
+                // gates after a jumpgate tour. A glow is a few
+                // metres across; past 3 km it is sub-pixel, so
+                // far glows skip the per-frame work entirely.
                 if (cam != null)
                 {
                     Vector3 toCam = cam.transform.position - e.transform.position;
+                    if (toCam.sqrMagnitude > 3000f * 3000f)
+                    {
+                        continue;
+                    }
+                    e.material.SetColor("_BaseColor",
+                        GateDiscColorFor(e.world, GateGlowAlpha(time, e.phase)));
                     if (toCam.sqrMagnitude > 0.01f)
                     {
                         e.transform.rotation = Quaternion.LookRotation(toCam);
                     }
+                }
+                else
+                {
+                    e.material.SetColor("_BaseColor",
+                        GateDiscColorFor(e.world, GateGlowAlpha(time, e.phase)));
                 }
             }
         }

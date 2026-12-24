@@ -160,6 +160,7 @@ namespace Groundfire
         public static IEnumerator Run(Action work, string status)
         {
             LastError = null;
+            HookLowMemory();
             Instance.Show(status);
             // One frame so the splash + bar actually render before
             // the synchronous load work blocks the main thread.
@@ -176,10 +177,9 @@ namespace Groundfire
                 LastError = FormatError(e);
                 Debug.LogException(e);
             }
-            finally
-            {
-                HideSafely();
-            }
+            // Build #512: reclaim before the screen lifts.
+            yield return ReclaimMemory();
+            HideSafely();
             yield return null;
         }
 
@@ -208,6 +208,7 @@ namespace Groundfire
         public static IEnumerator RunAsync(IEnumerator work, string status)
         {
             LastError = null;
+            HookLowMemory();
             Instance.Show(status);
             // One frame so the splash + bar actually render before
             // the work starts.
@@ -244,9 +245,64 @@ namespace Groundfire
                 {
                     disposable.Dispose();
                 }
-                HideSafely();
             }
+            // Build #512: reclaim before the screen lifts.
+            yield return ReclaimMemory();
+            HideSafely();
             yield return null;
+        }
+
+        // Build #512 / v504 (Jesse: flying space via jumpgates
+        // eventually gets laggy and crashes): nothing in the
+        // game ever called Resources.UnloadUnusedAssets, so
+        // every mesh/texture/clip loaded for a visited system
+        // (station parts, NPC ships, planet art) stayed
+        // resident for the whole session even after its owners
+        // were destroyed — memory only ever grew, jump after
+        // jump, until Android killed the game. Reclaim after
+        // every loading-screen transition (jumpgate, Khador,
+        // galaxy travel, save load all funnel through here),
+        // while the screen is still up so the hitch is hidden.
+        // Assets still referenced (scene objects, the material/
+        // icon/clip caches) are untouched; anything unloaded
+        // that is needed again is reloaded by its Resources.Load
+        // call site, which is how it was loaded the first time.
+        private static bool s_reclaiming;
+        private static bool s_lowMemoryHooked;
+
+        private static IEnumerator ReclaimMemory()
+        {
+            if (s_reclaiming)
+            {
+                yield break;
+            }
+            s_reclaiming = true;
+            try
+            {
+                yield return Resources.UnloadUnusedAssets();
+                System.GC.Collect();
+            }
+            finally
+            {
+                s_reclaiming = false;
+            }
+        }
+
+        private static void HookLowMemory()
+        {
+            if (s_lowMemoryHooked)
+            {
+                return;
+            }
+            s_lowMemoryHooked = true;
+            Application.lowMemory += () =>
+            {
+                Debug.Log("[LoadingScreen] lowMemory — reclaiming");
+                if (IsCreated)
+                {
+                    Instance.StartCoroutine(ReclaimMemory());
+                }
+            };
         }
 
         /// <summary>Hide the screen; a failure to hide is logged,
@@ -354,34 +410,6 @@ namespace Groundfire
             statusRect.anchorMax = new Vector2(0.5f, 0.5f);
             statusRect.anchoredPosition = new Vector2(0f, -295f);
             statusRect.sizeDelta = new Vector2(600f, 26f);
-            // Build #491 (Jesse 2026-12-22): creator card,
-            // bottom-left — Jesse's Batman profile picture and
-            // exact creator name.
-            Texture2D creatorTex = Resources.Load<Texture2D>("Creator/JesseBatman");
-            if (creatorTex != null)
-            {
-                GameObject creatorGO = new GameObject("CreatorPortrait");
-                creatorGO.transform.SetParent(canvasObj.transform, false);
-                RawImage creatorImage = creatorGO.AddComponent<RawImage>();
-                creatorImage.texture = creatorTex;
-                creatorImage.raycastTarget = false;
-                RectTransform creatorRect = creatorGO.GetComponent<RectTransform>();
-                creatorRect.anchorMin = Vector2.zero;
-                creatorRect.anchorMax = Vector2.zero;
-                creatorRect.pivot = Vector2.zero;
-                creatorRect.anchoredPosition = new Vector2(18f, 18f);
-                creatorRect.sizeDelta = new Vector2(96f, 96f);
-            }
-            Text creatorText = CreateText(canvasObj.transform, "CreatorName",
-                "Creator\nJesse Middleton A.K.A. Batman", 17,
-                new Color(1f, 0.85f, 0.4f, 1f), TextAnchor.LowerLeft);
-            RectTransform creatorTextRect = creatorText.rectTransform;
-            creatorTextRect.anchorMin = Vector2.zero;
-            creatorTextRect.anchorMax = Vector2.zero;
-            creatorTextRect.pivot = Vector2.zero;
-            creatorTextRect.anchoredPosition = new Vector2(124f, 18f);
-            creatorTextRect.sizeDelta = new Vector2(340f, 56f);
-
         }
 
         private static Text CreateText(Transform parent, string name, string content,

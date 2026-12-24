@@ -113,9 +113,6 @@ namespace Groundfire
             "SpaceCreatures",   // creature roots (SpaceCreaturesVossk, ...).
             "SpaceStation",     // space stations (SpaceStation, SpaceStationVossk, ...).
             "JumpGateSpace",    // return gates (JumpGateSpace, JumpGateSpaceVossk, ...).
-            "SystemJumpGate",   // build #404: the ONE prev/next system gate per system
-                                // (SystemJumpGate<World>) — space-side like the return
-                                // gate; without this prefix it stood in the planet sky.
             "InterWorldGate",   // all inter-world rings (InterWorldGate, InterWorldGateTerranEast, ...).
             "Planet",           // build #391: planet spheres + atmospheres + Saturn ring
                                 // (Planet<World>, PlanetAtmosphere<World>, PlanetSaturnRing) —
@@ -152,34 +149,7 @@ namespace Groundfire
             "StarShell",        // build #391: per-world star shells (radius 2300 m).
             "NebulaShell",      // build #391: per-world nebula shells (radius 2500 m).
             "CorridorStars",    // build #391: corridor star parent (host child).
-            "NeighborPlanets_", // build #404: neighbor discs hide-only
-                                // on ground (blue shards in sky when
-                                // their per-frame owner was dead);
-                                // never force-shown in space.
         };
-
-        // Build #404: hide-only prefixes — hidden on ground,
-        // NOT restored by SetSpaceMode(true). Their per-frame
-        // owners (UpdateNeighborPlanets / UpdateBackdropShells)
-        // decide visibility in space; force-showing every
-        // world's shells/neighbors on entry flickered.
-        private static readonly string[] s_hideOnlyPrefixes = new string[]
-        {
-            "NeighborPlanets_", "StarShell", "NebulaShell",
-            "CorridorStars",
-        };
-
-        private static bool IsHideOnly(GameObject go)
-        {
-            for (int i = 0; i < s_hideOnlyPrefixes.Length; i++)
-            {
-                if (go.name.StartsWith(s_hideOnlyPrefixes[i]))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
 
         // Persistent cache — never cleared (a hidden object cannot be found again, same as
         // SpaceVisibility). Destroyed entries are pruned on the next SetSpaceMode call.
@@ -198,47 +168,58 @@ namespace Groundfire
         // draws nothing. NO asteroids in ANY planet's sky.
         private static readonly Dictionary<Renderer, bool> s_rendererWasEnabled =
             new Dictionary<Renderer, bool>();
-        private static int s_lastComponentScanFrame = -100000;
+
+        // Build #512 / v504: mirror of the SpaceVisibility fix.
+        // The 1 s ground safety net ran the full collect (root
+        // scan + four FindObjectsOfTypeAll component scans) and
+        // GetComponentsInChildren<Renderer> over every cached
+        // space root every second; with every jumpgate-built
+        // world resident for good, that hitch/GC churn grew per
+        // system visited. Full collect + renderer pass now only
+        // on side/world change or every ~10 s; renderer lists
+        // cached per root (refreshed on child-count change).
+        private static readonly Dictionary<GameObject, Renderer[]>
+            s_rendererCache = new Dictionary<GameObject, Renderer[]>();
+        private static readonly Dictionary<GameObject, int>
+            s_childCountCache = new Dictionary<GameObject, int>();
+        private static int s_lastFullCollectFrame = -100000;
+        private static WorldId s_lastCollectWorld = (WorldId)(-1);
+        private static int s_lastAppliedInSpace = -1;
+
+        private static Renderer[] RenderersFor(GameObject go)
+        {
+            int children = go.transform.childCount;
+            Renderer[] cached;
+            if (s_rendererCache.TryGetValue(go, out cached)
+                && s_childCountCache.TryGetValue(go, out int was)
+                && was == children)
+            {
+                return cached;
+            }
+            cached = go.GetComponentsInChildren<Renderer>(true);
+            s_rendererCache[go] = cached;
+            s_childCountCache[go] = children;
+            return cached;
+        }
 
         private static void Cache(GameObject go)
         {
-            // Build #404: NEVER cache the SpaceEnvironment host.
-            // Terran belt/traffic/creatures are components on it,
-            // so component collection pulled the host in and the
-            // ground funnel SetActive(false) on it — killing
-            // UpdateBackdropShells/UpdateNeighborPlanets and every
-            // host child (shells, neighbor roots). Its space-side
-            // children are collected individually below.
-            if (go != null && go.name != "SpaceEnvironment"
-                && go.GetComponent<SpaceEnvironment>() == null
-                && s_cachedSet.Add(go))
+            if (go != null && s_cachedSet.Add(go))
             {
                 s_cached.Add(go);
             }
         }
 
-        // Build #432 (Jesse space-lag video): renderer-traversal
-        // latch, mirroring SpaceVisibility. Reapply runs every
-        // 60-120 frames on the ground; re-traversing every
-        // cached space root's renderers each pass is the same
-        // recurring hitch #404 throttled the component scan for.
-        // Full traversal on mode transition / 600-frame
-        // backstop; newly cached roots only in between.
-        private static int s_lastAppliedMode = -1;
-        private static int s_lastRendererSweepFrame = -100000;
-
-        private static void SetSpaceRenderersEnabled(bool enabled,
-            int startIndex = 0)
+        private static void SetSpaceRenderersEnabled(bool enabled)
         {
-            for (int i = startIndex; i < s_cached.Count; i++)
+            for (int i = 0; i < s_cached.Count; i++)
             {
                 GameObject go = s_cached[i];
                 if (go == null)
                 {
                     continue;
                 }
-                Renderer[] renderers =
-                    go.GetComponentsInChildren<Renderer>(true);
+                Renderer[] renderers = RenderersFor(go);
                 for (int r = 0; r < renderers.Length; r++)
                 {
                     Renderer rend = renderers[r];
@@ -281,46 +262,20 @@ namespace Groundfire
         /// </summary>
         public static void SetSpaceMode(bool inSpace)
         {
-            bool modeChanged =
-                s_lastAppliedMode != (inSpace ? 1 : 0);
-            int cachedBefore = s_cached.Count;
-            Collect();
-            if (!inSpace)
+            bool sideChanged = s_lastAppliedInSpace != (inSpace ? 1 : 0);
+            bool worldChanged = GameManager.CurrentWorld != s_lastCollectWorld;
+            bool stale = Time.frameCount - s_lastFullCollectFrame >= 600;
+            bool fullPass = sideChanged || worldChanged || stale;
+            if (fullPass)
             {
-                // Build #404: registry sweep — every rock ever
-                // spawned (Asteroid.All), name/parent/collection
-                // free, every world. A rock that escaped root
-                // collection still draws nothing over land.
-                System.Collections.Generic.List<Asteroid> rocks =
-                    Asteroid.All;
-                for (int i = 0; i < rocks.Count; i++)
-                {
-                    Asteroid rock = rocks[i];
-                    if (rock == null)
-                    {
-                        continue;
-                    }
-                    Renderer rend =
-                        rock.GetComponent<Renderer>();
-                    if (rend != null && rend.enabled)
-                    {
-                        rend.enabled = false;
-                    }
-                }
+                Collect();
+                s_lastFullCollectFrame = Time.frameCount;
+                s_lastCollectWorld = GameManager.CurrentWorld;
             }
-            if (!inSpace)
+            s_lastAppliedInSpace = inSpace ? 1 : 0;
+            if (!inSpace && fullPass)
             {
-                if (modeChanged
-                    || Time.frameCount
-                        - s_lastRendererSweepFrame >= 600)
-                {
-                    s_lastRendererSweepFrame = Time.frameCount;
-                    SetSpaceRenderersEnabled(false);
-                }
-                else if (s_cached.Count > cachedBefore)
-                {
-                    SetSpaceRenderersEnabled(false, cachedBefore);
-                }
+                SetSpaceRenderersEnabled(false);
             }
             int changed = 0;
             for (int i = s_cached.Count - 1; i >= 0; i--)
@@ -330,12 +285,8 @@ namespace Groundfire
                 {
                     s_cachedSet.Remove(go);
                     s_cached.RemoveAt(i);
-                    continue;
-                }
-                // Build #404: hide-only objects stay as their
-                // per-frame owner left them in space.
-                if (inSpace && IsHideOnly(go))
-                {
+                    s_rendererCache.Remove(go);
+                    s_childCountCache.Remove(go);
                     continue;
                 }
                 if (go.activeSelf != inSpace)
@@ -344,11 +295,10 @@ namespace Groundfire
                     changed++;
                 }
             }
-            if (inSpace && modeChanged)
+            if (inSpace && fullPass)
             {
                 SetSpaceRenderersEnabled(true);
             }
-            s_lastAppliedMode = inSpace ? 1 : 0;
             if (changed > 0)
             {
                 Debug.Log("[GroundVisibility] " + (inSpace ? "Restored " : "Hid ")
@@ -398,21 +348,10 @@ namespace Groundfire
             // space-side by definition, whatever its root is called
             // or parented under — all 186 worlds, current and
             // future, with no prefix list to fall behind.
-            // Build #404: component scan throttled — four
-            // FindObjectsOfTypeAll sweeps every second with
-            // hundreds of built worlds is a recurring hitch
-            // that reads as flicker. Root-prefix scan above
-            // runs every call; belts also self-hide and the
-            // Asteroid.All registry sweep needs no scan.
-            if (Time.frameCount - s_lastComponentScanFrame >= 600
-                || s_lastComponentScanFrame < 0)
-            {
-                s_lastComponentScanFrame = Time.frameCount;
-                CacheComponents<SpaceAsteroids>();
-                CacheComponents<SpaceTraffic>();
-                CacheComponents<SpaceCreatures>();
-                CacheComponents<Asteroid>();
-            }
+            CacheComponents<SpaceAsteroids>();
+            CacheComponents<SpaceTraffic>();
+            CacheComponents<SpaceCreatures>();
+            CacheComponents<Asteroid>();
             // The SpaceEnvironment host's children (Terran belt / traffic / creatures).
             GameObject host = GameObject.Find("SpaceEnvironment");
             if (host != null)
