@@ -837,7 +837,13 @@ namespace Groundfire
         {
             runtime.started = true;
             WorldId world = WorldData.WorldOf(mission.from);
-            VehicleId freighterId = NpcSpawner.PickFreighterId(world);
+            // Build #530 (v522, Jesse): freighters are
+            // space-only NPCs. Board rescue/escort targets
+            // sit in planet sky (y=260), so the ship being
+            // rescued/escorted there is a regular faction
+            // ship, never a freighter/battleship/carrier.
+            VehicleId freighterId =
+                NpcSpawner.PickFactionShipId(world);
             FactionId faction = NpcSpawner.FactionForWorld(world);
             switch (mission.type)
             {

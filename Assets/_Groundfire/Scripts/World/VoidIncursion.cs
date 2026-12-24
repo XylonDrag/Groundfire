@@ -164,6 +164,17 @@ namespace Groundfire
             return WorldData.IsDuneWorld(GameManager.CurrentWorld);
         }
 
+        // Build #530 (v522, Jesse): random enemy incursions
+        // and battles in planet sky AND space. The same
+        // alternating Void / Black Hole incursion now also
+        // runs while the player is in space (wormhole opens
+        // near the player there; no ground strafing in
+        // space — the hostile ships fight the player and
+        // the area's faction NPCs/battleships defend).
+        // Still never: main menu, docked, underground,
+        // Dune system, Void Boss / Black Hole areas.
+        private bool incursionInSpace;
+
         private bool OnPlanet()
         {
             if (!GameInProgress())
@@ -184,7 +195,7 @@ namespace Groundfire
             {
                 return false;
             }
-            if (JumpGateSystem.IsInSpace || MineGateway.IsUnderground)
+            if (MineGateway.IsUnderground)
             {
                 return false;
             }
@@ -260,9 +271,12 @@ namespace Groundfire
             }
             bool onPlanet = OnPlanet();
             if (onPlanet && (!wasOnPlanet
-                || GameManager.CurrentWorld != lastWorld))
+                || GameManager.CurrentWorld != lastWorld
+                || JumpGateSystem.IsInSpace != incursionInSpace))
             {
-                // Arrived on a (new) planet: fresh random timer.
+                // Arrived on a (new) planet, or crossed
+                // between planet sky and space: fresh timer.
+                incursionInSpace = JumpGateSystem.IsInSpace;
                 nextIncursionAt = now + Random.Range(
                     FirstMinSeconds, FirstMaxSeconds);
             }
@@ -295,8 +309,19 @@ namespace Groundfire
             float dist = Random.Range(220f, 320f);
             float x = player.x + Mathf.Cos(angle) * dist;
             float z = player.z + Mathf.Sin(angle) * dist;
-            float groundY = TerrainGenerator.SampleHeight(x, z);
-            wormholePos = new Vector3(x, groundY + 95f, z);
+            incursionInSpace = JumpGateSystem.IsInSpace;
+            if (incursionInSpace)
+            {
+                // Space battle: the wormhole opens near the
+                // player at the player's own altitude.
+                wormholePos = new Vector3(x,
+                    player.y + Random.Range(-20f, 40f), z);
+            }
+            else
+            {
+                float groundY = TerrainGenerator.SampleHeight(x, z);
+                wormholePos = new Vector3(x, groundY + 95f, z);
+            }
             incursionWorld = GameManager.CurrentWorld;
             incursionStartAt = now;
             incursionIsBlackHole = nextIsBlackHole;
@@ -333,8 +358,12 @@ namespace Groundfire
                 else
                 {
                     HUD.Instance.ShowMessage(
-                        "VOID INCURSION — a wormhole has opened over "
-                        + planet + "! Void ships are attacking the ground!",
+                        incursionInSpace
+                            ? "VOID INCURSION — a wormhole has opened "
+                                + "in " + planet + " space! Void ships "
+                                + "are attacking!"
+                            : "VOID INCURSION — a wormhole has opened over "
+                                + planet + "! Void ships are attacking the ground!",
                         7f);
                     // Build #463 (Jesse): the announcer's profile
                     // picture beside the incursion toast, for the
@@ -476,8 +505,11 @@ namespace Groundfire
         // Keith through its normal attack passes).
         private void UpdateStrafe(float now)
         {
-            if (incursionStartAt < 0f || ships.Count == 0
-                || now < nextStrafeAt)
+            // Build #530: no ground to strafe in space — the
+            // incursion ships battle the player and the
+            // area's defending NPCs with their hostile AI.
+            if (incursionInSpace || incursionStartAt < 0f
+                || ships.Count == 0 || now < nextStrafeAt)
             {
                 return;
             }

@@ -2386,7 +2386,28 @@ namespace Groundfire
             {
                 return false;
             }
-            if (!FactionData.DefendsPlayer(FactionStanding.Get(Faction)))
+            // Build #530 (v522, Jesse): capital NPCs in the
+            // area attack — a battleship/carrier engages
+            // hostile NPCs around it whatever the faction
+            // standing. A freighter does the opposite: it
+            // continues in its direction (keeps its course)
+            // and never breaks off to chase a hostile.
+            bool isFreighter =
+                Vehicle == VehicleId.Gof2TerranFreighter
+                || Vehicle == VehicleId.Gof2VosskFreighter
+                || Vehicle == VehicleId.Gof2NivelianFreighter
+                || Vehicle == VehicleId.Gof2MidorianFreighter;
+            if (isFreighter)
+            {
+                return false;
+            }
+            bool isAttackCapital =
+                Vehicle == VehicleId.Gof2TerranBattleship
+                || Vehicle == VehicleId.Gof2VosskBattleship
+                || Vehicle == VehicleId.Gof2TerranCarrier;
+            if (!isAttackCapital
+                && !FactionData.DefendsPlayer(
+                    FactionStanding.Get(Faction)))
             {
                 return false;
             }
@@ -2434,7 +2455,10 @@ namespace Groundfire
                 // two neutrals on one hostile. A full target is
                 // skipped, so this NPC takes the next-nearest
                 // hostile with a free slot (or none this tick).
-                if (CountDefendersFor(npc.transform, npcs) >= MaxDefendersPerHostile)
+                // Build #530 (Jesse): an attack capital is
+                // never turned away by the two-defender cap.
+                if (!isAttackCapital
+                    && CountDefendersFor(npc.transform, npcs) >= MaxDefendersPerHostile)
                 {
                     continue;
                 }
@@ -2467,7 +2491,8 @@ namespace Groundfire
                     // as for NpcAI hostiles — a raider counts its
                     // defenders by transform, so the two slots are
                     // shared across both hostile kinds.
-                    if (CountDefendersFor(raider.transform, npcs) >= MaxDefendersPerHostile)
+                    if (!isAttackCapital
+                        && CountDefendersFor(raider.transform, npcs) >= MaxDefendersPerHostile)
                     {
                         continue;
                     }

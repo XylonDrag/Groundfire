@@ -215,15 +215,22 @@ namespace Groundfire
                 id = PickVoidShipId();
             }
             // Build #529 (Jesse): the Terran aircraft carrier
-            // only appears in space — a mission ship asked for
-            // it outside space gets the faction freighter.
-            if (id == VehicleId.Gof2TerranCarrier
+            // only appears in space.
+            // Build #530 (v522, Jesse): "Also the freighters
+            // and battleships should be space only as well" —
+            // every capital hull (freighters 392-395,
+            // battleships 396-397, carrier 398) is space-only
+            // as an NPC. A mission ship asked for one outside
+            // space gets a regular faction ship instead, so
+            // the mission still has a ship to escort/rescue.
+            if (IsSpaceOnlyCapital(id)
                 && !JumpGateSystem.IsInSpace)
             {
-                Debug.LogWarning("[NpcSpawner] Terran Carrier "
-                    + "mission NPC substituted with a freighter "
-                    + "(carrier is space-only).");
-                id = PickFreighterId(World);
+                Debug.LogWarning("[NpcSpawner] Capital mission "
+                    + "NPC " + id + " substituted with a faction "
+                    + "ship (freighters/battleships/carrier are "
+                    + "space-only).");
+                id = PickFactionShipId(World);
             }
             GameObject npcObject = null;
             try
@@ -291,23 +298,60 @@ namespace Groundfire
                 : VehicleId.Gof2TerranBattleship;
         }
 
+        /// Build #530 (v522, Jesse): capital hulls — the
+        /// four GoF2 freighters, both battleships and the
+        /// Terran carrier — only appear in space as NPCs
+        /// (the carrier rule from build #529, extended to
+        /// freighters and battleships). Player purchase/
+        /// ownership/flying one himself is unchanged.
+        public static bool IsSpaceOnlyCapital(VehicleId id)
+        {
+            return Gof2ShipSpecs.IsCapital(id);
+        }
+
+        /// Build #530: a regular (non-capital) ship of a
+        /// world's faction — the substitute wherever a
+        /// capital was asked for outside space.
+        public static VehicleId PickFactionShipId(WorldId world)
+        {
+            switch (WorldMaterials.FactionBuildingKind(world))
+            {
+                case "Terran":
+                case "Colonial":
+                    return PickTerranShipId();
+                case "Vossk":
+                    return PickVosskShipId();
+                case "Nivelian":
+                    return PickNivelianShipId();
+                case "Void":
+                    return PickVoidShipId();
+                default:
+                    return PickMidorianShipId();
+            }
+        }
+
         /// Build #519: Terran carrier flagship for Terran/
         /// Colonial escort missions; other worlds keep
         /// their faction freighter.
         /// Build #529 (Jesse): "The Terran aircraft carrier
-        /// should only appear in space." Board escort missions
-        /// run in planet sky (y=260, town to town), so they now
-        /// escort the faction freighter; the carrier is only
-        /// picked for an escort that is actually in space, and
-        /// otherwise appears as Terran space traffic
-        /// (SpawnSpaceNpc). Player purchase/ownership in
-        /// Terran hangars is unchanged.
+        /// should only appear in space."
+        /// Build #530 (Jesse): freighters and battleships
+        /// are space-only too. Board escort missions run in
+        /// planet sky (y=260, town to town), so they now
+        /// escort a regular faction ship; a capital is only
+        /// picked for an escort that is actually in space
+        /// (Terran/Colonial: carrier, other factions: their
+        /// freighter), and otherwise capitals appear as
+        /// faction space traffic (SpawnSpaceNpc).
         public static VehicleId PickEscortId(WorldId world,
             bool inSpace = false)
         {
+            if (!inSpace)
+            {
+                return PickFactionShipId(world);
+            }
             string kind = WorldMaterials.FactionBuildingKind(world);
-            return (inSpace
-                    && (kind == "Terran" || kind == "Colonial"))
+            return (kind == "Terran" || kind == "Colonial")
                 ? VehicleId.Gof2TerranCarrier
                 : PickFreighterId(world);
         }
@@ -2932,15 +2976,19 @@ namespace Groundfire
                 id = VehicleId.Duster;
             }
             // Build #529 (Jesse): the Terran aircraft carrier
-            // only appears in space — a carrier wingman only
-            // launches in space; on a planet a Duster flies
-            // the slot instead (spawn only, roster unchanged).
-            if (id == VehicleId.Gof2TerranCarrier
+            // only appears in space.
+            // Build #530 (v522, Jesse): freighters and
+            // battleships are space-only too — a capital
+            // wingman only launches in space; on a planet a
+            // Duster flies the slot instead (spawn only,
+            // roster unchanged).
+            if (IsSpaceOnlyCapital(id)
                 && !JumpGateSystem.IsInSpace)
             {
-                Debug.LogWarning("[NpcSpawner] Terran Carrier "
-                    + "wingman substituted with Duster "
-                    + "(carrier is space-only).");
+                Debug.LogWarning("[NpcSpawner] Capital wingman "
+                    + id + " substituted with Duster "
+                    + "(freighters/battleships/carrier are "
+                    + "space-only).");
                 id = VehicleId.Duster;
             }
             bool isSub = (int)id >= 204 && (int)id <= 214;
@@ -5567,7 +5615,23 @@ namespace Groundfire
             VehicleId id;
             if (World == WorldId.Vossk || World == WorldId.Vossk2)
             {
-                id = PickVosskShipId();
+                // Build #530 (v522, Jesse): freighters and
+                // battleships are space-only NPCs — in space
+                // they fly as rare faction capital traffic
+                // (~1 in 20 slots each, Jewel's call).
+                int capitalRoll = UnityEngine.Random.Range(0, 20);
+                if (capitalRoll == 0)
+                {
+                    id = VehicleId.Gof2VosskFreighter;
+                }
+                else if (capitalRoll == 1)
+                {
+                    id = VehicleId.Gof2VosskBattleship;
+                }
+                else
+                {
+                    id = PickVosskShipId();
+                }
             }
             else if (World == WorldId.Void)
             {
@@ -5581,9 +5645,24 @@ namespace Groundfire
                 // (~1 in 20 space slots, Jewel's call), never
                 // in planet sky/ground/water or escort missions
                 // on a planet (PickEscortId).
-                if (UnityEngine.Random.Range(0, 20) == 0)
+                // Build #530 (v522, Jesse): the Terran
+                // freighter and battleship are space-only too
+                // and join the same rare capital traffic
+                // (~1 in 20 slots each, Jewel's call).
+                int capitalRoll = UnityEngine.Random.Range(0, 20);
+                if (capitalRoll == 0)
                 {
                     id = VehicleId.Gof2TerranCarrier;
+                    earthFaction = FactionId.TerranFederation;
+                }
+                else if (capitalRoll == 1)
+                {
+                    id = VehicleId.Gof2TerranFreighter;
+                    earthFaction = FactionId.TerranFederation;
+                }
+                else if (capitalRoll == 2)
+                {
+                    id = VehicleId.Gof2TerranBattleship;
                     earthFaction = FactionId.TerranFederation;
                 }
                 else
@@ -5593,11 +5672,25 @@ namespace Groundfire
             }
             else if (World == WorldId.Nivelian || World == WorldId.Nivelian2)
             {
-                id = PickNivelianShipId();
+                // Build #530 (v522, Jesse): the Nivelian
+                // freighter is a space-only NPC — rare
+                // capital traffic in Nivelian space
+                // (~2 in 20 slots, Jewel's call; GoF2 has no
+                // Nivelian battleship).
+                id = UnityEngine.Random.Range(0, 20) < 2
+                    ? VehicleId.Gof2NivelianFreighter
+                    : PickNivelianShipId();
             }
             else if (World == WorldId.Midorian || World == WorldId.Midorian2 || IsMidoSystemWorld(World))
             {
-                id = PickMidorianShipId();
+                // Build #530 (v522, Jesse): the Midorian
+                // freighter is a space-only NPC — rare
+                // capital traffic in Midorian space
+                // (~2 in 20 slots, Jewel's call; GoF2 has no
+                // Midorian battleship).
+                id = UnityEngine.Random.Range(0, 20) < 2
+                    ? VehicleId.Gof2MidorianFreighter
+                    : PickMidorianShipId();
             }
             else if (World == WorldId.Pirate || World == WorldId.Pirate2)
             {
