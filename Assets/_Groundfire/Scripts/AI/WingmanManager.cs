@@ -1105,8 +1105,11 @@ namespace Groundfire
             if (CurrentOrder == WingmanOrder.AttackMyTarget && tls != null)
             {
                 target = tls.LockedNpc;
+                // Build #524 (Jesse): no offensive manoeuvre
+                // against Vex either — wingmen do not attack him.
                 if (target != null
-                    && (target.CurrentState == NpcState.Dead || target.IsWingman))
+                    && (target.CurrentState == NpcState.Dead || target.IsWingman
+                        || target.IsVex))
                 {
                     target = null;
                 }

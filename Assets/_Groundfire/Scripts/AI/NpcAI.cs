@@ -1114,6 +1114,23 @@ namespace Groundfire
             IsVoidBoss = true;
         }
 
+        /// <summary>Build #524 (Jesse): Vex himself (story step 7,
+        /// the purple Flying Car — the step-6 ground Vex is a
+        /// RaiderAI with its own IsVex). No other NPC may attack
+        /// Vex: allied defenders never pick him (TryStartDefence),
+        /// player wingmen never pick or fire on him
+        /// (PickWingmanTarget / WingmanFireOnce), and Defend fire
+        /// never damages him even if a shot crosses him. The
+        /// player (and the player's own turrets / sentry /
+        /// missiles) can still hurt him — that fight is Keith's.
+        /// Set once by MissionManager right after spawn.</summary>
+        public bool IsVex { get; private set; }
+
+        public void MarkVex()
+        {
+            IsVex = true;
+        }
+
         /// <summary>Build #516 follow-up (Jesse): one of the
         /// nine ID4 City Destroyers ringing The Black Hole. It
         /// sits completely still (no movement, no firing of its
@@ -2193,7 +2210,11 @@ namespace Groundfire
             for (int i = 0; i < npcs.Count; i++)
             {
                 NpcAI npc = npcs[i];
+                // Build #524 (Jesse): no other NPC attacks Vex —
+                // defenders skip him and take the next hostile
+                // (his Void Wingmen are still fair game).
                 if (npc == null || npc == this || !npc.IsHostile
+                    || npc.IsVex
                     || npc.CurrentState == NpcState.Dead)
                 {
                     continue;
@@ -2229,7 +2250,10 @@ namespace Groundfire
                 for (int i = 0; i < raiders.Count; i++)
                 {
                     RaiderAI raider = raiders[i];
-                    if (raider == null || raider.CurrentState == RaiderState.Dead)
+                    // Build #524 (Jesse): the step-6 ground Vex
+                    // is off limits to defenders too.
+                    if (raider == null || raider.IsVex
+                        || raider.CurrentState == RaiderState.Dead)
                     {
                         continue;
                     }
@@ -2350,6 +2374,11 @@ namespace Groundfire
             }
             if (defendNpcTarget != null)
             {
+                // Build #524 (Jesse): never stay locked on Vex.
+                if (defendNpcTarget.IsVex)
+                {
+                    return false;
+                }
                 if (defendNpcTarget.CurrentState == NpcState.Dead)
                 {
                     return false;
@@ -2363,7 +2392,8 @@ namespace Groundfire
             }
             if (defendRaiderTarget != null)
             {
-                return defendRaiderTarget.CurrentState != RaiderState.Dead;
+                return !defendRaiderTarget.IsVex
+                    && defendRaiderTarget.CurrentState != RaiderState.Dead;
             }
             return false;
         }
@@ -5661,7 +5691,13 @@ namespace Groundfire
             Vector3 playerPos, bool diving)
         {
             NpcAI mTarget = WingmanManager.ManoeuvreTarget;
-            if (mTarget == null || mTarget.CurrentState == NpcState.Dead
+            // Build #524 (Jesse): wingmen never engage Vex, not
+            // even in a defensive manoeuvre against him — fall
+            // through to the normal order logic (formation /
+            // other hostiles). The tail-watch warning about him
+            // still works; that is a lookout call, not an attack.
+            if (mTarget == null || mTarget.IsVex
+                || mTarget.CurrentState == NpcState.Dead
                 || mTarget.transform == null)
             {
                 return false;
@@ -5872,7 +5908,9 @@ namespace Groundfire
                 {
                     continue;
                 }
-                if (npc.CurrentState == NpcState.Dead || !npc.IsHostile)
+                // Build #524 (Jesse): wingmen never fight Vex.
+                if (npc.CurrentState == NpcState.Dead || !npc.IsHostile
+                    || npc.IsVex)
                 {
                     continue;
                 }
@@ -5903,7 +5941,10 @@ namespace Groundfire
             {
                 TargetLockSystem tls = TargetLockSystem.Instance;
                 NpcAI locked = tls != null ? tls.LockedNpc : null;
+                // Build #524 (Jesse): even ordered onto the
+                // player's lock, wingmen do not attack Vex.
                 if (locked == null || locked == this || locked.IsWingman
+                    || locked.IsVex
                     || locked.CurrentState == NpcState.Dead)
                 {
                     wingmanTarget = null;
@@ -5915,6 +5956,7 @@ namespace Groundfire
 
             wingmanScanTimer -= dt;
             if (wingmanScanTimer > 0f && wingmanTarget != null
+                && !wingmanTarget.IsVex
                 && wingmanTarget.CurrentState != NpcState.Dead)
             {
                 return wingmanTarget;
@@ -5938,7 +5980,10 @@ namespace Groundfire
                 {
                     continue;
                 }
-                if (npc.CurrentState == NpcState.Dead || !npc.IsHostile)
+                // Build #524 (Jesse): no wingman target is Vex,
+                // nearest or tail-watch priority alike.
+                if (npc.CurrentState == NpcState.Dead || !npc.IsHostile
+                    || npc.IsVex)
                 {
                     continue;
                 }
@@ -6008,7 +6053,10 @@ namespace Groundfire
         /// no damage: no friendly fire, ever.</summary>
         private void WingmanFireOnce(NpcAI victim)
         {
-            if (victim == null || victim.CurrentState == NpcState.Dead)
+            // Build #524 (Jesse): wingman guns never fire on Vex
+            // (laser or EMP), whatever the order or lock says.
+            if (victim == null || victim.IsVex
+                || victim.CurrentState == NpcState.Dead)
             {
                 return;
             }
@@ -6176,7 +6224,10 @@ namespace Groundfire
                 // already-hostile NPC only syncs health (OnHit
                 // returns early for hostiles), never re-provokes.
                 NpcAI victimNpc = shotHit.transform.GetComponentInParent<NpcAI>();
-                if (victimNpc != null && victimNpc.IsHostile)
+                // Build #524 (Jesse): a defender's shot crossing
+                // Vex deals him no damage.
+                if (victimNpc != null && victimNpc.IsHostile
+                    && !victimNpc.IsVex)
                 {
                     VehicleHealth victimHealth = victimNpc.GetComponent<VehicleHealth>();
                     if (victimHealth != null)
@@ -6186,7 +6237,7 @@ namespace Groundfire
                     return;
                 }
                 RaiderAI victimRaider = shotHit.transform.GetComponentInParent<RaiderAI>();
-                if (victimRaider != null)
+                if (victimRaider != null && !victimRaider.IsVex)
                 {
                     victimRaider.ApplyDamage(CurrentPlayerWeaponDamage());
                     return;

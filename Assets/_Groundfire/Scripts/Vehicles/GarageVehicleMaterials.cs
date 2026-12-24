@@ -324,10 +324,28 @@ namespace Groundfire
                         GroundOffset = 0.6409f, HoverLift = 0.1500f,
                         Materials = new GarageVehicleMaterialSpec[]
                         {
-                            // material_0
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 1.0000f, 0.0000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, "FlyingCar_tex0", "FlyingCar_tex1_mg", "FlyingCar_tex3_n", "FlyingCar_tex2_e"),
-                            // glass_1
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0000f, 1.0000f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "FlyingCar_tex5", "FlyingCar_tex6_mg", null, null),
+                            // material_0 — build #524 (Jesse: the purple
+                            // Flying Car Vex flies does not render
+                            // correctly; hangar/field screenshots show
+                            // turrets + exhaust with the body missing /
+                            // black). The converted spec fed the body a
+                            // metallic-gloss map (metallic up to 1.0 in
+                            // the atlas) + normal map in a world with
+                            // NO reflection probes, so the purple paint
+                            // read black/invisible, and both materials
+                            // were single-sided. Fix: opaque smooth
+                            // metallic paint straight from the diffuse
+                            // (metallic 0.20 / smoothness 0.60, no
+                            // metal-gloss or normal map), double-sided
+                            // so no face can hole out. Emissive map
+                            // (lights) kept.
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.2000f, 0.6000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, "FlyingCar_tex0", null, null, "FlyingCar_tex2_e", doubleSided: true),
+                            // glass_1 — build #524: the glass metal-gloss
+                            // map is R=255 (full metallic), which made
+                            // the canopy black; drop it, keep the
+                            // diffuse alpha (~0.43 in the atlas) scaled
+                            // by Alpha 0.85, smooth and double-sided.
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.8000f, 0.8500f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "FlyingCar_tex5", null, null, null, doubleSided: true),
                         },
                     };
                 case VehicleId.SciFiCar:

@@ -856,7 +856,15 @@ namespace Groundfire
                         GameObject vex = SpawnMissionShip(runtime,
                             VehicleId.FlyingCar, mission.targetPos,
                             FactionId.Voids, true, false, 10f);
-                        if (vex != null) vex.name = "Vex";
+                        if (vex != null)
+                        {
+                            vex.name = "Vex";
+                            // Build #524 (Jesse): no other NPC
+                            // attacks Vex — defenders and player
+                            // wingmen skip him (NpcAI.IsVex).
+                            NpcAI vexAi = vex.GetComponent<NpcAI>();
+                            if (vexAi != null) vexAi.MarkVex();
+                        }
                         for (int i = 0; i < 10; i++)
                         {
                             float ang = i * Mathf.PI * 2f / 10f;
