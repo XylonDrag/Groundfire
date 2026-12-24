@@ -352,6 +352,12 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #522: replay intro (same dialogue).</summary>
+        public void ShowReplayIntroDialogue(int step)
+        {
+            ShowStepIntroDialogue(step);
+        }
+
         private void ShowStepIntroDialogue(int step)
         {
             if (DialogueUI.Instance == null)
@@ -360,6 +366,12 @@ namespace Groundfire
             }
             switch (step)
             {
+                case 1:
+                    DialogueUI.Instance.ShowDialogue("MARA", new string[]
+                    {
+                "First job's simple, and it matters: four Food Rations to Iron Flats, before the next incursion cuts the road. Don't get shot. Welcome back to the war, Keith.",
+            }, null);
+                    break;
                 case 2:
                     DialogueUI.Instance.ShowDialogue("MARA", new string[]
                     {

@@ -98,6 +98,15 @@ namespace Groundfire
         }
         private Dictionary<string, MissionRuntime> runtimes =
             new Dictionary<string, MissionRuntime>();
+        // Build #522 (Jesse): mission changer replay. While a
+        // completed story mission is being replayed, the player's
+        // real active missions are held here untouched (progress
+        // included) and restored on completion, abandon, or
+        // RETURN TO CURRENT MISSION. StoryStep never moves.
+        private List<MissionInstance> replaySnapshot;
+        private int replaySnapshotTracked;
+        public bool IsReplayingMission { get { return replaySnapshot != null; } }
+        public int ReplayStoryStep { get; private set; }
 
         /// <summary>§10 API: live list of accepted missions (max 3).</summary>
         public List<MissionInstance> ActiveMissions { get { return activeMissions; } }
@@ -783,6 +792,11 @@ namespace Groundfire
 
         private void FailMission(MissionInstance mission, string why)
         {
+            if (IsReplayingMission && mission.id.StartsWith("replay_story_"))
+            {
+                ReturnFromReplay("Replay failed: " + mission.title + " — " + why);
+                return;
+            }
             CleanupRuntime(mission, true);
             activeMissions.Remove(mission);
             trackedIndex = Mathf.Clamp(trackedIndex, 0,
@@ -1068,6 +1082,12 @@ namespace Groundfire
             {
                 return false;
             }
+            if (IsReplayingMission)
+            {
+                if (HUD.Instance != null)
+                    HUD.Instance.ShowMessage("Replay in progress — return to your current mission first (pause menu).", 3f);
+                return false;
+            }
             if (activeMissions.Count >= MaxActiveMissions)
             {
                 if (HUD.Instance != null)
@@ -1147,6 +1167,12 @@ namespace Groundfire
                 if (activeMissions[i].id == missionId)
                 {
                     string title = activeMissions[i].title;
+                    if (IsReplayingMission
+                        && activeMissions[i].id.StartsWith("replay_story_"))
+                    {
+                        ReturnFromReplay("Replay abandoned: " + title);
+                        return;
+                    }
                     CleanupRuntime(activeMissions[i], true);
                     activeMissions.RemoveAt(i);
                     trackedIndex = Mathf.Clamp(trackedIndex, 0, Mathf.Max(0, activeMissions.Count - 1));
@@ -1500,6 +1526,16 @@ namespace Groundfire
 
         private void CompleteMission(MissionInstance mission)
         {
+            if (IsReplayingMission && mission.id.StartsWith("replay_story_"))
+            {
+                // Replay pays its normal reward but never advances
+                // the story, faction standing, or completed list.
+                GameManager replayGm = GameManager.Instance;
+                if (replayGm != null) replayGm.AddCredits(mission.reward);
+                ReturnFromReplay("Replay complete: " + mission.title
+                    + "  +" + mission.reward + " cr");
+                return;
+            }
             CleanupRuntime(mission, true);
             activeMissions.Remove(mission);
             completedMissionIds.Add(mission.id);
@@ -1551,16 +1587,23 @@ namespace Groundfire
         /// </summary>
         public List<MissionSaveData> GetSaveData()
         {
-            List<MissionSaveData> saves = new List<MissionSaveData>(activeMissions.Count);
-            for (int i = 0; i < activeMissions.Count; i++)
+            // Saving during a replay saves the real current
+            // mission state, never the replay.
+            List<MissionInstance> source = IsReplayingMission
+                ? replaySnapshot : activeMissions;
+            List<MissionSaveData> saves = new List<MissionSaveData>(source.Count);
+            for (int i = 0; i < source.Count; i++)
             {
-                saves.Add(activeMissions[i].ToSaveData());
+                saves.Add(source[i].ToSaveData());
             }
             return saves;
         }
 
         public void RestoreFromSave(List<MissionSaveData> saves, List<string> completedIds)
         {
+            CleanupAllRuntimes();
+            replaySnapshot = null;
+            ReplayStoryStep = 0;
             activeMissions.Clear();
             completedMissionIds.Clear();
             if (saves != null)
@@ -1579,8 +1622,63 @@ namespace Groundfire
                 completedMissionIds.AddRange(completedIds);
             }
             trackedIndex = 0;
-            runtimes.Clear();
             RefreshObjectives();
+        }
+
+        private void CleanupAllRuntimes()
+        {
+            List<MissionInstance> copy = new List<MissionInstance>(activeMissions);
+            for (int i = 0; i < copy.Count; i++)
+                CleanupRuntime(copy[i], true);
+            runtimes.Clear();
+        }
+
+        /// <summary>Build #522 (Jesse): replay a completed story
+        /// mission. Current active missions are snapshotted and
+        /// swapped out so replay progress cannot touch them.</summary>
+        public bool StartReplayMission(int step)
+        {
+            if (IsReplayingMission || step < 1 || step > 7
+                || StoryManager.Instance == null
+                || step > StoryManager.Instance.StoryStep)
+                return false;
+            MissionTemplate template = StoryManager.BuildStoryTemplate(step);
+            if (template == null) return false;
+            replaySnapshot = new List<MissionInstance>(activeMissions);
+            replaySnapshotTracked = trackedIndex;
+            for (int i = 0; i < replaySnapshot.Count; i++)
+                CleanupRuntime(replaySnapshot[i], true);
+            activeMissions.Clear();
+            template.id = "replay_story_" + step;
+            MissionInstance instance = MissionInstance.FromTemplate(template);
+            instance.title = "Replay: " + instance.title;
+            activeMissions.Add(instance);
+            trackedIndex = 0;
+            ReplayStoryStep = step;
+            RefreshObjectives();
+            if (HUD.Instance != null)
+                HUD.Instance.ShowMessage("Replaying: " + instance.title, 3f);
+            StoryManager.Instance.ShowReplayIntroDialogue(step);
+            return true;
+        }
+
+        /// <summary>Build #522: leave the replay and restore the
+        /// exact current mission state held at replay start.</summary>
+        public bool ReturnFromReplay(string message)
+        {
+            if (!IsReplayingMission) return false;
+            CleanupAllRuntimes();
+            activeMissions.Clear();
+            activeMissions.AddRange(replaySnapshot);
+            trackedIndex = Mathf.Clamp(replaySnapshotTracked, 0,
+                Mathf.Max(0, activeMissions.Count - 1));
+            replaySnapshot = null;
+            ReplayStoryStep = 0;
+            RefreshObjectives();
+            if (HUD.Instance != null && !string.IsNullOrEmpty(message))
+                HUD.Instance.ShowMessage(message
+                    + " — back to your current mission.", 4f);
+            return true;
         }
 
         /// <summary>
@@ -1590,6 +1688,9 @@ namespace Groundfire
         /// </summary>
         public void ResetForNewGame()
         {
+            CleanupAllRuntimes();
+            replaySnapshot = null;
+            ReplayStoryStep = 0;
             activeMissions.Clear();
             completedMissionIds.Clear();
             boards.Clear();

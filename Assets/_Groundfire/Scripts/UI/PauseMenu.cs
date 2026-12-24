@@ -89,6 +89,11 @@ namespace Groundfire
         // Build #433 (Jesse): Docked Vehicles Map overlay.
         private GameObject mainMenuConfirmObj;
         private GameObject dockedMapObj;
+        // Build #522 (Jesse): mission changer overlay.
+        private GameObject missionChangerObj;
+        private Transform missionChangerContent;
+        private Text missionChangerSubtitle;
+        private Button missionReturnButton;
         private Transform dockedMapContent;
         private ScrollRect dockedMapScroll;
         private Text dockedMapSubtitle;
@@ -141,6 +146,11 @@ namespace Groundfire
                 if (dockedMapObj != null && dockedMapObj.activeSelf)
                 {
                     CloseDockedVehiclesMap();
+                    return;
+                }
+                if (missionChangerObj != null && missionChangerObj.activeSelf)
+                {
+                    CloseMissionChanger();
                     return;
                 }
                 // Never pause over a dialogue or the main menu.
@@ -207,6 +217,7 @@ namespace Groundfire
             // v6: pausing pauses the battle music.
             AudioManager.PauseMusic();
             CloseDockedVehiclesMap();
+            CloseMissionChanger();
             RefreshStandingsText();
             SetVisible(true);
             if (MobileControls.IsCreated)
@@ -228,6 +239,7 @@ namespace Groundfire
             // v6: resuming resumes the battle music.
             AudioManager.ResumeMusic();
             CloseDockedVehiclesMap();
+            CloseMissionChanger();
             SetVisible(false);
             if (MobileControls.IsCreated)
             {
@@ -326,6 +338,7 @@ namespace Groundfire
             OnQuitCancelled();
             OnMainMenuCancelled();
             CloseDockedVehiclesMap();
+            CloseMissionChanger();
             Time.timeScale = 1f;
             SetVisible(false);
             MainMenuUI.Instance.Show();
@@ -500,6 +513,122 @@ namespace Groundfire
             RefreshDockedVehiclesMap();
         }
 
+        private void OnMissionChangerClicked()
+        {
+            RefreshMissionChanger();
+            if (missionChangerObj != null)
+            {
+                missionChangerObj.SetActive(true);
+                missionChangerObj.transform.SetAsLastSibling();
+            }
+        }
+
+        private void CloseMissionChanger()
+        {
+            if (missionChangerObj != null)
+                missionChangerObj.SetActive(false);
+        }
+
+        private void OnReplayMissionClicked(int step)
+        {
+            if (MissionManager.Instance != null
+                && MissionManager.Instance.StartReplayMission(step))
+            {
+                Hide();
+            }
+            else
+            {
+                RefreshMissionChanger();
+            }
+        }
+
+        private void OnReturnToCurrentMissionClicked()
+        {
+            if (MissionManager.Instance != null)
+                MissionManager.Instance.ReturnFromReplay(
+                    "Returned to your current mission");
+            RefreshMissionChanger();
+        }
+
+        private void RefreshMissionChanger()
+        {
+            MissionManager missions = MissionManager.Instance;
+            bool replaying = missions != null && missions.IsReplayingMission;
+            int completed = StoryManager.Instance != null
+                ? StoryManager.Instance.StoryStep : 0;
+            if (missionChangerSubtitle != null)
+            {
+                missionChangerSubtitle.text = replaying
+                    ? "Replaying story mission " + missions.ReplayStoryStep
+                        + ". Your current mission state is held safe — "
+                        + "return to it any time."
+                    : completed == 0
+                        ? "No completed story missions yet."
+                        : "Replay a completed story mission. Your current "
+                            + "missions are held safe while you replay.";
+            }
+            if (missionReturnButton != null)
+                missionReturnButton.interactable = replaying;
+            if (missionChangerContent == null) return;
+            for (int i = missionChangerContent.childCount - 1; i >= 0; i--)
+                Destroy(missionChangerContent.GetChild(i).gameObject);
+            if (completed == 0)
+            {
+                AddMissionChangerRow("Finish a story mission and it will "
+                    + "appear here for replay.", 0, false);
+                return;
+            }
+            for (int step = 1; step <= completed; step++)
+            {
+                MissionTemplate template =
+                    StoryManager.BuildStoryTemplate(step);
+                string title = template != null ? template.title
+                    : "Story mission " + step;
+                AddMissionChangerRow(step + ". " + title, step, !replaying);
+            }
+        }
+
+        private void AddMissionChangerRow(string label, int step, bool enabled)
+        {
+            GameObject row = new GameObject("MissionChangerRow",
+                typeof(RectTransform));
+            row.transform.SetParent(missionChangerContent, false);
+            Image image = row.AddComponent<Image>();
+            image.color = new Color(0.10f, 0.11f, 0.14f, 1f);
+            image.raycastTarget = false;
+            HorizontalLayoutGroup layout =
+                row.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 10f;
+            layout.padding = new RectOffset(12, 12, 6, 6);
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            LayoutElement rowSize = row.AddComponent<LayoutElement>();
+            rowSize.minHeight = 58f;
+            rowSize.flexibleWidth = 1f;
+            Text text = CreateText(row.transform, "Label", label, 18,
+                new Color(0.92f, 0.92f, 0.90f, 1f), TextAnchor.MiddleLeft);
+            LayoutElement textSize =
+                text.gameObject.AddComponent<LayoutElement>();
+            textSize.flexibleWidth = 1f;
+            if (step > 0)
+            {
+                Button replay = CreateButton(row.transform,
+                    "ButtonReplay" + step, "REPLAY", 18);
+                LayoutElement replaySize =
+                    replay.gameObject.AddComponent<LayoutElement>();
+                replaySize.minWidth = 150f;
+                replaySize.minHeight = 46f;
+                replay.interactable = enabled;
+                int stepCopy = step;
+                replay.onClick.AddListener(delegate
+                {
+                    OnReplayMissionClicked(stepCopy);
+                });
+            }
+        }
+
         private static string InvertPitchLabel()
         {
             return "INVERT PITCH: " + (InvertPitch ? "ON" : "OFF");
@@ -636,8 +765,8 @@ namespace Groundfire
                 buttonRect.anchorMax = new Vector2(1f, 1f);
                 // Build #433: 40 px rows on a 44 px pitch (was
                 // 44 on 48) so the DOCKED VEHICLES MAP row fits.
-                buttonRect.offsetMin = new Vector2(40f, -96f - i * 44f);
-                buttonRect.offsetMax = new Vector2(-40f, -56f - i * 44f);
+                buttonRect.offsetMin = new Vector2(40f, -92f - i * 40f);
+                buttonRect.offsetMax = new Vector2(-40f, -56f - i * 40f);
                 switch (i)
                 {
                     case 0: button.onClick.AddListener(OnResumeClicked); break;
@@ -658,8 +787,8 @@ namespace Groundfire
             RectTransform invertRect = invertButton.GetComponent<RectTransform>();
             invertRect.anchorMin = new Vector2(0f, 1f);
             invertRect.anchorMax = new Vector2(1f, 1f);
-            invertRect.offsetMin = new Vector2(40f, -360f);
-            invertRect.offsetMax = new Vector2(-40f, -320f);
+            invertRect.offsetMin = new Vector2(40f, -332f);
+            invertRect.offsetMax = new Vector2(-40f, -296f);
             invertPitchLabel = invertButton.GetComponentInChildren<Text>();
             invertButton.onClick.AddListener(OnInvertPitchClicked);
 
@@ -671,8 +800,8 @@ namespace Groundfire
             RectTransform dayNightRect = dayNightButton.GetComponent<RectTransform>();
             dayNightRect.anchorMin = new Vector2(0f, 1f);
             dayNightRect.anchorMax = new Vector2(1f, 1f);
-            dayNightRect.offsetMin = new Vector2(40f, -404f);
-            dayNightRect.offsetMax = new Vector2(-40f, -364f);
+            dayNightRect.offsetMin = new Vector2(40f, -372f);
+            dayNightRect.offsetMax = new Vector2(-40f, -336f);
             dayNightLabel = dayNightButton.GetComponentInChildren<Text>();
             dayNightButton.onClick.AddListener(OnDayNightClicked);
 
@@ -685,8 +814,8 @@ namespace Groundfire
             RectTransform photoRect = photoButton.GetComponent<RectTransform>();
             photoRect.anchorMin = new Vector2(0f, 1f);
             photoRect.anchorMax = new Vector2(1f, 1f);
-            photoRect.offsetMin = new Vector2(40f, -448f);
-            photoRect.offsetMax = new Vector2(-40f, -408f);
+            photoRect.offsetMin = new Vector2(40f, -412f);
+            photoRect.offsetMax = new Vector2(-40f, -376f);
             photoButton.onClick.AddListener(OnPhotoModeClicked);
 
             // 2026-12-01 (Jesse): OPTIONS row, below PHOTO MODE —
@@ -698,8 +827,8 @@ namespace Groundfire
             RectTransform optionsRect = optionsButton.GetComponent<RectTransform>();
             optionsRect.anchorMin = new Vector2(0f, 1f);
             optionsRect.anchorMax = new Vector2(1f, 1f);
-            optionsRect.offsetMin = new Vector2(40f, -492f);
-            optionsRect.offsetMax = new Vector2(-40f, -452f);
+            optionsRect.offsetMin = new Vector2(40f, -452f);
+            optionsRect.offsetMax = new Vector2(-40f, -416f);
             optionsButton.onClick.AddListener(OnOptionsClicked);
 
             // Build #433 (Jesse, pause-menu screenshot): DOCKED
@@ -713,9 +842,23 @@ namespace Groundfire
                 dockedMapButton.GetComponent<RectTransform>();
             dockedMapRect.anchorMin = new Vector2(0f, 1f);
             dockedMapRect.anchorMax = new Vector2(1f, 1f);
-            dockedMapRect.offsetMin = new Vector2(40f, -536f);
-            dockedMapRect.offsetMax = new Vector2(-40f, -496f);
+            dockedMapRect.offsetMin = new Vector2(40f, -492f);
+            dockedMapRect.offsetMax = new Vector2(-40f, -456f);
             dockedMapButton.onClick.AddListener(OnDockedVehiclesMapClicked);
+
+            // Build #522 (Jesse): MISSION CHANGER row below
+            // DOCKED VEHICLES MAP — rows tightened to 36 px on
+            // a 40 px pitch so 12 rows fit above the standings
+            // block with no overlap.
+            Button missionChangerButton = CreateButton(panel.transform,
+                "ButtonMissionChanger", "MISSION CHANGER", 24);
+            RectTransform missionChangerRect =
+                missionChangerButton.GetComponent<RectTransform>();
+            missionChangerRect.anchorMin = new Vector2(0f, 1f);
+            missionChangerRect.anchorMax = new Vector2(1f, 1f);
+            missionChangerRect.offsetMin = new Vector2(40f, -532f);
+            missionChangerRect.offsetMax = new Vector2(-40f, -496f);
+            missionChangerButton.onClick.AddListener(OnMissionChangerClicked);
 
             // 2026-11-30 (item 8): faction standing display — no
             // standings display existed anywhere, so the pause menu
@@ -746,6 +889,142 @@ namespace Groundfire
             // Build #433 (Jesse): built last, on top of the
             // quit box's layer order; starts hidden.
             BuildDockedVehiclesMap();
+            BuildMissionChanger();
+        }
+
+        private void BuildMissionChanger()
+        {
+            missionChangerObj = new GameObject("MissionChanger");
+            missionChangerObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform rootRect =
+                missionChangerObj.AddComponent<RectTransform>();
+            rootRect.anchorMin = Vector2.zero;
+            rootRect.anchorMax = Vector2.one;
+            rootRect.offsetMin = Vector2.zero;
+            rootRect.offsetMax = Vector2.zero;
+            Image dim = missionChangerObj.AddComponent<Image>();
+            dim.color = new Color(0f, 0f, 0f, 0.65f);
+
+            GameObject panel = new GameObject("MissionChangerPanel");
+            panel.transform.SetParent(missionChangerObj.transform, false);
+            Image panelImage = panel.AddComponent<Image>();
+            panelImage.color = new Color(0.07f, 0.08f, 0.10f, 0.98f);
+            RectTransform panelRect = panel.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.anchoredPosition = Vector2.zero;
+            panelRect.sizeDelta = new Vector2(900f, 620f);
+            VerticalLayoutGroup panelLayout =
+                panel.AddComponent<VerticalLayoutGroup>();
+            panelLayout.spacing = 8f;
+            panelLayout.padding = new RectOffset(16, 16, 12, 12);
+            panelLayout.childControlWidth = true;
+            panelLayout.childControlHeight = true;
+            panelLayout.childForceExpandWidth = true;
+            panelLayout.childForceExpandHeight = false;
+
+            GameObject header = new GameObject("MissionChangerHeader",
+                typeof(RectTransform));
+            header.transform.SetParent(panel.transform, false);
+            HorizontalLayoutGroup headerLayout =
+                header.AddComponent<HorizontalLayoutGroup>();
+            headerLayout.spacing = 10f;
+            headerLayout.childControlWidth = true;
+            headerLayout.childControlHeight = true;
+            headerLayout.childForceExpandWidth = false;
+            headerLayout.childForceExpandHeight = false;
+            LayoutElement headerSize = header.AddComponent<LayoutElement>();
+            headerSize.minHeight = 52f;
+            headerSize.flexibleWidth = 1f;
+            Text title = CreateText(header.transform, "MissionChangerTitle",
+                "MISSION CHANGER", 30,
+                new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleLeft);
+            LayoutElement titleSize =
+                title.gameObject.AddComponent<LayoutElement>();
+            titleSize.flexibleWidth = 1f;
+            Button backButton = CreateButton(header.transform,
+                "ButtonMissionChangerBack", "BACK", 20);
+            LayoutElement backSize =
+                backButton.gameObject.AddComponent<LayoutElement>();
+            backSize.minWidth = 150f;
+            backSize.minHeight = 52f;
+            backButton.onClick.AddListener(CloseMissionChanger);
+
+            missionChangerSubtitle = CreateText(panel.transform,
+                "MissionChangerSubtitle", string.Empty, 16,
+                new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleLeft);
+            LayoutElement subtitleSize =
+                missionChangerSubtitle.gameObject.AddComponent<LayoutElement>();
+            subtitleSize.minHeight = 36f;
+            subtitleSize.flexibleWidth = 1f;
+
+            missionReturnButton = CreateButton(panel.transform,
+                "ButtonReturnCurrentMission",
+                "RETURN TO CURRENT MISSION", 20);
+            LayoutElement returnSize =
+                missionReturnButton.gameObject.AddComponent<LayoutElement>();
+            returnSize.minHeight = 52f;
+            returnSize.flexibleWidth = 1f;
+            missionReturnButton.onClick.AddListener(
+                OnReturnToCurrentMissionClicked);
+
+            GameObject scrollGO = new GameObject("MissionChangerScroll",
+                typeof(RectTransform), typeof(ScrollRect));
+            scrollGO.transform.SetParent(panel.transform, false);
+            ScrollRect scroll = scrollGO.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            LayoutElement scrollSize = scrollGO.AddComponent<LayoutElement>();
+            scrollSize.flexibleHeight = 1f;
+            scrollSize.flexibleWidth = 1f;
+            scrollSize.minHeight = 200f;
+            GameObject viewportGO = new GameObject("Viewport",
+                typeof(RectTransform));
+            viewportGO.transform.SetParent(scrollGO.transform, false);
+            RectTransform viewportRect =
+                viewportGO.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportGO.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportGO.AddComponent<RectMask2D>();
+            GameObject contentGO = new GameObject("Content",
+                typeof(RectTransform));
+            contentGO.transform.SetParent(viewportGO.transform, false);
+            RectTransform contentRect = contentGO.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = Vector2.zero;
+            VerticalLayoutGroup contentLayout =
+                contentGO.AddComponent<VerticalLayoutGroup>();
+            contentLayout.spacing = 6f;
+            contentLayout.padding = new RectOffset(4, 4, 4, 4);
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter fitter =
+                contentGO.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            scroll.viewport = viewportRect;
+            scroll.content = contentRect;
+            SaveSlotUI.AddYellowScrollbar(scrollGO, scroll, viewportRect);
+            missionChangerContent = contentGO.transform;
+
+            Text footer = CreateText(panel.transform, "MissionChangerFooter",
+                "Completing or abandoning a replay also returns you "
+                + "to your current mission state.", 15,
+                new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);
+            LayoutElement footerSize =
+                footer.gameObject.AddComponent<LayoutElement>();
+            footerSize.minHeight = 24f;
+            footerSize.flexibleWidth = 1f;
+            missionChangerObj.SetActive(false);
         }
 
 
