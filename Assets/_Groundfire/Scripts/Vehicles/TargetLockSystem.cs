@@ -4660,6 +4660,26 @@ namespace Groundfire
         /// return portal comes first). In space the rows are
         /// listed — EngagePoint routes through the return gate.
         /// </summary>
+        /// <summary>Build #528 (v520, Jesse): live Vex
+        /// position for the DEST battle row — he flies constant
+        /// fly-by passes, so the static mission point is stale
+        /// the moment he appears. False before he spawns / after
+        /// he dies; callers fall back to the mission point.</summary>
+        private static bool TryGetLiveVexPosition(out Vector3 position)
+        {
+            List<NpcAI> live = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < live.Count; i++)
+            {
+                if (live[i] != null && live[i].IsVex)
+                {
+                    position = live[i].transform.position;
+                    return true;
+                }
+            }
+            position = Vector3.zero;
+            return false;
+        }
+
         public static List<AutopilotDestination> GetMissionDestinations()
         {
             List<AutopilotDestination> list = new List<AutopilotDestination>();
@@ -4688,18 +4708,37 @@ namespace Groundfire
                     continue;
                 }
                 Vector3 target = mission.TargetPosition();
-                if (WorldData.WorldForX(target.x) != GameManager.CurrentWorld)
+                // Build #528 (v520, Jesse): in the Battle of
+                // Vex the DEST button always offers travel to
+                // Vex himself — live position, named VEX, and
+                // listed even from another world (EngageMission
+                // opens the Explore Galaxy travel prompt there,
+                // the normal channels). Other missions keep the
+                // current-world-only rule.
+                bool isVexBattle = mission.isStory
+                    && mission.storyStep == 7;
+                if (isVexBattle)
+                {
+                    Vector3 vexPos;
+                    if (TryGetLiveVexPosition(out vexPos))
+                    {
+                        target = vexPos;
+                    }
+                }
+                else if (WorldData.WorldForX(target.x) != GameManager.CurrentWorld)
                 {
                     continue;
                 }
                 list.Add(new AutopilotDestination
                 {
-                    Name = mission.title,
+                    Name = isVexBattle
+                        ? "VEX — travel to Vex (Battle of Vex)"
+                        : mission.title,
                     Position = target,
                     IsJumpgate = false,
                     IsInterWorldGate = false,
                     Kind = StationKind.Ground,
-                    World = GameManager.CurrentWorld,
+                    World = WorldData.WorldForX(target.x),
                     IsMineExit = false,
                     IsMission = true,
                     MissionId = mission.id
@@ -4707,6 +4746,14 @@ namespace Groundfire
             }
             list.Sort(delegate (AutopilotDestination a, AutopilotDestination b)
             {
+                // Build #528: the VEX battle row sorts first
+                // among mission rows, whatever the distance.
+                bool aVex = a.MissionId == "story_7";
+                bool bVex = b.MissionId == "story_7";
+                if (aVex != bVex)
+                {
+                    return aVex ? -1 : 1;
+                }
                 float da = Vector3.Distance(a.Position, myPos);
                 float db = Vector3.Distance(b.Position, myPos);
                 return da.CompareTo(db);
@@ -4738,6 +4785,40 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("Mission no longer active", 2f);
                 }
                 return false;
+            }
+            // Build #528 (v520, Jesse): DEST travel to Vex
+            // during the Battle of Vex. Same world: autopilot
+            // to his LIVE position at tap time (he is mid
+            // fly-by, not at the static spawn point), labelled
+            // VEX. Another world: open Explore Galaxy at his
+            // world with the normal travel prompt (normal
+            // space / jump gates / Khador Drive), same
+            // channels as the mission-board MAP button.
+            if (mission.isStory && mission.storyStep == 7)
+            {
+                Vector3 vexTarget = mission.TargetPosition();
+                Vector3 livePos;
+                if (TryGetLiveVexPosition(out livePos))
+                {
+                    vexTarget = livePos;
+                }
+                if (WorldData.WorldForX(vexTarget.x)
+                    != GameManager.CurrentWorld)
+                {
+                    if (MobileControls.Instance != null
+                        && MobileControls.Instance.OpenGalaxyMapAtMission(
+                            WorldData.WorldForX(vexTarget.x)))
+                    {
+                        return true;
+                    }
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage(
+                            "Vex is in the other homeworld — use the jump gate or Kahdor.", 3f);
+                    }
+                    return false;
+                }
+                return EngagePoint(vexTarget, "VEX");
             }
             bool secondPhase = mission.hasSecondPhase && mission.secondPhaseActive;
             if (mission.type == MissionType.Delivery && !secondPhase)

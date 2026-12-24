@@ -338,6 +338,40 @@ namespace Groundfire
         private const float VexBurstOffTime = 0.1f;
         private const float VexShotInterval = 0.12f;
         private const float VexSpeedMultiplier = 1.6f;
+        // Build #528 (v520, Jesse 2026-12-24): the alien
+        // fighters in the Black Hole system are very hostile.
+        // They already spawned hostile (StartHostile) on the
+        // Void cycle, but they emerge 650 m (hole) to
+        // ~1,400 m (destroyer ring) from the arrival point
+        // and only lined up an attack pass inside 20 m, so
+        // the swarm trailed in slowly instead of attacking;
+        // a fitted Void Signature also suppressed them
+        // entirely (they wear the Voids faction as a dress
+        // code, Jewel's call in #516). Now, like Vex, they
+        // line up fly-by passes from wherever they emerge,
+        // re-engage at any distance, fire through the break,
+        // and no Signature suppresses them — the invaders
+        // answer to nobody. Cycle numbers sit between Void
+        // and Vex (Jewel's calls; there can be 60 of them in
+        // the arena): lane inside the 20 m weapon range
+        // every run, short break/reposition, wide cone,
+        // fast bursts, 1.4x top speed (68 -> ~95 m/s) so a
+        // destroyer launch reaches the player in seconds.
+        // Damage per shot and the 20 m fire range are
+        // unchanged; cloak still breaks their attack, same
+        // as Vex. MarkBlackHoleAlien also covers Black Hole
+        // incursion fighters on planets, so they fly the
+        // same very-hostile cycle (flagged for Jesse).
+        private const float AlienPassLateralOffsetMin = 4f;
+        private const float AlienPassLateralOffsetMax = 9f;
+        private const float AlienPassOvershootDistance = 55f;
+        private const float AlienPassBreakDistance = 80f;
+        private const float AlienPassFireConeDeg = 60f;
+        private const float AlienRepositionDistanceMin = 55f;
+        private const float AlienRepositionDistanceMax = 90f;
+        private const float AlienBurstOffTime = 0.2f;
+        private const float AlienShotInterval = 0.15f;
+        private const float AlienSpeedMultiplier = 1.4f;
 
         /// <summary>Build #416: a Void-faction NPC ship (never
         /// a wingman, never the Void Dragon Boss) — flies the
@@ -347,29 +381,29 @@ namespace Groundfire
             get { return Faction == FactionId.Voids && !IsWingman && !IsVoidBoss; }
         }
         private float PassLateralMinNow
-        { get { return IsVex ? VexPassLateralOffsetMin : IsVoidAggressor ? VoidPassLateralOffsetMin : PassLateralOffsetMin; } }
+        { get { return IsVex ? VexPassLateralOffsetMin : IsBlackHoleAlien ? AlienPassLateralOffsetMin : IsVoidAggressor ? VoidPassLateralOffsetMin : PassLateralOffsetMin; } }
         private float PassLateralMaxNow
-        { get { return IsVex ? VexPassLateralOffsetMax : IsVoidAggressor ? VoidPassLateralOffsetMax : PassLateralOffsetMax; } }
+        { get { return IsVex ? VexPassLateralOffsetMax : IsBlackHoleAlien ? AlienPassLateralOffsetMax : IsVoidAggressor ? VoidPassLateralOffsetMax : PassLateralOffsetMax; } }
         private float PassOvershootNow
-        { get { return IsVex ? VexPassOvershootDistance : IsVoidAggressor ? VoidPassOvershootDistance : PassOvershootDistance; } }
+        { get { return IsVex ? VexPassOvershootDistance : IsBlackHoleAlien ? AlienPassOvershootDistance : IsVoidAggressor ? VoidPassOvershootDistance : PassOvershootDistance; } }
         private float PassBreakNow
-        { get { return IsVex ? VexPassBreakDistance : IsVoidAggressor ? VoidPassBreakDistance : PassBreakDistance; } }
+        { get { return IsVex ? VexPassBreakDistance : IsBlackHoleAlien ? AlienPassBreakDistance : IsVoidAggressor ? VoidPassBreakDistance : PassBreakDistance; } }
         private float PassFireConeNow
-        { get { return IsVex ? VexPassFireConeDeg : IsVoidAggressor ? VoidPassFireConeDeg : PassFireConeDeg; } }
+        { get { return IsVex ? VexPassFireConeDeg : IsBlackHoleAlien ? AlienPassFireConeDeg : IsVoidAggressor ? VoidPassFireConeDeg : PassFireConeDeg; } }
         private float RepositionMinNow
-        { get { return IsVex ? VexRepositionDistanceMin : IsVoidAggressor ? VoidRepositionDistanceMin : RepositionDistanceMin; } }
+        { get { return IsVex ? VexRepositionDistanceMin : IsBlackHoleAlien ? AlienRepositionDistanceMin : IsVoidAggressor ? VoidRepositionDistanceMin : RepositionDistanceMin; } }
         private float RepositionMaxNow
-        { get { return IsVex ? VexRepositionDistanceMax : IsVoidAggressor ? VoidRepositionDistanceMax : RepositionDistanceMax; } }
+        { get { return IsVex ? VexRepositionDistanceMax : IsBlackHoleAlien ? AlienRepositionDistanceMax : IsVoidAggressor ? VoidRepositionDistanceMax : RepositionDistanceMax; } }
         private float BurstOffNow
-        { get { return IsVex ? VexBurstOffTime : IsVoidAggressor ? VoidBurstOffTime : HostileBurstOffTime; } }
+        { get { return IsVex ? VexBurstOffTime : IsBlackHoleAlien ? AlienBurstOffTime : IsVoidAggressor ? VoidBurstOffTime : HostileBurstOffTime; } }
         private float ShotIntervalNow
-        { get { return IsVex ? VexShotInterval : IsVoidAggressor ? VoidShotInterval : HostileShotInterval; } }
+        { get { return IsVex ? VexShotInterval : IsBlackHoleAlien ? AlienShotInterval : IsVoidAggressor ? VoidShotInterval : HostileShotInterval; } }
         /// <summary>HostileAggression416: hostile NPCs chase
         /// and run passes at full top speed (was Void-only;
         /// others 0.85x top). Wingmen keep chaseSpeed via
         /// their own paths.</summary>
         private float ChaseSpeedNow
-        { get { return IsWingman ? chaseSpeed : IsVex ? topSpeed * VexSpeedMultiplier : topSpeed; } }
+        { get { return IsWingman ? chaseSpeed : IsVex ? topSpeed * VexSpeedMultiplier : IsBlackHoleAlien ? topSpeed * AlienSpeedMultiplier : topSpeed; } }
         private const float RepositionReachDistance = 25f;
         // Build #449 (Jesse): hostile GROUND drive-by passes —
         // drive past/around the user in strategic passes instead
@@ -911,7 +945,9 @@ namespace Groundfire
 
         // Build #516 (Jesse 2026-12-24): Black Hole alien
         // fighter (the ID4 craft at The Black Hole and in
-        // Black Hole incursions). Its shots are purple energy
+        // Black Hole incursions). Build #528 (v520, Jesse):
+        // very hostile — see the Alien* pass constants.
+        // Its shots are purple energy
         // plasma blasts — thick purple plasma spheres with a
         // pale core — whatever faction colour it was dressed
         // in. Mark AFTER SetFaction (which sets tracerColor).
@@ -1079,6 +1115,11 @@ namespace Groundfire
         {
             return !IsWingman && !IsVoidBoss && !IsGiediHostile
                 && !IsStationaryBlackHoleDestroyer
+                // Build #528 (v520, Jesse): Black Hole alien
+                // fighters are very hostile — no faction
+                // Signature suppresses the invaders, whatever
+                // faction colours they were dressed in.
+                && !IsBlackHoleAlien
                 && EquipmentEffects.SignatureSuppresses(Faction);
         }
         /// <summary>
@@ -2612,7 +2653,8 @@ namespace Groundfire
                         && playerController != null
                         && !playerController.IsCloaked
                         && playerTransform != null
-                        && (playerDistance <= AttackRange || IsVex))
+                        && (playerDistance <= AttackRange || IsVex
+                            || IsBlackHoleAlien))
                     {
                         CurrentState = NpcState.Chase;
                         burstTimer = 0f;
@@ -4293,8 +4335,12 @@ namespace Groundfire
             // Build #527 (v519, Jesse): Vex never waits to close
             // to 20 m — he lines up a fly-by pass from wherever
             // he is and keeps them coming constantly.
+            // Build #528 (v520, Jesse): Black Hole alien
+            // fighters do the same — very hostile from the
+            // moment they emerge from the hole / destroyers,
+            // hundreds of metres out, not trailing in.
             if ((playerDistance <= AttackRange && HasLineOfSight())
-                || (IsVex && IsFlyer))
+                || ((IsVex || IsBlackHoleAlien) && IsFlyer))
             {
                 CurrentState = NpcState.Attack;
                 burstTimer = 0f;
@@ -4712,8 +4758,11 @@ namespace Groundfire
             // Build #527 (v519, Jesse): Vex fires through the
             // whole fly-by, break included, while the player is
             // still inside his wide cone and weapon range.
+            // Build #528 (v520, Jesse): Black Hole alien
+            // fighters fire through the break too.
             if ((passPhase == PassPhase.Approach || passPhase == PassPhase.Pass
-                    || (IsVex && passPhase == PassPhase.Break)) && hasSight
+                    || ((IsVex || IsBlackHoleAlien)
+                        && passPhase == PassPhase.Break)) && hasSight
                 && playerDistance <= WeaponRange && flatDist > 0.01f)
             {
                 Vector3 toPlayerDir = flatToPlayer / flatDist;

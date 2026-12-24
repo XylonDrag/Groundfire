@@ -8796,8 +8796,14 @@ namespace Groundfire
             rowObj.transform.SetParent(destPickerContent, false);
             Image rowImage = rowObj.AddComponent<Image>();
             bool isActive = activeName != null && activeName == dest.Name;
+            // Build #528 (v520, Jesse): the VEX battle row is
+            // purple like his target icon / radar contact, so
+            // it reads at a glance in the DEST picker.
+            bool isVexRow = dest.IsMission && dest.MissionId == "story_7";
             rowImage.color = isActive
                 ? new Color(0.05f, 0.55f, 0.75f, 0.90f)
+                : isVexRow
+                ? new Color(0.35f, 0.12f, 0.50f, 0.90f)
                 : new Color(0.12f, 0.14f, 0.18f, 0.85f);
             rowImage.raycastTarget = true;
             Button rowButton = rowObj.AddComponent<Button>();
