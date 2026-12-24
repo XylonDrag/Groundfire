@@ -407,6 +407,15 @@ namespace Groundfire
             {
                 return true;
             }
+            // Build #527 (v519, Jesse 2026-12-24): the Void
+            // Dragon is never an NPC outside the boss area
+            // — only the Void Boss NPC — so the wingman
+            // "All" list must not offer it. Player purchase/
+            // ownership is unchanged.
+            if (id == VehicleId.VoidDragonBossShip)
+            {
+                return true;
+            }
             return false;
         }
 

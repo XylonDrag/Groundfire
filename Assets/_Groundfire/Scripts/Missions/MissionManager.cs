@@ -863,7 +863,17 @@ namespace Groundfire
                             // attacks Vex — defenders and player
                             // wingmen skip him (NpcAI.IsVex).
                             NpcAI vexAi = vex.GetComponent<NpcAI>();
-                            if (vexAi != null) vexAi.MarkVex();
+                            if (vexAi != null)
+                            {
+                                vexAi.MarkVex();
+                                // Build #527 (v519, Jesse): Vex
+                                // is auto-locked the moment he
+                                // appears.
+                                if (TargetLockSystem.Instance != null)
+                                {
+                                    TargetLockSystem.Instance.LockNpc(vexAi);
+                                }
+                            }
                         }
                         for (int i = 0; i < 10; i++)
                         {

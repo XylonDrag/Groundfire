@@ -157,6 +157,11 @@ namespace Groundfire
             public Vector3 Position;
             public Color Color;
             public float DistXZ;
+            // Build #527 (v519, Jesse): Vex is always visible
+            // on radar — priority contacts sort first, are
+            // never cut by the blip cap, and plot at the scope
+            // edge even beyond radar range.
+            public bool Priority;
         }
 
         private GameObject panel;
@@ -402,7 +407,9 @@ namespace Groundfire
             // the end of the sorted list.
             contacts.Sort(CompareContact);
             int inRange = 0;
-            while (inRange < contacts.Count && contacts[inRange].DistXZ <= range)
+            while (inRange < contacts.Count
+                && (contacts[inRange].Priority
+                    || contacts[inRange].DistXZ <= range))
             {
                 inRange++;
             }
@@ -523,10 +530,15 @@ namespace Groundfire
 
         private static int CompareContact(Contact a, Contact b)
         {
+            if (a.Priority != b.Priority)
+            {
+                return a.Priority ? -1 : 1;
+            }
             return a.DistXZ.CompareTo(b.DistXZ);
         }
 
-        private void AddContact(string name, Vector3 pos, Color color, Vector3 playerPos)
+        private void AddContact(string name, Vector3 pos, Color color, Vector3 playerPos,
+            bool priority = false)
         {
             Vector3 rel = pos - playerPos;
             float dist = Mathf.Sqrt(rel.x * rel.x + rel.z * rel.z);
@@ -536,6 +548,7 @@ namespace Groundfire
                 Position = pos,
                 Color = color,
                 DistXZ = dist,
+                Priority = priority,
             });
         }
 
@@ -662,7 +675,18 @@ namespace Groundfire
                         ? data.DisplayName : npc.Vehicle.ToString();
                     Color color = npc.IsPolice ? PoliceColor
                         : (npc.IsHostile ? HostileColor : NpcColor);
-                    AddContact(name, npc.transform.position, color, playerPos);
+                    // Build #527 (v519, Jesse): Vex always
+                    // visible on radar — named VEX, purple like
+                    // his Flying Car, priority blip.
+                    if (npc.IsVex)
+                    {
+                        AddContact("VEX", npc.transform.position,
+                            new Color(0.75f, 0.30f, 1f, 1f), playerPos, true);
+                    }
+                    else
+                    {
+                        AddContact(name, npc.transform.position, color, playerPos);
+                    }
                 }
             }
 

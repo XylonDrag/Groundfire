@@ -1133,8 +1133,28 @@ namespace Groundfire
                     continue;
                 }
                 Vector3 target = mission.TargetPosition();
+                // Build #527 (v519, Jesse): Vex mission target
+                // icon — the step-7 marker follows live Vex
+                // himself (not the static spawn point), reads
+                // VEX in purple, and never hides up close, so
+                // his fly-by passes always carry the icon.
+                bool isVexMission = mission.isStory
+                    && mission.storyStep == 7;
+                if (isVexMission)
+                {
+                    System.Collections.Generic.List<NpcAI> live =
+                        NpcSpawner.GetAllLiveNpcs();
+                    for (int n = 0; n < live.Count; n++)
+                    {
+                        if (live[n] != null && live[n].IsVex)
+                        {
+                            target = live[n].transform.position;
+                            break;
+                        }
+                    }
+                }
                 float dist = Vector3.Distance(playerPos, target);
-                if (dist < StationMarkerHideDistance)
+                if (!isVexMission && dist < StationMarkerHideDistance)
                 {
                     missionMarkerObjs[i].SetActive(false);
                     missionMarkerVisible[i] = false;
@@ -1181,13 +1201,16 @@ namespace Groundfire
                         : Mathf.RoundToInt(dist).ToString("N0") + " m";
                     string text = MobileControls.DestinationLabelsHidden
                         ? glyph
-                        : glyph + " " + mission.title + "\n" + distText;
+                        : glyph + " " + (isVexMission ? "VEX" : mission.title)
+                            + "\n" + distText;
                     if (text != missionMarkerLastText[i])
                     {
                         missionMarkerLastText[i] = text;
                         missionMarkerTexts[i].text = text;
                     }
-                    missionMarkerTexts[i].color = isTracked
+                    missionMarkerTexts[i].color = isVexMission
+                        ? new Color(0.85f, 0.40f, 1f, 1f)
+                        : isTracked
                         ? AccentColor
                         : new Color(1f, 0.85f, 0.35f, 1f);
                 }

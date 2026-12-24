@@ -320,6 +320,24 @@ namespace Groundfire
         private const float VoidRepositionDistanceMax = 120f;
         private const float VoidBurstOffTime = 0.4f;
         private const float VoidShotInterval = 0.20f; // 5 shots/s in a burst
+        // Build #527 (v519, Jesse 2026-12-24): Vex is extremely
+        // aggressive — constant fly-by attack passes. Tighter
+        // and faster than even the Void cycle: lane well inside
+        // the 20 m weapon range every run, short overshoot and
+        // break, close reposition so the next pass starts at
+        // once, wider fire cone, near-continuous bursts, and
+        // 1.6x top speed on the pass. Damage per shot and the
+        // 20 m fire range are unchanged (Jewel's calls).
+        private const float VexPassLateralOffsetMin = 3f;
+        private const float VexPassLateralOffsetMax = 7f;
+        private const float VexPassOvershootDistance = 45f;
+        private const float VexPassBreakDistance = 65f;
+        private const float VexPassFireConeDeg = 70f;
+        private const float VexRepositionDistanceMin = 45f;
+        private const float VexRepositionDistanceMax = 70f;
+        private const float VexBurstOffTime = 0.1f;
+        private const float VexShotInterval = 0.12f;
+        private const float VexSpeedMultiplier = 1.6f;
 
         /// <summary>Build #416: a Void-faction NPC ship (never
         /// a wingman, never the Void Dragon Boss) — flies the
@@ -329,29 +347,29 @@ namespace Groundfire
             get { return Faction == FactionId.Voids && !IsWingman && !IsVoidBoss; }
         }
         private float PassLateralMinNow
-        { get { return IsVoidAggressor ? VoidPassLateralOffsetMin : PassLateralOffsetMin; } }
+        { get { return IsVex ? VexPassLateralOffsetMin : IsVoidAggressor ? VoidPassLateralOffsetMin : PassLateralOffsetMin; } }
         private float PassLateralMaxNow
-        { get { return IsVoidAggressor ? VoidPassLateralOffsetMax : PassLateralOffsetMax; } }
+        { get { return IsVex ? VexPassLateralOffsetMax : IsVoidAggressor ? VoidPassLateralOffsetMax : PassLateralOffsetMax; } }
         private float PassOvershootNow
-        { get { return IsVoidAggressor ? VoidPassOvershootDistance : PassOvershootDistance; } }
+        { get { return IsVex ? VexPassOvershootDistance : IsVoidAggressor ? VoidPassOvershootDistance : PassOvershootDistance; } }
         private float PassBreakNow
-        { get { return IsVoidAggressor ? VoidPassBreakDistance : PassBreakDistance; } }
+        { get { return IsVex ? VexPassBreakDistance : IsVoidAggressor ? VoidPassBreakDistance : PassBreakDistance; } }
         private float PassFireConeNow
-        { get { return IsVoidAggressor ? VoidPassFireConeDeg : PassFireConeDeg; } }
+        { get { return IsVex ? VexPassFireConeDeg : IsVoidAggressor ? VoidPassFireConeDeg : PassFireConeDeg; } }
         private float RepositionMinNow
-        { get { return IsVoidAggressor ? VoidRepositionDistanceMin : RepositionDistanceMin; } }
+        { get { return IsVex ? VexRepositionDistanceMin : IsVoidAggressor ? VoidRepositionDistanceMin : RepositionDistanceMin; } }
         private float RepositionMaxNow
-        { get { return IsVoidAggressor ? VoidRepositionDistanceMax : RepositionDistanceMax; } }
+        { get { return IsVex ? VexRepositionDistanceMax : IsVoidAggressor ? VoidRepositionDistanceMax : RepositionDistanceMax; } }
         private float BurstOffNow
-        { get { return IsVoidAggressor ? VoidBurstOffTime : HostileBurstOffTime; } }
+        { get { return IsVex ? VexBurstOffTime : IsVoidAggressor ? VoidBurstOffTime : HostileBurstOffTime; } }
         private float ShotIntervalNow
-        { get { return IsVoidAggressor ? VoidShotInterval : HostileShotInterval; } }
+        { get { return IsVex ? VexShotInterval : IsVoidAggressor ? VoidShotInterval : HostileShotInterval; } }
         /// <summary>HostileAggression416: hostile NPCs chase
         /// and run passes at full top speed (was Void-only;
         /// others 0.85x top). Wingmen keep chaseSpeed via
         /// their own paths.</summary>
         private float ChaseSpeedNow
-        { get { return IsWingman ? chaseSpeed : topSpeed; } }
+        { get { return IsWingman ? chaseSpeed : IsVex ? topSpeed * VexSpeedMultiplier : topSpeed; } }
         private const float RepositionReachDistance = 25f;
         // Build #449 (Jesse): hostile GROUND drive-by passes —
         // drive past/around the user in strategic passes instead
@@ -1129,6 +1147,15 @@ namespace Groundfire
         public void MarkVex()
         {
             IsVex = true;
+            // Build #527 (v519, Jesse): extremely aggressive —
+            // Vex attacks the player from the moment he
+            // appears, constant fly-by passes (UpdateChase
+            // sends him straight into the pass machine).
+            wasHostile = true;
+            CurrentState = NpcState.Chase;
+            burstTimer = 0f;
+            shotTimer = 0f;
+            SetMarkerHostile();
         }
 
         /// <summary>Build #516 follow-up (Jesse): one of the
@@ -2585,7 +2612,7 @@ namespace Groundfire
                         && playerController != null
                         && !playerController.IsCloaked
                         && playerTransform != null
-                        && playerDistance <= AttackRange)
+                        && (playerDistance <= AttackRange || IsVex))
                     {
                         CurrentState = NpcState.Chase;
                         burstTimer = 0f;
@@ -4263,7 +4290,11 @@ namespace Groundfire
                 return;
             }
 
-            if (playerDistance <= AttackRange && HasLineOfSight())
+            // Build #527 (v519, Jesse): Vex never waits to close
+            // to 20 m — he lines up a fly-by pass from wherever
+            // he is and keeps them coming constantly.
+            if ((playerDistance <= AttackRange && HasLineOfSight())
+                || (IsVex && IsFlyer))
             {
                 CurrentState = NpcState.Attack;
                 burstTimer = 0f;
@@ -4621,10 +4652,15 @@ namespace Groundfire
                 playerPos.z - transform.position.z);
             float flatDist = flatToPlayer.magnitude;
 
+            // Build #527 (v519, Jesse): Vex holds his tight pass
+            // lane — no separation push off it from his Wingmen.
+            System.Func<Vector3, Vector3> aim = IsVex
+                ? (System.Func<Vector3, Vector3>)(p => p)
+                : SeparatedAimPoint;
             switch (passPhase)
             {
                 case PassPhase.Approach:
-                    MoveAirToPoint(SeparatedAimPoint(PassAimPoint()), ChaseSpeedNow, dt);
+                    MoveAirToPoint(aim(PassAimPoint()), ChaseSpeedNow, dt);
                     // Inside 120 m the run is committed: it is a pass.
                     if (flatDist <= PassCommitDistance)
                     {
@@ -4632,7 +4668,7 @@ namespace Groundfire
                     }
                     break;
                 case PassPhase.Pass:
-                    MoveAirToPoint(SeparatedAimPoint(PassAimPoint()), ChaseSpeedNow, dt);
+                    MoveAirToPoint(aim(PassAimPoint()), ChaseSpeedNow, dt);
                     // 40 m past the player along the line: break away.
                     if (flatDist > 0.01f)
                     {
@@ -4648,7 +4684,7 @@ namespace Groundfire
                     break;
                 case PassPhase.Break:
                     // Keep running along the same line, then come around.
-                    MoveAirToPoint(SeparatedAimPoint(BreakAimPoint()), ChaseSpeedNow, dt);
+                    MoveAirToPoint(aim(BreakAimPoint()), ChaseSpeedNow, dt);
                     if (flatDist > PassBreakNow * 0.8f
                         || FlatDistance(transform.position, BreakAimPoint()) < 30f)
                     {
@@ -4659,7 +4695,7 @@ namespace Groundfire
                 case PassPhase.Reposition:
                     // HostileAggression416: reposition at full
                     // top speed (was Void-only).
-                    MoveAirToPoint(SeparatedAimPoint(repositionPoint),
+                    MoveAirToPoint(aim(repositionPoint),
                         ChaseSpeedNow, dt);
                     if (FlatDistance(transform.position, repositionPoint) < RepositionReachDistance)
                     {
@@ -4673,7 +4709,11 @@ namespace Groundfire
             // repositioning for the next run. Burst timing and damage
             // are unchanged (UpdateFiring).
             bool canFire = false;
-            if ((passPhase == PassPhase.Approach || passPhase == PassPhase.Pass) && hasSight
+            // Build #527 (v519, Jesse): Vex fires through the
+            // whole fly-by, break included, while the player is
+            // still inside his wide cone and weapon range.
+            if ((passPhase == PassPhase.Approach || passPhase == PassPhase.Pass
+                    || (IsVex && passPhase == PassPhase.Break)) && hasSight
                 && playerDistance <= WeaponRange && flatDist > 0.01f)
             {
                 Vector3 toPlayerDir = flatToPlayer / flatDist;

@@ -227,7 +227,11 @@ namespace Groundfire
                     s_gateWorld, true, WorldId.VoidBoss);
                 s_returnGateRing =
                     GameObject.Find("VoidBossReturnGate");
-                DecorateGateWithBossParts(s_returnGateRing);
+                // Build #527 (v519, Jesse): the Void Dragon is
+                // only used in the boss area as the boss NPC,
+                // so the return gate out in the normal galaxy
+                // gets no dragon-hull decoration. The gate
+                // inside the Void Boss area keeps its parts.
             }
         }
 

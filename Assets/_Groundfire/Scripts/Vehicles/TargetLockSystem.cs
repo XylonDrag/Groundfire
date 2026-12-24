@@ -2591,6 +2591,28 @@ namespace Groundfire
         /// (no toast) so TARGET/LOCKED stop flipping between
         /// the planet and a ship. Called by SpaceEnvironment
         /// when a planet locks (crosshair or LOCK button).</summary>
+        /// <summary>Build #527 (v519, Jesse): auto-lock a
+        /// named NPC the moment it appears — Vex. Replaces any
+        /// current NPC/gate lock; no auto-fire change, and the
+        /// normal break-range / death validation still applies,
+        /// so the player can cycle off him as usual.</summary>
+        public void LockNpc(NpcAI npc)
+        {
+            if (npc == null)
+            {
+                return;
+            }
+            ClearGateLock(false);
+            LockedNpc = npc;
+            SightLockCandidate = null;
+            SightLockProgress01 = 0f;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(
+                    "TARGET — " + NpcLabel(npc), 1.5f);
+            }
+        }
+
         public void ClearNpcLockForPlanet()
         {
             ClearNpcLock(false);

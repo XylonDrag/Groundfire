@@ -203,6 +203,17 @@ namespace Groundfire
             Vector3 spawnPosition, FactionId faction, bool hostile,
             bool practice, float hullScale)
         {
+            // Build #527 (v519, Jesse): mission NPCs are
+            // outside the boss area, so the Void Dragon can
+            // never spawn as one — substitute a regular Void
+            // hull if a caller ever asks for it.
+            if (id == VehicleId.VoidDragonBossShip)
+            {
+                Debug.LogWarning("[NpcSpawner] Void Dragon mission "
+                    + "NPC substituted with a Void hull "
+                    + "(boss-area boss NPC only).");
+                id = PickVoidShipId();
+            }
             GameObject npcObject = null;
             try
             {
@@ -1929,6 +1940,19 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // Build #527 (v519, Jesse 2026-12-24): the Void
+                // Dragon is never an NPC outside the boss area
+                // — it is only the Void Boss NPC. This dynamic
+                // garage-roster picker (traffic / proximity /
+                // space) was the path that could select it;
+                // the faction, mixture, ground, water, B5 and
+                // Void rosters are fixed lists/ranges without
+                // enum 387. Player purchase/ownership is not
+                // an NPC use and is unchanged.
+                if (id == VehicleId.VoidDragonBossShip)
+                {
+                    continue;
+                }
                 // Build #518: GoF2 capital ships never drive
                 // roads / generic traffic — they spawn as
                 // faction space traffic and mission ships.
@@ -2866,6 +2890,18 @@ namespace Groundfire
             {
                 Debug.LogWarning("[NpcSpawner] City Destroyer wingman "
                     + "substituted with Duster (user-vehicle only).");
+                id = VehicleId.Duster;
+            }
+            // Build #527 (v519, Jesse): never spawn a Void
+            // Dragon wingman — it is only the boss-area boss
+            // NPC. WingmanStore.AllShips no longer offers it;
+            // this covers a pre-v519 save that hired one,
+            // substituting a Duster for the spawn only.
+            if (id == VehicleId.VoidDragonBossShip)
+            {
+                Debug.LogWarning("[NpcSpawner] Void Dragon wingman "
+                    + "substituted with Duster "
+                    + "(boss-area boss NPC only).");
                 id = VehicleId.Duster;
             }
             bool isSub = (int)id >= 204 && (int)id <= 214;
