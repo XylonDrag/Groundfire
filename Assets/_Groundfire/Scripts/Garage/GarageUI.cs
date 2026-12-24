@@ -6588,6 +6588,19 @@ namespace Groundfire
                     withSubs[order.Length + s] = SubmarineSpecs.SubmarineIds[s];
                 order = withSubs;
             }
+            // v529 (Jesse): the 251 Hot Wheels die-cast cars
+            // (ids 399-649, incl. Blue Shark) were missing from
+            // this hardcoded display order, so they never listed
+            // in any hangar -- Kaamo Club included -- even though
+            // stock/category counts saw them. Append them all.
+            {
+                VehicleId[] withDieCast = new VehicleId[order.Length + DieCastCatalog.Count];
+                order.CopyTo(withDieCast, 0);
+                for (int s = 0; s < DieCastCatalog.Count; s++)
+                    withDieCast[order.Length + s] =
+                        (VehicleId)(DieCastCatalog.FirstId + s);
+                order = withDieCast;
+            }
             int rowsBuilt = 0;
             // 2026-12-01 (Jesse): the featured card lists first —
             // the vehicle currently shown in the hangar (see above).
