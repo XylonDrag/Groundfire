@@ -1185,6 +1185,43 @@ namespace Groundfire
         /// Set once by MissionManager right after spawn.</summary>
         public bool IsVex { get; private set; }
 
+        /// <summary>Build #529 (Jesse: "I'm not seeing Vex's
+        /// vehicle during the battle"): a mission-spawned NPC
+        /// (SpawnMissionNpc). Mission hostiles spawn at their
+        /// marker wherever the player is, so the generic hostile
+        /// far-despawn (300 m / 30 s) deleted Vex and his 10 Void
+        /// Wingmen before Jesse could travel to the fight -- and
+        /// the DestroyPirates tracker counted the despawns as
+        /// kills. Mission NPCs never far-despawn; the mission
+        /// runtime owns their lifetime (complete/abandon/replay
+        /// cleanup destroys them).</summary>
+        public bool IsMissionNpc { get; private set; }
+
+        public void MarkMissionNpc()
+        {
+            IsMissionNpc = true;
+            FarTimer = 0f;
+        }
+
+        // Build #529 (Jesse: Vex continually taunts during the
+        // battle): rotating radio taunts while he is alive and
+        // the player is in the battle area. HUD toast, never
+        // dialogue -- dialogue would block the fight.
+        private float vexTauntTimer;
+        private int vexTauntIndex;
+        private bool vexLowHealthTaunted;
+        private static readonly string[] VexTaunts = new string[]
+        {
+            "VEX: Come on, Maxwell! My purple car is faster than your courage!",
+            "VEX: Ten wingmen, one courier. I like my odds.",
+            "VEX: You are flying into MY road now, Keith!",
+            "VEX: The Voids ride with me -- where is your dragon-slayer now?",
+            "VEX: Ha! Missed me again. Try aiming where I was!",
+            "VEX: Rustport is mine, Maxwell. You just do not know it yet.",
+            "VEX: Keep chasing, courier. My wingmen love target practice.",
+            "VEX: That ship will not save you. Nothing saves you from me!",
+        };
+
         public void MarkVex()
         {
             IsVex = true;
@@ -1197,6 +1234,102 @@ namespace Groundfire
             burstTimer = 0f;
             shotTimer = 0f;
             SetMarkerHostile();
+            IsMissionNpc = true;
+            FarTimer = 0f;
+            vexTauntTimer = 6f;
+            vexTauntIndex = 0;
+            vexLowHealthTaunted = false;
+            // Build #529: make sure the vehicle is THERE and
+            // seen. The Flying Car mesh is a 5 m car next to
+            // full-size Void ships and read tiny/black in the
+            // battle. Vex's car is scaled up to ship size
+            // (12.5 m), every renderer forced on, materials
+            // cloned with a purple emissive so the body can
+            // never read black/invisible in field lighting,
+            // plus a purple point light and a bigger marker.
+            transform.localScale = transform.localScale * 2.5f;
+            markerBaseScale = 2.5f;
+            Renderer[] renderers =
+                GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null) continue;
+                r.enabled = true;
+                r.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.On;
+                Material[] mats = r.materials;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material mat = mats[m];
+                    if (mat == null) continue;
+                    if (mat.HasProperty("_BaseColor"))
+                    {
+                        Color c = mat.GetColor("_BaseColor");
+                        c.a = 1f;
+                        mat.SetColor("_BaseColor", c);
+                    }
+                    if (mat.HasProperty("_EmissionColor"))
+                    {
+                        mat.SetColor("_EmissionColor",
+                            new Color(0.45f, 0.10f, 0.80f) * 0.55f);
+                        mat.EnableKeyword("_EMISSION");
+                    }
+                }
+                r.materials = mats;
+            }
+            GameObject glow = new GameObject("VexPurpleGlow");
+            glow.transform.SetParent(transform, false);
+            glow.transform.localPosition = new Vector3(0f, 1.2f, 0f);
+            Light light = glow.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(0.65f, 0.25f, 1f);
+            light.intensity = 2.5f;
+            light.range = 70f;
+        }
+
+        /// <summary>Build #529: continual Vex taunts. Called
+        /// from Update; only while alive, hostile and the
+        /// player is within battle range (flat distance, so a
+        /// player in another world never hears him).</summary>
+        private void UpdateVexTaunts(float dt)
+        {
+            if (!IsVex || isDead || playerTransform == null)
+            {
+                return;
+            }
+            float dist = FlatDistance(transform.position,
+                playerTransform.position);
+            if (dist > 2000f)
+            {
+                return;
+            }
+            if (!vexLowHealthTaunted && maxHealth > 0f
+                && currentHealth <= maxHealth * 0.35f)
+            {
+                vexLowHealthTaunted = true;
+                vexTauntTimer = 14f;
+                if (HUD.Instance != null)
+                {
+                    HUD.Instance.ShowMessage(
+                        "VEX: You think THIS stops me, Maxwell?! "
+                        + "I am just getting started!", 4.5f);
+                }
+                return;
+            }
+            vexTauntTimer -= dt;
+            if (vexTauntTimer > 0f)
+            {
+                return;
+            }
+            vexTauntTimer = 14f;
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage(
+                    VexTaunts[vexTauntIndex % VexTaunts.Length],
+                    4.5f);
+            }
+            vexTauntIndex++;
         }
 
         /// <summary>Build #516 follow-up (Jesse): one of the
@@ -2567,6 +2700,7 @@ namespace Groundfire
             }
             ResolvePendingShots();
             UpdateFarTimer(dt);
+            UpdateVexTaunts(dt);
             DecayEffects(dt);
             UpdateMarker(dt);
             UpdateDarkGlowTick(dt);
@@ -2786,6 +2920,15 @@ namespace Groundfire
             // distance — they hold Formation near the player (or hold
             // outside the mine / lava while the player is inside).
             if (IsWingman)
+            {
+                FarTimer = 0f;
+                return;
+            }
+            // Build #529: mission NPCs (Vex + wingmen, escort
+            // attackers, pirate waves) never far-despawn -- they
+            // spawn at their marker wherever the player is and
+            // must still be there when he travels to the fight.
+            if (IsMissionNpc || IsVex)
             {
                 FarTimer = 0f;
                 return;

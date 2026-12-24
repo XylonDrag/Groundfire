@@ -214,6 +214,17 @@ namespace Groundfire
                     + "(boss-area boss NPC only).");
                 id = PickVoidShipId();
             }
+            // Build #529 (Jesse): the Terran aircraft carrier
+            // only appears in space — a mission ship asked for
+            // it outside space gets the faction freighter.
+            if (id == VehicleId.Gof2TerranCarrier
+                && !JumpGateSystem.IsInSpace)
+            {
+                Debug.LogWarning("[NpcSpawner] Terran Carrier "
+                    + "mission NPC substituted with a freighter "
+                    + "(carrier is space-only).");
+                id = PickFreighterId(World);
+            }
             GameObject npcObject = null;
             try
             {
@@ -238,6 +249,12 @@ namespace Groundfire
                 NpcAI.HostileDamageFraction * PlayerMaxHealth());
             npcAI.SetFaction(faction);
             npcAI.OwningSpawner = this;
+            // Build #529 (Jesse: Vex not seen in the battle):
+            // mission ships are exempt from the generic hostile
+            // far-despawn (300 m / 30 s) -- they spawn at their
+            // marker wherever the player is and must still be
+            // there when he travels to them.
+            npcAI.MarkMissionNpc();
             if (practice) npcAI.MarkPracticeTarget();
             if (hostile) npcAI.StartHostile();
             activeNpcs.Add(npcAI);
@@ -277,10 +294,20 @@ namespace Groundfire
         /// Build #519: Terran carrier flagship for Terran/
         /// Colonial escort missions; other worlds keep
         /// their faction freighter.
-        public static VehicleId PickEscortId(WorldId world)
+        /// Build #529 (Jesse): "The Terran aircraft carrier
+        /// should only appear in space." Board escort missions
+        /// run in planet sky (y=260, town to town), so they now
+        /// escort the faction freighter; the carrier is only
+        /// picked for an escort that is actually in space, and
+        /// otherwise appears as Terran space traffic
+        /// (SpawnSpaceNpc). Player purchase/ownership in
+        /// Terran hangars is unchanged.
+        public static VehicleId PickEscortId(WorldId world,
+            bool inSpace = false)
         {
             string kind = WorldMaterials.FactionBuildingKind(world);
-            return (kind == "Terran" || kind == "Colonial")
+            return (inSpace
+                    && (kind == "Terran" || kind == "Colonial"))
                 ? VehicleId.Gof2TerranCarrier
                 : PickFreighterId(world);
         }
@@ -2902,6 +2929,18 @@ namespace Groundfire
                 Debug.LogWarning("[NpcSpawner] Void Dragon wingman "
                     + "substituted with Duster "
                     + "(boss-area boss NPC only).");
+                id = VehicleId.Duster;
+            }
+            // Build #529 (Jesse): the Terran aircraft carrier
+            // only appears in space — a carrier wingman only
+            // launches in space; on a planet a Duster flies
+            // the slot instead (spawn only, roster unchanged).
+            if (id == VehicleId.Gof2TerranCarrier
+                && !JumpGateSystem.IsInSpace)
+            {
+                Debug.LogWarning("[NpcSpawner] Terran Carrier "
+                    + "wingman substituted with Duster "
+                    + "(carrier is space-only).");
                 id = VehicleId.Duster;
             }
             bool isSub = (int)id >= 204 && (int)id <= 214;
@@ -5536,7 +5575,21 @@ namespace Groundfire
             }
             else if (World == WorldId.Terran || World == WorldId.Earth) // build #383
             {
-                id = PickEarthTrafficShip(out earthFaction);
+                // Build #529 (Jesse): the Terran aircraft
+                // carrier only appears in space — a rare
+                // flagship among Terran/Earth space traffic
+                // (~1 in 20 space slots, Jewel's call), never
+                // in planet sky/ground/water or escort missions
+                // on a planet (PickEscortId).
+                if (UnityEngine.Random.Range(0, 20) == 0)
+                {
+                    id = VehicleId.Gof2TerranCarrier;
+                    earthFaction = FactionId.TerranFederation;
+                }
+                else
+                {
+                    id = PickEarthTrafficShip(out earthFaction);
+                }
             }
             else if (World == WorldId.Nivelian || World == WorldId.Nivelian2)
             {
