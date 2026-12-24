@@ -143,6 +143,7 @@ namespace Groundfire
         /// Alliances / Babylon 5 / everything else = Space.</summary>
         public static SlotEnvironment NativeEnvironment(VehicleId id)
         {
+            if (DieCastCatalog.IsDieCast(id)) return SlotEnvironment.Ground;
             if (VehicleOrigin.IsSubmarine(id))
             {
                 return SlotEnvironment.Underwater;

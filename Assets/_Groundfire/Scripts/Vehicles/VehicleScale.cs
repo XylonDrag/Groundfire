@@ -144,6 +144,7 @@ namespace Groundfire
 
         private static float MeasureBaseLength(VehicleId id)
         {
+            if (DieCastCatalog.IsDieCast(id)) return 6.85f;
             if (Gof2ShipSpecs.IsImported(id))
             {
                 Gof2ShipSpec spec = Gof2ShipSpecs.Get(id);

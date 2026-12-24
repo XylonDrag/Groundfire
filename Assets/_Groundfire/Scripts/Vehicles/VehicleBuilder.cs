@@ -1760,6 +1760,50 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.45f, null, null, false, exhaustSettings);
             }
+            else if (DieCastCatalog.IsDieCast(id))
+            {
+                // 2026-12-24 (Jesse): 250 original die-cast cars
+                // (Resources/DieCast/car_NNN mesh + livery PNG,
+                // swatch-strip UVs so one smooth metallic
+                // material renders the whole car). Scaled to
+                // the 6.85 m minimum length from mesh bounds.
+                string dcPath = DieCastCatalog.ResourcePath(id);
+                Mesh dcMesh = Resources.Load<Mesh>(dcPath);
+                float dcScale = 1.3f;
+                Vector3 dcSize = new Vector3(3.0f, 1.8f, 6.85f);
+                frontZ = 3.42f;
+                if (dcMesh != null)
+                {
+                    Bounds b = dcMesh.bounds;
+                    if (b.size.z > 0.01f) dcScale = 6.85f / b.size.z;
+                    dcSize = b.size * dcScale;
+                    frontZ = b.max.z * dcScale;
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(
+                        -b.center.x * dcScale, -b.min.y * dcScale, 0f);
+                    body.transform.localScale = new Vector3(dcScale, dcScale, dcScale);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = dcMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    Material dcMat = DieCastMaterial(dcPath);
+                    Material[] mats = new Material[Mathf.Max(1, dcMesh.subMeshCount)];
+                    for (int mi = 0; mi < mats.Length; mi++) mats[mi] = dcMat;
+                    renderer.sharedMaterials = mats;
+                }
+                else
+                {
+                    Debug.LogError("[VehicleBuilder] DieCast mesh not found at Resources/" + dcPath + " — fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.9f, 0f),
+                        dcSize, MatMetal("dieCastFallback", new Color(0.6f, 0.2f, 0.2f), 0.35f, 0.5f));
+                }
+                thrusterMat = MatFreshGlow(new Color(0.10f, 0.85f, 1.0f));
+                Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.7f, -frontZ - 0.05f),
+                    new Vector3(1.8f, 0.16f, 0.14f), thrusterMat);
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.40f, null, null, false, exhaustSettings);
+                AddCollider(root, new Vector3(0f, dcSize.y * 0.5f, 0f), dcSize);
+            }
             else // Mammoth
             {
                 frontZ = 3.85f;
@@ -2739,6 +2783,24 @@ namespace Groundfire
             }
             AddCollider(root, new Vector3(0f, yOffset, 0f), new Vector3(width, height, length));
             return AddRearExhaustFlame(root, hp.EngineMounts, flameDiameter, null, null, false, exhaustSettings);
+        }
+
+        private static Material DieCastMaterial(string resource)
+        {
+            Material cached;
+            if (materialCache.TryGetValue(resource + "DieCast", out cached)) return cached;
+            Shader shader = FindLitShader();
+            if (shader == null) return null;
+            Texture2D diffuse = Resources.Load<Texture2D>(resource);
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(diffuse, null, null, null, null, null, shader);
+            if (mat == null) return null;
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.55f);
+            mat.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", (float)UnityEngine.Rendering.CullMode.Off);
+            mat.doubleSidedGI = true;
+            materialCache[resource + "DieCast"] = mat;
+            return mat;
         }
 
         private static Material DownloadedMaterial377(string resource, string cacheKey)

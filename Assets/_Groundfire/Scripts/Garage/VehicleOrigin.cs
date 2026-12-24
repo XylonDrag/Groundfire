@@ -57,7 +57,9 @@ namespace Groundfire
             // to it"): appended after StarWars so no existing
             // value moves; FilterCategories places its chip
             // last, after Star Wars.
-            StarTrek
+            StarTrek,
+            // 2026-12-24 (Jesse): 250 die-cast cars.
+            HotWheels
         }
 
         /// <summary>Categories shown as filter chips on the Vehicles
@@ -75,7 +77,7 @@ namespace Groundfire
             OriginCategory.BuiltInGame, OriginCategory.ImportedMods,
             OriginCategory.BatmanVehicles, OriginCategory.Babylon5,
             OriginCategory.Submarine, OriginCategory.StarWars,
-            OriginCategory.StarTrek
+            OriginCategory.StarTrek, OriginCategory.HotWheels
         };
 
         /// <summary>Short chip label for a category. "Space Cmdr" is
@@ -104,6 +106,7 @@ namespace Groundfire
                 case OriginCategory.Submarine: return "Submarine";
                 case OriginCategory.StarWars: return "Star Wars";
                 case OriginCategory.StarTrek: return "Star Trek";
+                case OriginCategory.HotWheels: return "Hot Wheels";
                 default: return "Unknown";
             }
         }
@@ -164,6 +167,7 @@ namespace Groundfire
         /// than under a wrong category.</summary>
         public static OriginCategory CategoryFor(VehicleId id)
         {
+            if (DieCastCatalog.IsDieCast(id)) return OriginCategory.HotWheels;
             string tag = ForVehicle(id);
             switch (tag)
             {
@@ -237,6 +241,7 @@ namespace Groundfire
             if (category == OriginCategory.Submarine && IsSubmarine(id)) return true;
             if (category == OriginCategory.StarWars && IsStarWarsVehicle(id)) return true;
             if (category == OriginCategory.StarTrek && IsStarTrekVehicle(id)) return true;
+            if (category == OriginCategory.HotWheels && DieCastCatalog.IsDieCast(id)) return true;
             return false;
         }
 

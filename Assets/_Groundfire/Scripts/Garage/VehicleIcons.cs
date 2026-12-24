@@ -58,6 +58,18 @@ namespace Groundfire
 
         public static Sprite ForVehicle(VehicleId id)
         {
+            if (DieCastCatalog.IsDieCast(id))
+            {
+                string key = DieCastCatalog.ResourcePath(id);
+                Sprite dc;
+                if (resourceCache.TryGetValue(key, out dc)) return dc;
+                Texture2D tex = Resources.Load<Texture2D>(key);
+                dc = tex != null ? Sprite.Create(tex,
+                    new Rect(0, 0, tex.width, tex.height),
+                    new Vector2(0.5f, 0.5f), 100f) : null;
+                resourceCache[key] = dc;
+                if (dc != null) return dc;
+            }
             Sprite sprite = ForResource(id.ToString());
             return sprite != null ? sprite : ForResource("VehicleDefault");
         }

@@ -2031,6 +2031,12 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // 2026-12-24: 250 die-cast cars are garage-only
+                // (they would flood the traffic picker).
+                if (DieCastCatalog.IsDieCast(id))
+                {
+                    continue;
+                }
                 VehicleData data = VehicleData.Get(id);
                 if (data != null && data.DisplayName != id.ToString())
                 {

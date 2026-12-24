@@ -83,6 +83,7 @@ namespace Groundfire
         /// </summary>
         public static VehicleData Get(VehicleId id)
         {
+            if (DieCastCatalog.IsDieCast(id)) return DieCastCatalog.DataFor(id);
             switch (id)
             {
                 case VehicleId.Duster:

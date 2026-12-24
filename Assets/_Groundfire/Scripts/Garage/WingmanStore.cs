@@ -416,6 +416,11 @@ namespace Groundfire
             {
                 return true;
             }
+            // 2026-12-24: die-cast ground cars, not wingman ships.
+            if (DieCastCatalog.IsDieCast(id))
+            {
+                return true;
+            }
             return false;
         }
 
