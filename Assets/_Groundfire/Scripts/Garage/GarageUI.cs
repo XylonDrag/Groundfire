@@ -967,6 +967,22 @@ namespace Groundfire
             // travel is untouched (the autopilot floors its cruise
             // fraction). CloseGarageForLoad skips it: the loaded
             // save's own restore sets the undock speed.
+            // Build #515 (Jesse: docked at the Water Station,
+            // leaving stuck him in the mine): LEAVE from any
+            // garage that is not a mine station is not an
+            // underground undock — clear a stuck IsUnderground
+            // before the dock pin releases, so the vehicle
+            // leaves through its own environment (dive/fly/
+            // drive) instead of mine grounding and tunnel
+            // clamps. Leaving a mine station keeps the flag:
+            // that undock really is in the mine. A save load
+            // (forLoad) is exempt — the loaded save owns the
+            // state that follows.
+            if (wasOpen && !forLoad
+                && !MineGateway.IsMineStationTown(currentTown))
+            {
+                MineGateway.ClearUnderground();
+            }
             if (wasOpen && !forLoad
                 && GameManager.Instance != null
                 && GameManager.Instance.PlayerVehicle != null)

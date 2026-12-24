@@ -410,6 +410,25 @@ namespace Groundfire
         // the position heuristic, as before. Save version is NOT
         // bumped.
         public bool isInSpace;
+        // 2026-12-24 (build #515, Jesse: docked at the Water
+        // Station, leaving stuck him in the mine): whether the
+        // player was in the underground mine when the save was
+        // made, plus whether that state was recorded at all.
+        // The mine restore used to guess from depth alone
+        // (Terran + y <= -100), which misread every Terran
+        // water/deep station dock (Water Station pad y -1000)
+        // as a mine save: the load set IsUnderground, the
+        // docked restore re-parked the vehicle on the water
+        // pad, and LEAVE then routed it through mine
+        // grounding/clamps. Set on save by MineGateway's
+        // OnBuildSaveData hook. Additive — old saves have
+        // neither field, so hasUndergroundMineState reads
+        // false and the load falls back to the strict legacy
+        // heuristic in MineGateway.OnApplySaveData (mine
+        // floor band + underground area + not an underwater
+        // dock). Save version is NOT bumped.
+        public bool isUndergroundMine;
+        public bool hasUndergroundMineState;
         // 2026-12-03 (build #71 — Jesse: a save made from within
         // a hangar must load docked at that hangar): whether the
         // player was docked in a hangar when the save was made,

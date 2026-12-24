@@ -167,12 +167,20 @@ namespace Groundfire
         // Same cooldown as the jump gates.
         public const float JumpCooldownSeconds = 5f;
 
-        // A save is an underground save when the saved position is
-        // far below the surface. Surface terrain never goes below
-        // ~-30 m (trench floor is -30000 m, but that is ocean, far
-        // outside the land rect and never a save position on land);
-        // -100 m is unambiguous for a mine save.
-        private const float UndergroundSaveMaxY = -100f;
+        // Legacy-save heuristic bounds (build #515): a save made
+        // before isUndergroundMine existed is a mine save only
+        // when its y sits in the mine's own band — floor -500,
+        // ceiling -488 (UndergroundMine), with a small margin
+        // for the vehicle origin. The old test (Terran + y <=
+        // -100) misread Terran water/deep station docks as mine
+        // saves (Water Station pad y -1000, deep stations to
+        // -25000): Jesse loaded docked at the Water Station and
+        // LEAVE stuck him in the mine, because the docked
+        // restore re-parked him on the water pad while
+        // IsUnderground stayed true. Depth alone is never
+        // enough — the ocean is deeper than the mine.
+        private const float UndergroundSaveMinY = -510f;
+        private const float UndergroundSaveMaxY = -480f;
 
         // Trigger sizes. Surface: 5 m sphere at the shaft mouth —
         // the 5x5 m opening. Return: 3.5 m sphere inside the portal
@@ -257,6 +265,7 @@ namespace Groundfire
             if (GameManager.Instance != null)
             {
                 GameManager.OnApplySaveData += OnApplySaveData;
+                GameManager.OnBuildSaveData += OnBuildSaveData;
             }
         }
 
@@ -267,6 +276,7 @@ namespace Groundfire
                 instance = null;
             }
             GameManager.OnApplySaveData -= OnApplySaveData;
+            GameManager.OnBuildSaveData -= OnBuildSaveData;
         }
 
         private void Update()
@@ -469,6 +479,35 @@ namespace Groundfire
             vc.SnapToGround();
         }
 
+        /// <summary>Build #515: record the underground state in
+        /// the save itself (see SaveData.isUndergroundMine), so
+        /// a load never has to guess mine-vs-ocean from depth.
+        /// hasUndergroundMineState marks the state as recorded;
+        /// old saves lack both fields and use the strict legacy
+        /// heuristic in OnApplySaveData.</summary>
+        private void OnBuildSaveData(SaveData data)
+        {
+            if (data == null)
+            {
+                return;
+            }
+            data.isUndergroundMine = IsUnderground;
+            data.hasUndergroundMineState = true;
+        }
+
+        /// <summary>Build #515: the three Terran mine-station
+        /// garages — the only garages that are underground.
+        /// GarageUI.CloseGarage uses this on LEAVE: leaving any
+        /// other garage (Water Station included) clears a stuck
+        /// IsUnderground instead of routing the undock through
+        /// mine grounding/clamps.</summary>
+        public static bool IsMineStationTown(TownId town)
+        {
+            return town == TownId.MineCentral
+                || town == TownId.MineWestDrift
+                || town == TownId.MineEastDrift;
+        }
+
         private void OnApplySaveData(SaveData data)
         {
             // 2026-12-02 (build 16 world layer): same shape as the
@@ -486,15 +525,48 @@ namespace Groundfire
             {
                 return;
             }
-            // 2026-12-08 (mine-flag cleanup): the flag is NOT in
-            // the save (proven by #241), so a load that does not
-            // restore underground must clear a flag stuck true in
-            // this session — otherwise the player stays
-            // "underground" on the surface (and, via gate transit,
-            // on other worlds). Every load path runs through
-            // ApplySaveData: slot loads, the autosave reload on
-            // death, the pause-menu load.
-            if (data.playerPosition.y > UndergroundSaveMaxY || data.currentWorld != WorldId.Terran)
+            // 2026-12-08 (mine-flag cleanup): a load that does
+            // not restore underground must clear a flag stuck
+            // true in this session — otherwise the player stays
+            // "underground" on the surface (and, via gate
+            // transit, on other worlds). Every load path runs
+            // through ApplySaveData: slot loads, the autosave
+            // reload on death, the pause-menu load.
+            // Build #515 (Jesse: docked at the Water Station,
+            // leaving stuck him in the mine): decide mine-vs-
+            // ocean properly. A save that recorded its state
+            // (hasUndergroundMineState) is trusted exactly.
+            // A legacy save is a mine save only in the mine's
+            // own y band, inside the underground area, and not
+            // docked at an underwater station — the old depth-
+            // only test (y <= -100) read the Water Station pad
+            // (y -1000) as the mine, and the docked restore
+            // then re-parked the vehicle there with
+            // IsUnderground still true. A legacy dock at a mine
+            // station is underground whatever the exact y.
+            bool dockedMineStation = data.dockedInHangar
+                && IsMineStationTown(data.dockedGarageTown);
+            bool dockedUnderwaterStation = data.dockedInHangar
+                && WorldData.IsUnderwaterStation(data.dockedGarageTown);
+            bool undergroundSave;
+            if (data.currentWorld != WorldId.Terran || dockedUnderwaterStation)
+            {
+                undergroundSave = false;
+            }
+            else if (data.hasUndergroundMineState)
+            {
+                undergroundSave = data.isUndergroundMine || dockedMineStation;
+            }
+            else
+            {
+                undergroundSave = dockedMineStation
+                    || (data.playerPosition.y >= UndergroundSaveMinY
+                        && data.playerPosition.y <= UndergroundSaveMaxY
+                        && IsInsideUndergroundAreaFor(
+                            data.playerPosition.x, data.playerPosition.z,
+                            WorldId.Terran));
+            }
+            if (!undergroundSave)
             {
                 ClearUnderground();
                 return;
