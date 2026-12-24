@@ -195,8 +195,13 @@ namespace Groundfire
                     MissionInstance captured = mission;
                     CreateRow(mission.title, mission.description,
                         "+" + mission.reward + " cr  •  " + mission.ProgressText(),
+                        MissionLocationLabel(mission.type, mission.from,
+                            mission.to, mission.TargetPosition()),
                         mission.isStory, "ABANDON", delegate { OnAbandonClicked(captured.id); },
-                        false, delegate { OnActiveMissionRowTapped(captured); });
+                        false, delegate { OnActiveMissionRowTapped(captured); },
+                        delegate { OnMissionMapClicked(MissionLocationWorld(
+                            captured.type, captured.from, captured.to,
+                            captured.TargetPosition())); });
                 }
             }
 
@@ -240,9 +245,14 @@ namespace Groundfire
                     CreateRow((template.isStory || template.isSpecial ? "★ " : "") + template.title,
                         template.description,
                         meta,
+                        MissionLocationLabel(template.type, template.from,
+                            template.to, TemplateTargetPosition(template)),
                         template.isStory || template.isSpecial, buttonLabel,
                         delegate { OnAcceptClicked(captured); },
-                        alreadyActive || logFull);
+                        alreadyActive || logFull, null,
+                        delegate { OnMissionMapClicked(MissionLocationWorld(
+                            captured.type, captured.from, captured.to,
+                            TemplateTargetPosition(captured))); });
                 }
             }
             SizeHostToRows();
@@ -466,16 +476,84 @@ namespace Groundfire
             element.preferredHeight = 30f;
         }
 
+        // Build #526 (Jesse): every mission row (active and
+        // available, every hangar's mission tab) shows its
+        // location and a MAP button. MAP opens Explore
+        // Galaxy at that location with the normal travel
+        // channels (normal space / jump gates / Khador).
+        private static bool IsTownDestination(MissionType type)
+        {
+            return type == MissionType.Delivery
+                || type == MissionType.CommodityRequest
+                || type == MissionType.PassengerTransport
+                || type == MissionType.BlockadeRun
+                || type == MissionType.Escort;
+        }
+
+        private static Vector3 TemplateTargetPosition(
+            MissionTemplate template)
+        {
+            return IsTownDestination(template.type)
+                ? WorldData.TownPos(template.to)
+                : template.targetPos;
+        }
+
+        private static WorldId MissionLocationWorld(
+            MissionType type, TownId from, TownId to,
+            Vector3 targetPos)
+        {
+            if (IsTownDestination(type))
+            {
+                return WorldData.WorldOf(to);
+            }
+            if (targetPos != Vector3.zero)
+            {
+                return WorldData.WorldForX(targetPos.x);
+            }
+            return WorldData.WorldOf(to);
+        }
+
+        private static string MissionLocationLabel(
+            MissionType type, TownId from, TownId to,
+            Vector3 targetPos)
+        {
+            WorldId world = MissionLocationWorld(
+                type, from, to, targetPos);
+            string worldName = GalaxyTravel.DisplayName(world);
+            if (IsTownDestination(type))
+            {
+                return "Location: " + MissionText.TownName(to)
+                    + ", " + worldName;
+            }
+            return "Location: " + worldName + " (target area)";
+        }
+
+        private void OnMissionMapClicked(WorldId world)
+        {
+            if (!MobileControls.IsCreated
+                || !MobileControls.Instance
+                    .OpenGalaxyMapAtMission(world))
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "GALAXY MAP unavailable", 1.5f);
+                }
+            }
+        }
+
         private void CreateRow(string title, string description, string meta,
+            string location,
             bool isStory, string buttonLabel, UnityEngine.Events.UnityAction onClick,
-            bool buttonDisabled = false, System.Action onRowTap = null)
+            bool buttonDisabled = false, System.Action onRowTap = null,
+            System.Action onMapTap = null)
         {
             GameObject row = new GameObject("MissionRow");
             row.transform.SetParent(rowsContainer.transform, false);
             Image rowImage = row.AddComponent<Image>();
             rowImage.color = isStory ? StoryRowColor : RowColor;
             LayoutElement rowLayout = row.AddComponent<LayoutElement>();
-            rowLayout.preferredHeight = 108f;
+            rowLayout.preferredHeight = 132f; // build #526: location line + MAP
 
             Text titleText = CreateText(row.transform, "Title", title, 22,
                 isStory ? AccentColor : TextColor, TextAnchor.UpperLeft);
@@ -490,7 +568,7 @@ namespace Groundfire
             RectTransform descRect = descText.rectTransform;
             descRect.anchorMin = new Vector2(0f, 0f);
             descRect.anchorMax = new Vector2(1f, 1f);
-            descRect.offsetMin = new Vector2(12f, 8f);
+            descRect.offsetMin = new Vector2(12f, 56f);
             descRect.offsetMax = new Vector2(-140f, -38f);
 
             Text metaText = CreateText(row.transform, "Meta", meta, 18,
@@ -501,16 +579,53 @@ namespace Groundfire
             metaRect.offsetMin = new Vector2(12f, 6f);
             metaRect.offsetMax = new Vector2(0f, 30f);
 
+            // Build #526: location line above the meta line.
+            Text locationText = CreateText(row.transform, "Location",
+                location, 17, new Color(0.55f, 0.80f, 1f, 1f),
+                TextAnchor.LowerLeft);
+            RectTransform locationRect = locationText.rectTransform;
+            locationRect.anchorMin = new Vector2(0f, 0f);
+            locationRect.anchorMax = new Vector2(0.7f, 0f);
+            locationRect.offsetMin = new Vector2(12f, 30f);
+            locationRect.offsetMax = new Vector2(0f, 54f);
+
             Button button = CreateButton(row.transform, "RowButton", buttonLabel, 20);
             RectTransform buttonRect = button.GetComponent<RectTransform>();
-            buttonRect.anchorMin = new Vector2(1f, 0.5f);
-            buttonRect.anchorMax = new Vector2(1f, 0.5f);
-            buttonRect.offsetMin = new Vector2(-128f, -26f);
-            buttonRect.offsetMax = new Vector2(-12f, 26f);
+            buttonRect.anchorMin = new Vector2(1f, 1f);
+            buttonRect.anchorMax = new Vector2(1f, 1f);
+            buttonRect.offsetMin = new Vector2(-128f, -62f);
+            buttonRect.offsetMax = new Vector2(-12f, -10f);
             button.interactable = !buttonDisabled;
             if (onClick != null)
             {
                 button.onClick.AddListener(onClick);
+            }
+
+            // Build #526: MAP under ACCEPT / ABANDON — never
+            // covers it (rows are 132 tall: button 70..122,
+            // MAP 10..62 from the bottom).
+            if (onMapTap != null)
+            {
+                Button mapButton = CreateButton(
+                    row.transform, "MapButton", "MAP", 20);
+                RectTransform mapRect =
+                    mapButton.GetComponent<RectTransform>();
+                mapRect.anchorMin = new Vector2(1f, 0f);
+                mapRect.anchorMax = new Vector2(1f, 0f);
+                mapRect.offsetMin = new Vector2(-128f, 10f);
+                mapRect.offsetMax = new Vector2(-12f, 62f);
+                Image mapImage = mapButton.GetComponent<Image>();
+                mapImage.color = new Color(0.10f, 0.35f, 0.55f, 1f);
+                ColorBlock mapColors = mapButton.colors;
+                mapColors.normalColor = mapImage.color;
+                mapColors.highlightedColor =
+                    new Color(0.16f, 0.50f, 0.75f, 1f);
+                mapColors.pressedColor =
+                    new Color(0.06f, 0.22f, 0.38f, 1f);
+                mapButton.colors = mapColors;
+                System.Action capturedMap = onMapTap;
+                mapButton.onClick.AddListener(
+                    delegate { capturedMap(); });
             }
 
             if (onRowTap != null)

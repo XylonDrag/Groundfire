@@ -721,6 +721,15 @@ namespace Groundfire
         private Text galaxyInfoNameText;
         private Text galaxyInfoCountText;
         private GameObject galaxyLegendPanel;
+        // Build #526 (Jesse): Explore Galaxy backgrounds —
+        // space background on the main + subcategory
+        // (system list) screens, galaxy background on the
+        // planet (system detail) screen. Full-panel images
+        // behind every other panel child, toggled by
+        // UpdateGalaxyMapChrome, so the hangar/world no
+        // longer bleeds through the panel.
+        private Image galaxySpaceBackground;
+        private Image galaxyGalaxyBackground;
         // 2026-12-01 (Jesse): DOCK button beside DEST — dock at a
         // hangar (TargetLockSystem.DockNearestGarage): garage opens
         // at once when already down on the pad inside a zone, else
@@ -10428,6 +10437,26 @@ namespace Groundfire
             panelRect.pivot = new Vector2(0.5f, 0.5f);
             panelRect.sizeDelta = new Vector2(920f, 600f);
             panelRect.anchoredPosition = Vector2.zero;
+            panelImage.color = new Color(0.02f, 0.03f, 0.06f, 1f);
+
+            // Build #526 (Jesse): space / galaxy backgrounds
+            // as the panel's FIRST children — title, chrome,
+            // star map, points and legend all draw over
+            // them. Opaque, raycast off, stretched to the
+            // whole panel. Space shows on the main page and
+            // every subcategory screen; the galaxy shows on
+            // the planet screen (UpdateGalaxyMapChrome).
+            TryBuildChrome("GalaxyMap backgrounds", () =>
+            {
+                galaxySpaceBackground = CreateGalaxyBackground(
+                    panelObj.transform, "GalaxySpaceBackground",
+                    GalaxySpaceBackgroundSprite());
+                galaxyGalaxyBackground = CreateGalaxyBackground(
+                    panelObj.transform, "GalaxyGalaxyBackground",
+                    GalaxyBackgroundSprite());
+                galaxySpaceBackground.gameObject.SetActive(true);
+                galaxyGalaxyBackground.gameObject.SetActive(false);
+            });
 
             // Title.
             TryBuildChrome("GalaxyMap title", () =>
@@ -10999,6 +11028,44 @@ namespace Groundfire
             get { return galaxyMapPicker != null && galaxyMapPicker.activeSelf; }
         }
 
+        /// <summary>Build #526 (Jesse): mission-board MAP
+        /// button — show the Explore Galaxy map at the
+        /// mission's location (its system's planet screen,
+        /// mission world highlighted) with the normal travel
+        /// prompt up: fly through normal space / use jump
+        /// gates / use the Khador Drive, same channels as
+        /// tapping the planet. "No thanks" leaves the map
+        /// open at the location. Works from the hangar
+        /// mission tab (garage-canvas reparent, leave-first
+        /// travel) and in flight.</summary>
+        public bool OpenGalaxyMapAtMission(WorldId world)
+        {
+            if (!OpenGalaxyMapFromStation())
+            {
+                return false;
+            }
+            int system = GalaxySystemIndexFor(world);
+            if (system >= 0)
+            {
+                galaxyOnMainPage = false;
+                galaxyMapPage = GalaxyMapPageForSystem(system);
+                galaxySelectedSystem = system;
+                galaxyLastTappedSystem = system;
+                galaxySelectedWorld = (int)world;
+            }
+            try
+            {
+                RebuildGalaxyMapPoints();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] mission map rebuild failed: "
+                    + e.GetType().Name + ": " + e.Message);
+            }
+            ShowGalaxyTravelPrompt(world);
+            return true;
+        }
+
         public void CloseGalaxyMapFromStation()
         {
             CloseGalaxyMap();
@@ -11079,6 +11146,197 @@ namespace Groundfire
         private static readonly System.Collections.Generic.Dictionary<string, Sprite>
             s_galaxyRegionSprites =
                 new System.Collections.Generic.Dictionary<string, Sprite>();
+
+
+        // Build #526 (Jesse): full-panel Explore Galaxy
+        // backgrounds, procedural + cached like the region
+        // images (no downloaded art, no new credit owed).
+        // Space = deep starfield with faint nebula wisps
+        // (main + subcategory screens). Galaxy = a bright
+        // inclined spiral galaxy (planet screen).
+        private static Sprite s_galaxySpaceBackgroundSprite;
+        private static Sprite s_galaxyGalaxyBackgroundSprite;
+
+        private static Image CreateGalaxyBackground(
+            Transform parent, string name, Sprite sprite)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.sprite = sprite;
+            image.color = Color.white;
+            image.raycastTarget = false;
+            image.preserveAspect = false;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            return image;
+        }
+
+        private static Sprite GalaxySpaceBackgroundSprite()
+        {
+            if (s_galaxySpaceBackgroundSprite != null)
+            {
+                return s_galaxySpaceBackgroundSprite;
+            }
+            const int w = 512;
+            const int h = 334;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.name = "GalaxySpaceBackground";
+            System.Random rng = new System.Random(5261);
+            // Faint nebula wisps: a few soft colour blobs.
+            float[] bx = new float[7];
+            float[] by = new float[7];
+            float[] br = new float[7];
+            Color[] bc = new Color[]
+            {
+                new Color(0.10f, 0.22f, 0.55f),
+                new Color(0.05f, 0.35f, 0.45f),
+                new Color(0.30f, 0.12f, 0.50f),
+                new Color(0.08f, 0.18f, 0.50f),
+                new Color(0.40f, 0.16f, 0.35f),
+                new Color(0.05f, 0.30f, 0.38f),
+                new Color(0.16f, 0.14f, 0.48f),
+            };
+            for (int i = 0; i < bx.Length; i++)
+            {
+                bx[i] = (float)rng.NextDouble();
+                by[i] = (float)rng.NextDouble();
+                br[i] = 0.16f + (float)rng.NextDouble() * 0.26f;
+            }
+            Color[] px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (float)x / w;
+                    float v = (float)y / h;
+                    Color col = Color.Lerp(
+                        new Color(0.008f, 0.012f, 0.035f),
+                        new Color(0.020f, 0.030f, 0.075f), v);
+                    for (int i = 0; i < bx.Length; i++)
+                    {
+                        float dx = (u - bx[i]) * 1.53f;
+                        float dy = v - by[i];
+                        float d2 = (dx * dx + dy * dy)
+                            / (br[i] * br[i]);
+                        col += bc[i] * (Mathf.Exp(-d2 * 2.2f) * 0.35f);
+                    }
+                    col.a = 1f;
+                    px[y * w + x] = col;
+                }
+            }
+            for (int i = 0; i < 900; i++)
+            {
+                int x = rng.Next(w);
+                int y = rng.Next(h);
+                float b = 0.25f + (float)rng.NextDouble() * 0.75f;
+                Color star = rng.NextDouble() < 0.18
+                    ? new Color(b, b * 0.88f, b * 0.70f, 1f)
+                    : rng.NextDouble() < 0.30
+                        ? new Color(b * 0.75f, b * 0.85f, b, 1f)
+                        : new Color(b, b, b, 1f);
+                px[y * w + x] = star;
+                if (b > 0.92f && x + 1 < w && x > 0
+                    && y + 1 < h && y > 0)
+                {
+                    Color glow = star * 0.45f;
+                    glow.a = 1f;
+                    px[y * w + x + 1] = glow;
+                    px[y * w + x - 1] = glow;
+                    px[(y + 1) * w + x] = glow;
+                    px[(y - 1) * w + x] = glow;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            s_galaxySpaceBackgroundSprite = Sprite.Create(tex,
+                new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f));
+            return s_galaxySpaceBackgroundSprite;
+        }
+
+        private static Sprite GalaxyBackgroundSprite()
+        {
+            if (s_galaxyGalaxyBackgroundSprite != null)
+            {
+                return s_galaxyGalaxyBackgroundSprite;
+            }
+            const int w = 512;
+            const int h = 334;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.name = "GalaxyGalaxyBackground";
+            System.Random rng = new System.Random(5262);
+            float cx = w * 0.50f;
+            float cy = h * 0.52f;
+            Color[] px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    // Inclined disk: squash Y, tilt the disk.
+                    float dx = (x - cx) / (w * 0.46f);
+                    float dy = (y - cy) / (h * 0.46f);
+                    float tx = dx * 0.94f - dy * 0.34f;
+                    float ty = (dx * 0.34f + dy * 0.94f) * 1.55f;
+                    float r = Mathf.Sqrt(tx * tx + ty * ty);
+                    float theta = Mathf.Atan2(ty, tx);
+                    // Two logarithmic spiral arms.
+                    float armPhase = 2f * theta
+                        - 5.2f * Mathf.Log(r + 0.055f);
+                    float arms = Mathf.Pow(
+                        0.5f + 0.5f * Mathf.Cos(armPhase), 2.6f);
+                    float disk = Mathf.Exp(-r * 2.35f);
+                    float core = Mathf.Exp(-r * r * 16f);
+                    float bulge = Mathf.Exp(-r * r * 3.2f);
+                    Color col = new Color(0.006f, 0.010f, 0.030f);
+                    // Blue-white arms, warm core.
+                    col += new Color(0.45f, 0.60f, 1.00f)
+                        * (disk * arms * 1.05f);
+                    col += new Color(0.85f, 0.78f, 0.95f)
+                        * (disk * 0.16f);
+                    col += new Color(1.00f, 0.82f, 0.55f)
+                        * (bulge * 0.55f + core * 1.15f);
+                    // Dust lane on the arms' inner edge.
+                    float dust = Mathf.Pow(
+                        0.5f + 0.5f * Mathf.Cos(armPhase + 0.85f),
+                        6f) * disk;
+                    col *= 1f - dust * 0.45f;
+                    col.a = 1f;
+                    px[y * w + x] = col;
+                }
+            }
+            for (int i = 0; i < 1100; i++)
+            {
+                int x = rng.Next(w);
+                int y = rng.Next(h);
+                float b = 0.25f + (float)rng.NextDouble() * 0.75f;
+                Color star = rng.NextDouble() < 0.22
+                    ? new Color(b, b * 0.88f, b * 0.70f, 1f)
+                    : new Color(b * 0.85f, b * 0.90f, b, 1f);
+                Color old = px[y * w + x];
+                px[y * w + x] = new Color(
+                    Mathf.Min(1f, old.r + star.r),
+                    Mathf.Min(1f, old.g + star.g),
+                    Mathf.Min(1f, old.b + star.b), 1f);
+                if (b > 0.94f && x + 1 < w && x > 0
+                    && y + 1 < h && y > 0)
+                {
+                    Color glow = star * 0.40f;
+                    glow.a = 1f;
+                    px[y * w + x + 1] = glow;
+                    px[y * w + x - 1] = glow;
+                    px[(y + 1) * w + x] = glow;
+                    px[(y - 1) * w + x] = glow;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            s_galaxyGalaxyBackgroundSprite = Sprite.Create(tex,
+                new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f));
+            return s_galaxyGalaxyBackgroundSprite;
+        }
 
         // Build #516: procedural galaxy image per region
         // (current category), tinted by its first system's
@@ -11630,6 +11888,17 @@ namespace Groundfire
                 galaxyPageTitleText.text = main
                     ? "Choose a region"
                     : GalaxyMapPages[galaxyMapPage].Title;
+            }
+            // Build #526 (Jesse): planet screen gets the
+            // galaxy background; main + subcategory screens
+            // get the space background.
+            if (galaxySpaceBackground != null)
+            {
+                galaxySpaceBackground.gameObject.SetActive(!detail);
+            }
+            if (galaxyGalaxyBackground != null)
+            {
+                galaxyGalaxyBackground.gameObject.SetActive(detail);
             }
             HideGalaxyLegend();
         }

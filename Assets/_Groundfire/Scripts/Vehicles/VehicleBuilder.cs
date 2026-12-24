@@ -3902,8 +3902,52 @@ namespace Groundfire
                     importedMats[0] = importedMats[1];
                     importedMats[1] = swap;
                 }
+                // Build #526 (Jesse: "Flying purple car
+                // solid not transparent"): force EVERY
+                // FlyingCar submesh material fully opaque —
+                // opaque surface, no alpha clip, ZWrite on,
+                // geometry queue, base alpha 1 — whatever
+                // the spec, submesh order or shader defaults
+                // say. Body and glass both solid. (Cloak
+                // fade still clones materials while STEALTH
+                // is actually running; that is the cloak,
+                // not the car.)
+                if (id == VehicleId.FlyingCar)
+                {
+                    for (int m = 0; m < importedMats.Length; m++)
+                    {
+                        Material solid = importedMats[m];
+                        if (solid == null) continue;
+                        if (solid.HasProperty("_BaseColor"))
+                        {
+                            Color baseColor =
+                                solid.GetColor("_BaseColor");
+                            baseColor.a = 1f;
+                            solid.SetColor("_BaseColor", baseColor);
+                        }
+                        if (solid.HasProperty("_Surface"))
+                            solid.SetFloat("_Surface", 0f);
+                        if (solid.HasProperty("_AlphaClip"))
+                            solid.SetFloat("_AlphaClip", 0f);
+                        if (solid.HasProperty("_SrcBlend"))
+                            solid.SetInt("_SrcBlend",
+                                (int)UnityEngine.Rendering.BlendMode.One);
+                        if (solid.HasProperty("_DstBlend"))
+                            solid.SetInt("_DstBlend",
+                                (int)UnityEngine.Rendering.BlendMode.Zero);
+                        if (solid.HasProperty("_ZWrite"))
+                            solid.SetInt("_ZWrite", 1);
+                        solid.DisableKeyword(
+                            "_SURFACE_TYPE_TRANSPARENT");
+                        solid.DisableKeyword("_ALPHATEST_ON");
+                        solid.renderQueue = (int)
+                            UnityEngine.Rendering.RenderQueue.Geometry;
+                    }
+                }
                 renderer.sharedMaterials = importedMats;
                 renderer.enabled = true;
+                renderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.On;
             }
             else
             {

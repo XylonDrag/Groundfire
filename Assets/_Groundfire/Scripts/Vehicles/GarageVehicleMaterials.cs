@@ -340,12 +340,14 @@ namespace Groundfire
                             // so no face can hole out. Emissive map
                             // (lights) kept.
                             new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.2000f, 0.6000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, "FlyingCar_tex0", null, null, "FlyingCar_tex2_e", doubleSided: true),
-                            // glass_1 — build #524: the glass metal-gloss
-                            // map is R=255 (full metallic), which made
-                            // the canopy black; drop it, keep the
-                            // diffuse alpha (~0.43 in the atlas) scaled
-                            // by Alpha 0.85, smooth and double-sided.
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.8000f, 0.8500f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "FlyingCar_tex5", null, null, null, doubleSided: true),
+                            // glass_1 — build #524: glass metal-gloss
+                            // dropped (R=255 full metallic read
+                            // black). Build #526 (Jesse: "Flying
+                            // purple car solid not transparent"):
+                            // the WHOLE car is solid — glass is
+                            // opaque too (Alpha 1, not
+                            // transparent), smooth, double-sided.
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.8000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "FlyingCar_tex5", null, null, null, doubleSided: true),
                         },
                     };
                 case VehicleId.SciFiCar:
