@@ -226,11 +226,14 @@ namespace Groundfire
                     return "VoicePortraits/Maren Vale";
                 // Named GoF2 characters Jesse has not updated
                 // show their ORIGINAL GoF2 profile picture
-                // (Jesse v559, Gunant especially). Keith, Carla
-                // and the supplied Vossk/Void/Nivelian/Midorian/
-                // Octopod/Terran pictures are untouched.
+                // (Jesse v559). Gunant instead uses Jesse's
+                // supplied Midorian picture (Jesse v560).
+                // Keith, Carla and the supplied Vossk/Void/
+                // Nivelian/Midorian/Octopod/Terran pictures
+                // are untouched.
                 case "GUNANT":
                 case "GUNANTBREH":
+                    return "Lounge/Portraits/Gof2_Midorian";
                 case "TEDANOR":
                 case "LONGWEIZHOU":
                     return "Lounge/Portraits/Gof2_TerranMale";

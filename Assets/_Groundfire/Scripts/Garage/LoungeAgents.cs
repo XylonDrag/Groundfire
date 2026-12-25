@@ -588,13 +588,21 @@ namespace Groundfire
             agent.PortraitResource = PortraitResource(race, portraitIndex);
             agent.DetailPortraitResource = DetailPortraitResource(race, portraitIndex);
             // Named GoF2 Terran agents Jesse has not updated
-            // (Gunant Breh especially, Tedanor, Longwei Zhou)
-            // show their ORIGINAL GoF2 profile picture instead
-            // of the TerranAlt rotation (Jesse v559). Random
+            // (Tedanor, Longwei Zhou) show their ORIGINAL GoF2
+            // profile picture instead of the TerranAlt rotation
+            // (Jesse v559). Gunant Breh instead uses Jesse's
+            // supplied Midorian picture (Jesse v560). Random
             // Terran agents keep Jesse's supplied pictures, and
             // the supplied Vossk/Void/Nivelian/Midorian/Octopod
             // pictures are untouched.
-            if (race == LoungeVoiceRace.TerranMale)
+            if (name == "Gunant Breh")
+            {
+                agent.PortraitResource =
+                    "Lounge/Portraits/Gof2_Midorian";
+                agent.DetailPortraitResource =
+                    agent.PortraitResource;
+            }
+            else if (race == LoungeVoiceRace.TerranMale)
             {
                 agent.PortraitResource =
                     "Lounge/Portraits/Gof2_TerranMale";
