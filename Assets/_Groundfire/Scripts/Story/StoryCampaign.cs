@@ -5,11 +5,14 @@ namespace Groundfire
 {
     /// <summary>
     /// Post-Vex story campaign (v548, Jesse 2026-12-25): 25 missions
-    /// for EACH of the nine sections of the long story, in
+    /// for each campaign section of the long story, in
     /// long-story order, starting immediately after story step 7
     /// (Vex's Last Flight). v551 (Jesse): another 125 missions in
     /// The New Adventure section (150 there, five extra 25-mission
-    /// cycles of the same type pattern). Steps 8-357 = 350 missions. Data-driven: every mission is
+    /// cycles of the same type pattern). v552 (Jesse): the First
+    /// War, Shroud Alliances and Neox Manticore mission sections
+    /// are removed (the story menu text stays). Six sections
+    /// remain. Steps 8-282 = 275 missions. Data-driven: every mission is
     /// generated deterministically from (section, slot), so titles,
     /// descriptions, destinations and rewards rebuild identically
     /// after a save/load with no save-shape change (StoryStep and
@@ -30,16 +33,16 @@ namespace Groundfire
     public static class StoryCampaign
     {
         public const int FirstStep = 8;
-        public const int Sections = 9;
+        public const int Sections = 6;
         // Base 25-mission type pattern every section carries.
         public const int MissionsPerSection = 25;
-        // The New Adventure (section index 6) carries another 125
+        // The New Adventure (section index 3) carries another 125
         // missions on top of its base 25 (Jesse): 150 in total, as
         // six cycles of the 25-slot pattern.
-        public const int NewAdventureSection = 6;
+        public const int NewAdventureSection = 3;
         public const int NewAdventureMissions = 150;
-        public const int CampaignMissions = 350; // 8 x 25 + 150
-        public const int LastStep = FirstStep + CampaignMissions - 1;      // 357
+        public const int CampaignMissions = 275; // 5 x 25 + 150
+        public const int LastStep = FirstStep + CampaignMissions - 1;      // 282
         public const int WorldCount = 468;
 
         public static bool IsCampaignStep(int step)
@@ -113,15 +116,14 @@ namespace Groundfire
                 == MissionsInSection(SectionOfStep(step)) - 1;
         }
 
-        // The nine long-story sections, in reading order (the bio /
-        // intro / closing headings of StoryMenuUI are not sections).
+        // The six campaign sections, in reading order (the bio /
+        // intro / closing headings of StoryMenuUI are not sections;
+        // the First War / Shroud / Neox story-menu sections have
+        // no missions, per Jesse v552).
         public static readonly string[] SectionNames = new string[]
         {
-            "Galaxy on Fire 1 - The First War",
             "Galaxy on Fire 2 - Thirty-Five Years Later",
             "Five Years Later",
-            "Meanwhile in the Shroud - Alliances",
-            "Meanwhile in Neox - Manticore",
             "The Dune System - A Recent Discovery",
             "The New Adventure",
             "The Dragon Apocalypse",
@@ -130,18 +132,14 @@ namespace Groundfire
 
         private static readonly string[] SectionContacts = new string[]
         {
-            "Admiral Smith", "Gunant Breh", "Carla",
-            "Carla", "Hayley Snocom", "Carla",
+            "Gunant Breh", "Carla", "Carla",
             "Mara", "Carla", "Mara",
         };
 
         private static readonly string[] SectionThemes = new string[]
         {
-            "retracing the first war, Christine Hammond and Borsikov's conspiracy",
             "the thirty-five-year jump, the Void war, Valkyrie and the Ginoya supernova",
             "five years married to Carla and the Dustlands call",
-            "the alliance race for the Shroud Nebula",
-            "the Neox hunt, the Indigo Brink and the Shattering",
             "first contact with the Dune system, Arrakis and its Houses",
             "the new adventure across the whole living galaxy",
             "the Void Dragon and the dragon apocalypse",
@@ -151,18 +149,16 @@ namespace Groundfire
         // Mid-section boss (slot 7) and section finale boss (slot 25).
         private static readonly string[] MidBossNames = new string[]
         {
-            "Echo of Vlad Borsikov", "the Void Warden",
-            "Vex's Shadow", "the Shroud Claimant",
-            "the Indigo Brink Captain", "the Sandworm Tyrant",
+            "the Void Warden", "Vex's Shadow",
+            "the Sandworm Tyrant",
             "the Rustjackal Warlord", "the Dragon's Herald",
             "the Black Hole Herald",
         };
 
         private static readonly string[] FinaleBossNames = new string[]
         {
-            "Borsikov's Last Conspiracy", "the Void Mothership Echo",
-            "Vex, Returned", "the Shroud Dominion Fleet",
-            "the Shattering's Heir", "the Dune Distortion Guardian",
+            "the Void Mothership Echo", "Vex, Returned",
+            "the Dune Distortion Guardian",
             "the Pirate Armada", "the Void Dragon",
             "the City Destroyer Prime",
         };
