@@ -1421,7 +1421,9 @@ namespace Groundfire
             // screenshot is the GoF2 scheme with the bar gone, so
             // the bar + % label now show whatever scheme is
             // picked. The fraction logic is untouched.
-            SetSpeedSliderVisible(true);
+            // 2026-12-25 (Jesse): HIDE BUTTONS also hides the
+            // blue speed bar, so respect the hidden state here.
+            SetSpeedSliderVisible(!ButtonsHidden);
             // FIRE: GoF3 has no fire button (auto-fire is the
             // scheme). Nothing else writes fireButtonObj's active
             // state, so this cannot fight the poll.
@@ -2802,15 +2804,33 @@ namespace Groundfire
             {
                 // Build #426 (Jesse): the blue speed bar must
                 // never stay missing — re-assert visibility every
-                // poll, whatever hid it.
-                if (!speedSliderTrackRect.gameObject.activeSelf)
+                // poll, whatever hid it. 2026-12-25 (Jesse): the
+                // one exception is HIDE BUTTONS, which hides the
+                // bar too; while hidden, keep it (and its % label)
+                // off instead of re-asserting it back on.
+                if (ButtonsHidden)
                 {
-                    speedSliderTrackRect.gameObject.SetActive(true);
+                    if (speedSliderTrackRect.gameObject.activeSelf)
+                    {
+                        speedSliderTrackRect.gameObject.SetActive(false);
+                    }
+                    if (speedSliderLabel != null
+                        && speedSliderLabel.gameObject.activeSelf)
+                    {
+                        speedSliderLabel.gameObject.SetActive(false);
+                    }
                 }
-                if (speedSliderLabel != null
-                    && !speedSliderLabel.gameObject.activeSelf)
+                else
                 {
-                    speedSliderLabel.gameObject.SetActive(true);
+                    if (!speedSliderTrackRect.gameObject.activeSelf)
+                    {
+                        speedSliderTrackRect.gameObject.SetActive(true);
+                    }
+                    if (speedSliderLabel != null
+                        && !speedSliderLabel.gameObject.activeSelf)
+                    {
+                        speedSliderLabel.gameObject.SetActive(true);
+                    }
                 }
                 float fraction = SpeedSliderFraction;
                 if (Mathf.Abs(fraction - lastSpeedSliderFraction) > 0.001f)
@@ -3451,6 +3471,11 @@ namespace Groundfire
 
         private void ApplyButtonsHidden()
         {
+            // 2026-12-25 (Jesse): HIDE BUTTONS also hides the
+            // blue speed boost/slide bar (track, fill, knob and
+            // % label together); showing buttons brings it back
+            // at the same speed setting.
+            SetSpeedSliderVisible(!ButtonsHidden);
             if (hideableButtons != null)
             {
                 foreach (GameObject go in hideableButtons)
