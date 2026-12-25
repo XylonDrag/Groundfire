@@ -382,7 +382,9 @@ namespace Groundfire
                             "Keith, the next chapter is "
                                 + StoryCampaign.SectionNames[
                                     StoryCampaign.SectionOfStep(step)]
-                                + " — 25 missions, every one of them "
+                                + " — " + StoryCampaign.MissionsInSection(
+                                    StoryCampaign.SectionOfStep(step))
+                                + " missions, every one of them "
                                 + "across the galaxy.",
                             StoryCampaign.DescriptionForStep(step),
                         }, null);
@@ -480,14 +482,16 @@ namespace Groundfire
         {
             if (StoryCampaign.IsCampaignStep(step))
             {
-                if (StoryCampaign.SlotOfStep(step)
-                    == StoryCampaign.MissionsPerSection - 1)
+                if (StoryCampaign.IsSectionFinale(step))
                 {
                     return new string[]
                     {
                         StoryCampaign.SectionNames[
                             StoryCampaign.SectionOfStep(step)]
-                            + " is complete, Keith — all 25 missions.",
+                            + " is complete, Keith — all "
+                            + StoryCampaign.MissionsInSection(
+                                StoryCampaign.SectionOfStep(step))
+                            + " missions.",
                         "The galaxy is still calling. The next chapter "
                             + "starts now.",
                     };
@@ -540,7 +544,7 @@ namespace Groundfire
                     return new string[]
                     {
                         "Vex is down — his purple Flying Car and all ten Void Wingmen with him. But the wormholes are still opening over home planets, and every distress call in the galaxy is saying the same thing: the dragon ship is coming.",
-                        "The council paid out: 50,000 credits for Vex and his Wingmen. Go buy yourself a new ship, Keith. Then we start the real campaign: nine chapters of the long story, 25 missions in every one, across every known world — ending with the Void Dragon and whatever is coming through that Black Hole.",
+                        "The council paid out: 50,000 credits for Vex and his Wingmen. Go buy yourself a new ship, Keith. Then we start the real campaign: nine chapters of the long story, 25 missions in every one and 150 in The New Adventure, across every known world — ending with the Void Dragon and whatever is coming through that Black Hole.",
                         "Carla called while you were out. She said to tell you: come home safe, then go save everybody else. Every planet is calling your name, Keith.",
                     };
                 default:

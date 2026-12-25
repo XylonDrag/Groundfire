@@ -600,7 +600,7 @@ namespace Groundfire
                 {
                     int section = StoryCampaign.SectionOfStep(step);
                     float bossHealth = (6000f + section * 3000f)
-                        * (StoryCampaign.SlotOfStep(step)
+                        * (StoryCampaign.PatternSlotOfStep(step)
                             == StoryCampaign.MissionsPerSection - 1
                             ? 2f : 1f);
                     bossObject = spawner.SpawnCampaignRaider(point,

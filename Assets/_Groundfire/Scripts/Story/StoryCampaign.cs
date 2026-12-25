@@ -7,7 +7,9 @@ namespace Groundfire
     /// Post-Vex story campaign (v548, Jesse 2026-12-25): 25 missions
     /// for EACH of the nine sections of the long story, in
     /// long-story order, starting immediately after story step 7
-    /// (Vex's Last Flight). Steps 8-232 = 225 missions. Data-driven: every mission is
+    /// (Vex's Last Flight). v551 (Jesse): another 125 missions in
+    /// The New Adventure section (150 there, five extra 25-mission
+    /// cycles of the same type pattern). Steps 8-357 = 350 missions. Data-driven: every mission is
     /// generated deterministically from (section, slot), so titles,
     /// descriptions, destinations and rewards rebuild identically
     /// after a save/load with no save-shape change (StoryStep and
@@ -29,9 +31,15 @@ namespace Groundfire
     {
         public const int FirstStep = 8;
         public const int Sections = 9;
+        // Base 25-mission type pattern every section carries.
         public const int MissionsPerSection = 25;
-        public const int CampaignMissions = Sections * MissionsPerSection; // 225
-        public const int LastStep = FirstStep + CampaignMissions - 1;      // 232
+        // The New Adventure (section index 6) carries another 125
+        // missions on top of its base 25 (Jesse): 150 in total, as
+        // six cycles of the 25-slot pattern.
+        public const int NewAdventureSection = 6;
+        public const int NewAdventureMissions = 150;
+        public const int CampaignMissions = 350; // 8 x 25 + 150
+        public const int LastStep = FirstStep + CampaignMissions - 1;      // 357
         public const int WorldCount = 468;
 
         public static bool IsCampaignStep(int step)
@@ -46,8 +54,64 @@ namespace Groundfire
         }
 
         public static int IndexOfStep(int step) { return step - FirstStep; }
-        public static int SectionOfStep(int step) { return IndexOfStep(step) / MissionsPerSection; }
-        public static int SlotOfStep(int step) { return IndexOfStep(step) % MissionsPerSection; }
+
+        public static int MissionsInSection(int section)
+        {
+            return section == NewAdventureSection
+                ? NewAdventureMissions : MissionsPerSection;
+        }
+
+        public static int SectionOfStep(int step)
+        {
+            int index = IndexOfStep(step);
+            for (int section = 0; section < Sections; section++)
+            {
+                int size = MissionsInSection(section);
+                if (index < size)
+                {
+                    return section;
+                }
+                index -= size;
+            }
+            return Sections - 1;
+        }
+
+        /// <summary>Slot inside its section (0-24 normally,
+        /// 0-149 in The New Adventure).</summary>
+        public static int SlotOfStep(int step)
+        {
+            int index = IndexOfStep(step);
+            for (int section = 0; section < Sections; section++)
+            {
+                int size = MissionsInSection(section);
+                if (index < size)
+                {
+                    return index;
+                }
+                index -= size;
+            }
+            return index;
+        }
+
+        /// <summary>Slot inside the repeating 25-mission type
+        /// pattern (The New Adventure runs it six times).</summary>
+        public static int PatternSlotOfStep(int step)
+        {
+            return SlotOfStep(step) % MissionsPerSection;
+        }
+
+        /// <summary>Which 25-mission cycle of its section a step
+        /// is in (0 everywhere except The New Adventure, 0-5).</summary>
+        public static int CycleOfStep(int step)
+        {
+            return SlotOfStep(step) / MissionsPerSection;
+        }
+
+        public static bool IsSectionFinale(int step)
+        {
+            return SlotOfStep(step)
+                == MissionsInSection(SectionOfStep(step)) - 1;
+        }
 
         // The nine long-story sections, in reading order (the bio /
         // intro / closing headings of StoryMenuUI are not sections).
@@ -108,10 +172,41 @@ namespace Groundfire
             return SectionContacts[SectionOfStep(step)];
         }
 
+        // The New Adventure's five extra cycles get their own
+        // mid / cycle-finale bosses (cycle 1-5, in order), so the
+        // section's twelve boss battles are all distinct. The
+        // last one is the section finale proper.
+        private static readonly string[] NewAdventureMidBossNames =
+            new string[]
+        {
+            "the Rustjackal Commodore", "the Dustlands Reaver",
+            "the Convoy Breaker", "the Starlane Tyrant",
+            "the Rustjackal Admiral",
+        };
+
+        private static readonly string[] NewAdventureFinaleBossNames =
+            new string[]
+        {
+            "the Pirate Armada's Vanguard",
+            "the Armada of the Outer Reach",
+            "the Pirate Armada's Dreadnought",
+            "the Armada of a Thousand Flags",
+            "the Pirate Armada Reborn",
+        };
+
         public static string BossNameForStep(int step)
         {
             int section = SectionOfStep(step);
-            return SlotOfStep(step) == MissionsPerSection - 1
+            int cycle = CycleOfStep(step);
+            bool finale = PatternSlotOfStep(step)
+                == MissionsPerSection - 1;
+            if (section == NewAdventureSection && cycle > 0)
+            {
+                return finale
+                    ? NewAdventureFinaleBossNames[cycle - 1]
+                    : NewAdventureMidBossNames[cycle - 1];
+            }
+            return finale
                 ? FinaleBossNames[section] : MidBossNames[section];
         }
 
@@ -148,14 +243,14 @@ namespace Groundfire
 
         public static MissionType TypeForStep(int step)
         {
-            return SlotTypes[SlotOfStep(step)];
+            return SlotTypes[PatternSlotOfStep(step)];
         }
 
         /// <summary>Race environment for a race slot: 0 space, 1 sky,
         /// 2 land, 3 ocean. -1 for non-race slots.</summary>
         public static int RaceEnvironmentForStep(int step)
         {
-            switch (SlotOfStep(step))
+            switch (PatternSlotOfStep(step))
             {
                 case 3: return 0;
                 case 10: return 1;
@@ -203,8 +298,11 @@ namespace Groundfire
 
         public static int BattleCountForStep(int step)
         {
+            // Extra New Adventure cycles field a few more raiders.
+            int cycle = CycleOfStep(step);
             return 3 + (SectionOfStep(step) % 4)
-                + (SlotOfStep(step) == 18 ? 2 : 0);
+                + (PatternSlotOfStep(step) == 18 ? 2 : 0)
+                + (cycle > 3 ? 3 : cycle);
         }
 
         /// <summary>Objective stages after the two travel legs.</summary>
@@ -239,12 +337,14 @@ namespace Groundfire
         public static int RewardForStep(int step)
         {
             int section = SectionOfStep(step);
-            int slot = SlotOfStep(step);
+            int slot = PatternSlotOfStep(step);
+            int cycle = CycleOfStep(step);
             int reward;
             switch (TypeForStep(step))
             {
                 case MissionType.Boss:
-                    reward = 75000 + section * 50000;
+                    reward = 75000 + section * 50000
+                        + cycle * 25000;
                     if (slot == MissionsPerSection - 1)
                     {
                         reward *= 2;
@@ -253,17 +353,21 @@ namespace Groundfire
                 case MissionType.Race:
                     // Substantial, as asked: a race win pays like a
                     // capital-ship down payment, scaling by section.
-                    reward = 60000 + section * 40000;
+                    reward = 60000 + section * 40000
+                        + cycle * 10000;
                     break;
                 case MissionType.TestFlight:
-                    reward = 30000 + section * 15000;
+                    reward = 30000 + section * 15000
+                        + cycle * 5000;
                     break;
                 case MissionType.PirateBattle:
                     reward = 12000 + section * 6000
+                        + cycle * 3000
                         + BattleCountForStep(step) * 2000;
                     break;
                 default:
-                    reward = 5000 + section * 7500 + slot * 250;
+                    reward = 5000 + section * 7500 + slot * 250
+                        + cycle * 2500;
                     break;
             }
             return MissionManager.ApplyReputationMultiplier(reward);
@@ -308,7 +412,7 @@ namespace Groundfire
                 label = "Boss Battle: " + BossNameForStep(step);
             }
             return SectionNames[section] + " " + (slot + 1) + "/"
-                + MissionsPerSection + ": " + label + " - "
+                + MissionsInSection(section) + ": " + label + " - "
                 + GalaxyTravel.DisplayName(DestinationWorld(step));
         }
 
