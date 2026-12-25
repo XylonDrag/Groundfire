@@ -2353,6 +2353,37 @@ namespace Groundfire
 
             // Build #403 / v395: arrival grace clear check.
             UpdateGateArrivalGrace();
+
+            // 2026-12-25 (Jesse: none of the space gates are
+            // working from the planet): the planet Space Gate
+            // must fire on proximity alone, not only on the
+            // ring trigger's centre-edge. If that trigger is
+            // deactivated, built for a stale world, or its edge
+            // was consumed by a refused jump, flying through
+            // the ring did nothing at all. Poll the known gate
+            // position every frame: planetside, flying, within
+            // 18 m of the ring centre (the trigger sphere is
+            // 14 m) requests the jump directly. Cooldown and
+            // jump-in-progress still guard it in RequestJump,
+            // and the space arrival point is 233 m from the
+            // return ring, so this cannot bounce. Boss / abyss
+            // areas have no planet gate and are excluded.
+            if (!IsInSpace
+                && GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null
+                && GameManager.Instance.PlayerVehicle.IsFlying
+                && !(GameManager.CurrentWorld == WorldId.VoidBoss
+                    || GameManager.CurrentWorld == WorldId.BlackHole))
+            {
+                Vector3 gatePos = GroundGatePositionFor(
+                    GameManager.CurrentWorld);
+                Vector3 playerPos = GameManager.Instance
+                    .PlayerVehicle.transform.position;
+                if ((playerPos - gatePos).sqrMagnitude <= 18f * 18f)
+                {
+                    RequestJump(false, GameManager.CurrentWorld);
+                }
+            }
             if (Time.frameCount - m_worldReconcileFrame >= 60)
             {
                 m_worldReconcileFrame = Time.frameCount;
@@ -2535,9 +2566,16 @@ namespace Groundfire
         // gates, backdrop and labels all agree again.
         private void ReconcileJumpState()
         {
-            if (jumpInProgress && Time.time - jumpStartedAt > 30f)
+            if ((jumpInProgress || jumpRoutineActive)
+                && Time.time - jumpStartedAt > 30f)
             {
+                // 2026-12-25 (Jesse: none of the space gates
+                // working): clear BOTH flags — RequestJump
+                // checks jumpRoutineActive too, so a wedged
+                // routine flag alone kept every gate dead
+                // forever even after this watchdog fired.
                 jumpInProgress = false;
+                jumpRoutineActive = false;
             }
             if (jumpInProgress || GalaxyTravel.InTransit)
             {
@@ -2629,13 +2667,21 @@ namespace Groundfire
             // is that this travel does not use the jumpgate.
             // No cooldown is armed, so the ring works normally
             // the moment the approach ends.
-            if (SpaceEnvironment.PlanetApproachActive)
+            // 2026-12-25 (Jesse: none of the space gates are
+            // working from the planet): both refusals below are
+            // SPACE-side guards — the planet approach flight
+            // runs in space, and the arrival grace is the
+            // anti-bounce for the space ring cluster. Neither
+            // may ever block the planet Space Gate: a grace or
+            // approach flag left armed planetside silently
+            // killed every planet gate. Scoped to IsInSpace.
+            if (IsInSpace && SpaceEnvironment.PlanetApproachActive)
             {
                 return;
             }
-            // Build #403 / v395: no gate fires during the
+            // Build #403 / v395: no space gate fires during the
             // arrival grace (until clear of every ring).
-            if (gateArrivalGrace)
+            if (IsInSpace && gateArrivalGrace)
             {
                 return;
             }

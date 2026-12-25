@@ -5556,7 +5556,13 @@ namespace Groundfire
                     if (Vector3.Distance(transform.position, gate) < 40f)
                     {
                         autopilotGateWaitTimer += dt;
-                        if (autopilotGateWaitTimer > 5f)
+                        // 2026-12-25 (Jesse: none of the space
+                        // gates working from the planet): wait
+                        // 12 s, not 5 — the jump cooldown alone
+                        // is 5 s, so giving up at 5 s could quit
+                        // the same frame the gate became able
+                        // to fire again.
+                        if (autopilotGateWaitTimer > 12f)
                         {
                             DisengageAutopilot();
                             if (HUD.IsCreated)
