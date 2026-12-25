@@ -11993,6 +11993,40 @@ namespace Groundfire
         // toggle is null-guarded: a failed chrome build (see
         // BuildGalaxyMap) leaves the field null, and the map
         // must still open without it.
+
+        // Jesse 2026-12-25: always show on the Galaxy Map
+        // what region the user is in — every screen (main
+        // regions page, category subpage and system/planet
+        // detail), not just the YOU ARE HERE link/halo.
+        // Region = the GalaxyMapPages category holding the
+        // current world's system; a system with its own
+        // named region page reports that page instead of
+        // a shared category it also sits in.
+        private static string GalaxyCurrentRegionLabel()
+        {
+            int systemIndex = GalaxySystemIndexFor(
+                GameManager.CurrentWorld);
+            if (systemIndex < 0
+                || systemIndex >= GalaxySystems.Length)
+            {
+                return "YOU ARE IN: Unknown region";
+            }
+            int page = GalaxyMapPageForSystem(systemIndex);
+            for (int p = 0; p < GalaxyMapPages.Length; p++)
+            {
+                if (GalaxyMapPages[p].Title
+                    == GalaxySystems[systemIndex].Name)
+                {
+                    page = p;
+                    break;
+                }
+            }
+            return "YOU ARE IN: "
+                + GalaxyMapPages[page].Title
+                + "  •  "
+                + GalaxySystems[systemIndex].Name;
+        }
+
         private void UpdateGalaxyMapChrome()
         {
             bool detail = galaxySelectedSystem >= 0;
@@ -12043,8 +12077,11 @@ namespace Groundfire
             }
             if (galaxyPageIndicatorText != null)
             {
-                galaxyPageIndicatorText.gameObject.SetActive(!detail);
-                galaxyPageIndicatorText.text = main
+                galaxyPageIndicatorText.gameObject.SetActive(true);
+                galaxyPageIndicatorText.text = detail
+                    ? "Viewing: "
+                        + GalaxySystems[galaxySelectedSystem].Name
+                    : main
                     ? "Explore Galaxy  •  "
                         + GalaxyMapPages.Length + " regions"
                     : GalaxyMapPages[galaxyMapPage].Title
@@ -12053,10 +12090,16 @@ namespace Groundfire
             }
             if (galaxyPageTitleText != null)
             {
-                galaxyPageTitleText.gameObject.SetActive(!detail);
-                galaxyPageTitleText.text = main
-                    ? "Choose a region"
-                    : GalaxyMapPages[galaxyMapPage].Title;
+                // Jesse 2026-12-25: current-region banner on
+                // EVERY Galaxy Map screen (the viewed
+                // category/page stays in the bottom
+                // indicator; the viewed system stays in the
+                // detail info panel).
+                galaxyPageTitleText.gameObject.SetActive(true);
+                string regionLabel = GalaxyCurrentRegionLabel();
+                galaxyPageTitleText.fontSize =
+                    regionLabel.Length > 54 ? 15 : 18;
+                galaxyPageTitleText.text = regionLabel;
             }
             // Build #526 (Jesse): planet screen gets the
             // galaxy background; main + subcategory screens
