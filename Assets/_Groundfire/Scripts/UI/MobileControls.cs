@@ -7736,10 +7736,16 @@ namespace Groundfire
             // four 84 px buttons to fit with 10 px gaps; at 228
             // the top edge (288) clears row B's bottom edge (298)
             // by 10 px. Same x position, same behaviour.
+            // 2026-12-25 (Jesse): blue slide speed bar
+            // transparent like the other buttons (their
+            // fill alpha is 0.80). Track + blue fill are
+            // 0.55 each, so the filled part composites to
+            // ~0.80 over the scene — see-through, blue tint
+            // and % label still readable. Knob 0.80.
             GameObject sliderTrackObj = new GameObject("SpeedSliderTrack");
             sliderTrackObj.transform.SetParent(canvasObj.transform, false);
             Image sliderTrackImage = sliderTrackObj.AddComponent<Image>();
-            sliderTrackImage.color = new Color(0.08f, 0.08f, 0.10f, 0.85f);
+            sliderTrackImage.color = new Color(0.08f, 0.08f, 0.10f, 0.55f);
             sliderTrackImage.raycastTarget = true;
             speedSliderTrackRect = sliderTrackObj.GetComponent<RectTransform>();
             speedSliderTrackRect.anchorMin = new Vector2(1f, 0f);
@@ -7754,7 +7760,7 @@ namespace Groundfire
             GameObject sliderFillObj = new GameObject("SpeedSliderFill");
             sliderFillObj.transform.SetParent(sliderTrackObj.transform, false);
             Image sliderFillImage = sliderFillObj.AddComponent<Image>();
-            sliderFillImage.color = new Color(0.05f, 0.55f, 0.75f, 0.95f);
+            sliderFillImage.color = new Color(0.05f, 0.55f, 0.75f, 0.55f);
             sliderFillImage.raycastTarget = false;
             speedSliderFillRect = sliderFillObj.GetComponent<RectTransform>();
             speedSliderFillRect.anchorMin = new Vector2(0.5f, 0f);
@@ -7766,7 +7772,7 @@ namespace Groundfire
             GameObject sliderKnobObj = new GameObject("SpeedSliderKnob");
             sliderKnobObj.transform.SetParent(sliderTrackObj.transform, false);
             Image sliderKnobImage = sliderKnobObj.AddComponent<Image>();
-            sliderKnobImage.color = new Color(1f, 1f, 1f, 0.90f);
+            sliderKnobImage.color = new Color(1f, 1f, 1f, 0.80f);
             sliderKnobImage.raycastTarget = false;
             speedSliderKnobRect = sliderKnobObj.GetComponent<RectTransform>();
             speedSliderKnobRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -11151,9 +11157,17 @@ namespace Groundfire
                 catRect.anchorMax = new Vector2(0.5f, 1f);
                 catRect.pivot = new Vector2(0.5f, 1f);
                 catRect.anchoredPosition = new Vector2(0f, -52f);
-                catRect.sizeDelta = new Vector2(640f, 30f);
+                catRect.sizeDelta = new Vector2(980f, 34f);
                 galaxyPageTitleText.alignment = TextAnchor.MiddleCenter;
                 galaxyPageTitleText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                galaxyPageTitleText.fontStyle = FontStyle.Bold;
+                Outline titleOutline =
+                    galaxyPageTitleText.gameObject
+                        .AddComponent<Outline>();
+                titleOutline.effectColor =
+                    new Color(0f, 0f, 0f, 0.95f);
+                titleOutline.effectDistance =
+                    new Vector2(2f, -2f);
             });
             TryBuildChrome("GalaxyMap legend panel", () =>
             {
@@ -11962,13 +11976,13 @@ namespace Groundfire
                             visitedSystems++;
                         }
                     }
-                    string label = category.Title + "\n"
+                    string label = (here
+                            ? "\u2605 YOU ARE HERE \u2605\n" : "")
+                        + category.Title + "\n"
                         + category.Systems.Length
                         + (category.Systems.Length == 1
                             ? " system" : " systems")
-                        + "  •  " + visitedSystems + " visited"
-                        + (here
-                            ? "  •  YOU ARE HERE" : "");
+                        + "  •  " + visitedSystems + " visited";
                     Button link = CreateGalaxyMapTextButton(
                         galaxyMapContent,
                         "GalaxyMainLink" + p, label,
@@ -11997,6 +12011,24 @@ namespace Groundfire
                     linkColors.pressedColor =
                         new Color(0.85f, 0.55f, 0.10f, 1f);
                     link.colors = linkColors;
+                    if (here)
+                    {
+                        Outline linkOutline =
+                            link.gameObject
+                                .AddComponent<Outline>();
+                        linkOutline.effectColor =
+                            new Color(0.95f, 0.75f, 0.20f, 1f);
+                        linkOutline.effectDistance =
+                            new Vector2(3f, -3f);
+                        Text linkText =
+                            link.GetComponentInChildren<Text>();
+                        if (linkText != null)
+                        {
+                            linkText.fontStyle = FontStyle.Bold;
+                            linkText.color =
+                                new Color(1f, 0.85f, 0.30f, 1f);
+                        }
+                    }
                     link.onClick.AddListener(delegate
                     {
                         OnGalaxyCategoryLinkTapped(page);
@@ -12367,7 +12399,7 @@ namespace Groundfire
             if (systemIndex < 0
                 || systemIndex >= GalaxySystems.Length)
             {
-                return "YOU ARE IN: Unknown region";
+                return "\u2605 YOU ARE HERE: Unknown region \u2605";
             }
             int page = GalaxyMapPageForSystem(systemIndex);
             for (int p = 0; p < GalaxyMapPages.Length; p++)
@@ -12379,10 +12411,16 @@ namespace Groundfire
                     break;
                 }
             }
-            return "YOU ARE IN: "
+            // 2026-12-25 (Jesse): Explore Galaxy must
+            // show where you are — region, system AND
+            // planet, starred, on every map screen.
+            return "\u2605 YOU ARE HERE: "
                 + GalaxyMapPages[page].Title
                 + "  •  "
-                + GalaxySystems[systemIndex].Name;
+                + GalaxySystems[systemIndex].Name
+                + "  •  "
+                + GalaxyMapWorldName(GameManager.CurrentWorld)
+                + " \u2605";
         }
 
         private void UpdateGalaxyMapChrome()
@@ -12456,7 +12494,7 @@ namespace Groundfire
                 galaxyPageTitleText.gameObject.SetActive(true);
                 string regionLabel = GalaxyCurrentRegionLabel();
                 galaxyPageTitleText.fontSize =
-                    regionLabel.Length > 54 ? 15 : 18;
+                    regionLabel.Length > 64 ? 17 : 21;
                 galaxyPageTitleText.text = regionLabel;
             }
             // Build #526 (Jesse): planet screen gets the
@@ -12799,8 +12837,9 @@ namespace Groundfire
             countRect.anchoredPosition = new Vector2(0f, -24f);
             if (isCurrent)
             {
-                Text hereText = CreateGalaxyMapLabel(pointObj.transform, "YOU ARE HERE", 12);
+                Text hereText = CreateGalaxyMapLabel(pointObj.transform, "\u2605 YOU ARE HERE \u2605", 14);
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.fontStyle = FontStyle.Bold;
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -12930,8 +12969,9 @@ namespace Groundfire
             nameRect.anchoredPosition = new Vector2(0f, -28f);
             if (isCurrent)
             {
-                Text hereText = CreateGalaxyMapLabel(pointObj.transform, "YOU ARE HERE", 13);
+                Text hereText = CreateGalaxyMapLabel(pointObj.transform, "\u2605 YOU ARE HERE \u2605", 15);
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.fontStyle = FontStyle.Bold;
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -13062,8 +13102,9 @@ namespace Groundfire
             nameRect.anchoredPosition = new Vector2(0f, compact ? -14f : -28f);
             if (isCurrent)
             {
-                Text hereText = CreateGalaxyMapLabel(pointObj.transform, "YOU ARE HERE", compact ? 11 : 13);
+                Text hereText = CreateGalaxyMapLabel(pointObj.transform, "\u2605 YOU ARE HERE \u2605", compact ? 13 : 15);
                 hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.fontStyle = FontStyle.Bold;
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
                 hereRect.anchorMin = new Vector2(0.5f, 0.5f);
