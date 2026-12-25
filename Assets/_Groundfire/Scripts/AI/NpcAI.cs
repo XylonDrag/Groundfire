@@ -1258,25 +1258,86 @@ namespace Groundfire
                 r.enabled = true;
                 r.shadowCastingMode =
                     UnityEngine.Rendering.ShadowCastingMode.On;
-                Material[] mats = r.materials;
-                for (int m = 0; m < mats.Length; m++)
+                // Build #539 (v531, Jesse: Vex's car STILL
+                // not rendering properly): the #529 purple
+                // emissive never showed — _EmissionColor is
+                // MULTIPLIED by _EmissionMap, and the Flying
+                // Car body's emission map is its near-black
+                // lights texture, so purple x black = black.
+                // Now, on the Body renderer only (turrets /
+                // exhaust / marker keep their own materials):
+                // emission map = the diffuse texture itself
+                // with a strong purple emission colour, so
+                // the car self-lights purple in any field
+                // lighting; cull OFF as float AND int (URP
+                // Lit _Cull is a Float property); fully
+                // opaque, ZWrite on, geometry queue;
+                // metallic 0 so no probe-less black paint;
+                // solid purple fallback if the diffuse is
+                // missing.
+                if (r is MeshRenderer
+                    && r.gameObject.name == "Body")
                 {
-                    Material mat = mats[m];
-                    if (mat == null) continue;
-                    if (mat.HasProperty("_BaseColor"))
+                    Material[] mats = r.materials;
+                    for (int m = 0; m < mats.Length; m++)
                     {
-                        Color c = mat.GetColor("_BaseColor");
-                        c.a = 1f;
-                        mat.SetColor("_BaseColor", c);
+                        Material mat = mats[m];
+                        if (mat == null) continue;
+                        Texture baseMap = mat.HasProperty("_BaseMap")
+                            ? mat.GetTexture("_BaseMap") : null;
+                        if (mat.HasProperty("_BaseColor"))
+                        {
+                            Color c = baseMap != null
+                                ? mat.GetColor("_BaseColor")
+                                : new Color(0.55f, 0.15f, 0.85f);
+                            c.a = 1f;
+                            mat.SetColor("_BaseColor", c);
+                        }
+                        if (mat.HasProperty("_EmissionColor"))
+                        {
+                            if (baseMap != null
+                                && mat.HasProperty("_EmissionMap"))
+                            {
+                                mat.SetTexture(
+                                    "_EmissionMap", baseMap);
+                            }
+                            mat.SetColor("_EmissionColor",
+                                new Color(0.55f, 0.18f, 0.90f)
+                                    * 0.85f);
+                            mat.EnableKeyword("_EMISSION");
+                        }
+                        mat.SetFloat("_Cull", 0f);
+                        mat.SetInt("_Cull",
+                            (int)UnityEngine.Rendering
+                                .CullMode.Off);
+                        mat.SetFloat("_CullMode", 0f);
+                        mat.doubleSidedGI = true;
+                        if (mat.HasProperty("_Surface"))
+                            mat.SetFloat("_Surface", 0f);
+                        if (mat.HasProperty("_AlphaClip"))
+                            mat.SetFloat("_AlphaClip", 0f);
+                        if (mat.HasProperty("_SrcBlend"))
+                            mat.SetInt("_SrcBlend",
+                                (int)UnityEngine.Rendering
+                                    .BlendMode.One);
+                        if (mat.HasProperty("_DstBlend"))
+                            mat.SetInt("_DstBlend",
+                                (int)UnityEngine.Rendering
+                                    .BlendMode.Zero);
+                        if (mat.HasProperty("_ZWrite"))
+                            mat.SetInt("_ZWrite", 1);
+                        if (mat.HasProperty("_Metallic"))
+                            mat.SetFloat("_Metallic", 0f);
+                        if (mat.HasProperty("_Smoothness"))
+                            mat.SetFloat("_Smoothness", 0.40f);
+                        mat.DisableKeyword(
+                            "_SURFACE_TYPE_TRANSPARENT");
+                        mat.DisableKeyword("_ALPHATEST_ON");
+                        mat.renderQueue = (int)UnityEngine
+                            .Rendering.RenderQueue.Geometry;
                     }
-                    if (mat.HasProperty("_EmissionColor"))
-                    {
-                        mat.SetColor("_EmissionColor",
-                            new Color(0.45f, 0.10f, 0.80f) * 0.55f);
-                        mat.EnableKeyword("_EMISSION");
-                    }
+                    r.materials = mats;
                 }
-                r.materials = mats;
             }
             GameObject glow = new GameObject("VexPurpleGlow");
             glow.transform.SetParent(transform, false);

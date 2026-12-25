@@ -4004,6 +4004,39 @@ namespace Groundfire
                         solid.DisableKeyword("_ALPHATEST_ON");
                         solid.renderQueue = (int)
                             UnityEngine.Rendering.RenderQueue.Geometry;
+                        // Build #539 (v531, Jesse: Vex's car
+                        // STILL not rendering properly on the
+                        // updated APK): belt-and-braces on top
+                        // of #524/#526. (1) Cull OFF via
+                        // SetFloat as well as SetInt — URP Lit
+                        // declares _Cull as a Float property,
+                        // so the SetInt-only double-sided flag
+                        // in BuildImportedMaterials may never
+                        // have taken, leaving back faces culled
+                        // and the body holed/invisible from
+                        // most angles. (2) Metallic near zero /
+                        // moderate smoothness so the magenta
+                        // paint cannot read black in a world
+                        // with no reflection probes. (3) If the
+                        // diffuse texture ever fails to load,
+                        // fall back to solid purple instead of
+                        // white/black.
+                        solid.SetFloat("_Cull", 0f);
+                        solid.SetInt("_Cull",
+                            (int)UnityEngine.Rendering.CullMode.Off);
+                        solid.SetFloat("_CullMode", 0f);
+                        solid.doubleSidedGI = true;
+                        if (solid.HasProperty("_Metallic"))
+                            solid.SetFloat("_Metallic", 0.05f);
+                        if (solid.HasProperty("_Smoothness"))
+                            solid.SetFloat("_Smoothness", 0.45f);
+                        if (solid.HasProperty("_BaseMap")
+                            && solid.GetTexture("_BaseMap") == null
+                            && solid.HasProperty("_BaseColor"))
+                        {
+                            solid.SetColor("_BaseColor",
+                                new Color(0.55f, 0.15f, 0.85f, 1f));
+                        }
                     }
                 }
                 renderer.sharedMaterials = importedMats;
@@ -4168,6 +4201,10 @@ namespace Groundfire
                     // faces (1,285 in Material_0) read as holes in the
                     // roof/body. Same pattern as DiveLights / PropPlacer.
                     mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                    // URP Lit declares _Cull as Float — set it
+                    // as a float too, or double-sided may not
+                    // take (build #539, Vex's Flying Car).
+                    mat.SetFloat("_Cull", 0f);
                     mat.SetFloat("_CullMode", 0f);
                     mat.doubleSidedGI = true;
                 }
