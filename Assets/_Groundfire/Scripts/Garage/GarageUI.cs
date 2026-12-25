@@ -1009,14 +1009,29 @@ namespace Groundfire
                 // second CloseGarage) never plays it.
                 AudioManager.PlayUndockingVoice();
             }
-            if (wasOpen && !forLoad && currentTown == TownId.SkyStation
+            // 2026-12-25 (Jesse): leaving ANY space station puts
+            // the user in fly mode (extends the sky-station rule
+            // above to every orbital station: IsInSpace while
+            // docked, e.g. Kaamo Club / Thynome station twins).
+            // Sky stations of every world count too. Ground,
+            // water, deep and mine garages keep their mode.
+            if (wasOpen && !forLoad
+                && (JumpGateSystem.IsInSpace
+                    || currentTown.ToString().EndsWith("SkyStation"))
                 && GameManager.Instance != null
                 && GameManager.Instance.PlayerVehicle != null)
             {
                 VehicleController player = GameManager.Instance.PlayerVehicle;
-                if (!player.IsFlying && !player.IsDiving && player.Health > 0f)
+                if (player.Health > 0f && !player.IsFlying)
                 {
-                    player.ToggleFly();
+                    if (player.IsDiving)
+                    {
+                        player.ExitDiveToFly();
+                    }
+                    else
+                    {
+                        player.ToggleFly();
+                    }
                 }
             }
         }
