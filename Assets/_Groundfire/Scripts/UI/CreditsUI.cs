@@ -22,7 +22,7 @@ namespace Groundfire
     /// vinish.dev (CC-BY-4.0); Chernovan Nemesis — Swiss_Fox (CC-BY-NC-4.0); Lamborghini Terzo
     /// Millennio — SDC PERFORMANCE (CC-BY-NC-4.0); Merc Hovercar and
     /// Cyberpunk Hovercar — Karol Miklas (CC-BY-SA-4.0); Flying Car —
-    /// skartemka (CC-BY-4.0); Sci-fi Car — Scarecrow_original
+    /// skartemka original model (CC-BY-4.0), updated by Jesse; Sci-fi Car — Scarecrow_original
     /// (CC-BY-4.0); Cyberpunk Car — Truck — Sweet (CC-BY; the page
     /// says made by @Raffey); TRON citizen car — jimy-byerley
     /// (CC-BY-SA-4.0); Warthog — McCarthy3D (CC-BY); Flying-retro
@@ -1115,8 +1115,9 @@ namespace Groundfire
                 "Cyberpunk Hovercar", "Karol Miklas", "CC-BY-SA-4.0",
                 "https://sketchfab.com/3d-models/free-cyberpunk-hovercar-3205b1075bb44ffc826bce0c2a04d74c", ""),
             new CreditEntry("DOWNLOADED MODELS",
-                "Flying Car", "skartemka", "CC-BY-4.0",
-                "https://sketchfab.com/3d-models/flying-car-d0efc1fe6c5c419896fe239d85c5e589", ""),
+                "Flying Car", "skartemka (original model); Jesse (updated model)", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/flying-car-d0efc1fe6c5c419896fe239d85c5e589",
+                "Original model by skartemka; updated model by Jesse"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Sci-fi Car", "Scarecrow_original", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/sci-fi-car-6531d5ad6b5e47d2ae31b27f55f90bd7", ""),

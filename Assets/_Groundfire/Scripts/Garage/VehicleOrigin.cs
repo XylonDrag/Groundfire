@@ -713,7 +713,7 @@ namespace Groundfire
                 case VehicleId.TerzoMillennio: return "Sketchfab — SDC Performance";
                 case VehicleId.MercHovercar: return "Sketchfab — Karol Miklas";
                 case VehicleId.CyberpunkHovercar: return "Sketchfab — Karol Miklas";
-                case VehicleId.FlyingCar: return "Sketchfab — skartemka";
+                case VehicleId.FlyingCar: return "Sketchfab — skartemka; updated by Jesse";
                 case VehicleId.SciFiCar: return "Sketchfab — Scarecrow_original";
                 case VehicleId.TronCitizenCar: return "Sketchfab — jimy-byerley";
                 case VehicleId.RetroCar: return "Sketchfab — ErhensPrototype";

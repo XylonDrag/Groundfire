@@ -316,38 +316,23 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.FlyingCar:
-                    // Converted from flying_car_86_ca8h.glb — 2.03 W x 1.28 H x 5.00 L m, 25,404 tris, 2 materials.
+                    // Build #540 (v532, Jesse): replaced with Jesse's
+                    // updated purple Flying Car model (original model
+                    // by skartemka, CC-BY-4.0; updated by Jesse).
+                    // Single mesh/material/texture, 80,000 tris,
+                    // 1.82 W x 1.35 H x 5.00 L m. Opaque smooth
+                    // paint straight from the diffuse, double-sided,
+                    // no metal-gloss/normal/emissive map that can
+                    // turn the body black; Vex adds his purple
+                    // diffuse-as-emission glow in MarkVex.
                     return new GarageVehicleSpec
                     {
                         ResourcePath = "FlyingCar",
-                        Width = 2.0277f, Height = 1.2819f, Length = 5.0000f,
-                        GroundOffset = 0.6409f, HoverLift = 0.1500f,
+                        Width = 1.8180f, Height = 1.3535f, Length = 5.0000f,
+                        GroundOffset = 0.6768f, HoverLift = 0.1500f,
                         Materials = new GarageVehicleMaterialSpec[]
                         {
-                            // material_0 — build #524 (Jesse: the purple
-                            // Flying Car Vex flies does not render
-                            // correctly; hangar/field screenshots show
-                            // turrets + exhaust with the body missing /
-                            // black). The converted spec fed the body a
-                            // metallic-gloss map (metallic up to 1.0 in
-                            // the atlas) + normal map in a world with
-                            // NO reflection probes, so the purple paint
-                            // read black/invisible, and both materials
-                            // were single-sided. Fix: opaque smooth
-                            // metallic paint straight from the diffuse
-                            // (metallic 0.20 / smoothness 0.60, no
-                            // metal-gloss or normal map), double-sided
-                            // so no face can hole out. Emissive map
-                            // (lights) kept.
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.2000f, 0.6000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, "FlyingCar_tex0", null, null, "FlyingCar_tex2_e", doubleSided: true),
-                            // glass_1 — build #524: glass metal-gloss
-                            // dropped (R=255 full metallic read
-                            // black). Build #526 (Jesse: "Flying
-                            // purple car solid not transparent"):
-                            // the WHOLE car is solid — glass is
-                            // opaque too (Alpha 1, not
-                            // transparent), smooth, double-sided.
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.8000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "FlyingCar_tex5", null, null, null, doubleSided: true),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0500f, 0.4500f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "FlyingCar_tex0", null, null, null, doubleSided: true),
                         },
                     };
                 case VehicleId.SciFiCar:

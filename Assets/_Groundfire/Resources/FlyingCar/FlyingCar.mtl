@@ -2,9 +2,3 @@ newmtl material_0
 Kd 1.0000 1.0000 1.0000
 map_Kd FlyingCar_tex0.png
 illum 2
-
-newmtl glass_1
-Kd 1.0000 1.0000 1.0000
-map_Kd FlyingCar_tex5.png
-illum 2
-
