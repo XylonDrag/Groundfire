@@ -249,17 +249,49 @@ namespace Groundfire
                 texture = Resources.Load<Texture2D>(resource);
                 portraitCache[resource] = texture;
             }
+            bool castPortrait = false;
             if (texture == null)
             {
-                // Every character gets a profile picture: a
-                // distinct generated portrait for speakers with
-                // no portrait resource (Jesse 2026-12-25).
+                // Every character gets a profile picture in the
+                // same style as the portraits Jesse supplied
+                // (Keith/Carla/Vex): cinematic photoreal bust,
+                // dark station backdrop, blue/gold rim light
+                // (Jesse 2026-12-25).
+                texture = CastPortrait(speaker);
+                castPortrait = texture != null;
+            }
+            if (texture == null)
+            {
                 texture = ProceduralPortrait(speaker);
             }
             bool show = texture != null && portraitImage != null;
             if (portraitImage != null)
             {
                 portraitImage.texture = texture;
+                if (castPortrait)
+                {
+                    // Deterministic crop and tint per character,
+                    // so characters sharing a base portrait still
+                    // each look like themselves.
+                    int hash = SpeakerHash(speaker);
+                    float zoom = 0.86f + (hash % 15) / 100f;
+                    float maxOff = 1f - zoom;
+                    float offX = maxOff
+                        * ((hash / 17 % 10) / 9f);
+                    float offY = maxOff
+                        * (0.55f + (hash / 23 % 10) / 22f);
+                    portraitImage.uvRect = new Rect(offX, offY,
+                        zoom, zoom);
+                    portraitImage.color = new Color(
+                        0.94f + (hash / 31 % 7) / 100f,
+                        0.94f + (hash / 37 % 6) / 100f,
+                        0.94f + (hash / 41 % 7) / 100f);
+                }
+                else
+                {
+                    portraitImage.uvRect = new Rect(0f, 0f, 1f, 1f);
+                    portraitImage.color = Color.white;
+                }
                 portraitImage.gameObject.SetActive(show);
             }
             float textLeft = show ? 182f : 20f;
@@ -472,6 +504,63 @@ namespace Groundfire
             }
         }
 
+        private static bool IsFemaleSpeaker(string first)
+        {
+            return first == "ARIA" || first == "CORA"
+                || first == "ELIN" || first == "GAIA"
+                || first == "INES" || first == "KIRA"
+                || first == "MIRA" || first == "ODETTE"
+                || first == "QUILLA" || first == "SABLE"
+                || first == "UMA" || first == "VERA"
+                || first == "XENIA" || first == "MARA"
+                || first == "CARLA" || first == "SERA"
+                || first == "MAREN" || first == "PALOMA";
+        }
+
+        /// <summary>
+        /// Profile picture for a speaker with no supplied
+        /// portrait: one of 64 cast portraits remade in the
+        /// same style as the Keith/Carla/Vex images Jesse
+        /// supplied (cinematic photoreal bust, dark station
+        /// backdrop, blue/gold rim light), in
+        /// Resources/VoicePortraits/Cast/. Cast00-15 women,
+        /// Cast16-31 men, Cast32-47 aliens, Cast48-63 mixed
+        /// alternating woman/man. Deterministic per name and
+        /// matched to the character: women get women, men get
+        /// men, and about one character in seven is an alien.
+        /// </summary>
+        private Texture2D CastPortrait(string speaker)
+        {
+            int hash = SpeakerHash(speaker);
+            string first = (speaker ?? string.Empty).Trim()
+                .ToUpperInvariant().Split(' ')[0];
+            int index;
+            if (hash % 7 == 3)
+            {
+                index = 32 + (hash / 7) % 16;
+            }
+            else if (IsFemaleSpeaker(first))
+            {
+                int pick = (hash / 11) % 24;
+                index = pick < 16 ? pick : 48 + (pick - 16) * 2;
+            }
+            else
+            {
+                int pick = (hash / 11) % 24;
+                index = pick < 16 ? 16 + pick
+                    : 49 + (pick - 16) * 2;
+            }
+            string resource = "VoicePortraits/Cast/Cast"
+                + index.ToString("00");
+            Texture2D texture;
+            if (!portraitCache.TryGetValue(resource, out texture))
+            {
+                texture = Resources.Load<Texture2D>(resource);
+                portraitCache[resource] = texture;
+            }
+            return texture;
+        }
+
         /// <summary>
         /// A distinct generated profile picture for a speaker
         /// with no portrait resource: deterministic per name, so
@@ -668,15 +757,7 @@ namespace Groundfire
                 .ToUpperInvariant();
             int hash = SpeakerHash(speaker);
             string first = who.Split(' ')[0];
-            bool female = first == "ARIA" || first == "CORA"
-                || first == "ELIN" || first == "GAIA"
-                || first == "INES" || first == "KIRA"
-                || first == "MIRA" || first == "ODETTE"
-                || first == "QUILLA" || first == "SABLE"
-                || first == "UMA" || first == "VERA"
-                || first == "XENIA" || first == "MARA"
-                || first == "CARLA" || first == "SERA"
-                || first == "MAREN" || first == "PALOMA";
+            bool female = IsFemaleSpeaker(first);
             if (who == "KEITH" || who.StartsWith("KEITH")
                 || who == "DORIAN" || who.StartsWith("DORIAN"))
             {
