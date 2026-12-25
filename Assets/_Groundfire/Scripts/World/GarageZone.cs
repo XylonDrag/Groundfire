@@ -37,6 +37,13 @@ namespace Groundfire
             get { return town; }
             set { town = value; }
         }
+        // 2026-12-25 (Jesse): dockable capital ship in space.
+        // DockLabel names the hangar (the town stays the space
+        // station's twin so stock/storage/saves match it);
+        // SpaceOnlyDock zones never prompt or dock from the
+        // planet below, even at the same x/z.
+        public string DockLabel;
+        public bool SpaceOnlyDock;
 
         // 2026-11-29: per-zone trigger radius (the stations use
         // smaller zones than the towns' 25 m — rig 20 m, sky/water
@@ -255,6 +262,10 @@ namespace Groundfire
 
         private void OnTriggerEnter(Collider other)
         {
+            if (SpaceOnlyDock && !JumpGateSystem.IsInSpace)
+            {
+                return;
+            }
             if (!IsPlayerVehicle(other) || playerInside)
             {
                 return;
@@ -333,6 +344,11 @@ namespace Groundfire
 
         private void Update()
         {
+            if (SpaceOnlyDock && !JumpGateSystem.IsInSpace)
+            {
+                ClearPlayerInside();
+                return;
+            }
             if (!playerInside)
             {
                 // Build #398: distance entry. The trigger alone
@@ -534,6 +550,10 @@ namespace Groundfire
         /// </summary>
         private bool Dock()
         {
+            if (SpaceOnlyDock && !JumpGateSystem.IsInSpace)
+            {
+                return false;
+            }
             // Build #363 (Jesse): first-time Kaamo dock lock —
             // refused with the reason on screen; no hangar, no
             // autosave. False lets callers avoid marking the entry
@@ -546,7 +566,7 @@ namespace Groundfire
             }
             if (GarageUI.Instance != null)
             {
-                GarageUI.Instance.OpenGarage(town);
+                GarageUI.Instance.OpenGarage(town, DockLabel);
                 // Build #490 (Jesse): Carla greets Keith at the
                 // Kaamo Club station. Build #499 (Jesse):
                 // also at the Alioth and Kothar SPACE stations
@@ -762,6 +782,10 @@ namespace Groundfire
                 ? VoidBoss.DockLockMessage
                 : KaamoDockLocked
                 ? KaamoPirateOutposts.DockLockMessage
+                : !string.IsNullOrEmpty(DockLabel)
+                ? (InputProvider.UsingTouch
+                    ? "Tap INTERACT — Dock at " + DockLabel
+                    : "Press E — Dock at " + DockLabel + " (editor)")
                 : InputProvider.UsingTouch
                     ? "Tap INTERACT — Enter Hangar"
                     : "Press E — Enter Hangar (editor)";

@@ -332,7 +332,11 @@ namespace Groundfire
                 || Vector3.Distance(vehiclePosition,
                     JumpGateSystem.StationPositionFor(world)) <= 500f
                 || Vector3.Distance(vehiclePosition,
-                    MoonStation.PadPositionFor(world)) <= WorldData.GarageRadius)
+                    MoonStation.PadPositionFor(world)) <= WorldData.GarageRadius
+                || (SpaceEnvironment.IsTerranCarrierArea(world)
+                    && Vector3.Distance(vehiclePosition,
+                        SpaceEnvironment.TerranCarrierCentreFor(world))
+                        <= SpaceEnvironment.TerranCarrierDockRadius + 60f))
             {
                 CurrentEnvironment = HangarEnvironment.Space;
             }

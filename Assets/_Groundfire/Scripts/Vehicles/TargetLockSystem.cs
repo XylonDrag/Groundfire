@@ -366,6 +366,17 @@ namespace Groundfire
                 // mine interior — but classified Mine if a zone
                 // ever exists), underwater slots Water, the
                 // rest Ground. Names from DuneData.
+                if (zone.SpaceOnlyDock
+                    && !string.IsNullOrEmpty(zone.DockLabel))
+                {
+                    // 2026-12-25 (Jesse): dockable capital ship —
+                    // a space destination under its own name, not
+                    // the station twin town it shares stock with.
+                    dest.Name = zone.DockLabel;
+                    dest.Kind = StationKind.Space;
+                    list.Add(dest);
+                    continue;
+                }
                 if (WorldData.IsGenericTown(zone.Town))
                 {
                     int slot = WorldData.GenericTownSlot(zone.Town);

@@ -734,6 +734,13 @@ namespace Groundfire
             // station mesh's bounds centre, not its crown/root.
             AddContact(StationNameFor(world),
                 StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
+            if (SpaceEnvironment.IsTerranCarrierArea(world))
+            {
+                // 2026-12-25 (Jesse): the dockable Terran Carrier.
+                AddContact("Terran Carrier",
+                    SpaceEnvironment.TerranCarrierCentreFor(world),
+                    TownColor, playerPos);
+            }
             if (world != WorldId.Void && world != WorldId.Mars && !WorldData.IsGenericPlanetWorld(world))
             {
                 AddContact("Moon Station",

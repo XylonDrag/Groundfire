@@ -616,8 +616,49 @@ namespace Groundfire
         // DESIGN.md section 10 API
         // ------------------------------------------------------------------
 
-        public void OpenGarage(TownId town)
+        private string currentDockLabel;
+
+        // 2026-12-25 (Jesse): docked at a capital ship the
+        // hangar wears the ship's name; stock/storage/saves
+        // still key on the station twin town.
+        private string DockDisplayName(TownId town)
         {
+            return !string.IsNullOrEmpty(currentDockLabel)
+                ? currentDockLabel : DisplayTownName(town);
+        }
+
+        private string InferDockLabel(TownId town)
+        {
+            // A docked save restores by town only; if the ship
+            // sits at a carrier centre, the hangar is the
+            // carrier's, not the station's.
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null
+                || !JumpGateSystem.IsInSpace)
+            {
+                return null;
+            }
+            WorldId world = WorldData.WorldOf(town);
+            if (!SpaceEnvironment.IsTerranCarrierArea(world))
+            {
+                return null;
+            }
+            Vector3 playerPos =
+                gm.PlayerVehicle.transform.position;
+            float carrierDist = Vector3.Distance(playerPos,
+                SpaceEnvironment.TerranCarrierCentreFor(world));
+            float stationDist = Vector3.Distance(playerPos,
+                StationMaterials.StationDockPositionFor(world));
+            return carrierDist <= SpaceEnvironment.TerranCarrierDockRadius + 60f
+                && carrierDist < stationDist
+                ? "Terran Carrier" : null;
+        }
+
+        public void OpenGarage(TownId town,
+            string dockLabel = null)
+        {
+            currentDockLabel = !string.IsNullOrEmpty(dockLabel)
+                ? dockLabel : InferDockLabel(town);
             // 2026-12-04 (build #110 — Jesse): the CONTINUE load
             // path can open the garage twice for one visit — the
             // zone auto-dock and the #71 docked-save restore both
@@ -768,7 +809,7 @@ namespace Groundfire
             ShowStationScreen();
             UpdateBackdropDragRegion();
             RefreshHeader();
-            ShowMessage("Welcome to the " + DisplayTownName(town) + " hangar."
+            ShowMessage("Welcome to the " + DockDisplayName(town) + " hangar."
                 + autoRepairNote + OverfullCargoNote());
             autoRepairNote = "";
             // Build #436 (Jesse): repaired-and-refueled voice
@@ -1057,6 +1098,16 @@ namespace Groundfire
                 WorldId world = GameManager.CurrentWorld;
                 Vector3 centre =
                     StationMaterials.StationDockPositionFor(world);
+                float exitDistance =
+                    StationMaterials.StationExitDistanceFor(world);
+                if (!string.IsNullOrEmpty(currentDockLabel)
+                    && SpaceEnvironment.IsTerranCarrierArea(world))
+                {
+                    // 2026-12-25 (Jesse): leaving a carrier —
+                    // depart from the carrier, not the station.
+                    centre = SpaceEnvironment.TerranCarrierCentreFor(world);
+                    exitDistance = SpaceEnvironment.TerranCarrierExitDistance;
+                }
                 Vector3 dir = player.transform.forward;
                 dir.y = 0f;
                 if (dir.sqrMagnitude < 0.01f)
@@ -1064,8 +1115,7 @@ namespace Groundfire
                     dir = Vector3.right;
                 }
                 dir.Normalize();
-                Vector3 exitPoint = centre + dir
-                    * StationMaterials.StationExitDistanceFor(world);
+                Vector3 exitPoint = centre + dir * exitDistance;
                 player.BeginStationDeparture(centre, exitPoint);
             }
         }
@@ -4592,7 +4642,7 @@ namespace Groundfire
 
         private void RefreshHeader()
         {
-            string town = DisplayTownName(currentTown);
+            string town = DockDisplayName(currentTown);
             if (headerText != null)
             {
                 headerText.text = "Hangar — " + town;

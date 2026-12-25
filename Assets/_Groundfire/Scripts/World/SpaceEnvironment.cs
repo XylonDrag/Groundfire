@@ -7154,8 +7154,124 @@ namespace Groundfire
             // slot-0 ground town (the first ground town twin,
             // same rule as the Sol planets).
             gz.Town = world == WorldId.VoidBoss ? TownId.VoidBossStation : WorldData.IsGenericPlanetWorld(world) ? WorldData.GenericTown(world, 0) : world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Vossk2 ? TownId.Vossk2Dusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Nivelian2 ? TownId.Nivelian2Nehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Midorian2 ? TownId.Midorian2VarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Pirate2 ? TownId.Pirate2JackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : world == WorldId.Water ? TownId.WaterAbyss : world == WorldId.Mercury ? TownId.MercuryCaloris : world == WorldId.Venus ? TownId.VenusAphrodite : world == WorldId.Jupiter ? TownId.JupiterIo : world == WorldId.Saturn ? TownId.SaturnTitan : world == WorldId.Uranus ? TownId.UranusTitania : world == WorldId.Neptune ? TownId.NeptuneTriton : world == WorldId.Pluto ? TownId.PlutoCharon : world == WorldId.Earth ? TownId.EarthDusthaven : TownId.Dusthaven; // #377 first ground town twin
+            BuildTerranCarrierDock(world, gz.Town);
+        }
+
+        // 2026-12-25 (Jesse): one dockable Terran Carrier in every
+        // Terran space area — "allow docking at the
+        // carriers, have one in each space area. Open hangar
+        // view for the carriers." The carrier is a static
+        // display hull (no NPC, no health, never hostile, never
+        // on the planet — SpaceStation name prefix hides it on
+        // the ground and its dock zone is space-only). It sits
+        // 650 m north of the space station, broadside to it,
+        // inside the space box. Docking opens the normal space
+        // hangar view; stock/storage/saves share the station's
+        // twin town. Dock radius 140 m covers the 216 m hull
+        // without capturing from the station.
+        public const float TerranCarrierDockRadius = 140f;
+        public const float TerranCarrierExitDistance = 175f;
+
+        private readonly System.Collections.Generic.HashSet<WorldId>
+            carriersBuilt =
+                new System.Collections.Generic.HashSet<WorldId>();
+
+        public static bool IsTerranCarrierArea(WorldId world)
+        {
+            if (world == WorldId.Terran || world == WorldId.Earth
+                || world == WorldId.Mars)
+            {
+                return true;
+            }
+            if (WorldData.IsGof2World(world))
+            {
+                return Gof2Data.FactionFor(world)
+                    == "Terran Federation";
+            }
+            if (WorldData.IsNeoxWorld(world))
+            {
+                return NeoxData.NpcKindFor(world) == "Terran";
+            }
+            if (WorldData.IsExtraWorld(world))
+            {
+                return ExtraData.NpcKindFor(world) == "Terran";
+            }
+            return false;
+        }
+
+        public static Vector3 TerranCarrierCentreFor(WorldId world)
+        {
+            return JumpGateSystem.StationPositionFor(world)
+                + new Vector3(0f, 0f, 650f);
+        }
+
+        private void BuildTerranCarrierDock(WorldId world, TownId town)
+        {
+            if (!IsTerranCarrierArea(world) || carriersBuilt.Contains(world))
+            {
+                return;
+            }
+            carriersBuilt.Add(world);
+            Vector3 centre = TerranCarrierCentreFor(world);
+            GameObject carrier = null;
+            try
+            {
+                carrier = VehicleBuilder.BuildDisplayVehicle(VehicleId.Gof2TerranCarrier);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[SpaceEnvironment] Terran Carrier build"
+                    + " failed in " + world + ": " + ex.Message);
+            }
+            if (carrier != null)
+            {
+                carrier.name = "SpaceStationTerranCarrier"
+                    + WorldSuffix(world);
+                carrier.transform.rotation =
+                    Quaternion.Euler(0f, 90f, 0f);
+                carrier.transform.position = Vector3.zero;
+                // Centre the hull's active-renderer bounds on the
+                // dock centre so the zone sits inside the ship.
+                Bounds bounds = new Bounds(Vector3.zero, Vector3.zero);
+                bool haveBounds = false;
+                Renderer[] renderers =
+                    carrier.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (!renderers[i].gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    if (!haveBounds)
+                    {
+                        bounds = renderers[i].bounds;
+                        haveBounds = true;
+                    }
+                    else
+                    {
+                        bounds.Encapsulate(renderers[i].bounds);
+                    }
+                }
+                carrier.transform.position = haveBounds
+                    ? centre - bounds.center : centre;
+                Collider[] colliders =
+                    carrier.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < colliders.Length; i++)
+                {
+                    colliders[i].enabled = false;
+                }
+            }
+            GameObject zoneObject = new GameObject(
+                "StationDockZoneTerranCarrier" + WorldSuffix(world));
+            zoneObject.transform.position = centre;
+            GarageZone zone = zoneObject.AddComponent<GarageZone>();
+            zone.Town = town;
+            zone.Radius = TerranCarrierDockRadius;
+            zone.DockLabel = "Terran Carrier";
+            zone.SpaceOnlyDock = true;
         }
     }
+
 
     /// <summary>
     /// Traffic in the space zone (2026-11-29): 40 code-built ships
