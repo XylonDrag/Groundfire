@@ -14000,6 +14000,8 @@ namespace Groundfire
         // are both free at every hangar. Storage-tab
         // STORE/TAKE was already free. Every other vehicle
         // keeps the docking fee above.
+        // 2026-12-25 (Jesse): same for the 1989 Batmobile —
+        // storing/taking it at a hangar is free too.
         private const int DockingFee = 100;
 
         private TownId? DockedTownOf(VehicleId id)
@@ -14085,17 +14087,24 @@ namespace Groundfire
                         : "your Kaamo Club")
                     + " — no docking fee.";
             }
-            bool leavingCloudCutter =
+            bool leavingFreeVehicle =
                 string.IsNullOrEmpty(ModManager.SelectedModId)
-                && gameManager.CurrentVehicle == VehicleId.CloudCutter;
-            bool takingCloudCutter = targetVehicle.HasValue
-                && targetVehicle.Value == VehicleId.CloudCutter;
-            if (leavingCloudCutter || takingCloudCutter)
+                && (gameManager.CurrentVehicle == VehicleId.CloudCutter
+                    || gameManager.CurrentVehicle == VehicleId.Batmobile);
+            bool takingFreeVehicle = targetVehicle.HasValue
+                && (targetVehicle.Value == VehicleId.CloudCutter
+                    || targetVehicle.Value == VehicleId.Batmobile);
+            if (leavingFreeVehicle || takingFreeVehicle)
             {
+                string freeName = (takingFreeVehicle
+                    && targetVehicle.Value == VehicleId.Batmobile)
+                    || (leavingFreeVehicle
+                    && gameManager.CurrentVehicle == VehicleId.Batmobile)
+                    ? "the 1989 Batmobile" : "the Cloud Cutter";
                 return " Your " + leftName + " stays docked at "
                     + DisplayTownName(currentTown)
                     + " — no docking fee for storing/taking "
-                    + "the Cloud Cutter.";
+                    + freeName + ".";
             }
             int fee = (int)System.Math.Min(DockingFee, gameManager.Credits);
             if (fee > 0)
