@@ -448,10 +448,10 @@ namespace Groundfire
         }
 
         private GameObject SpawnMarkerVehicle(string name, Vector3 pos,
-            bool hostile)
+            bool hostile, VehicleId vehicleId)
         {
             GameObject vehicle = VehicleBuilder.BuildVehicle(
-                VehicleId.Duster, hostile);
+                vehicleId, hostile);
             if (vehicle == null)
             {
                 return null;
@@ -476,8 +476,12 @@ namespace Groundfire
             {
                 if (Vector3.Distance(playerPos, start) <= 90f)
                 {
-                    opponent = SpawnMarkerVehicle("Race Rival",
-                        start + new Vector3(25f, 0f, 0f), true);
+                    opponent = SpawnMarkerVehicle(
+                        StoryCampaign.CharacterNameForStep(step)
+                            + " - "
+                            + StoryCampaign.CharacterVehicleNameForStep(step),
+                        start + new Vector3(25f, 0f, 0f), true,
+                        StoryCampaign.CharacterVehicleForStep(step));
                     if (opponent != null)
                     {
                         RaiderAI ai = opponent.GetComponent<RaiderAI>();
@@ -494,8 +498,11 @@ namespace Groundfire
                     raceStarted = true;
                     stageTimer = 0f;
                     RefreshTracker();
-                    ShowMessage("GO! Beat your rival to the finish "
-                        + "checkpoint!", 4f);
+                    ShowMessage("GO! Beat "
+                        + StoryCampaign.CharacterNameForStep(step)
+                        + " in the "
+                        + StoryCampaign.CharacterVehicleNameForStep(step)
+                        + " to the finish checkpoint!", 4f);
                 }
                 return;
             }
@@ -530,7 +537,8 @@ namespace Groundfire
                 {
                     CleanupSpawned(false);
                     RefreshTracker();
-                    ShowMessage("Your rival reached the finish first - "
+                    ShowMessage(StoryCampaign.CharacterNameForStep(step)
+                        + " reached the finish first - "
                         + "race lost. Return to the start checkpoint "
                         + "and race again.", 6f);
                     return;
@@ -539,7 +547,9 @@ namespace Groundfire
             if (Vector3.Distance(playerPos, finish)
                 <= CheckpointRadius(step))
             {
-                ShowMessage("You win the race!", 4f);
+                ShowMessage("You win the race - "
+                    + StoryCampaign.CharacterNameForStep(step)
+                    + " is beaten!", 4f);
                 Advance(mission, string.Empty);
             }
         }
@@ -552,14 +562,20 @@ namespace Groundfire
             {
                 Vector3 start = LandPoint(
                     StoryCampaign.DestinationWorld(step), -700f, -300f);
-                escortee = SpawnMarkerVehicle("Escort Vehicle",
-                    start, false);
+                escortee = SpawnMarkerVehicle(
+                    StoryCampaign.CharacterNameForStep(step)
+                        + " - "
+                        + StoryCampaign.CharacterVehicleNameForStep(step),
+                    start, false,
+                    StoryCampaign.CharacterVehicleForStep(step));
                 if (escortee == null)
                 {
                     return;
                 }
-                ShowMessage("Escort vehicle is moving - stay within "
-                    + "350 m of it.", 5f);
+                ShowMessage(StoryCampaign.CharacterNameForStep(step)
+                    + " is moving in the "
+                    + StoryCampaign.CharacterVehicleNameForStep(step)
+                    + " - stay within 350 m.", 5f);
             }
             Vector3 pos = escortee.transform.position;
             if (Vector3.Distance(playerPos, pos) <= 350f)
@@ -580,7 +596,9 @@ namespace Groundfire
             }
             if (Vector3.Distance(pos, town) <= 90f)
             {
-                Advance(mission, "Escort delivered safely.");
+                Advance(mission,
+                    StoryCampaign.CharacterNameForStep(step)
+                    + " delivered safely.");
             }
         }
 
@@ -604,8 +622,10 @@ namespace Groundfire
                             == StoryCampaign.MissionsPerSection - 1
                             ? 2f : 1f);
                     bossObject = spawner.SpawnCampaignRaider(point,
-                        StoryCampaign.BossNameForStep(step),
-                        bossHealth, true);
+                        StoryCampaign.BossNameForStep(step) + " - "
+                            + StoryCampaign.CharacterNameForStep(step),
+                        bossHealth, true,
+                        StoryCampaign.CharacterVehicleForStep(step));
                     if (bossObject != null)
                     {
                         spawnedHostiles.Add(bossObject);
@@ -616,14 +636,19 @@ namespace Groundfire
                         GameObject wingman = spawner.SpawnCampaignRaider(
                             point + new Vector3(60f * (i + 1), 0f,
                                 40f * (i % 2 == 0 ? 1 : -1)),
-                            "Boss Wingman", 3000f, false);
+                            "Boss Wingman", 3000f, false,
+                            VehicleId.Duster);
                         if (wingman != null)
                         {
                             spawnedHostiles.Add(wingman);
                         }
                     }
                     ShowMessage(StoryCampaign.BossNameForStep(step)
-                        + " is here - destroy the boss!", 6f);
+                        + " is here, commanded by "
+                        + StoryCampaign.CharacterNameForStep(step)
+                        + " in the "
+                        + StoryCampaign.CharacterVehicleNameForStep(step)
+                        + " - destroy the boss!", 6f);
                 }
                 else
                 {
@@ -631,17 +656,31 @@ namespace Groundfire
                         - stage;
                     for (int i = 0; i < remaining; i++)
                     {
+                        bool captain = i == 0 && stage == 0;
                         GameObject raider = spawner.SpawnCampaignRaider(
                             point + new Vector3(50f * i, 0f,
                                 40f * (i % 2 == 0 ? 1 : -1)),
-                            "Pirate Raider", 3000f, false);
+                            captain
+                                ? StoryCampaign.CharacterNameForStep(step)
+                                    + " - "
+                                    + StoryCampaign
+                                        .CharacterVehicleNameForStep(step)
+                                : "Pirate Raider",
+                            3000f, false,
+                            captain
+                                ? StoryCampaign.CharacterVehicleForStep(step)
+                                : VehicleId.Duster);
                         if (raider != null)
                         {
                             spawnedHostiles.Add(raider);
                         }
                     }
                     ShowMessage(remaining
-                        + " Pirate raiders at the marked point!", 5f);
+                        + " Pirate raiders at the marked point, led by "
+                        + StoryCampaign.CharacterNameForStep(step)
+                        + " in the "
+                        + StoryCampaign.CharacterVehicleNameForStep(step)
+                        + "!", 5f);
                 }
                 hostilesSpawned = true;
                 return;

@@ -206,6 +206,202 @@ namespace Groundfire
                 ? FinaleBossNames[section] : MidBossNames[section];
         }
 
+
+        // ---------- all-new cast (Jesse) ----------
+        // Every one of the 275 campaign missions gets its own
+        // all-new named character (25 first names x 11 surnames,
+        // indexed by campaign position, so no name repeats), with
+        // a role that fits the mission type and a unique vehicle
+        // drawn from the existing vehicle catalog wherever the
+        // storyline puts them in one: ocean-race rivals captain
+        // submarines, space/sky racers, test-flight instructors,
+        // patrol/blockade/space-waste leads fly ships, land
+        // racers, escort captains, pirate captains and boss
+        // commanders drive ground vehicles, and the remaining
+        // clients/passengers/foremen drive die-cast cars. The
+        // four vehicle pools are disjoint and each pool is at
+        // least as large as the number of missions drawing on
+        // it, so no two characters share a vehicle. Capitals,
+        // the Void Dragon boss ship and the City Destroyer are
+        // never assigned (space-only / boss-area rules).
+        private static readonly string[] CastFirstNames = new string[]
+        {
+            "Aria", "Bram", "Cora", "Dario", "Elin",
+            "Fenwick", "Gaia", "Hollis", "Ines", "Jasper",
+            "Kira", "Lorne", "Mira", "Nils", "Odette",
+            "Perrin", "Quilla", "Ronan", "Sable", "Tomas",
+            "Uma", "Vera", "Wendell", "Xenia", "Yorick",
+        };
+
+        private static readonly string[] CastSurnames = new string[]
+        {
+            "Ashgrove", "Blackmere", "Copperfield", "Dunmore",
+            "Emberly", "Fairwind", "Grimshaw", "Halloway",
+            "Ironwood", "Kestrel", "Larkspur",
+        };
+
+        public static string CharacterNameForStep(int step)
+        {
+            int index = IndexOfStep(step);
+            return CastFirstNames[index % CastFirstNames.Length]
+                + " " + CastSurnames[
+                    (index / CastFirstNames.Length)
+                        % CastSurnames.Length];
+        }
+
+        public static string CharacterRoleForStep(int step)
+        {
+            switch (TypeForStep(step))
+            {
+                case MissionType.Courier:
+                    return "the courier client who sealed the cargo";
+                case MissionType.PirateBattle:
+                    return "the pirate captain leading the raiders";
+                case MissionType.Rescue:
+                    return "the survivor leading the stranded crew";
+                case MissionType.Race:
+                    return "your race rival";
+                case MissionType.Scan:
+                    return "the scan operator who marked the site";
+                case MissionType.Escort:
+                    return "the escort captain you are guarding";
+                case MissionType.Boss:
+                    return "the commander of " + BossNameForStep(step);
+                case MissionType.Salvage:
+                    return "the salvage broker who bought the caches";
+                case MissionType.PassengerTransport:
+                    return "your lead passenger";
+                case MissionType.TestFlight:
+                    return "the test-flight instructor grading the route";
+                case MissionType.Patrol:
+                    return "the patrol lead who set the route";
+                case MissionType.BlockadeRun:
+                    return "the blockade runner waiting on the far side";
+                case MissionType.AsteroidMining:
+                    return "the mining foreman who staked the deposits";
+                case MissionType.SpaceWaste:
+                    return "the waste hauler who lost the pods";
+                case MissionType.CommodityRequest:
+                    return "the buyer waiting for the commodities";
+                case MissionType.MissingFolder:
+                    return "the archivist who lost the folder";
+                default:
+                    return "your contact for this mission";
+            }
+        }
+
+        // 0 = submarine pool, 1 = ship/flying pool,
+        // 2 = ground pool, 3 = die-cast pool.
+        private static int CharacterVehicleCategoryForStep(int step)
+        {
+            MissionType type = TypeForStep(step);
+            if (type == MissionType.Race)
+            {
+                int environment = RaceEnvironmentForStep(step);
+                if (environment == 3) return 0;
+                if (environment == 2) return 2;
+                return 1;
+            }
+            switch (type)
+            {
+                case MissionType.TestFlight:
+                case MissionType.Patrol:
+                case MissionType.BlockadeRun:
+                case MissionType.SpaceWaste:
+                    return 1;
+                case MissionType.Escort:
+                case MissionType.PirateBattle:
+                case MissionType.Boss:
+                    return 2;
+                default:
+                    return 3;
+            }
+        }
+
+        private static void AddVehicleRange(List<int> pool,
+            int first, int last)
+        {
+            for (int id = first; id <= last; id++)
+            {
+                pool.Add(id);
+            }
+        }
+
+        private static List<int> CharacterVehiclePool(int category)
+        {
+            List<int> pool = new List<int>();
+            switch (category)
+            {
+                case 0: // submarines
+                    AddVehicleRange(pool, 334, 353);
+                    break;
+                case 1: // ships and flying vehicles
+                    AddVehicleRange(pool, 22, 80);
+                    AddVehicleRange(pool, 246, 260);
+                    pool.Add(367);
+                    pool.Add(388);
+                    pool.Add(389);
+                    break;
+                case 2: // ground vehicles
+                    AddVehicleRange(pool, 0, 19);
+                    AddVehicleRange(pool, 261, 300);
+                    pool.Add(354);
+                    AddVehicleRange(pool, 357, 366);
+                    pool.Add(370);
+                    pool.Add(371);
+                    AddVehicleRange(pool, 374, 386);
+                    pool.Add(390);
+                    pool.Add(391);
+                    break;
+                default: // die-cast cars
+                    AddVehicleRange(pool, 399, 648);
+                    break;
+            }
+            return pool;
+        }
+
+        /// <summary>The character's unique vehicle: their rank
+        /// among missions drawing on the same pool picks the
+        /// vehicle, so every character's vehicle is different.</summary>
+        public static VehicleId CharacterVehicleForStep(int step)
+        {
+            int category = CharacterVehicleCategoryForStep(step);
+            int index = IndexOfStep(step);
+            int rank = 0;
+            for (int i = 0; i < index; i++)
+            {
+                if (CharacterVehicleCategoryForStep(FirstStep + i)
+                    == category)
+                {
+                    rank++;
+                }
+            }
+            List<int> pool = CharacterVehiclePool(category);
+            return (VehicleId)pool[rank % pool.Count];
+        }
+
+        public static string CharacterVehicleNameForStep(int step)
+        {
+            VehicleData data =
+                VehicleData.Get(CharacterVehicleForStep(step));
+            return data != null ? data.DisplayName
+                : CharacterVehicleForStep(step).ToString();
+        }
+
+        public static string CharacterLineForStep(int step)
+        {
+            string verb;
+            switch (CharacterVehicleCategoryForStep(step))
+            {
+                case 0: verb = "captaining"; break;
+                case 1: verb = "flying"; break;
+                default: verb = "driving"; break;
+            }
+            return CharacterNameForStep(step) + ", "
+                + CharacterRoleForStep(step) + ", " + verb
+                + " the " + CharacterVehicleNameForStep(step) + ".";
+        }
+
         // 25 slots per section: every section carries every type,
         // and all four race environments (space / sky / land / ocean).
         private static readonly MissionType[] SlotTypes = new MissionType[]
@@ -407,9 +603,15 @@ namespace Groundfire
             {
                 label = "Boss Battle: " + BossNameForStep(step);
             }
+            MissionType type = TypeForStep(step);
+            string withWhom = (type == MissionType.Race
+                    || type == MissionType.Boss
+                    || type == MissionType.PirateBattle)
+                ? " against " : " with ";
             return SectionNames[section] + " " + (slot + 1) + "/"
                 + MissionsInSection(section) + ": " + label + " - "
-                + GalaxyTravel.DisplayName(DestinationWorld(step));
+                + GalaxyTravel.DisplayName(DestinationWorld(step))
+                + withWhom + CharacterNameForStep(step);
         }
 
         private static string ObjectiveText(int step)
@@ -491,7 +693,8 @@ namespace Groundfire
                 + GalaxyTravel.DisplayName(DestinationWorld(step))
                 + " - use the Galaxy Map or your Khador Drive, and DEST "
                 + "once you are in the right world. "
-                + ObjectiveText(step);
+                + ObjectiveText(step) + " Cast: "
+                + CharacterLineForStep(step);
         }
 
         public static MissionTemplate BuildTemplate(int step)
@@ -524,7 +727,9 @@ namespace Groundfire
                     + "/" + mission.target;
             }
             return mission.title + "  " + mission.progress + "/"
-                + mission.target;
+                + mission.target + " | "
+                + CharacterNameForStep(step) + " ("
+                + CharacterVehicleNameForStep(step) + ")";
         }
     }
 }

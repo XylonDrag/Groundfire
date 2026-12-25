@@ -415,12 +415,16 @@ namespace Groundfire
         /// the caller's scaled value.
         /// </summary>
         public GameObject SpawnCampaignRaider(Vector3 pos, string name,
-            float maxHealth, bool isBoss)
+            float maxHealth, bool isBoss, VehicleId vehicleId)
         {
             Vector3 spawnPosition = pos;
             spawnPosition.y = TerrainGenerator.SampleHeight(pos.x, pos.z);
+            // Cast build (Jesse): boss commanders and pirate
+            // captains arrive in their own unique vehicle; the
+            // caller passes the old default hull for wingmen and
+            // ordinary raiders.
             GameObject raiderObject = VehicleBuilder.BuildVehicle(
-                isBoss ? VehicleId.Mammoth : VehicleId.Duster, true);
+                vehicleId, true);
             if (raiderObject == null)
             {
                 return null;
