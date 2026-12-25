@@ -222,7 +222,7 @@ namespace Groundfire
     public enum MissionType { Delivery, Bounty, Scan,
         Escort, DestroyPirates, SpaceWaste, CommodityRequest,
         MissingFolder, AsteroidMining, Patrol, Rescue,
-        PassengerTransport, BlockadeRun, Salvage }
+        PassengerTransport, BlockadeRun, Salvage, Race }
 
     // 2026-11-29 garagevehicles: 17 converted GLB vehicles APPENDED (never
     // insert - the int values are stored in saves). Warthog = 20 and

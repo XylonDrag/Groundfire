@@ -95,6 +95,8 @@ namespace Groundfire
             public int checkpoint;
             public float waveTimer;
             public bool started;
+            public GameObject opponent;
+            public bool raceStarted;
         }
         private Dictionary<string, MissionRuntime> runtimes =
             new Dictionary<string, MissionRuntime>();
@@ -271,6 +273,8 @@ namespace Groundfire
             OnScanProgress(gameManager.PlayerVehicle.transform.position, Time.deltaTime);
             UpdateSpaceMissions(gameManager.PlayerVehicle.transform.position,
                 Time.deltaTime);
+            UpdateRaces(gameManager.PlayerVehicle.transform.position,
+                Time.deltaTime);
 
             // Delivery progress = cargo currently held, refreshed at 2 Hz.
             deliveryRefreshTimer += Time.deltaTime;
@@ -392,6 +396,10 @@ namespace Groundfire
                 board.Add(MakeDelivery(town, rng, visits, 1));
             }
             board.Add(MakeScan(town, rng, visits, 2));
+            // Build #551 (Jesse): race missions in every
+            // environment - space, sky, land and ocean.
+            for (int env = 0; env < 4; env++)
+                board.Add(MakeRace(town, visits, 10 + env, env));
 
             // Fisher-Yates shuffle with the same seeded RNG.
             for (int i = board.Count - 1; i > 0; i--)
@@ -788,6 +796,8 @@ namespace Groundfire
             }
             if (runtime.freighter != null)
                 Destroy(runtime.freighter);
+            if (runtime.opponent != null)
+                Destroy(runtime.opponent);
         }
 
         private void FailMission(MissionInstance mission, string why)
@@ -1094,6 +1104,229 @@ namespace Groundfire
                     continue;
                 }
                 // Cargo-based types settle in RefreshDeliveryProgress.
+            }
+        }
+
+
+        // ---------- build #551 race missions (Jesse 2026-12-25) ----------
+        // Board races in space, sky, land and ocean: qty carries the
+        // environment (0 space, 1 sky, 2 land, 3 ocean) so it survives
+        // saves; targetPos is the start checkpoint until GO, then the
+        // finish. First vehicle to the finish checkpoint wins; the
+        // rival reaching it first fails the mission (no reward).
+
+        public static string RaceEnvironmentName(int environment)
+        {
+            switch (environment)
+            {
+                case 0: return "Space";
+                case 1: return "Sky";
+                case 3: return "Ocean";
+                default: return "Land";
+            }
+        }
+
+        private static Vector3 RaceLocalPoint(WorldId world, float x,
+            float y, float z)
+        {
+            return new Vector3(WorldData.WorldOffsetFor(world) + x, y, z);
+        }
+
+        private static Vector3 RaceLandPoint(WorldId world, float x,
+            float z)
+        {
+            Vector3 point = RaceLocalPoint(world, x, 0f, z);
+            point.y = TerrainGenerator.SampleHeight(point.x, point.z)
+                + 8f;
+            return point;
+        }
+
+        public static Vector3 RaceStartPoint(WorldId world,
+            int environment)
+        {
+            switch (environment)
+            {
+                case 0:
+                    return new Vector3(
+                        JumpGateSystem.SpaceCenterXFor(world) - 700f,
+                        JumpGateSystem.SpaceCenterY,
+                        JumpGateSystem.SpaceCenterZ - 400f);
+                case 1:
+                    return RaceLocalPoint(world, -900f, 420f, -200f);
+                case 3:
+                    return RaceLocalPoint(world, -900f, -30f, -1400f);
+                default:
+                    return RaceLandPoint(world, -900f, -400f);
+            }
+        }
+
+        public static Vector3 RaceFinishPoint(WorldId world,
+            int environment)
+        {
+            switch (environment)
+            {
+                case 0:
+                    return new Vector3(
+                        JumpGateSystem.SpaceCenterXFor(world) + 700f,
+                        JumpGateSystem.SpaceCenterY,
+                        JumpGateSystem.SpaceCenterZ + 400f);
+                case 1:
+                    return RaceLocalPoint(world, 900f, 420f, 900f);
+                case 3:
+                    return RaceLocalPoint(world, 900f, -30f, -800f);
+                default:
+                    return RaceLandPoint(world, 900f, 800f);
+            }
+        }
+
+        private MissionTemplate MakeRace(TownId town, int visits,
+            int slot, int environment)
+        {
+            WorldId world = WorldData.WorldOf(town);
+            // Substantial, as asked: a race win pays far above a
+            // normal board mission.
+            int baseReward = environment == 0 ? 40000
+                : environment == 2 ? 30000 : 35000;
+            string id = "board_" + (int)town + "_" + visits + "_" + slot
+                + "_race" + environment;
+            return new MissionTemplate(id, MissionType.Race, town, town,
+                CommodityId.Scrap, environment,
+                ApplyReputationMultiplier(baseReward),
+                RaceStartPoint(world, environment), false, 0);
+        }
+
+        private static bool PlayerInRaceEnvironment(int environment)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+                return false;
+            VehicleController vehicle = gameManager.PlayerVehicle;
+            switch (environment)
+            {
+                case 0:
+                    return JumpGateSystem.IsInSpace && vehicle.IsFlying;
+                case 1:
+                    return !JumpGateSystem.IsInSpace && vehicle.IsFlying
+                        && !vehicle.IsDiving;
+                case 3:
+                    return vehicle.IsDiving;
+                default:
+                    return !vehicle.IsFlying && !vehicle.IsDiving
+                        && !JumpGateSystem.IsInSpace;
+            }
+        }
+
+        private GameObject SpawnRaceRival(MissionInstance mission,
+            Vector3 start)
+        {
+            WorldId world = WorldData.WorldOf(mission.from);
+            VehicleId rivalId;
+            switch (mission.qty)
+            {
+                case 2: rivalId = VehicleId.Batmobile; break;
+                case 3: rivalId = VehicleId.SubNautilus; break;
+                default:
+                    rivalId = NpcSpawner.PickFactionShipId(world);
+                    break;
+            }
+            GameObject rival = VehicleBuilder.BuildVehicle(rivalId,
+                false);
+            if (rival == null) return null;
+            rival.name = "Race Rival";
+            rival.transform.position = start + new Vector3(25f, 0f, 0f);
+            VehicleController controller =
+                rival.GetComponent<VehicleController>();
+            if (controller != null) controller.enabled = false;
+            RaiderAI ai = rival.GetComponent<RaiderAI>();
+            if (ai == null) ai = rival.AddComponent<RaiderAI>();
+            // Tougher than any gun: the race is won by arriving
+            // first, not by shooting the rival.
+            ai.Setup(rival.transform.position, -1, true, 999999f);
+            ai.enabled = false;
+            return rival;
+        }
+
+        private void UpdateRaces(Vector3 playerPos, float dt)
+        {
+            for (int i = activeMissions.Count - 1; i >= 0; i--)
+            {
+                MissionInstance mission = activeMissions[i];
+                if (mission.type != MissionType.Race || mission.isStory)
+                    continue;
+                MissionRuntime runtime = RuntimeFor(mission);
+                WorldId world = WorldData.WorldOf(mission.from);
+                Vector3 start = RaceStartPoint(world, mission.qty);
+                Vector3 finish = RaceFinishPoint(world, mission.qty);
+                bool inPlace = GameManager.CurrentWorld == world
+                    && PlayerInRaceEnvironment(mission.qty);
+                if (!runtime.raceStarted)
+                {
+                    mission.targetPos = start;
+                    if (!inPlace) continue;
+                    if (Vector3.Distance(playerPos, start) > 90f)
+                        continue;
+                    runtime.opponent = SpawnRaceRival(mission, start);
+                    runtime.raceStarted = true;
+                    mission.targetPos = finish;
+                    RefreshObjectives();
+                    if (HUD.Instance != null)
+                        HUD.Instance.ShowMessage(
+                            "GO! Beat your rival to the finish "
+                            + "checkpoint!", 4f);
+                    continue;
+                }
+                if (!inPlace)
+                {
+                    // Leaving the race environment/world voids the
+                    // run: rival despawns, race re-arms at the start.
+                    if (runtime.opponent != null)
+                        Destroy(runtime.opponent);
+                    runtime.opponent = null;
+                    runtime.raceStarted = false;
+                    mission.targetPos = start;
+                    RefreshObjectives();
+                    if (HUD.Instance != null)
+                        HUD.Instance.ShowMessage(
+                            "Race reset - return to the start "
+                            + "checkpoint to race again.", 4f);
+                    continue;
+                }
+                if (runtime.opponent != null)
+                {
+                    float speed = mission.qty == 0 ? 55f
+                        : mission.qty == 1 ? 45f
+                        : mission.qty == 2 ? 32f : 30f;
+                    Vector3 pos = runtime.opponent.transform.position;
+                    Vector3 next = Vector3.MoveTowards(pos, finish,
+                        speed * dt);
+                    if (mission.qty == 2)
+                    {
+                        next.y = TerrainGenerator.SampleHeight(
+                            next.x, next.z) + 8f;
+                    }
+                    Vector3 facing = finish - pos;
+                    if (facing.sqrMagnitude > 0.01f)
+                    {
+                        runtime.opponent.transform.rotation =
+                            Quaternion.LookRotation(facing.normalized,
+                                Vector3.up);
+                    }
+                    runtime.opponent.transform.position = next;
+                    if (Vector3.Distance(next, finish) <= 70f)
+                    {
+                        FailMission(mission,
+                            "your rival reached the finish first");
+                        continue;
+                    }
+                }
+                if (Vector3.Distance(playerPos, finish) <= 90f)
+                {
+                    mission.progress = 1;
+                    if (HUD.Instance != null)
+                        HUD.Instance.ShowMessage("You win the race!",
+                            4f);
+                    CompleteMission(mission);
+                }
             }
         }
 

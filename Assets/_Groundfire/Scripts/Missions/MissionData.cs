@@ -174,6 +174,7 @@ namespace Groundfire
                 case MissionType.Delivery: return template.qty;
                 case MissionType.Bounty: return template.qty;
                 case MissionType.Scan: return 3;
+                case MissionType.Race: return 1;
                 case MissionType.MissingFolder: return 3;
                 case MissionType.Rescue: return 5;
                 case MissionType.Escort: return 60;
@@ -1321,6 +1322,7 @@ namespace Groundfire
                 case MissionType.PassengerTransport: return "Passenger Transport";
                 case MissionType.BlockadeRun: return "Blockade Run";
                 case MissionType.Salvage: return "Salvage";
+                case MissionType.Race: return "Race";
                 default: return type.ToString();
             }
         }
@@ -1385,6 +1387,9 @@ namespace Groundfire
                     return "Blockade run to " + TownName(to);
                 case MissionType.Salvage:
                     return "Salvage " + qty + " t of scrap";
+                case MissionType.Race:
+                    return MissionManager.RaceEnvironmentName(qty)
+                        + " race - beat the rival";
                 default:
                     return "Mission";
             }
@@ -1472,6 +1477,14 @@ namespace Groundfire
                     return "Pirates are blockading " + TownName(to) + ". Carry "
                         + qty + " " + CommodityName(commodity) + " through to "
                         + "its hangar — expect to be attacked on the way in.";
+                case MissionType.Race:
+                    return "Race a rival vehicle in the "
+                        + MissionManager.RaceEnvironmentName(qty).ToLower()
+                        + ". Go to the marked start checkpoint in that "
+                        + "environment - the race starts when you arrive. "
+                        + "First vehicle to the finish checkpoint wins "
+                        + "the substantial credit reward; if your rival "
+                        + "gets there first, the race is lost.";
                 case MissionType.Salvage:
                     return "Recover " + qty + " t of Scrap Metal from wrecks and "
                         + "tractor drops, then keep it aboard — salvage crews "
