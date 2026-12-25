@@ -638,6 +638,18 @@ namespace Groundfire
         // OK (see ShowKhadorMessage).
         private Button khadorConfirmYesButton;
         private Button khadorConfirmNoButton;
+        // v550 (Jesse, 2026-12-25): route confirmation
+        // dialog — shown before Galaxy Map normal-space /
+        // jump-gate travel to another world, route listed
+        // (systems passed, gates used), TRAVEL confirms,
+        // CANCEL dismisses only the dialog. Built once,
+        // reparented like the Khador confirmation.
+        private GameObject routeConfirmObj;
+        private Text routeConfirmTitle;
+        private Text routeConfirmText;
+        private ScrollRect routeConfirmScroll;
+        private RectTransform routeConfirmContentRect;
+        private System.Action routeConfirmYes;
         // Build #428 (Jesse): Galaxy prompt Khador button
         // label — shows the Energy Cell cost + cells aboard.
         private Text galaxyTravelKhadorLabel;
@@ -9244,6 +9256,7 @@ namespace Groundfire
                 delegate { RefreshKahdorRows(false); });
             kahdorPickerObj.SetActive(false);
             BuildKhadorConfirm();
+            BuildRouteConfirm();
         }
 
         // Build #417 (Jesse): the Khador confirmation dialog —
@@ -9506,6 +9519,270 @@ namespace Groundfire
         {
             AudioManager.PlayClick();
             HideKhadorConfirm();
+        }
+
+        // v550 (Jesse, 2026-12-25): the route confirmation
+        // dialog — shown before any Galaxy Map normal-space
+        // or jump-gate trip to another world, listing the
+        // route first (systems passed through, jump gates
+        // used; TargetLockSystem.BuildTravelRoutePreview).
+        // TRAVEL runs the old proceed path exactly; CANCEL
+        // (or a tap on the dim blocker) dismisses only this
+        // dialog, so the map + travel prompt stay open,
+        // nothing travels and a docked user stays docked.
+        // Same chrome as the Khador confirmation, wider and
+        // taller with a scrollable body (the Kahdor picker's
+        // scroll + gold scrollbar pattern) because a long
+        // gate route names many systems. If the dialog could
+        // not be built, fall back to travelling as before
+        // rather than dead-ending the trip (the Khador
+        // confirmation's philosophy).
+        private void BuildRouteConfirm()
+        {
+            if (routeConfirmObj != null || canvasObj == null)
+            {
+                return;
+            }
+            routeConfirmObj = new GameObject("RouteConfirm");
+            routeConfirmObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform rootRect =
+                routeConfirmObj.AddComponent<RectTransform>();
+            rootRect.anchorMin = Vector2.zero;
+            rootRect.anchorMax = Vector2.one;
+            rootRect.offsetMin = Vector2.zero;
+            rootRect.offsetMax = Vector2.zero;
+
+            GameObject blockerObj = new GameObject("RouteConfirmBlocker");
+            blockerObj.transform.SetParent(routeConfirmObj.transform, false);
+            Image blockerImage = blockerObj.AddComponent<Image>();
+            blockerImage.color = new Color(0f, 0f, 0f, 0.55f);
+            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+            blockerRect.anchorMin = Vector2.zero;
+            blockerRect.anchorMax = Vector2.one;
+            blockerRect.offsetMin = Vector2.zero;
+            blockerRect.offsetMax = Vector2.zero;
+            Button blockerButton = blockerObj.AddComponent<Button>();
+            blockerButton.onClick.AddListener(OnRouteConfirmNo);
+
+            GameObject panelObj = new GameObject("RouteConfirmPanel");
+            panelObj.transform.SetParent(routeConfirmObj.transform, false);
+            Image panelImage = panelObj.AddComponent<Image>();
+            panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.97f);
+            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(880f, 620f);
+            panelRect.anchoredPosition = Vector2.zero;
+
+            routeConfirmTitle = CreateLabel(panelObj.transform,
+                "ROUTE", 24);
+            RectTransform titleRect = routeConfirmTitle.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -16f);
+            titleRect.sizeDelta = new Vector2(0f, 38f);
+            routeConfirmTitle.alignment = TextAnchor.MiddleCenter;
+
+            // Scrollable route body, clear of the title above
+            // and the TRAVEL / CANCEL buttons below; the right
+            // edge leaves a strip for the gold scrollbar so no
+            // route text runs under it.
+            GameObject scrollObj = new GameObject("RouteConfirmScroll",
+                typeof(RectTransform), typeof(ScrollRect));
+            scrollObj.transform.SetParent(panelObj.transform, false);
+            RectTransform scrollRectT = scrollObj.GetComponent<RectTransform>();
+            scrollRectT.anchorMin = new Vector2(0f, 0f);
+            scrollRectT.anchorMax = new Vector2(1f, 1f);
+            scrollRectT.offsetMin = new Vector2(16f, 96f);
+            scrollRectT.offsetMax = new Vector2(-52f, -64f);
+            ScrollRect scroll = scrollObj.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+
+            GameObject viewportObj = new GameObject("RouteConfirmViewport",
+                typeof(RectTransform));
+            viewportObj.transform.SetParent(scrollObj.transform, false);
+            RectTransform viewportRect = viewportObj.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportObj.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportObj.AddComponent<RectMask2D>();
+
+            GameObject contentObj = new GameObject("RouteConfirmContent",
+                typeof(RectTransform));
+            contentObj.transform.SetParent(viewportObj.transform, false);
+            routeConfirmContentRect =
+                contentObj.GetComponent<RectTransform>();
+            routeConfirmContentRect.anchorMin = new Vector2(0f, 1f);
+            routeConfirmContentRect.anchorMax = new Vector2(1f, 1f);
+            routeConfirmContentRect.pivot = new Vector2(0.5f, 1f);
+            routeConfirmContentRect.anchoredPosition = Vector2.zero;
+            routeConfirmContentRect.sizeDelta = new Vector2(0f, 0f);
+
+            routeConfirmText = CreateLabel(contentObj.transform, "", 19);
+            RectTransform bodyRect = routeConfirmText.rectTransform;
+            bodyRect.anchorMin = new Vector2(0f, 1f);
+            bodyRect.anchorMax = new Vector2(1f, 1f);
+            bodyRect.pivot = new Vector2(0.5f, 1f);
+            bodyRect.anchoredPosition = new Vector2(0f, -8f);
+            bodyRect.sizeDelta = new Vector2(-16f, 0f);
+            routeConfirmText.alignment = TextAnchor.UpperLeft;
+
+            GameObject scrollbarObj = new GameObject("RouteConfirmScrollbar",
+                typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            scrollbarObj.transform.SetParent(panelObj.transform, false);
+            RectTransform scrollbarRect = scrollbarObj.GetComponent<RectTransform>();
+            scrollbarRect.anchorMin = new Vector2(1f, 0f);
+            scrollbarRect.anchorMax = new Vector2(1f, 1f);
+            scrollbarRect.pivot = new Vector2(1f, 0.5f);
+            scrollbarRect.offsetMin = new Vector2(-44f, 96f);
+            scrollbarRect.offsetMax = new Vector2(-16f, -64f);
+            Image scrollbarImage = scrollbarObj.GetComponent<Image>();
+            scrollbarImage.color = new Color(0.16f, 0.18f, 0.24f, 0.90f);
+            Scrollbar scrollbar = scrollbarObj.GetComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            GameObject handleObj = new GameObject("RouteConfirmScrollbarHandle",
+                typeof(RectTransform), typeof(Image));
+            handleObj.transform.SetParent(scrollbarObj.transform, false);
+            RectTransform handleRect = handleObj.GetComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            Image handleImage = handleObj.GetComponent<Image>();
+            handleImage.color = new Color(0.85f, 0.68f, 0.25f, 1f);
+            scrollbar.handleRect = handleRect;
+            scrollbar.targetGraphic = handleImage;
+            ColorBlock scrollbarColors = scrollbar.colors;
+            scrollbarColors.normalColor = new Color(0.85f, 0.68f, 0.25f, 1f);
+            scrollbarColors.highlightedColor = new Color(0.95f, 0.78f, 0.35f, 1f);
+            scrollbarColors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            scrollbarColors.disabledColor = new Color(0.40f, 0.42f, 0.48f, 0.80f);
+            scrollbar.colors = scrollbarColors;
+
+            scroll.viewport = viewportRect;
+            scroll.content = routeConfirmContentRect;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility =
+                ScrollRect.ScrollbarVisibility.Permanent;
+            scroll.verticalScrollbarSpacing = 0f;
+            routeConfirmScroll = scroll;
+
+            Button travelButton = CreateGalaxyMapTextButton(
+                panelObj.transform, "RouteConfirmTravel", "TRAVEL", 22,
+                new Vector2(240f, 64f));
+            RectTransform travelRect =
+                travelButton.GetComponent<RectTransform>();
+            travelRect.anchorMin = new Vector2(0.5f, 0f);
+            travelRect.anchorMax = new Vector2(0.5f, 0f);
+            travelRect.pivot = new Vector2(0.5f, 0f);
+            travelRect.anchoredPosition = new Vector2(-140f, 20f);
+            ColorBlock travelColors = travelButton.colors;
+            travelColors.normalColor = new Color(0.16f, 0.45f, 0.20f, 0.95f);
+            travelColors.highlightedColor =
+                new Color(0.22f, 0.58f, 0.26f, 0.95f);
+            travelColors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            travelButton.colors = travelColors;
+            Image travelImage = travelButton.GetComponent<Image>();
+            if (travelImage != null)
+            {
+                travelImage.color = travelColors.normalColor;
+            }
+            travelButton.onClick.AddListener(OnRouteConfirmYes);
+
+            Button cancelButton = CreateGalaxyMapTextButton(
+                panelObj.transform, "RouteConfirmCancel", "CANCEL", 22,
+                new Vector2(240f, 64f));
+            RectTransform cancelRect =
+                cancelButton.GetComponent<RectTransform>();
+            cancelRect.anchorMin = new Vector2(0.5f, 0f);
+            cancelRect.anchorMax = new Vector2(0.5f, 0f);
+            cancelRect.pivot = new Vector2(0.5f, 0f);
+            cancelRect.anchoredPosition = new Vector2(140f, 20f);
+            cancelButton.onClick.AddListener(OnRouteConfirmNo);
+
+            routeConfirmObj.SetActive(false);
+        }
+
+        // v550: ask before a normal-space / jump-gate Galaxy
+        // Map trip, route listed. TRAVEL runs onYes (the old
+        // proceed path); CANCEL dismisses only this dialog.
+        private void ShowRouteConfirm(Transform parent,
+            string title, string body, System.Action onYes)
+        {
+            if (routeConfirmObj == null)
+            {
+                try { BuildRouteConfirm(); }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] BuildRouteConfirm failed: "
+                        + e.GetType().Name + ": " + e.Message);
+                }
+            }
+            if (routeConfirmObj == null || routeConfirmText == null
+                || routeConfirmTitle == null)
+            {
+                onYes();
+                return;
+            }
+            routeConfirmYes = onYes;
+            routeConfirmTitle.text = title;
+            routeConfirmText.text = body;
+            if (parent != null)
+            {
+                routeConfirmObj.transform.SetParent(parent, false);
+            }
+            routeConfirmObj.transform.SetAsLastSibling();
+            routeConfirmObj.SetActive(true);
+            // Size the scroll content to the wrapped route
+            // text, then start scrolled to the top.
+            Canvas.ForceUpdateCanvases();
+            float bodyHeight = routeConfirmText.preferredHeight;
+            RectTransform bodyRect = routeConfirmText.rectTransform;
+            bodyRect.sizeDelta = new Vector2(-16f, bodyHeight);
+            if (routeConfirmContentRect != null)
+            {
+                routeConfirmContentRect.sizeDelta =
+                    new Vector2(0f, bodyHeight + 16f);
+                routeConfirmContentRect.anchoredPosition = Vector2.zero;
+            }
+            if (routeConfirmScroll != null)
+            {
+                routeConfirmScroll.velocity = Vector2.zero;
+                routeConfirmScroll.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void HideRouteConfirm()
+        {
+            routeConfirmYes = null;
+            if (routeConfirmObj != null)
+            {
+                routeConfirmObj.SetActive(false);
+            }
+        }
+
+        private void OnRouteConfirmYes()
+        {
+            AudioManager.PlayClick();
+            System.Action onYes = routeConfirmYes;
+            HideRouteConfirm();
+            if (onYes != null)
+            {
+                onYes();
+            }
+        }
+
+        private void OnRouteConfirmNo()
+        {
+            AudioManager.PlayClick();
+            HideRouteConfirm();
         }
 
         // KAHDOR tap: toggle the picker (same tap pattern as
@@ -11249,6 +11526,7 @@ namespace Groundfire
             // photo mode close the map directly).
             HideGalaxyTravelPrompt();
             HideKhadorConfirm();
+            HideRouteConfirm();
             if (galaxyMapPicker != null)
             {
                 galaxyMapPicker.SetActive(false);
@@ -12953,6 +13231,30 @@ namespace Groundfire
                 VoidBoss.BuildGateTo(world);
                 return;
             }
+            // v550 (Jesse, 2026-12-25): show the route first
+            // and confirm before travelling — planet-to-planet
+            // / system-to-system without the Khador Drive
+            // always previews the systems passed through and
+            // the jump gates used. Same-world local trips are
+            // unchanged; the Void Boss system is Khador-only,
+            // so its refusal stays immediate. World / sub /
+            // Sol planet are captured at tap time.
+            TargetLockSystem.GalaxySubDestination sub =
+                galaxySubDestination;
+            int solPlanet = galaxyTravelPromptSolPlanet;
+            if (!ShowRouteConfirmIfNeeded(world, sub, solPlanet, false,
+                delegate
+                {
+                    ProceedGalaxyTravelNormalSpace(world, sub, solPlanet);
+                }))
+            {
+                ProceedGalaxyTravelNormalSpace(world, sub, solPlanet);
+            }
+        }
+
+        private void ProceedGalaxyTravelNormalSpace(WorldId world,
+            TargetLockSystem.GalaxySubDestination sub, int solPlanet)
+        {
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
             LeaveGarageForTravel();
@@ -12960,13 +13262,13 @@ namespace Groundfire
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
             {
-                if (galaxyTravelPromptSolPlanet >= 0)
+                if (solPlanet >= 0)
                 {
-                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 0, galaxySubDestination);
+                    lockSystem.BeginSolPlanetTravel(solPlanet, 0, sub);
                 }
                 else
                 {
-                    lockSystem.BeginGalaxyTravel(world, galaxySubDestination);
+                    lockSystem.BeginGalaxyTravel(world, sub);
                 }
             }
         }
@@ -12984,6 +13286,25 @@ namespace Groundfire
                 VoidBoss.BuildGateTo(world);
                 return;
             }
+            // v550 (Jesse, 2026-12-25): route preview +
+            // confirmation before travelling, as in
+            // OnGalaxyTravelNormalSpace above.
+            TargetLockSystem.GalaxySubDestination sub =
+                galaxySubDestination;
+            int solPlanet = galaxyTravelPromptSolPlanet;
+            if (!ShowRouteConfirmIfNeeded(world, sub, solPlanet, true,
+                delegate
+                {
+                    ProceedGalaxyTravelGates(world, sub, solPlanet);
+                }))
+            {
+                ProceedGalaxyTravelGates(world, sub, solPlanet);
+            }
+        }
+
+        private void ProceedGalaxyTravelGates(WorldId world,
+            TargetLockSystem.GalaxySubDestination sub, int solPlanet)
+        {
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
             LeaveGarageForTravel();
@@ -12991,15 +13312,59 @@ namespace Groundfire
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
             {
-                if (galaxyTravelPromptSolPlanet >= 0)
+                if (solPlanet >= 0)
                 {
-                    lockSystem.BeginSolPlanetTravel(galaxyTravelPromptSolPlanet, 1, galaxySubDestination);
+                    lockSystem.BeginSolPlanetTravel(solPlanet, 1, sub);
                 }
                 else
                 {
-                    lockSystem.BeginGateTrip(world, galaxySubDestination);
+                    lockSystem.BeginGateTrip(world, sub);
                 }
             }
+        }
+
+        // v550 (Jesse, 2026-12-25): the route confirmation
+        // gate for the two non-Khador Galaxy Map modes.
+        // True = the dialog is showing (TRAVEL runs onYes,
+        // CANCEL leaves the map + prompt open and nothing
+        // travels); false = no confirmation needed (same-
+        // world local trip, or the Khador-only Void Boss
+        // system either way) and the caller proceeds at
+        // once. A route-text failure also returns false —
+        // travelling as before beats dead-ending the trip.
+        private bool ShowRouteConfirmIfNeeded(WorldId world,
+            TargetLockSystem.GalaxySubDestination sub,
+            int solPlanet, bool useGates, System.Action onYes)
+        {
+            WorldId target = solPlanet >= 0
+                ? GalaxyTravel.SolPlanets[solPlanet].World : world;
+            if (target == GameManager.CurrentWorld
+                || target == WorldId.VoidBoss
+                || GameManager.CurrentWorld == WorldId.VoidBoss)
+            {
+                return false;
+            }
+            string body;
+            try
+            {
+                body = TargetLockSystem.BuildTravelRoutePreview(
+                    target, useGates, sub);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] BuildTravelRoutePreview failed: "
+                    + e.GetType().Name + ": " + e.Message);
+                return false;
+            }
+            string title = "ROUTE TO "
+                + (solPlanet >= 0
+                    ? GalaxyTravel.SolPlanets[solPlanet].Name
+                    : GalaxyTravel.DisplayName(world))
+                + (useGates ? " — JUMP GATES" : " — NORMAL SPACE");
+            Transform routeParent = galaxyMapPicker != null
+                ? galaxyMapPicker.transform.parent : null;
+            ShowRouteConfirm(routeParent, title, body, onYes);
+            return true;
         }
 
         private void OnGalaxyTravelKhador()

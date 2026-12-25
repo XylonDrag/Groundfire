@@ -6451,6 +6451,333 @@ namespace Groundfire
             return true;
         }
 
+        // v550 (Jesse, 2026-12-25): route preview for the
+        // Galaxy Map travel confirmation — whenever the user
+        // travels planet-to-planet / system-to-system WITHOUT
+        // the Khador Drive, the route is shown first (systems
+        // passed through, jump gates used) and the user
+        // confirms before travelling (MobileControls
+        // ShowRouteConfirm). Plain-language numbered legs
+        // mirroring the trip that will actually fly:
+        // normal space = Space Gate up (when not already in
+        // space), the StartCorridorLeg corridor straight
+        // east/west past every system whose space centre lies
+        // between origin and destination, then the arrival;
+        // jump gates = the AdvanceGateRoute simulation (entry
+        // corridor when this system has no gate, fly to this
+        // system's gate planet, PREVIOUS/NEXT SYSTEM hops the
+        // shorter way round the chain, NEARBY PLANET or a
+        // final normal-space leg when the destination system
+        // has no gate). Read-only: no trip state is touched.
+        public static string BuildTravelRoutePreview(
+            WorldId target, bool useGates,
+            GalaxySubDestination sub)
+        {
+            // Build #516: Black Hole is space-area only.
+            if (target == WorldId.BlackHole)
+            {
+                sub = GalaxySubDestination.SpaceArea;
+            }
+            WorldId current = GameManager.CurrentWorld;
+            bool inSpace = JumpGateSystem.IsInSpace;
+            string currentName = GalaxyTravel.DisplayName(current);
+            string targetName = GalaxyTravel.DisplayName(target);
+            string currentSystem = GalaxyTravel.SystemFor(current);
+            string targetSystem = GalaxyTravel.SystemFor(target);
+            List<string> legs = new List<string>();
+            string summary;
+            if (!useGates)
+            {
+                if (!inSpace)
+                {
+                    legs.Add("Space Gate from " + currentName
+                        + " up to " + currentSystem + " space.");
+                }
+                float fromX = JumpGateSystem.SpaceCenterXFor(current);
+                float toX = JumpGateSystem.SpaceCenterXFor(target);
+                float distanceKm = Mathf.Abs(toX - fromX) / 1000f;
+                legs.Add("Fly through normal space from "
+                    + currentSystem + " to " + targetSystem
+                    + " (about "
+                    + Mathf.RoundToInt(distanceKm).ToString("N0")
+                    + " km). No jump gates will be used.");
+                // Systems passed through: every homeworld whose
+                // space centre lies strictly between origin and
+                // destination on the corridor line, in travel
+                // order, system names deduped (the origin and
+                // destination systems are the endpoints, named
+                // above, so they are not listed again).
+                List<float> passedX = new List<float>();
+                List<string> passedNames = new List<string>();
+                for (int i = 0; i < GalaxyTravel.Homeworlds.Length; i++)
+                {
+                    WorldId world = GalaxyTravel.Homeworlds[i].Id;
+                    float x = JumpGateSystem.SpaceCenterXFor(world);
+                    bool between = fromX < toX
+                        ? (x > fromX && x < toX)
+                        : (x < fromX && x > toX);
+                    if (!between)
+                    {
+                        continue;
+                    }
+                    string system = GalaxyTravel.SystemFor(world);
+                    if (system == currentSystem
+                        || system == targetSystem)
+                    {
+                        continue;
+                    }
+                    passedX.Add(x);
+                    passedNames.Add(system);
+                }
+                // Sort by X in the direction of travel
+                // (insertion sort — the list is short).
+                for (int i = 1; i < passedX.Count; i++)
+                {
+                    float x = passedX[i];
+                    string name = passedNames[i];
+                    int j = i - 1;
+                    while (j >= 0 && (fromX < toX
+                        ? passedX[j] > x : passedX[j] < x))
+                    {
+                        passedX[j + 1] = passedX[j];
+                        passedNames[j + 1] = passedNames[j];
+                        j--;
+                    }
+                    passedX[j + 1] = x;
+                    passedNames[j + 1] = name;
+                }
+                List<string> passed = new List<string>();
+                for (int i = 0; i < passedNames.Count; i++)
+                {
+                    if (!passed.Contains(passedNames[i]))
+                    {
+                        passed.Add(passedNames[i]);
+                    }
+                }
+                summary = passed.Count == 0
+                    ? "Systems passed through: none — direct "
+                        + "flight, no systems in between."
+                    : "Systems passed through: "
+                        + string.Join(" -> ", passed.ToArray());
+            }
+            else
+            {
+                int currentSystemIndex =
+                    GalaxyTravel.SystemIndexFor(current);
+                int targetSystemIndex =
+                    GalaxyTravel.SystemIndexFor(target);
+                int routeSystem = JumpGateSystem
+                    .GateRouteSystemIndex(targetSystemIndex);
+                List<string> routeSystems = new List<string>();
+                routeSystems.Add(currentSystem);
+                int gatesUsed = 0;
+                if (currentSystemIndex < 0 || targetSystemIndex < 0
+                    || routeSystem < 0)
+                {
+                    legs.Add("Fly to the nearest jumpgate and "
+                        + "follow the gate prompts toward "
+                        + targetName + ".");
+                }
+                else
+                {
+                    WorldId currentGateWorld = JumpGateSystem
+                        .GateWorldForGalaxySystem(currentSystemIndex);
+                    int cursor = currentSystemIndex;
+                    bool finalCorridor = false;
+                    if (currentGateWorld == (WorldId)(-1))
+                    {
+                        // No jumpgate in this system: corridor
+                        // to the nearest gated system's gate
+                        // planet — the prev/next gated system
+                        // needing fewer hops onward, ties to
+                        // next (AdvanceGateRoute's exact pick).
+                        int prevEntry = JumpGateSystem
+                            .AdjacentGatedSystemIndex(
+                                currentSystemIndex, -1);
+                        int nextEntry = JumpGateSystem
+                            .AdjacentGatedSystemIndex(
+                                currentSystemIndex, 1);
+                        int prevHops = System.Math.Min(
+                            JumpGateSystem.GateChainSteps(
+                                prevEntry, routeSystem, 1),
+                            JumpGateSystem.GateChainSteps(
+                                prevEntry, routeSystem, -1));
+                        int nextHops = System.Math.Min(
+                            JumpGateSystem.GateChainSteps(
+                                nextEntry, routeSystem, 1),
+                            JumpGateSystem.GateChainSteps(
+                                nextEntry, routeSystem, -1));
+                        int entry = nextHops <= prevHops
+                            ? nextEntry : prevEntry;
+                        WorldId entryWorld = JumpGateSystem
+                            .GateWorldForGalaxySystem(entry);
+                        legs.Add("No jumpgate in " + currentSystem
+                            + " — "
+                            + (inSpace ? "" : "Space Gate from "
+                                + currentName + " up to space, then ")
+                            + "fly through normal space to the "
+                            + "nearest jumpgate at "
+                            + GalaxyTravel.DisplayName(entryWorld)
+                            + " ("
+                            + GalaxyTravel.Systems[entry].Name
+                            + ").");
+                        cursor = entry;
+                        if (routeSystems[routeSystems.Count - 1]
+                            != GalaxyTravel.Systems[entry].Name)
+                        {
+                            routeSystems.Add(
+                                GalaxyTravel.Systems[entry].Name);
+                        }
+                    }
+                    else if (currentSystemIndex == routeSystem
+                        && targetSystemIndex != currentSystemIndex)
+                    {
+                        // Destination system has no jumpgate and
+                        // this is the nearest gated system:
+                        // AdvanceGateRoute corridors straight
+                        // from here, no gate planet detour.
+                        legs.Add("No jumpgate in " + targetSystem
+                            + " — the nearest gate is here in "
+                            + currentSystem + ", so "
+                            + (inSpace ? "" : "take the Space Gate "
+                                + "from " + currentName
+                                + " up to space, then ")
+                            + "fly the final leg through normal "
+                            + "space from " + currentName + " to "
+                            + targetName + ".");
+                        finalCorridor = true;
+                    }
+                    else if (current != currentGateWorld)
+                    {
+                        legs.Add((inSpace ? "Fly" : "Space Gate from "
+                                + currentName + " up to "
+                                + currentSystem + " space, then fly")
+                            + " to the " + currentSystem
+                            + " jumpgate at "
+                            + GalaxyTravel.DisplayName(
+                                currentGateWorld) + ".");
+                    }
+                    else
+                    {
+                        legs.Add((inSpace ? "Fly" : "Space Gate from "
+                                + currentName + " up to "
+                                + currentSystem + " space, then fly")
+                            + " to the " + currentSystem
+                            + " jumpgate ring at " + currentName
+                            + ".");
+                    }
+                    // Gate hops, shorter way round the chain,
+                    // ties to NEXT SYSTEM (GateGuidanceDirection).
+                    int guard = 0;
+                    while (!finalCorridor && cursor != routeSystem
+                        && guard++ <= GalaxyTravel.Systems.Length + 2)
+                    {
+                        int nextSteps = JumpGateSystem
+                            .GateChainSteps(cursor, routeSystem, 1);
+                        int prevSteps = JumpGateSystem
+                            .GateChainSteps(cursor, routeSystem, -1);
+                        int direction = nextSteps <= prevSteps ? 1 : -1;
+                        int next = JumpGateSystem
+                            .AdjacentGatedSystemIndex(cursor, direction);
+                        WorldId cursorGateWorld = JumpGateSystem
+                            .GateWorldForGalaxySystem(cursor);
+                        WorldId nextGateWorld = JumpGateSystem
+                            .GateWorldForGalaxySystem(next);
+                        legs.Add("Jump gate: at the "
+                            + GalaxyTravel.Systems[cursor].Name
+                            + " gate ("
+                            + GalaxyTravel.DisplayName(cursorGateWorld)
+                            + ") choose "
+                            + (direction > 0
+                                ? "NEXT SYSTEM" : "PREVIOUS SYSTEM")
+                            + " — jump to "
+                            + GalaxyTravel.Systems[next].Name
+                            + " (gate at "
+                            + GalaxyTravel.DisplayName(nextGateWorld)
+                            + ").");
+                        gatesUsed++;
+                        cursor = next;
+                        routeSystems.Add(
+                            GalaxyTravel.Systems[next].Name);
+                    }
+                    if (!finalCorridor
+                        && routeSystem != targetSystemIndex)
+                    {
+                        WorldId routeGateWorld = JumpGateSystem
+                            .GateWorldForGalaxySystem(routeSystem);
+                        legs.Add("No jumpgate in " + targetSystem
+                            + " — fly the final leg through normal "
+                            + "space from "
+                            + GalaxyTravel.DisplayName(routeGateWorld)
+                            + " ("
+                            + GalaxyTravel.Systems[routeSystem].Name
+                            + ") to " + targetName + ".");
+                        routeSystems.Add(targetSystem);
+                    }
+                    else if (!finalCorridor
+                        && target != JumpGateSystem
+                            .GateWorldForGalaxySystem(
+                                targetSystemIndex))
+                    {
+                        // Same-system trips land here too: via
+                        // the gate planet, then NEARBY PLANET.
+                        legs.Add("At the " + targetSystem
+                            + " jumpgate choose NEARBY PLANET "
+                            + targetName + " and fly within "
+                            + targetSystem + " to " + targetName
+                            + ".");
+                        gatesUsed++;
+                    }
+                    if (finalCorridor)
+                    {
+                        routeSystems.Add(targetSystem);
+                    }
+                }
+                summary = "Systems on this route: "
+                    + string.Join(" -> ", routeSystems.ToArray())
+                    + "\nJump gates used: " + gatesUsed;
+            }
+            legs.Add(RouteArrivalLeg(targetName, sub));
+            System.Text.StringBuilder text =
+                new System.Text.StringBuilder();
+            text.Append("From ").Append(currentName)
+                .Append(" (").Append(currentSystem)
+                .Append(") to ").Append(targetName)
+                .Append(" (").Append(targetSystem).Append(").\n");
+            text.Append(useGates
+                ? "Route: use jump gates.\n\n"
+                : "Route: fly through normal space.\n\n");
+            for (int i = 0; i < legs.Count; i++)
+            {
+                text.Append(i + 1).Append(". ")
+                    .Append(legs[i]).Append("\n");
+            }
+            text.Append("\n").Append(summary);
+            text.Append("\n\nTravel this route?");
+            return text.ToString();
+        }
+
+        // v550: the route preview's closing leg — where the
+        // trip ends, in the sub-destination's own words.
+        private static string RouteArrivalLeg(string targetName,
+            GalaxySubDestination sub)
+        {
+            switch (sub)
+            {
+                case GalaxySubDestination.PlanetSky:
+                    return "Arrive in the sky over " + targetName + ".";
+                case GalaxySubDestination.SpaceArea:
+                    return "Arrive in the space area at "
+                        + targetName + ".";
+                case GalaxySubDestination.SpaceStation:
+                    return "Arrive at the space station at "
+                        + targetName + " and dock.";
+                default:
+                    return "Fly down to " + targetName
+                        + " and land on the planet ground.";
+            }
+        }
+
         public void BeginGalaxyTravel(WorldId target,
             GalaxySubDestination sub)
         {
