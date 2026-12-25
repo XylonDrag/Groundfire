@@ -651,7 +651,10 @@ namespace Groundfire
             // 2026-12-01 (Jesse): stealth cloak — a cloaked player
             // cannot be acquired: stay patrolling while the player
             // is invisible (same as the NpcAI chase/attack gates).
-            if (playerTransform != null && playerDistance <= DetectionRange
+            // Enemy pursuit (Jesse 2026-12-25): raiders aggro
+            // from any distance / environment, not only inside
+            // DetectionRange.
+            if (playerTransform != null
                 && !EquipmentEffects.SignatureSuppresses(Faction)
                 && (playerController == null || !playerController.IsCloaked))
             {
@@ -696,11 +699,9 @@ namespace Groundfire
                 return;
             }
 
-            if (playerDistance > ChaseLoseRange)
-            {
-                CurrentState = RaiderState.Patrol;
-                return;
-            }
+            // Enemy pursuit (Jesse 2026-12-25): no chase-lose
+            // range -- a raider never drops the chase for
+            // distance, sky, space or sea.
 
             if (playerDistance <= AttackRange && HasLineOfSight())
             {
@@ -770,9 +771,7 @@ namespace Groundfire
             {
                 if (playerDistance > AttackExitRange || loseSightTimer > 1f)
                 {
-                    CurrentState = playerDistance > ChaseLoseRange
-                        ? RaiderState.Patrol
-                        : RaiderState.Chase;
+                    CurrentState = RaiderState.Chase;
                     return;
                 }
                 BeginPass();
@@ -910,11 +909,9 @@ namespace Groundfire
         {
             fleeTimer -= dt;
 
-            if (!IsVex && playerTransform != null && playerDistance >= DespawnDistance)
-            {
-                Despawn();
-                return;
-            }
+            // Enemy pursuit (Jesse 2026-12-25): a fleeing raider
+            // no longer despawns at distance -- it flees once,
+            // then comes back after the player.
 
             if (fleeTimer <= 0f)
             {
@@ -924,7 +921,7 @@ namespace Groundfire
                 // 2026-12-01 (Jesse): stealth cloak — a fleeing
                 // raider never re-engages a cloaked player; it
                 // patrols instead.
-                CurrentState = playerTransform != null && playerDistance <= DetectionRange
+                CurrentState = playerTransform != null
                     && (playerController == null || !playerController.IsCloaked)
                     ? RaiderState.Chase
                     : RaiderState.Patrol;

@@ -2418,10 +2418,13 @@ namespace Groundfire
             {
                 return false;
             }
-            if (playerTransform == null
-                || (IsWater
-                    ? Vector3.Distance(transform.position, playerTransform.position)
-                    : FlatDistance(transform.position, playerTransform.position)) > AttackRange)
+            // Enemy pursuit (Jesse 2026-12-25): a Hostile-standing
+            // faction NPC comes after the player from ANY distance
+            // and in any environment -- space, land, sky or sea.
+            // The old 20 m on-sight gate meant enemies only aggroed
+            // once already in firing range. Cloak / Signature /
+            // Kaamo-neutral rules above still apply.
+            if (playerTransform == null)
             {
                 return false;
             }
@@ -2878,12 +2881,13 @@ namespace Groundfire
                     // ends and the player is still in range. Silent
                     // resume: no second toast, no re-heal —
                     // BecomeHostile already ran when it was provoked.
+                    // Enemy pursuit (Jesse 2026-12-25): re-engage
+                    // from any distance once the cloak ends, not
+                    // only inside 20 m.
                     if (wasHostile && !SignatureSuppressesMe()
                         && playerController != null
                         && !playerController.IsCloaked
-                        && playerTransform != null
-                        && (playerDistance <= AttackRange || IsVex
-                            || IsBlackHoleAlien))
+                        && playerTransform != null)
                     {
                         CurrentState = NpcState.Chase;
                         burstTimer = 0f;
@@ -3024,6 +3028,16 @@ namespace Groundfire
             // spawn at their marker wherever the player is and
             // must still be there when he travels to the fight.
             if (IsMissionNpc || IsVex)
+            {
+                FarTimer = 0f;
+                return;
+            }
+            // Enemy pursuit (Jesse 2026-12-25): a hostile NPC
+            // never far-despawns -- outrunning it, flying to the
+            // sky/space or diving into the sea does not shake it;
+            // it keeps coming until destroyed. Police keep their
+            // escape rule (all police far for PoliceEscapeTime).
+            if (IsHostile && !IsPolice)
             {
                 FarTimer = 0f;
                 return;
@@ -4464,11 +4478,11 @@ namespace Groundfire
                 CurrentState = NpcState.Wander;
                 return;
             }
-            if (playerController == null || !playerController.IsDiving)
-            {
-                CurrentState = NpcState.Wander;
-                return;
-            }
+            // Enemy pursuit (Jesse 2026-12-25): no diving gate --
+            // a water hostile keeps after a surfaced / flying /
+            // landed player too (depth stays clamped under the
+            // surface by MoveWaterToPoint, so it hunts along the
+            // shore/surface toward him instead of giving up).
 
             bool hasSight = HasLineOfSight();
             if (hasSight)
@@ -4546,11 +4560,11 @@ namespace Groundfire
             // the player is out of the sub's world — it drops
             // back to the dive/ascend wander loop instead of
             // chasing a target it can never reach.
-            if (IsWater && (playerController == null || !playerController.IsDiving))
-            {
-                CurrentState = NpcState.Wander;
-                return;
-            }
+            // Enemy pursuit (Jesse 2026-12-25): the old water
+            // gate (only hunt a DIVING player) is gone -- a water
+            // hostile chases the player on land, in the sky, in
+            // space or at sea, swimming to the closest water
+            // toward him (ocean/depth clamps still apply).
 
             // 2026-12-05 (build #149 — Void homeworld): a space
             // NPC only hunts a player who is IN SPACE — the
@@ -4564,11 +4578,13 @@ namespace Groundfire
             // a space NPC only ever exists while CurrentWorld
             // is Void or Vossk, so "in space" here means Void
             // or Vossk space — build #255.)
-            if (IsSpaceNpc && !JumpGateSystem.IsInSpace)
-            {
-                CurrentState = NpcState.Wander;
-                return;
-            }
+            // Enemy pursuit (Jesse 2026-12-25): the old space
+            // gate (only hunt a player IN SPACE) is gone -- a
+            // space hostile keeps after the player wherever he
+            // goes; the space-box clamp holds it at the box edge
+            // nearest him while he is planetside, still in Chase,
+            // so it is coming for him the moment he is back in
+            // reach instead of wandering off.
 
             // Build #527 (v519, Jesse): Vex never waits to close
             // to 20 m — he lines up a fly-by pass from wherever
@@ -4675,12 +4691,10 @@ namespace Groundfire
             // gap. passActive is cleared with the state change
             // so the half-run pass cannot resume from a stale
             // line when the player comes back.
-            if (IsSpaceNpc && !JumpGateSystem.IsInSpace)
-            {
-                CurrentState = NpcState.Wander;
-                passActive = false;
-                return;
-            }
+            // Enemy pursuit (Jesse 2026-12-25): no space gate in
+            // Attack either (see UpdateChase) -- the pass/chase
+            // continues toward the player in any environment;
+            // firing still needs the 20 m range + line of sight.
 
             // 2026-11-30 (Jesse): flying hostiles make GoF2 attack
             // passes instead of parking above the player. Ground

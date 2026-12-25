@@ -6124,7 +6124,11 @@ namespace Groundfire
                     ? npc.FarTimer < HostileFarDespawnTime
                     : Vector3.Distance(npc.transform.position, playerPos)
                         <= ProximityBubbleRadius * 2f;
-                if (!domainOk || !near)
+                // Enemy pursuit (Jesse 2026-12-25): a hostile
+                // proximity NPC is never dropped for changing
+                // domain (land/sky/space/sea) or distance -- it
+                // keeps coming after the player.
+                if (!npc.IsHostile && (!domainOk || !near))
                 {
                     if (stale == null)
                     {
