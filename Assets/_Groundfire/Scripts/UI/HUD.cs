@@ -2842,7 +2842,7 @@ namespace Groundfire
             boxRect.sizeDelta = new Vector2(620f, 300f);
 
             Text title = CreateText(boxObj.transform, "SkyCeilingTitle",
-                "1,000 ft — climb to space?", 26, AccentColor,
+                "ALT 1,000 — climb to space?", 26, AccentColor,
                 TextAnchor.MiddleCenter);
             RectTransform titleRect = title.rectTransform;
             titleRect.anchorMin = new Vector2(0.5f, 0.5f);

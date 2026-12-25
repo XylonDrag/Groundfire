@@ -214,17 +214,21 @@ namespace Groundfire
         // UpdateSkyCeilingPrompt below.
         public const float FlyMaxAltitude = 1000f;
         // Build #468 (Jesse): leaving space for a planet must
-        // not ask "fly to space?" — the prompt only fires when
-        // the ship climbs back up to 1,000 FEET. ALT is in
-        // metres, so the trigger is 1,000 x 0.3048 = 304.8 m.
-        // It arms only after the ship has been below the
-        // rearm altitude (290 m, a small hysteresis under the
-        // trigger) in the sky: planet entry at the 1,000 m
-        // sky top, descent, terrain dips pushing ALT back up,
-        // and cruising above 1,000 ft never pop it. Answering
-        // NO disarms until the ship drops below rearm again.
-        public const float SkyCeilingPromptAltitude = 304.8f;
-        public const float SkyCeilingPromptRearmAltitude = 290f;
+        // not ask "fly to space?" — the prompt only fires on
+        // a manual climb back up to the top of the sky.
+        // Build #541 (Jesse, 2026-12-24): the trigger is ALT
+        // 1,000 on the readout (the 1,000 m sky ceiling), NOT
+        // 1,000 feet converted to 304.8 m — that fired around
+        // ALT 374 on his phone. 999.5 because FollowAir clamps
+        // Y to groundY + 1,000 and the float subtraction can
+        // read 999.9999, which would never cross a literal
+        // 1,000; the readout rounds 999.5 to ALT 1,000. It arms
+        // only after the ship has been below the rearm altitude
+        // (950 m) in the sky: planet entry at the sky top,
+        // descent, and cruising at the ceiling never pop it.
+        // Answering NO disarms until below rearm again.
+        public const float SkyCeilingPromptAltitude = 999.5f;
+        public const float SkyCeilingPromptRearmAltitude = 950f;
         public const float FlyMaxPitchAngle = 30f;
         public const float FlyPitchSlewRate = 90f;
         public const float FlyPitchLoopRate = 90f;
@@ -8682,18 +8686,19 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Build #392/#468 (Jesse): climbing back up to
-        /// 1,000 ft (304.8 m) asks "Do you want to fly to
+        /// Build #392/#468/#541 (Jesse): climbing back up to
+        /// ALT 1,000 (the sky ceiling) asks "Do you want to fly to
         /// space?" — never on planet entry/descent. YES jumps to this
         /// world's orbit (JumpGateSystem.RequestSkyAscent — the
         /// ground gate's own TeleportToSpace route, loading
         /// screen and station arrival included); NO stays in
         /// the sky. Repeat handling: fires once per manual
         /// ascending crossing of SkyCeilingPromptAltitude
-        /// (304.8 m), then stays disarmed until the ship
-        /// descends below SkyCeilingPromptRearmAltitude
-        /// (290 m) and climbs back — planet entry at the sky
-        /// top, descent, and cruising above 1,000 ft never
+        /// (999.5 m, ALT 1,000 on the readout), then stays
+        /// disarmed until the ship descends below
+        /// SkyCeilingPromptRearmAltitude (950 m) and climbs
+        /// back — planet entry at the sky top, descent, and
+        /// cruising at the ceiling never
         /// pop the display.
         /// Arrivals at the top of the sky never fire it
         /// (SyncHeading disarms; a crossing, not mere presence

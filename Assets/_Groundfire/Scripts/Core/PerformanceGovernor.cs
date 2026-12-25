@@ -1,0 +1,197 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Build #541 (Jesse, 2026-12-24): "Need double the
+    /// framerate ability, lagging."
+    ///
+    /// Root cause found first: nothing in the project ever set
+    /// Application.targetFrameRate. On Android Unity's platform
+    /// default caps the game at 30 fps no matter how fast the
+    /// phone is, so Jesse's 120 Hz S25 Ultra was being held to
+    /// 30. This governor now:
+    ///
+    /// 1. Raises the frame-rate cap to the display's own refresh
+    ///    rate (clamped 60..120) and keeps vSync off, so the
+    ///    game can actually run at 60-120 fps.
+    /// 2. Adapts URP render scale / MSAA on a quality ladder so
+    ///    heavy scenes (Black Hole arena, towns, 60-fighter
+    ///    fights) hold a smooth frame rate instead of lagging:
+    ///    sustained fps under the floor steps DOWN one rung
+    ///    (render scale first, then MSAA 4x -> 2x -> 1x);
+    ///    sustained headroom steps back UP, so quiet scenes
+    ///    return to full resolution + 4x MSAA on their own.
+    ///    Very high-resolution phones start one or two rungs
+    ///    down instead of spending their first seconds lagging
+    ///    at full QHD+ with HDR + 4x MSAA.
+    /// 3. Caps Time.maximumDeltaTime at 0.1 s (Unity default
+    ///    0.333 s): after a hitch the physics/AI catch-up burst
+    ///    was up to a third of a second of steps in one frame,
+    ///    which reads as a second, worse stutter.
+    ///
+    /// No gameplay content changes. Hitches (loading, travel,
+    /// save writes) and paused time never trigger a step down:
+    /// frames longer than 0.25 s are ignored and sampling
+    /// pauses while timeScale is 0.
+    /// </summary>
+    public class PerformanceGovernor : MonoBehaviour
+    {
+        // Quality ladder, best first: (URP render scale, MSAA).
+        private static readonly float[] LadderScale =
+            { 1.00f, 0.92f, 0.85f, 0.78f, 0.70f, 0.63f, 0.56f };
+        private static readonly int[] LadderMsaa =
+            { 4, 4, 2, 2, 2, 1, 1 };
+
+        private const float SampleWindowSeconds = 0.75f;
+        private const float ChangeCooldownSeconds = 1.5f;
+        private const float HitchFrameSeconds = 0.25f;
+
+        private static PerformanceGovernor instance;
+
+        private UniversalRenderPipelineAsset urpAsset;
+        private int ladderLevel;
+        private float refreshRate = 60f;
+        private float sampleTime;
+        private int sampleFrames;
+        private float cooldownUntil;
+        private int headroomWindows;
+
+        [RuntimeInitializeOnLoadMethod(
+            RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Boot()
+        {
+            // Frame-rate cap: the display's own refresh rate.
+            // Screen.currentResolution can report 0 very early
+            // on some Android builds; 60 is the safe floor.
+            double refresh = 0.0;
+            try
+            {
+                refresh = Screen.currentResolution
+                    .refreshRateRatio.value;
+            }
+            catch
+            {
+                refresh = 0.0;
+            }
+            int cap = refresh > 1.0
+                ? Mathf.Clamp(Mathf.RoundToInt((float)refresh),
+                    60, 120)
+                : 60;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = cap;
+            Time.maximumDeltaTime = 0.1f;
+
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("PerformanceGovernor");
+            DontDestroyOnLoad(go);
+            instance = go.AddComponent<PerformanceGovernor>();
+            instance.refreshRate = cap;
+        }
+
+        private void Start()
+        {
+            urpAsset = GraphicsSettings.currentRenderPipeline
+                as UniversalRenderPipelineAsset;
+            if (urpAsset == null)
+            {
+                urpAsset = QualitySettings.renderPipeline
+                    as UniversalRenderPipelineAsset;
+            }
+            // Start rung by pixel count: full-res HDR + 4x MSAA
+            // at QHD+ (4M+ px) is the heaviest common case.
+            long pixels = (long)Screen.width * Screen.height;
+            ladderLevel = pixels > 3500000L ? 2
+                : pixels > 2200000L ? 1 : 0;
+            ApplyLadder();
+            cooldownUntil = Time.unscaledTime + 2f;
+            Debug.Log("[Performance] cap " + refreshRate
+                + " fps, " + Screen.width + "x" + Screen.height
+                + ", ladder rung " + ladderLevel
+                + " (renderScale " + LadderScale[ladderLevel]
+                + ", MSAA " + LadderMsaa[ladderLevel] + "x)");
+        }
+
+        private void ApplyLadder()
+        {
+            if (urpAsset == null)
+            {
+                return;
+            }
+            urpAsset.renderScale = LadderScale[ladderLevel];
+            urpAsset.msaaSampleCount = LadderMsaa[ladderLevel];
+        }
+
+        private void Update()
+        {
+            if (urpAsset == null || Time.timeScale <= 0f)
+            {
+                return;
+            }
+            float dt = Time.unscaledDeltaTime;
+            if (dt <= 0f || dt > HitchFrameSeconds)
+            {
+                // Loading / travel / save hitch: not a verdict
+                // on steady-state frame rate.
+                return;
+            }
+            sampleTime += dt;
+            sampleFrames++;
+            if (sampleTime < SampleWindowSeconds)
+            {
+                return;
+            }
+            float fps = sampleFrames / sampleTime;
+            sampleTime = 0f;
+            sampleFrames = 0;
+            if (Time.unscaledTime < cooldownUntil)
+            {
+                return;
+            }
+            float floorFps = Mathf.Min(52f, refreshRate * 0.85f);
+            float headroomFps = Mathf.Min(72f, refreshRate * 0.96f);
+            if (fps < floorFps
+                && ladderLevel < LadderScale.Length - 1)
+            {
+                ladderLevel++;
+                headroomWindows = 0;
+                ApplyLadder();
+                cooldownUntil = Time.unscaledTime
+                    + ChangeCooldownSeconds;
+                Debug.Log("[Performance] " + fps.ToString("0")
+                    + " fps: stepped down to rung " + ladderLevel
+                    + " (renderScale " + LadderScale[ladderLevel]
+                    + ", MSAA " + LadderMsaa[ladderLevel] + "x)");
+            }
+            else if (fps > headroomFps && ladderLevel > 0)
+            {
+                // Two good windows in a row before stepping
+                // back up, so borderline scenes don't oscillate.
+                headroomWindows++;
+                if (headroomWindows >= 2)
+                {
+                    ladderLevel--;
+                    headroomWindows = 0;
+                    ApplyLadder();
+                    cooldownUntil = Time.unscaledTime
+                        + ChangeCooldownSeconds;
+                    Debug.Log("[Performance] " + fps.ToString("0")
+                        + " fps: stepped up to rung " + ladderLevel
+                        + " (renderScale "
+                        + LadderScale[ladderLevel]
+                        + ", MSAA " + LadderMsaa[ladderLevel]
+                        + "x)");
+                }
+            }
+            else
+            {
+                headroomWindows = 0;
+            }
+        }
+    }
+}
