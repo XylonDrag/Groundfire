@@ -319,6 +319,11 @@ namespace Groundfire
                     Add(FactionId.MidorianConfederation, 10);
                     break;
                 default:
+                    if (step >= StoryCampaign.FirstStep)
+                    {
+                        Add(FactionId.MidorianConfederation, 2);
+                        Add(FactionId.Voids, -2);
+                    }
                     break;
             }
         }

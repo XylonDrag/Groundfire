@@ -4831,6 +4831,33 @@ namespace Groundfire
                 }
                 return EngagePoint(vexTarget, "VEX");
             }
+            if (StoryCampaign.IsCampaignMission(mission))
+            {
+                WorldId missionWorld = mission.progress < 2
+                    ? StoryCampaign.LegWorld(mission.storyStep,
+                        mission.progress)
+                    : StoryCampaign.DestinationWorld(mission.storyStep);
+                if (missionWorld != GameManager.CurrentWorld)
+                {
+                    if (MobileControls.Instance != null
+                        && MobileControls.Instance.OpenGalaxyMapAtMission(
+                            missionWorld))
+                    {
+                        return true;
+                    }
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage(mission.title
+                            + " - travel to "
+                            + GalaxyTravel.DisplayName(missionWorld)
+                            + " first: Galaxy Map or Khador Drive, then "
+                            + "DEST.", 5f);
+                    }
+                    return false;
+                }
+                return EngagePoint(mission.TargetPosition(),
+                    mission.title);
+            }
             bool secondPhase = mission.hasSecondPhase && mission.secondPhaseActive;
             if (mission.type == MissionType.Delivery && !secondPhase)
             {

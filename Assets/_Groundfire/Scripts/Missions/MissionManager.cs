@@ -434,7 +434,7 @@ namespace Groundfire
         /// out of MakeDelivery so the local and cross-world picks
         /// share one source of truth.
         /// </summary>
-        private static int BaseTownFor(WorldId world)
+        public static int BaseTownFor(WorldId world)
         {
             // 2026-12-12 (build #377 — Sol planet worlds):
             // Mercury (563) .. Pluto (731), 28 towns each —
@@ -970,6 +970,10 @@ namespace Groundfire
             for (int i = activeMissions.Count - 1; i >= 0; i--)
             {
                 MissionInstance mission = activeMissions[i];
+                if (StoryCampaign.IsCampaignMission(mission))
+                {
+                    continue;
+                }
                 switch (mission.type)
                 {
                     case MissionType.Escort:
@@ -1617,6 +1621,10 @@ namespace Groundfire
             for (int i = activeMissions.Count - 1; i >= 0; i--)
             {
                 MissionInstance mission = activeMissions[i];
+                if (StoryCampaign.IsCampaignMission(mission))
+                {
+                    continue;
+                }
                 bool cargoSettle = mission.type == MissionType.Delivery
                     || mission.type == MissionType.CommodityRequest
                     || mission.type == MissionType.BlockadeRun;
@@ -1678,6 +1686,10 @@ namespace Groundfire
             for (int i = activeMissions.Count - 1; i >= 0; i--)
             {
                 MissionInstance mission = activeMissions[i];
+                if (StoryCampaign.IsCampaignMission(mission))
+                {
+                    continue;
+                }
                 if (mission.type != MissionType.Scan
                     && mission.type != MissionType.MissingFolder
                     && mission.type != MissionType.Rescue)
@@ -1734,6 +1746,10 @@ namespace Groundfire
             for (int i = 0; i < activeMissions.Count; i++)
             {
                 MissionInstance mission = activeMissions[i];
+                if (StoryCampaign.IsCampaignMission(mission))
+                {
+                    continue;
+                }
                 bool cargoType = mission.type == MissionType.Delivery
                     || mission.type == MissionType.CommodityRequest
                     || mission.type == MissionType.BlockadeRun
@@ -1778,6 +1794,15 @@ namespace Groundfire
             if (changed)
             {
                 RefreshObjectives();
+            }
+        }
+
+        /// <summary>Story campaign director completion entry point.</summary>
+        public void CompleteCampaignMission(MissionInstance mission)
+        {
+            if (mission != null && activeMissions.Contains(mission))
+            {
+                CompleteMission(mission);
             }
         }
 
@@ -1895,7 +1920,7 @@ namespace Groundfire
         /// swapped out so replay progress cannot touch them.</summary>
         public bool StartReplayMission(int step)
         {
-            if (IsReplayingMission || step < 1 || step > 7
+            if (IsReplayingMission || step < 1 || step > StoryCampaign.LastStep
                 || StoryManager.Instance == null
                 || step > StoryManager.Instance.StoryStep)
                 return false;

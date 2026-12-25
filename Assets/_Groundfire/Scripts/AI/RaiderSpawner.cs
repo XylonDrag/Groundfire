@@ -408,6 +408,43 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// Story campaign spawn (v548): a named hostile at an exact
+        /// point in whatever world the player is in (bosses, wingmen
+        /// and pirate battle raiders). Like SpawnVex it bypasses
+        /// the ambient cap/world guards and never respawns; health is
+        /// the caller's scaled value.
+        /// </summary>
+        public GameObject SpawnCampaignRaider(Vector3 pos, string name,
+            float maxHealth, bool isBoss)
+        {
+            Vector3 spawnPosition = pos;
+            spawnPosition.y = TerrainGenerator.SampleHeight(pos.x, pos.z);
+            GameObject raiderObject = VehicleBuilder.BuildVehicle(
+                isBoss ? VehicleId.Mammoth : VehicleId.Duster, true);
+            if (raiderObject == null)
+            {
+                return null;
+            }
+            raiderObject.name = name;
+            raiderObject.transform.position = spawnPosition;
+            raiderObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+            RaiderAI raiderAI = raiderObject.GetComponent<RaiderAI>();
+            if (raiderAI == null)
+            {
+                raiderAI = raiderObject.AddComponent<RaiderAI>();
+            }
+            raiderAI.Setup(spawnPosition, -1, true, maxHealth);
+            raiderAI.ApplyDarkGlow(GameManager.CurrentWorld);
+            activeRaiders.Add(raiderAI);
+            if (garageHidden)
+            {
+                HideRaiderRenderers(raiderAI);
+            }
+            return raiderObject;
+        }
+
+        /// <summary>
         /// Called by RaiderAI.Die(). Removes the raider and schedules a
         /// replacement 20 s later at a different spawn point. Vex is
         /// never respawned by this path (story kill).

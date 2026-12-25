@@ -222,7 +222,10 @@ namespace Groundfire
     public enum MissionType { Delivery, Bounty, Scan,
         Escort, DestroyPirates, SpaceWaste, CommodityRequest,
         MissingFolder, AsteroidMining, Patrol, Rescue,
-        PassengerTransport, BlockadeRun, Salvage, Race }
+        PassengerTransport, BlockadeRun, Salvage, Race,
+        // Story campaign types APPENDED (v548, Jesse - never
+        // insert, int values are stored in saves).
+        Courier, PirateBattle, Boss, TestFlight }
 
     // 2026-11-29 garagevehicles: 17 converted GLB vehicles APPENDED (never
     // insert - the int values are stored in saves). Warthog = 20 and

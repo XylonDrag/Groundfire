@@ -169,6 +169,11 @@ namespace Groundfire
         /// <summary>target = the progress value that completes the mission.</summary>
         public static int TemplateTarget(MissionTemplate template)
         {
+            if (template.isStory
+                && StoryCampaign.IsCampaignStep(template.storyStep))
+            {
+                return StoryCampaign.TargetForStep(template.storyStep);
+            }
             switch (template.type)
             {
                 case MissionType.Delivery: return template.qty;
@@ -209,6 +214,10 @@ namespace Groundfire
         /// </summary>
         public Vector3 TargetPosition()
         {
+            if (isStory && StoryCampaign.IsCampaignStep(storyStep))
+            {
+                return StoryCampaignDirector.CurrentTargetFor(this);
+            }
             if (hasSecondPhase && secondPhaseActive)
             {
                 return secondPhasePos != Vector3.zero ? secondPhasePos : targetPos;
@@ -230,6 +239,10 @@ namespace Groundfire
         /// <summary>One-line tracker text, e.g. "Deliver 4 Food Rations  2/4".</summary>
         public string ProgressText()
         {
+            if (isStory && StoryCampaign.IsCampaignStep(storyStep))
+            {
+                return StoryCampaign.ProgressText(this);
+            }
             if (hasSecondPhase && secondPhaseActive)
             {
                 return secondPhaseLabel + "  " + secondProgress + "/" + secondTarget;
@@ -313,6 +326,10 @@ namespace Groundfire
             instance.secondPhasePos = instance.hasSecondPhase
                 ? new Vector3(300f + WorldData.WorldOffsetFor(WorldId.Terran), 0f, 100f)
                 : Vector3.zero; // build #407: Terran-local, render-space
+            if (save.isStory && StoryCampaign.IsCampaignStep(save.storyStep))
+            {
+                StoryCampaignDirector.Ensure();
+            }
             instance.scanTimer = save.type == MissionType.Scan ? save.progress : 0f;
             instance.lastScanSecond = -1;
             return instance;
@@ -1323,7 +1340,7 @@ namespace Groundfire
                 case MissionType.BlockadeRun: return "Blockade Run";
                 case MissionType.Salvage: return "Salvage";
                 case MissionType.Race: return "Race";
-                default: return type.ToString();
+                default: return StoryCampaign.TypeLabel(type);
             }
         }
 
@@ -1341,7 +1358,10 @@ namespace Groundfire
                     case 5: return "Siege of Iron Flats";
                     case 6: return "The Last Convoy";
                     case 7: return "Vex's Last Flight";
-                    default: return "Story Mission";
+                    default:
+                        return StoryCampaign.IsCampaignStep(storyStep)
+                            ? StoryCampaign.TitleForStep(storyStep)
+                            : "Story Mission";
                 }
             }
             switch (type)
@@ -1413,7 +1433,10 @@ namespace Groundfire
                         + TownName(from) + " to " + TownName(to)
                         + ", then deal with Vex when he ambushes you on the road — the Voids ride with him, and their wormholes open wherever he points.";
                     case 7: return "Battle Vex in his purple Flying Car and destroy his 10 Void Wingmen over the Rustport road.";
-                    default: return "Story mission.";
+                    default:
+                        return StoryCampaign.IsCampaignStep(storyStep)
+                            ? StoryCampaign.DescriptionForStep(storyStep)
+                            : "Story mission.";
                 }
             }
             switch (type)

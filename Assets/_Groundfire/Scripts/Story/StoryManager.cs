@@ -42,7 +42,7 @@ namespace Groundfire
         /// <summary>§10 API: story missions completed, 0–7.</summary>
         public int StoryStep { get; private set; }
 
-        public bool IsStoryComplete { get { return StoryStep >= 7; } }
+        public bool IsStoryComplete { get { return StoryStep >= StoryCampaign.LastStep; } }
 
         private void Awake()
         {
@@ -73,6 +73,10 @@ namespace Groundfire
         /// </summary>
         public static MissionTemplate BuildStoryTemplate(int step)
         {
+            if (StoryCampaign.IsCampaignStep(step))
+            {
+                return StoryCampaign.BuildTemplate(step);
+            }
             switch (step)
             {
                 case 1:
@@ -147,7 +151,7 @@ namespace Groundfire
         /// </summary>
         public void StartStoryMission(int step)
         {
-            if (step < 1 || step > 7)
+            if (step < 1 || step > StoryCampaign.LastStep)
             {
                 return;
             }
@@ -182,7 +186,7 @@ namespace Groundfire
         /// </summary>
         public void RetryPendingStep()
         {
-            if (StoryStep >= 7)
+            if (StoryStep >= StoryCampaign.LastStep)
             {
                 return;
             }
@@ -222,7 +226,7 @@ namespace Groundfire
                 gameManager.AutosaveGame();
             }
 
-            if (step >= 7)
+            if (step >= StoryCampaign.LastStep)
             {
                 PlayEnding();
                 return;
@@ -272,21 +276,21 @@ namespace Groundfire
             }
         }
 
-        /// <summary>§10 API. Ending beat on mission 6: +1000 cr bonus.</summary>
+        /// <summary>Ending beat on the final campaign mission: +250,000 cr bonus.</summary>
         public void PlayEnding()
         {
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
             {
-                gameManager.AddCredits(1000);
+                gameManager.AddCredits(250000);
             }
             string[] lines = new string[]
             {
-                "The convoy made it to Rustport. Every last crate, through raiders and a Void incursion. You did that, Keith.",
-                "Vex is down — his purple Flying Car and all ten Void Wingmen with him. But the wormholes are still opening over home planets, and every distress call in the galaxy is saying the same thing: the dragon ship is coming.",
-                "The council paid out: 50,000 credits for Vex and his Wingmen, plus your 1,000-credit bonus. Go buy yourself a new ship, Keith. Captain Sable and the Manticore Mercenaries send their regards — they know as well as I do that no fleet can stop what the Void built in secret.",
-                "Carla called while you were out. She said to tell you: come home safe, then go save everybody else. Every planet is calling your name, Keith.",
-                "— To be continued… —",
+                "The City Destroyer Prime is broken, Keith. Every section of the long story, every world that called for help — you answered all of them.",
+                "The Void Dragon is dead, the Black Hole is quiet, the incursions have stopped, and every faction in the galaxy owes you its home.",
+                "The council paid out: 250,000 credits. Captain Sable and the Manticore Mercenaries send their regards — the legend of Keith T. Maxwell just got a whole lot longer.",
+                "Carla called while you were out. She said to tell you: come home safe. This time, everybody else is already saved.",
+                "— THE END —",
             };
             if (DialogueUI.Instance != null)
             {
@@ -294,7 +298,7 @@ namespace Groundfire
             }
             if (HUD.Instance != null)
             {
-                HUD.Instance.ShowMessage("Story complete! Bonus +1000 cr — To be continued…", 6f);
+                HUD.Instance.ShowMessage("Story complete! Bonus +250,000 cr", 6f);
             }
         }
 
@@ -340,14 +344,20 @@ namespace Groundfire
         /// <summary>Save restore: set the completed-step count without dialogue.</summary>
         public void SetStoryStepForLoad(int step)
         {
-            StoryStep = Mathf.Clamp(step, 0, 7);
+            StoryStep = Mathf.Clamp(step, 0, StoryCampaign.LastStep);
             // Build #520: saves that finished The Last Convoy
             // before step 7 existed pick the Vex battle up on
             // load (missions are restored before this call).
             // AcceptMission rejects duplicates, so a save with
             // story_7 already active is untouched.
-            if (StoryStep == 6)
+            if (StoryStep == 6
+                || (StoryStep >= 7
+                    && StoryStep < StoryCampaign.LastStep))
             {
+                // Old saves that finished Vex (step 7) before the
+                // campaign existed pick step 8 up on load; a save
+                // with the campaign mission already active is
+                // untouched (AcceptMission rejects duplicates).
                 RetryPendingStep();
             }
         }
@@ -360,6 +370,34 @@ namespace Groundfire
 
         private void ShowStepIntroDialogue(int step)
         {
+            if (StoryCampaign.IsCampaignStep(step))
+            {
+                if (StoryCampaign.SlotOfStep(step) == 0
+                    && DialogueUI.Instance != null)
+                {
+                    DialogueUI.Instance.ShowDialogue(
+                        StoryCampaign.ContactForStep(step).ToUpper(),
+                        new string[]
+                        {
+                            "Keith, the next chapter is "
+                                + StoryCampaign.SectionNames[
+                                    StoryCampaign.SectionOfStep(step)]
+                                + " — 25 missions, every one of them "
+                                + "across the galaxy.",
+                            StoryCampaign.DescriptionForStep(step),
+                        }, null);
+                }
+                else if (HUD.Instance != null)
+                {
+                    HUD.Instance.ShowMessage("Story: "
+                        + StoryCampaign.TitleForStep(step)
+                        + " - travel to "
+                        + GalaxyTravel.DisplayName(
+                            StoryCampaign.LegWorld(step, 0))
+                        + " first (Galaxy Map / Khador Drive).", 6f);
+                }
+                return;
+            }
             if (DialogueUI.Instance == null)
             {
                 return;
@@ -426,6 +464,10 @@ namespace Groundfire
         /// </summary>
         private string StepCompleteSpeaker(int step)
         {
+            if (StoryCampaign.IsCampaignStep(step))
+            {
+                return StoryCampaign.ContactForStep(step).ToUpper();
+            }
             switch (step)
             {
                 case 3: return "KESS";
@@ -436,6 +478,22 @@ namespace Groundfire
 
         private string[] StepCompleteLines(int step)
         {
+            if (StoryCampaign.IsCampaignStep(step))
+            {
+                if (StoryCampaign.SlotOfStep(step)
+                    == StoryCampaign.MissionsPerSection - 1)
+                {
+                    return new string[]
+                    {
+                        StoryCampaign.SectionNames[
+                            StoryCampaign.SectionOfStep(step)]
+                            + " is complete, Keith — all 25 missions.",
+                        "The galaxy is still calling. The next chapter "
+                            + "starts now.",
+                    };
+                }
+                return null;
+            }
             switch (step)
             {
                 case 1:
@@ -477,6 +535,13 @@ namespace Groundfire
                     {
                         "The convoy made it, Keith — every crate. But Vex slipped away in a purple Flying Car, and Mara's scopes count ten Void ships forming up on him over the Rustport road.",
                         "He's calling you out by name. Finish him and his Void Wingmen, and the Rustjackals are done. The council put 50,000 credits on it — enough to buy yourself a new ship, Keith.",
+                    };
+                case 7:
+                    return new string[]
+                    {
+                        "Vex is down — his purple Flying Car and all ten Void Wingmen with him. But the wormholes are still opening over home planets, and every distress call in the galaxy is saying the same thing: the dragon ship is coming.",
+                        "The council paid out: 50,000 credits for Vex and his Wingmen. Go buy yourself a new ship, Keith. Then we start the real campaign: nine chapters of the long story, 25 missions in every one, across every known world — ending with the Void Dragon and whatever is coming through that Black Hole.",
+                        "Carla called while you were out. She said to tell you: come home safe, then go save everybody else. Every planet is calling your name, Keith.",
                     };
                 default:
                     return null;
