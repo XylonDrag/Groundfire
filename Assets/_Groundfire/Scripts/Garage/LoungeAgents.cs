@@ -587,6 +587,20 @@ namespace Groundfire
             int portraitIndex = PickPortraitIndex(race, town, slot, rng);
             agent.PortraitResource = PortraitResource(race, portraitIndex);
             agent.DetailPortraitResource = DetailPortraitResource(race, portraitIndex);
+            // Named GoF2 Terran agents Jesse has not updated
+            // (Gunant Breh especially, Tedanor, Longwei Zhou)
+            // show their ORIGINAL GoF2 profile picture instead
+            // of the TerranAlt rotation (Jesse v559). Random
+            // Terran agents keep Jesse's supplied pictures, and
+            // the supplied Vossk/Void/Nivelian/Midorian/Octopod
+            // pictures are untouched.
+            if (race == LoungeVoiceRace.TerranMale)
+            {
+                agent.PortraitResource =
+                    "Lounge/Portraits/Gof2_TerranMale";
+                agent.DetailPortraitResource =
+                    agent.PortraitResource;
+            }
             BuildOffer(agent, town, rng, slot);
             return agent;
         }

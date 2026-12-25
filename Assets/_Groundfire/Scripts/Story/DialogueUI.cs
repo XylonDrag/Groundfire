@@ -224,6 +224,23 @@ namespace Groundfire
                 case "MAREN":
                 case "MARENVALE":
                     return "VoicePortraits/Maren Vale";
+                // Named GoF2 characters Jesse has not updated
+                // show their ORIGINAL GoF2 profile picture
+                // (Jesse v559, Gunant especially). Keith, Carla
+                // and the supplied Vossk/Void/Nivelian/Midorian/
+                // Octopod/Terran pictures are untouched.
+                case "GUNANT":
+                case "GUNANTBREH":
+                case "TEDANOR":
+                case "LONGWEIZHOU":
+                    return "Lounge/Portraits/Gof2_TerranMale";
+                case "NEMORKALANT":
+                    return "Lounge/Portraits/Gof2_Vossk";
+                case "JELKALITHGOW":
+                    return "Lounge/Portraits/Gof2_Nivelian";
+                case "JAKKZOBOON":
+                case "UMNARZOBOON":
+                    return "Lounge/Portraits/Gof2_Bobolan";
                 case "PALOMA": return "VoicePortraits/Paloma";
                 case "ANNOUNCER": return "VoicePortraits/Announcer";
                 case "STATIONCONTROL":
@@ -758,17 +775,78 @@ namespace Groundfire
             int hash = SpeakerHash(speaker);
             string first = who.Split(' ')[0];
             bool female = IsFemaleSpeaker(first);
+            // Hero: one consistent, appropriate male voice on
+            // every line (Jesse v559) -- steady, warm, low.
             if (who == "KEITH" || who.StartsWith("KEITH")
                 || who == "DORIAN" || who.StartsWith("DORIAN"))
             {
-                pitch = 0.82f;
-                rate = 0.96f;
+                pitch = 0.80f;
+                rate = 0.95f;
                 return;
             }
             if (who == "VEX")
             {
                 pitch = 0.66f;
                 rate = 0.90f;
+                return;
+            }
+            // Known characters, matched to gender and species
+            // (Jesse v559): Carla/Mara/Sera/Maren women, Gunant
+            // an older Terran man, Kess a Grey (high, thin,
+            // quick), Orrux an Octopod (deep, slow).
+            if (who == "CARLA" || who.StartsWith("MAREN"))
+            {
+                pitch = 1.16f;
+                rate = 0.98f;
+                return;
+            }
+            if (who == "MARA" || who.StartsWith("SERA"))
+            {
+                pitch = 1.10f;
+                rate = 0.97f;
+                return;
+            }
+            if (who.StartsWith("GUNANT"))
+            {
+                pitch = 0.74f;
+                rate = 0.92f;
+                return;
+            }
+            if (who == "KESS")
+            {
+                pitch = 1.38f;
+                rate = 1.06f;
+                return;
+            }
+            if (who == "ORRUX")
+            {
+                pitch = 0.58f;
+                rate = 0.84f;
+                return;
+            }
+            if (who.StartsWith("PIRATE"))
+            {
+                pitch = 0.68f;
+                rate = 0.94f;
+                return;
+            }
+            // Alien cast members (the same one-in-seven whose
+            // portrait is an alien) sound alien, not human:
+            // half deep and slow (Vossk/Octopod-like), half
+            // high and quick (Grey/Nivelian-like), seeded by
+            // name so a character always sounds the same.
+            if (hash % 7 == 3)
+            {
+                if ((hash / 7) % 2 == 0)
+                {
+                    pitch = 0.54f + (hash % 13) / 100f;
+                    rate = 0.82f + (hash / 13 % 11) / 100f;
+                }
+                else
+                {
+                    pitch = 1.28f + (hash % 17) / 100f;
+                    rate = 1.00f + (hash / 17 % 13) / 100f;
+                }
                 return;
             }
             if (female)
@@ -818,6 +896,49 @@ namespace Groundfire
             return textToSpeech;
         }
 
+
+        // Pick an actual female/male device voice to match the
+        // speaker's gender where the engine offers one (Google
+        // TTS voice names carry #female/#male); pitch/pace from
+        // VoiceProfile still shape it per character. Best
+        // effort: any failure keeps the engine default voice.
+        private void ApplyGenderVoice(AndroidJavaObject tts,
+            string speaker)
+        {
+            try
+            {
+                string first = (speaker ?? string.Empty).Trim()
+                    .ToUpperInvariant().Split(' ')[0];
+                bool female = IsFemaleSpeaker(first)
+                    || first == "CARLA" || first == "MARA";
+                string want = female ? "female" : "male";
+                AndroidJavaObject voices = tts.Call<AndroidJavaObject>(
+                    "getVoices");
+                if (voices == null)
+                {
+                    return;
+                }
+                AndroidJavaObject iterator =
+                    voices.Call<AndroidJavaObject>("iterator");
+                while (iterator.Call<bool>("hasNext"))
+                {
+                    AndroidJavaObject voice =
+                        iterator.Call<AndroidJavaObject>("next");
+                    string name = voice.Call<string>("getName");
+                    if (name != null
+                        && name.ToLowerInvariant().Contains(want)
+                        && name.ToLowerInvariant().StartsWith("en"))
+                    {
+                        tts.Call<int>("setVoice", voice);
+                        return;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
         private void SpeakLine(string speaker, string line)
         {
             AndroidJavaObject tts = EnsureTextToSpeech();
@@ -851,6 +972,7 @@ namespace Groundfire
                 int result = -1;
                 try
                 {
+                    ApplyGenderVoice(tts, speaker);
                     tts.Call<int>("setPitch", pitch);
                     tts.Call<int>("setSpeechRate", rate);
                     result = tts.Call<int>("speak", spoken, 0,
