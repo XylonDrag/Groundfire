@@ -344,6 +344,33 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-25 (Jesse: Void space gate keeps taking
+            // him to the sky station instead of space): the
+            // planet space gate sits 100 m directly above the
+            // sky station pad, inside a large hull's dock
+            // allowance (15 m zone + up to 110 m). While the
+            // player is up at the gate, the sky station must
+            // not prompt, auto-dock or consume INTERACT --
+            // the gate has priority. Landing on the pad
+            // (well below gate height) docks as before.
+            if (!JumpGateSystem.IsInSpace
+                && GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null)
+            {
+                Vector3 gatePos = JumpGateSystem.GroundGatePositionFor(
+                    GameManager.CurrentWorld);
+                Vector3 playerPos = GameManager.Instance
+                    .PlayerVehicle.transform.position;
+                if (Mathf.Abs(transform.position.x - gatePos.x) < 1f
+                    && Mathf.Abs(transform.position.z - gatePos.z) < 1f
+                    && transform.position.y < gatePos.y - 40f
+                    && (playerPos - gatePos).sqrMagnitude <= 45f * 45f
+                    && playerPos.y > transform.position.y + 40f)
+                {
+                    ClearPlayerInside();
+                    return;
+                }
+            }
             if (SpaceOnlyDock && !JumpGateSystem.IsInSpace)
             {
                 ClearPlayerInside();

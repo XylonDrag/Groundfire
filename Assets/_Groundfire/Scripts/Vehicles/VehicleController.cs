@@ -5738,7 +5738,21 @@ namespace Groundfire
             // further down.
             bool highFinalWaypoint = isFinal && !JumpGateSystem.IsInSpace && !IsDiving
                 && wp.y - TerrainGenerator.SampleHeight(wp.x, wp.z) > AutopilotTakeoffMargin;
-            if (isFinal && dist3D <= autopilotArriveRadius)
+            // 2026-12-25 (Jesse: Void space gate keeps taking
+            // him to the sky station instead of space): a
+            // gate leg is NEVER a final arrival. EngageJumpgate
+            // is a single waypoint, so isFinal was true at the
+            // ring centre; if the jump was refused that frame
+            // (cooldown/grace) ArriveAutopilot toggled fly off
+            // at the ring, the ship fell 100 m onto the sky
+            // station pad directly below the gate, and the
+            // autopilot-arrival stamp auto-docked it there.
+            // The gate leg above already advances only when
+            // the jump flips the space flag (and gives up
+            // after 5 s within 40 m, staying airborne), so
+            // the arrival check must skip it entirely.
+            if (isFinal && autopilotWaypointIndex != autopilotGateIndex
+                && dist3D <= autopilotArriveRadius)
             {
                 // 2026-12-01 (Jesse): sky pad — the final waypoint
                 // is the disc centre 200 m up and this check is a
