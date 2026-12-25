@@ -589,7 +589,7 @@ namespace Groundfire
         {
             return data != null
                 && data.ownedVehicles != null
-                && data.ownedVehicles.Count == 1
+                && data.ownedVehicles.Count <= 2
                 && data.currentVehicle == VehicleId.CloudCutter
                 && data.credits >= 9999999999L;
         }

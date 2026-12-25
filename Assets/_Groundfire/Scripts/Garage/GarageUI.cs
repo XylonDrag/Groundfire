@@ -7318,7 +7318,10 @@ namespace Groundfire
             }
             else
             {
-                stats += "\nPrice: " + data.Price + " cr — tap to preview";
+                int shownPrice = GarageStock.EffectivePrice(vehicleId, currentTown);
+                stats += shownPrice <= 0
+                    ? "\nPrice: FREE at Dusthaven — tap to preview"
+                    : "\nPrice: " + shownPrice + " cr — tap to preview";
             }
             // 2026-11-30 (Jesse): try-before-you-buy — the row of
             // the vehicle currently previewed in the hangar.
@@ -7382,10 +7385,11 @@ namespace Groundfire
             if (!owned)
             {
                 VehicleId buyId = vehicleId;
-                Button buyButton = CreateButton(rowGO.transform, "BUY " + data.Price + " cr", 22, buyColor,
+                int buyPrice = GarageStock.EffectivePrice(buyId, currentTown);
+                Button buyButton = CreateButton(rowGO.transform, buyPrice <= 0 ? "GET (FREE)" : "BUY " + buyPrice + " cr", 22, buyColor,
                     delegate { BuyVehicle(buyId); });
                 AddFixedSize(buyButton.gameObject, 200f, 64f);
-                buyButton.interactable = gameManager.Credits >= data.Price;
+                buyButton.interactable = gameManager.Credits >= buyPrice;
             }
             else
             {
@@ -14124,7 +14128,8 @@ namespace Groundfire
                     + data.DisplayName + " (" + data.CargoCapacity + "). Sell cargo first.");
                 return;
             }
-            if (!gameManager.SpendCredits(data.Price))
+            int price = GarageStock.EffectivePrice(id, currentTown);
+            if (!gameManager.SpendCredits(price))
             {
                 ShowMessage("Not enough credits for the " + data.DisplayName + ".");
                 return;
@@ -14135,7 +14140,9 @@ namespace Groundfire
             gameManager.SetCurrentVehicle(id);
             gameManager.AutosaveGame();
             ClearHangarPreview();
-            ShowMessage("Bought the " + data.DisplayName + "." + dockNote);
+            ShowMessage(price <= 0
+                ? "Got the " + data.DisplayName + " free at Dusthaven." + dockNote
+                : "Bought the " + data.DisplayName + "." + dockNote);
             RefreshHeader();
             RefreshTabPreservingScroll();
         }
@@ -14217,7 +14224,11 @@ namespace Groundfire
             }
             else
             {
-                refund = Mathf.RoundToInt(VehicleData.Get(id).Price * VehicleSellRefundFraction);
+                // The free Dusthaven starter (1989 Batmobile) has no
+                // resale value — otherwise free-then-sell at
+                // Dusthaven would print credits.
+                refund = id == VehicleId.Batmobile ? 0
+                    : Mathf.RoundToInt(VehicleData.Get(id).Price * VehicleSellRefundFraction);
                 gameManager.AddCredits(refund);
                 for (int i = 0; i < gameManager.OwnedVehicles.Count; i++)
                 {

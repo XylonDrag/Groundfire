@@ -172,6 +172,11 @@ namespace Groundfire
             CurrentWorld = WorldId.Terran;
             OwnedVehicles = new List<VehicleSaveData>();
             OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.CloudCutter, engineLv = 0, armorLv = 0, cargoLv = 0 });
+            // 2026-12-25 (Jesse): extra starting vehicle — the 1989 Batmobile,
+            // owned free from the start and docked at Dusthaven
+            // (the Cloud Cutter stays the current vehicle; switch
+            // to it at the Dusthaven hangar).
+            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0, dockedTownPlusOne = (int)TownId.Dusthaven + 1 });
         }
 
         // UI under the New Input System needs an EventSystem with an
@@ -699,6 +704,11 @@ namespace Groundfire
             CurrentWorld = WorldId.Terran;
             OwnedVehicles = new List<VehicleSaveData>();
             OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.CloudCutter, engineLv = 0, armorLv = 0, cargoLv = 0 });
+            // 2026-12-25 (Jesse): extra starting vehicle — the 1989 Batmobile,
+            // owned free from the start and docked at Dusthaven
+            // (the Cloud Cutter stays the current vehicle; switch
+            // to it at the Dusthaven hangar).
+            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0, dockedTownPlusOne = (int)TownId.Dusthaven + 1 });
             // New Game also resets mod ownership/selection (same rule
             // as built-in vehicles above: only the Cloud Cutter is kept).
             ModManager.ClearSelection();

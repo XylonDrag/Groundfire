@@ -411,9 +411,27 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-25 (Jesse): the extra starting vehicle is
+        // free at Dusthaven — always listed there (on top of
+        // the 15 for sale) and priced FREE there, so existing
+        // saves can pick it up at Dusthaven too. Everywhere
+        // else its normal price/stock rules stand.
+        public static bool IsFreeStarterAt(VehicleId id, TownId town)
+        {
+            return id == VehicleId.Batmobile && town == TownId.Dusthaven;
+        }
+
+        public static int EffectivePrice(VehicleId id, TownId town)
+        {
+            return IsFreeStarterAt(id, town)
+                ? 0 : VehicleData.Get(id).Price;
+        }
+
         public static bool IsStocked(VehicleId id, TownId town,
             bool ownedOrCurrent)
         {
+            if (IsFreeStarterAt(id, town) && !IsOwnedBuiltin(id))
+                return true;
             // 2026-12-24 (Jesse): every die-cast car shows at
             // Kaamo / the unlimited hangars, owned or for sale.
             if (DieCastCatalog.IsDieCast(id)

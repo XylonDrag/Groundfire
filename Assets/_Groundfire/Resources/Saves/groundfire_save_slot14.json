@@ -18,6 +18,21 @@
             "turretSlotLv": 0,
             "equipmentSlotLv": 0,
             "dockedTownPlusOne": 0
+        },
+        {
+            "id": 4,
+            "engineLv": 0,
+            "armorLv": 0,
+            "cargoLv": 0,
+            "accelLv": 0,
+            "turnLv": 0,
+            "damageLv": 0,
+            "fireRateLv": 0,
+            "primarySlotLv": 0,
+            "secondarySlotLv": 0,
+            "turretSlotLv": 0,
+            "equipmentSlotLv": 0,
+            "dockedTownPlusOne": 1
         }
     ],
     "currentVehicle": 385,
