@@ -741,6 +741,13 @@ namespace Groundfire
                     SpaceEnvironment.TerranCarrierCentreFor(world),
                     TownColor, playerPos);
             }
+            if (SpaceEnvironment.IsVosskBattleshipArea(world))
+            {
+                // 2026-12-25 (Jesse): the dockable Vossk Battleship.
+                AddContact("Vossk Battleship",
+                    SpaceEnvironment.VosskBattleshipCentreFor(world),
+                    TownColor, playerPos);
+            }
             if (world != WorldId.Void && world != WorldId.Mars && !WorldData.IsGenericPlanetWorld(world))
             {
                 AddContact("Moon Station",

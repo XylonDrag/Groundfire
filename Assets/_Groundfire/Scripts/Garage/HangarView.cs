@@ -333,6 +333,7 @@ namespace Groundfire
                     JumpGateSystem.StationPositionFor(world)) <= 500f
                 || Vector3.Distance(vehiclePosition,
                     MoonStation.PadPositionFor(world)) <= WorldData.GarageRadius
+                || SpaceEnvironment.IsVosskBattleshipDock(world, vehiclePosition)
                 || (SpaceEnvironment.IsTerranCarrierArea(world)
                     && Vector3.Distance(vehiclePosition,
                         SpaceEnvironment.TerranCarrierCentreFor(world))
@@ -3388,7 +3389,17 @@ namespace Groundfire
         private Transform SpaceHangarRootFor(WorldId world)
         {
             Transform preferred;
-            if (world == WorldId.Void)
+            // 2026-12-25 (Jesse): docking at the Vossk Battleship
+            // always shows the Vossk station hangar mesh,
+            // whatever hangar this world's station uses.
+            if (GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null
+                && SpaceEnvironment.IsVosskBattleshipDock(world,
+                    GameManager.Instance.PlayerVehicle.transform.position))
+            {
+                preferred = spaceHangarVossk;
+            }
+            else if (world == WorldId.Void)
             {
                 preferred = spaceHangarVoid;
             }

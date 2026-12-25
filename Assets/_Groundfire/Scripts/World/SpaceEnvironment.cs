@@ -7155,6 +7155,7 @@ namespace Groundfire
             // same rule as the Sol planets).
             gz.Town = world == WorldId.VoidBoss ? TownId.VoidBossStation : WorldData.IsGenericPlanetWorld(world) ? WorldData.GenericTown(world, 0) : world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Vossk2 ? TownId.Vossk2Dusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Nivelian2 ? TownId.Nivelian2Nehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Midorian2 ? TownId.Midorian2VarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Pirate2 ? TownId.Pirate2JackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : world == WorldId.Water ? TownId.WaterAbyss : world == WorldId.Mercury ? TownId.MercuryCaloris : world == WorldId.Venus ? TownId.VenusAphrodite : world == WorldId.Jupiter ? TownId.JupiterIo : world == WorldId.Saturn ? TownId.SaturnTitan : world == WorldId.Uranus ? TownId.UranusTitania : world == WorldId.Neptune ? TownId.NeptuneTriton : world == WorldId.Pluto ? TownId.PlutoCharon : world == WorldId.Earth ? TownId.EarthDusthaven : TownId.Dusthaven; // #377 first ground town twin
             BuildTerranCarrierDock(world, gz.Town);
+            BuildVosskBattleshipDock(world, gz.Town);
         }
 
         // 2026-12-25 (Jesse): one dockable Terran Carrier in every
@@ -7270,8 +7271,130 @@ namespace Groundfire
             zone.DockLabel = "Terran Carrier";
             zone.SpaceOnlyDock = true;
         }
-    }
 
+        // 2026-12-25 (Jesse): one dockable Vossk Battleship in every
+        // Vossk space area, docking through the Vossk station
+        // hangar mesh. Same shape as the Terran Carrier dock
+        // above: static display hull (no NPC, never hostile,
+        // never on the planet -- SpaceStation name prefix
+        // hides it on the ground, SpaceOnlyDock zone), offset
+        // from the station so both docks are distinct, stock /
+        // storage / saves sharing the station twin town.
+        // Vossk area = FactionBuildingKind, the one faction
+        // owner (homeworlds and every Vossk-faction planet).
+        public const float VosskBattleshipDockRadius = 75f;
+        public const float VosskBattleshipExitDistance = 140f;
+
+        private readonly System.Collections.Generic.HashSet<WorldId>
+            battleshipsBuilt =
+                new System.Collections.Generic.HashSet<WorldId>();
+
+        public static bool IsVosskBattleshipArea(WorldId world)
+        {
+            return WorldMaterials.FactionBuildingKind(world) == "Vossk";
+        }
+
+        public static Vector3 VosskBattleshipCentreFor(WorldId world)
+        {
+            return StationMaterials.StationDockPositionFor(world)
+                + new Vector3(340f, 25f, -340f);
+        }
+
+        public static bool IsVosskBattleshipDock(WorldId world, Vector3 pos)
+        {
+            return IsVosskBattleshipArea(world)
+                && Vector3.Distance(pos, VosskBattleshipCentreFor(world))
+                    <= VosskBattleshipDockRadius + 60f;
+        }
+
+        /// <summary>Hide the Vossk Battleship hull while its hangar
+        /// is open (the hangar sits at the dock centre, inside
+        /// the hull); restored on LEAVE for the departure.</summary>
+        public static void SetVosskBattleshipVisible(WorldId world, bool visible)
+        {
+            GameObject root = GameObject.Find(
+                "SpaceStationVosskBattleship" + WorldSuffix(world));
+            if (root != null)
+            {
+                root.SetActive(visible);
+            }
+        }
+
+        private void BuildVosskBattleshipDock(WorldId world, TownId town)
+        {
+            if (!IsVosskBattleshipArea(world) || battleshipsBuilt.Contains(world))
+            {
+                return;
+            }
+            battleshipsBuilt.Add(world);
+            Vector3 centre = VosskBattleshipCentreFor(world);
+            GameObject ship = null;
+            try
+            {
+                ship = VehicleBuilder.BuildDisplayVehicle(VehicleId.Gof2VosskBattleship);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[SpaceEnvironment] Vossk Battleship build"
+                    + " failed in " + world + ": " + ex.Message);
+            }
+            if (ship != null)
+            {
+                GameObject root = new GameObject(
+                    "SpaceStationVosskBattleship" + WorldSuffix(world));
+                root.transform.position = centre;
+                ship.name = "Vossk Battleship";
+                ship.transform.SetParent(root.transform, false);
+                ship.transform.position = centre;
+                Vector3 toStation =
+                    StationMaterials.StationDockPositionFor(world) - centre;
+                toStation.y = 0f;
+                if (toStation.sqrMagnitude > 0.01f)
+                {
+                    ship.transform.rotation = Quaternion.LookRotation(
+                        toStation.normalized, Vector3.up);
+                }
+                Bounds bounds = new Bounds(centre, Vector3.zero);
+                bool haveBounds = false;
+                Renderer[] renderers =
+                    ship.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (!renderers[i].gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+                    if (!haveBounds)
+                    {
+                        bounds = renderers[i].bounds;
+                        haveBounds = true;
+                    }
+                    else
+                    {
+                        bounds.Encapsulate(renderers[i].bounds);
+                    }
+                }
+                if (haveBounds)
+                {
+                    ship.transform.position += centre - bounds.center;
+                }
+                Collider[] colliders =
+                    ship.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < colliders.Length; i++)
+                {
+                    colliders[i].enabled = false;
+                }
+            }
+            GameObject zoneObject = new GameObject(
+                "StationDockZoneVosskBattleship" + WorldSuffix(world));
+            zoneObject.transform.position = centre;
+            GarageZone zone = zoneObject.AddComponent<GarageZone>();
+            zone.Town = town;
+            zone.Radius = VosskBattleshipDockRadius;
+            zone.DockLabel = "Vossk Battleship";
+            zone.SpaceOnlyDock = true;
+        }
+    }
 
     /// <summary>
     /// Traffic in the space zone (2026-11-29): 40 code-built ships

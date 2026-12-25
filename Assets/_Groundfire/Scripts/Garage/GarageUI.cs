@@ -639,6 +639,11 @@ namespace Groundfire
                 return null;
             }
             WorldId world = WorldData.WorldOf(town);
+            if (SpaceEnvironment.IsVosskBattleshipDock(world,
+                    gm.PlayerVehicle.transform.position))
+            {
+                return "Vossk Battleship";
+            }
             if (!SpaceEnvironment.IsTerranCarrierArea(world))
             {
                 return null;
@@ -709,6 +714,11 @@ namespace Groundfire
             // that brings the HUD back). Before this, a failed
             // hangar load left the full flight HUD up behind the
             // station menu.
+            if (currentDockLabel == "Vossk Battleship")
+            {
+                SpaceEnvironment.SetVosskBattleshipVisible(
+                    GameManager.CurrentWorld, false);
+            }
             HideFlightHudForGarage();
             // 2026-12-01 (Jesse): no outside vehicles visible inside
             // the hangar — the hangar sits in the live world, so the
@@ -899,6 +909,11 @@ namespace Groundfire
             // exactly as it was — SetGarageHidden(false) only restores
             // the renderers this garage visit switched off.
             SetOutsideVehiclesHidden(false);
+            if (wasOpen && currentDockLabel == "Vossk Battleship")
+            {
+                SpaceEnvironment.SetVosskBattleshipVisible(
+                    GameManager.CurrentWorld, true);
+            }
             // 2026-12-01 (Jesse): the garage building comes back
             // exactly as it was — SetGarageBuildingHidden(false)
             // only restores the meshes this garage visit switched
@@ -1100,7 +1115,15 @@ namespace Groundfire
                     StationMaterials.StationDockPositionFor(world);
                 float exitDistance =
                     StationMaterials.StationExitDistanceFor(world);
-                if (!string.IsNullOrEmpty(currentDockLabel)
+                if (currentDockLabel == "Vossk Battleship"
+                    && SpaceEnvironment.IsVosskBattleshipArea(world))
+                {
+                    // 2026-12-25 (Jesse): leaving the Vossk Battleship
+                    // -- depart from the battleship.
+                    centre = SpaceEnvironment.VosskBattleshipCentreFor(world);
+                    exitDistance = SpaceEnvironment.VosskBattleshipExitDistance;
+                }
+                else if (!string.IsNullOrEmpty(currentDockLabel)
                     && SpaceEnvironment.IsTerranCarrierArea(world))
                 {
                     // 2026-12-25 (Jesse): leaving a carrier —
