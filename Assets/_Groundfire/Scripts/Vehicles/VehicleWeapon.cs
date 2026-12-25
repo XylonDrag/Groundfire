@@ -464,6 +464,37 @@ namespace Groundfire
             return quad;
         }
 
+        // Laser shots never linger (Jesse 2026-12-25): if
+        // this weapon is disabled mid-shot (dock, vehicle
+        // switch, cloak, death), Update stops ticking the
+        // pool timers and the last shot would freeze on
+        // screen in space — clear every tracer/flash here.
+        private void OnDisable()
+        {
+            if (tracerPool == null)
+            {
+                return;
+            }
+            for (int i = 0; i < TracerPoolSize; i++)
+            {
+                tracerPoolTimers[i] = 0f;
+                beamTracerTimers[i] = 0f;
+                flashPoolTimers[i] = 0f;
+                if (tracerPool[i] != null)
+                {
+                    tracerPool[i].enabled = false;
+                }
+                if (glowPool[i] != null)
+                {
+                    glowPool[i].enabled = false;
+                }
+                if (flashPool[i] != null)
+                {
+                    flashPool[i].SetActive(false);
+                }
+            }
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;

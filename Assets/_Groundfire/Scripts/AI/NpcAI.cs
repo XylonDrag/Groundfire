@@ -2739,6 +2739,16 @@ namespace Groundfire
                 }
             }
             float dt = Time.deltaTime;
+            // Laser shots never linger (Jesse 2026-12-25):
+            // decay the tracer/flash before every early
+            // return below (dead wreck, EMP, boss), so a
+            // previous shot cannot freeze on screen in
+            // space while its shooter is in one of those
+            // states.
+            if (dt > 0f)
+            {
+                DecayEffects(dt);
+            }
             if (isDead || dt <= 0f)
             {
                 return;
@@ -2787,7 +2797,6 @@ namespace Groundfire
             ResolvePendingShots();
             UpdateFarTimer(dt);
             UpdateVexTaunts(dt);
-            DecayEffects(dt);
             UpdateMarker(dt);
             UpdateDarkGlowTick(dt);
             if (IsPolice)
@@ -6722,6 +6731,10 @@ namespace Groundfire
 
             isDead = true;
             CurrentState = NpcState.Dead;
+            // The wreck burns on after Die (DestructionFX
+            // defers the Destroy) — its last laser shot
+            // must not hang on screen with it.
+            ClearShotEffects();
 
             // Build #416 (Jesse): realistic destruction — the
             // wreck catches fire, secondary explosions go off,
@@ -7528,6 +7541,31 @@ namespace Groundfire
 
             muzzleFlashObject.SetActive(true);
             flashTimer = 0.05f;
+        }
+
+        // Laser shots never linger (Jesse 2026-12-25): a
+        // previous shot must not stay on screen in space.
+        // ClearShotEffects kills the tracer + muzzle flash
+        // outright (death / disable); DecayEffects runs
+        // before every early return in Update so the timers
+        // can never freeze with a line still drawn.
+        private void ClearShotEffects()
+        {
+            tracerTimer = 0f;
+            flashTimer = 0f;
+            if (tracer != null)
+            {
+                tracer.enabled = false;
+            }
+            if (muzzleFlashObject != null)
+            {
+                muzzleFlashObject.SetActive(false);
+            }
+        }
+
+        private void OnDisable()
+        {
+            ClearShotEffects();
         }
 
         private void DecayEffects(float dt)

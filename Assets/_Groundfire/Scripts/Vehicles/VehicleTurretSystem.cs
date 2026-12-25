@@ -250,6 +250,30 @@ namespace Groundfire
             public Transform Target;
         }
 
+        // Laser shots never linger (Jesse 2026-12-25):
+        // disabling mid-shot would freeze a turret tracer
+        // on screen in space (Update stops ticking it).
+        private void OnDisable()
+        {
+            for (int i = 0; i < turrets.Count; i++)
+            {
+                turrets[i].TracerTimer = 0f;
+                turrets[i].FlashTimer = 0f;
+                if (turrets[i].Tracer != null)
+                {
+                    turrets[i].Tracer.enabled = false;
+                }
+                if (turrets[i].GlowTracer != null)
+                {
+                    turrets[i].GlowTracer.enabled = false;
+                }
+                if (turrets[i].FlashQuad != null)
+                {
+                    turrets[i].FlashQuad.SetActive(false);
+                }
+            }
+        }
+
         private void Update()
         {
             string currentKey = WeaponLoadoutStore.KeyForCurrentVehicle();

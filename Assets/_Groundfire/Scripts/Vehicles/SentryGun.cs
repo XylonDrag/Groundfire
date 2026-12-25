@@ -165,6 +165,22 @@ namespace Groundfire
             renderer.material = material;
         }
 
+        // Laser shots never linger (Jesse 2026-12-25):
+        // disabling mid-shot would freeze the sentry
+        // tracer on screen in space.
+        private void OnDisable()
+        {
+            tracerTimer = 0f;
+            if (tracer != null)
+            {
+                tracer.enabled = false;
+            }
+            if (glowTracer != null)
+            {
+                glowTracer.enabled = false;
+            }
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
