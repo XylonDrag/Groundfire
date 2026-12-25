@@ -666,7 +666,8 @@ namespace Groundfire
                 for (int i = 0; i < live.Count; i++)
                 {
                     NpcAI npc = live[i];
-                    if (npc == null || npc.transform == null)
+                    if (npc == null || npc.transform == null
+                        || npc.IsHiddenOutsideSpace)
                     {
                         continue;
                     }

@@ -602,7 +602,7 @@ namespace Groundfire
             // ground clamp never runs — the spawner never
             // creates a ground NPC there — but the rect form is
             // the same, so no special case is needed.
-            if (IsSpaceNpc)
+            if (IsSpaceNpc || IsSpaceOnlyCapitalNpc)
             {
                 WorldId world = WorldData.WorldForX(transform.position.x);
                 float centreX = JumpGateSystem.StationPositionFor(world).x;
@@ -646,7 +646,7 @@ namespace Groundfire
             // either. The Z clamp never moves between worlds,
             // and a Water space NPC clamps to its own world's
             // space box in Z too (see ClampWorldX).
-            if (IsSpaceNpc)
+            if (IsSpaceNpc || IsSpaceOnlyCapitalNpc)
             {
                 WorldId world = WorldData.WorldForX(transform.position.x);
                 float centreZ = JumpGateSystem.StationPositionFor(world).z;
@@ -1507,6 +1507,97 @@ namespace Groundfire
         /// (neutral, build #256) spawn space NPCs.
         /// </summary>
         public bool IsSpaceNpc { get; private set; }
+
+        // Capital hulls only ever in space (Jesse 2026-12-25:
+        // the carrier was still showing up on the planet).
+        // Spawn guards already substitute capitals outside
+        // space, but a capital spawned in space could still
+        // be seen planetside: the space roam box overlaps the
+        // planet rect edge, enemy pursuit kept a hostile
+        // capital in Chase toward a planetside player, and a
+        // capital wingman/mission ship spawned in space
+        // followed the player down. So while the player is
+        // not in space a capital NPC (ids 392-398) is hidden,
+        // held in its world's space box, and never chases,
+        // attacks or defends; it reappears in space. Player
+        // purchase/ownership/flying one himself is unchanged.
+        private bool IsSpaceOnlyCapitalNpc
+        {
+            get
+            {
+                int v = (int)Vehicle;
+                return v >= 392 && v <= 398;
+            }
+        }
+
+        public bool IsHiddenOutsideSpace
+        {
+            get { return capitalHiddenOutsideSpace; }
+        }
+
+        private bool capitalHiddenOutsideSpace;
+
+        private void SetCapitalHiddenOutsideSpace(bool hidden)
+        {
+            if (capitalHiddenOutsideSpace == hidden)
+            {
+                return;
+            }
+            capitalHiddenOutsideSpace = hidden;
+            Renderer[] renderers =
+                GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null) continue;
+                // Never force a tracer line back on; its own
+                // decay/clear logic owns LineRenderer.enabled.
+                r.enabled = hidden ? false : !(r is LineRenderer);
+            }
+            if (markerObject != null)
+            {
+                markerObject.SetActive(!hidden);
+            }
+            if (hidden)
+            {
+                ClearShotEffects();
+            }
+        }
+
+        private void HoldCapitalInSpace(float dt)
+        {
+            if (CurrentState == NpcState.Chase
+                || CurrentState == NpcState.Attack
+                || CurrentState == NpcState.Defend)
+            {
+                CurrentState = NpcState.Wander;
+            }
+            Vector3 pos = transform.position;
+            pos.x = ClampWorldX(pos.x);
+            pos.z = ClampWorldZ(pos.z);
+            pos.y = Mathf.Clamp(pos.y, SpaceRoamMinY, SpaceRoamMaxY);
+            transform.position = pos;
+            if (!capitalHiddenOutsideSpace)
+            {
+                // First frame planetside: re-centre the space
+                // orbit here (a wingman/mission capital's
+                // orbit centre was built for the planet).
+                orbitCentre = pos;
+                hasOrbitRoamTarget = false;
+            }
+            SetCapitalHiddenOutsideSpace(true);
+            SyncHealth();
+            if (!isDead)
+            {
+                UpdateSpaceOrbit(dt);
+                Vector3 held = transform.position;
+                held.x = ClampWorldX(held.x);
+                held.z = ClampWorldZ(held.z);
+                held.y = Mathf.Clamp(held.y,
+                    SpaceRoamMinY, SpaceRoamMaxY);
+                transform.position = held;
+            }
+        }
 
         // 2026-12-06 (build #191 — Jesse: NPCs visible in every
         // dark place): dark-glow state. ApplyDarkGlow clones the
@@ -2751,6 +2842,16 @@ namespace Groundfire
             if (dt > 0f)
             {
                 DecayEffects(dt);
+            }
+            if (IsSpaceOnlyCapitalNpc
+                && !JumpGateSystem.IsInSpace)
+            {
+                HoldCapitalInSpace(dt);
+                return;
+            }
+            if (capitalHiddenOutsideSpace)
+            {
+                SetCapitalHiddenOutsideSpace(false);
             }
             if (isDead || dt <= 0f)
             {
