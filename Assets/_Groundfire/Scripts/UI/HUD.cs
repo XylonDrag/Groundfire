@@ -148,8 +148,13 @@ namespace Groundfire
         private bool voidCallTextWarned;
         // 1280x720 reference space: top-centre, 8 px below the toast
         // band (toast bottom -168), portrait left, text right.
-        private const float VoidCallWidth = 620f;
-        private const float VoidCallHeight = 160f;
+        // v562 (Jesse): show the full Void profile picture
+        // without cutting it off — the portrait is tall
+        // (276x720), so the overlay is sized to its exact
+        // aspect (92x240) instead of squeezing it into the
+        // old 61x160 slot.
+        private const float VoidCallWidth = 651f;
+        private const float VoidCallHeight = 240f;
         private const float VoidCallTopOffset = -176f;
         private Text lockText;
         private Text diveText;
@@ -2974,13 +2979,15 @@ namespace Groundfire
             portraitObj.transform.SetParent(voidCallRoot.transform, false);
             voidCallPortraitImage = portraitObj.AddComponent<RawImage>();
             voidCallPortraitImage.texture = voidCallPortraitTexture;
+            // Full picture, never cropped (Jesse v562).
+            voidCallPortraitImage.uvRect = new Rect(0f, 0f, 1f, 1f);
             voidCallPortraitImage.raycastTarget = false;
             RectTransform portraitRect = portraitObj.GetComponent<RectTransform>();
             portraitRect.anchorMin = new Vector2(0f, 0f);
             portraitRect.anchorMax = new Vector2(0f, 0f);
             portraitRect.pivot = new Vector2(0f, 0f);
             portraitRect.anchoredPosition = new Vector2(10f, 0f);
-            portraitRect.sizeDelta = new Vector2(61f, 160f);
+            portraitRect.sizeDelta = new Vector2(92f, 240f);
 
             GameObject textObj = new GameObject("VoidCallText");
             textObj.transform.SetParent(voidCallRoot.transform, false);
@@ -2991,7 +2998,7 @@ namespace Groundfire
             textRect.anchorMin = new Vector2(0f, 0f);
             textRect.anchorMax = new Vector2(0f, 0f);
             textRect.pivot = new Vector2(0f, 0f);
-            textRect.anchoredPosition = new Vector2(81f, 53f);
+            textRect.anchoredPosition = new Vector2(112f, 93f);
             textRect.sizeDelta = new Vector2(529f, 54f);
 
             voidCallRoot.SetActive(false);
