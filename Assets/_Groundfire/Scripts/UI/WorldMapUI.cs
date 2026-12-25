@@ -75,24 +75,28 @@ namespace Groundfire
         // and returns to the touch canvas on Close.
         private bool parentedToGarage;
 
-        // Panel 800x640 on the 1280x720 reference canvas. Map area:
-        // 12 px side padding, title + subtitle eat 78 px at the top,
-        // legend 34 px at the bottom → 776 x 528. The ocean rect
-        // (10000 x 7700 m) fits at scale 0.0686 → 686 x 528 px; the
-        // land rect (6000 x 3700) lands centred (2000 m ocean margin
-        // on every side, so both rects share a centre).
-        private const float PanelWidth = 800f;
-        private const float PanelHeight = 640f;
-        private const float MapAreaSidePad = 12f;
-        private const float MapAreaTop = 78f;
-        private const float MapAreaBottom = 34f;
+        // Panel 1180x664 on the 1280x720 reference canvas
+        // (2026-12-25, Jesse: clean up the world maps so the
+        // locations don't look so clustered — the old 800x640
+        // panel squeezed every label inside the ocean rect).
+        // Map area: 16 px side padding, title + subtitle eat
+        // 70 px at the top, legend 30 px at the bottom →
+        // 1148 x 564. The ocean rect (10000 x 7700 m) fits at
+        // scale 0.0732 → 732 x 564 px, leaving ~208 px of panel
+        // margin on each side for labels to spread into; the
+        // land rect (6000 x 3700) lands centred (2000 m ocean
+        // margin on every side, so both rects share a centre).
+        private const float PanelWidth = 1180f;
+        private const float PanelHeight = 664f;
+        private const float MapAreaSidePad = 16f;
+        private const float MapAreaTop = 70f;
+        private const float MapAreaBottom = 30f;
         private const float OceanWidthM = 10000f;
         private const float OceanHeightM = 7700f;
-        private const float DotSize = 14f;
-        private const int LabelFontSize = 13;
-        private const float LabelHeight = 20f;
-        private const float LabelGap = 8f;
-        private const float LabelMinGapY = 20f;
+        private const float DotSize = 10f;
+        private const int LabelFontSize = 12;
+        private const float LabelHeight = 17f;
+        private const float LabelGap = 6f;
 
         private static readonly Color PanelColor = new Color(0.08f, 0.10f, 0.14f, 0.95f);
         private static readonly Color OceanColor = new Color(0.05f, 0.16f, 0.28f, 1f);
@@ -113,6 +117,8 @@ namespace Groundfire
         private float mapScale;
         private float mapPixelW;
         private float mapPixelH;
+        private float mapAreaHalfW;
+        private float mapAreaHalfH;
         private WorldId shownWorld = WorldId.Terran;
         private float shownWorldOffsetX;
 
@@ -202,8 +208,12 @@ namespace Groundfire
         {
             public Text label;
             public RectTransform rect;
+            public RectTransform dotRect;
             public Vector2 dotPos;
+            public Vector2 preferredPos;
             public bool labelOnLeft;
+            public bool centered;
+            public bool isEdge;
             public float width;
         }
 
@@ -435,8 +445,8 @@ namespace Groundfire
             titleRect.anchorMin = new Vector2(0f, 1f);
             titleRect.anchorMax = new Vector2(1f, 1f);
             titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.anchoredPosition = new Vector2(0f, -14f);
-            titleRect.sizeDelta = new Vector2(0f, 36f);
+            titleRect.anchoredPosition = new Vector2(0f, -8f);
+            titleRect.sizeDelta = new Vector2(0f, 32f);
 
             subtitleText = CreateLabel(panelObj.transform, string.Empty, 14);
             subtitleText.color = AccentColor;
@@ -444,8 +454,8 @@ namespace Groundfire
             subRect.anchorMin = new Vector2(0f, 1f);
             subRect.anchorMax = new Vector2(1f, 1f);
             subRect.pivot = new Vector2(0.5f, 1f);
-            subRect.anchoredPosition = new Vector2(0f, -50f);
-            subRect.sizeDelta = new Vector2(0f, 22f);
+            subRect.anchoredPosition = new Vector2(0f, -42f);
+            subRect.sizeDelta = new Vector2(0f, 20f);
 
             // X button, top-right of the panel — plain builder
             // (Image + Button + Text, no label measuring, no baked
@@ -481,6 +491,8 @@ namespace Groundfire
             mapAreaRect.offsetMax = new Vector2(-MapAreaSidePad, -MapAreaTop);
             float areaW = PanelWidth - MapAreaSidePad * 2f;
             float areaH = PanelHeight - MapAreaTop - MapAreaBottom;
+            mapAreaHalfW = areaW * 0.5f;
+            mapAreaHalfH = areaH * 0.5f;
             mapScale = Mathf.Min(areaW / OceanWidthM, areaH / OceanHeightM);
             mapPixelW = OceanWidthM * mapScale;
             mapPixelH = OceanHeightM * mapScale;
@@ -973,7 +985,9 @@ namespace Groundfire
                 }
             }
 
+            SpreadCoincidentDots();
             DeoverlapLabels();
+            AddLeaderLines();
         }
 
         /// <summary>2026-12-07 (build #228): the Mars towns
@@ -1289,7 +1303,12 @@ namespace Groundfire
             labelRect.pivot = new Vector2(0f, 0.5f);
             float width = EstimateLabelWidth(name, LabelFontSize);
             labelRect.sizeDelta = new Vector2(width, LabelHeight);
-            bool onLeft = p.x > mapPixelW * 0.2f;
+            // 2026-12-25 (Jesse, world-map cleanup): labels
+            // radiate outward — west-half dots label to the
+            // left, east-half dots to the right, into the
+            // panel margins — instead of nearly every label
+            // stacking left of its dot over the land.
+            bool onLeft = p.x < 0f;
             labelRect.pivot = onLeft ? new Vector2(1f, 0.5f) : new Vector2(0f, 0.5f);
             label.alignment = onLeft ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             float lx = onLeft
@@ -1300,8 +1319,12 @@ namespace Groundfire
             {
                 label = label,
                 rect = labelRect,
+                dotRect = dotRect,
                 dotPos = p,
+                preferredPos = labelRect.anchoredPosition,
                 labelOnLeft = onLeft,
+                centered = false,
+                isEdge = false,
                 width = width,
             });
             dotObjects.Add(label.gameObject);
@@ -1360,6 +1383,20 @@ namespace Groundfire
             labelRect.sizeDelta = new Vector2(EstimateLabelWidth(text, LabelFontSize), LabelHeight);
             labelRect.anchoredPosition = p;
             dotObjects.Add(label.gameObject);
+            // 2026-12-25 (Jesse, world-map cleanup): edge
+            // markers take part in label de-overlap too.
+            labelEntries.Add(new LabelEntry
+            {
+                label = label,
+                rect = labelRect,
+                dotRect = null,
+                dotPos = p,
+                preferredPos = p,
+                labelOnLeft = false,
+                centered = true,
+                isEdge = true,
+                width = EstimateLabelWidth(text, LabelFontSize),
+            });
 
             // 2026-12-04 (build #92): tap-to-travel — the edge
             // marker is its own target; the label IS the hit
@@ -1378,107 +1415,301 @@ namespace Groundfire
             });
         }
 
-        /// <summary>Label de-overlap (AABB, not just y): two
-        /// labels only conflict when their x-ranges ALSO
-        /// overlap. A plain y-cascade (the HUD's
-        /// SeparateStationMarkers shape) is wrong here — the
-        /// desert cluster has 7 labels on one y and 3 more
-        /// within 150 m, and the cascade shoves the northern
-        /// labels clean off the map into one pile at the top
-        /// edge. Sweep up from the bottom, pushing a label
-        /// above every x-overlapping label below it; if the
-        /// stack runs past the top, shift it down and sweep
-        /// back down. The longest x-overlapping chain is ~11
-        /// labels (220 px) against 504 px of map height, so
-        /// the stack always fits. The desert cluster needs
-        /// it — Oil Rig, Water Station, South/Abyss Deep and
-        /// Mine Central all sit within ~150 m of each other,
-        /// and Mine Central shares the sky pad's exact x/z.</summary>
+        /// <summary>Label de-overlap, 2D relaxation (2026-12-25,
+        /// Jesse: clean up the world maps so locations don't look
+        /// so clustered). The old sweep only ever pushed labels
+        /// UP, all on the same side of their dots, clamped inside
+        /// the ocean rect — a cluster became one tall pile of
+        /// names far from the dots they belonged to. Now: labels
+        /// start on the outward side of their dot (west half
+        /// labels left, east half right, into the panel margins
+        /// the wider panel gives), edge markers take part too,
+        /// and overlapping label boxes push each other apart
+        /// along whichever axis needs the smaller move, with a
+        /// gentle spring back toward each label's home spot
+        /// beside its dot. The last passes drop the spring so
+        /// no two labels are left overlapping. Bounds are the
+        /// whole map area (panel margins included), not just
+        /// the ocean rect.</summary>
         private void DeoverlapLabels()
         {
-            if (labelEntries.Count == 0)
+            int n = labelEntries.Count;
+            if (n == 0)
             {
                 return;
             }
-            List<LabelEntry> sorted = new List<LabelEntry>(labelEntries);
-            sorted.Sort(delegate (LabelEntry a, LabelEntry b)
+            Vector2[] centers = new Vector2[n];
+            Vector2[] homes = new Vector2[n];
+            for (int i = 0; i < n; i++)
             {
-                return a.rect.anchoredPosition.y.CompareTo(b.rect.anchoredPosition.y);
-            });
-            float minY = -mapPixelH * 0.5f + LabelHeight * 0.5f + 2f;
-            float maxY = mapPixelH * 0.5f - LabelHeight * 0.5f - 2f;
-            for (int i = 0; i < sorted.Count; i++)
-            {
-                Vector2 pos = sorted[i].rect.anchoredPosition;
-                float x0 = LabelX0(sorted[i]);
-                float x1 = x0 + sorted[i].width;
-                for (int j = 0; j < i; j++)
-                {
-                    float jx0 = LabelX0(sorted[j]);
-                    float jx1 = jx0 + sorted[j].width;
-                    if (x0 >= jx1 || jx0 >= x1)
-                    {
-                        continue;
-                    }
-                    float jy = sorted[j].rect.anchoredPosition.y;
-                    if (pos.y - jy < LabelMinGapY)
-                    {
-                        pos.y = jy + LabelMinGapY;
-                    }
-                }
-                pos.y = Mathf.Clamp(pos.y, minY, maxY);
-                // A shove can push a label off the side it sits
-                // on — clamp it back inside the drawn rect.
-                float halfW = sorted[i].width * 0.5f;
-                pos.x = Mathf.Clamp(pos.x,
-                    -mapPixelW * 0.5f + halfW, mapPixelW * 0.5f - halfW);
-                sorted[i].rect.anchoredPosition = pos;
+                centers[i] = LabelCenter(labelEntries[i]);
+                homes[i] = PreferredLabelCenter(labelEntries[i]);
             }
-            // If the stack ran past the top, shift everything
-            // down by the excess and sweep back down so no
-            // x-overlapping pair is closer than the gap.
-            float topY = sorted[sorted.Count - 1].rect.anchoredPosition.y;
-            if (topY > maxY)
+            for (int iter = 0; iter < 120; iter++)
             {
-                float shift = topY - maxY;
-                for (int i = 0; i < sorted.Count; i++)
+                if (iter < 70)
                 {
-                    Vector2 pos = sorted[i].rect.anchoredPosition;
-                    pos.y -= shift;
-                    sorted[i].rect.anchoredPosition = pos;
-                }
-                for (int i = sorted.Count - 2; i >= 0; i--)
-                {
-                    Vector2 pos = sorted[i].rect.anchoredPosition;
-                    float x0 = LabelX0(sorted[i]);
-                    float x1 = x0 + sorted[i].width;
-                    for (int j = sorted.Count - 1; j > i; j--)
+                    for (int i = 0; i < n; i++)
                     {
-                        float jx0 = LabelX0(sorted[j]);
-                        float jx1 = jx0 + sorted[j].width;
-                        if (x0 >= jx1 || jx0 >= x1)
+                        centers[i] += (homes[i] - centers[i]) * 0.015f;
+                    }
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    for (int j = i + 1; j < n; j++)
+                    {
+                        float dx = centers[j].x - centers[i].x;
+                        float dy = centers[j].y - centers[i].y;
+                        float minDx = (labelEntries[i].width
+                            + labelEntries[j].width) * 0.5f + 10f;
+                        float minDy = LabelHeight + 6f;
+                        float overlapX = minDx - Mathf.Abs(dx);
+                        float overlapY = minDy - Mathf.Abs(dy);
+                        if (overlapX <= 0f || overlapY <= 0f)
                         {
                             continue;
                         }
-                        float jy = sorted[j].rect.anchoredPosition.y;
-                        if (jy - pos.y < LabelMinGapY)
+                        if (overlapY <= overlapX)
                         {
-                            pos.y = jy - LabelMinGapY;
+                            float sign = dy > 0f ? 1f
+                                : dy < 0f ? -1f
+                                : (i % 2 == 0 ? 1f : -1f);
+                            float push = overlapY * 0.5f + 0.01f;
+                            centers[i].y -= sign * push;
+                            centers[j].y += sign * push;
+                        }
+                        else
+                        {
+                            float sign = dx > 0f ? 1f
+                                : dx < 0f ? -1f
+                                : (i % 2 == 0 ? 1f : -1f);
+                            float push = overlapX * 0.5f + 0.01f;
+                            centers[i].x -= sign * push;
+                            centers[j].x += sign * push;
                         }
                     }
-                    pos.y = Mathf.Max(pos.y, minY);
-                    sorted[i].rect.anchoredPosition = pos;
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    float halfW = labelEntries[i].width * 0.5f;
+                    centers[i].x = Mathf.Clamp(centers[i].x,
+                        -mapAreaHalfW + halfW + 2f,
+                        mapAreaHalfW - halfW - 2f);
+                    centers[i].y = Mathf.Clamp(centers[i].y,
+                        -mapAreaHalfH + LabelHeight * 0.5f + 2f,
+                        mapAreaHalfH - LabelHeight * 0.5f - 2f);
+                }
+            }
+            for (int i = 0; i < n; i++)
+            {
+                SetLabelCenter(labelEntries[i], centers[i]);
+            }
+        }
+
+        /// <summary>Coincident / near-coincident dots (sky pad,
+        /// mine, water and deep stations sharing one x/z, the
+        /// desert cluster) used to draw as one stacked blob.
+        /// Fan each tight group out in a small ring around its
+        /// true centre so every location gets its own visible
+        /// dot; labels and tap targets move with their dot,
+        /// and the leader lines below tie displaced labels
+        /// back to their dots.</summary>
+        private void SpreadCoincidentDots()
+        {
+            int n = labelEntries.Count;
+            bool[] assigned = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (assigned[i] || labelEntries[i].isEdge)
+                {
+                    continue;
+                }
+                List<int> group = new List<int>();
+                for (int j = 0; j < n; j++)
+                {
+                    if (assigned[j] || labelEntries[j].isEdge)
+                    {
+                        continue;
+                    }
+                    if (Vector2.Distance(labelEntries[i].dotPos,
+                            labelEntries[j].dotPos) <= 9f)
+                    {
+                        group.Add(j);
+                    }
+                }
+                if (group.Count < 2)
+                {
+                    assigned[i] = true;
+                    continue;
+                }
+                Vector2 centroid = Vector2.zero;
+                for (int k = 0; k < group.Count; k++)
+                {
+                    centroid += labelEntries[group[k]].dotPos;
+                }
+                centroid /= group.Count;
+                float radius = Mathf.Min(18f, 6f + group.Count * 2f);
+                for (int k = 0; k < group.Count; k++)
+                {
+                    int idx = group[k];
+                    float angle = (-90f + 360f * k / group.Count)
+                        * Mathf.Deg2Rad;
+                    Vector2 fanned = centroid + new Vector2(
+                        Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+                    LabelEntry entry = labelEntries[idx];
+                    entry.dotPos = fanned;
+                    if (entry.dotRect != null)
+                    {
+                        entry.dotRect.anchoredPosition = fanned;
+                    }
+                    // Fan the labels radially around the cluster
+                    // too — homes all beside one shared dot are
+                    // what made the pile. De-overlap then only
+                    // has to tidy, not excavate.
+                    Vector2 dir = new Vector2(
+                        Mathf.Cos(angle), Mathf.Sin(angle));
+                    Vector2 labelCenter = centroid
+                        + dir * (78f + group.Count * 4f);
+                    entry.labelOnLeft = dir.x < 0f;
+                    if (entry.rect != null)
+                    {
+                        entry.rect.pivot = entry.labelOnLeft
+                            ? new Vector2(1f, 0.5f)
+                            : new Vector2(0f, 0.5f);
+                        entry.preferredPos = entry.labelOnLeft
+                            ? new Vector2(
+                                labelCenter.x + entry.width * 0.5f,
+                                labelCenter.y)
+                            : new Vector2(
+                                labelCenter.x - entry.width * 0.5f,
+                                labelCenter.y);
+                        entry.rect.anchoredPosition = entry.preferredPos;
+                    }
+                    if (entry.label != null)
+                    {
+                        entry.label.alignment = entry.labelOnLeft
+                            ? TextAnchor.MiddleRight
+                            : TextAnchor.MiddleLeft;
+                    }
+                    labelEntries[idx] = entry;
+                    assigned[idx] = true;
+                    for (int t = 0; t < tapTargets.Count; t++)
+                    {
+                        if (tapTargets[t].labelRect == entry.rect)
+                        {
+                            TapTarget target = tapTargets[t];
+                            target.dotPos = fanned;
+                            tapTargets[t] = target;
+                            break;
+                        }
+                    }
                 }
             }
         }
 
-        /// <summary>Left edge of a label's rect, from its
-        /// anchored pivot: left-side labels pivot on their
-        /// right edge, right-side labels on their left.</summary>
+        /// <summary>A thin leader line from a dot to its label
+        /// whenever de-overlap moved the label away from the
+        /// dot, so a staggered cluster still reads as
+        /// dot → name pairs instead of a pile of names.</summary>
+        private void AddLeaderLines()
+        {
+            for (int i = 0; i < labelEntries.Count; i++)
+            {
+                LabelEntry entry = labelEntries[i];
+                if (entry.isEdge)
+                {
+                    continue;
+                }
+                Vector2 center = LabelCenter(entry);
+                Vector2 nearest = new Vector2(
+                    Mathf.Clamp(entry.dotPos.x,
+                        center.x - entry.width * 0.5f,
+                        center.x + entry.width * 0.5f),
+                    Mathf.Clamp(entry.dotPos.y,
+                        center.y - LabelHeight * 0.5f,
+                        center.y + LabelHeight * 0.5f));
+                if (Vector2.Distance(entry.dotPos, nearest) < 20f)
+                {
+                    continue;
+                }
+                AddLeaderLine(entry.dotPos, nearest);
+            }
+        }
+
+        private void AddLeaderLine(Vector2 from, Vector2 to)
+        {
+            Vector2 delta = to - from;
+            float length = delta.magnitude;
+            if (length < 1f)
+            {
+                return;
+            }
+            GameObject lineObj = new GameObject("LeaderLine");
+            lineObj.transform.SetParent(mapAreaRect, false);
+            Image lineImage = lineObj.AddComponent<Image>();
+            lineImage.color = new Color(1f, 1f, 1f, 0.35f);
+            lineImage.raycastTarget = false;
+            RectTransform lineRect = lineObj.GetComponent<RectTransform>();
+            lineRect.anchorMin = new Vector2(0.5f, 0.5f);
+            lineRect.anchorMax = new Vector2(0.5f, 0.5f);
+            lineRect.pivot = new Vector2(0f, 0.5f);
+            lineRect.sizeDelta = new Vector2(length, 2f);
+            lineRect.anchoredPosition = from;
+            lineRect.localEulerAngles = new Vector3(0f, 0f,
+                Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+            // Above the ocean/land, below dots, labels and the
+            // live markers (the first three children).
+            if (mapAreaRect.childCount > 3)
+            {
+                lineObj.transform.SetSiblingIndex(3);
+            }
+            dotObjects.Add(lineObj);
+        }
+
+        /// <summary>A label's centre in map-area coords, from
+        /// its anchored pivot: left-side labels pivot on their
+        /// right edge, right-side labels on their left, edge
+        /// markers on their centre.</summary>
+        private static Vector2 LabelCenter(LabelEntry entry)
+        {
+            Vector2 ap = entry.rect.anchoredPosition;
+            if (entry.centered)
+            {
+                return ap;
+            }
+            return entry.labelOnLeft
+                ? new Vector2(ap.x - entry.width * 0.5f, ap.y)
+                : new Vector2(ap.x + entry.width * 0.5f, ap.y);
+        }
+
+        private static Vector2 PreferredLabelCenter(LabelEntry entry)
+        {
+            Vector2 ap = entry.preferredPos;
+            if (entry.centered)
+            {
+                return ap;
+            }
+            return entry.labelOnLeft
+                ? new Vector2(ap.x - entry.width * 0.5f, ap.y)
+                : new Vector2(ap.x + entry.width * 0.5f, ap.y);
+        }
+
+        private static void SetLabelCenter(LabelEntry entry, Vector2 center)
+        {
+            if (entry.centered)
+            {
+                entry.rect.anchoredPosition = center;
+                return;
+            }
+            entry.rect.anchoredPosition = entry.labelOnLeft
+                ? new Vector2(center.x + entry.width * 0.5f, center.y)
+                : new Vector2(center.x - entry.width * 0.5f, center.y);
+        }
+
+        /// <summary>Left edge of a label's rect.</summary>
         private static float LabelX0(LabelEntry entry)
         {
-            float pivotX = entry.rect.anchoredPosition.x;
-            return entry.labelOnLeft ? pivotX - entry.width : pivotX;
+            return LabelCenter(entry).x - entry.width * 0.5f;
         }
 
         /// <summary>World (x, z) → anchored position in the map
