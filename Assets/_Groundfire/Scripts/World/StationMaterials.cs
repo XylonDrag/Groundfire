@@ -331,6 +331,33 @@ namespace Groundfire
             return dock;
         }
 
+        /// <summary>
+        /// 2026-12-25 (Jesse): leaving a space station exits
+        /// JUST OUTSIDE the station. Distance from the dock
+        /// centre (StationDockPositionFor) to a point clear of
+        /// the hull in any horizontal direction: the base
+        /// mesh's horizontal corner radius at station scale
+        /// plus a 15 m margin, so the ship is outside the
+        /// structure whichever way it undocks (the 5x Void
+        /// station included). Fallback matches the dock
+        /// fallback above when the real mesh cannot build.
+        /// </summary>
+        public static float StationExitDistanceFor(WorldId world)
+        {
+            Mesh baseMesh = Resources.Load<Mesh>(
+                "Stations/" + StationMeshResourceFor(world));
+            if (baseMesh == null)
+            {
+                return world == WorldId.Void || world == WorldId.VoidBoss
+                    ? 380f : 105f;
+            }
+            float stationScale = StationScaleFor(world);
+            float halfX = baseMesh.bounds.extents.x * stationScale;
+            float halfZ = baseMesh.bounds.extents.z * stationScale;
+            float corner = Mathf.Sqrt(halfX * halfX + halfZ * halfZ);
+            return Mathf.Max(corner + 15f, 100f);
+        }
+
         // Build #408: faction building ring materials by mesh name.
         public static Material StationBaseFor(string station) { return Base(station, Color.white); }
         public static Material StationEmissiveFor(string station) { return Emissive(station, Color.white); }

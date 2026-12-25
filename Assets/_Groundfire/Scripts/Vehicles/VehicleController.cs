@@ -2091,6 +2091,7 @@ namespace Groundfire
         /// Mode (flying/diving/grounded) is untouched — only motion.</summary>
         public void StopForDockedRestore()
         {
+            IsStationDeparting = false;
             Speed = 0f;
             Velocity = Vector3.zero;
             airJumpVy = 0f;
@@ -2145,6 +2146,105 @@ namespace Groundfire
         public void ReleaseDockStop()
         {
             dockStopActive = false;
+        }
+
+        // 2026-12-25 (Jesse): station departure. Leaving any
+        // space station exits just outside the station and
+        // SHOWS the user's ship leaving: CloseGarage calls
+        // BeginStationDeparture with the station centre and
+        // the exit point (StationMaterials.
+        // StationExitDistanceFor out along the ship's
+        // heading); the ship then flies itself out along
+        // that line over a few seconds (smoothstep, nose
+        // outward, fly mode already forced by CloseGarage)
+        // while ChaseCamera frames ship + station from the
+        // side. Input is held for the sequence
+        // (inputBlocked below), then control returns at the
+        // exit point with the usual 50% undock sliders.
+        // Travel chosen from the hangar (leave-first DEST /
+        // Khador / map) cancels it instead of fighting the
+        // trip: autopilot engagement, leaving space, a
+        // teleport jump, or the garage re-opening all end
+        // the sequence where it stands.
+        public bool IsStationDeparting { get; private set; }
+        public Vector3 StationDepartureCentre { get; private set; }
+        public Vector3 StationDepartureDirection { get; private set; }
+        private Vector3 departureStart;
+        private Vector3 departureExit;
+        private Vector3 departureLastPos;
+        private float departureTime;
+        private float departureDuration;
+
+        public void BeginStationDeparture(Vector3 stationCentre,
+            Vector3 exitPoint)
+        {
+            departureStart = transform.position;
+            departureExit = exitPoint;
+            departureLastPos = departureStart;
+            StationDepartureCentre = stationCentre;
+            Vector3 delta = exitPoint - departureStart;
+            StationDepartureDirection = delta.sqrMagnitude > 0.01f
+                ? delta.normalized : transform.forward;
+            departureDuration = Mathf.Clamp(
+                delta.magnitude / 28f, 2.2f, 4.5f);
+            departureTime = 0f;
+            IsStationDeparting = true;
+            Speed = 0f;
+            Velocity = Vector3.zero;
+            if (autopilotActive)
+            {
+                DisengageAutopilot();
+            }
+        }
+
+        public void CancelStationDeparture()
+        {
+            IsStationDeparting = false;
+        }
+
+        private void AdvanceStationDeparture(float dt)
+        {
+            if (!IsStationDeparting)
+            {
+                return;
+            }
+            if ((GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                || autopilotActive || StrategicAutopilotActive
+                || !JumpGateSystem.IsInSpace
+                || Vector3.Distance(transform.position,
+                    departureLastPos) > 40f)
+            {
+                IsStationDeparting = false;
+                return;
+            }
+            departureTime += dt;
+            float t = Mathf.Clamp01(
+                departureTime / departureDuration);
+            float s = t * t * (3f - 2f * t);
+            Vector3 pos = Vector3.Lerp(
+                departureStart, departureExit, s);
+            transform.position = pos;
+            departureLastPos = pos;
+            if (StationDepartureDirection.sqrMagnitude > 0.01f)
+            {
+                Quaternion facing = Quaternion.LookRotation(
+                    StationDepartureDirection, Vector3.up);
+                transform.rotation = Quaternion.Slerp(
+                    transform.rotation, facing,
+                    Mathf.Clamp01(dt * 2f));
+            }
+            float speedNow = Vector3.Distance(
+                    departureStart, departureExit)
+                / departureDuration * (6f * t * (1f - t));
+            Speed = speedNow;
+            Velocity = StationDepartureDirection * speedNow;
+            if (t >= 1f)
+            {
+                IsStationDeparting = false;
+                transform.position = departureExit;
+                Speed = 0f;
+                Velocity = Vector3.zero;
+            }
         }
 
         /// <summary>v5: FLY toggle (player only). Tap to rise to the hover
@@ -5988,7 +6088,11 @@ namespace Groundfire
                 DialogueUI.IsDialogueOpen ||
                 // Build #392: the sky-ceiling YES/NO prompt holds
                 // the ship (brake, no pitch/steer) until answered.
-                skyCeilingPromptOpen;
+                skyCeilingPromptOpen ||
+                // 2026-12-25 (Jesse): the station-departure
+                // sequence flies the ship out itself; input
+                // returns at the exit point.
+                IsStationDeparting;
             if (inputBlocked)
             {
                 steer = 0f;
@@ -7402,6 +7506,15 @@ namespace Groundfire
             // limp mode and no health multiplier anywhere in the speed
             // path (verified by grep: the only health uses here are
             // the Destroyed stop and SetMaxHealth).
+            // 2026-12-25 (Jesse): station departure runs last,
+            // after every movement/settling/clamp write this
+            // frame (same pattern as the dock pin above), so
+            // nothing fights the ship on its way out.
+            if (IsPlayerVehicle)
+            {
+                AdvanceStationDeparture(dt);
+            }
+
             // 2026-11-29 (Jesse): fuel never runs out — the old
             // empty-fuel 5 m/s cap is gone with the fuel drain, so
             // there is no fuel term in the speed path at all.

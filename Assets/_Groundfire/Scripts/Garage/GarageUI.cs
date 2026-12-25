@@ -1034,6 +1034,40 @@ namespace Groundfire
                     }
                 }
             }
+            // 2026-12-25 (Jesse): leaving any SPACE station
+            // exits just outside the station, showing the
+            // user's ship leaving it. Orbital stations only
+            // (IsInSpace): a sky station's pad is already
+            // outside, and ground/water/mine garages keep
+            // their current leave. The exit point is the
+            // station centre plus the hull-clearing distance
+            // (StationExitDistanceFor) along the ship's
+            // heading; BeginStationDeparture flies the ship
+            // out there in fly mode while the camera frames
+            // the departure, then control returns. Travel
+            // chosen from the hangar cancels the sequence
+            // (see AdvanceStationDeparture).
+            if (wasOpen && !forLoad && JumpGateSystem.IsInSpace
+                && GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null
+                && GameManager.Instance.PlayerVehicle.Health > 0f)
+            {
+                VehicleController player =
+                    GameManager.Instance.PlayerVehicle;
+                WorldId world = GameManager.CurrentWorld;
+                Vector3 centre =
+                    StationMaterials.StationDockPositionFor(world);
+                Vector3 dir = player.transform.forward;
+                dir.y = 0f;
+                if (dir.sqrMagnitude < 0.01f)
+                {
+                    dir = Vector3.right;
+                }
+                dir.Normalize();
+                Vector3 exitPoint = centre + dir
+                    * StationMaterials.StationExitDistanceFor(world);
+                player.BeginStationDeparture(centre, exitPoint);
+            }
         }
 
         /// <summary>

@@ -254,6 +254,9 @@ namespace Groundfire
         // first, then underneath). Both run Pan360Duration (3.0 s).
         public const float Pan360Duration = 3.0f;
         private bool pan360Active;
+        // 2026-12-25 (Jesse): station-departure framing was
+        // active last frame (restore chase smoothing after).
+        private bool departureViewWasActive;
         private bool pan360Vertical;
         private float pan360Angle;
         // 2026-12-06 (build #179 — Jesse: in space the vehicle must
@@ -510,6 +513,51 @@ namespace Groundfire
             if (wasGuidingLiberator)
             {
                 wasGuidingLiberator = false;
+                cameraReturnBoostUntil = Time.time + 1.2f;
+                camOffsetInitialised = false;
+                lookInitialised = false;
+            }
+
+            // 2026-12-25 (Jesse): show the user's ship leaving
+            // the station — while the departure sequence runs
+            // (VehicleController.BeginStationDeparture), the
+            // camera sits off to the side, framing ship and
+            // station together as the ship flies out to just
+            // outside the hull, then hands back to the chase
+            // camera (return boost, like the Liberator view).
+            // The hull is restored even from cockpit mode, so
+            // the ship itself is what is shown leaving.
+            if (targetVehicle != null
+                && targetVehicle.IsStationDeparting)
+            {
+                if (!departureViewWasActive)
+                {
+                    RestoreOwnShipRenderers();
+                }
+                departureViewWasActive = true;
+                Vector3 shipPos = target.position;
+                Vector3 centre = targetVehicle.StationDepartureCentre;
+                Vector3 dir = targetVehicle.StationDepartureDirection;
+                Vector3 side = Vector3.Cross(Vector3.up, dir);
+                if (side.sqrMagnitude < 0.01f)
+                {
+                    side = Vector3.right;
+                }
+                side.Normalize();
+                float span = Vector3.Distance(shipPos, centre);
+                float camDist = Mathf.Clamp(span + 95f, 95f, 300f);
+                Vector3 look = Vector3.Lerp(centre, shipPos, 0.65f);
+                transform.position = look + side * camDist
+                    + Vector3.up * (camDist * 0.32f)
+                    - dir * (camDist * 0.25f);
+                transform.LookAt(look, Vector3.up);
+                cam.nearClipPlane = 0.5f;
+                cam.farClipPlane = Mathf.Max(6000f, camDist * 4f);
+                return;
+            }
+            if (departureViewWasActive)
+            {
+                departureViewWasActive = false;
                 cameraReturnBoostUntil = Time.time + 1.2f;
                 camOffsetInitialised = false;
                 lookInitialised = false;
