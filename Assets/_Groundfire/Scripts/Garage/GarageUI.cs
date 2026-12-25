@@ -13988,6 +13988,14 @@ namespace Groundfire
         // Fee amount is Jewel's call: 100 cr (the respawn fee);
         // short credits pay what is available, never blocking
         // the switch.
+        // 2026-12-25 (Jesse): no fee for storing or taking
+        // the Cloud Cutter from a hangar — switching away
+        // from it (leaving/storing it docked, including when
+        // buying another vehicle) and switching/buying to
+        // it (taking it, docking the vehicle left behind)
+        // are both free at every hangar. Storage-tab
+        // STORE/TAKE was already free. Every other vehicle
+        // keeps the docking fee above.
         private const int DockingFee = 100;
 
         private TownId? DockedTownOf(VehicleId id)
@@ -14018,9 +14026,10 @@ namespace Groundfire
         /// <summary>Docks the vehicle being left at this
         /// station/garage and charges the fee when it is not
         /// owned. Returns the message suffix.</summary>
-        private string DockCurrentVehicleHere()
+        private string DockCurrentVehicleHere(
+            VehicleId? targetVehicle = null)
         {
-            return DockCurrentVehicle(false);
+            return DockCurrentVehicle(false, targetVehicle);
         }
 
         /// <summary>Build #506 (Jesse): buying a new vehicle
@@ -14029,12 +14038,14 @@ namespace Groundfire
         /// if they do not own it, the old vehicle remains
         /// docked at the station where the new one was
         /// bought. Switching (not buying) is unchanged.</summary>
-        private string DockCurrentVehicleOnPurchase()
+        private string DockCurrentVehicleOnPurchase(
+            VehicleId? targetVehicle = null)
         {
-            return DockCurrentVehicle(true);
+            return DockCurrentVehicle(true, targetVehicle);
         }
 
-        private string DockCurrentVehicle(bool purchase)
+        private string DockCurrentVehicle(bool purchase,
+            VehicleId? targetVehicle = null)
         {
             GameManager gameManager = GameManager.Instance;
             bool sendToKaamo = purchase && KaamoPirateOutposts.IsOwned;
@@ -14069,6 +14080,18 @@ namespace Groundfire
                         ? "the Thynome station"
                         : "your Kaamo Club")
                     + " — no docking fee.";
+            }
+            bool leavingCloudCutter =
+                string.IsNullOrEmpty(ModManager.SelectedModId)
+                && gameManager.CurrentVehicle == VehicleId.CloudCutter;
+            bool takingCloudCutter = targetVehicle.HasValue
+                && targetVehicle.Value == VehicleId.CloudCutter;
+            if (leavingCloudCutter || takingCloudCutter)
+            {
+                return " Your " + leftName + " stays docked at "
+                    + DisplayTownName(currentTown)
+                    + " — no docking fee for storing/taking "
+                    + "the Cloud Cutter.";
             }
             int fee = (int)System.Math.Min(DockingFee, gameManager.Credits);
             if (fee > 0)
@@ -14106,7 +14129,7 @@ namespace Groundfire
                 ShowMessage("Not enough credits for the " + data.DisplayName + ".");
                 return;
             }
-            string dockNote = DockCurrentVehicleOnPurchase();
+            string dockNote = DockCurrentVehicleOnPurchase(id);
             // A fresh vehicle starts with no upgrades.
             gameManager.OwnedVehicles.Add(new VehicleSaveData { id = id, engineLv = 0, armorLv = 0, cargoLv = 0 });
             gameManager.SetCurrentVehicle(id);
@@ -14146,7 +14169,7 @@ namespace Groundfire
                     return;
                 }
             }
-            string dockNote = DockCurrentVehicleHere();
+            string dockNote = DockCurrentVehicleHere(id);
             VehicleSaveData targetEntry = OwnedEntry(id);
             if (targetEntry != null)
             {
