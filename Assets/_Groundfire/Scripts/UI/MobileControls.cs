@@ -650,6 +650,15 @@ namespace Groundfire
         private ScrollRect routeConfirmScroll;
         private RectTransform routeConfirmContentRect;
         private System.Action routeConfirmYes;
+        // 2026-12-25 (Jesse): AUTO TRAVEL on the jump-gate
+        // route confirmation — a third button between TRAVEL
+        // (choose at every gate yourself) and CANCEL, shown
+        // only on gate routes; it runs the same trip with
+        // every gate on the route taken automatically.
+        private System.Action routeConfirmAuto;
+        private Button routeConfirmTravelButton;
+        private Button routeConfirmAutoButton;
+        private Button routeConfirmCancelButton;
         // Build #428 (Jesse): Galaxy prompt Khador button
         // label — shows the Energy Cell cost + cells aboard.
         private Text galaxyTravelKhadorLabel;
@@ -9695,6 +9704,36 @@ namespace Groundfire
                 travelImage.color = travelColors.normalColor;
             }
             travelButton.onClick.AddListener(OnRouteConfirmYes);
+            routeConfirmTravelButton = travelButton;
+
+            // 2026-12-25 (Jesse): AUTO TRAVEL, centre button
+            // on gate routes (gold, like the starred gate
+            // choice it takes for you). Hidden on normal-
+            // space routes, where TRAVEL / CANCEL re-centre.
+            Button autoButton = CreateGalaxyMapTextButton(
+                panelObj.transform, "RouteConfirmAuto",
+                "AUTO TRAVEL", 20, new Vector2(240f, 64f));
+            RectTransform autoRect =
+                autoButton.GetComponent<RectTransform>();
+            autoRect.anchorMin = new Vector2(0.5f, 0f);
+            autoRect.anchorMax = new Vector2(0.5f, 0f);
+            autoRect.pivot = new Vector2(0.5f, 0f);
+            autoRect.anchoredPosition = new Vector2(0f, 20f);
+            ColorBlock autoColors = autoButton.colors;
+            autoColors.normalColor =
+                new Color(0.85f, 0.55f, 0.10f, 0.95f);
+            autoColors.highlightedColor =
+                new Color(0.95f, 0.68f, 0.20f, 0.95f);
+            autoColors.pressedColor =
+                new Color(0.70f, 0.42f, 0.08f, 0.90f);
+            autoButton.colors = autoColors;
+            Image autoImage = autoButton.GetComponent<Image>();
+            if (autoImage != null)
+            {
+                autoImage.color = autoColors.normalColor;
+            }
+            autoButton.onClick.AddListener(OnRouteConfirmAuto);
+            routeConfirmAutoButton = autoButton;
 
             Button cancelButton = CreateGalaxyMapTextButton(
                 panelObj.transform, "RouteConfirmCancel", "CANCEL", 22,
@@ -9706,6 +9745,7 @@ namespace Groundfire
             cancelRect.pivot = new Vector2(0.5f, 0f);
             cancelRect.anchoredPosition = new Vector2(140f, 20f);
             cancelButton.onClick.AddListener(OnRouteConfirmNo);
+            routeConfirmCancelButton = cancelButton;
 
             routeConfirmObj.SetActive(false);
         }
@@ -9714,7 +9754,8 @@ namespace Groundfire
         // Map trip, route listed. TRAVEL runs onYes (the old
         // proceed path); CANCEL dismisses only this dialog.
         private void ShowRouteConfirm(Transform parent,
-            string title, string body, System.Action onYes)
+            string title, string body, System.Action onYes,
+            System.Action onAuto = null)
         {
             if (routeConfirmObj == null)
             {
@@ -9732,6 +9773,30 @@ namespace Groundfire
                 return;
             }
             routeConfirmYes = onYes;
+            routeConfirmAuto = onAuto;
+            // 2026-12-25 (Jesse): three buttons on a gate
+            // route (TRAVEL / AUTO TRAVEL / CANCEL, disjoint
+            // across the 880-wide panel); two re-centred on
+            // a normal-space route.
+            if (routeConfirmAutoButton != null)
+            {
+                routeConfirmAutoButton.gameObject.SetActive(
+                    onAuto != null);
+            }
+            if (routeConfirmTravelButton != null)
+            {
+                routeConfirmTravelButton
+                    .GetComponent<RectTransform>()
+                    .anchoredPosition = new Vector2(
+                        onAuto != null ? -280f : -140f, 20f);
+            }
+            if (routeConfirmCancelButton != null)
+            {
+                routeConfirmCancelButton
+                    .GetComponent<RectTransform>()
+                    .anchoredPosition = new Vector2(
+                        onAuto != null ? 280f : 140f, 20f);
+            }
             routeConfirmTitle.text = title;
             routeConfirmText.text = body;
             if (parent != null)
@@ -9762,6 +9827,7 @@ namespace Groundfire
         private void HideRouteConfirm()
         {
             routeConfirmYes = null;
+            routeConfirmAuto = null;
             if (routeConfirmObj != null)
             {
                 routeConfirmObj.SetActive(false);
@@ -9783,6 +9849,20 @@ namespace Groundfire
         {
             AudioManager.PlayClick();
             HideRouteConfirm();
+        }
+
+        // 2026-12-25 (Jesse): AUTO TRAVEL — confirm the
+        // route and let the ship take every gate on it
+        // automatically to the destination.
+        private void OnRouteConfirmAuto()
+        {
+            AudioManager.PlayClick();
+            System.Action onAuto = routeConfirmAuto;
+            HideRouteConfirm();
+            if (onAuto != null)
+            {
+                onAuto();
+            }
         }
 
         // KAHDOR tap: toggle the picker (same tap pattern as
@@ -13295,15 +13375,23 @@ namespace Groundfire
             if (!ShowRouteConfirmIfNeeded(world, sub, solPlanet, true,
                 delegate
                 {
-                    ProceedGalaxyTravelGates(world, sub, solPlanet);
+                    ProceedGalaxyTravelGates(world, sub, solPlanet,
+                        false);
+                },
+                delegate
+                {
+                    ProceedGalaxyTravelGates(world, sub, solPlanet,
+                        true);
                 }))
             {
-                ProceedGalaxyTravelGates(world, sub, solPlanet);
+                ProceedGalaxyTravelGates(world, sub, solPlanet,
+                    false);
             }
         }
 
         private void ProceedGalaxyTravelGates(WorldId world,
-            TargetLockSystem.GalaxySubDestination sub, int solPlanet)
+            TargetLockSystem.GalaxySubDestination sub, int solPlanet,
+            bool autoTravel)
         {
             HideGalaxyTravelPrompt();
             CloseGalaxyMap();
@@ -13314,11 +13402,12 @@ namespace Groundfire
             {
                 if (solPlanet >= 0)
                 {
-                    lockSystem.BeginSolPlanetTravel(solPlanet, 1, sub);
+                    lockSystem.BeginSolPlanetTravel(solPlanet, 1,
+                        sub, autoTravel);
                 }
                 else
                 {
-                    lockSystem.BeginGateTrip(world, sub);
+                    lockSystem.BeginGateTrip(world, sub, autoTravel);
                 }
             }
         }
@@ -13334,7 +13423,8 @@ namespace Groundfire
         // travelling as before beats dead-ending the trip.
         private bool ShowRouteConfirmIfNeeded(WorldId world,
             TargetLockSystem.GalaxySubDestination sub,
-            int solPlanet, bool useGates, System.Action onYes)
+            int solPlanet, bool useGates, System.Action onYes,
+            System.Action onAuto = null)
         {
             WorldId target = solPlanet >= 0
                 ? GalaxyTravel.SolPlanets[solPlanet].World : world;
@@ -13361,9 +13451,20 @@ namespace Groundfire
                     ? GalaxyTravel.SolPlanets[solPlanet].Name
                     : GalaxyTravel.DisplayName(world))
                 + (useGates ? " — JUMP GATES" : " — NORMAL SPACE");
+            if (useGates && onAuto != null)
+            {
+                // 2026-12-25 (Jesse): name the choice the
+                // buttons offer, at the end of the route.
+                body += "\n\nTRAVEL — fly the route and choose "
+                    + "at every jumpgate yourself."
+                    + "\nAUTO TRAVEL — the ship takes every "
+                    + "gate on this route automatically, all "
+                    + "the way to your destination.";
+            }
             Transform routeParent = galaxyMapPicker != null
                 ? galaxyMapPicker.transform.parent : null;
-            ShowRouteConfirm(routeParent, title, body, onYes);
+            ShowRouteConfirm(routeParent, title, body, onYes,
+                useGates ? onAuto : null);
             return true;
         }
 

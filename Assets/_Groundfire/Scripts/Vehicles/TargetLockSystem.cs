@@ -6989,28 +6989,52 @@ namespace Groundfire
         public void BeginGateTrip(WorldId target,
             GalaxySubDestination sub)
         {
+            BeginGateTrip(target, sub, false);
+        }
+
+        // 2026-12-25 (Jesse): AUTO TRAVEL from the Galaxy
+        // Map route confirmation — the same gate route, but
+        // every gate on it takes the starred choice by
+        // itself (JumpGateSystem.GateAutoTravel) instead of
+        // waiting for a tap at each ring. The plain overload
+        // above is manual: a choice at every gate, as
+        // before. The flag rides the lazy world build
+        // (BuildWorldThenTrip re-enters BeginGateTrip(target)
+        // below, which does not clear it) and is cleared on
+        // refusal, arrival and cancel.
+        public void BeginGateTrip(WorldId target,
+            GalaxySubDestination sub, bool autoTravel)
+        {
             // Build #516: Black Hole is space-area only.
             galaxySubDestination = target == WorldId.BlackHole
                 ? GalaxySubDestination.SpaceArea : sub;
+            JumpGateSystem.SetGateAutoTravel(autoTravel);
             BeginGateTrip(target);
         }
 
         public void BeginGateTrip(WorldId target)
         {
+            // 2026-12-25 (Jesse): a refused gate trip disarms
+            // AUTO TRAVEL with it, so it can never leak into
+            // a later manual trip. The lazy-build re-entry
+            // passes these guards and keeps the flag.
             if (target == WorldId.VoidBoss
                 || GameManager.CurrentWorld == WorldId.VoidBoss)
             {
+                JumpGateSystem.SetGateAutoTravel(false);
                 if (HUD.IsCreated)
                     HUD.Instance.ShowMessage("Void Boss System is Khador Drive only — 8 Energy Cells each way", 3.5f);
                 return;
             }
             if (!GalaxyTripGuardsPass(target))
             {
+                JumpGateSystem.SetGateAutoTravel(false);
                 return;
             }
             if (target == GameManager.CurrentWorld)
             {
                 // Gates to your own planet = local sub trip.
+                JumpGateSystem.SetGateAutoTravel(false);
                 StartLocalSubTrip(target);
                 return;
             }
@@ -7624,6 +7648,7 @@ namespace Groundfire
             // Build #430: a plain corridor trip owns no gate
             // guidance.
             JumpGateSystem.SetGateGuidanceTarget(null);
+            JumpGateSystem.SetGateAutoTravel(false);
             gateRouteStep = GateRouteStep.None;
             StartCorridorLeg(target, true);
         }
@@ -7847,18 +7872,43 @@ namespace Groundfire
                     currentSystem, target, out jumps);
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage(direction == 0
-                        ? "Jumpgate route to " + destName
-                            + " — at the gate, choose ★ " + destName
-                            + " under NEARBY PLANET"
-                        : "Jumpgate route to " + destName
-                            + " — heading to the "
-                            + GalaxyTravel.Systems[currentSystem].Name
-                            + " jumpgate; at the gate choose "
-                            + (direction > 0
-                                ? "NEXT SYSTEM" : "PREVIOUS SYSTEM")
-                            + " (" + jumps + (jumps == 1
-                                ? " jump left)" : " jumps left)"),
+                    // 2026-12-25 (Jesse): AUTO TRAVEL wording —
+                    // no choice is asked at the ring.
+                    bool autoTravel =
+                        JumpGateSystem.GateAutoTravel;
+                    HUD.Instance.ShowMessage(autoTravel
+                        ? (direction == 0
+                            ? "AUTO TRAVEL to " + destName
+                                + " — at the gate it will take "
+                                + "NEARBY PLANET to " + destName
+                                + " automatically"
+                            : "AUTO TRAVEL to " + destName
+                                + " — heading to the "
+                                + GalaxyTravel
+                                    .Systems[currentSystem].Name
+                                + " jumpgate; it will take "
+                                + (direction > 0
+                                    ? "NEXT SYSTEM"
+                                    : "PREVIOUS SYSTEM")
+                                + " automatically (" + jumps
+                                + (jumps == 1
+                                    ? " jump left)"
+                                    : " jumps left)"))
+                        : (direction == 0
+                            ? "Jumpgate route to " + destName
+                                + " — at the gate, choose ★ "
+                                + destName + " under NEARBY PLANET"
+                            : "Jumpgate route to " + destName
+                                + " — heading to the "
+                                + GalaxyTravel
+                                    .Systems[currentSystem].Name
+                                + " jumpgate; at the gate choose "
+                                + (direction > 0
+                                    ? "NEXT SYSTEM"
+                                    : "PREVIOUS SYSTEM")
+                                + " (" + jumps + (jumps == 1
+                                    ? " jump left)"
+                                    : " jumps left)")),
                         4f);
                 }
                 AutopilotDestination gateRow = new AutopilotDestination
@@ -8154,7 +8204,18 @@ namespace Groundfire
         public void BeginSolPlanetTravel(int index, int mode,
             GalaxySubDestination sub)
         {
+            BeginSolPlanetTravel(index, mode, sub, false);
+        }
+
+        // 2026-12-25 (Jesse): AUTO TRAVEL for a Sol-planet
+        // gate route (mode 1 only; normal space and the
+        // drive never auto-take gates).
+        public void BeginSolPlanetTravel(int index, int mode,
+            GalaxySubDestination sub, bool autoTravel)
+        {
             galaxySubDestination = sub;
+            JumpGateSystem.SetGateAutoTravel(
+                mode == 1 && autoTravel);
             BeginSolPlanetTravel(index, mode);
         }
 
@@ -8377,6 +8438,7 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("Couldn't build the " + shortName + " homeworld ("
                         + buildError + ")", 8f);
                 }
+                JumpGateSystem.SetGateAutoTravel(false);
                 yield break;
             }
             if (mode == GalaxyTripBuildMode.Gates)
@@ -8705,6 +8767,7 @@ namespace Groundfire
         {
             WorldId arrived = galaxyTripTarget;
             JumpGateSystem.SetGateGuidanceTarget(null); // build #430
+            JumpGateSystem.SetGateAutoTravel(false);
             gateRouteStep = GateRouteStep.None;
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
@@ -8741,6 +8804,7 @@ namespace Groundfire
         private void CancelGalaxyTrip()
         {
             JumpGateSystem.SetGateGuidanceTarget(null); // build #430
+            JumpGateSystem.SetGateAutoTravel(false);
             gateRouteStep = GateRouteStep.None;
             galaxySubDestination = GalaxySubDestination.PlanetGround;
             galaxyTripArmed = false;

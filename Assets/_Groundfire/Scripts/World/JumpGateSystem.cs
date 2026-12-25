@@ -1097,6 +1097,20 @@ namespace Groundfire
             GateGuidanceTarget = target;
         }
 
+        // 2026-12-25 (Jesse): AUTO TRAVEL on the Galaxy Map
+        // route confirmation — armed only for that one gate
+        // route, every system gate on the way takes the
+        // starred choice toward GateGuidanceTarget by itself
+        // instead of opening the prompt, hop after hop until
+        // the destination. Set/cleared by TargetLockSystem
+        // with the route; false = prompt as before.
+        public static bool GateAutoTravel { get; private set; }
+
+        public static void SetGateAutoTravel(bool autoTravel)
+        {
+            GateAutoTravel = autoTravel;
+        }
+
         // The gated system a gate route aims for: the target
         // system itself when it has a jumpgate, else the
         // nearest gated system by Galaxy Map order (ties go
@@ -1189,6 +1203,60 @@ namespace Groundfire
             int prev = AdjacentGatedSystemIndex(current, -1);
             int next = AdjacentGatedSystemIndex(current, 1);
             jumpCooldownUntil = Time.time + 5f;
+            // 2026-12-25 (Jesse): AUTO TRAVEL — take the
+            // starred choice toward the route destination
+            // without opening the prompt: PREVIOUS / NEXT
+            // SYSTEM while hops remain, then NEARBY PLANET
+            // for a destination planet in this system. The
+            // route then chains to the next gate exactly as
+            // a tapped choice did. If the jump cannot start,
+            // fall through to the manual prompt so the trip
+            // is never stuck at a silent ring.
+            if (GateAutoTravel && GateGuidanceTarget.HasValue)
+            {
+                WorldId autoDest = GateGuidanceTarget.Value;
+                int autoJumps;
+                int autoDirection = GateGuidanceDirection(
+                    current, autoDest, out autoJumps);
+                bool autoStarted = false;
+                string autoChoice = null;
+                if (autoDirection > 0)
+                {
+                    autoStarted = StartSystemGateJump(next);
+                    autoChoice = "NEXT SYSTEM — "
+                        + GalaxyTravel.Systems[next].Name;
+                }
+                else if (autoDirection < 0)
+                {
+                    autoStarted = StartSystemGateJump(prev);
+                    autoChoice = "PREVIOUS SYSTEM — "
+                        + GalaxyTravel.Systems[prev].Name;
+                }
+                else if (autoDest != GameManager.CurrentWorld
+                    && GalaxyTravel.SystemIndexFor(autoDest)
+                        == current)
+                {
+                    autoStarted =
+                        StartSystemGatePlanetJump(autoDest);
+                    autoChoice = "NEARBY PLANET — "
+                        + GalaxyTravel.DisplayName(autoDest);
+                }
+                if (autoStarted)
+                {
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage(
+                            "AUTO TRAVEL — " + autoChoice
+                            + ", route to "
+                            + GalaxyTravel.DisplayName(autoDest)
+                            + (autoJumps > 1
+                                ? " (" + (autoJumps - 1)
+                                    + " more gates after this)"
+                                : ""), 4f);
+                    }
+                    return;
+                }
+            }
             if (!HUD.IsCreated || !HUD.Instance.ShowSystemGatePrompt(
                     prev, current, next,
                     () => StartSystemGateJump(prev),
