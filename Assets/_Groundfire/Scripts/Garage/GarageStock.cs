@@ -175,12 +175,27 @@ namespace Groundfire
                 || town == TownId.KaamoJackpot;
         }
 
+        // 2026-12-24 (Jesse): the whole die-cast collection
+        // shows at Kaamo and Thynome (and the boss hangar).
+        private static bool DieCastShowAllTown(TownId town)
+        {
+            return UnlimitedVehicleStock(town)
+                || town == TownId.ThynomePort;
+        }
+
         public static bool IsOwnedHere(VehicleId id, TownId town)
         {
             GameManager gm = GameManager.Instance;
             if (gm == null || gm.OwnedVehicles == null) return false;
             if (string.IsNullOrEmpty(ModManager.SelectedModId)
                 && gm.CurrentVehicle == id) return true;
+            // 2026-12-24 (Jesse): only 18 Hot Wheels showed at
+            // Kaamo — the whole die-cast collection lists there
+            // (owned or not, docked anywhere, ground or space
+            // twin), so an owned car is never hidden there.
+            if (DieCastCatalog.IsDieCast(id)
+                && DieCastShowAllTown(town)
+                && IsOwnedBuiltin(id)) return true;
             // Save15 fleet sits at the Kaamo + Thynome SPACE
             // stations: their ground-town twins do not list it.
             if ((town == TownId.KaamoJackpot || town == TownId.ThynomePort)
@@ -399,6 +414,10 @@ namespace Groundfire
         public static bool IsStocked(VehicleId id, TownId town,
             bool ownedOrCurrent)
         {
+            // 2026-12-24 (Jesse): every die-cast car shows at
+            // Kaamo / the unlimited hangars, owned or for sale.
+            if (DieCastCatalog.IsDieCast(id)
+                && DieCastShowAllTown(town)) return true;
             if (UnlimitedVehicleStock(town))
             {
                 // Kaamo/Void Boss stock everything for sale, but

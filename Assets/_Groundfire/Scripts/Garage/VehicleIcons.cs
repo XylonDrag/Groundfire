@@ -60,14 +60,35 @@ namespace Groundfire
         {
             if (DieCastCatalog.IsDieCast(id))
             {
-                string key = DieCastCatalog.ResourcePath(id);
+                // 2026-12-24 (Jesse): three-quarter-view icon of
+                // the actual vehicle (Resources/DieCastIcons),
+                // not the flat livery texture. Livery stays as
+                // the fallback so a missing icon never blanks.
+                string iconKey = "DieCastIcons/car_"
+                    + (DieCastCatalog.Index(id) + 1).ToString("000");
                 Sprite dc;
-                if (resourceCache.TryGetValue(key, out dc)) return dc;
-                Texture2D tex = Resources.Load<Texture2D>(key);
-                dc = tex != null ? Sprite.Create(tex,
-                    new Rect(0, 0, tex.width, tex.height),
-                    new Vector2(0.5f, 0.5f), 100f) : null;
-                resourceCache[key] = dc;
+                if (resourceCache.TryGetValue(iconKey, out dc) && dc != null)
+                    return dc;
+                dc = Resources.Load<Sprite>(iconKey);
+                if (dc == null)
+                {
+                    Texture2D iconTex = Resources.Load<Texture2D>(iconKey);
+                    if (iconTex != null)
+                    {
+                        dc = Sprite.Create(iconTex,
+                            new Rect(0, 0, iconTex.width, iconTex.height),
+                            new Vector2(0.5f, 0.5f), 100f);
+                    }
+                }
+                if (dc == null)
+                {
+                    string key = DieCastCatalog.ResourcePath(id);
+                    Texture2D tex = Resources.Load<Texture2D>(key);
+                    dc = tex != null ? Sprite.Create(tex,
+                        new Rect(0, 0, tex.width, tex.height),
+                        new Vector2(0.5f, 0.5f), 100f) : null;
+                }
+                resourceCache[iconKey] = dc;
                 if (dc != null) return dc;
             }
             Sprite sprite = ForResource(id.ToString());

@@ -279,6 +279,11 @@ namespace Groundfire
         // of the content scroll (like the trading bar), never a row
         // inside it, so ClearContent never destroys it.
         private GameObject vehicleFilterBar;
+        // 2026-12-24 (Jesse): vehicle name search bar above
+        // the Vehicles list; reset by OpenGarage.
+        private GameObject vehicleSearchBar;
+        private InputField vehicleSearchInput;
+        private string vehicleSearchText = "";
         private readonly List<Button> vehicleFilterButtons = new List<Button>();
         private readonly List<VehicleOrigin.OriginCategory> vehicleFilterCategories = new List<VehicleOrigin.OriginCategory>();
         private VehicleOrigin.OriginCategory selectedVehicleCategory = VehicleOrigin.OriginCategory.All;
@@ -711,6 +716,8 @@ namespace Groundfire
             // ownership filter — every garage visit starts at All
             // vehicles, owned and for sale together.
             selectedOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+            vehicleSearchText = "";
+            if (vehicleSearchInput != null) vehicleSearchInput.text = "";
             // 2026-11-30 (Jesse): same reset for the item filters —
             // every garage visit starts at the full lists.
             weaponsFilter = ItemOriginFilter.All;
@@ -1201,6 +1208,7 @@ namespace Groundfire
             BuildCategoryRow(mainGO.transform);
             BuildCategoryPageBar(mainGO.transform);
             BuildVehicleFilterBar(mainGO.transform);
+            BuildVehicleSearchBar(mainGO.transform);
             BuildItemFilterBar(mainGO.transform);
             // 2026-12-02 (Jesse, build #33): subcategory chip rows
             // for the Weapons / Equip / Trading tabs.
@@ -3236,6 +3244,107 @@ namespace Groundfire
             return "Goods: All";
         }
 
+
+        // 2026-12-24 (Jesse): vehicle search bar — type a vehicle
+        // name and the Vehicles list narrows to matches (composes
+        // with the origin category + ownership filters). Fixed
+        // sibling above the content scroll like the filter bars,
+        // so ClearContent never destroys it and the field keeps
+        // its text/focus across list rebuilds. Shown only on the
+        // Vehicles detail list (ShowTab toggles it).
+        private void BuildVehicleSearchBar(Transform parent)
+        {
+            vehicleSearchBar = new GameObject("VehicleSearchBar", typeof(RectTransform));
+            vehicleSearchBar.transform.SetParent(parent, false);
+            HorizontalLayoutGroup layout = vehicleSearchBar.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 6f;
+            layout.padding = new RectOffset(6, 6, 6, 6);
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+            LayoutElement barSize = vehicleSearchBar.AddComponent<LayoutElement>();
+            barSize.minHeight = 60f;
+            barSize.flexibleHeight = 0f;
+            Image barImage = vehicleSearchBar.AddComponent<Image>();
+            barImage.color = rowColor;
+
+            Text label = CreateText(vehicleSearchBar.transform, "SEARCH", 18,
+                textColor, TextAnchor.MiddleCenter);
+            AddFixedSize(label.gameObject, 96f, 48f);
+
+            GameObject fieldGO = new GameObject("VehicleSearch",
+                typeof(RectTransform), typeof(Image), typeof(InputField));
+            fieldGO.transform.SetParent(vehicleSearchBar.transform, false);
+            fieldGO.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.14f, 1f);
+            LayoutElement fieldSize = fieldGO.AddComponent<LayoutElement>();
+            fieldSize.flexibleWidth = 1f;
+            fieldSize.minHeight = 48f;
+            Text fieldText = CreateText(fieldGO.transform, "", 22,
+                textColor, TextAnchor.MiddleLeft);
+            RectTransform fieldTextRect = fieldText.GetComponent<RectTransform>();
+            fieldTextRect.anchorMin = Vector2.zero;
+            fieldTextRect.anchorMax = Vector2.one;
+            fieldTextRect.offsetMin = new Vector2(12f, 0f);
+            fieldTextRect.offsetMax = new Vector2(-12f, 0f);
+            Text placeholder = CreateText(fieldGO.transform,
+                "Search vehicle name...", 22,
+                new Color(0.55f, 0.6f, 0.7f, 1f), TextAnchor.MiddleLeft);
+            RectTransform placeholderRect = placeholder.GetComponent<RectTransform>();
+            placeholderRect.anchorMin = Vector2.zero;
+            placeholderRect.anchorMax = Vector2.one;
+            placeholderRect.offsetMin = new Vector2(12f, 0f);
+            placeholderRect.offsetMax = new Vector2(-12f, 0f);
+            vehicleSearchInput = fieldGO.GetComponent<InputField>();
+            vehicleSearchInput.textComponent = fieldText;
+            vehicleSearchInput.placeholder = placeholder;
+            vehicleSearchInput.characterLimit = 40;
+            vehicleSearchInput.onEndEdit.AddListener(delegate (string value)
+            {
+                ApplyVehicleSearch(value);
+            });
+
+            Button searchButton = CreateButton(vehicleSearchBar.transform,
+                "SEARCH", 18, buyColor, delegate
+                {
+                    ApplyVehicleSearch(vehicleSearchInput != null
+                        ? vehicleSearchInput.text : "");
+                });
+            AddFixedSize(searchButton.gameObject, 130f, 48f);
+            Button clearButton = CreateButton(vehicleSearchBar.transform,
+                "CLEAR", 18, buttonNormal, delegate
+                {
+                    if (vehicleSearchInput != null) vehicleSearchInput.text = "";
+                    ApplyVehicleSearch("");
+                });
+            AddFixedSize(clearButton.gameObject, 110f, 48f);
+            vehicleSearchBar.SetActive(false);
+        }
+
+        private void ApplyVehicleSearch(string value)
+        {
+            vehicleSearchText = (value ?? "").Trim();
+            if (currentTab == GarageTab.Vehicles)
+            {
+                RefreshTab();
+            }
+        }
+
+        private bool MatchesVehicleSearch(string displayName)
+        {
+            if (string.IsNullOrEmpty(vehicleSearchText)) return true;
+            return displayName != null
+                && displayName.IndexOf(vehicleSearchText,
+                    System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private bool MatchesVehicleSearch(VehicleId id)
+        {
+            if (string.IsNullOrEmpty(vehicleSearchText)) return true;
+            VehicleData data = VehicleData.Get(id);
+            return data != null && MatchesVehicleSearch(data.DisplayName);
+        }
+
         private void BuildVehicleFilterBar(Transform parent)
         {
             // 2026-11-30 (Jesse): origin filter chips on the Vehicles
@@ -4279,6 +4388,12 @@ namespace Groundfire
             tradingBar.SetActive(tab == GarageTab.Trading
                 && (!paging || categoryPageLevel == CategoryPageLevel.Detail));
             vehicleFilterBar.SetActive(!paging && tab == GarageTab.Vehicles);
+            if (vehicleSearchBar != null)
+            {
+                vehicleSearchBar.SetActive(tab == GarageTab.Vehicles
+                    && (!paging || categoryPageLevel == CategoryPageLevel.Detail)
+                    && !shipStatsOpen);
+            }
             RefreshVehicleFilterChips();
             // 2026-11-30 (Jesse): origin filter bar for the Weapons /
             // Equip / Trading tabs (BuildItemFilterBar).
@@ -6321,6 +6436,13 @@ namespace Groundfire
             // passes it too (an owned featured card never pins under
             // For Sale, and vice versa).
             AddOwnershipCompactFilterRow();
+            if (!string.IsNullOrEmpty(vehicleSearchText))
+            {
+                AddInfoRow("Search: \"" + vehicleSearchText
+                    + "\" — showing matching vehicles in the current "
+                    + "category/ownership filters. CLEAR in the search "
+                    + "bar shows the full list.");
+            }
             // Build #412 (Jesse): faction stock at this garage.
             AddInfoRow(GarageStock.Describe(currentTown));
             // Build #433 (Jesse): Docked Vehicles category —
@@ -6346,6 +6468,12 @@ namespace Groundfire
                     && PassesVehicleOwnership(featuredId)
                     && GarageStock.IsStocked(featuredId, currentTown,
                         IsOwned(featuredId));
+            if (featuredPinned && !(featuredMod != null
+                    ? MatchesVehicleSearch(featuredMod.DisplayName)
+                    : MatchesVehicleSearch(featuredId)))
+            {
+                featuredPinned = false;
+            }
             // Display order is explicit (not enum order).
             VehicleId[] order = new VehicleId[]
             {
@@ -6655,6 +6783,8 @@ namespace Groundfire
                     // bought one joins it with no stored state.
                     if (!PassesVehicleOwnership(order[i]))
                         continue;
+                    if (!MatchesVehicleSearch(order[i]))
+                        continue;
                     // 2026-12-01 (Jesse): the featured card already
                     // lists first — never duplicate it in the roster.
                     if (featuredPinned && featuredMod == null && order[i] == featuredId)
@@ -6706,6 +6836,8 @@ namespace Groundfire
                 // the live mod ownership).
                 if (!PassesModOwnership(def))
                     continue;
+                if (!MatchesVehicleSearch(def.DisplayName))
+                    continue;
                 // 2026-12-01 (Jesse): the featured card already
                 // lists first — never duplicate it in the roster.
                 if (featuredPinned && featuredMod != null && def.Id == featuredMod.Id)
@@ -6745,12 +6877,18 @@ namespace Groundfire
                 // filter too when it is active, so an empty Owned /
                 // For Sale list says so.
                 if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
-                    || selectedOwnershipFilter != VehicleOrigin.OwnershipFilter.All)
+                    || selectedOwnershipFilter != VehicleOrigin.OwnershipFilter.All
+                    || !string.IsNullOrEmpty(vehicleSearchText))
                 {
                     Debug.Log("[GarageUI] ShowVehiclesTab built 0 rows for filter "
                         + EmptyFilterMessage()
                         + " (contentRoot children: " + contentChildren + ").");
-                    AddInfoRow(EmptyFilterMessage());
+                    AddInfoRow(string.IsNullOrEmpty(vehicleSearchText)
+                        ? EmptyFilterMessage()
+                        : "No vehicles match \"" + vehicleSearchText
+                            + "\" at this hangar in the current "
+                            + "category/ownership filters. Tap CLEAR "
+                            + "in the search bar for the full list.");
                 }
                 else
                 {
