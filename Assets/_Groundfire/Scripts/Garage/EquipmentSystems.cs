@@ -569,7 +569,9 @@ namespace Groundfire
             {
                 return;
             }
-            float rate = Mathf.Max(5f, health.ShieldPoolMax * 0.01f);
+            // 2026-12-25: Space Commander energy routing.
+            float rate = Mathf.Max(5f, health.ShieldPoolMax * 0.01f)
+                * MobileControls.EnergyShieldRegenMultiplier;
             health.AddShield(rate * dt);
         }
 

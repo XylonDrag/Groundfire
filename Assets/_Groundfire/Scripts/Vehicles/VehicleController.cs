@@ -7440,7 +7440,9 @@ namespace Groundfire
                         : groundDrive.SkyBoostPct;
                 topSpeed *= BoostTopSpeedMultiplier
                     + EquipmentEffects.BoostTopSpeedBonus()
-                    + envBoostPct / 100f;
+                    + envBoostPct / 100f
+                    // 2026-12-25: Space Commander energy routing.
+                    + MobileControls.EnergyEngineBoostBonus;
             }
 
             // 2026-11-29 (Jesse): GoF2-style auto-forward while flying.

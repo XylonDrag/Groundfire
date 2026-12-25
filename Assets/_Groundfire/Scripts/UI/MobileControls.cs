@@ -1021,15 +1021,100 @@ namespace Groundfire
                 case ControlScheme.GalaxyOnFire2:
                     return "Galaxy on Fire 2 — stick, double-tap FIRE, REAR view.";
                 case ControlScheme.GalaxyOnFire3:
-                    return "Galaxy on Fire 3 — two sticks, auto-fire always on.";
+                    return "Galaxy on Fire 3 — two sticks, auto-fire on, SEC FIRE stays.";
                 case ControlScheme.SpaceCommander:
-                    return "Space Commander — tilt, swipe to look, AIM LOCK right.";
+                    return "Space Commander — tilt, swipe look, ENERGY routing.";
                 case ControlScheme.CrashDrive2:
                     return "Crash Drive 2 — tilt, brake pedal, nitro above it.";
                 default:
                     return "Today's controls — left stick, hold FIRE, speed slider.";
             }
         }
+        // 2026-12-25 (Jesse): Space Commander energy routing —
+        // the original routes ship energy to weapons / shield /
+        // engines during combat (Uptodown review; Steam guide:
+        // more power = that system recharges faster, changeable
+        // on the fly). Groundfire mapping onto existing systems:
+        // WEAPONS = primary fire rate x1.35, SHIELD = shield
+        // recharge x2 (Deep regen + Phoenix injector), ENGINES =
+        // +0.25 boost multiplier; the unrouted systems dip
+        // slightly, BALANCED is exactly today's numbers. The
+        // multipliers read 1 outside the Space Commander scheme,
+        // so no other scheme's balance moves.
+        public enum EnergyRouting { Balanced, Weapons, Shield, Engines }
+        public static EnergyRouting CurrentEnergyRouting { get; private set; }
+        private static bool EnergyRoutingActive
+        {
+            get { return CurrentControlScheme == ControlScheme.SpaceCommander; }
+        }
+        public static float EnergyWeaponRateMultiplier
+        {
+            get
+            {
+                if (!EnergyRoutingActive) return 1f;
+                switch (CurrentEnergyRouting)
+                {
+                    case EnergyRouting.Weapons: return 1.35f;
+                    case EnergyRouting.Shield: return 0.9f;
+                    case EnergyRouting.Engines: return 0.9f;
+                    default: return 1f;
+                }
+            }
+        }
+        public static float EnergyShieldRegenMultiplier
+        {
+            get
+            {
+                if (!EnergyRoutingActive) return 1f;
+                switch (CurrentEnergyRouting)
+                {
+                    case EnergyRouting.Shield: return 2f;
+                    case EnergyRouting.Weapons: return 0.5f;
+                    case EnergyRouting.Engines: return 0.5f;
+                    default: return 1f;
+                }
+            }
+        }
+        public static float EnergyEngineBoostBonus
+        {
+            get
+            {
+                if (!EnergyRoutingActive) return 0f;
+                switch (CurrentEnergyRouting)
+                {
+                    case EnergyRouting.Engines: return 0.25f;
+                    case EnergyRouting.Weapons: return -0.10f;
+                    case EnergyRouting.Shield: return -0.10f;
+                    default: return 0f;
+                }
+            }
+        }
+        private Button energyButton;
+        private Text energyLabel;
+        private void OnEnergyRoutingTapped()
+        {
+            CurrentEnergyRouting = (EnergyRouting)(((int)CurrentEnergyRouting + 1) % 4);
+            UpdateEnergyButton();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("ENERGY: "
+                    + CurrentEnergyRouting.ToString().ToUpperInvariant(), 1.5f);
+            }
+        }
+        private void UpdateEnergyButton()
+        {
+            if (energyButton != null)
+            {
+                energyButton.gameObject.SetActive(
+                    CurrentControlScheme == ControlScheme.SpaceCommander);
+            }
+            if (energyLabel != null)
+            {
+                energyLabel.text = "ENERGY\n"
+                    + CurrentEnergyRouting.ToString().ToUpperInvariant();
+            }
+        }
+
         /// <summary>True once a gyro calibration has landed (a real
         /// attitude + gravity reading is stored). The Options menu
         /// shows "calibrating…" until this is true.</summary>
@@ -1047,6 +1132,7 @@ namespace Groundfire
         private float gyroThrottleSign = 1f;
         private bool gyroCalibrated;
         private bool gyroEnabled;
+        private bool gyroFromInputSystem;
         // Full deflection at ~38 deg of tilt from level.
         private const float GyroTiltGain = 1.6f;
 
@@ -1091,12 +1177,39 @@ namespace Groundfire
             bool useGyro = CurrentMovementInput == MovementInput.Gyroscope && SystemInfo.supportsGyroscope;
             if (useGyro && !gyroEnabled)
             {
+                // 2026-12-25 (Jesse: "Gyroscope controls don't
+                // work"): the project ran InputSystem-only
+                // (activeInputHandler 1), which starves the legacy
+                // Input.gyro this path reads — attitude stayed
+                // zero, calibration never landed, and the stick
+                // hid anyway, leaving no steering at all.
+                // ProjectSettings now enables Both handlers, and
+                // the InputSystem sensors are enabled here too so
+                // sensor fusion is awake whichever API delivers.
                 Input.gyro.enabled = true;
+                if (AttitudeSensor.current != null)
+                {
+                    AttitudeSensor.current.samplingFrequency = 60f;
+                    InputSystem.EnableDevice(AttitudeSensor.current);
+                }
+                if (GravitySensor.current != null)
+                {
+                    GravitySensor.current.samplingFrequency = 60f;
+                    InputSystem.EnableDevice(GravitySensor.current);
+                }
                 gyroEnabled = true;
             }
             else if (!useGyro && gyroEnabled)
             {
                 Input.gyro.enabled = false;
+                if (AttitudeSensor.current != null)
+                {
+                    InputSystem.DisableDevice(AttitudeSensor.current);
+                }
+                if (GravitySensor.current != null)
+                {
+                    InputSystem.DisableDevice(GravitySensor.current);
+                }
                 gyroEnabled = false;
                 gyroCalibrated = false;
             }
@@ -1121,16 +1234,39 @@ namespace Groundfire
             }
             Quaternion attitude = ConvertGyroAttitude(Input.gyro.attitude);
             Vector3 g = Input.gyro.gravity;
+            bool fromInputSystem = false;
             if (attitude.x * attitude.x + attitude.y * attitude.y
                 + attitude.z * attitude.z + attitude.w * attitude.w < 0.25f
                 || g.sqrMagnitude < 0.25f)
             {
-                return false; // No reading yet — the Update poll retries.
+                // Legacy gyro delivered nothing — fall back to the
+                // InputSystem sensors (AttitudeSensor /
+                // GravitySensor). Their attitude is already in
+                // Unity space, so no ConvertGyroAttitude mirror;
+                // the delta axes are the device axes either way
+                // (z = screen normal, y = long axis).
+                if (AttitudeSensor.current == null
+                    || GravitySensor.current == null)
+                {
+                    return false; // No reading yet — poll retries.
+                }
+                attitude = AttitudeSensor.current.attitude.ReadValue();
+                g = GravitySensor.current.gravity.ReadValue();
+                fromInputSystem = true;
+                if (attitude.x * attitude.x + attitude.y * attitude.y
+                    + attitude.z * attitude.z + attitude.w * attitude.w < 0.25f
+                    || g.sqrMagnitude < 0.25f)
+                {
+                    return false; // No reading yet — poll retries.
+                }
             }
+            gyroFromInputSystem = fromInputSystem;
             gyroReferenceAttitude = attitude;
             gyroReferenceGravity = g.normalized;
             gyroThrottleSign = GyroThrottleSign(attitude, gyroReferenceGravity);
             gyroCalibrated = true;
+            // Calibration landed — now the stick may hide.
+            UpdateJoystickVisibility();
             return true;
         }
 
@@ -1177,7 +1313,10 @@ namespace Groundfire
         private bool TryGyroAttitudeDelta(out Quaternion delta)
         {
             delta = Quaternion.identity;
-            Quaternion attitude = ConvertGyroAttitude(Input.gyro.attitude);
+            Quaternion attitude = gyroFromInputSystem
+                && AttitudeSensor.current != null
+                ? AttitudeSensor.current.attitude.ReadValue()
+                : ConvertGyroAttitude(Input.gyro.attitude);
             if (attitude.x * attitude.x + attitude.y * attitude.y
                 + attitude.z * attitude.z + attitude.w * attitude.w < 0.25f)
             {
@@ -1189,7 +1328,11 @@ namespace Groundfire
 
         private void UpdateJoystickVisibility()
         {
-            bool showStick = CurrentMovementInput != MovementInput.Gyroscope || !SystemInfo.supportsGyroscope;
+            // 2026-12-25 (Jesse): the stick stays visible until a
+            // gyro calibration has actually landed — gyro mode
+            // must never leave the player with no steering.
+            bool showStick = CurrentMovementInput != MovementInput.Gyroscope
+                || !SystemInfo.supportsGyroscope || !gyroCalibrated;
             if (joystickRingRect != null && joystickRingRect.gameObject.activeSelf != showStick)
             {
                 // The knob is a child of the ring, so hiding the ring
@@ -1265,24 +1408,21 @@ namespace Groundfire
             {
                 fireButtonObj.SetActive(scheme != ControlScheme.GalaxyOnFire3);
             }
-            // 2026-12-07 (build #223, Jesse): SEC FIRE hides in
-            // GoF3 with FIRE — GoF3 fires from the sticks, so
-            // both hold-fire buttons go together (the MISSILE tap
-            // stays, as it always has).
+            // 2026-12-25 (Jesse): SEC FIRE / SEC TOGGLE stay in
+            // GoF3 — each scheme is unique to its game WITHOUT
+            // losing existing functions. GoF3 still hides FIRE
+            // (auto-fire is its scheme); secondaries keep their
+            // hold button and cycle button. The Update poll owns
+            // the no-secondary-fitted hide for SEC TOGGLE.
             if (secFireButtonObj != null)
             {
-                secFireButtonObj.SetActive(scheme != ControlScheme.GalaxyOnFire3);
+                secFireButtonObj.SetActive(true);
             }
-            // 2026-12-07 (build #239, Jesse): SEC TOGGLE hides in
-            // GoF3 with FIRE / SEC FIRE (the secondary fire
-            // controls go together; the MISSILE tap stays). The
-            // Update poll re-asserts the same state every frame
-            // (it also owns the no-secondary-fitted hide), so the
-            // two cannot fight — same dual ownership as REAR.
             if (secToggleButtonObj != null)
             {
-                secToggleButtonObj.SetActive(scheme != ControlScheme.GalaxyOnFire3);
+                secToggleButtonObj.SetActive(true);
             }
+            UpdateEnergyButton();
             // Space Commander: swipe to look — free-look on when the
             // scheme is picked (the LOOK button still toggles it
             // afterwards). Only on pick, not on Awake restore: the
@@ -4955,8 +5095,9 @@ namespace Groundfire
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(key);
-            bool show = slots != null && slots.Count > 0
-                && CurrentControlScheme != ControlScheme.GalaxyOnFire3;
+            // 2026-12-25 (Jesse): shown in every scheme incl.
+            // GoF3 — no function lost to a scheme.
+            bool show = slots != null && slots.Count > 0;
             if (secToggleButtonObj.activeSelf != show)
             {
                 secToggleButtonObj.SetActive(show);
@@ -6871,6 +7012,28 @@ namespace Groundfire
             AddCrosshairTicks(manualAimButton.gameObject, RimRed);
             manualAimButton.onClick.AddListener(OnManualAimTapped);
             UpdateManualAimButton(false);
+
+            // 2026-12-25 (Jesse): Space Commander ENERGY routing
+            // button — tap cycles BALANCED / WEAPONS / SHIELD /
+            // ENGINES. It takes TARGET's right-edge strip spot,
+            // which the Space Commander scheme frees (TARGET
+            // moves to the left column there); hidden in every
+            // other scheme, so no layout changes elsewhere.
+            energyButton = CreateTapButton("EnergyButton", "ENERGY\nBALANCED", 64f);
+            RectTransform energyRect = energyButton.GetComponent<RectTransform>();
+            energyRect.anchorMin = new Vector2(1f, 0.5f);
+            energyRect.anchorMax = new Vector2(1f, 0.5f);
+            energyRect.sizeDelta = new Vector2(72f, 36f);
+            GoF2RoundButtonStyle.SetStrip(energyButton.gameObject);
+            energyRect.anchoredPosition = new Vector2(-(safeRight + 45f), -22f);
+            energyLabel = energyButton.GetComponentInChildren<Text>();
+            if (energyLabel != null)
+            {
+                energyLabel.fontSize = 11;
+            }
+            FitButtonToLabel(energyButton.gameObject, 76f, StripLabelPad);
+            energyButton.onClick.AddListener(OnEnergyRoutingTapped);
+            UpdateEnergyButton();
 
             // v5: BOOST — hold button, ~80 px. Held = top speed x1.75,
             // acceleration x1.5. (Fuel drain x3 was here until

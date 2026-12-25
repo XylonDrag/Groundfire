@@ -397,7 +397,10 @@ namespace Groundfire
             {
                 return;
             }
-            float interval = ShieldRegenIntervalSeconds(shieldDef);
+            // 2026-12-25: Space Commander energy routing —
+            // SHIELD routing doubles the recharge rate.
+            float interval = ShieldRegenIntervalSeconds(shieldDef)
+                / MobileControls.EnergyShieldRegenMultiplier;
             if (interval <= 0f)
             {
                 return;

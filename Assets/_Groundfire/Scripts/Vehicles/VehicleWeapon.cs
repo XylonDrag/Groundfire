@@ -168,13 +168,13 @@ namespace Groundfire
                         // 2026-11-30 (garage equipment): a fitted weapon
                         // mod trades fire rate for gun damage (or the
                         // reverse) — Nirai Overdrive / Overcharge.
-                        return rate * EquipmentEffects.GunFireRateMultiplier();
+                        return rate * EquipmentEffects.GunFireRateMultiplier() * MobileControls.EnergyWeaponRateMultiplier;
                     }
                 }
                 VehicleData data = controller != null ? controller.Data : null;
                 rate = data != null && data.WeaponFireRate > 0f ? data.WeaponFireRate : 8f;
                 return IsPlayerControlled
-                    ? rate * EquipmentEffects.GunFireRateMultiplier()
+                    ? rate * EquipmentEffects.GunFireRateMultiplier() * MobileControls.EnergyWeaponRateMultiplier
                     : rate;
             }
         }
@@ -828,7 +828,7 @@ namespace Groundfire
                 {
                     continue;
                 }
-                float rate = def.FireRate * EquipmentEffects.GunFireRateMultiplier();
+                float rate = def.FireRate * EquipmentEffects.GunFireRateMultiplier() * MobileControls.EnergyWeaponRateMultiplier;
                 primarySlotCooldowns[slot] = rate > 0f ? 1f / rate : 1f;
                 ShootWeaponShot(def, rayOrigin, rayDir, slot * 2);
                 if (def.IsBeam)
@@ -916,7 +916,7 @@ namespace Groundfire
             Vector3 rayDir, int tracerBase)
         {
             float damage = def.Damage * EquipmentEffects.GunDamageMultiplier();
-            float fireRate = def.FireRate * EquipmentEffects.GunFireRateMultiplier();
+            float fireRate = def.FireRate * EquipmentEffects.GunFireRateMultiplier() * MobileControls.EnergyWeaponRateMultiplier;
             float holdTime = def.IsBeam && fireRate > 0f
                 ? 1f / fireRate : TracerLifetime;
             AudioManager.PlayPrimaryFire(def, 1f,
