@@ -70,8 +70,7 @@ namespace Groundfire
 
         private struct DialogueRequest
         {
-            public string speaker;
-            public string[] lines;
+            public Line[] lines;
             public Action onDone;
         }
 
@@ -144,8 +143,11 @@ namespace Groundfire
                 return;
             }
             DialogueRequest request = new DialogueRequest();
-            request.speaker = speaker ?? string.Empty;
-            request.lines = lines;
+            request.lines = new Line[lines.Length];
+            for (int i = 0; i < lines.Length; i++)
+            {
+                request.lines[i] = new Line(speaker, lines[i]);
+            }
             request.onDone = onDone;
             queue.Enqueue(request);
             if (!hasCurrent)
@@ -189,8 +191,6 @@ namespace Groundfire
             hasCurrent = true;
             IsShowing = true;
             SetVisible(true);
-            speakerText.text = current.speaker;
-            ApplySpeakerPortrait(current.speaker);
             lineIndex = 0;
             ShowLine(0);
         }
@@ -219,6 +219,11 @@ namespace Groundfire
                 case "KEITHMAXWELL":
                 case "KEITHT.MAXWELL":
                     return "VoicePortraits/Keith";
+                case "CARLA": return "VoicePortraits/Carla";
+                case "SERAQUILL": return "VoicePortraits/Sera Quill";
+                case "MAREN":
+                case "MARENVALE":
+                    return "VoicePortraits/Maren Vale";
                 case "PALOMA": return "VoicePortraits/Paloma";
                 case "ANNOUNCER": return "VoicePortraits/Announcer";
                 case "STATIONCONTROL":
@@ -244,6 +249,13 @@ namespace Groundfire
                 texture = Resources.Load<Texture2D>(resource);
                 portraitCache[resource] = texture;
             }
+            if (texture == null)
+            {
+                // Every character gets a profile picture: a
+                // distinct generated portrait for speakers with
+                // no portrait resource (Jesse 2026-12-25).
+                texture = ProceduralPortrait(speaker);
+            }
             bool show = texture != null && portraitImage != null;
             if (portraitImage != null)
             {
@@ -265,8 +277,12 @@ namespace Groundfire
 
         private void ShowLine(int index)
         {
-            fullLine = current.lines[index];
-            PlayLineVoice(current.speaker, fullLine);
+            Line line = current.lines[index];
+            fullLine = line.text;
+            speakerText.text = (line.speaker ?? string.Empty)
+                .ToUpperInvariant();
+            ApplySpeakerPortrait(line.speaker);
+            PlayLineVoice(line.speaker, fullLine);
             shownChars = 0;
             lineTyping = true;
             bodyText.text = string.Empty;
@@ -351,6 +367,12 @@ namespace Groundfire
                 voiceSource.time = 0f;
                 voiceSource.Play();
             }
+            else
+            {
+                // No recorded clip for this character/line: read
+                // it aloud in the character's own voice.
+                SpeakLine(speaker, line);
+            }
         }
 
         private void StopLineVoice()
@@ -359,6 +381,7 @@ namespace Groundfire
             {
                 voiceSource.Stop();
             }
+            StopSpeech();
         }
 
         private void FinishDialogue()
@@ -389,6 +412,408 @@ namespace Groundfire
             }
         }
 
+        // ---------- conversation, portraits and voices ----------
+        // Jesse 2026-12-25: every character in every mission
+        // speaks back-and-forth with the hero, with their own
+        // profile picture shown while they speak and their lines
+        // read aloud in an appropriate voice for that character.
+
+        /// <summary>One line of a back-and-forth conversation.</summary>
+        public struct Line
+        {
+            public string speaker;
+            public string text;
+
+            public Line(string speaker, string text)
+            {
+                this.speaker = speaker ?? string.Empty;
+                this.text = text ?? string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Shows a back-and-forth conversation: each line shows
+        /// that speaker's profile picture and plays that
+        /// speaker's voice. Queued behind any dialogue already
+        /// playing; onDone fires after the last line.
+        /// </summary>
+        public void ShowConversation(Line[] lines, Action onDone)
+        {
+            if (lines == null || lines.Length == 0)
+            {
+                if (onDone != null)
+                {
+                    onDone();
+                }
+                return;
+            }
+            DialogueRequest request = new DialogueRequest();
+            request.lines = lines;
+            request.onDone = onDone;
+            queue.Enqueue(request);
+            if (!hasCurrent)
+            {
+                StartNext();
+            }
+        }
+
+        private static int SpeakerHash(string speaker)
+        {
+            unchecked
+            {
+                int hash = 17;
+                string value = (speaker ?? string.Empty)
+                    .Trim().ToUpperInvariant();
+                for (int i = 0; i < value.Length; i++)
+                {
+                    hash = hash * 31 + value[i];
+                }
+                return hash & 0x7fffffff;
+            }
+        }
+
+        /// <summary>
+        /// A distinct generated profile picture for a speaker
+        /// with no portrait resource: deterministic per name, so
+        /// every character always looks like themselves — varied
+        /// skin/species, hair, uniform and backdrop.
+        /// </summary>
+        private Texture2D ProceduralPortrait(string speaker)
+        {
+            string key = "procedural:" + (speaker ?? string.Empty)
+                .Trim().ToUpperInvariant();
+            Texture2D cached;
+            if (portraitCache.TryGetValue(key, out cached)
+                && cached != null)
+            {
+                return cached;
+            }
+            int hash = SpeakerHash(speaker);
+            const int size = 160;
+            Texture2D texture = new Texture2D(size, size,
+                TextureFormat.RGBA32, false);
+            texture.filterMode = FilterMode.Bilinear;
+
+            Color[] skins = new Color[]
+            {
+                new Color(0.96f, 0.76f, 0.60f),
+                new Color(0.85f, 0.60f, 0.42f),
+                new Color(0.62f, 0.42f, 0.28f),
+                new Color(0.45f, 0.30f, 0.20f),
+                new Color(0.55f, 0.78f, 0.55f),
+                new Color(0.55f, 0.68f, 0.90f),
+                new Color(0.72f, 0.72f, 0.78f),
+                new Color(0.90f, 0.62f, 0.72f),
+            };
+            Color[] hairs = new Color[]
+            {
+                new Color(0.12f, 0.09f, 0.07f),
+                new Color(0.35f, 0.20f, 0.10f),
+                new Color(0.75f, 0.55f, 0.25f),
+                new Color(0.85f, 0.82f, 0.78f),
+                new Color(0.65f, 0.25f, 0.12f),
+                new Color(0.20f, 0.35f, 0.75f),
+                new Color(0.55f, 0.20f, 0.65f),
+                new Color(0.15f, 0.55f, 0.45f),
+            };
+            Color skin = skins[hash % skins.Length];
+            Color hair = hairs[(hash / 7) % hairs.Length];
+            float hue = (hash % 360) / 360f;
+            Color backdropTop = Color.HSVToRGB(hue, 0.55f, 0.32f);
+            Color backdropBottom = Color.HSVToRGB(
+                (hue + 0.08f) % 1f, 0.65f, 0.14f);
+            Color uniform = Color.HSVToRGB(
+                (hue + 0.5f) % 1f, 0.55f, 0.45f);
+            Color uniformDark = Color.HSVToRGB(
+                (hue + 0.5f) % 1f, 0.60f, 0.30f);
+            bool antennae = (hash / 13) % 5 == 0;
+            bool longHair = (hash / 17) % 3 == 0;
+            bool visor = (hash / 19) % 6 == 0;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float fx = x / (float)size;
+                    float fy = y / (float)size;
+                    Color color = Color.Lerp(backdropBottom,
+                        backdropTop, fy);
+                    // Backdrop stars.
+                    int star = (x * 73856093) ^ (y * 19349663)
+                        ^ hash;
+                    if ((star & 0x3ff) < 3)
+                    {
+                        color = new Color(0.9f, 0.92f, 1f);
+                    }
+                    // Shoulders / uniform.
+                    float shoulderHalf = 0.20f
+                        + Mathf.Max(0f, 0.34f - fy) * 0.85f;
+                    if (fy < 0.34f
+                        && Mathf.Abs(fx - 0.5f) < shoulderHalf)
+                    {
+                        color = Mathf.Abs(fx - 0.5f) < 0.055f
+                            ? uniformDark : uniform;
+                        if (fy > 0.28f
+                            && Mathf.Abs(fx - 0.5f) < 0.10f)
+                        {
+                            color = skin; // neck opening
+                        }
+                    }
+                    // Long hair behind the head.
+                    float headDx = (fx - 0.5f) / 0.205f;
+                    float headDy = (fy - 0.62f) / 0.26f;
+                    if (longHair && fy > 0.30f && fy < 0.92f
+                        && Mathf.Abs(fx - 0.5f) < 0.27f)
+                    {
+                        color = hair;
+                    }
+                    // Head.
+                    if (headDx * headDx + headDy * headDy < 1f)
+                    {
+                        color = skin;
+                        // Hair cap.
+                        if (fy > 0.76f
+                            || (fy > 0.70f
+                                && Mathf.Abs(fx - 0.5f) > 0.15f))
+                        {
+                            color = hair;
+                        }
+                        // Eyes.
+                        float eyeY = 0.64f;
+                        float eyeDx = Mathf.Min(
+                            Mathf.Abs(fx - 0.43f),
+                            Mathf.Abs(fx - 0.57f));
+                        if (visor)
+                        {
+                            if (fy > 0.60f && fy < 0.68f
+                                && Mathf.Abs(fx - 0.5f) < 0.16f)
+                            {
+                                color = new Color(0.10f, 0.16f,
+                                    0.24f);
+                            }
+                        }
+                        else if (eyeDx < 0.028f
+                            && Mathf.Abs(fy - eyeY) < 0.020f)
+                        {
+                            color = new Color(0.08f, 0.08f, 0.10f);
+                        }
+                        // Brows.
+                        if (!visor && eyeDx < 0.038f
+                            && Mathf.Abs(fy - 0.695f) < 0.010f)
+                        {
+                            color = hair;
+                        }
+                        // Nose and mouth.
+                        if (Mathf.Abs(fx - 0.5f) < 0.008f
+                            && fy > 0.53f && fy < 0.60f)
+                        {
+                            color = skin * 0.82f;
+                        }
+                        if (Mathf.Abs(fx - 0.5f) < 0.055f
+                            && Mathf.Abs(fy - 0.475f) < 0.010f)
+                        {
+                            color = new Color(0.45f, 0.20f, 0.20f);
+                        }
+                    }
+                    // Antennae for alien speakers.
+                    if (antennae && fy > 0.84f)
+                    {
+                        float stem = Mathf.Min(
+                            Mathf.Abs(fx - (0.5f
+                                - (fy - 0.84f) * 0.55f)),
+                            Mathf.Abs(fx - (0.5f
+                                + (fy - 0.84f) * 0.55f)));
+                        if (stem < 0.012f)
+                        {
+                            color = skin * 0.85f;
+                        }
+                        float tipDx = Mathf.Min(
+                            Mathf.Abs(fx - 0.415f),
+                            Mathf.Abs(fx - 0.585f));
+                        if (tipDx < 0.025f
+                            && Mathf.Abs(fy - 0.975f) < 0.025f)
+                        {
+                            color = new Color(1f, 0.80f, 0.25f);
+                        }
+                    }
+                    // Headset microphone.
+                    if (Mathf.Abs(fx - 0.685f) < 0.012f
+                        && fy > 0.47f && fy < 0.66f)
+                    {
+                        color = new Color(0.15f, 0.15f, 0.18f);
+                    }
+                    if (fx > 0.56f && fx < 0.685f
+                        && Mathf.Abs(fy - 0.47f) < 0.010f)
+                    {
+                        color = new Color(0.15f, 0.15f, 0.18f);
+                    }
+                    texture.SetPixel(x, y, color);
+                }
+            }
+            texture.Apply();
+            portraitCache[key] = texture;
+            return texture;
+        }
+
+        /// <summary>
+        /// Voice profile for a speaker: pitch and pace varied
+        /// per character, appropriate to who they are — the hero
+        /// steady and low, Vex lower and slower, women higher,
+        /// every named character distinct.
+        /// </summary>
+        private static void VoiceProfile(string speaker,
+            out float pitch, out float rate)
+        {
+            string who = (speaker ?? string.Empty).Trim()
+                .ToUpperInvariant();
+            int hash = SpeakerHash(speaker);
+            string first = who.Split(' ')[0];
+            bool female = first == "ARIA" || first == "CORA"
+                || first == "ELIN" || first == "GAIA"
+                || first == "INES" || first == "KIRA"
+                || first == "MIRA" || first == "ODETTE"
+                || first == "QUILLA" || first == "SABLE"
+                || first == "UMA" || first == "VERA"
+                || first == "XENIA" || first == "MARA"
+                || first == "CARLA" || first == "SERA"
+                || first == "MAREN" || first == "PALOMA";
+            if (who == "KEITH" || who.StartsWith("KEITH")
+                || who == "DORIAN" || who.StartsWith("DORIAN"))
+            {
+                pitch = 0.82f;
+                rate = 0.96f;
+                return;
+            }
+            if (who == "VEX")
+            {
+                pitch = 0.66f;
+                rate = 0.90f;
+                return;
+            }
+            if (female)
+            {
+                pitch = 1.08f + (hash % 25) / 100f;
+            }
+            else
+            {
+                pitch = 0.72f + (hash % 27) / 100f;
+            }
+            rate = 0.88f + (hash / 29 % 21) / 100f;
+        }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private AndroidJavaObject textToSpeech;
+        private bool textToSpeechTried;
+        private int speechToken;
+
+        private AndroidJavaObject EnsureTextToSpeech()
+        {
+            if (textToSpeech != null || textToSpeechTried)
+            {
+                return textToSpeech;
+            }
+            textToSpeechTried = true;
+            try
+            {
+                AndroidJavaClass unityPlayer = new AndroidJavaClass(
+                    "com.unity3d.player.UnityPlayer");
+                AndroidJavaObject activity = unityPlayer
+                    .GetStatic<AndroidJavaObject>("currentActivity");
+                if (activity == null)
+                {
+                    return null;
+                }
+                textToSpeech = new AndroidJavaObject(
+                    "android.speech.tts.TextToSpeech",
+                    activity, (object)null);
+                AndroidJavaObject locale = new AndroidJavaObject(
+                    "java.util.Locale", "en", "US");
+                textToSpeech.Call<int>("setLanguage", locale);
+            }
+            catch (Exception)
+            {
+                textToSpeech = null;
+            }
+            return textToSpeech;
+        }
+
+        private void SpeakLine(string speaker, string line)
+        {
+            AndroidJavaObject tts = EnsureTextToSpeech();
+            if (tts == null || string.IsNullOrEmpty(line))
+            {
+                return;
+            }
+            speechToken += 1;
+            int token = speechToken;
+            AudioManager.SetNarrationMusicDuck(true);
+            StartCoroutine(SpeakRoutine(tts, speaker, line, token));
+        }
+
+        private IEnumerator SpeakRoutine(AndroidJavaObject tts,
+            string speaker, string line, int token)
+        {
+            float pitch;
+            float rate;
+            VoiceProfile(speaker, out pitch, out rate);
+            string spoken = line.Replace("—", ", ")
+                .Replace("–", ", ").Replace("…", "...")
+                .Replace("▸", string.Empty);
+            // The speech engine initialises asynchronously; retry
+            // until it accepts the line or the player moves on.
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                if (token != speechToken)
+                {
+                    yield break;
+                }
+                int result = -1;
+                try
+                {
+                    tts.Call<int>("setPitch", pitch);
+                    tts.Call<int>("setSpeechRate", rate);
+                    result = tts.Call<int>("speak", spoken, 0,
+                        (AndroidJavaObject)null,
+                        "groundfire-dialogue-" + token);
+                }
+                catch (Exception)
+                {
+                    result = -1;
+                }
+                if (result == 0)
+                {
+                    yield break;
+                }
+                yield return new WaitForSecondsRealtime(0.4f);
+            }
+        }
+
+        private void StopSpeech()
+        {
+            speechToken += 1;
+            if (textToSpeech != null)
+            {
+                try
+                {
+                    textToSpeech.Call<int>("stop");
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+#else
+        private void SpeakLine(string speaker, string line)
+        {
+            // Recorded clips carry the voice off Android; the
+            // portrait and text still show everywhere.
+        }
+
+        private void StopSpeech()
+        {
+        }
+#endif
+
         // ---------- code-built UI (legacy UnityEngine.UI only) ----------
 
         private void BuildUI()
@@ -397,7 +822,9 @@ namespace Groundfire
             canvasObj.transform.SetParent(transform, false);
             Canvas canvas = canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 30;
+            // Above the garage (100) and touch controls (120):
+            // mission conversations open from the board.
+            canvas.sortingOrder = 135;
             CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);

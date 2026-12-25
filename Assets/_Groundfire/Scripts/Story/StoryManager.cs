@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Groundfire
@@ -228,19 +229,37 @@ namespace Groundfire
 
             if (step >= StoryCampaign.LastStep)
             {
-                PlayEnding();
+                // The final character exchange plays before the
+                // ending beat.
+                MissionDialogue.CampaignComplete(step,
+                    delegate { PlayEnding(); });
                 return;
             }
 
             string[] lines = StepCompleteLines(step);
-            if (DialogueUI.Instance != null && lines != null && lines.Length > 0)
+            Action next = delegate { StartStoryMission(step + 1); };
+            Action afterExchange = delegate
             {
-                DialogueUI.Instance.ShowDialogue(StepCompleteSpeaker(step), lines,
-                    delegate { StartStoryMission(step + 1); });
+                if (DialogueUI.Instance != null && lines != null
+                    && lines.Length > 0)
+                {
+                    DialogueUI.Instance.ShowDialogue(
+                        StepCompleteSpeaker(step), lines, next);
+                }
+                else
+                {
+                    next();
+                }
+            };
+            if (StoryCampaign.IsCampaignStep(step))
+            {
+                // Every campaign mission closes with the
+                // character and the hero speaking back-and-forth.
+                MissionDialogue.CampaignComplete(step, afterExchange);
             }
             else
             {
-                StartStoryMission(step + 1);
+                afterExchange();
             }
         }
 
@@ -398,6 +417,7 @@ namespace Groundfire
                             StoryCampaign.LegWorld(step, 0))
                         + " first (Galaxy Map / Khador Drive).", 6f);
                 }
+                MissionDialogue.CampaignOpening(step);
                 return;
             }
             if (DialogueUI.Instance == null)
@@ -457,6 +477,7 @@ namespace Groundfire
                 default:
                     break;
             }
+            MissionDialogue.HeroStoryReply(step);
         }
 
         /// <summary>

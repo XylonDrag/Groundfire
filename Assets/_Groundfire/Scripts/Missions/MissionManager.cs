@@ -815,6 +815,7 @@ namespace Groundfire
                 HUD.Instance.ShowMessage("Mission failed: "
                     + mission.title + " — " + why, 4f);
             RefreshObjectives();
+            MissionDialogue.BoardFailed(mission, why);
         }
 
         private static NpcCargoDrop.CargoLoad CommodityDrop(
@@ -1413,6 +1414,10 @@ namespace Groundfire
                     ? " (fee " + template.deposit + " cr paid)" : string.Empty;
                 HUD.Instance.ShowMessage("Mission accepted: " + instance.title + feeNote, 3f);
             }
+            // Board missions open with a voiced back-and-forth
+            // between the contact and the hero (story missions
+            // have their own dialogue).
+            MissionDialogue.BoardOpening(instance);
             return true;
         }
 
@@ -1428,6 +1433,7 @@ namespace Groundfire
                 if (activeMissions[i].id == missionId)
                 {
                     string title = activeMissions[i].title;
+                    MissionInstance abandonedMission = activeMissions[i];
                     if (IsReplayingMission
                         && activeMissions[i].id.StartsWith("replay_story_"))
                     {
@@ -1442,6 +1448,7 @@ namespace Groundfire
                     {
                         HUD.Instance.ShowMessage("Mission abandoned: " + title, 3f);
                     }
+                    MissionDialogue.BoardAbandoned(abandonedMission);
                     // A freed slot may unblock a story step that failed
                     // to start while the log was full (pre-flight P1-7).
                     if (StoryManager.Instance != null)
@@ -1835,6 +1842,7 @@ namespace Groundfire
                     + "  +" + mission.reward + " cr", 4f);
             }
             RefreshObjectives();
+            MissionDialogue.BoardComplete(mission);
 
             if (mission.isStory && StoryManager.Instance != null)
             {
