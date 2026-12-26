@@ -470,6 +470,9 @@ namespace Groundfire
         private Material[] darkGlowMaterials;
         private bool darkGlowOn;
         private float darkGlowTimer;
+        // Jesse 2026-12-25: throttle for the hostile-
+        // stays-visible-while-player-stealthed guard.
+        private float hostileVisibleTimer;
 
         /// <summary>
         /// 2026-12-06 (build #191): apply the dark glow for this
@@ -585,6 +588,7 @@ namespace Groundfire
             {
                 return;
             }
+            EnsureVisibleWhilePlayerCloaked(dt);
             // Build #415: EMP/Ion disabled — frozen, no fire.
             if (empDisableTimer > 0f)
             {
@@ -644,6 +648,41 @@ namespace Groundfire
             // Build #416 (Jesse): never inside the hangar while
             // the user is docked — outside only.
             HangarView.KeepOutsideHangar(transform, false);
+        }
+
+        // Jesse 2026-12-25: hostile NPCs (raiders are always
+        // hostile) stay visible when the player goes into
+        // stealth -- they must not go invisible. Cloak still
+        // breaks their chase/attack (they drop to Patrol and
+        // stop firing, as before); only their visibility is
+        // protected: while the player is cloaked, the
+        // raider's renderers are forced back on (tracers
+        // excluded -- their own decay owns
+        // LineRenderer.enabled). Throttled to 4x/s.
+        private void EnsureVisibleWhilePlayerCloaked(float dt)
+        {
+            if (isDead || playerController == null
+                || !playerController.IsCloaked)
+            {
+                return;
+            }
+            hostileVisibleTimer -= dt;
+            if (hostileVisibleTimer > 0f)
+            {
+                return;
+            }
+            hostileVisibleTimer = 0.25f;
+            Renderer[] renderers =
+                GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r != null && !(r is LineRenderer)
+                    && !r.enabled)
+                {
+                    r.enabled = true;
+                }
+            }
         }
 
         private void UpdatePatrol(float dt, float playerDistance)

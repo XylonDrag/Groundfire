@@ -10899,6 +10899,102 @@ namespace Groundfire
             return systemIndex >= 0;
         }
 
+        // Jesse 2026-12-25: current mission destinations show
+        // up on the Galaxy Map -- EVERY active mission (story /
+        // campaign + board), not only the tracked one, at every
+        // map level (region tile, system point, planet point)
+        // and named in the top banner. Destination world = the
+        // world holding the mission's current target position
+        // (campaign: the current travel leg / objective world;
+        // delivery: the destination town's world), the same
+        // resolution TryTrackedMissionSystem already used.
+        // Cached per frame: one map rebuild asks per point.
+        private static Dictionary<WorldId, bool>
+            s_galaxyMissionDestinations;
+        private static int s_galaxyMissionDestinationsFrame = -1;
+
+        private static Dictionary<WorldId, bool>
+            GalaxyMissionDestinationWorlds()
+        {
+            if (s_galaxyMissionDestinations != null
+                && s_galaxyMissionDestinationsFrame
+                    == Time.frameCount)
+            {
+                return s_galaxyMissionDestinations;
+            }
+            Dictionary<WorldId, bool> worlds =
+                new Dictionary<WorldId, bool>();
+            MissionManager manager = MissionManager.Instance;
+            if (manager != null && manager.ActiveMissions != null)
+            {
+                foreach (MissionInstance mission
+                    in manager.ActiveMissions)
+                {
+                    if (mission == null)
+                    {
+                        continue;
+                    }
+                    Vector3 target = mission.TargetPosition();
+                    if (target == Vector3.zero)
+                    {
+                        continue;
+                    }
+                    WorldId world = WorldData.WorldForX(target.x);
+                    bool existing;
+                    if (!worlds.TryGetValue(world, out existing)
+                        || mission.isStory)
+                    {
+                        worlds[world] = mission.isStory;
+                    }
+                }
+            }
+            s_galaxyMissionDestinations = worlds;
+            s_galaxyMissionDestinationsFrame = Time.frameCount;
+            return worlds;
+        }
+
+        private static bool GalaxyMissionDestinationForSystem(
+            int systemIndex, out bool isStory)
+        {
+            isStory = false;
+            bool found = false;
+            foreach (KeyValuePair<WorldId, bool> pair
+                in GalaxyMissionDestinationWorlds())
+            {
+                if (GalaxySystemIndexFor(pair.Key) == systemIndex)
+                {
+                    found = true;
+                    if (pair.Value)
+                    {
+                        isStory = true;
+                    }
+                }
+            }
+            return found;
+        }
+
+        private static string GalaxyMissionDestinationLabel()
+        {
+            Dictionary<WorldId, bool> worlds =
+                GalaxyMissionDestinationWorlds();
+            if (worlds.Count == 0)
+            {
+                return string.Empty;
+            }
+            string label = "\u25c6 MISSION: ";
+            bool first = true;
+            foreach (KeyValuePair<WorldId, bool> pair in worlds)
+            {
+                if (!first)
+                {
+                    label += " \u2022 ";
+                }
+                label += GalaxyMapWorldName(pair.Key);
+                first = false;
+            }
+            return label;
+        }
+
         // Build #442 (Jesse 2026-12-20): "Add a shadow to
         // the text to make it easier to read." A dark drop
         // shadow behind every Galaxy Map label and button
@@ -11213,8 +11309,8 @@ namespace Groundfire
                     "Gold ring + diamond on a planet in space — that planet has the jumpgate",
                     "Gold halo — YOU ARE HERE",
                     "Green VISITED — planet / system already visited (dim = not yet)",
-                    "Gold marker — next story mission",
-                    "Silver marker — next freelance mission",
+                    "\u25c6 MISSION — current mission destination (gold story, silver freelance)",
+                    "Main page \u25c6 MISSION — region holding a mission destination",
                     "< PREV / NEXT > — switch category pages",
                     "Main page — tap a category to open its subpage",
                 };
@@ -11991,6 +12087,20 @@ namespace Groundfire
                     bool here = p == currentPage
                         || System.Array.IndexOf(
                             category.Systems, currentSystem) >= 0;
+                    // Jesse 2026-12-25: a region holding a
+                    // current mission destination is marked
+                    // on the main page too.
+                    bool missionHere = false;
+                    foreach (KeyValuePair<WorldId, bool> pair
+                        in GalaxyMissionDestinationWorlds())
+                    {
+                        if (System.Array.IndexOf(category.Systems,
+                                GalaxySystemIndexFor(pair.Key)) >= 0)
+                        {
+                            missionHere = true;
+                            break;
+                        }
+                    }
                     // Build #414: visited-system count per
                     // category, on the link's second line.
                     int visitedSystems = 0;
@@ -12003,7 +12113,9 @@ namespace Groundfire
                     }
                     string label = (here
                             ? "\u2605 YOU ARE HERE \u2605\n" : "")
-                        + category.Title + "\n"
+                        + category.Title
+                        + (missionHere ? "  \u25c6 MISSION" : "")
+                        + "\n"
                         + category.Systems.Length
                         + (category.Systems.Length == 1
                             ? " system" : " systems")
@@ -12052,6 +12164,28 @@ namespace Groundfire
                             linkText.fontStyle = FontStyle.Bold;
                             linkText.color =
                                 new Color(1f, 0.85f, 0.30f, 1f);
+                        }
+                    }
+                    else if (missionHere)
+                    {
+                        // Mission region (not the current one):
+                        // cyan outline + bold cyan caption, so
+                        // it cannot be confused with the gold
+                        // YOU ARE HERE tile.
+                        Outline missionOutline =
+                            link.gameObject
+                                .AddComponent<Outline>();
+                        missionOutline.effectColor =
+                            new Color(0.20f, 0.90f, 1f, 1f);
+                        missionOutline.effectDistance =
+                            new Vector2(3f, -3f);
+                        Text missionText =
+                            link.GetComponentInChildren<Text>();
+                        if (missionText != null)
+                        {
+                            missionText.fontStyle = FontStyle.Bold;
+                            missionText.color =
+                                new Color(0.55f, 0.95f, 1f, 1f);
                         }
                     }
                     link.onClick.AddListener(delegate
@@ -12518,8 +12652,15 @@ namespace Groundfire
                 // detail info panel).
                 galaxyPageTitleText.gameObject.SetActive(true);
                 string regionLabel = GalaxyCurrentRegionLabel();
+                string missionLabel =
+                    GalaxyMissionDestinationLabel();
+                if (missionLabel.Length > 0)
+                {
+                    regionLabel += "  " + missionLabel;
+                }
                 galaxyPageTitleText.fontSize =
-                    regionLabel.Length > 64 ? 17 : 21;
+                    regionLabel.Length > 92 ? 14
+                    : regionLabel.Length > 64 ? 17 : 21;
                 galaxyPageTitleText.text = regionLabel;
             }
             // Build #526 (Jesse): planet screen gets the
@@ -12729,6 +12870,28 @@ namespace Groundfire
         // freelance one. No ship sprite exists in the UI kit, so
         // the marker is a small gold / silver diamond above the
         // point's disc (the legend names it "marker", not "ship").
+        // Jesse 2026-12-25: the words beside the diamond, so a
+        // mission destination reads as one at a glance (gold =
+        // story, silver = freelance, matching the diamond).
+        private void AddGalaxyMissionLabel(Transform parent,
+            bool isStory, Vector2 position, int fontSize = 14)
+        {
+            Text missionText = CreateGalaxyMapLabel(
+                parent, "\u25c6 MISSION", fontSize);
+            missionText.color = isStory
+                ? new Color(1f, 0.84f, 0f, 1f)
+                : new Color(0.85f, 0.90f, 0.95f, 1f);
+            missionText.fontStyle = FontStyle.Bold;
+            missionText.alignment = TextAnchor.MiddleCenter;
+            RectTransform missionRect =
+                missionText.rectTransform;
+            missionRect.anchorMin = new Vector2(0.5f, 0.5f);
+            missionRect.anchorMax = new Vector2(0.5f, 0.5f);
+            missionRect.pivot = new Vector2(0.5f, 0.5f);
+            missionRect.sizeDelta = new Vector2(200f, 18f);
+            missionRect.anchoredPosition = position;
+        }
+
         private void AddGalaxyMissionMarker(Transform pointObj, bool isStory)
         {
             GameObject markerObj = new GameObject("MissionMarker");
@@ -12830,15 +12993,17 @@ namespace Groundfire
             discRect.pivot = new Vector2(0.5f, 0.5f);
             discRect.sizeDelta = new Vector2(40f, 40f);
             discRect.anchoredPosition = new Vector2(0f, 34f);
-            // Mission marker when the tracked mission sits in
-            // this system (gold = story, silver = freelance).
-            int trackedSystem;
-            WorldId trackedWorld;
-            bool trackedIsStory;
-            if (TryTrackedMissionSystem(out trackedSystem, out trackedWorld, out trackedIsStory)
-                && trackedSystem == index)
+            // Mission marker + label when a current mission's
+            // destination sits in this system (gold = story,
+            // silver = freelance) -- every active mission, not
+            // only the tracked one (Jesse 2026-12-25).
+            bool missionIsStory;
+            if (GalaxyMissionDestinationForSystem(
+                    index, out missionIsStory))
             {
-                AddGalaxyMissionMarker(pointObj.transform, trackedIsStory);
+                AddGalaxyMissionMarker(pointObj.transform, missionIsStory);
+                AddGalaxyMissionLabel(pointObj.transform,
+                    missionIsStory, new Vector2(0f, -60f));
             }
             // Name under the disc; member count under that;
             // "YOU ARE HERE" under that on the current system.
@@ -12982,6 +13147,14 @@ namespace Groundfire
             discRect.pivot = new Vector2(0.5f, 0.5f);
             discRect.sizeDelta = new Vector2(44f, 44f);
             discRect.anchoredPosition = new Vector2(0f, 28f);
+            bool missionIsStory;
+            if (GalaxyMissionDestinationWorlds().TryGetValue(
+                    planet.World, out missionIsStory))
+            {
+                AddGalaxyMissionMarker(pointObj.transform, missionIsStory);
+                AddGalaxyMissionLabel(pointObj.transform,
+                    missionIsStory, new Vector2(0f, -72f));
+            }
             Text nameText = CreateGalaxyMapLabel(pointObj.transform, planet.Name,
                 planet.Name.Length > 18 ? 13 : 18);
             nameText.color = accent; // build #414: dim if unvisited
@@ -13106,13 +13279,15 @@ namespace Groundfire
             discRect.pivot = new Vector2(0.5f, 0.5f);
             discRect.sizeDelta = compact ? new Vector2(32f, 32f) : new Vector2(44f, 44f);
             discRect.anchoredPosition = new Vector2(0f, 28f);
-            int trackedSystem;
-            WorldId trackedWorld;
-            bool trackedIsStory;
-            if (TryTrackedMissionSystem(out trackedSystem, out trackedWorld, out trackedIsStory)
-                && trackedWorld == world)
+            bool missionIsStory;
+            if (GalaxyMissionDestinationWorlds().TryGetValue(
+                    world, out missionIsStory))
             {
-                AddGalaxyMissionMarker(pointObj.transform, trackedIsStory);
+                AddGalaxyMissionMarker(pointObj.transform, missionIsStory);
+                AddGalaxyMissionLabel(pointObj.transform,
+                    missionIsStory,
+                    new Vector2(0f, compact ? -54f : -72f),
+                    compact ? 12 : 14);
             }
             // Name under the disc; "YOU ARE HERE" under that
             // on the current world.
