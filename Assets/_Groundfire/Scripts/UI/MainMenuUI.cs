@@ -35,8 +35,13 @@ namespace Groundfire
     /// disabled sprite) when no valid autosave exists, so it can
     /// never be tapped into an error; a load that fails anyway
     /// (corrupt file) leaves the menu up and re-greys the button.
-    /// The 8-button stack tightens to 40-tall buttons on a 44 px
-    /// pitch so the last button still clears the footer on 21:9.
+    /// 2026-12-26 (Jesse): that button is now labelled RESUME
+    /// AUTOSAVE and RESUME CRASH SAVE sits directly under it,
+    /// loading the 60-second crash save the same direct way via
+    /// GameManager.LoadGameFromCrashSave, greyed out when no
+    /// valid crash save exists. The 10-button stack is 32-tall
+    /// buttons on a 35 px pitch so the last button still clears
+    /// the footer on 21:9 and no button covers another.
     ///
     /// Shown on start; hides when play begins. W6 must add a MainMenuUI
     /// GameObject to MainScene (like every other manager) — a scene-placed
@@ -79,7 +84,8 @@ namespace Groundfire
         private GameObject canvasObj;
         private GameObject quitConfirmObj;
         private Button continueButton;
-        private Button resumeButton;
+        private Button resumeAutosaveButton;
+        private Button resumeCrashButton;
         private Text titleText;
 
         private void Awake()
@@ -118,12 +124,19 @@ namespace Groundfire
                 // 2026-11-29 (save slots): enabled when ANY slot holds a save.
                 continueButton.interactable = SaveSystem.AnySave();
             }
-            if (resumeButton != null)
+            if (resumeAutosaveButton != null)
             {
-                // 2026-12-04 (build #107): RESUME is offered only
-                // when a VALID autosave exists — HasAutosave parses
-                // the file, so a corrupt autosave greys it out too.
-                resumeButton.interactable = SaveSystem.HasAutosave();
+                // 2026-12-04 (build #107): RESUME AUTOSAVE is
+                // offered only when a VALID autosave exists —
+                // HasAutosave parses the file, so a corrupt
+                // autosave greys it out too.
+                resumeAutosaveButton.interactable = SaveSystem.HasAutosave();
+            }
+            if (resumeCrashButton != null)
+            {
+                // 2026-12-26 (Jesse): RESUME CRASH SAVE likewise —
+                // only when a VALID crash save exists.
+                resumeCrashButton.interactable = SaveSystem.HasCrashSave();
             }
             if (HUD.IsCreated)
             {
@@ -170,42 +183,58 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// 2026-12-04 (build #107, Jesse): RESUME loads the dock
-        /// autosave DIRECTLY — no slot picker. Same loading-screen
-        /// pattern as SaveSlotUI's autosave row, but from this menu:
-        /// the load runs behind "Loading autosave…", then the menu
-        /// hides and play starts at the autosave's position. The
-        /// button is disabled when no valid autosave exists, so
-        /// this path is only reachable with one — a load that fails
-        /// anyway (corrupt file) leaves the menu up and re-greys
-        /// the button, since HasAutosave() now returns false.
+        /// 2026-12-04 (build #107, Jesse): RESUME AUTOSAVE loads
+        /// the dock autosave DIRECTLY — no slot picker.
+        /// 2026-12-26 (Jesse): RESUME CRASH SAVE does the same
+        /// for the 60-second crash save. Same loading-screen
+        /// pattern as SaveSlotUI's autosave/crash rows, but from
+        /// this menu: the load runs behind the loading screen,
+        /// then the menu hides and play starts at that save's
+        /// position. Each button is disabled when no valid save
+        /// of its kind exists, so this path is only reachable
+        /// with one — a load that fails anyway (corrupt file)
+        /// leaves the menu up and re-greys both buttons.
         /// </summary>
-        private void OnResumeClicked()
+        private void OnResumeAutosaveClicked()
         {
-            StartCoroutine(LoadAutosaveDirectly());
+            StartCoroutine(LoadResumeDirectly(false));
         }
 
-        private IEnumerator LoadAutosaveDirectly()
+        private void OnResumeCrashClicked()
+        {
+            StartCoroutine(LoadResumeDirectly(true));
+        }
+
+        private IEnumerator LoadResumeDirectly(bool crashSave)
         {
             bool loaded = false;
             yield return LoadingScreen.Run(() =>
             {
                 GameManager gameManager = GameManager.Instance;
-                loaded = gameManager != null && gameManager.LoadGameFromAutosave();
-            }, "Loading autosave…");
+                loaded = gameManager != null && (crashSave
+                    ? gameManager.LoadGameFromCrashSave()
+                    : gameManager.LoadGameFromAutosave());
+            }, crashSave ? "Loading crash save…" : "Loading autosave…");
             if (!loaded)
             {
-                Debug.LogWarning("[MainMenuUI] RESUME: the autosave could not be loaded.");
-                if (resumeButton != null)
+                Debug.LogWarning(crashSave
+                    ? "[MainMenuUI] RESUME CRASH SAVE: the crash save could not be loaded."
+                    : "[MainMenuUI] RESUME AUTOSAVE: the autosave could not be loaded.");
+                if (resumeAutosaveButton != null)
                 {
-                    resumeButton.interactable = SaveSystem.HasAutosave();
+                    resumeAutosaveButton.interactable = SaveSystem.HasAutosave();
+                }
+                if (resumeCrashButton != null)
+                {
+                    resumeCrashButton.interactable = SaveSystem.HasCrashSave();
                 }
                 yield break;
             }
             Hide();
             if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage("Loaded autosave.", 3f);
+                HUD.Instance.ShowMessage(
+                    crashSave ? "Loaded crash save." : "Loaded autosave.", 3f);
             }
         }
 
@@ -485,29 +514,46 @@ namespace Groundfire
             RectTransform continueRect = continueButton.GetComponent<RectTransform>();
             continueRect.anchorMin = new Vector2(0.5f, 0.5f);
             continueRect.anchorMax = new Vector2(0.5f, 0.5f);
-            continueRect.anchoredPosition = new Vector2(0f, 59f);
-            continueRect.sizeDelta = new Vector2(340f, 34f);
+            continueRect.anchoredPosition = new Vector2(0f, 60f);
+            continueRect.sizeDelta = new Vector2(340f, 32f);
             continueButton.onClick.AddListener(OnContinueClicked);
 
-            // 2026-12-04 (build #107, Jesse): RESUME — loads the
-            // dock autosave directly, no slot picker. Same gold
-            // pill as the rest; greyed out (BeveledButtonStyle
-            // disabled sprite) when no valid autosave exists —
-            // interactable is set in Show().
-            resumeButton = CreateButton(canvasObj.transform, "ResumeButton", "RESUME", 22);
-            RectTransform resumeRect = resumeButton.GetComponent<RectTransform>();
-            resumeRect.anchorMin = new Vector2(0.5f, 0.5f);
-            resumeRect.anchorMax = new Vector2(0.5f, 0.5f);
-            resumeRect.anchoredPosition = new Vector2(0f, 21f);
-            resumeRect.sizeDelta = new Vector2(340f, 34f);
-            resumeButton.onClick.AddListener(OnResumeClicked);
+            // 2026-12-04 (build #107, Jesse): RESUME AUTOSAVE —
+            // loads the dock autosave directly, no slot picker.
+            // Same gold pill as the rest; greyed out
+            // (BeveledButtonStyle disabled sprite) when no valid
+            // autosave exists — interactable is set in Show().
+            // 2026-12-26 (Jesse): renamed from RESUME, with
+            // RESUME CRASH SAVE directly under it. The stack is
+            // now 10 buttons, 32-tall on a 35 px pitch: CONTINUE
+            // top stays at 76 and MODEL SETTINGS bottom sits at
+            // -271, still clear of the footer top on 21:9 (-276);
+            // the scrim (87..-273) still covers the whole stack.
+            resumeAutosaveButton = CreateButton(canvasObj.transform, "ResumeAutosaveButton", "RESUME AUTOSAVE", 22);
+            RectTransform resumeAutosaveRect = resumeAutosaveButton.GetComponent<RectTransform>();
+            resumeAutosaveRect.anchorMin = new Vector2(0.5f, 0.5f);
+            resumeAutosaveRect.anchorMax = new Vector2(0.5f, 0.5f);
+            resumeAutosaveRect.anchoredPosition = new Vector2(0f, 25f);
+            resumeAutosaveRect.sizeDelta = new Vector2(340f, 32f);
+            resumeAutosaveButton.onClick.AddListener(OnResumeAutosaveClicked);
+
+            // 2026-12-26 (Jesse): RESUME CRASH SAVE — loads the
+            // 60-second crash save directly, no slot picker;
+            // greyed out when no valid crash save exists.
+            resumeCrashButton = CreateButton(canvasObj.transform, "ResumeCrashButton", "RESUME CRASH SAVE", 22);
+            RectTransform resumeCrashRect = resumeCrashButton.GetComponent<RectTransform>();
+            resumeCrashRect.anchorMin = new Vector2(0.5f, 0.5f);
+            resumeCrashRect.anchorMax = new Vector2(0.5f, 0.5f);
+            resumeCrashRect.anchoredPosition = new Vector2(0f, -10f);
+            resumeCrashRect.sizeDelta = new Vector2(340f, 32f);
+            resumeCrashButton.onClick.AddListener(OnResumeCrashClicked);
 
             Button newGameButton = CreateButton(canvasObj.transform, "NewGameButton", "NEW GAME", 22);
             RectTransform newGameRect = newGameButton.GetComponent<RectTransform>();
             newGameRect.anchorMin = new Vector2(0.5f, 0.5f);
             newGameRect.anchorMax = new Vector2(0.5f, 0.5f);
-            newGameRect.anchoredPosition = new Vector2(0f, -17f);
-            newGameRect.sizeDelta = new Vector2(340f, 34f);
+            newGameRect.anchoredPosition = new Vector2(0f, -45f);
+            newGameRect.sizeDelta = new Vector2(340f, 32f);
             newGameButton.onClick.AddListener(OnNewGameClicked);
 
             // 2026-12-19 (build #418, Jesse): STORY joins the
@@ -520,16 +566,16 @@ namespace Groundfire
             RectTransform storyRect = storyButton.GetComponent<RectTransform>();
             storyRect.anchorMin = new Vector2(0.5f, 0.5f);
             storyRect.anchorMax = new Vector2(0.5f, 0.5f);
-            storyRect.anchoredPosition = new Vector2(0f, -55f);
-            storyRect.sizeDelta = new Vector2(340f, 34f);
+            storyRect.anchoredPosition = new Vector2(0f, -80f);
+            storyRect.sizeDelta = new Vector2(340f, 32f);
             storyButton.onClick.AddListener(OnStoryClicked);
 
             Button quitButton = CreateButton(canvasObj.transform, "QuitButton", "QUIT", 22);
             RectTransform quitRect = quitButton.GetComponent<RectTransform>();
             quitRect.anchorMin = new Vector2(0.5f, 0.5f);
             quitRect.anchorMax = new Vector2(0.5f, 0.5f);
-            quitRect.anchoredPosition = new Vector2(0f, -93f);
-            quitRect.sizeDelta = new Vector2(340f, 34f);
+            quitRect.anchoredPosition = new Vector2(0f, -115f);
+            quitRect.sizeDelta = new Vector2(340f, 32f);
             quitButton.onClick.AddListener(OnQuitClicked);
 
             // 2026-11-28: mod browser (mod system) — below QUIT.
@@ -537,8 +583,8 @@ namespace Groundfire
             RectTransform modsRect = modsButton.GetComponent<RectTransform>();
             modsRect.anchorMin = new Vector2(0.5f, 0.5f);
             modsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            modsRect.anchoredPosition = new Vector2(0f, -131f);
-            modsRect.sizeDelta = new Vector2(340f, 34f);
+            modsRect.anchoredPosition = new Vector2(0f, -150f);
+            modsRect.sizeDelta = new Vector2(340f, 32f);
             modsButton.onClick.AddListener(OnModsClicked);
 
             // 2026-11-29: credits (authors of every downloaded asset +
@@ -547,8 +593,8 @@ namespace Groundfire
             RectTransform creditsRect = creditsButton.GetComponent<RectTransform>();
             creditsRect.anchorMin = new Vector2(0.5f, 0.5f);
             creditsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            creditsRect.anchoredPosition = new Vector2(0f, -169f);
-            creditsRect.sizeDelta = new Vector2(340f, 34f);
+            creditsRect.anchoredPosition = new Vector2(0f, -185f);
+            creditsRect.sizeDelta = new Vector2(340f, 32f);
             creditsButton.onClick.AddListener(OnCreditsClicked);
 
             // 2026-12-01 (Jesse): options (movement input + audio) —
@@ -558,8 +604,8 @@ namespace Groundfire
             RectTransform optionsRect = optionsButton.GetComponent<RectTransform>();
             optionsRect.anchorMin = new Vector2(0.5f, 0.5f);
             optionsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            optionsRect.anchoredPosition = new Vector2(0f, -207f);
-            optionsRect.sizeDelta = new Vector2(340f, 34f);
+            optionsRect.anchoredPosition = new Vector2(0f, -220f);
+            optionsRect.sizeDelta = new Vector2(340f, 32f);
             optionsButton.onClick.AddListener(OnOptionsClicked);
 
             // 2026-12-01 (Jesse): model settings (paint + scale for
@@ -569,8 +615,8 @@ namespace Groundfire
             RectTransform modelSettingsRect = modelSettingsButton.GetComponent<RectTransform>();
             modelSettingsRect.anchorMin = new Vector2(0.5f, 0.5f);
             modelSettingsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            modelSettingsRect.anchoredPosition = new Vector2(0f, -245f);
-            modelSettingsRect.sizeDelta = new Vector2(340f, 34f);
+            modelSettingsRect.anchoredPosition = new Vector2(0f, -255f);
+            modelSettingsRect.sizeDelta = new Vector2(340f, 32f);
             modelSettingsButton.onClick.AddListener(OnModelSettingsClicked);
 
             Text footer = CreateText(canvasObj.transform, "Footer",
