@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using UnityEngine;
 
 namespace Groundfire
@@ -32,6 +34,17 @@ namespace Groundfire
     /// file on save / load / delete (PersistEquipPresets).
     /// Max 20 presets (Jewel's call).
     /// </summary>
+    /// <summary>On-disk preset file shape (import/export):
+    /// a format tag, a version, and every preset.</summary>
+    [Serializable]
+    public class EquipPresetFile
+    {
+        public string format;
+        public int version;
+        public List<EquipPresetSave> presets =
+            new List<EquipPresetSave>();
+    }
+
     public static class EquipPresetStore
     {
         public const int MaxPresets = 20;
@@ -425,6 +438,403 @@ namespace Groundfire
                 {
                     missing += shortBy;
                 }
+            }
+        }
+
+
+        // ---- import / export (Jesse, 2026-12-26) ----
+        // All presets travel as one JSON file. INTERNAL is the
+        // game's own PresetExports folder (like SaveExports);
+        // EXTERNAL is the player's chosen folder, handled by
+        // ExternalFolderIO under its Presets subfolder. Import
+        // only adds/replaces preset definitions — loading one
+        // still fits owned items only, so an imported preset
+        // never creates weapons, equipment or cargo.
+
+        public const string ExportFileName = "equip_presets.json";
+        public const string InternalFolderName = "PresetExports";
+        private const int MaxPresetFileChars = 5000000;
+        private const int MaxListEntries = 512;
+
+        public static string InternalFolderPath
+        {
+            get
+            {
+                return Application.persistentDataPath + "/"
+                    + InternalFolderName;
+            }
+        }
+
+        public static string ExportJson()
+        {
+            EquipPresetFile file = new EquipPresetFile();
+            file.format = "equip-presets";
+            file.version = 1;
+            file.presets = new List<EquipPresetSave>();
+            for (int i = 0; i < presets.Count; i++)
+            {
+                file.presets.Add(ClonePreset(presets[i]));
+            }
+            return JsonUtility.ToJson(file, true);
+        }
+
+        /// <summary>Parses an exported preset file (the wrapper
+        /// shape ExportJson writes, or one bare preset object).
+        /// Every preset is sanitised: names trimmed/capped,
+        /// duplicate names dropped, list sizes capped, invalid
+        /// cargo entries removed and quantities clamped.</summary>
+        public static bool TryParsePresets(string json,
+            out List<EquipPresetSave> parsed, out string error)
+        {
+            parsed = new List<EquipPresetSave>();
+            error = null;
+            if (string.IsNullOrEmpty(json)
+                || json.Length > MaxPresetFileChars)
+            {
+                error = "empty or oversized file";
+                return false;
+            }
+            List<EquipPresetSave> raw = null;
+            try
+            {
+                if (json.IndexOf("\"presets\"",
+                        StringComparison.Ordinal) >= 0)
+                {
+                    EquipPresetFile file =
+                        JsonUtility.FromJson<EquipPresetFile>(json);
+                    if (file != null && (string.IsNullOrEmpty(
+                            file.format)
+                        || file.format == "equip-presets"))
+                    {
+                        raw = file.presets;
+                    }
+                }
+                else
+                {
+                    EquipPresetSave single = JsonUtility
+                        .FromJson<EquipPresetSave>(json);
+                    if (single != null)
+                    {
+                        raw = new List<EquipPresetSave> { single };
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                raw = null;
+            }
+            if (raw == null || raw.Count == 0)
+            {
+                error = "no presets in file";
+                return false;
+            }
+            HashSet<string> seen = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < raw.Count; i++)
+            {
+                EquipPresetSave preset = SanitizePreset(raw[i]);
+                if (preset != null && seen.Add(preset.name))
+                {
+                    parsed.Add(preset);
+                }
+            }
+            if (parsed.Count == 0)
+            {
+                error = "no valid presets in file";
+                return false;
+            }
+            return true;
+        }
+
+        private static EquipPresetSave SanitizePreset(
+            EquipPresetSave raw)
+        {
+            if (raw == null || string.IsNullOrEmpty(raw.name)
+                || raw.name.Trim().Length == 0)
+            {
+                return null;
+            }
+            EquipPresetSave preset = ClonePreset(raw);
+            preset.name = preset.name.Trim();
+            if (preset.name.Length > MaxNameLength)
+            {
+                preset.name = preset.name
+                    .Substring(0, MaxNameLength).Trim();
+            }
+            if (preset.name.Length == 0)
+            {
+                return null;
+            }
+            preset.vehicleKey = CapText(preset.vehicleKey, 120);
+            preset.vehicleName = CapText(preset.vehicleName, 80);
+            WeaponLoadoutSave w = preset.weapons;
+            w.primaries = CapList(w.primaries);
+            w.secondaries = CapList(w.secondaries);
+            w.turrets = CapList(w.turrets);
+            w.primariesSpace = CapList(w.primariesSpace);
+            w.primariesGround = CapList(w.primariesGround);
+            w.primariesSky = CapList(w.primariesSky);
+            w.primariesUnderwater = CapList(w.primariesUnderwater);
+            w.secondariesSpace = CapList(w.secondariesSpace);
+            w.secondariesGround = CapList(w.secondariesGround);
+            w.secondariesSky = CapList(w.secondariesSky);
+            w.secondariesUnderwater =
+                CapList(w.secondariesUnderwater);
+            w.turretsSpace = CapList(w.turretsSpace);
+            w.turretsGround = CapList(w.turretsGround);
+            w.turretsSky = CapList(w.turretsSky);
+            w.turretsUnderwater = CapList(w.turretsUnderwater);
+            EquipmentLoadoutSave e = preset.equipment;
+            e.fitted = CapList(e.fitted);
+            e.fittedSpace = CapList(e.fittedSpace);
+            e.fittedGround = CapList(e.fittedGround);
+            e.fittedSky = CapList(e.fittedSky);
+            e.fittedUnderwater = CapList(e.fittedUnderwater);
+            List<CargoEntry> cargo = new List<CargoEntry>();
+            Dictionary<CommodityId, int> merged =
+                new Dictionary<CommodityId, int>();
+            for (int i = 0; i < preset.cargo.Count; i++)
+            {
+                CargoEntry entry = preset.cargo[i];
+                if (entry == null || entry.qty <= 0
+                    || (int)entry.commodity < 0
+                    || (int)entry.commodity
+                        >= CommodityData.CommodityCount)
+                {
+                    continue;
+                }
+                int qty = Math.Min(entry.qty, 100000);
+                int have;
+                merged.TryGetValue(entry.commodity, out have);
+                merged[entry.commodity] =
+                    Math.Min(have + qty, 100000);
+            }
+            foreach (KeyValuePair<CommodityId, int> pair in merged)
+            {
+                cargo.Add(new CargoEntry
+                {
+                    commodity = pair.Key,
+                    qty = pair.Value
+                });
+            }
+            preset.cargo = cargo;
+            return preset;
+        }
+
+        private static string CapText(string text, int max)
+        {
+            text = (text ?? "").Trim();
+            return text.Length > max
+                ? text.Substring(0, max).Trim() : text;
+        }
+
+        private static List<string> CapList(List<string> ids)
+        {
+            if (ids == null)
+            {
+                return new List<string>();
+            }
+            if (ids.Count > MaxListEntries)
+            {
+                ids.RemoveRange(MaxListEntries,
+                    ids.Count - MaxListEntries);
+            }
+            for (int i = 0; i < ids.Count; i++)
+            {
+                ids[i] = CapText(ids[i], 120);
+            }
+            return ids;
+        }
+
+        /// <summary>Merges parsed presets into the store. With
+        /// overwrite false, a same-name preset or a full store
+        /// imports NOTHING and needsConfirm is set, so the
+        /// caller can ask and retry with overwrite true (same
+        /// names replaced, new names added until MaxPresets,
+        /// the rest skipped and counted).</summary>
+        public static bool ImportPresets(
+            List<EquipPresetSave> incoming, bool overwrite,
+            out bool needsConfirm, out string report)
+        {
+            needsConfirm = false;
+            report = null;
+            if (incoming == null || incoming.Count == 0)
+            {
+                report = "No presets to import.";
+                return false;
+            }
+            int conflicts = 0;
+            int newNames = 0;
+            for (int i = 0; i < incoming.Count; i++)
+            {
+                if (Find(incoming[i].name) != null)
+                {
+                    conflicts++;
+                }
+                else
+                {
+                    newNames++;
+                }
+            }
+            int freeSlots = MaxPresets - presets.Count;
+            int overflow = Math.Max(0, newNames - freeSlots);
+            if (!overwrite && (conflicts > 0 || overflow > 0))
+            {
+                needsConfirm = true;
+                report = incoming.Count + " preset(s) in file: "
+                    + conflicts + " would replace a preset of "
+                    + "the same name"
+                    + (overflow > 0
+                        ? ", " + overflow + " would not fit ("
+                            + MaxPresets + " max) and would be "
+                            + "skipped"
+                        : "")
+                    + ". Tap CONFIRM IMPORT to go ahead.";
+                return false;
+            }
+            int added = 0;
+            int replaced = 0;
+            int skipped = 0;
+            for (int i = 0; i < incoming.Count; i++)
+            {
+                EquipPresetSave existing = Find(incoming[i].name);
+                if (existing != null)
+                {
+                    presets[presets.IndexOf(existing)] =
+                        ClonePreset(incoming[i]);
+                    replaced++;
+                }
+                else if (presets.Count < MaxPresets)
+                {
+                    presets.Add(ClonePreset(incoming[i]));
+                    added++;
+                }
+                else
+                {
+                    skipped++;
+                }
+            }
+            report = "Imported presets: " + added + " added, "
+                + replaced + " replaced"
+                + (skipped > 0
+                    ? ", " + skipped + " skipped (store full)"
+                    : "")
+                + " — " + presets.Count + "/" + MaxPresets
+                + " saved.";
+            return added + replaced > 0;
+        }
+
+        /// <summary>Exports every preset to the internal
+        /// PresetExports folder, picking a free _2/_3 name
+        /// instead of overwriting (same rule as save export).</summary>
+        public static bool ExportInternal(out string message)
+        {
+            message = null;
+            if (presets.Count == 0)
+            {
+                message = "No presets saved yet — nothing "
+                    + "to export.";
+                return false;
+            }
+            try
+            {
+                Directory.CreateDirectory(InternalFolderPath);
+                string stem = ExportFileName.Substring(0,
+                    ExportFileName.Length - 5);
+                for (int suffix = 1; suffix <= 99; suffix++)
+                {
+                    string candidate = suffix == 1
+                        ? ExportFileName
+                        : stem + "_" + suffix + ".json";
+                    string path = InternalFolderPath + "/"
+                        + candidate;
+                    if (File.Exists(path))
+                    {
+                        continue;
+                    }
+                    File.WriteAllText(path, ExportJson(),
+                        Encoding.UTF8);
+                    message = "Exported " + presets.Count
+                        + " preset(s) to " + candidate + " in the "
+                        + "internal " + InternalFolderName
+                        + " folder.";
+                    return true;
+                }
+                message = "PresetExports already holds 99 "
+                    + "preset files — clear some out first.";
+                return false;
+            }
+            catch (Exception e)
+            {
+                message = "Preset export failed: " + e.Message;
+                return false;
+            }
+        }
+
+        /// <summary>Valid preset files in the internal folder
+        /// (name + preset count), for the import list. Files
+        /// that are not preset files are not shown.</summary>
+        public static List<KeyValuePair<string, int>>
+            ListInternalImportFiles()
+        {
+            List<KeyValuePair<string, int>> result =
+                new List<KeyValuePair<string, int>>();
+            try
+            {
+                if (!Directory.Exists(InternalFolderPath))
+                {
+                    return result;
+                }
+                string[] paths = Directory.GetFiles(
+                    InternalFolderPath, "*.json");
+                Array.Sort(paths, StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < paths.Length; i++)
+                {
+                    List<EquipPresetSave> parsed;
+                    string error;
+                    if (ReadInternalFile(
+                            Path.GetFileName(paths[i]),
+                            out parsed, out error))
+                    {
+                        result.Add(new KeyValuePair<string, int>(
+                            Path.GetFileName(paths[i]),
+                            parsed.Count));
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[EquipPresets] Internal list "
+                    + "failed: " + e.Message);
+            }
+            return result;
+        }
+
+        public static bool ReadInternalFile(string name,
+            out List<EquipPresetSave> parsed, out string error)
+        {
+            parsed = null;
+            error = null;
+            try
+            {
+                string safeName = Path.GetFileName(name ?? "");
+                string path = InternalFolderPath + "/" + safeName;
+                if (safeName.Length == 0 || !File.Exists(path))
+                {
+                    error = safeName + " was not found in the "
+                        + "internal " + InternalFolderName
+                        + " folder";
+                    return false;
+                }
+                return TryParsePresets(
+                    File.ReadAllText(path, Encoding.UTF8),
+                    out parsed, out error);
+            }
+            catch (Exception e)
+            {
+                error = "could not read " + name + " ("
+                    + e.Message + ")";
+                return false;
             }
         }
 

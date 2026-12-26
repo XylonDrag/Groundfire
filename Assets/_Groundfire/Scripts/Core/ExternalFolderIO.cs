@@ -41,6 +41,7 @@ namespace Groundfire
     {
         public const string ModsSubFolder = "Groundfire/Mods";
         public const string SavesSubFolder = "Groundfire/Saves";
+        public const string PresetsSubFolder = "Groundfire/Presets";
 
         private const string TreeUriKey = "externalFolderTreeUri";
         private const string FolderNameKey = "externalFolderName";
@@ -613,6 +614,92 @@ namespace Groundfire
                 message = "Import of " + entry.Name + " failed: " + e.Message;
                 return false;
             }
+        }
+
+
+        // ---------- equip presets ----------
+
+        /// <summary>Exports every equip preset as one JSON file
+        /// into the Presets subfolder. Overwrite is the caller's
+        /// confirmation, same rule as saves and mods.</summary>
+        public static bool ExportPresets(bool overwrite,
+            out string message)
+        {
+            message = null;
+            if (!FolderReady)
+            {
+                message = "Choose an external folder first.";
+                return false;
+            }
+            if (EquipPresetStore.Presets.Count == 0)
+            {
+                message = "No presets saved yet — nothing "
+                    + "to export.";
+                return false;
+            }
+            byte[] bytes = Encoding.UTF8.GetBytes(
+                EquipPresetStore.ExportJson());
+            string name = EquipPresetStore.ExportFileName;
+            if (!Write(PresetsSubFolder, name, "application/json",
+                    bytes, overwrite))
+            {
+                message = Exists(PresetsSubFolder, name)
+                        && !overwrite
+                    ? name + " already exists in "
+                        + FolderDisplayName + "/" + PresetsSubFolder
+                        + "."
+                    : "Export of " + name + " failed.";
+                return false;
+            }
+            message = "Exported " + EquipPresetStore.Presets.Count
+                + " preset(s) to " + FolderDisplayName + "/"
+                + PresetsSubFolder + "/" + name + ".";
+            return true;
+        }
+
+        /// <summary>Valid preset files available to import: the
+        /// Presets subfolder first, then the chosen folder
+        /// itself. Files that do not parse as presets (saves
+        /// dropped in the folder, for example) are not shown.</summary>
+        public static List<Entry> ListImportablePresets()
+        {
+            List<Entry> result = new List<Entry>();
+            List<Entry> candidates = new List<Entry>();
+            candidates.AddRange(ListEntries(PresetsSubFolder));
+            candidates.AddRange(ListEntries(""));
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                Entry entry = candidates[i];
+                if (entry.IsDirectory || !entry.Name.EndsWith(
+                        ".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                List<EquipPresetSave> parsed;
+                string error;
+                if (ReadPresetFile(entry, out parsed, out error))
+                {
+                    entry.Size = parsed.Count;
+                    result.Add(entry);
+                }
+            }
+            return result;
+        }
+
+        public static bool ReadPresetFile(Entry entry,
+            out List<EquipPresetSave> parsed, out string error)
+        {
+            parsed = null;
+            error = null;
+            byte[] bytes = Read(entry.SubFolder, entry.Name);
+            if (bytes == null || bytes.Length == 0)
+            {
+                error = "could not read " + entry.Name;
+                return false;
+            }
+            return EquipPresetStore.TryParsePresets(
+                Encoding.UTF8.GetString(bytes),
+                out parsed, out error);
         }
 
         // ---------- saves ----------

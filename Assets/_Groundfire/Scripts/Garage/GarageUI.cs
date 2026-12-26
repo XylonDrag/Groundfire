@@ -492,6 +492,18 @@ namespace Groundfire
         // "delete|<name>").
         private InputField presetNameInput;
         private string presetConfirmScope;
+        // Jesse, 2026-12-26: preset import file list (internal
+        // PresetExports folder or the external chosen folder),
+        // rebuilt each time an IMPORT button is tapped.
+        private class PresetImportFile
+        {
+            public string source;
+            public string subFolder;
+            public string name;
+            public int count;
+        }
+        private List<PresetImportFile> presetImportFiles;
+        private string presetImportSource;
         private bool weaponFittedOnly = false;
         private EquipmentCategory? selectedEquipmentCategory = null;
         private bool equipmentFittedOnly = false;
@@ -5979,6 +5991,7 @@ namespace Groundfire
                 "SAVE PRESET", 20, buyColor,
                 delegate { SavePresetFromNameField(data); });
             AddFixedSize(saveButton.gameObject, 230f, 64f);
+            AddPresetImportExportRows();
             if (EquipPresetStore.Presets.Count == 0)
             {
                 AddInfoRow("No presets saved yet — fit the "
@@ -6033,6 +6046,238 @@ namespace Groundfire
                     delegate { DeletePreset(presetName); });
                 AddFixedSize(deleteButton.gameObject, 200f, 64f);
             }
+        }
+
+
+        /// <summary>Jesse, 2026-12-26: import / export equip
+        /// presets internally (the game's PresetExports folder)
+        /// and externally (the chosen folder's Presets
+        /// subfolder). One JSON file holds every preset; import
+        /// lists the valid preset files found and merges the
+        /// tapped one, confirming before same-name presets are
+        /// replaced.</summary>
+        private void AddPresetImportExportRows()
+        {
+            AddInfoRow("Import / export presets as one JSON "
+                + "file. INTERNAL uses the game's "
+                + EquipPresetStore.InternalFolderName
+                + " folder; EXTERNAL uses your chosen folder ("
+                + ExternalFolderIO.PresetsSubFolder
+                + " inside it"
+                + (ExternalFolderIO.FolderReady
+                    ? ": " + ExternalFolderIO.FolderDisplayName
+                    : ", none chosen yet")
+                + "). Importing only adds preset definitions — "
+                + "loading one still fits owned items only.");
+            GameObject row = AddRow(76f);
+            Button exportInternal = CreateButton(row.transform,
+                "EXPORT INTERNAL", 16, buyColor, delegate
+                {
+                    string message;
+                    EquipPresetStore.ExportInternal(out message);
+                    presetConfirmScope = null;
+                    RefreshTabPreservingScroll();
+                    ShowMessage(message);
+                });
+            AddFixedSize(exportInternal.gameObject, 250f, 64f);
+            Button importInternal = CreateButton(row.transform,
+                "IMPORT INTERNAL", 16, buyColor, delegate
+                {
+                    ListPresetImportFiles(false);
+                });
+            AddFixedSize(importInternal.gameObject, 250f, 64f);
+            bool exportArmed = presetConfirmScope
+                == "export-external-presets";
+            Button exportExternal = CreateButton(row.transform,
+                exportArmed ? "OVERWRITE? YES"
+                    : "EXPORT EXTERNAL",
+                16, exportArmed ? closeColor : buyColor, delegate
+                {
+                    ExportPresetsExternal();
+                });
+            AddFixedSize(exportExternal.gameObject, 270f, 64f);
+            Button importExternal = CreateButton(row.transform,
+                "IMPORT EXTERNAL", 16, buyColor, delegate
+                {
+                    ListPresetImportFiles(true);
+                });
+            AddFixedSize(importExternal.gameObject, 250f, 64f);
+            if (presetImportFiles == null)
+            {
+                return;
+            }
+            AddInfoRow(presetImportFiles.Count == 0
+                ? "No preset files found "
+                    + (presetImportSource == "external"
+                        ? "in " + ExternalFolderIO.FolderDisplayName
+                            + "/" + ExternalFolderIO.PresetsSubFolder
+                            + " or the chosen folder itself."
+                        : "in the internal "
+                            + EquipPresetStore.InternalFolderName
+                            + " folder. Export first, or copy a "
+                            + "preset JSON file into it.")
+                : presetImportFiles.Count + " preset file(s) "
+                    + "found — tap IMPORT on one:");
+            for (int i = 0; i < presetImportFiles.Count; i++)
+            {
+                PresetImportFile file = presetImportFiles[i];
+                GameObject fileRow = AddRow(64f);
+                Text info = CreateText(fileRow.transform,
+                    file.name + "  ·  " + file.count
+                        + " preset(s)"
+                        + (file.source == "external"
+                            && string.IsNullOrEmpty(file.subFolder)
+                            ? "  — in the chosen folder itself"
+                            : ""),
+                    18, textColor, TextAnchor.MiddleLeft);
+                LayoutElement infoSize =
+                    info.gameObject.AddComponent<LayoutElement>();
+                infoSize.flexibleWidth = 1f;
+                string confirmKey = "import-presets|"
+                    + file.source + "|" + file.subFolder
+                    + "|" + file.name;
+                bool armed = presetConfirmScope == confirmKey;
+                Button importButton = CreateButton(
+                    fileRow.transform,
+                    armed ? "CONFIRM IMPORT" : "IMPORT",
+                    16, armed ? closeColor : buyColor, delegate
+                    {
+                        ImportPresetFile(file, confirmKey);
+                    });
+                AddFixedSize(importButton.gameObject, 220f, 52f);
+            }
+        }
+
+        private void EnsureExternalFolderForPresets(
+            System.Action action)
+        {
+            if (ExternalFolderIO.FolderReady)
+            {
+                action();
+                return;
+            }
+            ShowMessage("Opening the folder picker…");
+            ExternalFolderIO.PickFolder(delegate (bool ok,
+                string msg)
+            {
+                if (ok)
+                {
+                    action();
+                }
+                else
+                {
+                    RefreshTabPreservingScroll();
+                    ShowMessage(msg);
+                }
+            });
+        }
+
+        private void ExportPresetsExternal()
+        {
+            EnsureExternalFolderForPresets(delegate
+            {
+                bool overwrite = presetConfirmScope
+                    == "export-external-presets";
+                string message;
+                bool ok = ExternalFolderIO.ExportPresets(
+                    overwrite, out message);
+                presetConfirmScope = !ok && !overwrite
+                    && ExternalFolderIO.Exists(
+                        ExternalFolderIO.PresetsSubFolder,
+                        EquipPresetStore.ExportFileName)
+                    ? "export-external-presets" : null;
+                RefreshTabPreservingScroll();
+                ShowMessage(presetConfirmScope != null
+                    ? message + " Tap OVERWRITE? YES to "
+                        + "replace it."
+                    : message);
+            });
+        }
+
+        private void ListPresetImportFiles(bool external)
+        {
+            if (!external)
+            {
+                presetImportSource = "internal";
+                presetImportFiles = new List<PresetImportFile>();
+                List<KeyValuePair<string, int>> files =
+                    EquipPresetStore.ListInternalImportFiles();
+                for (int i = 0; i < files.Count; i++)
+                {
+                    presetImportFiles.Add(new PresetImportFile
+                    {
+                        source = "internal",
+                        subFolder = "",
+                        name = files[i].Key,
+                        count = files[i].Value
+                    });
+                }
+                presetConfirmScope = null;
+                RefreshTabPreservingScroll();
+                return;
+            }
+            EnsureExternalFolderForPresets(delegate
+            {
+                presetImportSource = "external";
+                presetImportFiles = new List<PresetImportFile>();
+                List<ExternalFolderIO.Entry> entries =
+                    ExternalFolderIO.ListImportablePresets();
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    presetImportFiles.Add(new PresetImportFile
+                    {
+                        source = "external",
+                        subFolder = entries[i].SubFolder,
+                        name = entries[i].Name,
+                        count = (int)entries[i].Size
+                    });
+                }
+                presetConfirmScope = null;
+                RefreshTabPreservingScroll();
+            });
+        }
+
+        private void ImportPresetFile(PresetImportFile file,
+            string confirmKey)
+        {
+            List<EquipPresetSave> parsed;
+            string error;
+            bool read = file.source == "external"
+                ? ExternalFolderIO.ReadPresetFile(
+                    new ExternalFolderIO.Entry
+                    {
+                        Name = file.name,
+                        SubFolder = file.subFolder
+                    }, out parsed, out error)
+                : EquipPresetStore.ReadInternalFile(file.name,
+                    out parsed, out error);
+            if (!read)
+            {
+                presetConfirmScope = null;
+                RefreshTabPreservingScroll();
+                ShowMessage(file.name + " was not imported — "
+                    + error + ".");
+                return;
+            }
+            bool overwrite = presetConfirmScope == confirmKey;
+            bool needsConfirm;
+            string report;
+            bool ok = EquipPresetStore.ImportPresets(parsed,
+                overwrite, out needsConfirm, out report);
+            if (needsConfirm)
+            {
+                presetConfirmScope = confirmKey;
+                RefreshTabPreservingScroll();
+                ShowMessage(report);
+                return;
+            }
+            presetConfirmScope = null;
+            if (ok)
+            {
+                PersistPresets();
+            }
+            RefreshTabPreservingScroll();
+            ShowMessage(report);
         }
 
         private void SavePresetFromNameField(VehicleData data)
