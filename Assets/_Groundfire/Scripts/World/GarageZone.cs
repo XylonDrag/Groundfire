@@ -344,6 +344,31 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-26 (Jesse): drop a pending DOCK-button
+            // voice play once its dock route is no longer
+            // live -- autopilot off (cancelled / taken over
+            // / route ended without docking), player not
+            // inside this zone and the hangar closed -- so
+            // the next manual dock here plays its voices
+            // on arrival as before. The 10 s grace covers
+            // the engage frame itself.
+            if (dockingVoicesPlayedForZone == this
+                && Time.realtimeSinceStartup
+                    - dockingVoicesPlayedAtRealtime > 10f
+                && (GarageUI.Instance == null
+                    || !GarageUI.Instance.IsOpen)
+                && !playerInside)
+            {
+                VehicleController pendingVehicle =
+                    GameManager.Instance != null
+                        ? GameManager.Instance.PlayerVehicle
+                        : null;
+                if (pendingVehicle == null
+                    || !pendingVehicle.IsAutopilotActive)
+                {
+                    dockingVoicesPlayedForZone = null;
+                }
+            }
             // 2026-12-25 (Jesse: Void space gate keeps taking
             // him to the sky station instead of space): the
             // planet space gate sits 100 m directly above the
@@ -591,6 +616,15 @@ namespace Groundfire
                 ShowDockLockMessage();
                 return false;
             }
+            // 2026-12-26 (Jesse): voices already played at
+            // the DOCK button press for this zone do not
+            // play again now the hangar is opening.
+            bool dockingVoicesAlreadyPlayed =
+                dockingVoicesPlayedForZone == this;
+            if (dockingVoicesAlreadyPlayed)
+            {
+                dockingVoicesPlayedForZone = null;
+            }
             if (GarageUI.Instance != null)
             {
                 GarageUI.Instance.OpenGarage(town, DockLabel);
@@ -602,16 +636,64 @@ namespace Groundfire
                 // at the Thynome SPACE station she instead
                 // says only a shortened "Hi, Lovey."
                 // line — station only, not the planet town.
-                AudioManager.PlayWelcomeHome(IsKaamoStationZone
-                    || IsCarlaStationZone(WorldId.Alioth)
-                    || IsCarlaStationZone(WorldId.Kothar),
-                    IsThynomeStationZone);
+                if (!dockingVoicesAlreadyPlayed)
+                {
+                    AudioManager.PlayWelcomeHome(IsKaamoStationZone
+                        || IsCarlaStationZone(WorldId.Alioth)
+                        || IsCarlaStationZone(WorldId.Kothar),
+                        IsThynomeStationZone);
+                }
             }
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.AutosaveGame();
             }
             return true;
+        }
+
+        // 2026-12-26 (Jesse): the docking voices play the
+        // minute the DOCK button is pressed, not when the
+        // hangar opens on arrival. The DOCK paths that
+        // engage a route here (TargetLockSystem.
+        // DockNearestGarage, MobileControls' drive-to-
+        // doorway route) call PlayDockingVoicesAtDockButton
+        // as the route engages; Dock() then skips its own
+        // play for this zone so the lines never repeat on
+        // arrival. The pending play is dropped in Update
+        // if the route is cancelled (autopilot off, not
+        // inside this zone, hangar closed), so a later
+        // manual dock still gets its voices. In-place
+        // DOCK / INTERACT already dock the same frame, so
+        // their voices are unchanged; DEST / AUTO DOCK /
+        // autopilot arrivals keep playing on arrival.
+        private static GarageZone dockingVoicesPlayedForZone;
+        private static float dockingVoicesPlayedAtRealtime;
+
+        /// <summary>2026-12-26 (Jesse): play this zone's
+        /// docking voices now, at the DOCK button press,
+        /// with the same greeting rules Dock() applies on
+        /// arrival. A dock-locked zone stays silent (the
+        /// arrival refusal speaks for itself), and a
+        /// repeat DOCK press while this dock is already
+        /// pending does not queue the lines again.
+        /// </summary>
+        public void PlayDockingVoicesAtDockButton()
+        {
+            if (dockingVoicesPlayedForZone == this)
+            {
+                return;
+            }
+            if (KaamoDockLocked || VoidBossDockLocked)
+            {
+                return;
+            }
+            dockingVoicesPlayedForZone = this;
+            dockingVoicesPlayedAtRealtime =
+                Time.realtimeSinceStartup;
+            AudioManager.PlayWelcomeHome(IsKaamoStationZone
+                || IsCarlaStationZone(WorldId.Alioth)
+                || IsCarlaStationZone(WorldId.Kothar),
+                IsThynomeStationZone, true);
         }
 
         /// <summary>

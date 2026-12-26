@@ -14169,6 +14169,10 @@ namespace Groundfire
                 }
                 return false;
             }
+            // 2026-12-26 (Jesse): docking voices the minute
+            // DOCK is pressed, while the doorway route
+            // drives in -- not when the hangar opens.
+            nearest.PlayDockingVoicesAtDockButton();
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("DOCKING — " + nearest.Town, 1.5f);

@@ -5180,6 +5180,27 @@ namespace Groundfire
                 }
                 if (EngageStation(station))
                 {
+                    // 2026-12-26 (Jesse): docking voices the
+                    // minute DOCK is pressed, while the
+                    // route flies/drives in -- not when
+                    // the hangar opens on arrival. The
+                    // destination zone is matched by
+                    // position, as in the in-place branch
+                    // above; Dock() skips its replay.
+                    GarageZone[] dockZones =
+                        FindObjectsByType<GarageZone>(
+                            FindObjectsSortMode.None);
+                    for (int z = 0; z < dockZones.Length; z++)
+                    {
+                        if (dockZones[z] != null
+                            && dockZones[z].transform.position
+                                == station.Position)
+                        {
+                            dockZones[z]
+                                .PlayDockingVoicesAtDockButton();
+                            break;
+                        }
+                    }
                     return;
                 }
             }

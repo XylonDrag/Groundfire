@@ -2434,8 +2434,17 @@ namespace Groundfire
         /// calls this method. Terran and Vossk are untouched. If the
         /// Void clip is missing, the Space Commander line plays
         /// instead (never silent).</summary>
+        // 2026-12-26 (Jesse): atDockButtonPress -- the
+        // docking voices play the minute the DOCK button
+        // is pressed, while still flying/driving to the
+        // hangar, instead of waiting until the hangar
+        // opens on arrival. The station portrait then
+        // rides the HUD like the pilot line (the garage
+        // header is not on screen yet); arrival docking
+        // keeps the garage-header portrait as before.
         public static void PlayWelcomeHome(bool carlaGreeting = false,
-            bool carlaThynomeWelcome = false)
+            bool carlaThynomeWelcome = false,
+            bool atDockButtonPress = false)
         {
             if (MenuShowing())
             {
@@ -2523,7 +2532,9 @@ namespace Groundfire
                 // Build #463 (Jesse): Keith's picture with his
                 // arrival line (HUD, still in flight), station
                 // control's with hers (garage header / station
-                // screen — the HUD is hidden once docked).
+                // screen — the HUD is hidden once docked;
+                // HUD too when played at the DOCK press,
+                // 2026-12-26, since the hangar is not open).
                 manager.EnqueueDockingVoices(1,
                     new AudioClip[] { userLine, stationLine },
                     new string[]
@@ -2531,7 +2542,7 @@ namespace Groundfire
                         "VoicePortraits/Keith",
                         stationPortrait
                     },
-                    new bool[] { false, true });
+                    new bool[] { false, !atDockButtonPress });
                 return;
             }
             if (manager.welcomeHomeClip == null)
@@ -2546,7 +2557,7 @@ namespace Groundfire
             manager.EnqueueDockingVoices(1,
                 new AudioClip[] { manager.welcomeHomeClip },
                 new string[] { "VoicePortraits/StationControl" },
-                new bool[] { true });
+                new bool[] { !atDockButtonPress });
         }
 
         /// <summary>Build #392 (Jesse): undocking voice — a random
