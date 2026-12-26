@@ -897,7 +897,20 @@ namespace Groundfire
                 FittedHarvester(nearest.Harvester, env, dt);
             float range = harvester != null
                 ? harvester.EffectValue : 0f;
-            if (harvester != null && nearestDist <= range)
+            // v575 (Jesse): Spice is mined on the
+            // ground only — ground mode, not flying or
+            // diving, and down at terrain height (a landed
+            // vehicle counts; hovering / cliff-top /
+            // airborne does not). The rig must still be
+            // fitted in the Ground set.
+            bool spiceGrounded = !nearest.IsSpiceField
+                || (env == SlotEnvironment.Ground
+                    && !player.IsFlying
+                    && !player.IsDiving
+                    && shipPos.y - GroundHeight.At(
+                        shipPos.x, shipPos.z) <= 30f);
+            if (harvester != null && nearestDist <= range
+                && spiceGrounded)
             {
                 if (activeNode != nearest)
                 {
@@ -965,6 +978,12 @@ namespace Groundfire
                         + " (" + SlotEnvironments.Label(env)
                         + " set) to harvest it, then tractor "
                         + "the crate in.");
+                }
+                else if (!spiceGrounded)
+                {
+                    Toast("Spice field — get on "
+                        + "the ground to harvest it with "
+                        + "the Spice Harvester Rig.");
                 }
                 else
                 {

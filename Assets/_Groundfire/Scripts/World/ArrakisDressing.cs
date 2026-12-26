@@ -676,6 +676,7 @@ namespace Groundfire
         {
             if (GameManager.CurrentWorld != WorldId.Arrakis)
             {
+                insideWorm = null;
                 HideLightning();
                 HideWormLengthLabels();
                 return;
@@ -699,6 +700,7 @@ namespace Groundfire
                 }
             }
             SeparateWorms();
+            TickSandwormPlayer(dt);
             UpdateLightning(t);
             UpdateWormLengthLabels();
         }
@@ -1702,6 +1704,278 @@ namespace Groundfire
                 p.x = m.Pos.x + s_offsetX;
                 p.z = m.Pos.z;
                 m.Root.position = p;
+            }
+        }
+
+
+        // v575 (Jesse): sandworm bodies are solid — the
+        // only opening is the mouth. Flying/driving into
+        // the body pushes the vehicle back out to the
+        // surface; entering through the mouth puts the
+        // vehicle INSIDE, where it slowly degrades
+        // (shield, then armour, then hull) until it is
+        // destroyed, with a timed warning that the user
+        // is being eaten and must get out back through
+        // the mouth — the body walls and tail are closed,
+        // so there is no other way out. Destroyed inside:
+        // "You have been eaten by a sandworm." Analytic
+        // ellipse body in the worm's heading frame (the
+        // movers have no colliders and the player is
+        // kinematic, so physics colliders would not stop
+        // it anyway). Degradation rate / mouth size /
+        // warning cadence are Jewel's calls: a full
+        // shield+armour+hull pool lasts about 60 s.
+        private Mover insideWorm;
+        private float wormWarningTimer;
+        private float eatenMessageTimer;
+        private float eatenRepeatTimer;
+        private const float WormDegradeSeconds = 60f;
+
+        private static void WormToast(string message,
+            float seconds)
+        {
+            if (HUD.IsCreated && HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage(message, seconds);
+            }
+        }
+
+        private void TickSandwormPlayer(float dt)
+        {
+            if (eatenMessageTimer > 0f)
+            {
+                eatenMessageTimer -= dt;
+                eatenRepeatTimer -= dt;
+                if (eatenRepeatTimer <= 0f)
+                {
+                    eatenRepeatTimer = 2.4f;
+                    WormToast(
+                        "You have been eaten by a sandworm.",
+                        2.6f);
+                }
+            }
+            GameManager gm = GameManager.Instance;
+            VehicleController player = gm != null
+                ? gm.PlayerVehicle : null;
+            if (player == null
+                || (GarageUI.Instance != null
+                    && GarageUI.Instance.IsOpen))
+            {
+                insideWorm = null;
+                return;
+            }
+            VehicleHealth health =
+                player.GetComponent<VehicleHealth>();
+            if (health != null && health.Destroyed)
+            {
+                insideWorm = null;
+                return;
+            }
+            float hull = Mathf.Clamp(player.HullRadius,
+                2.4f, 8f);
+            Vector3 pos = player.transform.position;
+            if (insideWorm != null
+                && (insideWorm.Root == null
+                    || Vector3.Distance(pos,
+                        insideWorm.Root.position)
+                        > insideWorm.Length * 1.5f + 200f))
+            {
+                // Teleported / travelled away: no longer
+                // inside, no degradation.
+                insideWorm = null;
+            }
+            for (int i = 0; i < movers.Count; i++)
+            {
+                Mover m = movers[i];
+                if (!m.SeatToGround || m.Root == null)
+                {
+                    continue;
+                }
+                if (insideWorm != null && insideWorm != m)
+                {
+                    continue;
+                }
+                float rad = m.HeadingDeg * Mathf.Deg2Rad;
+                Vector3 fwd = new Vector3(
+                    Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+                Vector3 right = new Vector3(
+                    Mathf.Cos(rad), 0f, -Mathf.Sin(rad));
+                Vector3 rel = pos - m.Root.position;
+                float along = Vector3.Dot(rel, fwd);
+                float side = Vector3.Dot(rel, right);
+                float up = rel.y;
+                float halfLen = m.Length * 0.5f;
+                if (along < -halfLen - 60f
+                    || along > halfLen + 60f
+                    || Mathf.Abs(side) > m.BodyWidth
+                    || up < -m.BodyHeight
+                    || up > m.BodyHeight * 1.6f)
+                {
+                    continue;
+                }
+                float rx = m.BodyWidth * 0.5f;
+                float ry = m.BodyHeight * 0.5f;
+                float cy = m.BodyHeight * 0.32f;
+                float mouthRx = rx * 0.60f;
+                float mouthRy = ry * 0.60f;
+                float qMouth = (side / mouthRx)
+                        * (side / mouthRx)
+                    + ((up - cy) / mouthRy)
+                        * ((up - cy) / mouthRy);
+                if (insideWorm == m)
+                {
+                    // Containment: walls and tail closed;
+                    // the head is open only through the
+                    // mouth ellipse.
+                    float rxIn = Mathf.Max(4f, rx - hull);
+                    float ryIn = Mathf.Max(4f, ry - hull);
+                    float qIn = (side / rxIn) * (side / rxIn)
+                        + ((up - cy) / ryIn)
+                            * ((up - cy) / ryIn);
+                    if (qIn > 1f)
+                    {
+                        float s = 1f / Mathf.Sqrt(qIn);
+                        side *= s;
+                        up = cy + (up - cy) * s;
+                    }
+                    along = Mathf.Max(along,
+                        -halfLen + hull + 2f);
+                    if (qMouth >= 1f)
+                    {
+                        along = Mathf.Min(along,
+                            halfLen - 2f);
+                    }
+                    pos = m.Root.position + fwd * along
+                        + right * side
+                        + Vector3.up * up;
+                    player.transform.position = pos;
+                    if (along > halfLen + hull + 4f)
+                    {
+                        insideWorm = null;
+                        WormToast("You escaped the "
+                            + "sandworm's mouth!", 3f);
+                        continue;
+                    }
+                    // Degradation + timed warning.
+                    if (health != null)
+                    {
+                        float poolMax = health.MaxHealth
+                            + health.ShieldPoolMax
+                            + health.ArmourPoolMax;
+                        float rate = Mathf.Max(1f,
+                            poolMax / WormDegradeSeconds);
+                        health.ApplyDamage(rate * dt);
+                        if (health.Destroyed)
+                        {
+                            insideWorm = null;
+                            eatenMessageTimer = 7f;
+                            eatenRepeatTimer = 0f;
+                            WormToast("You have been "
+                                + "eaten by a sandworm.",
+                                2.6f);
+                            return;
+                        }
+                        wormWarningTimer -= dt;
+                        if (wormWarningTimer <= 0f)
+                        {
+                            wormWarningTimer = 1f;
+                            float pool = health.Health
+                                + health.ShieldPool
+                                + health.ArmourPool;
+                            int secs = Mathf.Max(1,
+                                Mathf.CeilToInt(
+                                    pool / rate));
+                            WormToast("You are being "
+                                + "eaten by a sandworm! "
+                                + "Get out through the "
+                                + "mouth — about " + secs
+                                + " seconds before your "
+                                + "vehicle is destroyed!",
+                                1.2f);
+                        }
+                    }
+                    return;
+                }
+                // Outside: solid body, mouth opening.
+                float rxOut = rx + hull;
+                float ryOut = ry + hull;
+                float qOut = (side / rxOut) * (side / rxOut)
+                    + ((up - cy) / ryOut)
+                        * ((up - cy) / ryOut);
+                if (along < -halfLen || along > halfLen
+                    || qOut >= 1f)
+                {
+                    continue;
+                }
+                if (qMouth < 1f
+                    && along > halfLen
+                        - m.Length * 0.22f)
+                {
+                    // Through the mouth: now inside.
+                    if (along < halfLen - 2f)
+                    {
+                        insideWorm = m;
+                        wormWarningTimer = 0f;
+                    }
+                    continue;
+                }
+                // Push back out to the body surface by
+                // the smallest displacement (never down
+                // into the ground).
+                float bestDisp = float.MaxValue;
+                float bestAlong = along;
+                float bestSide = side;
+                float bestUp = up;
+                float sideFrac = 1f - ((up - cy) / ryOut)
+                    * ((up - cy) / ryOut);
+                if (sideFrac > 0f)
+                {
+                    float tSide = (side >= 0f ? 1f : -1f)
+                        * rxOut * Mathf.Sqrt(sideFrac);
+                    float d = Mathf.Abs(tSide - side);
+                    if (d < bestDisp)
+                    {
+                        bestDisp = d;
+                        bestSide = tSide;
+                        bestAlong = along;
+                        bestUp = up;
+                    }
+                }
+                float upFrac = 1f - (side / rxOut)
+                    * (side / rxOut);
+                if (upFrac > 0f)
+                {
+                    float tUp = cy
+                        + ryOut * Mathf.Sqrt(upFrac);
+                    float d = Mathf.Abs(tUp - up);
+                    if (d < bestDisp)
+                    {
+                        bestDisp = d;
+                        bestUp = tUp;
+                        bestAlong = along;
+                        bestSide = side;
+                    }
+                }
+                float dHead = halfLen + hull - along;
+                if (dHead < bestDisp)
+                {
+                    bestDisp = dHead;
+                    bestAlong = halfLen + hull;
+                    bestSide = side;
+                    bestUp = up;
+                }
+                float dTail = along + halfLen + hull;
+                if (dTail < bestDisp)
+                {
+                    bestDisp = dTail;
+                    bestAlong = -halfLen - hull;
+                    bestSide = side;
+                    bestUp = up;
+                }
+                pos = m.Root.position + fwd * bestAlong
+                    + right * bestSide
+                    + Vector3.up * bestUp;
+                player.transform.position = pos;
             }
         }
 
