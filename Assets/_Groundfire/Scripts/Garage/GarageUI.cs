@@ -4878,6 +4878,19 @@ namespace Groundfire
             {
                 // Build #444 (Jesse): UNEQUIP ALL on Ship Stats
                 // strips this vehicle (all sets).
+                AddAutoEquipHighestTierRow(
+                    "AUTO EQUIP HIGHEST TIER",
+                    "Fit the highest-tier owned weapons and "
+                    + "equipment in cargo onto "
+                    + baseData.DisplayName + " — every "
+                    + "Space/Ground/Sky/Underwater set. "
+                    + "Lower-tier fitted items swap back "
+                    + "to cargo.",
+                    delegate
+                    {
+                        AutoEquipHighestTier(weaponKey,
+                            true, true);
+                    });
                 int allCount = UnequipAllCount(weaponKey);
                 AddUnequipAllRow("all|" + weaponKey,
                     "UNEQUIP ALL",
@@ -5363,6 +5376,295 @@ namespace Groundfire
                 });
             AddFixedSize(button.gameObject, 300f, 64f);
             button.interactable = count > 0;
+        }
+
+
+        /// <summary>Jesse (2026-12-25): AUTO EQUIP HIGHEST
+        /// TIER row — one tap fits the highest-tier owned
+        /// weapons / equipment waiting in cargo onto this
+        /// vehicle, every Space/Ground/Sky/Underwater set.
+        /// A higher-tier cargo item swaps out the lower-tier
+        /// fitted item it replaces (that item stays owned,
+        /// back in cargo); empty slots fill best-first.
+        /// Only genuinely unequipped spare copies are taken
+        /// from cargo — gear fitted on another vehicle is
+        /// never pulled off it.</summary>
+        private void AddAutoEquipHighestTierRow(string label,
+            string info, System.Action run)
+        {
+            GameObject rowGO = AddRow(84f);
+            Text infoText = CreateText(rowGO.transform, info,
+                20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize =
+                infoText.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+            Button button = CreateButton(rowGO.transform,
+                label, 20, buyColor, delegate { run(); });
+            AddFixedSize(button.gameObject, 320f, 64f);
+        }
+
+        private void AutoEquipHighestTier(string key,
+            bool weapons, bool equipment)
+        {
+            int fitted = 0;
+            int swapped = 0;
+            if (weapons)
+            {
+                fitted += AutoEquipHighestTierWeapons(key,
+                    out int weaponSwapped);
+                swapped += weaponSwapped;
+            }
+            if (equipment)
+            {
+                fitted += AutoEquipHighestTierEquipment(key,
+                    out int equipmentSwapped);
+                swapped += equipmentSwapped;
+            }
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                if (weapons)
+                {
+                    gameManager.PersistWeapons();
+                }
+                if (equipment)
+                {
+                    gameManager.PersistEquipment();
+                }
+            }
+            if (equipment)
+            {
+                ReapplyEquipmentToLiveVehicle();
+            }
+            RefreshTabPreservingScroll();
+            if (fitted == 0)
+            {
+                ShowMessage("Already highest tier — no owned "
+                    + "item in cargo beats what is fitted, "
+                    + "and no empty slot can take one.");
+            }
+            else
+            {
+                ShowMessage("Auto-equipped " + fitted
+                    + " highest-tier item"
+                    + (fitted == 1 ? "" : "s")
+                    + " from cargo"
+                    + (swapped > 0
+                        ? " (" + swapped
+                            + " lower-tier swapped back "
+                            + "to cargo)"
+                        : "")
+                    + ".");
+            }
+        }
+
+        private int AutoEquipHighestTierWeapons(string key,
+            out int swapped)
+        {
+            swapped = 0;
+            int fitted = 0;
+            WeaponRole[] roles = new WeaponRole[]
+            {
+                WeaponRole.Primary, WeaponRole.Secondary,
+                WeaponRole.Turret
+            };
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                for (int r = 0; r < roles.Length; r++)
+                {
+                    WeaponRole role = roles[r];
+                    List<WeaponDef> candidates =
+                        new List<WeaponDef>();
+                    List<string> owned =
+                        WeaponLoadoutStore.OwnedIds;
+                    for (int i = 0; i < owned.Count; i++)
+                    {
+                        WeaponDef def =
+                            WeaponCatalogue.Find(owned[i]);
+                        if (def == null || def.Role != role
+                            || !ItemPurposes.WeaponFits(def, env)
+                            || candidates.Contains(def))
+                        {
+                            continue;
+                        }
+                        candidates.Add(def);
+                    }
+                    candidates.Sort(delegate(WeaponDef a,
+                        WeaponDef b)
+                    {
+                        if (WeaponLoadoutStore.IsHigherTier(a, b))
+                        {
+                            return -1;
+                        }
+                        if (WeaponLoadoutStore.IsHigherTier(b, a))
+                        {
+                            return 1;
+                        }
+                        return string.CompareOrdinal(a.Id, b.Id);
+                    });
+                    for (int i = 0; i < candidates.Count; i++)
+                    {
+                        WeaponDef def = candidates[i];
+                        bool alreadyFitted = role
+                                == WeaponRole.Primary
+                            ? WeaponLoadoutStore
+                                .FittedPrimaryCopies(key,
+                                    def.Id, env) > 0
+                            : role == WeaponRole.Secondary
+                            ? WeaponLoadoutStore
+                                .FittedSecondaryCopies(key,
+                                    def.Id, env) > 0
+                            : WeaponLoadoutStore
+                                .FittedTurretCopies(key,
+                                    def.Id, env) > 0;
+                        if (alreadyFitted
+                            || UnequippedWeaponCount(def) <= 0)
+                        {
+                            continue;
+                        }
+                        WeaponDef displaced;
+                        if (WeaponLoadoutStore
+                            .FitOrHigherTierSwap(key, def.Id,
+                                env, 0, out displaced))
+                        {
+                            fitted++;
+                            if (displaced != null)
+                            {
+                                swapped++;
+                            }
+                        }
+                    }
+                    if (role == WeaponRole.Turret)
+                    {
+                        // Fill any turret slot still empty
+                        // with the highest-tier turret already
+                        // fitted here (one owned copy may sit
+                        // in every turret slot), best first.
+                        int cap = VehicleSlots.ForKey(key, env)
+                            .Turret;
+                        for (int slot = 1; slot <= cap; slot++)
+                        {
+                            if (WeaponLoadoutStore.FittedTurret(
+                                    key, slot, env) != null)
+                            {
+                                continue;
+                            }
+                            for (int i = 0;
+                                i < candidates.Count; i++)
+                            {
+                                WeaponDef def = candidates[i];
+                                if (WeaponLoadoutStore
+                                        .FittedTurretCopies(key,
+                                            def.Id, env) <= 0
+                                    && UnequippedWeaponCount(def)
+                                        <= 0)
+                                {
+                                    continue;
+                                }
+                                WeaponLoadoutStore.FitTurret(
+                                    key, slot, def.Id, env);
+                                WeaponDef now = WeaponLoadoutStore
+                                    .FittedTurret(key, slot, env);
+                                if (now != null
+                                    && now.Id == def.Id)
+                                {
+                                    fitted++;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            return fitted;
+        }
+
+        private int AutoEquipHighestTierEquipment(string key,
+            out int swapped)
+        {
+            swapped = 0;
+            int fitted = 0;
+            EquipmentCategory[] categories =
+                (EquipmentCategory[])System.Enum.GetValues(
+                    typeof(EquipmentCategory));
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                for (int c = 0; c < categories.Length; c++)
+                {
+                    EquipmentCategory category = categories[c];
+                    bool stacking = category
+                            == EquipmentCategory.Compressor
+                        || category == EquipmentCategory.Cabin
+                        || VehicleSlots.ForKey(key, env).EquipAll;
+                    List<EquipmentDef> candidates =
+                        new List<EquipmentDef>();
+                    List<string> owned =
+                        EquipmentLoadoutStore.OwnedIds;
+                    for (int i = 0; i < owned.Count; i++)
+                    {
+                        EquipmentDef def =
+                            EquipmentCatalogue.Find(owned[i]);
+                        if (def == null
+                            || def.Category != category
+                            || !ItemPurposes.EquipmentFits(
+                                def, env)
+                            || candidates.Contains(def))
+                        {
+                            continue;
+                        }
+                        candidates.Add(def);
+                    }
+                    candidates.Sort(delegate(EquipmentDef a,
+                        EquipmentDef b)
+                    {
+                        if (EquipmentLoadoutStore
+                            .IsHigherTier(a, b))
+                        {
+                            return -1;
+                        }
+                        if (EquipmentLoadoutStore
+                            .IsHigherTier(b, a))
+                        {
+                            return 1;
+                        }
+                        return string.CompareOrdinal(a.Id, b.Id);
+                    });
+                    for (int i = 0; i < candidates.Count; i++)
+                    {
+                        EquipmentDef def = candidates[i];
+                        // Stacking categories (and the
+                        // equip-everything boss ship) take
+                        // every spare copy, best first, until
+                        // the slot cap; every other category
+                        // takes its single best spare, swapping
+                        // out a lower-tier fitted item.
+                        while (UnequippedEquipmentCount(def) > 0
+                            && (stacking
+                                || !EquipmentLoadoutStore
+                                    .IsFitted(key, def.Id, env)))
+                        {
+                            EquipmentDef displaced;
+                            int displacedCount;
+                            if (!EquipmentLoadoutStore
+                                .FitOrHigherTierSwap(key, def.Id,
+                                    env, out displaced,
+                                    out displacedCount))
+                            {
+                                break;
+                            }
+                            fitted++;
+                            swapped += displacedCount;
+                            if (!stacking)
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            return fitted;
         }
 
         /// <summary>Build #444 (Jesse): fitted count for the
@@ -6081,6 +6383,19 @@ namespace Groundfire
                 // Build #446 (Jesse): sell every commodity in
                 // the hold from the Cargo page itself.
                 AddSellAllCommoditiesRow(economy);
+                AddAutoEquipHighestTierRow(
+                    "AUTO EQUIP HIGHEST TIER",
+                    "Fit the highest-tier owned weapons and "
+                    + "equipment in cargo onto the current "
+                    + "vehicle — every set. Lower-tier "
+                    + "fitted items swap back to cargo.",
+                    delegate
+                    {
+                        AutoEquipHighestTier(
+                            WeaponLoadoutStore
+                                .KeyForCurrentVehicle(),
+                            true, true);
+                    });
                 CommodityData.TradeCategory[] cargoCategories =
                     (CommodityData.TradeCategory[])System.Enum.GetValues(
                         typeof(CommodityData.TradeCategory));
@@ -6225,6 +6540,20 @@ namespace Groundfire
             AddInfoRow(EnvCategoryInfoText());
             AddPurchaseQuantityRow();
             AddSellAllCommoditiesRow(economy);
+            AddAutoEquipHighestTierRow(
+                "AUTO EQUIP HIGHEST TIER",
+                "Fit the highest-tier owned weapons and "
+                + "equipment in cargo onto the current "
+                + "vehicle — every Space/Ground/Sky/"
+                + "Underwater set. Lower-tier fitted items "
+                + "swap back to cargo.",
+                delegate
+                {
+                    AutoEquipHighestTier(
+                        WeaponLoadoutStore
+                            .KeyForCurrentVehicle(),
+                        true, true);
+                });
 
             // Commodities, grouped by trade category.
             AddSectionRow("Commodities — " + commodityTons + " t");
@@ -8472,6 +8801,17 @@ namespace Groundfire
                 {
                     UnequipAllCategory(key, null, false,
                         "weapons");
+                });
+            AddAutoEquipHighestTierRow(
+                "AUTO EQUIP HIGHEST TIER",
+                "Fit the highest-tier owned primary, "
+                + "secondary and turret weapons in cargo — "
+                + "every Space/Ground/Sky/Underwater set. "
+                + "Lower-tier fitted weapons swap back "
+                + "to cargo.",
+                delegate
+                {
+                    AutoEquipHighestTier(key, true, false);
                 });
 
             // 2026-12-02 (Jesse, build #33): a role subcategory
@@ -11031,6 +11371,18 @@ namespace Groundfire
                     {
                         UnequipAllCategory(key, null, true,
                             "equipment");
+                    });
+                AddAutoEquipHighestTierRow(
+                    "AUTO EQUIP HIGHEST TIER",
+                    "Fit the highest-tier owned equipment "
+                    + "in cargo, one best item per category "
+                    + "— every Space/Ground/Sky/Underwater "
+                    + "set. Lower-tier fitted items swap "
+                    + "back to cargo.",
+                    delegate
+                    {
+                        AutoEquipHighestTier(key,
+                            false, true);
                     });
                 if (fitted.Count == 0)
                 {
