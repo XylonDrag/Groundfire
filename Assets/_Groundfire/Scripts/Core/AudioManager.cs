@@ -1073,6 +1073,24 @@ namespace Groundfire
         private float audioResumeRetryAt = -1f;
         private int audioResumeRetriesLeft;
         private float audioResumeMusicTimeCheck = -1f;
+        // 2026-12-26 (Jesse): audio-after-minimize watchdog.
+        // The build #402 pause/focus handlers fixed most
+        // returns, but audio still sometimes stayed off
+        // after minimizing and coming back. The callbacks
+        // alone can lose that race: a delayed focus-loss
+        // delivered after the return re-pauses the
+        // listener with no further callback to clear it,
+        // a foreground callback can be missed entirely,
+        // and the Android audio device can come back
+        // with a frozen DSP clock (sources report
+        // playing, nothing is heard). UpdateAudioWatchdog
+        // polls Application.isFocused + the DSP clock on
+        // realtime and repairs any of those states.
+        private float audioWatchdogNextAt;
+        private double audioWatchdogDspAt = -1.0;
+        private float audioWatchdogRealAt = -1f;
+        private float audioSystemResetCooldownUntil;
+        private float musicPausedStuckSince = -1f;
         private float battleTimer;
         private AudioClip fireClip;
         private AudioClip explosionClip;
@@ -1471,10 +1489,15 @@ namespace Groundfire
             // realtime (Update polls audioResumeRetryAt) so a
             // slow device still recovers without the player
             // touching anything.
-            audioResumeRetriesLeft = 3;
+            // 2026-12-26 (Jesse): 3 retries covered ~2.6 s;
+            // a slow audio-device restart can take longer,
+            // so keep retrying for ~5.6 s.
+            audioResumeRetriesLeft = 8;
             audioResumeRetryAt = Time.realtimeSinceStartup + 0.35f;
             audioResumeMusicTimeCheck = musicSource != null
                 ? musicSource.time : -1f;
+            audioWatchdogDspAt = -1.0;
+            audioWatchdogRealAt = -1f;
         }
 
         /// <summary>Restore everything backgrounding suspended:
@@ -1585,6 +1608,115 @@ namespace Groundfire
             if (audioResumeRetriesLeft <= 0)
             {
                 audioResumeRetryAt = -1f;
+            }
+        }
+
+        /// <summary>2026-12-26 (Jesse): polled from Update on
+        /// realtime, whatever the game state. The pause/focus
+        /// callbacks are the fast path; this is the backstop
+        /// for the returns they miss:
+        ///   * Application.isFocused is the truth — if the app
+        ///     is focused but we still think it is backgrounded
+        ///     (missed foreground callback, or a delayed
+        ///     focus-loss delivered after the return), run the
+        ///     foreground handler now.
+        ///   * The listener pause is only ever set by
+        ///     HandleAppBackgrounded, so a paused listener
+        ///     while focused is always wrong: clear it and
+        ///     resume.
+        ///   * If the DSP clock barely advances while focused
+        ///     (audio device came back dead after the switch),
+        ///     reset the audio system with its current
+        ///     configuration and resume everything. Throttled
+        ///     so a genuinely silent-but-healthy state (muted,
+        ///     pause menu) can never loop resets — the DSP
+        ///     clock runs in those states, so they never
+        ///     trigger this.
+        ///   * A pause-menu music pause with neither the pause
+        ///     menu nor photo mode open for over 2 s is stuck
+        ///     (its ResumeMusic was lost across the switch):
+        ///     resume it.
+        /// User mute/volume settings are never touched —
+        /// ResumeAudioAfterForeground only un-pauses, and
+        /// Update re-applies the volume factors every frame.
+        /// </summary>
+        private void UpdateAudioWatchdog()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now < audioWatchdogNextAt)
+            {
+                return;
+            }
+            audioWatchdogNextAt = now + 0.5f;
+            if (!Application.isFocused)
+            {
+                // Split-screen / shade / another app on top:
+                // not ours to repair, and the DSP sample must
+                // not span the unfocused gap.
+                audioWatchdogDspAt = -1.0;
+                audioWatchdogRealAt = -1f;
+                musicPausedStuckSince = -1f;
+                return;
+            }
+            if (appInBackground)
+            {
+                HandleAppForegrounded();
+            }
+            if (AudioListener.pause)
+            {
+                ResumeAudioAfterForeground();
+            }
+            if (AudioListener.volume < 0.999f)
+            {
+                AudioListener.volume = 1f;
+            }
+            // Frozen DSP clock = dead audio device.
+            double dspNow = AudioSettings.dspTime;
+            if (audioWatchdogRealAt < 0f)
+            {
+                audioWatchdogDspAt = dspNow;
+                audioWatchdogRealAt = now;
+            }
+            else if (now - audioWatchdogRealAt >= 1f)
+            {
+                float realDelta = now - audioWatchdogRealAt;
+                double dspDelta = dspNow - audioWatchdogDspAt;
+                audioWatchdogDspAt = dspNow;
+                audioWatchdogRealAt = now;
+                if (dspDelta < realDelta * 0.25f
+                    && now >= audioSystemResetCooldownUntil)
+                {
+                    audioSystemResetCooldownUntil = now + 15f;
+                    AudioSettings.Reset(
+                        AudioSettings.GetConfiguration());
+                    ResumeAudioAfterForeground();
+                    audioResumeRetriesLeft = 8;
+                    audioResumeRetryAt = now + 0.35f;
+                    audioResumeMusicTimeCheck = musicSource != null
+                        ? musicSource.time : -1f;
+                    audioWatchdogDspAt = -1.0;
+                    audioWatchdogRealAt = -1f;
+                }
+            }
+            // Stuck pause-menu music pause.
+            bool pauseUiOpen = (PauseMenu.IsCreated
+                    && PauseMenu.Instance.IsOpen)
+                || PhotoMode.IsPhotoModeActive;
+            if (musicPlaying && musicPaused && !pauseUiOpen)
+            {
+                if (musicPausedStuckSince < 0f)
+                {
+                    musicPausedStuckSince = now;
+                }
+                else if (now - musicPausedStuckSince > 2f)
+                {
+                    musicPausedStuckSince = -1f;
+                    ResumeMusic();
+                }
+            }
+            else
+            {
+                musicPausedStuckSince = -1f;
             }
         }
 
@@ -2933,8 +3065,11 @@ namespace Groundfire
 
         private void Update()
         {
-            // Build #402: foreground audio-resume retries run
-            // first, on realtime, whatever the game state.
+            // 2026-12-26 (Jesse): audio watchdog first (it
+            // can re-arm the retries), then the build #402
+            // foreground audio-resume retries — both on
+            // realtime, whatever the game state.
+            UpdateAudioWatchdog();
             UpdateAudioResumeRetries();
             float dt = Time.deltaTime;
             GameManager gameManager = GameManager.Instance;
