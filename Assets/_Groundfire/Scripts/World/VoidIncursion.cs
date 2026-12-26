@@ -164,13 +164,17 @@ namespace Groundfire
             return WorldData.IsDuneWorld(GameManager.CurrentWorld);
         }
 
-        // Build #530 (v522, Jesse): random enemy incursions
-        // and battles in planet sky AND space. The same
-        // alternating Void / Black Hole incursion now also
-        // runs while the player is in space (wormhole opens
-        // near the player there; no ground strafing in
-        // space — the hostile ships fight the player and
-        // the area's faction NPCs/battleships defend).
+        // Build #530 (v522, Jesse) added space incursions;
+        // v570 (Jesse 2026-12-26): "Only have the void
+        // incursions and the unknown alien incursions occur
+        // on the planets" — space incursions removed again.
+        // OnPlanet() excludes space, Update() cancels a live
+        // incursion (wormhole, spawning, strafing, timer,
+        // announcement) the moment the player enters space,
+        // and BeginIncursion refuses in space. Ships already
+        // spawned stay as ambient hostiles, the same as the
+        // Dune cancel. incursionInSpace is retained (always
+        // false now) so the strafe/message paths stay as-is.
         // Still never: main menu, docked, underground,
         // Dune system, Void Boss / Black Hole areas.
         private bool incursionInSpace;
@@ -193,6 +197,11 @@ namespace Groundfire
             }
             if (InDuneSystem())
             {
+                return false;
+            }
+            if (JumpGateSystem.IsInSpace)
+            {
+                // v570 (Jesse): planets only, never space.
                 return false;
             }
             if (MineGateway.IsUnderground)
@@ -269,6 +278,38 @@ namespace Groundfire
                 UpdateTracers(now);
                 return;
             }
+            if (JumpGateSystem.IsInSpace)
+            {
+                // Space (v570, Jesse): incursions only occur
+                // on planets — no timer, no wormhole, no
+                // alert in space. Cancelling here also covers
+                // leaving a planet mid-incursion; ships
+                // already spawned stay as ambient hostiles,
+                // the same as the Dune cancel. Returning to a
+                // planet starts a fresh 75-150 s timer.
+                wasOnPlanet = false;
+                nextIncursionAt = -1f;
+                if (incursionStartAt >= 0f)
+                {
+                    incursionStartAt = -1f;
+                    ships.Clear();
+                    if (wormholeObj != null)
+                    {
+                        wormholeObj.SetActive(false);
+                    }
+                }
+                if (announceSource != null && announceSource.isPlaying)
+                {
+                    announceSource.Stop();
+                    if (!DialogueUI.IsDialogueOpen)
+                    {
+                        AudioManager.SetNarrationMusicDuck(false);
+                    }
+                }
+                lastWorld = GameManager.CurrentWorld;
+                UpdateTracers(now);
+                return;
+            }
             bool onPlanet = OnPlanet();
             if (onPlanet && (!wasOnPlanet
                 || GameManager.CurrentWorld != lastWorld
@@ -299,7 +340,8 @@ namespace Groundfire
 
         private void BeginIncursion(float now)
         {
-            if (!GameInProgress() || InDuneSystem())
+            if (!GameInProgress() || InDuneSystem()
+                || JumpGateSystem.IsInSpace)
             {
                 return;
             }
