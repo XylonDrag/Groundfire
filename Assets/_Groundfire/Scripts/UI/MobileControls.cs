@@ -14189,7 +14189,7 @@ namespace Groundfire
             // so DOCK never opens the garage mid-air). Dock right
             // there, the same as DockNearestGarage's in-place branch.
             // Build #398: in-place reach follows hull size.
-            if (nearestDist <= nearest.EffectiveRadiusFor(controller)
+            if (nearestDist <= nearest.CaptureRadiusFor(controller)
                 && controller.IsReadyToDock)
             {
                 // Build #363: only toast DOCKED when DockNow
@@ -14207,7 +14207,7 @@ namespace Groundfire
                 nearest.transform.position
             };
             controller.EngageAutopilot(waypoints,
-                nearest.EffectiveRadiusFor(controller), -1, true, true);
+                nearest.CaptureRadiusFor(controller), -1, true, true);
             if (!controller.IsAutopilotActive)
             {
                 if (HUD.IsCreated)

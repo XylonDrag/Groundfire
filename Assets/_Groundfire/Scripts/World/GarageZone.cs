@@ -174,6 +174,47 @@ namespace Groundfire
             return radius + DockAllowanceFor(controller);
         }
 
+        // 2026-12-26 (Jesse): pressing DOCK left the vehicle
+        // sitting just outside the garage instead of going
+        // inside and docking. Cause: the autopilot capture
+        // radius reused EffectiveRadiusFor -- the 45 m ground-
+        // hangar dock REACH floor above -- so the route
+        // "arrived" 45 m from the pad centre, well outside
+        // the shelter (door face 7 m out, back wall 27 m),
+        // and the in-place DOCK check opened the garage from
+        // out there too. Dock reach (prompt / INTERACT /
+        // auto-dock entry / safe zone) stays 45 m; the
+        // CAPTURE radius -- how close the route must bring
+        // the vehicle centre to the pad before arrival, and
+        // how close DOCK counts as already inside -- is the
+        // pad itself: 5 m for a ground hangar (centre inside
+        // the shelter, past the door face), 25 m for a
+        // dockable capital (carrier / battleship zones carry
+        // 140 / 75 m prompt radii, but the ship should fly
+        // in to the hull centre, not stop outside it), and
+        // the zone radius everywhere else (sky / water pads
+        // 15 m, rig 20 m, space station 25 m -- already on /
+        // inside the destination). The hull allowance still
+        // applies on top, so a hull too large to fit inside
+        // captures at hull-edge distance as before.
+        public const float GroundHangarCaptureRadiusMetres = 5f;
+        public const float CapitalCaptureRadiusMetres = 25f;
+
+        /// <summary>2026-12-26 (Jesse): autopilot capture /
+        /// DOCK in-place radius -- the vehicle goes INSIDE
+        /// the hangar / garage before arrival docks it (see
+        /// above). EffectiveRadiusFor remains the dock reach
+        /// for prompt / entry / safe zone.</summary>
+        public float CaptureRadiusFor(VehicleController controller)
+        {
+            float radius = IsGroundHangarZone
+                ? GroundHangarCaptureRadiusMetres
+                : SpaceOnlyDock
+                    ? Mathf.Min(Radius, CapitalCaptureRadiusMetres)
+                    : Radius;
+            return radius + DockAllowanceFor(controller);
+        }
+
         // 2026-12-03 (build #81, Jesse): "When the user docks at
         // the hangar, there should be no collision and no collision
         // sound." The garage-open gate in VehicleController.

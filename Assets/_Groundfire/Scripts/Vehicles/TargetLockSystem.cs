@@ -353,7 +353,13 @@ namespace Groundfire
                     // follows hull size -- a 150 m hull captures
                     // 90 m from the pad centre instead of having
                     // to fly its centre into the station mesh.
-                    ArriveRadius = zone.EffectiveRadiusFor(
+                    // 2026-12-26 (Jesse): capture is the pad /
+                    // hull centre itself (CaptureRadiusFor), not
+                    // the 45 m dock reach -- the route brings
+                    // the vehicle inside the hangar / garage
+                    // before arrival docks it, instead of
+                    // stopping just outside.
+                    ArriveRadius = zone.CaptureRadiusFor(
                         GameManager.Instance != null
                             ? GameManager.Instance.PlayerVehicle : null)
                 };
