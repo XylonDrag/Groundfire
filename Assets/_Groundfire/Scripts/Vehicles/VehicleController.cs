@@ -2169,10 +2169,27 @@ namespace Groundfire
         public bool IsStationDeparting { get; private set; }
         public Vector3 StationDepartureCentre { get; private set; }
         public Vector3 StationDepartureDirection { get; private set; }
+        public Vector3 StationDepartureExit { get; private set; }
+        // 2026-12-26 (Jesse): ChaseCamera reads the travel
+        // progress so its side-tracking shot can start wide
+        // enough to show the station, dolly in on the vehicle
+        // as it emerges, and hold at the exit before the
+        // normal chase view returns.
+        public float StationDepartureProgress
+        {
+            get
+            {
+                return departureTravelDuration > 0f
+                    ? Mathf.Clamp01(departureTime
+                        / departureTravelDuration)
+                    : 1f;
+            }
+        }
         private Vector3 departureStart;
         private Vector3 departureExit;
         private Vector3 departureLastPos;
         private float departureTime;
+        private float departureTravelDuration;
         private float departureDuration;
 
         public void BeginStationDeparture(Vector3 stationCentre,
@@ -2182,11 +2199,17 @@ namespace Groundfire
             departureExit = exitPoint;
             departureLastPos = departureStart;
             StationDepartureCentre = stationCentre;
+            StationDepartureExit = exitPoint;
             Vector3 delta = exitPoint - departureStart;
             StationDepartureDirection = delta.sqrMagnitude > 0.01f
                 ? delta.normalized : transform.forward;
-            departureDuration = Mathf.Clamp(
+            departureTravelDuration = Mathf.Clamp(
                 delta.magnitude / 28f, 2.2f, 4.5f);
+            // Hold the departure camera on the vehicle just
+            // outside the station for a beat after it clears
+            // the hull; only then does control / the normal
+            // chase camera return.
+            departureDuration = departureTravelDuration + 0.9f;
             departureTime = 0f;
             IsStationDeparting = true;
             Speed = 0f;
@@ -2219,7 +2242,7 @@ namespace Groundfire
             }
             departureTime += dt;
             float t = Mathf.Clamp01(
-                departureTime / departureDuration);
+                departureTime / departureTravelDuration);
             float s = t * t * (3f - 2f * t);
             Vector3 pos = Vector3.Lerp(
                 departureStart, departureExit, s);
@@ -2233,17 +2256,21 @@ namespace Groundfire
                     transform.rotation, facing,
                     Mathf.Clamp01(dt * 2f));
             }
-            float speedNow = Vector3.Distance(
+            float speedNow = t >= 1f ? 0f : Vector3.Distance(
                     departureStart, departureExit)
-                / departureDuration * (6f * t * (1f - t));
+                / departureTravelDuration * (6f * t * (1f - t));
             Speed = speedNow;
             Velocity = StationDepartureDirection * speedNow;
             if (t >= 1f)
             {
-                IsStationDeparting = false;
                 transform.position = departureExit;
+                departureLastPos = departureExit;
                 Speed = 0f;
                 Velocity = Vector3.zero;
+            }
+            if (departureTime >= departureDuration)
+            {
+                IsStationDeparting = false;
             }
         }
 

@@ -453,7 +453,11 @@ namespace Groundfire
 
         private void LateUpdate()
         {
-            if (target == null)
+            if (target == null
+                || (GameManager.Instance != null
+                    && GameManager.Instance.PlayerVehicle != null
+                    && targetVehicle
+                        != GameManager.Instance.PlayerVehicle))
             {
                 AcquireTarget();
             }
@@ -527,6 +531,16 @@ namespace Groundfire
             // camera (return boost, like the Liberator view).
             // The hull is restored even from cockpit mode, so
             // the ship itself is what is shown leaving.
+            // 2026-12-26 (Jesse): the old framing pulled farther
+            // away as the ship departed (up to 300 m) and kept
+            // looking mostly at the station, so the vehicle
+            // itself was tiny / easy to lose against the hull.
+            // This is now a side-tracking departure shot: it
+            // starts wide enough to clear and show the station,
+            // dollies in and shifts its look onto the vehicle
+            // as it emerges, then holds just outside the hull
+            // (VehicleController's departure hold) before the
+            // normal chase view returns below.
             if (targetVehicle != null
                 && targetVehicle.IsStationDeparting)
             {
@@ -537,6 +551,7 @@ namespace Groundfire
                 departureViewWasActive = true;
                 Vector3 shipPos = target.position;
                 Vector3 centre = targetVehicle.StationDepartureCentre;
+                Vector3 exit = targetVehicle.StationDepartureExit;
                 Vector3 dir = targetVehicle.StationDepartureDirection;
                 Vector3 side = Vector3.Cross(Vector3.up, dir);
                 if (side.sqrMagnitude < 0.01f)
@@ -544,13 +559,32 @@ namespace Groundfire
                     side = Vector3.right;
                 }
                 side.Normalize();
-                float span = Vector3.Distance(shipPos, centre);
-                float camDist = Mathf.Clamp(span + 95f, 95f, 300f);
-                Vector3 look = Vector3.Lerp(centre, shipPos, 0.65f);
+                float progress =
+                    targetVehicle.StationDepartureProgress;
+                float eased = progress * progress
+                    * (3f - 2f * progress);
+                float exitSpan = Vector3.Distance(centre, exit);
+                float startDist = Mathf.Clamp(
+                    exitSpan + 30f, 120f, 300f);
+                float endDist = Mathf.Clamp(
+                    Mathf.Max(exitSpan * 0.62f,
+                        68f * HullFramingScale()),
+                    68f, 240f);
+                float camDist = Mathf.Lerp(
+                    startDist, endDist, eased);
+                Vector3 look = Vector3.Lerp(centre, shipPos,
+                    Mathf.Lerp(0.30f, 0.78f, eased));
                 transform.position = look + side * camDist
-                    + Vector3.up * (camDist * 0.32f)
-                    - dir * (camDist * 0.25f);
+                    + Vector3.up * (camDist * 0.26f)
+                    - dir * (camDist * 0.18f);
                 transform.LookAt(look, Vector3.up);
+                // A slightly tighter lens than chase view makes
+                // the departing vehicle readable against the
+                // station; the normal FOV path below eases it
+                // back when the departure shot ends.
+                cam.fieldOfView = Mathf.Lerp(
+                    cam.fieldOfView, 52f,
+                    1f - Mathf.Exp(-5f * dt));
                 cam.nearClipPlane = 0.5f;
                 cam.farClipPlane = Mathf.Max(6000f, camDist * 4f);
                 return;
