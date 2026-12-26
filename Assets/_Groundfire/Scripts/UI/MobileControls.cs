@@ -11008,9 +11008,17 @@ namespace Groundfire
                 return;
             }
             Shadow shadow = text.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
-            shadow.effectDistance = new Vector2(1.5f, -1.5f);
+            shadow.effectColor = new Color(0f, 0f, 0f, 1f);
+            shadow.effectDistance = new Vector2(2f, -2f);
             shadow.useGraphicAlpha = true;
+            // Jesse 2026-12-26: brighter Galaxy Map text --
+            // a dark outline as well as the shadow, so every
+            // label stands out against the planet images and
+            // the starfield behind them.
+            Outline outline = text.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.95f);
+            outline.effectDistance = new Vector2(1.25f, -1.25f);
+            outline.useGraphicAlpha = true;
         }
 
         private static Text CreateGalaxyMapLabel(
@@ -11019,6 +11027,33 @@ namespace Groundfire
             Text text = CreateLabel(parent, content, fontSize);
             AddGalaxyMapTextShadow(text);
             return text;
+        }
+
+        // Jesse 2026-12-26: "Make all of the planet images
+        // and text on the galaxy map brighter so they're
+        // easier to see." Planet / system discs and their
+        // name labels used the raw accent colour, halved
+        // when unvisited -- dark accents (dark red, purple,
+        // grey) nearly vanished against the starfield. This
+        // lifts every accent to a bright, vivid version of
+        // itself (peak channel scaled up, plus a white lift);
+        // unvisited points stay slightly less bright than
+        // visited / current ones so the visited distinction
+        // (and its VISITED label) still reads, but nothing
+        // is half-dim any more.
+        private static Color BrightGalaxyAccent(
+            Color color, bool visitedOrCurrent)
+        {
+            float peak = Mathf.Max(color.r,
+                Mathf.Max(color.g, color.b));
+            float scale = peak > 0.01f
+                ? Mathf.Min(1.55f, 1.05f / peak) : 1.55f;
+            float dim = visitedOrCurrent ? 1f : 0.85f;
+            return new Color(
+                Mathf.Min(1f, color.r * scale + 0.16f) * dim,
+                Mathf.Min(1f, color.g * scale + 0.16f) * dim,
+                Mathf.Min(1f, color.b * scale + 0.16f) * dim,
+                1f);
         }
 
         // A dark labelled button for the Galaxy Map chrome (BACK /
@@ -11207,7 +11242,7 @@ namespace Groundfire
                 infoCountRect.anchoredPosition = new Vector2(0f, -30f);
                 infoCountRect.sizeDelta = new Vector2(300f, 20f);
                 galaxyInfoCountText.alignment = TextAnchor.MiddleLeft;
-                galaxyInfoCountText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
+                galaxyInfoCountText.color = new Color(1f, 0.98f, 0.92f, 1f);
                 galaxyInfoPanel.SetActive(false);
             });
             TryBuildChrome("GalaxyMap detail Back button", () =>
@@ -11268,7 +11303,7 @@ namespace Groundfire
                 indRect.anchoredPosition = new Vector2(0f, 16f);
                 indRect.sizeDelta = new Vector2(420f, 32f);
                 galaxyPageIndicatorText.alignment = TextAnchor.MiddleCenter;
-                galaxyPageIndicatorText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
+                galaxyPageIndicatorText.color = new Color(1f, 0.98f, 0.92f, 1f);
             });
             TryBuildChrome("GalaxyMap category title", () =>
             {
@@ -12138,13 +12173,16 @@ namespace Groundfire
                     // tapping the image opens the region.
                     Image regionImage = link.GetComponent<Image>();
                     regionImage.sprite = GalaxyRegionSprite(category);
+                    // Jesse 2026-12-26: region galaxy images
+                    // brightened past white (HDR tint), so
+                    // every tile image pops off the panel.
                     regionImage.color = here
-                        ? new Color(1f, 0.9f, 0.55f, 1f)
-                        : Color.white;
+                        ? new Color(1.35f, 1.18f, 0.70f, 1f)
+                        : new Color(1.35f, 1.35f, 1.35f, 1f);
                     ColorBlock linkColors = link.colors;
                     linkColors.normalColor = regionImage.color;
                     linkColors.highlightedColor =
-                        new Color(1.15f, 1.15f, 1.15f, 1f);
+                        new Color(1.55f, 1.55f, 1.55f, 1f);
                     linkColors.pressedColor =
                         new Color(0.85f, 0.55f, 0.10f, 1f);
                     link.colors = linkColors;
@@ -12163,7 +12201,7 @@ namespace Groundfire
                         {
                             linkText.fontStyle = FontStyle.Bold;
                             linkText.color =
-                                new Color(1f, 0.85f, 0.30f, 1f);
+                                new Color(1f, 0.90f, 0.35f, 1f);
                         }
                     }
                     else if (missionHere)
@@ -12185,7 +12223,17 @@ namespace Groundfire
                         {
                             missionText.fontStyle = FontStyle.Bold;
                             missionText.color =
-                                new Color(0.55f, 0.95f, 1f, 1f);
+                                new Color(0.65f, 1f, 1f, 1f);
+                        }
+                    }
+                    else
+                    {
+                        Text tileText =
+                            link.GetComponentInChildren<Text>();
+                        if (tileText != null)
+                        {
+                            tileText.fontStyle = FontStyle.Bold;
+                            tileText.color = Color.white;
                         }
                     }
                     link.onClick.AddListener(delegate
@@ -12799,7 +12847,7 @@ namespace Groundfire
             Image lineImage = lineObj.AddComponent<Image>();
             lineImage.color = yellow
                 ? new Color(1f, 0.85f, 0.1f, 0.95f)
-                : new Color(0.85f, 0.85f, 0.85f, 0.4f);
+                : new Color(0.95f, 0.95f, 0.95f, 0.65f);
             lineImage.raycastTarget = false;
             RectTransform lineRect = lineObj.GetComponent<RectTransform>();
             lineRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -12818,7 +12866,7 @@ namespace Groundfire
             glowObj.transform.SetParent(galaxyMapContent, false);
             Image glowImage = glowObj.AddComponent<Image>();
             glowImage.sprite = GoF2RoundButtonStyle.Centre;
-            glowImage.color = new Color(1f, 0.9f, 0.6f, 0.2f);
+            glowImage.color = new Color(1f, 0.92f, 0.65f, 0.38f);
             glowImage.raycastTarget = false;
             RectTransform glowRect = glowObj.GetComponent<RectTransform>();
             glowRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -12854,7 +12902,7 @@ namespace Groundfire
                 dotObj.transform.SetParent(galaxyMapContent, false);
                 Image dotImage = dotObj.AddComponent<Image>();
                 dotImage.sprite = GoF2RoundButtonStyle.Centre;
-                dotImage.color = new Color(0.6f, 0.8f, 1f, 0.5f);
+                dotImage.color = new Color(0.75f, 0.9f, 1f, 0.85f);
                 dotImage.raycastTarget = false;
                 RectTransform dotRect = dotObj.GetComponent<RectTransform>();
                 dotRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -12926,11 +12974,8 @@ namespace Groundfire
             // Build #414: visited systems keep full accent +
             // VISITED label; unvisited dim to half accent.
             bool visited = GalaxySystemVisited(index);
-            Color accent = visited || isCurrent
-                ? system.AccentColor
-                : new Color(system.AccentColor.r * 0.5f,
-                    system.AccentColor.g * 0.5f,
-                    system.AccentColor.b * 0.5f, 1f);
+            Color accent = BrightGalaxyAccent(
+                system.AccentColor, visited || isCurrent);
             GameObject pointObj = new GameObject("GalaxySystemPoint_" + system.Name.Replace(" ", ""));
             pointObj.transform.SetParent(galaxyMapContent, false);
             // Tap target: a generous invisible square over the
@@ -13008,7 +13053,8 @@ namespace Groundfire
             // Name under the disc; member count under that;
             // "YOU ARE HERE" under that on the current system.
             Text nameText = CreateGalaxyMapLabel(pointObj.transform, system.Name, 17);
-            nameText.color = accent; // build #414: dim if unvisited
+            nameText.color = Color.Lerp(accent, Color.white, 0.30f);
+            nameText.fontStyle = FontStyle.Bold;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -13017,7 +13063,8 @@ namespace Groundfire
             nameRect.sizeDelta = new Vector2(200f, 22f);
             nameRect.anchoredPosition = new Vector2(0f, -2f);
             Text countText = CreateGalaxyMapLabel(pointObj.transform, system.MemberLabel, 13);
-            countText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
+            countText.color = new Color(1f, 0.98f, 0.92f, 1f);
+            countText.fontStyle = FontStyle.Bold;
             countText.alignment = TextAnchor.MiddleCenter;
             RectTransform countRect = countText.rectTransform;
             countRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -13028,7 +13075,7 @@ namespace Groundfire
             if (isCurrent)
             {
                 Text hereText = CreateGalaxyMapLabel(pointObj.transform, "\u2605 YOU ARE HERE \u2605", 14);
-                hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.color = new Color(1f, 0.85f, 0.25f, 1f);
                 hereText.fontStyle = FontStyle.Bold;
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
@@ -13042,7 +13089,8 @@ namespace Groundfire
             {
                 // Build #414: VISITED in the YOU ARE HERE slot.
                 Text visitedText = CreateGalaxyMapLabel(pointObj.transform, "VISITED", 12);
-                visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
+                visitedText.color = new Color(0.55f, 1f, 0.55f, 1f);
+                visitedText.fontStyle = FontStyle.Bold;
                 visitedText.alignment = TextAnchor.MiddleCenter;
                 RectTransform visitedRect = visitedText.rectTransform;
                 visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -13090,11 +13138,8 @@ namespace Groundfire
             // Build #414: visited planets full accent + VISITED
             // label; unvisited dim to half accent.
             bool visited = GameManager.HasVisited(planet.World);
-            Color accent = visited || isCurrent
-                ? planet.AccentColor
-                : new Color(planet.AccentColor.r * 0.5f,
-                    planet.AccentColor.g * 0.5f,
-                    planet.AccentColor.b * 0.5f, 1f);
+            Color accent = BrightGalaxyAccent(
+                planet.AccentColor, visited || isCurrent);
             GameObject pointObj = new GameObject("GalaxySolPoint_" + index);
             pointObj.transform.SetParent(galaxyMapContent, false);
             Image hitImage = pointObj.AddComponent<Image>();
@@ -13157,7 +13202,8 @@ namespace Groundfire
             }
             Text nameText = CreateGalaxyMapLabel(pointObj.transform, planet.Name,
                 planet.Name.Length > 18 ? 13 : 18);
-            nameText.color = accent; // build #414: dim if unvisited
+            nameText.color = Color.Lerp(accent, Color.white, 0.30f);
+            nameText.fontStyle = FontStyle.Bold;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -13168,7 +13214,7 @@ namespace Groundfire
             if (isCurrent)
             {
                 Text hereText = CreateGalaxyMapLabel(pointObj.transform, "\u2605 YOU ARE HERE \u2605", 15);
-                hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.color = new Color(1f, 0.85f, 0.25f, 1f);
                 hereText.fontStyle = FontStyle.Bold;
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
@@ -13182,7 +13228,8 @@ namespace Groundfire
             {
                 // Build #414: VISITED in the YOU ARE HERE slot.
                 Text visitedText = CreateGalaxyMapLabel(pointObj.transform, "VISITED", 13);
-                visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
+                visitedText.color = new Color(0.55f, 1f, 0.55f, 1f);
+                visitedText.fontStyle = FontStyle.Bold;
                 visitedText.alignment = TextAnchor.MiddleCenter;
                 RectTransform visitedRect = visitedText.rectTransform;
                 visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -13220,10 +13267,8 @@ namespace Groundfire
             // label; unvisited dim to half accent.
             bool visited = GameManager.HasVisited(world);
             Color fullAccent = GalaxyMapWorldAccent(world);
-            Color accent = visited || isCurrent
-                ? fullAccent
-                : new Color(fullAccent.r * 0.5f, fullAccent.g * 0.5f,
-                    fullAccent.b * 0.5f, 1f);
+            Color accent = BrightGalaxyAccent(
+                fullAccent, visited || isCurrent);
             GameObject pointObj = new GameObject("GalaxyPoint_" + world);
             pointObj.transform.SetParent(galaxyMapContent, false);
             Image hitImage = pointObj.AddComponent<Image>();
@@ -13292,7 +13337,8 @@ namespace Groundfire
             // Name under the disc; "YOU ARE HERE" under that
             // on the current world.
             Text nameText = CreateGalaxyMapLabel(pointObj.transform, GalaxyMapWorldName(world), compact ? 13 : 18);
-            nameText.color = accent;
+            nameText.color = Color.Lerp(accent, Color.white, 0.30f);
+            nameText.fontStyle = FontStyle.Bold;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -13303,7 +13349,7 @@ namespace Groundfire
             if (isCurrent)
             {
                 Text hereText = CreateGalaxyMapLabel(pointObj.transform, "\u2605 YOU ARE HERE \u2605", compact ? 13 : 15);
-                hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.color = new Color(1f, 0.85f, 0.25f, 1f);
                 hereText.fontStyle = FontStyle.Bold;
                 hereText.alignment = TextAnchor.MiddleCenter;
                 RectTransform hereRect = hereText.rectTransform;
@@ -13317,7 +13363,8 @@ namespace Groundfire
             {
                 // Build #414: VISITED in the YOU ARE HERE slot.
                 Text visitedText = CreateGalaxyMapLabel(pointObj.transform, "VISITED", compact ? 11 : 13);
-                visitedText.color = new Color(0.45f, 0.95f, 0.45f, 1f);
+                visitedText.color = new Color(0.55f, 1f, 0.55f, 1f);
+                visitedText.fontStyle = FontStyle.Bold;
                 visitedText.alignment = TextAnchor.MiddleCenter;
                 RectTransform visitedRect = visitedText.rectTransform;
                 visitedRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -14169,10 +14216,6 @@ namespace Groundfire
                 }
                 return false;
             }
-            // 2026-12-26 (Jesse): docking voices the minute
-            // DOCK is pressed, while the doorway route
-            // drives in -- not when the hangar opens.
-            nearest.PlayDockingVoicesAtDockButton();
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("DOCKING — " + nearest.Town, 1.5f);
