@@ -6215,8 +6215,11 @@ namespace Groundfire
                 + looted.Count
                 + (looted.Count == 1 ? " copy" : " copies") + ")"
                 + (AtKaamoStorageAccess
-                    ? "\nAt your Kaamo Club, SELL stores into "
-                        + "storage instead — no credits."
+                    ? "\nAt " + (AtThynomeStation
+                            ? "the Thynome station"
+                            : "your Kaamo Club")
+                        + ", STORE ALL CARGO moves the whole "
+                        + "hold into storage — no credits."
                     : ""));
             AddEnvCategoryRow();
             AddInfoRow(EnvCategoryInfoText());
@@ -13686,15 +13689,19 @@ namespace Groundfire
             RefreshTabPreservingScroll();
         }
 
-        /// <summary>Build #446 (Jesse): total value of every
-        /// commodity in the hold at this town's prices, with
-        /// the type/ton counts for the SELL ALL COMMODITIES
-        /// row. Every commodity counts — all 145 are priced.</summary>
-        private long CargoCommoditiesValue(EconomyManager economy,
-            out int types, out int tons)
+        /// <summary>v565 (Jesse): total value of ALL cargo in
+        /// the hold at this town's prices — every commodity
+        /// plus every tractor-recovered weapon/equipment copy
+        /// at its full buy-price refund — with the counts for
+        /// the STORE ALL CARGO / SELL ALL CARGO row.</summary>
+        private long CargoAllValue(EconomyManager economy,
+            out int types, out int tons,
+            out int gearCopies, out int gearTons)
         {
             types = 0;
             tons = 0;
+            gearCopies = 0;
+            gearTons = 0;
             long total = 0;
             for (int c = 0; c < CommodityData.CommodityCount; c++)
             {
@@ -13706,49 +13713,87 @@ namespace Groundfire
                 total += (long)economy.GetPrice(commodity,
                     currentTown) * qty;
             }
+            List<LootedCargoEntry> looted =
+                economy.LootedCargoSnapshot();
+            for (int i = 0; i < looted.Count; i++)
+            {
+                gearCopies++;
+                gearTons += looted[i].tons;
+                if (looted[i].isWeapon)
+                {
+                    WeaponDef def =
+                        WeaponCatalogue.Find(looted[i].id);
+                    if (def != null) total += def.Price;
+                }
+                else
+                {
+                    EquipmentDef def =
+                        EquipmentCatalogue.Find(looted[i].id);
+                    if (def != null) total += def.Price;
+                }
+            }
             return total;
         }
 
-        /// <summary>Build #446 (Jesse): the SELL ALL
-        /// COMMODITIES row at the top of the Cargo page —
-        /// two-tap confirm (UNEQUIP ALL pattern) so one
-        /// accidental tap cannot empty the hold. At the owned
-        /// Kaamo Club it stores everything free instead.</summary>
+        /// <summary>v565 (Jesse): STORE ALL CARGO at the
+        /// Kaamo Club space station / Thynome station, and
+        /// SELL ALL CARGO everywhere else — one button at the
+        /// top of the Cargo page moving the WHOLE hold at
+        /// once (commodities + recovered gear), with a
+        /// two-tap confirmation (tap once to arm, tap
+        /// CONFIRM to go) so one accidental tap cannot empty
+        /// the hold. Storing is free, no credits either way,
+        /// exactly like every other store at those stations;
+        /// selling pays this town's commodity prices plus the
+        /// full buy-price refund for recovered gear.</summary>
         private void AddSellAllCommoditiesRow(
             EconomyManager economy)
         {
             int types;
             int tons;
-            long total = CargoCommoditiesValue(economy,
-                out types, out tons);
-            bool kaamo = AtKaamoStorageAccess;
+            int gearCopies;
+            int gearTons;
+            long total = CargoAllValue(economy,
+                out types, out tons,
+                out gearCopies, out gearTons);
+            bool storeHere = AtKaamoStorageAccess;
+            string stationName = AtThynomeStation
+                ? "the Thynome station" : "your Kaamo Club";
+            bool hasCargo = types > 0 || gearCopies > 0;
+            string breakdown = types
+                + (types == 1 ? " commodity type" : " commodity types")
+                + " · " + tons + " t"
+                + (gearCopies > 0
+                    ? " · " + gearCopies + " recovered gear "
+                        + (gearCopies == 1 ? "copy" : "copies")
+                        + " · " + gearTons + " t"
+                    : "");
             GameObject rowGO = AddRow(84f);
             Text info = CreateText(rowGO.transform,
-                types == 0
-                    ? "No commodities in the hold to sell."
-                    : (kaamo
-                        ? "Store every commodity in the hold "
-                            + "at your Kaamo Club (no credits)."
-                        : "Sell every commodity in the hold "
-                            + "at " + DisplayTownName(currentTown)
+                !hasCargo
+                    ? "No cargo in the hold to "
+                        + (storeHere ? "store." : "sell.")
+                    : (storeHere
+                        ? "Store ALL cargo in the hold at "
+                            + stationName + " at once (no credits)."
+                        : "Sell ALL cargo in the hold at "
+                            + DisplayTownName(currentTown)
                             + " prices.")
-                        + "\n" + types
-                        + (types == 1 ? " type" : " types")
-                        + " · " + tons + " t"
-                        + (kaamo ? ""
+                        + "\n" + breakdown
+                        + (storeHere ? ""
                             : " · +" + total.ToString("N0")
                                 + " cr"),
                 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize =
                 info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
-            bool armed = sellAllCommoditiesArmed && types > 0;
+            bool armed = sellAllCommoditiesArmed && hasCargo;
             Button button = CreateButton(rowGO.transform,
                 armed
-                    ? (kaamo ? "CONFIRM STORE ALL"
-                        : "CONFIRM SELL ALL")
-                    : (kaamo ? "STORE ALL COMMODITIES"
-                        : "SELL ALL COMMODITIES"),
+                    ? (storeHere ? "CONFIRM STORE ALL CARGO"
+                        : "CONFIRM SELL ALL CARGO")
+                    : (storeHere ? "STORE ALL CARGO"
+                        : "SELL ALL CARGO"),
                 20, armed ? closeColor : sellColor,
                 delegate
                 {
@@ -13756,21 +13801,22 @@ namespace Groundfire
                     {
                         sellAllCommoditiesArmed = true;
                         RefreshTabPreservingScroll();
-                        ShowMessage(kaamo
-                            ? "Tap CONFIRM STORE ALL to move "
-                                + "every commodity into your "
-                                + "Kaamo Club storage."
-                            : "Tap CONFIRM SELL ALL to sell "
-                                + "every commodity in the hold "
-                                + "for +" + total.ToString("N0")
+                        ShowMessage(storeHere
+                            ? "Tap CONFIRM STORE ALL CARGO to "
+                                + "move all cargo (" + breakdown
+                                + ") into storage at "
+                                + stationName + "."
+                            : "Tap CONFIRM SELL ALL CARGO to "
+                                + "sell all cargo (" + breakdown
+                                + ") for +" + total.ToString("N0")
                                 + " cr.");
                         return;
                     }
                     sellAllCommoditiesArmed = false;
                     SellAllCargoCommodities();
                 });
-            AddFixedSize(button.gameObject, 320f, 64f);
-            button.interactable = types > 0;
+            AddFixedSize(button.gameObject, 360f, 64f);
+            button.interactable = hasCargo;
         }
 
         /// <summary>Build #446 (Jesse): sell (or at the owned
@@ -13831,23 +13877,34 @@ namespace Groundfire
             RefreshTabPreservingScroll();
         }
 
-        /// <summary>Build #446 (Jesse): sell (or store at the
-        /// owned Kaamo Club) every commodity in the hold, all
-        /// types, at this town's prices.</summary>
+        /// <summary>v565 (Jesse): store (at the Kaamo Club
+        /// space station / Thynome station) or sell
+        /// (everywhere else) ALL cargo at once — every
+        /// commodity ton plus every tractor-recovered
+        /// weapon/equipment copy in the hold. Recovered gear
+        /// moves only up to its unequipped copies, so fitted
+        /// gear is never pulled off a ship; storing releases
+        /// the copies' cargo tonnage (the storage store) and
+        /// selling does too (RemoveOwnedCopies).</summary>
         private void SellAllCargoCommodities()
         {
             EconomyManager economy = EconomyManager.Instance;
             if (economy == null) return;
-            bool kaamo = AtKaamoStorageAccess;
+            bool storeHere = AtKaamoStorageAccess;
+            string stationName = AtThynomeStation
+                ? "the Thynome station" : "your Kaamo Club";
             int types = 0;
             int tons = 0;
+            int gearMoved = 0;
+            int gearTons = 0;
+            int gearLeft = 0;
             long gain = 0;
             for (int c = 0; c < CommodityData.CommodityCount; c++)
             {
                 CommodityId commodity = (CommodityId)c;
                 int qty = economy.GetCargo(commodity);
                 if (qty <= 0) continue;
-                if (kaamo)
+                if (storeHere)
                 {
                     if (!KaamoClubStorage.StoreSoldCommodity(
                         commodity, qty))
@@ -13869,19 +13926,126 @@ namespace Groundfire
                 types++;
                 tons += qty;
             }
+            // Recovered gear, grouped by item, capped at the
+            // copies in the hold and at the unequipped copies.
+            List<LootedCargoEntry> looted =
+                economy.LootedCargoSnapshot();
+            List<string> order = new List<string>();
+            Dictionary<string, List<LootedCargoEntry>> byItem =
+                new Dictionary<string, List<LootedCargoEntry>>();
+            for (int i = 0; i < looted.Count; i++)
+            {
+                string key = (looted[i].isWeapon ? "W|" : "E|")
+                    + looted[i].id;
+                List<LootedCargoEntry> list;
+                if (!byItem.TryGetValue(key, out list))
+                {
+                    list = new List<LootedCargoEntry>();
+                    byItem[key] = list;
+                    order.Add(key);
+                }
+                list.Add(looted[i]);
+            }
+            bool weaponsMoved = false;
+            bool equipmentMoved = false;
+            for (int i = 0; i < order.Count; i++)
+            {
+                List<LootedCargoEntry> copies = byItem[order[i]];
+                bool isWeapon = copies[0].isWeapon;
+                string id = copies[0].id;
+                int price = 0;
+                int cap = copies.Count;
+                if (isWeapon)
+                {
+                    WeaponDef def = WeaponCatalogue.Find(id);
+                    if (def == null) { gearLeft += cap; continue; }
+                    price = def.Price;
+                    cap = Math.Min(cap,
+                        UnequippedWeaponCount(def));
+                }
+                else
+                {
+                    EquipmentDef def = EquipmentCatalogue.Find(id);
+                    if (def == null) { gearLeft += cap; continue; }
+                    price = def.Price;
+                    cap = Math.Min(cap,
+                        UnequippedEquipmentCount(def));
+                }
+                if (cap <= 0) { gearLeft += copies.Count; continue; }
+                int moved = storeHere
+                    ? (isWeapon
+                        ? KaamoClubStorage.StoreWeaponQuantity(id, cap)
+                        : KaamoClubStorage.StoreEquipmentQuantity(id, cap))
+                    : (isWeapon
+                        ? WeaponLoadoutStore.RemoveOwnedCopies(id, cap)
+                        : EquipmentLoadoutStore.RemoveOwnedCopies(id, cap));
+                if (moved <= 0) { gearLeft += copies.Count; continue; }
+                if (!storeHere)
+                {
+                    long refund = (long)moved * price;
+                    gain += refund;
+                    GameManager gm = GameManager.Instance;
+                    if (gm != null && refund > 0)
+                    {
+                        gm.AddCredits((int)Math.Min(refund,
+                            int.MaxValue));
+                    }
+                }
+                // Tonnage freed: heaviest copies first, as the
+                // looted-cargo release itself takes them.
+                List<int> copyTons = new List<int>();
+                for (int j = 0; j < copies.Count; j++)
+                    copyTons.Add(copies[j].tons);
+                copyTons.Sort();
+                copyTons.Reverse();
+                for (int j = 0; j < moved && j < copyTons.Count; j++)
+                    gearTons += copyTons[j];
+                gearMoved += moved;
+                gearLeft += copies.Count - moved;
+                if (isWeapon) weaponsMoved = true;
+                else equipmentMoved = true;
+            }
+            if (weaponsMoved || equipmentMoved)
+            {
+                // Storage moves do not bump the store versions —
+                // drop cached spare counts, then persist gear.
+                unequippedCache.Clear();
+                unequippedCacheVersion = -1;
+                unequippedWeaponCache.Clear();
+                unequippedWeaponCacheVersion = -1;
+                if (GameManager.Instance != null)
+                {
+                    if (weaponsMoved)
+                        GameManager.Instance.PersistWeapons();
+                    if (equipmentMoved)
+                        GameManager.Instance.PersistEquipment();
+                }
+            }
             RefreshHeader();
             RefreshTabPreservingScroll();
-            ShowMessage(types == 0
-                ? "Nothing to sell — your cargo hold is empty."
-                : kaamo
-                    ? "Moved all commodities (" + types
-                        + (types == 1 ? " type" : " types")
-                        + ", " + tons + " t) to your Kaamo "
-                        + "Club storage. No credits."
-                    : "Sold all commodities (" + types
-                        + (types == 1 ? " type" : " types")
-                        + ", " + tons + " t) for +"
-                        + gain.ToString("N0") + " cr.");
+            string summary = types
+                + (types == 1 ? " commodity type" : " commodity types")
+                + ", " + tons + " t"
+                + (gearMoved > 0
+                    ? " + " + gearMoved + " recovered gear "
+                        + (gearMoved == 1 ? "copy" : "copies")
+                        + ", " + gearTons + " t"
+                    : "")
+                + (gearLeft > 0
+                    ? " (" + gearLeft + " fitted gear "
+                        + (gearLeft == 1 ? "copy" : "copies")
+                        + " stayed fitted)"
+                    : "");
+            ShowMessage(types == 0 && gearMoved == 0
+                ? "Nothing to " + (storeHere ? "store" : "sell")
+                    + " — your cargo hold is empty."
+                : storeHere
+                    ? "Stored all cargo (" + summary
+                        + ") at " + stationName
+                        + ". No credits."
+                    : "Sold all cargo (" + summary
+                        + ") for +" + gain.ToString("N0")
+                        + " cr.");
         }
 
         private int TradeQtyForBuy()
