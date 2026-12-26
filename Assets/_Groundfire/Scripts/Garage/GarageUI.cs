@@ -14234,8 +14234,9 @@ namespace Groundfire
         /// (everywhere else) ALL cargo at once — every
         /// commodity ton plus every tractor-recovered
         /// weapon/equipment copy in the hold. Recovered gear
-        /// moves only up to its unequipped copies, so fitted
-        /// gear is never pulled off a ship; storing releases
+        /// moves up to its looted copies in the hold, fitted
+        /// copies unequipped first exactly as the per-row
+        /// SELL does (build #459); storing releases
         /// the copies' cargo tonnage (the storage store) and
         /// selling does too (RemoveOwnedCopies).</summary>
         private void SellAllCargoCommodities()
@@ -14307,11 +14308,27 @@ namespace Groundfire
                 string id = copies[0].id;
                 int price = 0;
                 int cap = copies.Count;
+                // v568 (Jesse, sell-all left recovered gear
+                // behind): the spare rule counts fitted copies
+                // across the WHOLE fleet, which can meet or
+                // exceed the owned copies, so capping at
+                // unequipped copies alone stranded every
+                // recovered copy in the hold. Mirror the
+                // per-row SELL rule (build #459): cap at the
+                // looted copies in the hold and at the owned
+                // copies, unequip fitted copies anywhere
+                // until that many are spare, then move them.
                 if (isWeapon)
                 {
                     WeaponDef def = WeaponCatalogue.Find(id);
                     if (def == null) { gearLeft += cap; continue; }
                     price = def.Price;
+                    cap = Math.Min(cap,
+                        WeaponLoadoutStore.OwnedCount(id));
+                    while (UnequippedWeaponCount(def) < cap
+                        && UnequipWeaponCopyAnywhere(id))
+                    {
+                    }
                     cap = Math.Min(cap,
                         UnequippedWeaponCount(def));
                 }
@@ -14320,6 +14337,12 @@ namespace Groundfire
                     EquipmentDef def = EquipmentCatalogue.Find(id);
                     if (def == null) { gearLeft += cap; continue; }
                     price = def.Price;
+                    cap = Math.Min(cap,
+                        EquipmentLoadoutStore.OwnedCount(id));
+                    while (UnequippedEquipmentCount(def) < cap
+                        && UnequipEquipmentCopyAnywhere(id))
+                    {
+                    }
                     cap = Math.Min(cap,
                         UnequippedEquipmentCount(def));
                 }
@@ -14384,13 +14407,18 @@ namespace Groundfire
                         + ", " + gearTons + " t"
                     : "")
                 + (gearLeft > 0
-                    ? " (" + gearLeft + " fitted gear "
+                    ? " (" + gearLeft + " recovered gear "
                         + (gearLeft == 1 ? "copy" : "copies")
-                        + " stayed fitted)"
+                        + " could not move)"
                     : "");
             ShowMessage(types == 0 && gearMoved == 0
-                ? "Nothing to " + (storeHere ? "store" : "sell")
-                    + " — your cargo hold is empty."
+                ? (gearLeft > 0
+                    ? "Could not " + (storeHere ? "store" : "sell")
+                        + " — " + gearLeft + " recovered gear "
+                        + (gearLeft == 1 ? "copy is" : "copies are")
+                        + " still in the hold."
+                    : "Nothing to " + (storeHere ? "store" : "sell")
+                        + " — your cargo hold is empty.")
                 : storeHere
                     ? "Stored all cargo (" + summary
                         + ") at " + stationName
