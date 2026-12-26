@@ -5805,7 +5805,24 @@ namespace Groundfire
                 // the waypoint. Space and diving arrivals are
                 // untouched (no landing there; the dock / pad is
                 // the destination).
-                bool arrived = !highFinalWaypoint || transform.position.y >= wp.y - 0.5f;
+                // 2026-12-26 (Jesse): a final waypoint on a
+                // deck above the water (the oil rig deck at
+                // 6 m, the sky pad) only counts as arrived up
+                // at deck height and over the deck -- even
+                // when highFinalWaypoint is false (terrain
+                // sample within the takeoff margin, or the
+                // vehicle arriving DIVING from underneath).
+                // The 20 m rig arrive sphere used to catch
+                // the vehicle below / beside the deck, arrival
+                // toggled fly off there, and it plunged below
+                // the water instead of docking at the rig.
+                // While below the deck the route keeps flying
+                // / surfacing toward the waypoint.
+                bool deckPadAboveWater = OceanBuilder.TryDeckHeight(wp.x, wp.z, out float wpDeckY)
+                    && Mathf.Abs(wpDeckY - wp.y) <= 0.5f
+                    && wpDeckY > OceanBuilder.WaterY;
+                bool arrived = (!highFinalWaypoint && !deckPadAboveWater)
+                    || transform.position.y >= wp.y - 0.5f;
                 // 2026-12-02 (build #38 — Jesse: autopilot cannot
                 // dock at the Oil Rig from underneath): a high
                 // final waypoint on a deck pad only counts as
@@ -5825,7 +5842,7 @@ namespace Groundfire
                 // towns, the jump gate, mine and water arrivals
                 // are untouched: their final waypoints sit on no
                 // deck (see IsOverPadDeck).
-                if (arrived && highFinalWaypoint && !IsOverPadDeck(wp))
+                if (arrived && (highFinalWaypoint || deckPadAboveWater) && !IsOverPadDeck(wp))
                 {
                     arrived = false;
                 }

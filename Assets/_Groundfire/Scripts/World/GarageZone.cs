@@ -199,6 +199,25 @@ namespace Groundfire
         // captures at hull-edge distance as before.
         public const float GroundHangarCaptureRadiusMetres = 5f;
         public const float CapitalCaptureRadiusMetres = 25f;
+        // 2026-12-26 (Jesse): docking at an oil rig must dock
+        // AT the rig, not plunge below the water. The rig zone
+        // radius is 20 m -- a sphere that reaches below the
+        // deck and off its edge -- so capture (autopilot
+        // arrival / DOCK in-place) is tightened to the deck
+        // centre: the route brings the vehicle onto the deck
+        // itself before arrival docks it. Dock reach (prompt /
+        // INTERACT / safe zone) stays the full zone radius.
+        public const float OilRigCaptureRadiusMetres = 8f;
+
+        private bool IsOilRigZone
+        {
+            get
+            {
+                return town.ToString().Contains("OilRig")
+                    || (WorldData.IsGenericTown(town)
+                        && WorldData.GenericTownSlot(town) == 3);
+            }
+        }
 
         /// <summary>2026-12-26 (Jesse): autopilot capture /
         /// DOCK in-place radius -- the vehicle goes INSIDE
@@ -209,9 +228,11 @@ namespace Groundfire
         {
             float radius = IsGroundHangarZone
                 ? GroundHangarCaptureRadiusMetres
-                : SpaceOnlyDock
-                    ? Mathf.Min(Radius, CapitalCaptureRadiusMetres)
-                    : Radius;
+                : IsOilRigZone
+                    ? Mathf.Min(Radius, OilRigCaptureRadiusMetres)
+                    : SpaceOnlyDock
+                        ? Mathf.Min(Radius, CapitalCaptureRadiusMetres)
+                        : Radius;
             return radius + DockAllowanceFor(controller);
         }
 

@@ -2708,7 +2708,23 @@ namespace Groundfire
             // right world's terrain).
             Creature c = new Creature();
             c.kind = kind;
-            c.roamer = roamer;
+            // 2026-12-26 (Jesse): the Water world is full of
+            // sea life under the water, everywhere -- not just
+            // at the fixed template homes by the stations.
+            // Every swimming kind there is a roamer: when it
+            // falls 250 m behind the player it re-homes near
+            // him (25-60 m, depth band bracketing his depth),
+            // so wherever he dives on the planet the water
+            // around him is alive. Submersibles keep circling
+            // their station pad and algae stay planted.
+            c.roamer = roamer || (World == WorldId.Water
+                && IsWaterKind(kind)
+                && kind != Kind.Submersible
+                && kind != Kind.DeepGoldenAlgae
+                && kind != Kind.DeepBlueAlgae
+                && kind != Kind.DeepBrownAlgae
+                && kind != Kind.DeepRedAlgae
+                && kind != Kind.DeepGreenAlgae);
             c.transform = go.transform;
             c.centre = centre + new Vector3(WorldData.WorldOffsetFor(World), 0f, 0f);
             c.radius = radius;
@@ -3105,8 +3121,10 @@ namespace Groundfire
                 Vector3 cur = c.transform.position;
                 float dxz = Vector2.Distance(
                     new Vector2(cur.x, cur.z), new Vector2(playerPos.x, playerPos.z));
-                bool isSea = c.kind == Kind.Fish || c.kind == Kind.Shark
-                    || c.kind == Kind.VosskFish || c.kind == Kind.VosskAngler;
+                // 2026-12-26 (Jesse): every swimming kind
+                // re-homes as a sea roamer (Water world's
+                // full sea life), not just fish/sharks.
+                bool isSea = IsWaterKind(c.kind);
                 float far = isSea ? SeaRoamFarDistance : LandRoamFarDistance;
                 // 2026-12-06 (build #201 — Jesse: fish at all
                 // depths): a sea roamer also re-homes on vertical

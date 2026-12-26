@@ -2231,6 +2231,22 @@ namespace Groundfire
                     }
                 }
             }
+            // 2026-12-26 (Jesse): generic-planet rig decks
+            // (slot 3) register as decks too -- without this
+            // a vehicle descending onto one fell through to
+            // the water / seabed instead of docking at the
+            // rig, and the arrival deck gate never saw it.
+            WorldId deckWorld = WorldData.WorldForX(x);
+            if (WorldData.IsGenericPlanetWorld(deckWorld))
+            {
+                Vector3 grp = WorldData.TownPos(WorldData.GenericTown(deckWorld, 3));
+                if (Mathf.Abs(x - grp.x) <= RigDeckHalfSize
+                    && Mathf.Abs(z - grp.z) <= RigDeckHalfSize)
+                {
+                    deckY = RigDeckY;
+                    return true;
+                }
+            }
             // Sky pad (disc).
             float skyDx = x - (SkyStationCentre.x + offsetX);
             float skyDz = z - SkyStationCentre.z;
@@ -2334,6 +2350,21 @@ namespace Groundfire
                         deckY = RigDeckY;
                         return true;
                     }
+                }
+            }
+            // 2026-12-26 (Jesse): generic-planet rigs get
+            // the same approach disc (see TryDeckHeight).
+            WorldId approachWorld = WorldData.WorldForX(x);
+            if (y >= RigDeckY - 0.5f
+                && WorldData.IsGenericPlanetWorld(approachWorld))
+            {
+                Vector3 grp = WorldData.TownPos(WorldData.GenericTown(approachWorld, 3));
+                float gdx = x - grp.x;
+                float gdz = z - grp.z;
+                if (gdx * gdx + gdz * gdz <= r * r)
+                {
+                    deckY = RigDeckY;
+                    return true;
                 }
             }
             deckY = 0f;
