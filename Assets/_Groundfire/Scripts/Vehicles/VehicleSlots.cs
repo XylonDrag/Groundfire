@@ -506,7 +506,7 @@ namespace Groundfire
 
         public static string Describe(SlotProfile p)
         {
-            return p.Primary + " primary, " + p.Secondary
+            return p.Primary + " primary, unlimited"
                 + " secondary, " + p.Turret + " turret, "
                 + p.Equipment + " equipment, " + p.Cargo + " t cargo"
                 + (p.EquipAll ? " (equips everything)" : "");

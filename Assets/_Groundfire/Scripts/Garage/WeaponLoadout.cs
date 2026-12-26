@@ -70,7 +70,10 @@ namespace Groundfire
         // Sized to the catalogue so grandfathered saves and the
         // boss loadout always fit in storage.
         public const int MaxPrimarySlots = 128;
-        public const int MaxSecondarySlots = 128;
+        // Unlimited secondary weapons (Jesse, 2026-12-26):
+        // no per-vehicle secondary slot cap anywhere; this
+        // storage maximum is set far past any catalogue.
+        public const int MaxSecondarySlots = 1000000;
         public const int MaxTurretSlots = 64;
 
         /// <summary>Bumped on every loadout/ownership change; the
@@ -159,14 +162,8 @@ namespace Groundfire
                     FittedPrimaryCount(key, b).ToString(),
                     capA.Primary.ToString(), SlotEnvironments.Label(b),
                     SlotEnvironments.Label(a) },
-                new string[] { "secondary",
-                    FittedSecondaryCount(key, a).ToString(),
-                    capB.Secondary.ToString(), SlotEnvironments.Label(a),
-                    SlotEnvironments.Label(b) },
-                new string[] { "secondary",
-                    FittedSecondaryCount(key, b).ToString(),
-                    capA.Secondary.ToString(), SlotEnvironments.Label(b),
-                    SlotEnvironments.Label(a) },
+                // Unlimited secondaries: no secondary cap
+                // check on an environment swap.
                 new string[] { "turret",
                     FittedTurretCount(key, a).ToString(),
                     capB.Turret.ToString(), SlotEnvironments.Label(a),
@@ -1089,10 +1086,8 @@ namespace Groundfire
                     return true;
                 }
             }
-            if (loadout.secondaries.Count >= VehicleSlots.ForKey(key, env).Secondary)
-            {
-                return false;
-            }
+            // Unlimited secondary weapons (Jesse): no slot
+            // cap — every owned secondary can be fitted.
             int qty = OwnedCount(weaponId);
             if (qty < 1)
             {
@@ -1368,7 +1363,7 @@ namespace Groundfire
             int fitted = primary
                 ? FittedPrimaryCount(key, env)
                 : FittedSecondaryCount(key, env);
-            int cap = primary ? profile.Primary : profile.Secondary;
+            int cap = primary ? profile.Primary : int.MaxValue;
             bool alreadyFitted = primary
                 ? FittedPrimaryCopies(key, weaponId, env) > 0
                 : FittedSecondaryCopies(key, weaponId, env) > 0;
@@ -1663,7 +1658,7 @@ namespace Groundfire
         {
             SlotProfile profile = VehicleSlots.ForKey(key, env);
             int capacity = role == WeaponRole.Primary ? profile.Primary
-                : role == WeaponRole.Secondary ? profile.Secondary
+                : role == WeaponRole.Secondary ? int.MaxValue
                 : profile.Turret;
             List<WeaponDef> candidates = new List<WeaponDef>();
             for (int i = 0; i < owned.Count; i++)
@@ -1892,7 +1887,7 @@ namespace Groundfire
                 fittedSlots += fittedHere;
                 skippedCopies += skippedHere;
                 loadout.secondaries = BuildPresetSlots(secondaries,
-                    WeaponRole.Secondary, cap.Secondary, env,
+                    WeaponRole.Secondary, int.MaxValue, env,
                     out fittedHere, out skippedHere);
                 fittedSlots += fittedHere;
                 skippedCopies += skippedHere;

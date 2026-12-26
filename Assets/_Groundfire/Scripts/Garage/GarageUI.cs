@@ -4943,15 +4943,11 @@ namespace Groundfire
                 }
                 int secondaries = WeaponLoadoutStore
                     .FittedSecondaryCount(weaponKey, env);
-                AddSectionRow("Secondary (" + secondaries + "/"
-                    + envProfile.Secondary + ")");
-                if (System.Math.Max(envProfile.Secondary,
-                    secondaries) == 0)
-                {
-                    AddInfoRow("No secondary slots in this set.");
-                }
-                for (int slot = 0; slot < System.Math.Max(
-                    envProfile.Secondary, secondaries); slot++)
+                AddSectionRow("Secondary (" + secondaries
+                    + "/unlimited)");
+                // Unlimited secondaries: fitted rows plus one
+                // always-empty next slot.
+                for (int slot = 0; slot < secondaries + 1; slot++)
                 {
                     AddStatsFittedWeaponRow(weaponKey,
                         WeaponRole.Secondary, slot, baseData, env);
@@ -5613,7 +5609,7 @@ namespace Groundfire
                     int cap = role == WeaponRole.Primary
                         ? profile.Primary
                         : role == WeaponRole.Secondary
-                            ? profile.Secondary : profile.Turret;
+                            ? int.MaxValue : profile.Turret;
                     int count = role == WeaponRole.Primary
                         ? WeaponLoadoutStore
                             .FittedPrimaryCount(key, env)
@@ -5627,7 +5623,10 @@ namespace Groundfire
                     {
                         continue;
                     }
-                    emptySlots += empty;
+                    // Unlimited secondaries always have an
+                    // empty slot; count it once, not MaxValue.
+                    emptySlots += role == WeaponRole.Secondary
+                        ? 1 : empty;
                     List<WeaponDef> candidates =
                         new List<WeaponDef>();
                     List<string> owned =
@@ -6439,7 +6438,9 @@ namespace Groundfire
                             ? WeaponLoadoutStore.FittedTurretCount(detailKey, env)
                             : EquipmentLoadoutStore.FittedIds(detailKey, env).Count;
                 AddInfoRow("— " + SlotEnvironments.Label(env)
-                    + " slots: " + fittedCount + " / " + cap
+                    + " slots: " + fittedCount + " / "
+                    + (categoryPageIndex == 2
+                        ? "unlimited" : cap.ToString())
                     + " fitted —");
                 if (categoryPageIndex == 4)
                 {
@@ -6462,7 +6463,9 @@ namespace Groundfire
                         ? WeaponRole.Primary
                         : categoryPageIndex == 2
                             ? WeaponRole.Secondary : WeaponRole.Turret;
-                    int rows = System.Math.Max(cap, fittedCount);
+                    int rows = categoryPageIndex == 2
+                        ? fittedCount + 1
+                        : System.Math.Max(cap, fittedCount);
                     int firstSlot = role == WeaponRole.Turret ? 1 : 0;
                     for (int slot = firstSlot;
                         slot < firstSlot + rows; slot++)
@@ -8992,7 +8995,8 @@ namespace Groundfire
                     : kind == 2 ? p.Turret : p.Equipment;
                 if (i > 0) text += " · ";
                 text += SlotEnvironments.Label(env) + " "
-                    + fitted + "/" + cap;
+                    + fitted + "/"
+                    + (kind == 1 ? "unlimited" : cap.ToString());
             }
             return text;
         }
@@ -9017,7 +9021,7 @@ namespace Groundfire
             AddInfoRow("Weapons for " + gameManager.EffectiveVehicleData().DisplayName
                 + " · " + SlotEnvironments.Label(selectedSlotEnv)
                 + " slots: " + profile.Primary + " primary, "
-                + profile.Secondary + " secondary, " + profile.Turret
+                + "unlimited secondary, " + profile.Turret
                 + " turret. Buy copies to fit or grow a fitted slot; overflow goes to cargo. "
                 + "Copies can be sold for the full buy price.");
             // Build #444 (Jesse): UNEQUIP ALL WEAPONS — every
@@ -9057,8 +9061,9 @@ namespace Groundfire
             // (grandfathered fitted items past the cap still show).
             int primaryRows = System.Math.Max(profile.Primary,
                 WeaponLoadoutStore.FittedPrimaryCount(key, selectedSlotEnv));
-            int secondaryRows = System.Math.Max(profile.Secondary,
-                WeaponLoadoutStore.FittedSecondaryCount(key, selectedSlotEnv));
+            int secondaryRows =
+                WeaponLoadoutStore.FittedSecondaryCount(key, selectedSlotEnv)
+                + 1; // unlimited: one always-empty next slot
             int turretRows = System.Math.Max(profile.Turret,
                 WeaponLoadoutStore.FittedTurretCount(key, selectedSlotEnv));
             if (!selectedWeaponRole.HasValue || selectedWeaponRole.Value == WeaponRole.Primary)
@@ -9929,7 +9934,7 @@ namespace Groundfire
                 int cap = def.Role == WeaponRole.Primary
                     ? profile.Primary
                     : def.Role == WeaponRole.Secondary
-                        ? profile.Secondary : profile.Turret;
+                        ? int.MaxValue : profile.Turret;
                 if (cap <= 0)
                 {
                     return "Bought " + def.Name + " — this vehicle "
@@ -9953,7 +9958,7 @@ namespace Groundfire
                 int cap = def.Role == WeaponRole.Primary
                     ? profile.Primary
                     : def.Role == WeaponRole.Secondary
-                        ? profile.Secondary : profile.Turret;
+                        ? int.MaxValue : profile.Turret;
                 if (cap > 0) anySlots = true;
             }
             return anySlots
@@ -10255,7 +10260,7 @@ namespace Groundfire
                 int fromCap = def.Role == WeaponRole.Primary
                     ? VehicleSlots.ForKey(key, fromEnv).Primary
                     : def.Role == WeaponRole.Secondary
-                        ? VehicleSlots.ForKey(key, fromEnv).Secondary
+                        ? int.MaxValue
                         : VehicleSlots.ForKey(key, fromEnv).Turret;
                 string roleName = def.Role == WeaponRole.Primary
                     ? "primary" : def.Role == WeaponRole.Secondary
@@ -10264,6 +10269,7 @@ namespace Groundfire
                 // viewing is the wrong purpose set, say so
                 // instead of blaming full slots.
                 ShowMessage((!ItemPurposes.WeaponFits(def, fromEnv)
+                    || def.Role == WeaponRole.Secondary
                     ? "Fitted " + def.Name + " in the "
                         + SlotEnvironments.Label(targetEnv)
                         + " set — " + ItemPurposes.Label(
@@ -10296,7 +10302,7 @@ namespace Groundfire
             }
             else if (def.Role == WeaponRole.Secondary)
             {
-                ShowMessage("Secondary slots are full (" + VehicleSlots.ForKey(key, selectedSlotEnv).Secondary + "/" + VehicleSlots.ForKey(key, selectedSlotEnv).Secondary + ") — unequip one first (only a higher-tier secondary swaps in automatically).");
+                ShowMessage("Secondary slots are unlimited — " + def.Name + " fits in its purpose set only.");
             }
             else
             {
@@ -13477,9 +13483,9 @@ namespace Groundfire
                 + WeaponCatalogue.ByRole(WeaponRole.Primary).Count
                 + " each (every primary)", id, mod);
             AddUpgradeRow(UpgradeKind.SecondarySlots, "Secondary Weapon Slots",
-                "+1 secondary slot per level in Space, Ground, Sky and Underwater, max "
-                + WeaponCatalogue.ByRole(WeaponRole.Secondary).Count
-                + " each (every secondary)", id, mod);
+                "UNLIMITED secondary weapons in Space, Ground, Sky and Underwater — "
+                + "no slot cap on any vehicle (downgrade refunds past slot purchases)",
+                id, mod);
             AddUpgradeRow(UpgradeKind.TurretSlots, "Turret Slots",
                 "+1 turret slot per level in Space, Ground, Sky and Underwater, max "
                 + WeaponCatalogue.ByRole(WeaponRole.Turret).Count
@@ -13522,9 +13528,8 @@ namespace Groundfire
                         WeaponCatalogue.ByRole(WeaponRole.Primary).Count
                         - minPrimary);
                 case UpgradeKind.SecondarySlots:
-                    return System.Math.Max(level,
-                        WeaponCatalogue.ByRole(WeaponRole.Secondary).Count
-                        - minSecondary);
+                    // Unlimited secondaries: nothing left to buy.
+                    return level;
                 case UpgradeKind.TurretSlots:
                     return System.Math.Max(level,
                         WeaponCatalogue.ByRole(WeaponRole.Turret).Count
@@ -13559,7 +13564,9 @@ namespace Groundfire
                     : kind == UpgradeKind.EquipmentSlots ? p.Equipment
                     : System.Math.Min(100000, p.Cargo + 1000 * level);
                 if (e > 0) text += " · ";
-                text += SlotEnvironments.Label(env) + " " + value
+                text += SlotEnvironments.Label(env) + " "
+                    + (kind == UpgradeKind.SecondarySlots
+                        ? "unlimited" : value.ToString())
                     + (kind == UpgradeKind.Cargo ? " t" : "");
             }
             return text;
