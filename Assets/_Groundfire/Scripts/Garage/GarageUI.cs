@@ -5580,6 +5580,207 @@ namespace Groundfire
             return fitted;
         }
 
+        /// <summary>Jesse (2026-12-26): FILL EMPTY WEAPON
+        /// SLOTS cargo button — equip ANY owned weapons
+        /// into any EMPTY primary / secondary / turret
+        /// slots on this vehicle, every
+        /// Space/Ground/Sky/Underwater set. Unlike AUTO
+        /// EQUIP HIGHEST TIER nothing fitted is ever
+        /// swapped out or removed: only empty slots fill.
+        /// Unequipped spare copies in cargo go first
+        /// (best first); if empty slots still remain, any
+        /// other owned weapon of the right role/purpose
+        /// fills them too, even one already fitted in
+        /// another set (turrets may repeat into a second
+        /// empty turret slot, as manual FIT allows).</summary>
+        private void EquipAnyWeaponsIntoEmptySlots(string key)
+        {
+            int fitted = 0;
+            int emptySlots = 0;
+            WeaponRole[] roles = new WeaponRole[]
+            {
+                WeaponRole.Primary, WeaponRole.Secondary,
+                WeaponRole.Turret
+            };
+            for (int e = 0; e < SlotEnvironments.All.Length; e++)
+            {
+                SlotEnvironment env = SlotEnvironments.All[e];
+                SlotProfile profile =
+                    VehicleSlots.ForKey(key, env);
+                for (int r = 0; r < roles.Length; r++)
+                {
+                    WeaponRole role = roles[r];
+                    int cap = role == WeaponRole.Primary
+                        ? profile.Primary
+                        : role == WeaponRole.Secondary
+                            ? profile.Secondary : profile.Turret;
+                    int count = role == WeaponRole.Primary
+                        ? WeaponLoadoutStore
+                            .FittedPrimaryCount(key, env)
+                        : role == WeaponRole.Secondary
+                            ? WeaponLoadoutStore
+                                .FittedSecondaryCount(key, env)
+                            : WeaponLoadoutStore
+                                .FittedTurretCount(key, env);
+                    int empty = cap - count;
+                    if (empty <= 0)
+                    {
+                        continue;
+                    }
+                    emptySlots += empty;
+                    List<WeaponDef> candidates =
+                        new List<WeaponDef>();
+                    List<string> owned =
+                        WeaponLoadoutStore.OwnedIds;
+                    for (int i = 0; i < owned.Count; i++)
+                    {
+                        WeaponDef def =
+                            WeaponCatalogue.Find(owned[i]);
+                        if (def == null || def.Role != role
+                            || !ItemPurposes.WeaponFits(def, env)
+                            || candidates.Contains(def))
+                        {
+                            continue;
+                        }
+                        candidates.Add(def);
+                    }
+                    candidates.Sort(delegate(WeaponDef a,
+                        WeaponDef b)
+                    {
+                        if (WeaponLoadoutStore.IsHigherTier(a, b))
+                        {
+                            return -1;
+                        }
+                        if (WeaponLoadoutStore.IsHigherTier(b, a))
+                        {
+                            return 1;
+                        }
+                        return string.CompareOrdinal(a.Id, b.Id);
+                    });
+                    // Pass 0: unequipped spares in cargo.
+                    // Pass 1: any other owned weapon not
+                    // already in this role/set. Pass 2
+                    // (turrets only): repeat an owned turret
+                    // into a still-empty turret slot.
+                    for (int pass = 0; pass < 3 && empty > 0;
+                        pass++)
+                    {
+                        if (pass == 2
+                            && role != WeaponRole.Turret)
+                        {
+                            break;
+                        }
+                        for (int i = 0;
+                            i < candidates.Count && empty > 0; i++)
+                        {
+                            WeaponDef def = candidates[i];
+                            int fittedHere = role
+                                    == WeaponRole.Primary
+                                ? WeaponLoadoutStore
+                                    .FittedPrimaryCopies(key,
+                                        def.Id, env)
+                                : role == WeaponRole.Secondary
+                                ? WeaponLoadoutStore
+                                    .FittedSecondaryCopies(key,
+                                        def.Id, env)
+                                : WeaponLoadoutStore
+                                    .FittedTurretCopies(key,
+                                        def.Id, env);
+                            if (pass < 2 && fittedHere > 0)
+                            {
+                                continue;
+                            }
+                            if (pass == 0
+                                && UnequippedWeaponCount(def)
+                                    <= 0)
+                            {
+                                continue;
+                            }
+                            bool landed = false;
+                            if (role == WeaponRole.Primary)
+                            {
+                                landed = WeaponLoadoutStore
+                                        .FitPrimary(key, def.Id,
+                                            env)
+                                    && WeaponLoadoutStore
+                                        .FittedPrimaryCopies(key,
+                                            def.Id, env) > 0;
+                            }
+                            else if (role
+                                == WeaponRole.Secondary)
+                            {
+                                landed = WeaponLoadoutStore
+                                        .FitSecondary(key, def.Id,
+                                            env)
+                                    && WeaponLoadoutStore
+                                        .FittedSecondaryCopies(key,
+                                            def.Id, env) > 0;
+                            }
+                            else
+                            {
+                                for (int slot = 1;
+                                    slot <= cap; slot++)
+                                {
+                                    if (WeaponLoadoutStore
+                                            .FittedTurret(key,
+                                                slot, env)
+                                        != null)
+                                    {
+                                        continue;
+                                    }
+                                    WeaponLoadoutStore.FitTurret(
+                                        key, slot, def.Id, env);
+                                    WeaponDef now =
+                                        WeaponLoadoutStore
+                                            .FittedTurret(key,
+                                                slot, env);
+                                    landed = now != null
+                                        && now.Id == def.Id;
+                                    break;
+                                }
+                            }
+                            if (landed)
+                            {
+                                fitted++;
+                                empty--;
+                                if (pass == 2)
+                                {
+                                    // Same turret may fill
+                                    // the next empty slot too.
+                                    i--;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && fitted > 0)
+            {
+                gameManager.PersistWeapons();
+            }
+            RefreshTabPreservingScroll();
+            if (fitted > 0)
+            {
+                ShowMessage("Equipped " + fitted
+                    + " weapon" + (fitted == 1 ? "" : "s")
+                    + " into empty slots — every set. "
+                    + "Fitted weapons were not swapped "
+                    + "or removed.");
+            }
+            else if (emptySlots == 0)
+            {
+                ShowMessage("No empty weapon slots on the "
+                    + "current vehicle in any set.");
+            }
+            else
+            {
+                ShowMessage("No owned weapon fits the "
+                    + "empty weapon slots — buy or "
+                    + "recover one first.");
+            }
+        }
+
         private int AutoEquipHighestTierEquipment(string key,
             out int swapped)
         {
@@ -6396,6 +6597,22 @@ namespace Groundfire
                                 .KeyForCurrentVehicle(),
                             true, true);
                     });
+                // Jesse (2026-12-26): equip ANY owned
+                // weapons into any EMPTY weapon slots.
+                AddAutoEquipHighestTierRow(
+                    "FILL EMPTY WEAPON SLOTS",
+                    "Equip any owned weapons from cargo "
+                    + "into every empty primary, secondary "
+                    + "and turret slot on the current "
+                    + "vehicle — every set. Fitted "
+                    + "weapons are never swapped or "
+                    + "removed.",
+                    delegate
+                    {
+                        EquipAnyWeaponsIntoEmptySlots(
+                            WeaponLoadoutStore
+                                .KeyForCurrentVehicle());
+                    });
                 CommodityData.TradeCategory[] cargoCategories =
                     (CommodityData.TradeCategory[])System.Enum.GetValues(
                         typeof(CommodityData.TradeCategory));
@@ -6553,6 +6770,23 @@ namespace Groundfire
                         WeaponLoadoutStore
                             .KeyForCurrentVehicle(),
                         true, true);
+                });
+            // Jesse (2026-12-26): another cargo button —
+            // equip ANY owned weapons into any EMPTY
+            // weapon slots (no swapping fitted weapons).
+            AddAutoEquipHighestTierRow(
+                "FILL EMPTY WEAPON SLOTS",
+                "Equip any owned weapons from cargo into "
+                + "every empty primary, secondary and "
+                + "turret slot on the current vehicle "
+                + "— every Space/Ground/Sky/Underwater "
+                + "set. Fitted weapons are never swapped "
+                + "or removed.",
+                delegate
+                {
+                    EquipAnyWeaponsIntoEmptySlots(
+                        WeaponLoadoutStore
+                            .KeyForCurrentVehicle());
                 });
 
             // Commodities, grouped by trade category.
