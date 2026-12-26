@@ -114,6 +114,10 @@ namespace Groundfire
             "SpaceStation",     // space stations (SpaceStation, SpaceStationVossk, ...).
             "JumpGateSpace",    // return gates (JumpGateSpace, JumpGateSpaceVossk, ...).
             "InterWorldGate",   // all inter-world rings (InterWorldGate, InterWorldGateTerranEast, ...).
+            "SystemJumpGate",   // v566 (Jesse): the one system jumpgate per system
+                                // (SystemJumpGate<World>) — space only, never on a
+                                // planet. It was missing from this list, so the ring
+                                // + SYSTEM GATE sign stood in planet sky at Y250.
             "Planet",           // build #391: planet spheres + atmospheres + Saturn ring
                                 // (Planet<World>, PlanetAtmosphere<World>, PlanetSaturnRing) —
                                 // scene roots, space backdrop only. No ground-side root starts

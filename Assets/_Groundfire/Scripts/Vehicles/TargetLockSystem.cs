@@ -3797,7 +3797,12 @@ namespace Groundfire
                 // Build #403/#404: gate planet gets ONE system
                 // jumpgate DEST row (prev/next); other planets
                 // none — return gate row above is every planet.
-                if (JumpGateSystem.IsSystemGateWorld(
+                // v566 (Jesse): the system gate is space only —
+                // no DEST row (or HUD marker from it) on a planet.
+                // Galaxy Map gate travel / AUTO TRAVEL still route
+                // planet -> Space Gate -> space -> system gate.
+                if (JumpGateSystem.IsInSpace
+                    && JumpGateSystem.IsSystemGateWorld(
                         GameManager.CurrentWorld))
                 {
                     list.Add(new AutopilotDestination
