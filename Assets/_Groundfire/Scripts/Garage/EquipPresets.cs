@@ -397,7 +397,7 @@ namespace Groundfire
                     int n;
                     desired.TryGetValue(entry.commodity, out n);
                     desired[entry.commodity] = n + entry.qty;
-                    desiredTons += entry.qty;
+                    desiredTons += entry.qty * EconomyManager.CargoTonsPerItem; // v581: 1 t per unit
                 }
             }
             EconomyManager economy = EconomyManager.Instance;
@@ -884,7 +884,7 @@ namespace Groundfire
                     if (preset.cargo[i] != null
                         && preset.cargo[i].qty > 0)
                     {
-                        tons += preset.cargo[i].qty;
+                        tons += preset.cargo[i].qty * EconomyManager.CargoTonsPerItem; // v581
                     }
                 }
             }

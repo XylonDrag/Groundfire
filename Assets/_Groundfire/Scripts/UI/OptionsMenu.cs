@@ -489,7 +489,7 @@ namespace Groundfire
                     // was the trap: calibrated upright but played
                     // reclined, the ship sat at +0.8 constant
                     // throttle before any input.
-                    gyroStatusText.text = "Tilt the phone to steer: roll to turn, push forward to speed up. Hold the phone how you will play and tap CALIBRATE to set level.";
+                    gyroStatusText.text = "Tilt the phone to steer: roll to turn, push forward to speed up. In the sky, tilt back to climb and forward to descend; return to level to level out. Hold the phone how you will play and tap CALIBRATE to set level.";
                 }
                 else
                 {

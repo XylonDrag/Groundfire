@@ -69,7 +69,10 @@ namespace Groundfire
 
     /// <summary>Build #471 (Jesse): one weapon / equipment copy
     /// recovered by the tractor beam, still riding in the cargo
-    /// hold at its drop tonnage. The copy itself lives in the
+    /// hold at 1 t (v581: 1 t per 1 quantity; the tons
+    /// field is kept for save compatibility and is always
+    /// written/read as 1, whatever an older save recorded).
+    /// The copy itself lives in the
     /// owned store (ownedWeaponIds / ownedEquipmentIds); this
     /// entry is only its cargo weight, released when the copy
     /// is sold, stored at a station, or fitted. Bought and
@@ -603,8 +606,8 @@ namespace Groundfire
         public List<int> visitedWorlds = new List<int>();
 
         // Build #471 (Jesse): tractor-recovered weapon /
-        // equipment copies occupying cargo at their drop
-        // tonnage (see LootedCargoEntry). Written/read by
+        // equipment copies occupying cargo at 1 t each
+        // (v581; see LootedCargoEntry). Written/read by
         // EconomyManager via the save events. Additive — old
         // saves have no entry and load with none, so gear
         // recovered before #471 stays weightless. Save

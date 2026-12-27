@@ -6836,6 +6836,31 @@ namespace Groundfire
                     {
                         pitchInput = strategicPitchInput;
                     }
+                    // v581 (Jesse: gyro up/down in the sky):
+                    // in the sky the gyro tilt axis is pitch,
+                    // not throttle — tilt back climbs, tilt
+                    // forward descends, calibrated level is
+                    // centred (MobileControls.GyroSkyPitch
+                    // negates the ground speed-up axis, whose
+                    // sign climbed on a forward tilt). It
+                    // feeds the same sky stick target-pitch
+                    // path below (±30° cap, ceiling/floor
+                    // suppression, centred = level), in every
+                    // scheme where gyro steering is active
+                    // (manual GYROSCOPE + GoF1 / Space
+                    // Commander / Crash Drive 2). A level
+                    // phone reads 0 through the gyro dead
+                    // zone, so a PITCH-button hold still
+                    // holds until a real tilt takes over,
+                    // exactly like a centred stick. Ground
+                    // throttle, space and dive pitch keep
+                    // the throttle axis unchanged; the
+                    // autopilot keeps its own pitch command.
+                    if (inSky && !autopilotActive
+                        && InputProvider.GyroSteeringActive)
+                    {
+                        pitchInput = InputProvider.GyroSkyPitch;
+                    }
                     if (InputProvider.ClimbHeld)
                     {
                         pitchInput = 1f;

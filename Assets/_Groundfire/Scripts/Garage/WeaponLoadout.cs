@@ -410,6 +410,129 @@ namespace Groundfire
             return loadout;
         }
 
+
+        /// <summary>v581 fix (Jesse, 2026-12-27: FILL EMPTY
+        /// WEAPON SLOTS froze then crashed on v580): spare
+        /// (unequipped) copy count for EVERY owned weapon in
+        /// ONE pass over the loadouts that already exist.
+        /// The old per-weapon spare scan walked the whole
+        /// owned fleet (600+ vehicles on slot 15) x every
+        /// set for every candidate, and GetLoadout CREATED a
+        /// loadout entry for each vehicle/set it touched, so
+        /// one button press did millions of dictionary
+        /// operations, bloated the loadout table, and the
+        /// persist that followed serialized all of it —
+        /// freeze, then Android killed the game. This pass
+        /// never creates a loadout and costs O(existing
+        /// fitted slots). Spare rule unchanged: owned minus
+        /// fitted, fitted per vehicle = largest single-set
+        /// count (one copy fitted in every set counts once),
+        /// summed over the given vehicle keys (null = every
+        /// vehicle with a loadout).</summary>
+        public static Dictionary<string, int>
+            SpareWeaponCountsSnapshot(
+                HashSet<string> vehicleKeys)
+        {
+            Dictionary<string, int> ownedCounts =
+                new Dictionary<string, int>();
+            for (int i = 0; i < owned.Count; i++)
+            {
+                int n;
+                ownedCounts.TryGetValue(owned[i], out n);
+                ownedCounts[owned[i]] = n + 1;
+            }
+            // vehicle -> weapon -> largest single-set count
+            Dictionary<string, Dictionary<string, int>>
+                bestByVehicle =
+                new Dictionary<string, Dictionary<string, int>>();
+            foreach (KeyValuePair<string, WeaponLoadout> pair
+                in loadouts)
+            {
+                string vehicleKey = pair.Key;
+                int bar = vehicleKey.LastIndexOf('|');
+                if (bar > 0)
+                {
+                    vehicleKey = vehicleKey.Substring(0, bar);
+                }
+                if (vehicleKeys != null
+                    && !vehicleKeys.Contains(vehicleKey))
+                {
+                    continue;
+                }
+                WeaponLoadout loadout = pair.Value;
+                if (loadout == null) continue;
+                Dictionary<string, int> envCounts =
+                    new Dictionary<string, int>();
+                AddSlotCounts(envCounts, loadout.primaries);
+                AddSlotCounts(envCounts, loadout.secondaries);
+                if (loadout.turrets != null)
+                {
+                    for (int i = 0; i < loadout.turrets.Count; i++)
+                    {
+                        string id = loadout.turrets[i];
+                        if (string.IsNullOrEmpty(id)) continue;
+                        int n;
+                        envCounts.TryGetValue(id, out n);
+                        envCounts[id] = n + 1;
+                    }
+                }
+                Dictionary<string, int> best;
+                if (!bestByVehicle.TryGetValue(vehicleKey,
+                        out best))
+                {
+                    best = new Dictionary<string, int>();
+                    bestByVehicle[vehicleKey] = best;
+                }
+                foreach (KeyValuePair<string, int> entry
+                    in envCounts)
+                {
+                    int cur;
+                    if (!best.TryGetValue(entry.Key, out cur)
+                        || entry.Value > cur)
+                    {
+                        best[entry.Key] = entry.Value;
+                    }
+                }
+            }
+            Dictionary<string, int> spare =
+                new Dictionary<string, int>();
+            foreach (KeyValuePair<string, int> entry
+                in ownedCounts)
+            {
+                int fitted = 0;
+                foreach (Dictionary<string, int> best
+                    in bestByVehicle.Values)
+                {
+                    int n;
+                    if (best.TryGetValue(entry.Key, out n))
+                    {
+                        fitted += n;
+                    }
+                }
+                int left = entry.Value - fitted;
+                spare[entry.Key] = left > 0 ? left : 0;
+            }
+            return spare;
+        }
+
+        private static void AddSlotCounts(
+            Dictionary<string, int> counts,
+            List<WeaponSlot> slots)
+        {
+            if (slots == null) return;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i] == null
+                    || string.IsNullOrEmpty(slots[i].id))
+                {
+                    continue;
+                }
+                int n;
+                counts.TryGetValue(slots[i].id, out n);
+                counts[slots[i].id] = n + slots[i].qty;
+            }
+        }
+
         public static bool IsOwned(string weaponId)
         {
             return !string.IsNullOrEmpty(weaponId) && owned.Contains(weaponId);
@@ -612,6 +735,76 @@ namespace Groundfire
             return new List<WeaponSlot>(loadout.secondaries);
         }
 
+        /// <summary>v581 (Jesse, 2026-12-27: "All the
+        /// secondary weapons should show up for the
+        /// appropriate category and mode in the cycle when
+        /// hitting the toggle button"): the SEC TOGGLE /
+        /// SEC FIRE cycle for one environment set — EVERY
+        /// fitted secondary slot in that set whose weapon
+        /// is a secondary and fits the set's purpose
+        /// (all-purpose included, purpose-mismatched
+        /// excluded), in slot order, deduplicated by id,
+        /// with no count cap (unlimited secondaries since
+        /// v572). Space / Sky / Ground / Underwater are
+        /// the sets; Dune and the mines read the Ground
+        /// set (SlotEnvironments.Current), so their cycle
+        /// is the Ground cycle. A slot at 0 ammo is
+        /// removed by the existing consume / unequip rule
+        /// (ConsumeSecondaryAmmo / UnequipOneCopy), so a
+        /// zero-ammo weapon is no longer fitted and does
+        /// not show — that existing rule is kept, and a
+        /// hand-edited qty-0 slot is excluded here too
+        /// rather than firing for free. Unknown ids
+        /// cannot show or fire and are skipped. The
+        /// toggle, its label and the missile cycle all
+        /// read this one list, so what shows is what
+        /// SEC FIRE fires.</summary>
+        public static List<WeaponSlot> CycleSecondarySlots(
+            string key)
+        {
+            return CycleSecondarySlots(key,
+                SlotEnvironments.Current);
+        }
+
+        public static List<WeaponSlot> CycleSecondarySlots(
+            string key, SlotEnvironment env)
+        {
+            List<WeaponSlot> cycle = new List<WeaponSlot>();
+            List<WeaponSlot> slots =
+                FittedSecondarySlots(key, env);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                WeaponSlot slot = slots[i];
+                if (slot == null
+                    || string.IsNullOrEmpty(slot.id)
+                    || slot.qty <= 0)
+                {
+                    continue;
+                }
+                WeaponDef def = WeaponCatalogue.Find(slot.id);
+                if (def == null
+                    || def.Role != WeaponRole.Secondary
+                    || !ItemPurposes.WeaponFits(def, env))
+                {
+                    continue;
+                }
+                bool seen = false;
+                for (int j = 0; j < cycle.Count; j++)
+                {
+                    if (cycle[j].id == slot.id)
+                    {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (!seen)
+                {
+                    cycle.Add(new WeaponSlot(slot.id, slot.qty));
+                }
+            }
+            return cycle;
+        }
+
         /// <summary>How many secondary SLOTS are used (0-4) — the
         /// FIT gate and the slot-cap check. Not the ammo count:
         /// one slot with quantity 5 uses 1 slot.</summary>
@@ -649,7 +842,11 @@ namespace Groundfire
             {
                 return null;
             }
-            List<WeaponSlot> slots = FittedSecondarySlots(key, env);
+            // v581: the stored default only counts when it
+            // is in the current set's cycle (fitted,
+            // purpose-appropriate, ammo left); otherwise
+            // the caller falls back to the cycle's first.
+            List<WeaponSlot> slots = CycleSecondarySlots(key, env);
             for (int i = 0; i < slots.Count; i++)
             {
                 if (slots[i].id == loadout.defaultSecondary)
@@ -681,7 +878,9 @@ namespace Groundfire
             {
                 return;
             }
-            List<WeaponSlot> slots = FittedSecondarySlots(key, env);
+            // v581: only a cycle secondary (fitted in this
+            // set, purpose-appropriate) can become default.
+            List<WeaponSlot> slots = CycleSecondarySlots(key, env);
             bool fitted = false;
             for (int i = 0; i < slots.Count; i++)
             {

@@ -4878,7 +4878,7 @@ namespace Groundfire
                 + ") " + eff.CargoCapacity + " t (base " + profile.Cargo + " t)";
             if (isCurrentSelection && EconomyManager.Instance != null)
             {
-                stats += "   Commodities in hold: " + EconomyManager.Instance.CargoUsed + " / " + EconomyManager.Instance.CargoCapacity;
+                stats += "   Cargo in hold: " + EconomyManager.Instance.CargoUsed + " / " + EconomyManager.Instance.CargoCapacity + " t";
             }
             stats += "\nStock weapon: " + baseData.WeaponName + "   Dmg " + baseData.WeaponDamage + "   Rate " + baseData.WeaponFireRate.ToString("F2") + "/s"
                 + "\nSlots by environment:\n"
@@ -5605,6 +5605,28 @@ namespace Groundfire
         {
             int fitted = 0;
             int emptySlots = 0;
+            // v581 fix: spare counts snapshotted ONCE for
+            // the whole press (bulk cache refill). Calling
+            // UnequippedWeaponCount per candidate re-ran a
+            // fleet scan after every fit bumped Version.
+            Dictionary<string, int> spareSnapshot =
+                new Dictionary<string, int>();
+            {
+                List<string> ownedNow =
+                    WeaponLoadoutStore.OwnedIds;
+                for (int i = 0; i < ownedNow.Count; i++)
+                {
+                    if (spareSnapshot.ContainsKey(ownedNow[i]))
+                    {
+                        continue;
+                    }
+                    WeaponDef def =
+                        WeaponCatalogue.Find(ownedNow[i]);
+                    spareSnapshot[ownedNow[i]] = def == null
+                        ? 0 : UnequippedWeaponCount(def);
+                }
+            }
+            int guard = 0;
             WeaponRole[] roles = new WeaponRole[]
             {
                 WeaponRole.Primary, WeaponRole.Secondary,
@@ -5637,6 +5659,10 @@ namespace Groundfire
                     }
                     // Unlimited secondaries always have an
                     // empty slot; count it once, not MaxValue.
+                    // v581 fix: empty is capped below at the
+                    // number of owned candidates not already
+                    // fitted here, so the loop bound is the
+                    // catalogue, never int.MaxValue.
                     emptySlots += role == WeaponRole.Secondary
                         ? 1 : empty;
                     List<WeaponDef> candidates =
@@ -5668,6 +5694,25 @@ namespace Groundfire
                         }
                         return string.CompareOrdinal(a.Id, b.Id);
                     });
+                    if (role == WeaponRole.Secondary)
+                    {
+                        int unfitted = 0;
+                        for (int i = 0;
+                            i < candidates.Count; i++)
+                        {
+                            if (WeaponLoadoutStore
+                                    .FittedSecondaryCopies(key,
+                                        candidates[i].Id, env)
+                                <= 0)
+                            {
+                                unfitted++;
+                            }
+                        }
+                        if (unfitted < empty)
+                        {
+                            empty = unfitted;
+                        }
+                    }
                     // Pass 0: unequipped spares in cargo.
                     // Pass 1: any other owned weapon not
                     // already in this role/set. Pass 2
@@ -5701,9 +5746,18 @@ namespace Groundfire
                             {
                                 continue;
                             }
+                            if (++guard > 20000)
+                            {
+                                // Hard bound: a press can
+                                // never loop forever, whatever
+                                // the caps say.
+                                break;
+                            }
+                            int spareHere;
                             if (pass == 0
-                                && UnequippedWeaponCount(def)
-                                    <= 0)
+                                && (!spareSnapshot.TryGetValue(
+                                        def.Id, out spareHere)
+                                    || spareHere <= 0))
                             {
                                 continue;
                             }
@@ -6051,24 +6105,50 @@ namespace Groundfire
 
         /// <summary>Jesse, 2026-12-26: import / export equip
         /// presets internally (the game's PresetExports folder)
-        /// and externally (the chosen folder's Presets
-        /// subfolder). One JSON file holds every preset; import
-        /// lists the valid preset files found and merges the
-        /// tapped one, confirming before same-name presets are
+        /// and externally. v581 (Jesse): CHOOSE FOLDER picks
+        /// the folder preset import/export use — exports go
+        /// straight into that folder itself, imports list it
+        /// plus the older Groundfire/Presets subfolder inside
+        /// it. The choice is kept across restarts and is
+        /// separate from the saves/mods external folder; until
+        /// one is picked, that shared folder is used. One JSON
+        /// file holds every preset; import lists the valid
+        /// preset files found and merges the tapped one,
+        /// confirming before same-name presets are
         /// replaced.</summary>
         private void AddPresetImportExportRows()
         {
             AddInfoRow("Import / export presets as one JSON "
                 + "file. INTERNAL uses the game's "
                 + EquipPresetStore.InternalFolderName
-                + " folder; EXTERNAL uses your chosen folder ("
+                + " folder. EXTERNAL uses the preset folder "
+                + "below: exports go straight into that folder "
+                + "itself; imports also check "
                 + ExternalFolderIO.PresetsSubFolder
-                + " inside it"
-                + (ExternalFolderIO.FolderReady
-                    ? ": " + ExternalFolderIO.FolderDisplayName
-                    : ", none chosen yet")
-                + "). Importing only adds preset definitions — "
-                + "loading one still fits owned items only.");
+                + " inside it for older exports. Importing "
+                + "only adds preset definitions — loading one "
+                + "still fits owned items only.");
+            AddInfoRow(ExternalFolderIO.PresetFolderReady
+                ? "Preset folder: "
+                    + ExternalFolderIO.PresetFolderDisplayName
+                    + (ExternalFolderIO.HasPresetFolderChoice
+                        ? " (kept across restarts; CHOOSE "
+                            + "FOLDER changes it)"
+                        : " (your external folder — CHOOSE "
+                            + "FOLDER picks a preset-only one)")
+                : ExternalFolderIO.HasPresetFolderChoice
+                    || ExternalFolderIO.HasFolder
+                    ? "Preset folder access lost — CHOOSE "
+                        + "FOLDER again."
+                    : "Preset folder: none chosen yet — "
+                        + "CHOOSE FOLDER picks one.");
+            GameObject folderRow = AddRow(76f);
+            Button chooseFolder = CreateButton(folderRow.transform,
+                "CHOOSE FOLDER", 16, buyColor, delegate
+                {
+                    ChoosePresetFolder();
+                });
+            AddFixedSize(chooseFolder.gameObject, 360f, 64f);
             GameObject row = AddRow(76f);
             Button exportInternal = CreateButton(row.transform,
                 "EXPORT INTERNAL", 16, buyColor, delegate
@@ -6109,9 +6189,14 @@ namespace Groundfire
             AddInfoRow(presetImportFiles.Count == 0
                 ? "No preset files found "
                     + (presetImportSource == "external"
-                        ? "in " + ExternalFolderIO.FolderDisplayName
-                            + "/" + ExternalFolderIO.PresetsSubFolder
-                            + " or the chosen folder itself."
+                        ? "in "
+                            + ExternalFolderIO
+                                .PresetFolderDisplayName
+                            + " or its "
+                            + ExternalFolderIO.PresetsSubFolder
+                            + " subfolder. Export first, or "
+                            + "copy a preset JSON file into "
+                            + "the preset folder."
                         : "in the internal "
                             + EquipPresetStore.InternalFolderName
                             + " folder. Export first, or copy a "
@@ -6126,8 +6211,11 @@ namespace Groundfire
                     file.name + "  ·  " + file.count
                         + " preset(s)"
                         + (file.source == "external"
-                            && string.IsNullOrEmpty(file.subFolder)
-                            ? "  — in the chosen folder itself"
+                            ? string.IsNullOrEmpty(file.subFolder)
+                                ? "  — in the preset folder itself"
+                                : "  — in "
+                                    + ExternalFolderIO
+                                        .PresetsSubFolder
                             : ""),
                     18, textColor, TextAnchor.MiddleLeft);
                 LayoutElement infoSize =
@@ -6148,16 +6236,49 @@ namespace Groundfire
             }
         }
 
+        /// <summary>v581 (Jesse): explicit preset-folder
+        /// picker. Cancelling keeps the previous folder —
+        /// nothing is written until a folder is chosen.</summary>
+        private void ChoosePresetFolder()
+        {
+            if (!ExternalFolderIO.IsSupported)
+            {
+                ShowMessage("Folder picking is Android-only.");
+                return;
+            }
+            ShowMessage("Opening the folder picker…");
+            ExternalFolderIO.PickPresetFolder(delegate (bool ok,
+                string msg)
+            {
+                presetConfirmScope = null;
+                presetImportFiles = null;
+                RefreshTabPreservingScroll();
+                ShowMessage(ok
+                    ? "Preset folder set to " + msg
+                        + ". Exports go straight into it; "
+                        + "imports list it (plus "
+                        + ExternalFolderIO.PresetsSubFolder
+                        + " inside it for older exports)."
+                    : msg
+                        + (ExternalFolderIO.PresetFolderReady
+                            ? " Preset folder is still "
+                                + ExternalFolderIO
+                                    .PresetFolderDisplayName
+                                + "."
+                            : ""));
+            });
+        }
+
         private void EnsureExternalFolderForPresets(
             System.Action action)
         {
-            if (ExternalFolderIO.FolderReady)
+            if (ExternalFolderIO.PresetFolderReady)
             {
                 action();
                 return;
             }
             ShowMessage("Opening the folder picker…");
-            ExternalFolderIO.PickFolder(delegate (bool ok,
+            ExternalFolderIO.PickPresetFolder(delegate (bool ok,
                 string msg)
             {
                 if (ok)
@@ -6182,9 +6303,7 @@ namespace Groundfire
                 bool ok = ExternalFolderIO.ExportPresets(
                     overwrite, out message);
                 presetConfirmScope = !ok && !overwrite
-                    && ExternalFolderIO.Exists(
-                        ExternalFolderIO.PresetsSubFolder,
-                        EquipPresetStore.ExportFileName)
+                    && ExternalFolderIO.PresetExportExists()
                     ? "export-external-presets" : null;
                 RefreshTabPreservingScroll();
                 ShowMessage(presetConfirmScope != null
@@ -6890,7 +7009,7 @@ namespace Groundfire
                                 commodity))
                         {
                             subTypes++;
-                            subTons += qty;
+                            subTons += qty * EconomyManager.CargoTonsPerItem;
                         }
                     }
                     if (subTypes == 0) continue;
@@ -6961,7 +7080,7 @@ namespace Groundfire
         /// everything in the hold in one place, sellable
         /// here: commodities (quantity selector x1/x5/x10/
         /// MAX, sell-all row) and tractor-recovered weapon /
-        /// equipment copies at their drop tonnage (build
+        /// equipment copies at 1 t each (v581; build
         /// #471 ledger), capped at the looted copies so a
         /// sale here never touches bought/fitted gear beyond
         /// the hold. Same prices, full buy-price gear refund and Kaamo
@@ -7060,7 +7179,7 @@ namespace Groundfire
                         && CommodityMatchesEnvCategory(commodity))
                     {
                         subTypes++;
-                        subTons += qty;
+                        subTons += qty * EconomyManager.CargoTonsPerItem;
                     }
                 }
                 if (subTypes == 0) continue;
@@ -7142,7 +7261,7 @@ namespace Groundfire
             {
                 AddInfoRow("No recovered weapons or equipment in "
                     + "the hold. Gear your tractor beam pulls in "
-                    + "lists here at its tonnage; bought and "
+                    + "lists here at 1 t per copy; bought and "
                     + "fitted gear takes no cargo space.");
                 return;
             }
@@ -7203,7 +7322,7 @@ namespace Groundfire
                         + " · " + tons + " t (" + perCopy + ")"
                         + "\nOwned x"
                         + WeaponLoadoutStore.OwnedCount(id)
-                        + " · selling frees the tonnage";
+                        + " · selling frees 1 t per copy";
                     if (def != null)
                     {
                         ItemIcons.AddIconChip(rowGO.transform,
@@ -7227,7 +7346,7 @@ namespace Groundfire
                         + " · " + tons + " t (" + perCopy + ")"
                         + "\nOwned x"
                         + EquipmentLoadoutStore.OwnedCount(id)
-                        + " · selling frees the tonnage";
+                        + " · selling frees 1 t per copy";
                     if (def != null)
                     {
                         ItemIcons.AddIconChip(rowGO.transform,
@@ -7533,6 +7652,9 @@ namespace Groundfire
                 VehicleId.JamesBondLotusEsprit,
                 // 2026-12-23 build #498 (v490): Jesse's original James Bond Lotus Esprit credited to Jesse, original mesh/texture plus propellers/wheel-well covers — regular/faction garages only (GarageStock gate).
                 VehicleId.JamesBondLotusEspritOriginal,
+                // v581 (Jesse, 2026-12-27): Green / Red Ranger Cars, 55,000 cr proposed — regular/faction garages only (GarageStock gate).
+                VehicleId.GreenRangerCar,
+                VehicleId.RedRangerCar,
                 VehicleId.VoidDragonBossShip,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
@@ -13210,7 +13332,49 @@ namespace Groundfire
                     != WeaponLoadoutStore.Version
                 || unequippedWeaponCacheFleet != fleet)
             {
+                // v581 fix (Jesse: FILL EMPTY froze/crashed):
+                // refill the whole cache in ONE pass over
+                // existing loadouts. The old per-weapon
+                // fleet scan (600+ vehicles x 4 sets, creating
+                // a loadout entry for each) ran again after
+                // every fit bumped Version, so one press
+                // meant millions of operations plus a bloated
+                // persist — freeze, then crash.
                 unequippedWeaponCache.Clear();
+                HashSet<string> fleetKeys =
+                    new HashSet<string>();
+                if (gm != null && gm.OwnedVehicles != null)
+                {
+                    for (int i = 0;
+                        i < gm.OwnedVehicles.Count; i++)
+                    {
+                        if (gm.OwnedVehicles[i] == null)
+                        {
+                            continue;
+                        }
+                        fleetKeys.Add(WeaponLoadoutStore.KeyFor(
+                            gm.OwnedVehicles[i].id));
+                    }
+                }
+                List<string> modIds = ModManager.OwnedModIds;
+                if (modIds != null)
+                {
+                    for (int i = 0; i < modIds.Count; i++)
+                    {
+                        fleetKeys.Add(
+                            WeaponLoadoutStore.KeyForMod(
+                                modIds[i]));
+                    }
+                }
+                Dictionary<string, int> spares =
+                    WeaponLoadoutStore
+                        .SpareWeaponCountsSnapshot(fleetKeys);
+                foreach (KeyValuePair<string, int> entry
+                    in spares)
+                {
+                    unequippedWeaponCache[entry.Key] =
+                        entry.Value;
+                }
                 unequippedWeaponCacheVersion =
                     WeaponLoadoutStore.Version;
                 unequippedWeaponCacheFleet = fleet;
@@ -13220,10 +13384,7 @@ namespace Groundfire
             {
                 return cached;
             }
-            int spare = KaamoClubStorage.SpareWeaponCount(def.Id);
-            int result = spare > 0 ? spare : 0;
-            unequippedWeaponCache[def.Id] = result;
-            return result;
+            return 0;
         }
 
         /// <summary>Build #438: copies one weapon SELL tap
@@ -14852,8 +15013,8 @@ namespace Groundfire
                             int.MaxValue));
                     }
                 }
-                // Tonnage freed: heaviest copies first, as the
-                // looted-cargo release itself takes them.
+                // Tonnage freed: 1 t per moved copy (v581;
+                // snapshot entries are normalised to 1).
                 List<int> copyTons = new List<int>();
                 for (int j = 0; j < copies.Count; j++)
                     copyTons.Add(copies[j].tons);

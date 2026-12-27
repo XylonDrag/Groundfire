@@ -255,6 +255,8 @@ namespace Groundfire
                 case VehicleId.OscarMayerWienermobile: return 8.23f;
                 case VehicleId.JamesBondLotusEsprit: return 7.45f;
                 case VehicleId.JamesBondLotusEspritOriginal: return 7.80f; // incl. added prop tubes
+                case VehicleId.GreenRangerCar: return 6.85f;
+                case VehicleId.RedRangerCar: return 6.85f;
                 // Build #445 (v437): X-Wing T-65B 12.50 m
                 // (canonical length, Jewel's call) — above
                 // the 6.85 m Atlas Gold floor, default 1.0x.

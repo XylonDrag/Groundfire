@@ -195,6 +195,40 @@ namespace Groundfire
         }
         private float joystickThrottle;
 
+        /// <summary>v581 (Jesse): true while calibrated gyro
+        /// tilt is really driving steer/throttle (manual
+        /// GYROSCOPE in any scheme, plus the tilt schemes
+        /// GoF1 / Space Commander / Crash Drive 2, which select
+        /// it). InputProvider / VehicleController read this to
+        /// route the sky pitch axis below.</summary>
+        public bool GyroSteeringActive
+        {
+            get { return UseGyroSteering; }
+        }
+
+        /// <summary>v581 (Jesse: gyro up/down in the sky):
+        /// sky pitch from gyro tilt, -1..1, + = climb.
+        /// GyroThrottle's + is "lean/push the phone forward"
+        /// (ground speed-up); reusing it verbatim as sky
+        /// pitch made tilting the top of the phone forward
+        /// climb and tilting back descend — backwards for a
+        /// ship-as-phone tilt (top edge = nose). Sky pitch is
+        /// therefore the negated throttle axis: tilt back
+        /// (nose up) climbs, tilt forward (nose down)
+        /// descends, calibrated level is 0. Same calibration,
+        /// gain and 0.15 dead zone as GyroThrottle; ground
+        /// throttle, space and dive pitch are unchanged.
+        /// VehicleController feeds this into the existing sky
+        /// stick target-pitch path (proportional, capped
+        /// ±30°), so returning the phone to level levels the
+        /// ship exactly like centring the stick, and a
+        /// PITCH-button hold still holds while the phone is
+        /// level (dead zone) until a real tilt takes over.</summary>
+        public float GyroSkyPitch
+        {
+            get { return UseGyroSteering ? -GyroThrottle() : 0f; }
+        }
+
         /// <summary>InputProvider reads: FIRE button held, OR the
         /// AUTO FIRE toggle is latched on (2026-12-01, Jesse) —
         /// either way the primaries fire through the same
@@ -1463,6 +1497,9 @@ namespace Groundfire
                     UpdateLookButton(true);
                 }
             }
+            // v581: per-scheme button styles (Groundfire
+            // restores today's look exactly).
+            ApplySchemeButtonStyles(scheme);
             UpdateRightStickVisibility();
         }
 
@@ -1575,6 +1612,460 @@ namespace Groundfire
                 : -(safeRightInset + (1280f - cx));
             float y = anchorY > 0.25f ? cy - 360f : safeBottomInset + cy;
             rect.anchoredPosition = new Vector2(x, y);
+        }
+
+
+        // v581 (Jesse): control-scheme button styles. Each
+        // non-Groundfire scheme re-skins every gameplay button
+        // (CreateHoldButton / CreateTapButton / maneuver
+        // options — registered at build) with a procedural
+        // shape overlay: a translucent SchemeFill + SchemeFrame
+        // child pair under the label, generated in code (no
+        // copied artwork/icons/fonts). The overlay approach
+        // is deliberate: rects, hit areas, labels, functions
+        // and every existing state recolour (pressed /
+        // active / cooldown ColorBlocks and poll colours)
+        // stay exactly as built and show through the fill,
+        // so no function is lost, nothing moves or overlaps
+        // (STOP included — frame only, red octagon kept),
+        // text fit is untouched, and the Groundfire scheme
+        // simply deactivates the overlays and restores the
+        // snapshotted label/slider/stick colours — visually
+        // byte-for-byte today's HUD. Style tokens follow
+        // groundfire-control-scheme-button-styles-spec.md
+        // (verified layout/colour families; exact hex/alpha
+        // are inferred — Jesse's eye on the preview decides).
+        private readonly List<GameObject> schemeStyledButtons =
+            new List<GameObject>();
+        private readonly Dictionary<GameObject, Color>
+            schemeOriginalLabelColors =
+                new Dictionary<GameObject, Color>();
+        private bool schemeStyleSnapshotTaken;
+        private Color schemeOrigSliderTrack;
+        private Color schemeOrigSliderFill;
+        private Color schemeOrigSliderKnob;
+        private Color schemeOrigSliderLabel;
+        private static readonly Dictionary<string, Sprite>
+            schemeShapeCache = new Dictionary<string, Sprite>();
+
+        private struct SchemeStyle
+        {
+            public string Shape;      // disc/angular/ghost/hex/pedal
+            public float FrameInner;  // frame band inner edge (0..1)
+            public Color Fill;
+            public Color Edge;
+            public Color Label;
+            public Color PrimaryFill;
+            public Color PrimaryEdge;
+            public Color PrimaryLabel;
+            public Color SliderFill;
+            public Color SliderLabel;
+            public Color StickTint;
+            public Color KnobTint;
+        }
+
+        private static SchemeStyle StyleForScheme(ControlScheme scheme)
+        {
+            SchemeStyle st = new SchemeStyle();
+            switch (scheme)
+            {
+                case ControlScheme.GalaxyOnFire1:
+                    // Deep navy discs, bright cyan glowing ring.
+                    st.Shape = "disc"; st.FrameInner = 0.84f;
+                    st.Fill = new Color(0.04f, 0.16f, 0.29f, 0.55f);
+                    st.Edge = new Color(0.21f, 0.71f, 1.00f, 1f);
+                    st.Label = new Color(0.85f, 0.96f, 1.00f, 1f);
+                    st.PrimaryFill = new Color(0.08f, 0.30f, 0.55f, 0.65f);
+                    st.PrimaryEdge = new Color(0.45f, 0.85f, 1.00f, 1f);
+                    st.PrimaryLabel = Color.white;
+                    st.SliderFill = new Color(0.21f, 0.71f, 1.00f, 0.65f);
+                    st.SliderLabel = new Color(0.85f, 0.96f, 1.00f, 1f);
+                    st.StickTint = new Color(0.55f, 0.85f, 1.00f, 1f);
+                    st.KnobTint = new Color(0.70f, 0.90f, 1.00f, 1f);
+                    break;
+                case ControlScheme.GalaxyOnFire2:
+                    // Steel-blue angular panels, pale-cyan edge.
+                    st.Shape = "angular"; st.FrameInner = 0.90f;
+                    st.Fill = new Color(0.07f, 0.23f, 0.37f, 0.50f);
+                    st.Edge = new Color(0.50f, 0.83f, 1.00f, 0.95f);
+                    st.Label = Color.white;
+                    st.PrimaryFill = new Color(0.10f, 0.32f, 0.52f, 0.60f);
+                    st.PrimaryEdge = new Color(0.70f, 0.90f, 1.00f, 1f);
+                    st.PrimaryLabel = Color.white;
+                    st.SliderFill = new Color(0.30f, 0.65f, 0.95f, 0.60f);
+                    st.SliderLabel = Color.white;
+                    st.StickTint = Color.white;
+                    st.KnobTint = Color.white;
+                    break;
+                case ControlScheme.GalaxyOnFire3:
+                    // Minimal ghost rings, amber selected/SEC,
+                    // cyan boost (special-cased below).
+                    st.Shape = "ghost"; st.FrameInner = 0.93f;
+                    st.Fill = new Color(1f, 1f, 1f, 0.12f);
+                    st.Edge = new Color(0.85f, 0.97f, 1.00f, 0.85f);
+                    st.Label = new Color(1f, 1f, 1f, 0.92f);
+                    st.PrimaryFill = new Color(1f, 0.76f, 0.20f, 0.22f);
+                    st.PrimaryEdge = new Color(1f, 0.76f, 0.20f, 1f);
+                    st.PrimaryLabel = Color.white;
+                    st.SliderFill = new Color(0.31f, 0.89f, 1.00f, 0.50f);
+                    st.SliderLabel = Color.white;
+                    st.StickTint = new Color(1f, 1f, 1f, 0.55f);
+                    st.KnobTint = new Color(1f, 1f, 1f, 0.75f);
+                    break;
+                case ControlScheme.SpaceCommander:
+                    // Chunky dark-blue hex-cut, orange primaries
+                    // (FIRE / LOCK=AIM LOCK / ENERGY), red brake.
+                    st.Shape = "hex"; st.FrameInner = 0.88f;
+                    st.Fill = new Color(0.04f, 0.18f, 0.36f, 0.70f);
+                    st.Edge = new Color(0.35f, 0.65f, 1.00f, 1f);
+                    st.Label = Color.white;
+                    st.PrimaryFill = new Color(1.00f, 0.54f, 0.12f, 0.88f);
+                    st.PrimaryEdge = new Color(1.00f, 0.85f, 0.25f, 1f);
+                    st.PrimaryLabel = new Color(0.08f, 0.10f, 0.16f, 1f);
+                    st.SliderFill = new Color(1.00f, 0.54f, 0.12f, 0.70f);
+                    st.SliderLabel = new Color(1.00f, 0.85f, 0.25f, 1f);
+                    st.StickTint = new Color(0.65f, 0.80f, 1.00f, 1f);
+                    st.KnobTint = new Color(1.00f, 0.70f, 0.40f, 1f);
+                    break;
+                case ControlScheme.CrashDrive2:
+                    // Arcade pedals: translucent white/grey,
+                    // thick white border, dark labels (readable
+                    // on the pale fill — Jewel's call; labels
+                    // keep their Groundfire names/functions,
+                    // BOOST is the nitro pedal, BRAKE the
+                    // brake pedal, speed slider unchanged).
+                    st.Shape = "pedal"; st.FrameInner = 0.82f;
+                    st.Fill = new Color(0.92f, 0.94f, 0.96f, 0.42f);
+                    st.Edge = new Color(1f, 1f, 1f, 0.95f);
+                    st.Label = new Color(0.10f, 0.12f, 0.16f, 1f);
+                    st.PrimaryFill = new Color(0.20f, 0.65f, 1.00f, 0.45f);
+                    st.PrimaryEdge = Color.white;
+                    st.PrimaryLabel = new Color(0.08f, 0.10f, 0.16f, 1f);
+                    st.SliderFill = new Color(0.85f, 0.88f, 0.92f, 0.60f);
+                    st.SliderLabel = Color.white;
+                    st.StickTint = new Color(1f, 1f, 1f, 0.85f);
+                    st.KnobTint = Color.white;
+                    break;
+                default:
+                    st.Shape = "disc"; st.FrameInner = 0.88f;
+                    st.Fill = Color.clear; st.Edge = Color.clear;
+                    st.Label = Color.white;
+                    st.PrimaryFill = Color.clear;
+                    st.PrimaryEdge = Color.clear;
+                    st.PrimaryLabel = Color.white;
+                    st.SliderFill = Color.clear;
+                    st.SliderLabel = Color.white;
+                    st.StickTint = Color.white;
+                    st.KnobTint = Color.white;
+                    break;
+            }
+            return st;
+        }
+
+        private static float SchemeShapeMetric(string shape,
+            float u, float v)
+        {
+            float au = Mathf.Abs(u);
+            float av = Mathf.Abs(v);
+            switch (shape)
+            {
+                case "angular":
+                    return Mathf.Max(Mathf.Max(au, av),
+                        (au + av) / 1.72f);
+                case "hex":
+                    return Mathf.Max(Mathf.Max(au, av * 1.08f),
+                        (au + 0.55f * av) / 1.28f);
+                case "pedal":
+                    float qx = Mathf.Max(au - 0.55f, 0f);
+                    float qy = Mathf.Max(av - 0.55f, 0f);
+                    return Mathf.Sqrt(qx * qx + qy * qy) / 0.45f;
+                default: // disc / ghost
+                    return Mathf.Sqrt(u * u + v * v);
+            }
+        }
+
+        private static Sprite SchemeShapeSprite(string shape,
+            bool frame, float frameInner)
+        {
+            string key = shape + (frame ? "Frame" : "Fill")
+                + frameInner.ToString("F2");
+            Sprite cached;
+            if (schemeShapeCache.TryGetValue(key, out cached)
+                && cached != null)
+            {
+                return cached;
+            }
+            int s = 256;
+            Texture2D tex = NewStyleTexture(s, s);
+            Color[] px = new Color[s * s];
+            float c = s * 0.5f;
+            for (int y = 0; y < s; y++)
+            {
+                float v = ((y + 0.5f) - c) / c;
+                for (int x = 0; x < s; x++)
+                {
+                    float u = ((x + 0.5f) - c) / c;
+                    float m = SchemeShapeMetric(shape, u, v);
+                    float alpha;
+                    if (frame)
+                    {
+                        alpha = Mathf.Clamp01((m - frameInner) / 0.02f)
+                            * Mathf.Clamp01((1f - m) / 0.02f);
+                    }
+                    else
+                    {
+                        alpha = Mathf.Clamp01((0.98f - m) / 0.02f);
+                    }
+                    px[y * s + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            Sprite sprite = Sprite.Create(tex,
+                new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f),
+                100f, 0, SpriteMeshType.FullRect);
+            schemeShapeCache[key] = sprite;
+            return sprite;
+        }
+
+        private static Image EnsureSchemeOverlay(GameObject root,
+            string childName)
+        {
+            Transform existing = root.transform.Find(childName);
+            GameObject go;
+            if (existing != null)
+            {
+                go = existing.gameObject;
+            }
+            else
+            {
+                go = new GameObject(childName);
+                go.transform.SetParent(root.transform, false);
+                Image created = go.AddComponent<Image>();
+                created.raycastTarget = false;
+                RectTransform rect = go.GetComponent<RectTransform>();
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = Vector2.zero;
+                rect.offsetMax = Vector2.zero;
+            }
+            return go.GetComponent<Image>();
+        }
+
+        private void SnapshotSchemeStyleOriginals()
+        {
+            if (schemeStyleSnapshotTaken)
+            {
+                return;
+            }
+            schemeStyleSnapshotTaken = true;
+            for (int i = 0; i < schemeStyledButtons.Count; i++)
+            {
+                GameObject root = schemeStyledButtons[i];
+                if (root == null) continue;
+                Text label = root.GetComponentInChildren<Text>();
+                if (label != null
+                    && !schemeOriginalLabelColors.ContainsKey(root))
+                {
+                    schemeOriginalLabelColors[root] = label.color;
+                }
+            }
+            if (speedSliderTrackRect != null)
+            {
+                Image img = speedSliderTrackRect.GetComponent<Image>();
+                if (img != null) schemeOrigSliderTrack = img.color;
+            }
+            if (speedSliderFillRect != null)
+            {
+                Image img = speedSliderFillRect.GetComponent<Image>();
+                if (img != null) schemeOrigSliderFill = img.color;
+            }
+            if (speedSliderKnobRect != null)
+            {
+                Image img = speedSliderKnobRect.GetComponent<Image>();
+                if (img != null) schemeOrigSliderKnob = img.color;
+            }
+            if (speedSliderLabel != null)
+            {
+                schemeOrigSliderLabel = speedSliderLabel.color;
+            }
+        }
+
+        private static bool IsSchemePrimaryButton(string name)
+        {
+            return name == "FireButton" || name == "SecFireButton"
+                || name == "BoostButton" || name == "MissileButton"
+                || name == "LockButton" || name == "EnergyButton";
+        }
+
+        /// <summary>v581: apply a scheme's button style (or
+        /// restore Groundfire exactly). Called from
+        /// ApplyControlScheme on pick and on Awake restore;
+        /// safe before BuildUI finishes (null-guarded, and
+        /// the registry only holds built buttons).</summary>
+        private void ApplySchemeButtonStyles(ControlScheme scheme)
+        {
+            SnapshotSchemeStyleOriginals();
+            bool groundfire = scheme == ControlScheme.Groundfire;
+            SchemeStyle st = StyleForScheme(scheme);
+            for (int i = 0; i < schemeStyledButtons.Count; i++)
+            {
+                GameObject root = schemeStyledButtons[i];
+                if (root == null) continue;
+                Image fill = EnsureSchemeOverlay(root, "SchemeFill");
+                Image frame = EnsureSchemeOverlay(root, "SchemeFrame");
+                Text label = root.GetComponentInChildren<Text>();
+                if (groundfire)
+                {
+                    fill.gameObject.SetActive(false);
+                    frame.gameObject.SetActive(false);
+                    Color orig;
+                    if (label != null
+                        && schemeOriginalLabelColors.TryGetValue(
+                            root, out orig))
+                    {
+                        label.color = orig;
+                    }
+                    CanvasGroup group =
+                        root.GetComponent<CanvasGroup>();
+                    if (group != null) group.alpha = 1f;
+                    continue;
+                }
+                bool primary = IsSchemePrimaryButton(root.name);
+                // STOP / SELF DESTRUCT keep their safety faces
+                // (red octagon / hazard ring): scheme frame
+                // only, no fill over them, label untouched.
+                bool safety = root.name == "StopButton"
+                    || root.name == "SelfDestructButton";
+                Color fillColor = primary ? st.PrimaryFill : st.Fill;
+                Color edgeColor = primary ? st.PrimaryEdge : st.Edge;
+                Color labelColor = primary
+                    ? st.PrimaryLabel : st.Label;
+                // Scheme accents the spec calls out.
+                if (scheme == ControlScheme.GalaxyOnFire3
+                    && root.name == "BoostButton")
+                {
+                    fillColor = new Color(0.31f, 0.89f, 1f, 0.18f);
+                    edgeColor = new Color(0.31f, 0.89f, 1f, 1f);
+                    labelColor = Color.white;
+                }
+                if (scheme == ControlScheme.SpaceCommander
+                    && root.name == "BrakeButton")
+                {
+                    fillColor = new Color(0.45f, 0.08f, 0.08f, 0.75f);
+                    edgeColor = new Color(1f, 0.30f, 0.25f, 1f);
+                    labelColor = Color.white;
+                }
+                if (scheme == ControlScheme.CrashDrive2
+                    && root.name == "BoostButton")
+                {
+                    // Nitro pedal.
+                    fillColor = new Color(1f, 0.55f, 0.15f, 0.55f);
+                }
+                if (scheme == ControlScheme.CrashDrive2
+                    && root.name == "BrakeButton")
+                {
+                    fillColor = new Color(0.85f, 0.25f, 0.20f, 0.45f);
+                }
+                fill.sprite = SchemeShapeSprite(st.Shape, false,
+                    st.FrameInner);
+                fill.color = fillColor;
+                fill.gameObject.SetActive(!safety);
+                frame.sprite = SchemeShapeSprite(st.Shape, true,
+                    st.FrameInner);
+                frame.color = edgeColor;
+                frame.gameObject.SetActive(true);
+                if (label != null && !safety
+                    && root.name != "KahdorButton")
+                {
+                    // KAHDOR's label colour is poll-owned
+                    // (red at 0 cells) — never fight it.
+                    label.color = labelColor;
+                    label.transform.SetAsLastSibling();
+                }
+            }
+            // Speed slider recoloured per scheme only;
+            // visibility (incl. HIDE BUTTONS hiding it) and
+            // the fraction logic are untouched.
+            if (speedSliderTrackRect != null)
+            {
+                Image img = speedSliderTrackRect.GetComponent<Image>();
+                if (img != null)
+                {
+                    img.color = groundfire
+                        ? schemeOrigSliderTrack
+                        : new Color(st.SliderFill.r, st.SliderFill.g,
+                            st.SliderFill.b, 0.35f);
+                }
+            }
+            if (speedSliderFillRect != null)
+            {
+                Image img = speedSliderFillRect.GetComponent<Image>();
+                if (img != null)
+                {
+                    img.color = groundfire
+                        ? schemeOrigSliderFill : st.SliderFill;
+                }
+            }
+            if (speedSliderLabel != null)
+            {
+                speedSliderLabel.color = groundfire
+                    ? schemeOrigSliderLabel : st.SliderLabel;
+            }
+            // Sticks tinted per scheme (both sticks; the
+            // right stick only shows in GoF3 as before).
+            ApplyStickTint(joystickRingRect, joystickKnobRect,
+                groundfire, st);
+            ApplyStickTint(rightStickRingRect, rightStickKnobRect,
+                groundfire, st);
+        }
+
+        private static void ApplyStickTint(RectTransform ring,
+            RectTransform knob, bool groundfire, SchemeStyle st)
+        {
+            if (ring != null)
+            {
+                Image img = ring.GetComponent<Image>();
+                if (img != null)
+                {
+                    img.color = groundfire ? Color.white : st.StickTint;
+                }
+            }
+            if (knob != null)
+            {
+                Image img = knob.GetComponent<Image>();
+                if (img != null)
+                {
+                    img.color = groundfire ? Color.white : st.KnobTint;
+                }
+            }
+        }
+
+        // v581: disabled tap buttons dim as a whole in a
+        // styled scheme (the overlay would otherwise keep
+        // them looking live); Groundfire alpha stays 1.
+        private void UpdateSchemeStyleStates()
+        {
+            if (CurrentControlScheme == ControlScheme.Groundfire)
+            {
+                return;
+            }
+            for (int i = 0; i < schemeStyledButtons.Count; i++)
+            {
+                GameObject root = schemeStyledButtons[i];
+                if (root == null || !root.activeInHierarchy)
+                {
+                    continue;
+                }
+                Button button = root.GetComponent<Button>();
+                if (button == null) continue;
+                CanvasGroup group = root.GetComponent<CanvasGroup>();
+                if (group == null)
+                {
+                    group = root.AddComponent<CanvasGroup>();
+                }
+                group.alpha = button.interactable ? 1f : 0.45f;
+            }
         }
 
         private void SetSpeedSliderVisible(bool visible)
@@ -1752,6 +2243,14 @@ namespace Groundfire
         private Text secToggleLabel;
         private string lastSecToggleDefaultId;
         private int lastSecToggleVersion = -1;
+        // v581: label cache also keys on the vehicle, the
+        // active slot set and the cycle's slot ids, so a
+        // mode transition (Space/Sky/Ground/Underwater;
+        // Dune/mine = Ground) re-filters the label at once
+        // even if the default id and Version look the same.
+        private string lastSecToggleVehicleKey;
+        private SlotEnvironment lastSecToggleEnv;
+        private string lastSecToggleCycleIds;
         // 2026-12-08 (build #262, Jesse): WINGMEN — the tap button
         // that opens the wingman command popup (the five GoF2
         // orders). Hidden when the player owns 0 wingmen (same
@@ -2184,6 +2683,7 @@ namespace Groundfire
             {
                 return;
             }
+            UpdateSchemeStyleStates(); // v581 disabled dimming
             // 2026-12-02 (Jesse): HIDE BUTTONS reconciliation —
             // the flag is the single source of truth. If any
             // hideable button's real state disagrees with it (a
@@ -5094,16 +5594,31 @@ namespace Groundfire
         /// default on the next trigger, so the next MISSILE tap /
         /// SEC FIRE hold tick fires the newly selected weapon. The
         /// label refreshes at once below (and the Update poll
-        /// re-reads it anyway when the Version changes).</summary>
+        /// re-reads it anyway when the Version changes).
+        /// v581 (Jesse, 2026-12-27): the cycle is
+        /// WeaponLoadoutStore.CycleSecondarySlots for the
+        /// CURRENT set — every fitted secondary appropriate
+        /// to the current category/mode (Space/Sky/Ground/
+        /// Underwater; Dune/mine read Ground), all-purpose
+        /// included, purpose-mismatched excluded, no cap
+        /// (unlimited secondaries). With no stored default
+        /// the effective selection is the cycle's first
+        /// (what the label shows and SEC FIRE starts at), so
+        /// a tap advances from there and wraps through ALL
+        /// of them back to the first. A toast names the
+        /// pick and its place in the cycle ("Secondary
+        /// 3/9: ...") so the full cycle is visible.</summary>
         private void OnSecToggleTapped()
         {
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
-            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(key);
+            List<WeaponSlot> slots =
+                WeaponLoadoutStore.CycleSecondarySlots(key);
             if (slots == null || slots.Count == 0)
             {
                 return;
             }
-            string current = WeaponLoadoutStore.GetDefaultSecondary(key);
+            string current =
+                WeaponLoadoutStore.GetDefaultSecondary(key);
             int idx = 0;
             for (int i = 0; i < slots.Count; i++)
             {
@@ -5113,15 +5628,21 @@ namespace Groundfire
                     break;
                 }
             }
-            // GetDefaultSecondary already falls back to the first
-            // fitted secondary, so current is a fitted id and idx
-            // is its slot; the next slot wraps around. One fitted
-            // secondary: (0 + 1) % 1 = 0 — stays on it.
-            string next = slots[(idx + 1) % slots.Count].id;
+            int nextIdx = (idx + 1) % slots.Count;
+            string next = slots[nextIdx].id;
             WeaponLoadoutStore.SetDefaultSecondary(key, next);
             AudioManager.PlayClick();
             lastSecToggleDefaultId = null;
             UpdateSecToggleButton();
+            if (HUD.IsCreated && HUD.Instance != null)
+            {
+                WeaponDef def = WeaponCatalogue.Find(next);
+                HUD.Instance.ShowMessage("Secondary "
+                    + (nextIdx + 1) + "/" + slots.Count + ": "
+                    + (def != null ? def.Name : next)
+                    + " (" + SlotEnvironments.Label(
+                        SlotEnvironments.Current) + ")", 1.5f);
+            }
         }
 
         /// <summary>2026-12-07 (build #239, Jesse): SEC TOGGLE
@@ -5132,7 +5653,12 @@ namespace Groundfire
         /// loadout Version changes (fitting / unfitting / buying
         /// all bump Version, so a loadout change updates the
         /// label at once). Runs every frame from Update, after
-        /// the IsVisible early return — like the FLY / LOOK polls.</summary>
+        /// the IsVisible early return — like the FLY / LOOK polls.
+        /// v581: reads the current set's cycle (see
+        /// OnSecToggleTapped) and re-reads on vehicle / set /
+        /// cycle-list change too, so switching mode re-filters
+        /// at once; a stored default that is not in the new
+        /// set's cycle falls back to that cycle's first.</summary>
         private void UpdateSecToggleButton()
         {
             if (secToggleButtonObj == null)
@@ -5140,7 +5666,9 @@ namespace Groundfire
                 return;
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
-            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(key);
+            SlotEnvironment env = SlotEnvironments.Current;
+            List<WeaponSlot> slots =
+                WeaponLoadoutStore.CycleSecondarySlots(key, env);
             // 2026-12-25 (Jesse): shown in every scheme incl.
             // GoF3 — no function lost to a scheme.
             bool show = slots != null && slots.Count > 0;
@@ -5150,16 +5678,29 @@ namespace Groundfire
             }
             if (!show)
             {
+                lastSecToggleCycleIds = null;
                 return;
+            }
+            string cycleIds = "";
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (i > 0) cycleIds += "|";
+                cycleIds += slots[i].id;
             }
             string defId = WeaponLoadoutStore.GetDefaultSecondary(key);
             if (defId == lastSecToggleDefaultId
-                && WeaponLoadoutStore.Version == lastSecToggleVersion)
+                && WeaponLoadoutStore.Version == lastSecToggleVersion
+                && key == lastSecToggleVehicleKey
+                && env == lastSecToggleEnv
+                && cycleIds == lastSecToggleCycleIds)
             {
                 return;
             }
             lastSecToggleDefaultId = defId;
             lastSecToggleVersion = WeaponLoadoutStore.Version;
+            lastSecToggleVehicleKey = key;
+            lastSecToggleEnv = env;
+            lastSecToggleCycleIds = cycleIds;
             string name = null;
             if (!string.IsNullOrEmpty(defId))
             {
@@ -14352,6 +14893,7 @@ namespace Groundfire
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             FitButtonToLabel(go, 120f, ButtonLabelPad);
+            schemeStyledButtons.Add(go); // v581 scheme styles
             return go;
         }
 
@@ -14381,6 +14923,7 @@ namespace Groundfire
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             FitButtonToLabel(go, 120f, ButtonLabelPad);
+            schemeStyledButtons.Add(go); // v581 scheme styles
             return button;
         }
 
@@ -14943,6 +15486,7 @@ namespace Groundfire
             }
             SpecialManeuver captured = def.Kind;
             button.onClick.AddListener(delegate { OnManeuverOptionTapped(captured); });
+            schemeStyledButtons.Add(go); // v581 scheme styles
             go.SetActive(false);
             return button;
         }

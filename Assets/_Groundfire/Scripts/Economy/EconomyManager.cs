@@ -31,15 +31,24 @@ namespace Groundfire
         // VehicleData.Get(id).WithUpgrades(save).CargoCapacity is the
         // single source of truth for the DESIGN.md section 2/3 numbers.
 
+        /// <summary>v581 (Jesse): every item in cargo is
+        /// 1 t per 1 quantity — a commodity unit, a recovered
+        /// weapon / equipment / turret copy, a mined /
+        /// harvested / fish / spice unit. Cargo weight is
+        /// therefore the total quantity in the hold.</summary>
+        public const int CargoTonsPerItem = 1;
+
         private readonly Dictionary<CommodityId, int> cargo = new Dictionary<CommodityId, int>();
 
         // Build #471 (Jesse): weapon / equipment copies the
-        // tractor beam pulled in ride in the hold at their
-        // drop tonnage — "if the tractor beam does pull in
-        // something, the cargo should reflect it" (his video:
-        // cargo 4/45 t, a 26 t Black Hole recovered into the
-        // garage, cargo unchanged). One entry per recovered
-        // copy; the copy itself lives in the owned store.
+        // tractor beam pulled in ride in the hold — "if the
+        // tractor beam does pull in something, the cargo
+        // should reflect it". v581 (Jesse, 2026-12-27):
+        // "Each item in the cargo should only be 1 ton each
+        // per 1 quantity" — one entry per recovered copy at
+        // exactly 1 t, whatever tonnage an older build's
+        // drop or save recorded. The copy itself lives in
+        // the owned store.
         // The weight is released when that copy is sold,
         // stored at a station / the Kaamo Club, or fitted
         // (mounted gear is not cargo; unequipping later puts
@@ -168,7 +177,7 @@ namespace Groundfire
                 {
                     isWeapon = e.isWeapon,
                     id = e.id,
-                    tons = e.tons
+                    tons = CargoTonsPerItem
                 });
             }
         }
@@ -178,7 +187,11 @@ namespace Groundfire
         /// copy was sold / stored under an older build (or a
         /// hand-edited save) must not weigh the hold down
         /// forever. Old saves have no list: nothing looted,
-        /// gear recovered before #471 stays weightless.</summary>
+        /// gear recovered before #471 stays weightless.
+        /// v581: every restored entry is recalculated to
+        /// 1 t per copy on load — the recorded tonnage is
+        /// ignored, no copy is deleted, and an overfull old
+        /// hold can only get lighter.</summary>
         private void LoadLootedFromSave(SaveData data)
         {
             lootedCargo.Clear();
@@ -193,8 +206,7 @@ namespace Groundfire
             for (int i = 0; i < data.lootedCargo.Count; i++)
             {
                 LootedCargoEntry e = data.lootedCargo[i];
-                if (e == null || string.IsNullOrEmpty(e.id)
-                    || e.tons <= 0)
+                if (e == null || string.IsNullOrEmpty(e.id))
                 {
                     continue;
                 }
@@ -211,7 +223,7 @@ namespace Groundfire
                 {
                     isWeapon = e.isWeapon,
                     id = e.id,
-                    tons = e.tons
+                    tons = CargoTonsPerItem
                 });
             }
         }
@@ -248,29 +260,27 @@ namespace Groundfire
         }
 
         /// <summary>Build #471: tons of the hold taken by
-        /// tractor-recovered weapon / equipment copies.</summary>
+        /// tractor-recovered weapon / equipment copies.
+        /// v581: 1 t per copy, so this is the copy
+        /// count.</summary>
         public int LootedCargoTons
         {
-            get
-            {
-                int tons = 0;
-                for (int i = 0; i < lootedCargo.Count; i++)
-                {
-                    tons += lootedCargo[i].tons;
-                }
-                return tons;
-            }
+            get { return lootedCargo.Count * CargoTonsPerItem; }
         }
 
         /// <summary>Build #471: the tractor beam recovered
         /// one weapon / equipment copy — it now occupies
-        /// tons of cargo until sold, stored or fitted.
+        /// cargo until sold, stored or fitted. v581:
+        /// exactly 1 t for the one copy; the tons argument
+        /// is kept for call-site compatibility and ignored,
+        /// so no caller can reintroduce per-item tonnage.
         /// Called by NpcCargoDrop.Collect only; buying and
-        /// storage take-back never call this.</summary>
+        /// storage take-back never call this, so bought /
+        /// fitted / taken-back gear takes no cargo.</summary>
         public void AddLootedCargo(bool isWeapon, string id,
             int tons)
         {
-            if (string.IsNullOrEmpty(id) || tons <= 0)
+            if (string.IsNullOrEmpty(id))
             {
                 return;
             }
@@ -278,40 +288,37 @@ namespace Groundfire
             {
                 isWeapon = isWeapon,
                 id = id,
-                tons = tons
+                tons = CargoTonsPerItem
             });
         }
 
         /// <summary>Build #471: release the cargo weight of
         /// up to copies recovered copies of one id (sold /
-        /// stored / fitted). Heaviest first, so selling one
-        /// of two recovered copies frees the most room.
-        /// Returns the tons freed; no entry (bought copy)
-        /// frees nothing.</summary>
+        /// stored / fitted). v581: each copy frees
+        /// exactly 1 t. Returns the tons freed; no entry
+        /// (bought copy) frees nothing.</summary>
         public int ReleaseLootedCargo(bool isWeapon, string id,
             int copies)
         {
             int freed = 0;
             for (int c = 0; c < copies; c++)
             {
-                int best = -1;
+                int found = -1;
                 for (int i = 0; i < lootedCargo.Count; i++)
                 {
                     if (lootedCargo[i].isWeapon == isWeapon
-                        && lootedCargo[i].id == id
-                        && (best < 0
-                            || lootedCargo[i].tons
-                                > lootedCargo[best].tons))
+                        && lootedCargo[i].id == id)
                     {
-                        best = i;
+                        found = i;
+                        break;
                     }
                 }
-                if (best < 0)
+                if (found < 0)
                 {
                     break;
                 }
-                freed += lootedCargo[best].tons;
-                lootedCargo.RemoveAt(best);
+                freed += CargoTonsPerItem;
+                lootedCargo.RemoveAt(found);
             }
             return freed;
         }
@@ -469,7 +476,7 @@ namespace Groundfire
 
         /// <summary>Build #471: everything in the hold —
         /// commodities plus tractor-recovered weapon /
-        /// equipment copies at their drop tonnage. HUD,
+        /// equipment copies at 1 t each (v581). HUD,
         /// hangar, tractor checks and capacity gates all
         /// read this, so a recovered item shows in the
         /// cargo count the moment it is pulled in.</summary>
@@ -487,7 +494,7 @@ namespace Groundfire
                 {
                     isWeapon = lootedCargo[i].isWeapon,
                     id = lootedCargo[i].id,
-                    tons = lootedCargo[i].tons
+                    tons = CargoTonsPerItem
                 });
             }
             return copy;
@@ -495,7 +502,8 @@ namespace Groundfire
 
         /// <summary>Build #472: tons of the hold taken by
         /// commodities alone (CargoUsed minus recovered
-        /// gear), for the Cargo tab breakdown.</summary>
+        /// gear), for the Cargo tab breakdown. v581:
+        /// 1 t per unit, so this is the unit count.</summary>
         public int CommodityCargoTons
         {
             get
@@ -503,12 +511,21 @@ namespace Groundfire
                 int tons = 0;
                 foreach (KeyValuePair<CommodityId, int> pair in cargo)
                 {
-                    tons += pair.Value;
+                    tons += pair.Value * CargoTonsPerItem;
                 }
                 return tons;
             }
         }
 
+        /// <summary>v581 (Jesse): cargo weight = total
+        /// quantity in the hold x 1 t — every commodity
+        /// unit plus every recovered gear copy. HUD, hangar
+        /// header, Ship Stats, Cargo/Store tabs, sell-all /
+        /// store-all quotes, tractor / mining / harvest /
+        /// fishing checks, storage takes, preset cargo swaps
+        /// and the overfull hangar block all read this (or
+        /// CargoFree / CargoOverfullBy), so they all follow
+        /// the 1 t rule from here.</summary>
         public int CargoUsed
         {
             get
@@ -516,7 +533,7 @@ namespace Groundfire
                 int used = LootedCargoTons;
                 foreach (KeyValuePair<CommodityId, int> pair in cargo)
                 {
-                    used += pair.Value;
+                    used += pair.Value * CargoTonsPerItem;
                 }
                 return used;
             }
@@ -555,10 +572,11 @@ namespace Groundfire
             get { int f = CargoFreeRaw; return f > 0 ? f : 0; }
         }
 
-        /// <summary>Build #470: indivisible pickup (weapon /
-        /// equipment drop) fits only if its whole tonnage fits
-        /// the free space minus tonnage other homing tractor
-        /// items have reserved. Exact fit counts.</summary>
+        /// <summary>Build #470: indivisible pickup fits only
+        /// if its whole quantity (1 t per unit, v581 — a
+        /// weapon / equipment copy is 1) fits the free space
+        /// minus quantity other homing tractor items have
+        /// reserved. Exact fit counts.</summary>
         public bool CanFitIndivisible(int tons, int reservedByOthers)
         {
             return tons >= 0 && tons <= CargoFree - reservedByOthers;

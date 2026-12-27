@@ -1393,6 +1393,18 @@ namespace Groundfire
                 // 2026-12-23 build #498 (v490): Jesse's original James Bond car mesh and texture as supplied (GLB), credited to Jesse / Made by Jesse, plus propellers/prop tubes from the rebuilt Bond car and wheel-well covers; otherwise original. Nose +Z, exhaust at the prop tubes — flame diameter 0.30 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "JamesBondLotusEspritOriginal", "JamesBondLotusEspritOriginal", 0.00373538f, 1.174f, 4.37f, 2.32f, 7.80f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.GreenRangerCar)
+            {
+                frontZ = 3.425f;
+                // v581 (Jesse, 2026-12-27): Green Ranger Car supplied by Jesse (GLB, no author in metadata), credited Jesse; original mesh/texture as supplied. Nose +Z (dragon head / low hood), rear wings -Z, twin rear exhausts — flame diameter 0.30 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "GreenRangerCar", "GreenRangerCar", 0.00343454f, 1.0026f, 2.9674f, 2.0053f, 6.85f, exhaustSettings, 0.30f);
+            }
+            else if (id == VehicleId.RedRangerCar)
+            {
+                frontZ = 3.425f;
+                // v581 (Jesse, 2026-12-27): Red Ranger Car supplied by Jesse (GLB, no author in metadata), credited Jesse; original mesh/texture as supplied. Nose +Z (lion head / low hood), rear spoiler -Z, twin rear exhausts — flame diameter 0.30 m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "RedRangerCar", "RedRangerCar", 0.00343454f, 0.8931f, 3.1451f, 1.7862f, 6.85f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.XWingT65B)
             {
                 frontZ = 6.250f;

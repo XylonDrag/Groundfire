@@ -821,7 +821,12 @@ namespace Groundfire
         HotWheels249 = 647,
         HotWheels250 = 648,
         // 2026-12-24 (Jesse): blue Hot Wheels shark car, his supplied model.
-        BlueShark = 649 }
+        BlueShark = 649,
+        // v581 (Jesse, 2026-12-27): Green / Red Ranger Cars,
+        // supplied by Jesse (original GLB mesh + texture as
+        // supplied, no author in metadata), credited Jesse.
+        GreenRangerCar = 650,
+        RedRangerCar = 651 }
 
     public static class WorldData
     {

@@ -27,6 +27,18 @@ namespace Groundfire
     /// Import scans those two subfolders, and also the chosen
     /// folder itself, so files dropped straight into it are found.
     ///
+    /// Build v581 (Jesse): equipment presets get their own
+    /// CHOOSE FOLDER. The preset folder is stored separately
+    /// (its own PlayerPrefs keys + persistable grant), so
+    /// changing it does not move the saves/mods folder. Until
+    /// a preset folder is chosen, the shared external folder
+    /// above is used, so existing setups keep working. Preset
+    /// exports go straight into the chosen preset folder
+    /// itself (exact folder, no subfolder); preset import
+    /// lists that folder first and also the older
+    /// Groundfire/Presets subfolder inside it, so exports
+    /// made by earlier builds are still found.
+    ///
     /// Validation before anything is written: saves must pass
     /// SaveSystem.TryValidateSaveJson; mod zips must open as a zip
     /// and contain a mesh (.obj/.aem/.glb) with no path-traversal
@@ -45,6 +57,10 @@ namespace Groundfire
 
         private const string TreeUriKey = "externalFolderTreeUri";
         private const string FolderNameKey = "externalFolderName";
+        private const string PresetTreeUriKey =
+            "presetFolderTreeUri";
+        private const string PresetFolderNameKey =
+            "presetFolderName";
         private const string BridgeClass = "com.jesse.groundfire.saf.SafBridge";
 
         public class Entry
@@ -86,26 +102,76 @@ namespace Groundfire
         /// </summary>
         public static bool FolderReady
         {
+            get { return TreeReady(TreeUri); }
+        }
+
+        private static bool TreeReady(string treeUri)
+        {
+            if (!IsSupported || string.IsNullOrEmpty(treeUri))
+            {
+                return false;
+            }
+            try
+            {
+                using (AndroidJavaClass bridge = new AndroidJavaClass(BridgeClass))
+                using (AndroidJavaObject activity = UnityActivity())
+                {
+                    return bridge.CallStatic<bool>(
+                        "hasPersistedPermission", activity, treeUri);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[ExternalFolder] Permission check failed: " + e.Message);
+                return false;
+            }
+        }
+
+        // ---------- preset folder (v581, Jesse) ----------
+
+        /// <summary>True once the player has picked a folder
+        /// specifically for equip presets.</summary>
+        public static bool HasPresetFolderChoice
+        {
             get
             {
-                if (!IsSupported || !HasFolder)
+                return !string.IsNullOrEmpty(
+                    PlayerPrefs.GetString(PresetTreeUriKey, ""));
+            }
+        }
+
+        /// <summary>Folder preset import/export actually use:
+        /// the preset folder if one was chosen, otherwise the
+        /// shared external folder.</summary>
+        private static string PresetTreeUri
+        {
+            get
+            {
+                string uri = PlayerPrefs.GetString(
+                    PresetTreeUriKey, "");
+                return string.IsNullOrEmpty(uri) ? TreeUri : uri;
+            }
+        }
+
+        public static bool PresetFolderReady
+        {
+            get { return TreeReady(PresetTreeUri); }
+        }
+
+        /// <summary>Display name of the folder presets use, or
+        /// "" if none is chosen at all.</summary>
+        public static string PresetFolderDisplayName
+        {
+            get
+            {
+                if (HasPresetFolderChoice)
                 {
-                    return false;
+                    string name = PlayerPrefs.GetString(
+                        PresetFolderNameKey, "");
+                    return string.IsNullOrEmpty(name)
+                        ? "chosen folder" : name;
                 }
-                try
-                {
-                    using (AndroidJavaClass bridge = new AndroidJavaClass(BridgeClass))
-                    using (AndroidJavaObject activity = UnityActivity())
-                    {
-                        return bridge.CallStatic<bool>(
-                            "hasPersistedPermission", activity, TreeUri);
-                    }
-                }
-                catch (Exception e)
-                {
-                    Debug.LogWarning("[ExternalFolder] Permission check failed: " + e.Message);
-                    return false;
-                }
+                return HasFolder ? FolderDisplayName : "";
             }
         }
 
@@ -121,6 +187,8 @@ namespace Groundfire
         // ---------- folder picking ----------
 
         private static Action<bool, string> pendingPickCallback;
+        private static string pendingPickUriKey;
+        private static string pendingPickNameKey;
         private static long pickStampBefore;
         private static float pickDeadline;
 
@@ -132,6 +200,23 @@ namespace Groundfire
         /// stamp the picker activity records.
         /// </summary>
         public static void PickFolder(Action<bool, string> callback)
+        {
+            PickFolderFor(callback, TreeUriKey, FolderNameKey);
+        }
+
+        /// <summary>v581 (Jesse): same system folder picker,
+        /// stored as the equip-preset folder only. Cancelling
+        /// writes nothing, so the previous folder stands.</summary>
+        public static void PickPresetFolder(
+            Action<bool, string> callback)
+        {
+            PickFolderFor(callback, PresetTreeUriKey,
+                PresetFolderNameKey);
+        }
+
+        private static void PickFolderFor(
+            Action<bool, string> callback, string uriKey,
+            string nameKey)
         {
             if (!IsSupported)
             {
@@ -149,6 +234,8 @@ namespace Groundfire
                     pickStampBefore = bridge.CallStatic<long>(
                         "lastPickStamp", activity);
                     pendingPickCallback = callback;
+                    pendingPickUriKey = uriKey;
+                    pendingPickNameKey = nameKey;
                     pickDeadline = Time.realtimeSinceStartup + 180f;
                     PickRunner.Ensure();
                     bridge.CallStatic("pickFolder", activity);
@@ -158,6 +245,8 @@ namespace Groundfire
             {
                 Debug.LogWarning("[ExternalFolder] Picker failed: " + e.Message);
                 pendingPickCallback = null;
+                pendingPickUriKey = null;
+                pendingPickNameKey = null;
                 if (callback != null)
                 {
                     callback(false, "Folder picker unavailable on this device.");
@@ -215,11 +304,17 @@ namespace Groundfire
                         }
                         string name = bridge.CallStatic<string>(
                             "displayName", activity, uri);
-                        PlayerPrefs.SetString(TreeUriKey, uri);
-                        PlayerPrefs.SetString(FolderNameKey,
+                        PlayerPrefs.SetString(
+                            pendingPickUriKey ?? TreeUriKey, uri);
+                        PlayerPrefs.SetString(
+                            pendingPickNameKey ?? FolderNameKey,
                             string.IsNullOrEmpty(name) ? "chosen folder" : name);
                         PlayerPrefs.Save();
-                        Finish(true, FolderDisplayName);
+                        Finish(true,
+                            PlayerPrefs.GetString(
+                                pendingPickNameKey
+                                    ?? FolderNameKey,
+                                "chosen folder"));
                     }
                 }
                 catch (Exception e)
@@ -233,6 +328,8 @@ namespace Groundfire
             {
                 Action<bool, string> callback = pendingPickCallback;
                 pendingPickCallback = null;
+                pendingPickUriKey = null;
+                pendingPickNameKey = null;
                 if (callback != null)
                 {
                     callback(ok, message);
@@ -244,8 +341,14 @@ namespace Groundfire
 
         public static List<Entry> ListEntries(string subFolder)
         {
+            return ListEntriesIn(TreeUri, subFolder);
+        }
+
+        private static List<Entry> ListEntriesIn(string treeUri,
+            string subFolder)
+        {
             List<Entry> entries = new List<Entry>();
-            if (!FolderReady)
+            if (!TreeReady(treeUri))
             {
                 return entries;
             }
@@ -255,7 +358,7 @@ namespace Groundfire
                 using (AndroidJavaObject activity = UnityActivity())
                 {
                     string raw = bridge.CallStatic<string>(
-                        "listEntries", activity, TreeUri, subFolder ?? "");
+                        "listEntries", activity, treeUri, subFolder ?? "");
                     if (string.IsNullOrEmpty(raw))
                     {
                         return entries;
@@ -299,7 +402,13 @@ namespace Groundfire
 
         public static bool Exists(string subFolder, string name)
         {
-            if (!FolderReady)
+            return ExistsIn(TreeUri, subFolder, name);
+        }
+
+        private static bool ExistsIn(string treeUri,
+            string subFolder, string name)
+        {
+            if (!TreeReady(treeUri))
             {
                 return false;
             }
@@ -309,7 +418,7 @@ namespace Groundfire
                 using (AndroidJavaObject activity = UnityActivity())
                 {
                     return bridge.CallStatic<bool>(
-                        "exists", activity, TreeUri, subFolder ?? "", name);
+                        "exists", activity, treeUri, subFolder ?? "", name);
                 }
             }
             catch (Exception e)
@@ -322,7 +431,15 @@ namespace Groundfire
         public static bool Write(string subFolder, string name, string mime,
             byte[] data, bool overwrite)
         {
-            if (!FolderReady || data == null)
+            return WriteTo(TreeUri, subFolder, name, mime, data,
+                overwrite);
+        }
+
+        private static bool WriteTo(string treeUri,
+            string subFolder, string name, string mime,
+            byte[] data, bool overwrite)
+        {
+            if (!TreeReady(treeUri) || data == null)
             {
                 return false;
             }
@@ -331,7 +448,7 @@ namespace Groundfire
                 using (AndroidJavaClass bridge = new AndroidJavaClass(BridgeClass))
                 using (AndroidJavaObject activity = UnityActivity())
                 {
-                    return bridge.CallStatic<bool>("writeFile", activity, TreeUri,
+                    return bridge.CallStatic<bool>("writeFile", activity, treeUri,
                         subFolder ?? "", name, mime, data, overwrite);
                 }
             }
@@ -344,7 +461,13 @@ namespace Groundfire
 
         public static byte[] Read(string subFolder, string name)
         {
-            if (!FolderReady)
+            return ReadFrom(TreeUri, subFolder, name);
+        }
+
+        private static byte[] ReadFrom(string treeUri,
+            string subFolder, string name)
+        {
+            if (!TreeReady(treeUri))
             {
                 return null;
             }
@@ -354,7 +477,7 @@ namespace Groundfire
                 using (AndroidJavaObject activity = UnityActivity())
                 {
                     return bridge.CallStatic<byte[]>(
-                        "readFile", activity, TreeUri, subFolder ?? "", name);
+                        "readFile", activity, treeUri, subFolder ?? "", name);
                 }
             }
             catch (Exception e)
@@ -620,15 +743,17 @@ namespace Groundfire
         // ---------- equip presets ----------
 
         /// <summary>Exports every equip preset as one JSON file
-        /// into the Presets subfolder. Overwrite is the caller's
-        /// confirmation, same rule as saves and mods.</summary>
+        /// straight into the chosen preset folder itself (v581:
+        /// exact folder, no subfolder). Overwrite is the
+        /// caller's confirmation, same rule as saves and
+        /// mods.</summary>
         public static bool ExportPresets(bool overwrite,
             out string message)
         {
             message = null;
-            if (!FolderReady)
+            if (!PresetFolderReady)
             {
-                message = "Choose an external folder first.";
+                message = "Choose a preset folder first.";
                 return false;
             }
             if (EquipPresetStore.Presets.Count == 0)
@@ -640,33 +765,43 @@ namespace Groundfire
             byte[] bytes = Encoding.UTF8.GetBytes(
                 EquipPresetStore.ExportJson());
             string name = EquipPresetStore.ExportFileName;
-            if (!Write(PresetsSubFolder, name, "application/json",
-                    bytes, overwrite))
+            if (!WriteTo(PresetTreeUri, "", name,
+                    "application/json", bytes, overwrite))
             {
-                message = Exists(PresetsSubFolder, name)
-                        && !overwrite
+                message = PresetExportExists() && !overwrite
                     ? name + " already exists in "
-                        + FolderDisplayName + "/" + PresetsSubFolder
-                        + "."
+                        + PresetFolderDisplayName + "."
                     : "Export of " + name + " failed.";
                 return false;
             }
             message = "Exported " + EquipPresetStore.Presets.Count
-                + " preset(s) to " + FolderDisplayName + "/"
-                + PresetsSubFolder + "/" + name + ".";
+                + " preset(s) to " + PresetFolderDisplayName
+                + "/" + name + ".";
             return true;
         }
 
+        /// <summary>True when the preset export file already
+        /// sits in the chosen preset folder itself.</summary>
+        public static bool PresetExportExists()
+        {
+            return ExistsIn(PresetTreeUri, "",
+                EquipPresetStore.ExportFileName);
+        }
+
         /// <summary>Valid preset files available to import: the
-        /// Presets subfolder first, then the chosen folder
-        /// itself. Files that do not parse as presets (saves
-        /// dropped in the folder, for example) are not shown.</summary>
+        /// chosen preset folder itself first (where v581+
+        /// exports land), then the older Groundfire/Presets
+        /// subfolder inside it, so earlier exports are still
+        /// found. Files that do not parse as presets (saves
+        /// dropped in the folder, for example) are not
+        /// shown.</summary>
         public static List<Entry> ListImportablePresets()
         {
             List<Entry> result = new List<Entry>();
             List<Entry> candidates = new List<Entry>();
-            candidates.AddRange(ListEntries(PresetsSubFolder));
-            candidates.AddRange(ListEntries(""));
+            candidates.AddRange(ListEntriesIn(PresetTreeUri, ""));
+            candidates.AddRange(ListEntriesIn(PresetTreeUri,
+                PresetsSubFolder));
             for (int i = 0; i < candidates.Count; i++)
             {
                 Entry entry = candidates[i];
@@ -691,7 +826,8 @@ namespace Groundfire
         {
             parsed = null;
             error = null;
-            byte[] bytes = Read(entry.SubFolder, entry.Name);
+            byte[] bytes = ReadFrom(PresetTreeUri,
+                entry.SubFolder, entry.Name);
             if (bytes == null || bytes.Length == 0)
             {
                 error = "could not read " + entry.Name;

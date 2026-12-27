@@ -858,6 +858,26 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.70f, 0.34f, -3.95f), new Vector3(-0.70f, 0.34f, -3.95f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.34f, -4.10f), new Vector3(-0.70f, 0.34f, -4.10f) },
                     };
+                case VehicleId.GreenRangerCar:
+                    // v581: computed defaults (source GLB has no hardpoints) from converted bounds 2.9674 W x 2.0053 H x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof/rear deck below the wings, engines/exhaust at the rear.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.05f, 1.05f, 2.35f), new Vector3(-1.05f, 1.05f, 2.35f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.42f, 0.95f, -0.60f), new Vector3(-1.42f, 0.95f, -0.60f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 1.75f, -0.20f), new Vector3(0f, 1.55f, -2.00f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.65f, 0.35f, -3.30f), new Vector3(-0.65f, 0.35f, -3.30f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.65f, 0.35f, -3.45f), new Vector3(-0.65f, 0.35f, -3.45f) },
+                    };
+                case VehicleId.RedRangerCar:
+                    // v581: computed defaults (source GLB has no hardpoints) from converted bounds 3.1451 W x 1.7862 H x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof/rear deck, engines/exhaust at the rear.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.10f, 0.95f, 2.35f), new Vector3(-1.10f, 0.95f, 2.35f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.50f, 0.85f, -0.60f), new Vector3(-1.50f, 0.85f, -0.60f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 1.84f, -0.30f), new Vector3(0f, 1.45f, -2.10f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.70f, 0.32f, -3.30f), new Vector3(-0.70f, 0.32f, -3.30f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.32f, -3.45f), new Vector3(-0.70f, 0.32f, -3.45f) },
+                    };
                 case VehicleId.OscarMayerWienermobile:
                     // 2026-12-19 build #415: computed defaults (source GLB has no hardpoints) from converted bounds 3.74 W x 3.56 H x 8.23 L m, y from ground: primaries on the front bun flanks, secondaries on the mid flanks, turrets on the wiener roof, engines/exhaust at the twin rear bun pipes.
                     return new HardpointSet

@@ -915,12 +915,17 @@ namespace Groundfire
         /// entry cannot launch — it is skipped, not crashed on.</summary>
         private List<WeaponDef> FittedSecondaryDefs()
         {
-            List<string> ids = WeaponLoadoutStore.FittedSecondaries(
-                WeaponLoadoutStore.KeyForCurrentVehicle());
+            // v581: the current set's cycle only (see
+            // WeaponLoadoutStore.CycleSecondarySlots) — the
+            // hold gate must not count a purpose-mismatched
+            // or zero-ammo secondary the toggle cannot show.
+            List<WeaponSlot> slots =
+                WeaponLoadoutStore.CycleSecondarySlots(
+                    WeaponLoadoutStore.KeyForCurrentVehicle());
             List<WeaponDef> defs = new List<WeaponDef>();
-            for (int i = 0; i < ids.Count; i++)
+            for (int i = 0; i < slots.Count; i++)
             {
-                WeaponDef def = WeaponCatalogue.Find(ids[i]);
+                WeaponDef def = WeaponCatalogue.Find(slots[i].id);
                 if (def != null)
                 {
                     defs.Add(def);
@@ -935,7 +940,7 @@ namespace Groundfire
         /// cycle step, not five). Nulls skipped, as above.</summary>
         private List<WeaponDef> FittedSecondarySlotDefs()
         {
-            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(
+            List<WeaponSlot> slots = WeaponLoadoutStore.CycleSecondarySlots(
                 WeaponLoadoutStore.KeyForCurrentVehicle());
             List<WeaponDef> defs = new List<WeaponDef>();
             for (int i = 0; i < slots.Count; i++)
@@ -957,7 +962,7 @@ namespace Groundfire
         /// fitted.</summary>
         private int DefaultSecondarySlotIndex()
         {
-            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(
+            List<WeaponSlot> slots = WeaponLoadoutStore.CycleSecondarySlots(
                 WeaponLoadoutStore.KeyForCurrentVehicle());
             if (slots.Count == 0)
             {
@@ -984,8 +989,11 @@ namespace Groundfire
         /// quantities do not.</summary>
         private string SecondarySlotIdsKey(string key)
         {
-            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(key);
-            string joined = "";
+            List<WeaponSlot> slots = WeaponLoadoutStore.CycleSecondarySlots(key);
+            // v581: the set is part of the key, so a mode
+            // transition re-syncs the cycle to that set's
+            // stored default even if the ids happen to match.
+            string joined = (int)SlotEnvironments.Current + ":";
             for (int i = 0; i < slots.Count; i++)
             {
                 if (i > 0)

@@ -181,6 +181,35 @@ namespace Groundfire
             }
         }
 
+        /// <summary>v581: calibrated gyro tilt is driving
+        /// (manual GYROSCOPE in any scheme, or a tilt scheme).
+        /// Touch only; editor keyboard never reports gyro.</summary>
+        public static bool GyroSteeringActive
+        {
+            get
+            {
+                if (!UsingTouch) return false;
+                MobileControls controls = TouchControls;
+                return controls != null && controls.GyroSteeringActive;
+            }
+        }
+
+        /// <summary>v581: gyro sky pitch, -1..1, + = climb
+        /// (tilt back climbs, tilt forward descends, level =
+        /// 0; see MobileControls.GyroSkyPitch). Read by
+        /// VehicleController's sky pitch block only — ground
+        /// throttle / space / dive keep Throttle.</summary>
+        public static float GyroSkyPitch
+        {
+            get
+            {
+                if (!UsingTouch) return 0f;
+                MobileControls controls = TouchControls;
+                return controls != null
+                    ? Mathf.Clamp(controls.GyroSkyPitch, -1f, 1f) : 0f;
+            }
+        }
+
         /// <summary>2026-11-30 (Jesse): GoF2-style speed slider — 0..1
         /// fraction of top speed. Touch: MobileControls owns the value
         /// (one per mode — fly 0.6, dive 0.4, ground 1.0 by default,

@@ -252,6 +252,8 @@ namespace Groundfire
             if (id == VehicleId.OscarMayerWienermobile
                 || id == VehicleId.JamesBondLotusEsprit
                 || id == VehicleId.JamesBondLotusEspritOriginal
+                || id == VehicleId.GreenRangerCar
+                || id == VehicleId.RedRangerCar
                 || id == VehicleId.XWingT65B
                 || id == VehicleId.TieFighter)
             {

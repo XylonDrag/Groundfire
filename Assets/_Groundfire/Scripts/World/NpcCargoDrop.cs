@@ -19,9 +19,12 @@ namespace Groundfire
     ///
     /// Rules as built:
     ///   - Contents rolled at death (the NPC "carried" it):
-    ///     1-50 t, one random commodity (qty = tons), weapon
-    ///     (1 copy, mass = tons) or equipment (1 copy, mass =
-    ///     tons), equal thirds. Mission-only goods are excluded
+    ///     one random commodity (qty 1-50), weapon (1 copy)
+    ///     or equipment (1 copy), equal thirds. v581
+    ///     (Jesse): every cargo item is 1 t per 1 quantity,
+    ///     so a commodity crate's tons are its unit count
+    ///     and a weapon / equipment crate is always 1 t.
+    ///     Mission-only goods are excluded
     ///     (price-0 commodities Secure Container / Secure Cabin,
     ///     NotBuyable weapons, price-0 equipment).
     ///   - The crate floats at the death position, labelled
@@ -128,9 +131,10 @@ namespace Groundfire
         // several crates cannot spam it frame after frame.
         private static float nextCargoFullToastAt;
 
-        /// <summary>Roll one NPC's carried cargo (1-50 t,
-        /// equal thirds commodity / weapon / equipment,
-        /// mission-only goods excluded).</summary>
+        /// <summary>Roll one NPC's carried cargo (commodity
+        /// qty 1-50 at 1 t each; weapon / equipment 1 copy
+        /// at 1 t — v581; equal thirds, mission-only
+        /// goods excluded).</summary>
         public static CargoLoad RollCargo()
         {
             CargoLoad load = new CargoLoad();
@@ -225,6 +229,18 @@ namespace Groundfire
                     load.Name = def.Name;
                 }
             }
+            // v581 (Jesse): 1 t per 1 quantity — a single
+            // weapon / equipment copy is 1 t, never the
+            // rolled 1-50. A commodity keeps its rolled
+            // quantity (each unit 1 t), including the
+            // scrap fallback above. Scanner text
+            // (CargoLoad.Describe), the crate label, the
+            // tractor fit/refusal checks and the cargo
+            // ledger all read Tons, so they agree.
+            if (load.Kind != DropKind.Commodity)
+            {
+                load.Tons = EconomyManager.CargoTonsPerItem;
+            }
             return load;
         }
 
@@ -295,7 +311,11 @@ namespace Groundfire
 
             NpcCargoDrop drop = root.AddComponent<NpcCargoDrop>();
             drop.Kind = kind;
-            drop.Tons = tons;
+            // v581: defence in depth — any weapon /
+            // equipment crate built by any caller is 1 t
+            // for its one copy; commodity tons are quantity.
+            drop.Tons = kind == DropKind.Commodity
+                ? tons : EconomyManager.CargoTonsPerItem;
             drop.commodity = commodityId;
             drop.itemId = id;
             drop.DisplayName = name;
@@ -575,7 +595,7 @@ namespace Groundfire
         /// <summary>Build #450 (Jesse): can this drop be taken
         /// at all right now? A commodity needs any free ton
         /// (partial loads still draw in); a weapon / equipment
-        /// copy is indivisible and needs its whole tonnage.</summary>
+        /// copy is indivisible and needs its 1 t (v581).</summary>
         private bool CanFitInCargo()
         {
             EconomyManager economy = EconomyManager.Instance;
@@ -680,13 +700,10 @@ namespace Groundfire
             }
 
             // Weapon / equipment: one indivisible copy whose
-            // tonnage must fit the free cargo space. Build
-            // #471 (Jesse): the copy lives in the owned store
-            // (garage) but its tonnage now OCCUPIES the hold
-            // until it is sold, stored or fitted — before,
-            // the tonnage was a one-time gate and the cargo
-            // count never moved (his video: 4/45 t, 26 t
-            // Black Hole recovered, cargo still 4/45).
+            // 1 t must fit the free cargo space (v581).
+            // Build #471 (Jesse): the copy lives in the owned
+            // store (garage) but its tonnage OCCUPIES the
+            // hold until it is sold, stored or fitted.
             if (economy == null || !economy.CanFitIndivisible(Tons,
                     AsteroidMining.TractorReservedTons(this)))
             {
@@ -704,11 +721,11 @@ namespace Groundfire
                 return;
             }
             // Build #471: the recovered copy rides in the
-            // hold at its drop tonnage (EconomyManager
-            // ledger) — CargoUsed, the HUD count and every
-            // capacity check reflect it from this moment.
+            // hold at 1 t (v581, EconomyManager ledger)
+            // — CargoUsed, the HUD count and every capacity
+            // check reflect it from this moment.
             economy.AddLootedCargo(Kind == DropKind.Weapon,
-                itemId, Tons);
+                itemId, EconomyManager.CargoTonsPerItem);
             Toast("Tractor beam recovered " + DisplayName
                 + " (" + Tons + " t) — in your cargo ("
                 + CargoUsedTons() + "/" + CargoCapacityTons()

@@ -2333,6 +2333,14 @@ namespace Groundfire
                     // 2026-12-23 build #498 (v490): stats PROPOSED (Jewel's calls) — Jesse's original James Bond Lotus Esprit mesh/texture credited to Jesse, plus propellers/wheel-well covers, same class as the rebuilt variant.
                     return new VehicleData(VehicleId.JamesBondLotusEspritOriginal, "James Bond Lotus Esprit (Original)",
                         65000, 62f, 42f, 1.7f, 850f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.GreenRangerCar:
+                    // v581 (Jesse, 2026-12-27): stats PROPOSED (Jewel's calls) — Green Ranger Car supplied by Jesse, original mesh/texture, 6.85 m min-scale rule, hero-car class.
+                    return new VehicleData(VehicleId.GreenRangerCar, "Green Ranger Car",
+                        55000, 58f, 38f, 1.7f, 800f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.RedRangerCar:
+                    // v581 (Jesse, 2026-12-27): stats PROPOSED (Jewel's calls) — Red Ranger Car supplied by Jesse, original mesh/texture, 6.85 m min-scale rule, hero-car class, a touch faster/lighter than Green.
+                    return new VehicleData(VehicleId.RedRangerCar, "Red Ranger Car",
+                        55000, 60f, 40f, 1.7f, 750f, 6, "Heavy MG", 14f, 6f);
                 case VehicleId.XWingT65B:
                     // 2026-12-20 build #445 (v437): stats PROPOSED (Jewel's calls) — X-Wing T-65B by Blue-Six6, 12.50 m fighter, fast and agile, light cargo.
                     return new VehicleData(VehicleId.XWingT65B, "X-Wing T-65B",
