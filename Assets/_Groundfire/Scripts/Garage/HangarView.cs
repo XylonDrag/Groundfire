@@ -530,6 +530,26 @@ namespace Groundfire
         private float dragMaxX = 1f;
         private float dragMinY = 0.09f;
         private Transform shownVehicle;
+        // 2026-12-28 (Jesse video, Hermes Ring): the docked
+        // hangar shell + parked ships flickered on/off, the
+        // exterior pad showing through between tunnel frames.
+        // Framing read the LIVE vehicle position every frame
+        // while the hangar root stays where Show() placed it,
+        // so a docked vehicle settling/bobbing/sliding a metre
+        // or so moved the fit camera across the shell-hide
+        // boundary and back. Anchor framing to the position
+        // captured at Show()/switch; the vehicle may bob
+        // inside the shell, the camera and shell decision
+        // stay put.
+        private Vector3 shownAnchorPosition;
+        private bool shownAnchorValid;
+        // Shell show/hide dwell: a changed decision must hold
+        // this long before it applies (orbiting across the
+        // boundary still hides/shows, just without strobing).
+        private bool shellDecisionPending;
+        private bool shellDecisionWanted;
+        private float shellDecisionTimer;
+        private const float ShellDecisionDwellSeconds = 0.4f;
         // Build #392: featured bounds cache (per featured
         // transform; preview/switch changes the transform).
         private Transform boundsCacheFor;
@@ -879,6 +899,10 @@ namespace Groundfire
             // always shows its space hangar, never the garage GLB.
             ResolveSpaceStationEnvironment(vehicle.position);
             PlaceHangar(vehicle);
+            shownAnchorPosition = vehicle.position;
+            shownAnchorValid = true;
+            shellDecisionPending = false;
+            shellDecisionTimer = 0f;
             ApplyEnvironmentLighting();
             ApplyHangarTheme(GameManager.CurrentWorld);
             shownEnvironment = CurrentEnvironment;
@@ -1011,7 +1035,11 @@ namespace Groundfire
                 ? CompactVehicleScreenX : StationVehicleScreenX;
             float fitDist = FitDistance(radius, compactPreview,
                 aspect, mainCamera.fieldOfView);
-            float hangarFar = fitDist + radius + 600f;
+            // 2026-12-28: 600 m far let the exterior pad /
+            // lighthouse / planet discs render through the
+            // doorway and any shell gap; 160 m still covers
+            // the room + doorway view.
+            float hangarFar = fitDist + radius + 160f;
             Matrix4x4 projection = Matrix4x4.Perspective(
                 mainCamera.fieldOfView, aspect,
                 mainCamera.nearClipPlane, hangarFar);
@@ -1085,6 +1113,9 @@ namespace Groundfire
             CurrentEnvironment = HangarEnvironment.Ground;
             shownEnvironment = HangarEnvironment.Ground;
             shownVehicle = null;
+            shownAnchorValid = false;
+            shellDecisionPending = false;
+            shellDecisionTimer = 0f;
             // Build #389 (381): if an oversize ship hid the shell,
             // restore it so the next visit starts from the normal
             // shell state (Show re-applies theme/visibility anyway,
@@ -1258,6 +1289,10 @@ namespace Groundfire
                 }
                 UpdateSpinButtonVisual();
                 PlaceHangar(shownVehicle);
+                shownAnchorPosition = shownVehicle.position;
+                shownAnchorValid = true;
+                shellDecisionPending = false;
+                shellDecisionTimer = 0f;
                 RefreshParkedShips();
                 cameraSnapped = false;
             }
@@ -1288,6 +1323,18 @@ namespace Groundfire
                 mainCamera.transform.position = cameraPos;
                 mainCamera.transform.LookAt(lookAt);
                 cameraSnapped = true;
+                return;
+            }
+            // 2026-12-28: never lerp through the shell wall --
+            // if the camera is far from its framing target
+            // (entry, switch, preview change), snap. The lerp
+            // path from the chase position clipped through
+            // walls/floor on the way in.
+            if (Vector3.Distance(mainCamera.transform.position,
+                    cameraPos) > 2.5f)
+            {
+                mainCamera.transform.position = cameraPos;
+                mainCamera.transform.LookAt(lookAt);
                 return;
             }
             float k = 1f - Mathf.Exp(-6f * Time.deltaTime);
@@ -2152,7 +2199,8 @@ namespace Groundfire
                 ApplyHangarViewport();
             }
             float dist = FitDistance(radius, compactPreview, aspect, fov);
-            Vector3 center = shownVehicle.position
+            Vector3 center = (shownAnchorValid
+                    ? shownAnchorPosition : shownVehicle.position)
                 + Vector3.up * centerHeight;
             Vector3 fwd = framingForward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
@@ -2220,18 +2268,23 @@ namespace Groundfire
             bool vault;
             ShellInteriorBounds(out maxX, out minZ, out maxZ,
                 out maxY, out shellFit, out vault);
-            bool insideStrict = Mathf.Abs(local.x) <= maxX - 0.25f
-                && local.z >= minZ + 0.25f && local.z <= maxZ - 0.25f
-                && local.y >= PanCameraMinY - 0.25f
-                && local.y <= maxY - 0.25f
-                && (!vault || IsInsideVault(local));
-            bool outsideLoose = Mathf.Abs(local.x) > maxX + 0.75f
-                || local.z < minZ - 0.75f || local.z > maxZ + 0.75f
-                || local.y < PanCameraMinY - 0.75f
-                || local.y > maxY + 0.75f
-                || (vault && !IsInsideVault(local + Vector3.up * 0.75f));
+            // 2026-12-28: hysteresis widened (was 0.25/0.75 m)
+            // and the decision dwells (see fields) so a camera
+            // sitting near the boundary cannot strobe the
+            // shell + parked ships on/off.
+            bool insideStrict = Mathf.Abs(local.x) <= maxX - 1.0f
+                && local.z >= minZ + 1.0f && local.z <= maxZ - 1.0f
+                && local.y >= PanCameraMinY - 1.0f
+                && local.y <= maxY - 1.0f
+                && (!vault || IsInsideVault(local + Vector3.up * 0.5f));
+            bool outsideLoose = Mathf.Abs(local.x) > maxX + 2.0f
+                || local.z < minZ - 2.0f || local.z > maxZ + 2.0f
+                || local.y < PanCameraMinY - 2.0f
+                || local.y > maxY + 2.0f
+                || (vault && !IsInsideVault(local + Vector3.up * 1.5f));
             bool hideShell = radius > 11f
                 || (oversizeShellHidden ? !insideStrict : outsideLoose);
+            hideShell = DwellShellDecision(hideShell);
             UpdateOversizeShell(hideShell);
             if (hideShell)
             {
@@ -2807,8 +2860,12 @@ namespace Groundfire
                 Vector3 p = go.transform.localPosition;
                 float t = len2 > 0.01f
                     ? Vector3.Dot(p - cameraLocal, seg) / len2 : 0f;
+                // 2026-12-28: hysteresis (hide under 4.5 m,
+                // return past 6.5 m) so a parked ship near the
+                // sight line cannot pop in/out frame to frame.
+                float sightDist = Vector3.Distance(p, cameraLocal + seg * t);
                 bool blocking = t > 0.15f && t < 0.95f
-                    && Vector3.Distance(p, cameraLocal + seg * t) < 5.5f;
+                    && sightDist < (go.activeSelf ? 4.5f : 6.5f);
                 bool want = !blocking;
                 if (go.activeSelf != want)
                 {
@@ -2873,6 +2930,46 @@ namespace Groundfire
         /// through the vault, so it takes the outside shot too.</summary>
         private const float OversizeHangarLength = 24f;
         private bool oversizeShellHidden;
+
+        /// <summary>2026-12-28 (Jesse video): shell show/hide
+        /// dwell. The first decision of a visit applies at
+        /// once (timer starts expired via Show/switch reset +
+        /// pending flag); later flips must hold for
+        /// ShellDecisionDwellSeconds. Returns the decision to
+        /// apply this frame.</summary>
+        private bool DwellShellDecision(bool wanted)
+        {
+            if (wanted == oversizeShellHidden)
+            {
+                shellDecisionPending = false;
+                shellDecisionTimer = 0f;
+                return wanted;
+            }
+            if (!shellDecisionPending
+                || shellDecisionWanted != wanted)
+            {
+                shellDecisionPending = true;
+                shellDecisionWanted = wanted;
+                shellDecisionTimer = 0f;
+                // First framing of the visit (camera not yet
+                // snapped) applies immediately -- no shell
+                // flash on entry.
+                if (!cameraSnapped)
+                {
+                    shellDecisionPending = false;
+                    return wanted;
+                }
+                return oversizeShellHidden;
+            }
+            shellDecisionTimer += Time.deltaTime;
+            if (shellDecisionTimer >= ShellDecisionDwellSeconds)
+            {
+                shellDecisionPending = false;
+                shellDecisionTimer = 0f;
+                return wanted;
+            }
+            return oversizeShellHidden;
+        }
 
         private void UpdateOversizeShell(bool oversize)
         {
