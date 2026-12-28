@@ -1501,6 +1501,7 @@ namespace Groundfire
             // restores today's look exactly).
             ApplySchemeButtonStyles(scheme);
             UpdateRightStickVisibility();
+            CustomControls.ApplyToHud();
         }
 
         /// <summary>2026-12-02 (build #49): per-scheme positions

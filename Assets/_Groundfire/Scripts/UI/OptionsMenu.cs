@@ -786,16 +786,19 @@ namespace Groundfire
             // RAM/FPS readout toggle sits centre between CLOSE
             // and SOUND > — no row moves, no rect overlaps.
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 20);
-            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 160f, 624f, 662f);
+            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 122f, 624f, 662f);
             closeButton.onClick.AddListener(OnCloseClicked);
 
             ramFpsToggleButton = CreateButton(panelGO.transform, "RAM/FPS: OFF", 16);
-            PlaceTop(ramFpsToggleButton.GetComponent<RectTransform>(), 168f, 312f, 624f, 662f);
+            PlaceTop(ramFpsToggleButton.GetComponent<RectTransform>(), 128f, 234f, 624f, 662f);
             ramFpsToggleLabel = ramFpsToggleButton.GetComponentInChildren<Text>();
             ramFpsToggleButton.onClick.AddListener(OnRamFpsToggleClicked);
 
+            Button customControlsButton = CreateButton(panelGO.transform, "CUSTOM CONTROLS", 13);
+            PlaceTop(customControlsButton.GetComponent<RectTransform>(), 240f, 356f, 624f, 662f);
+            customControlsButton.onClick.AddListener(() => CustomControls.Instance.Open());
             Button soundPageButton = CreateButton(panelGO.transform, "SOUND >", 20);
-            PlaceTop(soundPageButton.GetComponent<RectTransform>(), 320f, 464f, 624f, 662f);
+            PlaceTop(soundPageButton.GetComponent<RectTransform>(), 362f, 464f, 624f, 662f);
             soundPageButton.onClick.AddListener(OnSoundPageClicked);
 
             BuildSoundPage(panelGO.transform);
