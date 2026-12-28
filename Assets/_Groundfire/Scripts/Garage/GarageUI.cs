@@ -5587,8 +5587,12 @@ namespace Groundfire
                             : WeaponLoadoutStore
                                 .FittedTurretCopies(key,
                                     def.Id, env) > 0;
-                        if (alreadyFitted
-                            || UnequippedWeaponCount(def) <= 0)
+                        // v588 (Jesse): owned, not spare —
+                        // a copy fitted on another vehicle
+                        // still equips here, as manual FIT
+                        // allows; only already-fitted here
+                        // is skipped.
+                        if (alreadyFitted)
                         {
                             continue;
                         }
@@ -5623,11 +5627,10 @@ namespace Groundfire
                                 i < candidates.Count; i++)
                             {
                                 WeaponDef def = candidates[i];
+                                // v588: owned turret fills
+                                // even if fitted elsewhere.
                                 if (WeaponLoadoutStore
-                                        .FittedTurretCopies(key,
-                                            def.Id, env) <= 0
-                                    && UnequippedWeaponCount(def)
-                                        <= 0)
+                                        .OwnedCount(def.Id) <= 0)
                                 {
                                     continue;
                                 }
@@ -5919,6 +5922,18 @@ namespace Groundfire
         private IEnumerator AutoEquipHighestTierEquipment(
             string key, float baseFraction, float share)
         {
+            // v588 (Jesse, from his before/after saves):
+            // eligibility is OWNED, not spare. One owned copy
+            // fitted on another vehicle counted as zero spare,
+            // so EQUIP ALL skipped his best gear (Ground
+            // armour T4 -> T1 fitted instead, Sky boost
+            // T4 -> T3, whole categories missing) even though
+            // manual FIT happily fits one owned copy on
+            // several vehicles. Pass 0 fits the single best
+            // owned item of EVERY category first; pass 1 adds
+            // stacking Compressor/Cabin duplicates only into
+            // slots still free, so duplicates can no longer
+            // eat the cap before unique categories fit.
             int fitted = 0;
             EquipmentCategory[] categories =
                 (EquipmentCategory[])System.Enum.GetValues(
@@ -5926,6 +5941,8 @@ namespace Groundfire
             for (int e = 0; e < SlotEnvironments.All.Length; e++)
             {
                 SlotEnvironment env = SlotEnvironments.All[e];
+                for (int pass = 0; pass < 2; pass++)
+                {
                 for (int c = 0; c < categories.Length; c++)
                 {
                     EquipmentCategory category = categories[c];
@@ -5933,6 +5950,10 @@ namespace Groundfire
                             == EquipmentCategory.Compressor
                         || category == EquipmentCategory.Cabin
                         || VehicleSlots.ForKey(key, env).EquipAll;
+                    if (pass == 1 && !stacking)
+                    {
+                        continue;
+                    }
                     List<EquipmentDef> candidates =
                         new List<EquipmentDef>();
                     List<string> owned =
@@ -5969,16 +5990,22 @@ namespace Groundfire
                     for (int i = 0; i < candidates.Count; i++)
                     {
                         EquipmentDef def = candidates[i];
-                        // Stacking categories (and the
-                        // equip-everything boss ship) take
-                        // every spare copy, best first, until
-                        // the slot cap; every other category
-                        // takes its single best spare, swapping
-                        // out a lower-tier fitted item.
-                        while (UnequippedEquipmentCount(def) > 0
-                            && (stacking
-                                || !EquipmentLoadoutStore
-                                    .IsFitted(key, def.Id, env)))
+                        int fittedHere = 0;
+                        List<string> fittedIds =
+                            EquipmentLoadoutStore.FittedIds(
+                                key, env);
+                        for (int j = 0; j < fittedIds.Count; j++)
+                        {
+                            if (fittedIds[j] == def.Id)
+                            {
+                                fittedHere++;
+                            }
+                        }
+                        int want = pass == 0
+                            ? 1
+                            : EquipmentLoadoutStore
+                                .OwnedCount(def.Id);
+                        while (fittedHere < want)
                         {
                             EquipmentDef displaced;
                             int displacedCount;
@@ -5990,21 +6017,25 @@ namespace Groundfire
                                 break;
                             }
                             fitted++;
+                            fittedHere++;
                             progressSwapped += displacedCount;
-                            if (!stacking)
-                            {
-                                break;
-                            }
+                        }
+                        if (pass == 0 && !stacking
+                            && EquipmentLoadoutStore.IsFitted(
+                                key, def.Id, env))
+                        {
+                            break;
                         }
                     }
                     progressFitted += fitted; fitted = 0;
-                    SetProgress(baseFraction + share * (e * categories.Length + c + 1) / (SlotEnvironments.All.Length * categories.Length));
+                    SetProgress(baseFraction + share * (e * 2 + pass + (c + 1f) / categories.Length) / (SlotEnvironments.All.Length * 2));
                     yield return null;
+                }
                 }
             }
         }
 
-        /// <summary>Build #444 (Jesse): fitted count for the
+                /// <summary>Build #444 (Jesse): fitted count for the
         /// full UNEQUIP ALL scope (weapons + stock missiles +
         /// equipment, all sets).</summary>
         private static int UnequipAllCount(string key)

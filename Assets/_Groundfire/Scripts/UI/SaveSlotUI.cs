@@ -129,6 +129,7 @@ namespace Groundfire
         private bool exportMode;
         private GameObject importObj;
         private GameObject importContentObj;
+        private Text importHintText;
         private string pendingImportFileName;
         private string pendingImportJson;
 
@@ -1097,6 +1098,13 @@ namespace Groundfire
                     + " or its Groundfire/Saves folder.";
                 return;
             }
+            if (importHintText != null)
+            {
+                importHintText.text = "Files in "
+                    + ExternalFolderIO.FolderDisplayName
+                    + " (and its Groundfire/Saves folder)"
+                    + " — tap one to import it.";
+            }
             RebuildExternalImportRows(entries);
             importObj.SetActive(true);
         }
@@ -1110,24 +1118,15 @@ namespace Groundfire
                 names[i] = (string.IsNullOrEmpty(entries[i].SubFolder)
                     ? "" : entries[i].SubFolder + "/") + entries[i].Name;
             }
-            RebuildImportRows(names);
-            // Rebind the tap handlers to the external entries
-            // (RebuildImportRows wired them to SaveExports files).
-            for (int i = 0; i < entries.Count
-                && i < importContentObj.transform.childCount; i++)
-            {
-                ExternalFolderIO.Entry captured = entries[i];
-                SlotRowTapHandler tapHandler = importContentObj.transform
-                    .GetChild(i).GetComponent<SlotRowTapHandler>();
-                if (tapHandler != null)
-                {
-                    tapHandler.onTap = () =>
-                    {
-                        AudioManager.PlayClick();
-                        OnExternalImportFilePicked(captured);
-                    };
-                }
-            }
+            // v588 (Jesse): pass the external entries straight
+            // into the row builder. The old rebind loop walked
+            // transform children right after RebuildImportRows
+            // Destroy()ed the previous rows — Destroy is
+            // deferred, so it rebound the dying rows and the
+            // new rows kept the internal SaveExports handler,
+            // importing from the internal folder instead of
+            // the chosen external folder.
+            RebuildImportRows(names, entries);
         }
 
         private void OnExternalImportFilePicked(ExternalFolderIO.Entry entry)
@@ -1176,7 +1175,12 @@ namespace Groundfire
                 statusText.text = "No exported saves found — export a save first.";
                 return;
             }
-            RebuildImportRows(files);
+            if (importHintText != null)
+            {
+                importHintText.text =
+                    "Files in SaveExports — tap one to import it.";
+            }
+            RebuildImportRows(files, null);
             importObj.SetActive(true);
         }
 
@@ -1188,15 +1192,22 @@ namespace Groundfire
             }
         }
 
-        private void RebuildImportRows(string[] fileNames)
+        /// <summary>Import file rows; entries null = internal
+        /// SaveExports files, otherwise the chosen external
+        /// folder's entries in the same order (v588).</summary>
+        private void RebuildImportRows(string[] fileNames,
+            System.Collections.Generic.List<ExternalFolderIO.Entry> entries)
         {
             for (int i = importContentObj.transform.childCount - 1; i >= 0; i--)
             {
                 Destroy(importContentObj.transform.GetChild(i).gameObject);
             }
-            foreach (string fileName in fileNames)
+            for (int i = 0; i < fileNames.Length; i++)
             {
-                string captured = fileName;
+                string captured = fileNames[i];
+                ExternalFolderIO.Entry capturedEntry =
+                    entries != null && i < entries.Count
+                        ? entries[i] : null;
                 GameObject rowGO = new GameObject("ImportFileRow", typeof(RectTransform));
                 rowGO.transform.SetParent(importContentObj.transform, false);
                 Image rowImage = rowGO.AddComponent<Image>();
@@ -1231,7 +1242,14 @@ namespace Groundfire
                 tapHandler.onTap = () =>
                 {
                     AudioManager.PlayClick();
-                    OnImportFilePicked(captured);
+                    if (capturedEntry != null)
+                    {
+                        OnExternalImportFilePicked(capturedEntry);
+                    }
+                    else
+                    {
+                        OnImportFilePicked(captured);
+                    }
                 };
             }
         }
@@ -1857,8 +1875,8 @@ namespace Groundfire
             titleSize.minHeight = 34f;
             titleSize.flexibleWidth = 1f;
 
-            Text hintText = CreateText(panelGO.transform, "Files in SaveExports — tap one to import it.", 17, mutedColor, TextAnchor.MiddleCenter);
-            LayoutElement hintSize = hintText.gameObject.AddComponent<LayoutElement>();
+            importHintText = CreateText(panelGO.transform, "Files in SaveExports — tap one to import it.", 17, mutedColor, TextAnchor.MiddleCenter);
+            LayoutElement hintSize = importHintText.gameObject.AddComponent<LayoutElement>();
             hintSize.minHeight = 24f;
             hintSize.flexibleWidth = 1f;
 

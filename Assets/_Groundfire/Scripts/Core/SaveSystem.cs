@@ -153,19 +153,47 @@ namespace Groundfire
             PlayerPrefs.Save();
         }
 
+        // v588 (Jesse): slot 1's file is
+        // groundfire_save_slot01.json like every other
+        // slot (was groundfire_save.json). The legacy file
+        // is moved to the new name on first access when
+        // slot01 does not exist yet, so no save is lost;
+        // importing a legacy-named file still works (the
+        // importer reads whatever file is picked).
+        private const string LegacySlot1FileName =
+            "groundfire_save.json";
+        private static bool slot1MigrationChecked;
+
         public static string FileNameForSlot(int slot)
         {
             slot = Mathf.Clamp(slot, 1, SlotCount);
-            if (slot == 1)
-            {
-                return "groundfire_save.json";
-            }
             return "groundfire_save_slot" + slot.ToString("D2") + ".json";
         }
 
         public static string SavePathForSlot(int slot)
         {
-            return Application.persistentDataPath + "/" + FileNameForSlot(slot);
+            slot = Mathf.Clamp(slot, 1, SlotCount);
+            string path = Application.persistentDataPath
+                + "/" + FileNameForSlot(slot);
+            if (slot == 1 && !slot1MigrationChecked)
+            {
+                slot1MigrationChecked = true;
+                try
+                {
+                    string legacy = Application.persistentDataPath
+                        + "/" + LegacySlot1FileName;
+                    if (!File.Exists(path) && File.Exists(legacy))
+                    {
+                        File.Move(legacy, path);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[SaveSystem] slot01 "
+                        + "migration failed: " + e.Message);
+                }
+            }
+            return path;
         }
 
         public static string SavePath
