@@ -795,6 +795,37 @@ namespace Groundfire
         // returns to the normal rules through the crossfade.
         private AudioClip stationQuietClip;
         private float stationQuietRetryTimer;
+        // 2026-12-28 (Jesse): Galaxy on Fire 2 faction music,
+        // extracted from his FMOD_GOF2_MUSIC bank (Fishlabs).
+        // Space: Space_Terraner/Nivelianer/Midorianer +
+        // Space_NoCombat_Void; hangar: Station_Terraner/
+        // Nivelianer/Midorianer; Pirate battle: Space_Battle_Full.
+        // Kaamo has no GoF2 track of its own (Kaamo Club sits in
+        // Nivelian space in GoF2) so Kaamo uses the Nivelian
+        // tracks; Pirate likewise uses Midorian (no pirate track
+        // in the bank). Void planet keeps Jesse's AI Hive's Will
+        // planet track; his Hive's Will SPACE track moves to the
+        // Void Boss system. Vossk and every unmatched race keep
+        // their current music. Lazily loaded, cached by name.
+        private readonly Dictionary<string, AudioClip> gof2FactionClips =
+            new Dictionary<string, AudioClip>();
+        private AudioClip Gof2FactionClip(string name)
+        {
+            AudioClip clip;
+            if (!gof2FactionClips.TryGetValue(name, out clip) || clip == null)
+            {
+                clip = Resources.Load<AudioClip>("Audio/Gof2Music/" + name);
+                gof2FactionClips[name] = clip;
+            }
+            return clip;
+        }
+        // Faction kind for music routing: the same
+        // FactionBuildingKind the garage stock / towns use.
+        private static string MusicFactionKind(WorldId world)
+        {
+            if (world == WorldId.Kaamo) return "Nivelian";
+            return WorldMaterials.FactionBuildingKind(world);
+        }
         // 2026-12-15 (Jesse, build #394): the Dune System music
         // playlist — his four Dune (1984) tracks in screenshot
         // order, staged in Resources/Audio/DuneMusic/. The
@@ -4101,6 +4132,28 @@ namespace Groundfire
                 || kind == GarageStock.StockKind.Midorian;
         }
 
+        private AudioClip HangarFactionClip()
+        {
+            GarageUI garage = GarageUI.Instance;
+            if (garage == null || !garage.IsOpen)
+            {
+                return null;
+            }
+            TownId town = garage.CurrentGarageTown;
+            string kind = town == TownId.KaamoJackpot
+                ? "Nivelian"
+                : MusicFactionKind(WorldData.WorldOf(town));
+            switch (kind)
+            {
+                case "Terran":
+                case "Colonial": return Gof2FactionClip("Station_Terraner");
+                case "Nivelian": return Gof2FactionClip("Station_Nivelianer");
+                case "Midorian": return Gof2FactionClip("Station_Midorianer");
+                case "Vossk": return Gof2FactionClip("Station_Vossk");
+                default: return null;
+            }
+        }
+
         private AudioClip DesiredMusicClip()
         {
             // 2026-12-23 (Jesse, build #511): docked at a
@@ -4113,9 +4166,17 @@ namespace Groundfire
             // UpdateMusic returns to the normal track. If the
             // clip is missing, fall through to the normal
             // rules (the UpdateMusic retry names it in the log).
-            if (stationQuietClip != null && AtTerranOrMidoSpaceStation())
+            // 2026-12-28 (Jesse): docked hangar music is the
+            // GoF2 station track for the hangar's faction
+            // (Terran/Nivelian/Midorian; Kaamo -> Nivelian,
+            // Pirate -> Midorian). Wins over vehicle/world
+            // music while the hangar is open, like Station
+            // Quiet did; factions with no GoF2 station track
+            // (Void, Vossk, others) keep the normal rules.
+            AudioClip hangarClip = HangarFactionClip();
+            if (hangarClip != null)
             {
-                return stationQuietClip;
+                return hangarClip;
             }
             // 2026-12-06 (Jesse, build #177): the Options "game
             // default" music choice — when the player picks it,
@@ -4585,7 +4646,7 @@ namespace Groundfire
             // JumpGateSystem use.
             // 2026-12-09 (build #307): the Vossk2 copy plays the
             // same Vossk homeworld track (theme inheritance).
-            if ((GameManager.CurrentWorld == WorldId.Vossk || GameManager.CurrentWorld == WorldId.Vossk2) && vosskHomeworldClip != null)
+            if ((GameManager.CurrentWorld == WorldId.Vossk || GameManager.CurrentWorld == WorldId.Vossk2) && !JumpGateSystem.IsInSpace && vosskHomeworldClip != null)
             {
                 return vosskHomeworldClip;
             }
@@ -4605,19 +4666,56 @@ namespace Groundfire
             // zone is missing, fall through to the default track
             // (the UpdateMusic retry above logs the missing clip
             // by name).
-            if (GameManager.CurrentWorld == WorldId.Void)
+            // 2026-12-28 (Jesse): GoF2 faction SPACE music.
+            // Void space plays GoF2 Space_NoCombat_Void; his
+            // AI Hive's Will space track moves to the Void
+            // Boss system; the Void PLANET keeps his AI Hive's
+            // Will planet track. Terran/Nivelian/Midorian
+            // space play their GoF2 space tracks (Kaamo ->
+            // Nivelian, Pirate -> Midorian); Pirate space in
+            // battle plays GoF2 Space_Battle_Full. Planet
+            // surfaces and unmatched races are unchanged.
+            if (JumpGateSystem.IsInSpace)
             {
-                if (JumpGateSystem.IsInSpace)
+                WorldId w = GameManager.CurrentWorld;
+                if (w == WorldId.VoidBoss && voidHomeworldSpaceClip != null)
                 {
-                    if (voidHomeworldSpaceClip != null)
-                    {
-                        return voidHomeworldSpaceClip;
-                    }
+                    return voidHomeworldSpaceClip;
                 }
-                else if (voidHomeworldClip != null)
+                if (w == WorldId.Void)
                 {
-                    return voidHomeworldClip;
+                    AudioClip voidSpace = Gof2FactionClip("Space_NoCombat_Void");
+                    if (voidSpace != null) return voidSpace;
                 }
+                if ((w == WorldId.Pirate || w == WorldId.Pirate2)
+                    && battleTimer > 0f)
+                {
+                    AudioClip battle = Gof2FactionClip("Space_Battle_Full");
+                    if (battle != null) return battle;
+                }
+                AudioClip spaceClip = null;
+                switch (MusicFactionKind(w))
+                {
+                    case "Terran":
+                    case "Colonial":
+                        spaceClip = Gof2FactionClip("Space_Terraner"); break;
+                    case "Nivelian":
+                        spaceClip = Gof2FactionClip("Space_Nivelianer"); break;
+                    case "Midorian":
+                        spaceClip = Gof2FactionClip("Space_Midorianer"); break;
+                    case "Vossk":
+                        spaceClip = Gof2FactionClip("Space_Vossk"); break;
+                }
+                if (spaceClip != null)
+                {
+                    return spaceClip;
+                }
+            }
+            if (GameManager.CurrentWorld == WorldId.Void
+                && !JumpGateSystem.IsInSpace
+                && voidHomeworldClip != null)
+            {
+                return voidHomeworldClip;
             }
             // 2026-12-08 (Jesse, build #277): Mars has its own
             // music — "Red Planet Whispers" (made with Suno,
