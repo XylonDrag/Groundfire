@@ -165,6 +165,10 @@ namespace Groundfire
         // on/off toggle on Page 2 SOUND.
         private Button enemyFireToggleButton;
         private Text enemyFireToggleLabel;
+        // 2026-12-28 (Jesse): RAM/FPS readout on/off toggle,
+        // bottom row centre (see RamFpsReadout). Default ON.
+        private Button ramFpsToggleButton;
+        private Text ramFpsToggleLabel;
 
         private void Awake()
         {
@@ -452,6 +456,14 @@ namespace Groundfire
             Refresh();
         }
 
+        // 2026-12-28 (Jesse): flip the RAM/FPS readout.
+        // Persists in PlayerPrefs and applies live.
+        private void OnRamFpsToggleClicked()
+        {
+            RamFpsReadout.Enabled = !RamFpsReadout.Enabled;
+            Refresh();
+        }
+
         private void Refresh()
         {
             bool gyroSupported = MobileControls.GyroscopeSupported;
@@ -567,6 +579,11 @@ namespace Groundfire
                 buildingManeuverLabel.text =
                     "AUTO BUILDING MANEUVERING: "
                     + (BuildingManeuverSettings.Enabled ? "ON" : "OFF");
+            }
+            if (ramFpsToggleLabel != null)
+            {
+                ramFpsToggleLabel.text =
+                    "RAM/FPS: " + (RamFpsReadout.Enabled ? "ON" : "OFF");
             }
             // 2026-12-02 (build #50): keep the Update flip in sync
             // so opening the panel never triggers a spurious refresh.
@@ -764,12 +781,21 @@ namespace Groundfire
             // the BUTTONS / GYROSCOPE half-width pattern (edges
             // 16 / 464 like every full-width row above), instead
             // of the old top-right corner slot.
-            Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22);
-            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 228f, 624f, 662f);
+            // 2026-12-28 (Jesse): bottom row is now thirds
+            // (the CONTROL SCHEME grid edges 16 / 464) so the
+            // RAM/FPS readout toggle sits centre between CLOSE
+            // and SOUND > — no row moves, no rect overlaps.
+            Button closeButton = CreateButton(panelGO.transform, "CLOSE", 20);
+            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 160f, 624f, 662f);
             closeButton.onClick.AddListener(OnCloseClicked);
 
-            Button soundPageButton = CreateButton(panelGO.transform, "SOUND >", 22);
-            PlaceTop(soundPageButton.GetComponent<RectTransform>(), 232f, 464f, 624f, 662f);
+            ramFpsToggleButton = CreateButton(panelGO.transform, "RAM/FPS: ON", 16);
+            PlaceTop(ramFpsToggleButton.GetComponent<RectTransform>(), 168f, 312f, 624f, 662f);
+            ramFpsToggleLabel = ramFpsToggleButton.GetComponentInChildren<Text>();
+            ramFpsToggleButton.onClick.AddListener(OnRamFpsToggleClicked);
+
+            Button soundPageButton = CreateButton(panelGO.transform, "SOUND >", 20);
+            PlaceTop(soundPageButton.GetComponent<RectTransform>(), 320f, 464f, 624f, 662f);
             soundPageButton.onClick.AddListener(OnSoundPageClicked);
 
             BuildSoundPage(panelGO.transform);
