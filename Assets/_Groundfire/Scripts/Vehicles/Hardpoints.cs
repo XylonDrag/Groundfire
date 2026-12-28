@@ -100,22 +100,19 @@ namespace Groundfire
             }
             if (usable.Count == 0)
             {
-                float frontZ = halfLen > 0.1f ? halfLen * 0.3f : 0.5f;
-                float rearZ = halfLen > 0.1f ? -halfLen * 0.4f : -0.5f;
-                return new Vector3[]
-                {
-                    new Vector3(colliderCenter.x, roofY,
-                        colliderCenter.z + frontZ),
-                    new Vector3(colliderCenter.x, roofY,
-                        colliderCenter.z + rearZ),
-                };
+                // v584 (Jesse): twin turrets share ONE top-centre
+                // location or sit on the wings -- never front/rear.
+                Vector3 topCentre = new Vector3(colliderCenter.x, roofY,
+                    colliderCenter.z + (halfLen > 0.1f ? halfLen * 0.15f : 0f));
+                return new Vector3[] { topCentre, topCentre };
             }
             Vector3 first = usable[0];
             for (int i = 1; i < usable.Count; i++)
             {
                 if ((usable[i] - first).sqrMagnitude > 0.0025f)
                 {
-                    return new Vector3[] { first, usable[i] };
+                    return NormalizeTwinTurretMounts(first, usable[i],
+                        colliderCenter.x);
                 }
             }
             Vector3 second;
@@ -126,11 +123,37 @@ namespace Groundfire
             }
             else
             {
-                float step = halfLen > 0.1f
-                    ? Mathf.Min(1f, halfLen * 0.7f) : 1f;
-                second = new Vector3(first.x, first.y, first.z - step);
+                // Centreline mount: both turrets share it exactly.
+                second = first;
             }
             return new Vector3[] { first, second };
+        }
+
+        /// <summary>v584 (Jesse): twin turrets either share one
+        /// top-centre location or mount symmetrically on the wings.
+        /// A genuine symmetric wing pair is kept verbatim; any
+        /// other pair (front/rear centreline, one wing + centre,
+        /// asymmetric heights) collapses to the higher mount
+        /// snapped to the centreline, shared by both.</summary>
+        public static Vector3[] NormalizeTwinTurretMounts(
+            Vector3 a, Vector3 b, float centreX)
+        {
+            float ax = a.x - centreX;
+            float bx = b.x - centreX;
+            float sep = Mathf.Abs(ax - bx);
+            float tol = Mathf.Max(0.25f, sep * 0.2f);
+            bool wingPair = ax * bx < 0f
+                && Mathf.Abs(ax) > 0.05f && Mathf.Abs(bx) > 0.05f
+                && Mathf.Abs(ax + bx) <= tol
+                && Mathf.Abs(a.y - b.y) <= tol
+                && Mathf.Abs(a.z - b.z) <= tol;
+            if (wingPair)
+            {
+                return new Vector3[] { a, b };
+            }
+            Vector3 top = a.y > b.y || (a.y == b.y && a.z >= b.z) ? a : b;
+            Vector3 shared = new Vector3(centreX, top.y, top.z);
+            return new Vector3[] { shared, shared };
         }
 
         /// <summary>Build #467 (Jesse): the mount for one
@@ -147,8 +170,23 @@ namespace Groundfire
             {
                 return Vector3.zero;
             }
-            int pair = slotIndex < 0 ? 0 : slotIndex % 2;
-            return mounts[pair < mounts.Length ? pair : 0];
+            if (mounts.Length >= 2)
+            {
+                // Explicit pairs bypass PadTurretMounts; apply the
+                // same v584 rule here (centreline assumed x=0, or
+                // the pair midpoint for offset hulls).
+                float centreX = (mounts[0].x + mounts[1].x) * 0.5f;
+                if (Mathf.Abs(mounts[0].x) < 0.2f
+                    || Mathf.Abs(mounts[1].x) < 0.2f)
+                {
+                    centreX = 0f;
+                }
+                Vector3[] twin = NormalizeTwinTurretMounts(
+                    mounts[0], mounts[1], centreX);
+                int pair = slotIndex < 0 ? 0 : slotIndex % 2;
+                return twin[pair];
+            }
+            return mounts[0];
         }
 
         /// <summary>
