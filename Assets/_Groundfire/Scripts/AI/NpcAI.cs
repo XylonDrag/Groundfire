@@ -2874,8 +2874,47 @@ namespace Groundfire
             return 10f;
         }
 
+        // Framerate attempt (Jesse, 2026-12-28): NPC tick LOD.
+        // Far, non-hostile wandering NPCs tick staggered at
+        // ~5 Hz with accumulated dt instead of every frame;
+        // near/hostile/wingman/boss/police/combat NPCs always
+        // full rate. Counts/behaviour unchanged.
+        private float lodAccum;
+        private float lodNextTick = -1f;
+        private bool LodFullRate()
+        {
+            if (IsWingman || IsPolice || IsPracticeTarget
+                || wasHostile || empParalyzeTimer > 0f
+                || CurrentState != NpcState.Wander
+                || IsSpaceOnlyCapitalNpc || IsVoidBoss)
+            {
+                return true;
+            }
+            if (playerTransform == null)
+            {
+                return false;
+            }
+            Vector3 d = transform.position
+                - playerTransform.position;
+            return d.sqrMagnitude < 600f * 600f;
+        }
+
         private void Update()
         {
+            lodAccum += Time.deltaTime;
+            if (!LodFullRate())
+            {
+                if (lodNextTick < 0f)
+                {
+                    lodNextTick = Time.time
+                        + (Mathf.Abs(GetInstanceID()) % 20) * 0.01f;
+                }
+                if (Time.time < lodNextTick)
+                {
+                    return;
+                }
+                lodNextTick = Time.time + 0.2f;
+            }
             if (!IsGiediHostile && !IsWingman && !IsPracticeTarget
                 && !IsPolice && !IsMoonNpc && !isDead
                 && OwningSpawner != null
@@ -2887,7 +2926,8 @@ namespace Groundfire
                     StartHostileOnSight();
                 }
             }
-            float dt = Time.deltaTime;
+            float dt = lodAccum;
+            lodAccum = 0f;
             // Laser shots never linger (Jesse 2026-12-25):
             // decay the tracer/flash before every early
             // return below (dead wreck, EMP, boss), so a

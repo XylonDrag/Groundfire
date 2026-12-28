@@ -95,7 +95,7 @@ namespace Groundfire
             rect.anchorMax = new Vector2(0f, 1f);
             rect.pivot = new Vector2(0f, 1f);
             rect.anchoredPosition = new Vector2(8f, -8f);
-            rect.sizeDelta = new Vector2(340f, 52f);
+            rect.sizeDelta = new Vector2(340f, 72f);
             Image bg = rootObj.AddComponent<Image>();
             bg.color = new Color(0f, 0f, 0f, 0.45f);
             bg.raycastTarget = false;
@@ -150,7 +150,8 @@ namespace Groundfire
             label.text =
                 "FPS " + shownFps.ToString("0")
                 + "   RAM " + Mb(allocated) + " / " + Mb(reserved) + " MB\n"
-                + "Mono " + Mb(mono) + " MB   Device " + deviceMb + " MB";
+                + "Mono " + Mb(mono) + " MB   Device " + deviceMb + " MB\n"
+                + PerformanceGovernor.RungLabel;
         }
 
         private static string Mb(long bytes)

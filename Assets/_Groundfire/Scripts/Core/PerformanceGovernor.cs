@@ -41,12 +41,12 @@ namespace Groundfire
     {
         // Quality ladder, best first: (URP render scale, MSAA).
         private static readonly float[] LadderScale =
-            { 1.00f, 0.92f, 0.85f, 0.78f, 0.70f, 0.63f, 0.56f };
+            { 1.00f, 0.92f, 0.85f, 0.78f, 0.70f, 0.63f, 0.56f, 0.45f, 0.38f };
         private static readonly int[] LadderMsaa =
-            { 4, 4, 2, 2, 2, 1, 1 };
+            { 4, 4, 2, 2, 2, 1, 1, 1, 1 };
 
-        private const float SampleWindowSeconds = 0.75f;
-        private const float ChangeCooldownSeconds = 1.5f;
+        private const float SampleWindowSeconds = 0.4f;
+        private const float ChangeCooldownSeconds = 0.75f;
         private const float HitchFrameSeconds = 0.25f;
 
         private static PerformanceGovernor instance;
@@ -92,6 +92,18 @@ namespace Groundfire
             DontDestroyOnLoad(go);
             instance = go.AddComponent<PerformanceGovernor>();
             instance.refreshRate = cap;
+        }
+
+        public static string RungLabel
+        {
+            get
+            {
+                return instance == null ? "Gov -"
+                    : "Gov " + instance.ladderLevel + "/"
+                    + (LadderScale.Length - 1) + " x"
+                    + LadderScale[instance.ladderLevel]
+                        .ToString("0.00");
+            }
         }
 
         private void Start()
@@ -158,11 +170,17 @@ namespace Groundfire
             if (fps < floorFps
                 && ladderLevel < LadderScale.Length - 1)
             {
-                ladderLevel++;
+                // Severe shortfall (Jesse video 2026-12-28:
+                // 11-31 fps): drop two rungs at once and
+                // re-check sooner instead of ~15 s to bottom.
+                int steps = fps < floorFps * 0.6f ? 2 : 1;
+                ladderLevel = Mathf.Min(ladderLevel + steps,
+                    LadderScale.Length - 1);
                 headroomWindows = 0;
                 ApplyLadder();
                 cooldownUntil = Time.unscaledTime
-                    + ChangeCooldownSeconds;
+                    + (steps > 1 ? 0.4f
+                        : ChangeCooldownSeconds);
                 Debug.Log("[Performance] " + fps.ToString("0")
                     + " fps: stepped down to rung " + ladderLevel
                     + " (renderScale " + LadderScale[ladderLevel]
