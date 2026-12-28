@@ -99,7 +99,8 @@ namespace Groundfire
     {
         // Build #496 (Jesse, v488 piece 2): +13 shot-fish
         // piece commodities (ids 240-252).
-        public const int CommodityCount = 253;
+        public static int CommodityCount { get { return basePrices.Length; } }
+        public static int RegisterCustom(string name, int price){ for(int i=0;i<displayNames.Length;i++) if(displayNames[i]==name){basePrices[i]=price; return i;} var bp=new System.Collections.Generic.List<int>(basePrices); bp.Add(price); basePrices=bp.ToArray(); var dn=new System.Collections.Generic.List<string>(displayNames); dn.Add(name); displayNames=dn.ToArray(); var co=new System.Collections.Generic.List<TradeCategory>(categoryOf); co.Add(TradeCategory.General); categoryOf=co.ToArray(); return basePrices.Length-1; }
 
         // 2026-12-08 (build #292 — Trading freeze): total towns in
         // the TownId enum. Must match EconomyManager.TownCount.
@@ -109,7 +110,7 @@ namespace Groundfire
         // (the seven Sol planet worlds, TownIds 563..758).
         private const int TownCount = 13052; // build #416 Void Boss station
 
-        private static readonly int[] basePrices = new int[]
+        private static int[] basePrices = new int[]
         {
             12,   // Scrap Metal (legacy id 0)
             40,   // Fuel Cells (legacy id 1)
@@ -441,7 +442,7 @@ namespace Groundfire
         // Water, Luxuries) only ever showed on the GENERAL page
         // (last, 11/11) and never under TECH etc. — Jesse could
         // not find Electronics in the Commodities tab.
-        private static readonly TradeCategory[] categoryOf = new TradeCategory[]
+        private static TradeCategory[] categoryOf = new TradeCategory[]
         {
             TradeCategory.Industrial,  // Scrap Metal (legacy id 0)
             TradeCategory.Energy,  // Fuel Cells (legacy id 1)
@@ -701,7 +702,7 @@ namespace Groundfire
             TradeCategory.Luxury,  // Loricate Turtle Shell Pieces
         };
 
-        private static readonly string[] displayNames = new string[]
+        private static string[] displayNames = new string[]
         {
             "Scrap Metal",
             "Fuel Cells",

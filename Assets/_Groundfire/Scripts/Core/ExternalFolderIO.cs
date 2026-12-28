@@ -54,6 +54,7 @@ namespace Groundfire
         public const string ModsSubFolder = "Groundfire/Mods";
         public const string SavesSubFolder = "Groundfire/Saves";
         public const string PresetsSubFolder = "Groundfire/Presets";
+        public const string ItemsSubFolder = "Groundfire/ItemMods";
 
         private const string TreeUriKey = "externalFolderTreeUri";
         private const string FolderNameKey = "externalFolderName";

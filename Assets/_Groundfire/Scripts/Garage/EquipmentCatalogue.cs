@@ -352,7 +352,7 @@ namespace Groundfire
     /// </summary>
     public static class EquipmentCatalogue
     {
-        public static readonly EquipmentDef[] All = new EquipmentDef[]
+        public static EquipmentDef[] All = new EquipmentDef[]
         {
             new EquipmentDef("gof2_050", 50, "Targe Shield", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 50, 0, 100, 3750, "GoF2 shield capacity 50, recharge 20 s. In Groundfire: +500 max hull (capacity x10, like ship armour; no separate shield or recharge)."),
             new EquipmentDef("gof2_051", 51, "Riot Shield", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 80, 0, 230, 11500, "GoF2 shield capacity 80, recharge 46 s. In Groundfire: +800 max hull."),

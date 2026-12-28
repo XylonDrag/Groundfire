@@ -1260,7 +1260,7 @@ namespace Groundfire
     /// </summary>
     public static class WeaponCatalogue
     {
-        public static readonly WeaponDef[] All = new WeaponDef[]
+        public static WeaponDef[] All = new WeaponDef[]
         {
             new WeaponDef("gof2_000", 0, "Nirai Impulse EX 1", WeaponRole.Primary, 3, 2.50f, 100, 400, 400, 2700f, null, 1388.9f, 2f, isLaser: true),
             new WeaponDef("gof2_001", 1, "Nirai Impulse EX 2", WeaponRole.Primary, 5, 2.50f, 120, 6230, 400, 3000f, null, 1527.8f, 2f, isLaser: true),

@@ -795,7 +795,10 @@ namespace Groundfire
             ramFpsToggleButton.onClick.AddListener(OnRamFpsToggleClicked);
 
             Button customControlsButton = CreateButton(panelGO.transform, "CUSTOM CONTROLS", 13);
-            PlaceTop(customControlsButton.GetComponent<RectTransform>(), 240f, 356f, 624f, 662f);
+            PlaceTop(customControlsButton.GetComponent<RectTransform>(), 240f, 296f, 624f, 662f);
+            Button modTutorialsButton = CreateButton(panelGO.transform, "MOD TUTORIALS", 11);
+            PlaceTop(modTutorialsButton.GetComponent<RectTransform>(), 300f, 356f, 624f, 662f);
+            modTutorialsButton.onClick.AddListener(() => ModTutorials.Instance.Open());
             customControlsButton.onClick.AddListener(() => CustomControls.Instance.Open());
             Button soundPageButton = CreateButton(panelGO.transform, "SOUND >", 20);
             PlaceTop(soundPageButton.GetComponent<RectTransform>(), 362f, 464f, 624f, 662f);
