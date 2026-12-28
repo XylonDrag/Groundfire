@@ -485,6 +485,18 @@ namespace Groundfire
         // Store > Commodities auto-select (first held
         // commodity) from ever overriding a tapped row.
         private bool sellAllCommoditiesArmed;
+        // v587 (Jesse): spinning percentage wheel for the
+        // Cargo AUTO EQUIP / FILL EMPTY / SELL ALL buttons
+        // and EQUIP ALL - chunked coroutine work, overlay
+        // blocks repeat taps until 100%.
+        private bool progressBusy;
+        private GameObject progressOverlay;
+        private RectTransform progressWheel;
+        private Text progressLabel;
+        private Text progressPercent;
+        private float progressFraction;
+        private int progressFitted;
+        private int progressSwapped;
         private bool commoditySelectionTouched;
         // Build #444 (Jesse): Equip Presets name field + the
         // two-tap confirm scope for overwrite / update /
@@ -5348,6 +5360,55 @@ namespace Groundfire
         /// selectedSlotEnv the Store and Ship Stats use), and
         /// the shared Qty x1/x5/x10/MAX selector SELL takes
         /// its quantity from.</summary>
+        private void Update()
+        {
+            if (progressBusy && progressWheel != null)
+                progressWheel.Rotate(0f, 0f, -360f * Time.unscaledDeltaTime);
+        }
+        private void SetProgress(float fraction)
+        {
+            progressFraction = Mathf.Clamp01(Mathf.Max(progressFraction, fraction));
+            if (progressPercent != null)
+                progressPercent.text = Mathf.RoundToInt(progressFraction * 100f) + "%";
+        }
+        private IEnumerator RunWithProgress(string label, IEnumerator work)
+        {
+            if (progressBusy) yield break;
+            progressBusy = true; progressFraction = 0f;
+            if (progressOverlay == null && garageCanvas != null)
+            {
+                progressOverlay = CreatePanel(garageCanvas.transform, new Color(0f,0f,0f,0.72f), "ProgressOverlay");
+                RectTransform o = progressOverlay.GetComponent<RectTransform>();
+                o.anchorMin = Vector2.zero; o.anchorMax = Vector2.one; o.offsetMin = Vector2.zero; o.offsetMax = Vector2.zero;
+                GameObject panel = CreatePanel(progressOverlay.transform, panelColor, "ProgressPanel");
+                RectTransform pr = panel.GetComponent<RectTransform>();
+                pr.anchorMin = new Vector2(0.5f,0.5f); pr.anchorMax = new Vector2(0.5f,0.5f); pr.sizeDelta = new Vector2(420f,300f);
+                progressLabel = CreateText(panel.transform, label, 26, textColor, TextAnchor.MiddleCenter);
+                RectTransform lr = progressLabel.GetComponent<RectTransform>();
+                lr.anchorMin = new Vector2(0f,0.78f); lr.anchorMax = Vector2.one; lr.offsetMin = Vector2.zero; lr.offsetMax = Vector2.zero;
+                Text wheel = CreateText(panel.transform, "\u25D0", 110, messageColor, TextAnchor.MiddleCenter);
+                progressWheel = wheel.GetComponent<RectTransform>();
+                progressWheel.anchorMin = new Vector2(0.5f,0.5f); progressWheel.anchorMax = new Vector2(0.5f,0.5f);
+                progressWheel.sizeDelta = new Vector2(150f,150f); progressWheel.anchoredPosition = new Vector2(0f,10f);
+                progressPercent = CreateText(panel.transform, "0%", 40, textColor, TextAnchor.MiddleCenter);
+                RectTransform pc = progressPercent.GetComponent<RectTransform>();
+                pc.anchorMin = Vector2.zero; pc.anchorMax = new Vector2(1f,0.25f); pc.offsetMin = Vector2.zero; pc.offsetMax = Vector2.zero;
+            }
+            if (progressOverlay != null)
+            {
+                progressOverlay.transform.SetAsLastSibling();
+                progressOverlay.SetActive(true);
+                if (progressLabel != null) progressLabel.text = label;
+                SetProgress(0f);
+            }
+            yield return null;
+            yield return work;
+            SetProgress(1f);
+            yield return new WaitForSecondsRealtime(0.3f);
+            if (progressOverlay != null) progressOverlay.SetActive(false);
+            progressBusy = false;
+        }
+
         /// <summary>Build #444 (Jesse): one UNEQUIP ALL row —
         /// info text naming the scope + count, and the button.
         /// Two-tap confirm: first tap arms (button reads
@@ -5414,20 +5475,21 @@ namespace Groundfire
         private void AutoEquipHighestTier(string key,
             bool weapons, bool equipment)
         {
-            int fitted = 0;
-            int swapped = 0;
+            if (progressBusy) return;
+            StartCoroutine(RunWithProgress(
+                "EQUIPPING HIGHEST TIER",
+                AutoEquipHighestTierRoutine(key, weapons, equipment)));
+        }
+        private IEnumerator AutoEquipHighestTierRoutine(
+            string key, bool weapons, bool equipment)
+        {
+            progressFitted = 0; progressSwapped = 0;
             if (weapons)
-            {
-                fitted += AutoEquipHighestTierWeapons(key,
-                    out int weaponSwapped);
-                swapped += weaponSwapped;
-            }
+                yield return AutoEquipHighestTierWeapons(key, equipment ? 0.5f : 1f);
             if (equipment)
-            {
-                fitted += AutoEquipHighestTierEquipment(key,
-                    out int equipmentSwapped);
-                swapped += equipmentSwapped;
-            }
+                yield return AutoEquipHighestTierEquipment(key, weapons ? 0.5f : 0f, weapons ? 0.5f : 1f);
+            int fitted = progressFitted;
+            int swapped = progressSwapped;
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
             {
@@ -5466,10 +5528,9 @@ namespace Groundfire
             }
         }
 
-        private int AutoEquipHighestTierWeapons(string key,
-            out int swapped)
+        private IEnumerator AutoEquipHighestTierWeapons(
+            string key, float share)
         {
-            swapped = 0;
             int fitted = 0;
             WeaponRole[] roles = new WeaponRole[]
             {
@@ -5539,7 +5600,7 @@ namespace Groundfire
                             fitted++;
                             if (displaced != null)
                             {
-                                swapped++;
+                                progressSwapped++;
                             }
                         }
                     }
@@ -5583,9 +5644,11 @@ namespace Groundfire
                             }
                         }
                     }
+                    progressFitted += fitted; fitted = 0;
+                    SetProgress(share * (e * roles.Length + r + 1) / (SlotEnvironments.All.Length * roles.Length));
+                    yield return null;
                 }
             }
-            return fitted;
         }
 
         /// <summary>Jesse (2026-12-26): FILL EMPTY WEAPON
@@ -5602,6 +5665,11 @@ namespace Groundfire
         /// another set (turrets may repeat into a second
         /// empty turret slot, as manual FIT allows).</summary>
         private void EquipAnyWeaponsIntoEmptySlots(string key)
+        {
+            if (progressBusy) return;
+            StartCoroutine(RunWithProgress("FILLING EMPTY SLOTS", EquipAnyWeaponsRoutine(key)));
+        }
+        private IEnumerator EquipAnyWeaponsRoutine(string key)
         {
             int fitted = 0;
             int emptySlots = 0;
@@ -5817,6 +5885,8 @@ namespace Groundfire
                             }
                         }
                     }
+                    SetProgress((float)(e * roles.Length + r + 1) / (SlotEnvironments.All.Length * roles.Length));
+                    yield return null;
                 }
             }
             GameManager gameManager = GameManager.Instance;
@@ -5846,10 +5916,9 @@ namespace Groundfire
             }
         }
 
-        private int AutoEquipHighestTierEquipment(string key,
-            out int swapped)
+        private IEnumerator AutoEquipHighestTierEquipment(
+            string key, float baseFraction, float share)
         {
-            swapped = 0;
             int fitted = 0;
             EquipmentCategory[] categories =
                 (EquipmentCategory[])System.Enum.GetValues(
@@ -5921,16 +5990,18 @@ namespace Groundfire
                                 break;
                             }
                             fitted++;
-                            swapped += displacedCount;
+                            progressSwapped += displacedCount;
                             if (!stacking)
                             {
                                 break;
                             }
                         }
                     }
+                    progressFitted += fitted; fitted = 0;
+                    SetProgress(baseFraction + share * (e * categories.Length + c + 1) / (SlotEnvironments.All.Length * categories.Length));
+                    yield return null;
                 }
             }
-            return fitted;
         }
 
         /// <summary>Build #444 (Jesse): fitted count for the
@@ -6707,6 +6778,16 @@ namespace Groundfire
             // missiles, all three sets.
             string allKey =
                 WeaponLoadoutStore.KeyForCurrentVehicle();
+            // v587 (Jesse): EQUIP ALL above UNEQUIP ALL -
+            // highest-tier owned weapons + equipment, every
+            // set, spinning percentage wheel.
+            AddAutoEquipHighestTierRow(
+                "EQUIP ALL",
+                "Fit the highest-tier owned weapons and "
+                + "equipment onto this vehicle - every "
+                + "Space/Ground/Sky/Underwater set. "
+                + "Lower-tier fitted items swap back to cargo.",
+                delegate { AutoEquipHighestTier(allKey, true, true); });
             int allCount = UnequipAllCount(allKey);
             AddUnequipAllRow("all|" + allKey, "UNEQUIP ALL",
                 "Unequip everything fitted on this vehicle — "
@@ -6950,7 +7031,6 @@ namespace Groundfire
                     + " t free");
                 // Build #446 (Jesse): sell every commodity in
                 // the hold from the Cargo page itself.
-                AddSellAllCommoditiesRow(economy);
                 AddAutoEquipHighestTierRow(
                     "AUTO EQUIP HIGHEST TIER",
                     "Fit the highest-tier owned weapons and "
@@ -6980,6 +7060,7 @@ namespace Groundfire
                             WeaponLoadoutStore
                                 .KeyForCurrentVehicle());
                     });
+                AddSellAllCommoditiesRow(economy);
                 CommodityData.TradeCategory[] cargoCategories =
                     (CommodityData.TradeCategory[])System.Enum.GetValues(
                         typeof(CommodityData.TradeCategory));
@@ -7123,7 +7204,6 @@ namespace Groundfire
             AddEnvCategoryRow();
             AddInfoRow(EnvCategoryInfoText());
             AddPurchaseQuantityRow();
-            AddSellAllCommoditiesRow(economy);
             AddAutoEquipHighestTierRow(
                 "AUTO EQUIP HIGHEST TIER",
                 "Fit the highest-tier owned weapons and "
@@ -7155,6 +7235,7 @@ namespace Groundfire
                         WeaponLoadoutStore
                             .KeyForCurrentVehicle());
                 });
+            AddSellAllCommoditiesRow(economy);
 
             // Commodities, grouped by trade category.
             AddSectionRow("Commodities — " + commodityTons + " t");
@@ -14888,8 +14969,15 @@ namespace Groundfire
         /// selling does too (RemoveOwnedCopies).</summary>
         private void SellAllCargoCommodities()
         {
+            if (progressBusy) return;
+            StartCoroutine(RunWithProgress(
+                AtKaamoStorageAccess ? "STORING ALL CARGO" : "SELLING ALL CARGO",
+                SellAllCargoRoutine()));
+        }
+        private IEnumerator SellAllCargoRoutine()
+        {
             EconomyManager economy = EconomyManager.Instance;
-            if (economy == null) return;
+            if (economy == null) yield break;
             bool storeHere = AtKaamoStorageAccess;
             string stationName = AtThynomeStation
                 ? "the Thynome station" : "your Kaamo Club";
@@ -14925,6 +15013,8 @@ namespace Groundfire
                 }
                 types++;
                 tons += qty;
+                SetProgress(0.4f * (c + 1) / CommodityData.CommodityCount);
+                yield return null;
             }
             // Recovered gear, grouped by item, capped at the
             // copies in the hold and at the unequipped copies.
@@ -15026,6 +15116,8 @@ namespace Groundfire
                 gearLeft += copies.Count - moved;
                 if (isWeapon) weaponsMoved = true;
                 else equipmentMoved = true;
+                SetProgress(0.4f + 0.6f * (i + 1) / Mathf.Max(1, order.Count));
+                yield return null;
             }
             if (weaponsMoved || equipmentMoved)
             {
