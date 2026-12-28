@@ -79,6 +79,20 @@ namespace Groundfire
 
         private static VoidIncursion instance;
 
+        // 2026-12-28 (Jesse, v592): true while an Unknown
+        // Alien (Black Hole alien fighter) incursion is live
+        // — AudioManager plays the Independence Day battle
+        // music for its duration.
+        public static bool AlienIncursionActive
+        {
+            get
+            {
+                return instance != null
+                    && instance.incursionStartAt >= 0f
+                    && instance.incursionIsBlackHole;
+            }
+        }
+
         public static void Ensure()
         {
             if (instance != null)

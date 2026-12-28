@@ -314,6 +314,15 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Armageddon — Theme from Armageddon and End-of-Movie Music", "Trevor Rabin", "Non-commercial fan work", "",
                 "Armageddon music, supplied by Jesse, played in order for the Armageddon Shuttle, looping: 1. Theme from Armageddon, 2. End-of-Movie Music. The files' own tags name no composer; the 1998 film score is by Trevor Rabin"),
+            // 2026-12-28 (Jesse, v592): Independence Day
+            // (1996) music by David Arnold, found online at
+            // Jesse's request — main theme (End Credits
+            // suite) in the Black Hole system, "The Day We
+            // Fight Back" battle cue during Unknown Alien
+            // incursions.
+            new CreditEntry("MUSIC",
+                "Independence Day — Main Theme (End Credits) and The Day We Fight Back", "David Arnold", "Non-commercial fan work", "https://en.wikipedia.org/wiki/Independence_Day_(soundtrack)",
+                "Independence Day (1996) film score by David Arnold (conducted/orchestrated by Nicholas Dodd), found online at Jesse's request: main theme (End Credits suite, https://www.youtube.com/watch?v=u7_rZj28gOk) plays in the Black Hole system; battle cue The Day We Fight Back, film version (https://www.youtube.com/watch?v=8NpLuT6xcjA) plays during Unknown Alien incursions"),
             // 2026-12-20 build #445 (v437): the Star Wars:
             // A New Hope main title, supplied by Jesse for
             // the X-Wing T-65B (5:24; the file's own tag

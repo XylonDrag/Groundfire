@@ -809,6 +809,28 @@ namespace Groundfire
         // their current music. Lazily loaded, cached by name.
         private readonly Dictionary<string, AudioClip> gof2FactionClips =
             new Dictionary<string, AudioClip>();
+        // 2026-12-28 (Jesse, v592): Independence Day (1996)
+        // music by David Arnold, found online at his request:
+        // main theme (End Credits suite, 9:15) for the Black
+        // Hole system, battle cue "The Day We Fight Back"
+        // (film version, 4:45) during Unknown Alien (alien
+        // fighter) incursions. Credited in CreditsUI.
+        private AudioClip id4MainClip;
+        private AudioClip id4BattleClip;
+        private AudioClip Id4MainClip()
+        {
+            if (id4MainClip == null)
+                id4MainClip = Resources.Load<AudioClip>(
+                    "Audio/IndependenceDayMainTheme");
+            return id4MainClip;
+        }
+        private AudioClip Id4BattleClip()
+        {
+            if (id4BattleClip == null)
+                id4BattleClip = Resources.Load<AudioClip>(
+                    "Audio/IndependenceDayBattle");
+            return id4BattleClip;
+        }
         private AudioClip Gof2FactionClip(string name)
         {
             AudioClip clip;
@@ -4150,7 +4172,14 @@ namespace Groundfire
                 case "Nivelian": return Gof2FactionClip("Station_Nivelianer");
                 case "Midorian": return Gof2FactionClip("Station_Midorianer");
                 case "Vossk": return Gof2FactionClip("Station_Vossk");
-                default: return null;
+                default:
+                    // 2026-12-28 (Jesse, v592): races with no
+                    // GoF2 hangar-music match use his own AI
+                    // space hangar music, "Station Quiet".
+                    if (stationQuietClip == null)
+                        stationQuietClip = Resources.Load<AudioClip>(
+                            "Audio/StationQuiet");
+                    return stationQuietClip;
             }
         }
 
@@ -4177,6 +4206,21 @@ namespace Groundfire
             if (hangarClip != null)
             {
                 return hangarClip;
+            }
+            // 2026-12-28 (Jesse, v592): Independence Day
+            // battle music during an Unknown Alien (alien
+            // fighter) incursion, and the Independence Day
+            // main theme in the Black Hole system. Both win
+            // over vehicle/world music while they apply.
+            if (VoidIncursion.AlienIncursionActive)
+            {
+                AudioClip battle = Id4BattleClip();
+                if (battle != null) return battle;
+            }
+            if (GameManager.CurrentWorld == WorldId.BlackHole)
+            {
+                AudioClip main = Id4MainClip();
+                if (main != null) return main;
             }
             // 2026-12-06 (Jesse, build #177): the Options "game
             // default" music choice — when the player picks it,
