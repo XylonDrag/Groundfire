@@ -166,7 +166,7 @@ namespace Groundfire
         private Button enemyFireToggleButton;
         private Text enemyFireToggleLabel;
         // 2026-12-28 (Jesse): RAM/FPS readout on/off toggle,
-        // bottom row centre (see RamFpsReadout). Default ON.
+        // bottom row centre (see RamFpsReadout). Default OFF.
         private Button ramFpsToggleButton;
         private Text ramFpsToggleLabel;
 
@@ -789,7 +789,7 @@ namespace Groundfire
             PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 160f, 624f, 662f);
             closeButton.onClick.AddListener(OnCloseClicked);
 
-            ramFpsToggleButton = CreateButton(panelGO.transform, "RAM/FPS: ON", 16);
+            ramFpsToggleButton = CreateButton(panelGO.transform, "RAM/FPS: OFF", 16);
             PlaceTop(ramFpsToggleButton.GetComponent<RectTransform>(), 168f, 312f, 624f, 662f);
             ramFpsToggleLabel = ramFpsToggleButton.GetComponentInChildren<Text>();
             ramFpsToggleButton.onClick.AddListener(OnRamFpsToggleClicked);

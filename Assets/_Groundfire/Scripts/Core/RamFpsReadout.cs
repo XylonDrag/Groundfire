@@ -18,10 +18,9 @@ namespace Groundfire
     /// time, so pause/menu still read true.
     ///
     /// Toggle: Options (Settings) bottom row "RAM/FPS: ON/OFF",
-    /// persisted in PlayerPrefs, applies live. Default ON
-    /// (Jewel's call, flagged): Jesse asked for it to measure
-    /// lag, so it shows on first launch and he can turn it off
-    /// in Options once he has his numbers.
+    /// persisted in PlayerPrefs, applies live. Default OFF (Jesse, 2026-12-28):
+    /// auto off until the user turns it on with the Options
+    /// toggle. An explicit toggle choice persists.
     /// </summary>
     public class RamFpsReadout : MonoBehaviour
     {
@@ -29,10 +28,10 @@ namespace Groundfire
 
         private static RamFpsReadout instance;
 
-        /// <summary>Persisted on/off. Default ON (see summary).</summary>
+        /// <summary>Persisted on/off. Default OFF (see summary).</summary>
         public static bool Enabled
         {
-            get { return PlayerPrefs.GetInt(PrefsKey, 1) != 0; }
+            get { return PlayerPrefs.GetInt(PrefsKey, 0) != 0; }
             set
             {
                 PlayerPrefs.SetInt(PrefsKey, value ? 1 : 0);
