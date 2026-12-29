@@ -3470,6 +3470,20 @@ namespace Groundfire
                 p.bright = new Color(0.200f, 0.060f, 0.016f);
                 p.hot = new Color(0.650f, 0.300f, 0.100f);
             }
+            // Stranger System space: dark-red space backdrop (Jesse
+            // 2026-12-28) — near-black red floor, dark red
+            // base/mid, brighter red knots only. Linear
+            // values, like the Ginoya ramp above, so the
+            // displayed sky is deep red, never bright
+            // orange or flat solid.
+            else if (world == WorldId.StrangerThings)
+            {
+                p.floorCol = new Color(0.012f, 0.001f, 0.002f);
+                p.baseCol = new Color(0.045f, 0.004f, 0.006f);
+                p.mid = new Color(0.110f, 0.010f, 0.014f);
+                p.bright = new Color(0.240f, 0.025f, 0.030f);
+                p.hot = new Color(0.550f, 0.080f, 0.070f);
+            }
             // 2026-12-15 (build #390 / v382 — Dune system):
             // accent-derived ramp, same five-stop shape as the
             // measured palettes above (floor dark, hot lifted
@@ -3568,6 +3582,7 @@ namespace Groundfire
         private static string SpaceBackgroundThemeFor(WorldId world)
         {
             int id = (int)world;
+            if (world == WorldId.StrangerThings) return "Stranger";
             if (Gof2Data.IsGinoyaWorld(world)) return "Ginoya";
             if (world == WorldId.VoidBoss || world == WorldId.BlackHole) return "VoidBoss";
             if (world == WorldId.Void) return "Void";
@@ -3629,6 +3644,16 @@ namespace Groundfire
             Texture2D tex;
             if (spaceBackgroundCache.TryGetValue(theme, out tex))
             {
+                return tex;
+            }
+            if (world == WorldId.StrangerThings)
+            {
+                // Stranger System space: procedural dark-red nebula
+                // (palette above) instead of a generic wrap
+                // image, so the whole space area reads dark
+                // red in every direction.
+                tex = BuildNebulaTexture(world);
+                spaceBackgroundCache[theme] = tex;
                 return tex;
             }
             tex = Resources.Load<Texture2D>(
@@ -5929,7 +5954,9 @@ namespace Groundfire
             if (show && cachedNebulaCam != null)
             {
                 cachedNebulaCam.clearFlags = CameraClearFlags.SolidColor;
-                cachedNebulaCam.backgroundColor = current == WorldId.Mars
+                cachedNebulaCam.backgroundColor = current == WorldId.StrangerThings
+                    ? new Color(0.045f, 0.004f, 0.006f)
+                    : current == WorldId.Mars
                     ? new Color(0.10f, 0.04f, 0.02f)
                     : Gof2Data.IsGinoyaWorld(current)
                     ? new Color(0.020f, 0.008f, 0.006f)
