@@ -956,17 +956,159 @@ namespace Groundfire
         private static SlotEnvironment cachedEffectsEnv;
         private static int cachedEffectsVersion = -1;
         private static Effects cachedEffects;
+        private static bool cachedEffectsMerged;
 
+        /// <summary>v595 (Jesse: "Some of equipped equipment
+        /// is not working" — Crow's Nest Space set 14/14,
+        /// Emergency System / Ion Cruise Drive / AB-4 /
+        /// Polytron Boost fitted): the no-env read is the
+        /// ACTIVE set PLUS ship-system fallback from the
+        /// other sets. Unique-category ship systems fitted
+        /// in one set (Emergency, booster, cloak, repair
+        /// bot, beams, signature, scanner, weapon mod,
+        /// anti-collision, lava shield, cabins) were inert
+        /// whenever the active set was a different
+        /// environment — a Space-fitted Polytron gave no
+        /// BOOST in the sky, a Space-fitted Emergency
+        /// System never triggered on a planet. Same
+        /// precedent as the tractor beam (build #466) and
+        /// Khador/Fold drive button (build #510): the
+        /// system is on the vehicle, so it works wherever
+        /// fitted. Active set wins (no double-counting
+        /// across sets); env stat gear (shield/armour
+        /// pools, compressor, thruster, engine, ground
+        /// gear) stays active-set only, and the explicit
+        /// ForVehicle(key, env) read stays pure for pools
+        /// and the hangar. Sky/Space/Underwater pct fields
+        /// are filled from their own sets — the controller
+        /// already applies each only in its environment,
+        /// so e.g. Ion Cruise Drive's SpaceSpeedPct is
+        /// present even when Current reads another set.</summary>
         public static Effects ForVehicle(string vehicleKey)
         {
-            return ForVehicle(vehicleKey, SlotEnvironments.Current);
+            SlotEnvironment env = SlotEnvironments.Current;
+            int version = EquipmentLoadoutStore.Version;
+            if (cachedEffectsMerged
+                && cachedEffectsVersion == version
+                && cachedEffectsKey == vehicleKey
+                && cachedEffectsEnv == env)
+            {
+                return cachedEffects;
+            }
+            if (effectsCacheVersion != version)
+            {
+                effectsCache.Clear();
+                effectsCacheVersion = version;
+            }
+            string cacheKey = vehicleKey + "|merged|"
+                + (int)env;
+            Effects hit;
+            if (!effectsCache.TryGetValue(cacheKey, out hit))
+            {
+                hit = ComputeMergedForVehicle(vehicleKey, env);
+                effectsCache[cacheKey] = hit;
+            }
+            cachedEffectsKey = vehicleKey;
+            cachedEffectsEnv = env;
+            cachedEffectsVersion = version;
+            cachedEffects = hit;
+            cachedEffectsMerged = true;
+            return hit;
+        }
+
+        private static Effects ComputeMergedForVehicle(
+            string vehicleKey, SlotEnvironment env)
+        {
+            Effects e = ComputeForVehicle(vehicleKey, env);
+            for (int i = 0;
+                i < SlotEnvironments.All.Length; i++)
+            {
+                SlotEnvironment other =
+                    SlotEnvironments.All[i];
+                if (other == env)
+                {
+                    continue;
+                }
+                Effects o = ComputeForVehicle(
+                    vehicleKey, other);
+                if (!e.HasBooster && o.HasBooster)
+                {
+                    e.HasBooster = true;
+                    e.BoostPct = o.BoostPct;
+                }
+                if (!e.HasCloak && o.HasCloak)
+                {
+                    e.HasCloak = true;
+                    e.CloakDurationS = o.CloakDurationS;
+                    e.CloakRechargeS = o.CloakRechargeS;
+                }
+                if (e.RepairBotRatePerSec <= 0f)
+                    e.RepairBotRatePerSec =
+                        o.RepairBotRatePerSec;
+                if (e.PassengerCapacity <= 0)
+                    e.PassengerCapacity =
+                        o.PassengerCapacity;
+                if (o.SpectralTier > e.SpectralTier)
+                    e.SpectralTier = o.SpectralTier;
+                if (o.GammaBlockPct > e.GammaBlockPct)
+                    e.GammaBlockPct = o.GammaBlockPct;
+                if (o.HasScanner) e.HasScanner = true;
+                if (e.SignatureId == null)
+                    e.SignatureId = o.SignatureId;
+                if (e.LockRangeBonusM <= 0f)
+                    e.LockRangeBonusM = o.LockRangeBonusM;
+                if (e.GunDamageMult == 1f
+                    && e.GunFireRateMult == 1f)
+                {
+                    e.GunDamageMult = o.GunDamageMult;
+                    e.GunFireRateMult = o.GunFireRateMult;
+                }
+                if (e.HullRegenPerSec <= 0f)
+                    e.HullRegenPerSec = o.HullRegenPerSec;
+                if (o.CollisionBlockPct
+                    > e.CollisionBlockPct)
+                    e.CollisionBlockPct =
+                        o.CollisionBlockPct;
+                if (o.LavaShieldFitted)
+                    e.LavaShieldFitted = true;
+                // Env pct fields from their own sets.
+                if (other == SlotEnvironment.Sky)
+                {
+                    e.SkySpeedPct = o.SkySpeedPct;
+                    e.SkyTurnPct = o.SkyTurnPct;
+                    e.SkyPitchPct = o.SkyPitchPct;
+                    e.SkyAccelPct = o.SkyAccelPct;
+                    e.SkyBrakePct = o.SkyBrakePct;
+                    e.SkyBoostPct = o.SkyBoostPct;
+                    e.SkyBankPct = o.SkyBankPct;
+                }
+                else if (other == SlotEnvironment.Space)
+                {
+                    e.SpaceSpeedPct = o.SpaceSpeedPct;
+                    e.SpaceTurnPct = o.SpaceTurnPct;
+                    e.SpaceAccelPct = o.SpaceAccelPct;
+                    e.SpaceBrakePct = o.SpaceBrakePct;
+                    e.SpaceBoostPct = o.SpaceBoostPct;
+                }
+                else if (other
+                    == SlotEnvironment.Underwater)
+                {
+                    e.UnderSpeedPct = o.UnderSpeedPct;
+                    e.UnderTurnPct = o.UnderTurnPct;
+                    e.UnderVerticalPct = o.UnderVerticalPct;
+                    e.UnderBrakePct = o.UnderBrakePct;
+                    e.UnderBoostPct = o.UnderBoostPct;
+                }
+            }
+            return e;
         }
 
         public static Effects ForVehicle(string vehicleKey,
             SlotEnvironment env)
         {
             int version = EquipmentLoadoutStore.Version;
-            if (cachedEffectsVersion == version
+            if (!cachedEffectsMerged
+                && cachedEffectsVersion == version
                 && cachedEffectsKey == vehicleKey
                 && cachedEffectsEnv == env)
             {
@@ -985,6 +1127,7 @@ namespace Groundfire
                 cachedEffectsEnv = env;
                 cachedEffectsVersion = version;
                 cachedEffects = hit;
+                cachedEffectsMerged = false;
                 return hit;
             }
             Effects e = ComputeForVehicle(vehicleKey, env);
@@ -993,6 +1136,7 @@ namespace Groundfire
             cachedEffectsEnv = env;
             cachedEffectsVersion = version;
             cachedEffects = e;
+            cachedEffectsMerged = false;
             return e;
         }
 
@@ -1358,9 +1502,33 @@ namespace Groundfire
         public static EquipmentDef FittedOfCategory(
             EquipmentCategory category)
         {
-            return EquipmentLoadoutStore.FirstFittedOfCategory(
-                EquipmentLoadoutStore.KeyForCurrentVehicle(),
-                category, SlotEnvironments.Current);
+            // v595: active set first, then any other set —
+            // a fitted ship system (repair/transfusion
+            // beam, shield injector, time extender, ...)
+            // works wherever it is fitted, like the
+            // tractor beam since build #466.
+            string key =
+                EquipmentLoadoutStore.KeyForCurrentVehicle();
+            EquipmentDef def =
+                EquipmentLoadoutStore.FirstFittedOfCategory(
+                    key, category,
+                    SlotEnvironments.Current);
+            if (def != null)
+            {
+                return def;
+            }
+            for (int i = 0;
+                i < SlotEnvironments.All.Length; i++)
+            {
+                def = EquipmentLoadoutStore
+                    .FirstFittedOfCategory(key, category,
+                        SlotEnvironments.All[i]);
+                if (def != null)
+                {
+                    return def;
+                }
+            }
+            return null;
         }
 
         /// <summary>Ketar repair-bot rate (hull + armour HP/s),

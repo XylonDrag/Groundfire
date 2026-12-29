@@ -910,10 +910,22 @@ namespace Groundfire
         public static bool ConsumeFitted(string key,
             string equipmentId)
         {
+            return ConsumeFitted(key, equipmentId,
+                SlotEnvironments.Current);
+        }
+
+        /// <summary>v595: consume from a named set — the
+        /// Emergency System triggers wherever it is fitted
+        /// (active set may differ), so consumption must
+        /// remove it from the set that actually holds it,
+        /// not only the active set.</summary>
+        public static bool ConsumeFitted(string key,
+            string equipmentId, SlotEnvironment env)
+        {
             List<string> fitted;
             if (string.IsNullOrEmpty(key)
                 || !fittedByKey.TryGetValue(
-                    EnvKey(key, SlotEnvironments.Current), out fitted)
+                    EnvKey(key, env), out fitted)
                 || fitted == null || !fitted.Remove(equipmentId))
             {
                 return false;
