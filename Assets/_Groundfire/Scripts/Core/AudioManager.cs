@@ -857,56 +857,13 @@ namespace Groundfire
         // v611. Files are present and loud (mean -17 dB); the
         // routing buried them: vehicle tracks won over the
         // space track, planet surfaces never routed to it,
-        // and hangar playback was ducked to 0.18. GoF2 space
-        // music now wins over vehicle music (like hangar /
-        // Black Hole music already did) and plays at a
-        // raised gain (see UpdateMusic target).
+        // and hangar playback was ducked to 0.18. v615:
+        // vehicle music wins when selected (Jesse); GoF2
+        // plays as world default otherwise, at raised
+        // gain (see UpdateMusic target).
         private bool IsGof2Clip(AudioClip clip)
         {
             return clip != null && gof2FactionClips.ContainsValue(clip);
-        }
-        private AudioClip Gof2SpaceClip()
-        {
-            if (!JumpGateSystem.IsInSpace) return null;
-            WorldId w = GameManager.CurrentWorld;
-            if (Gof2Data.IsGinoyaWorld(w))
-            {
-                AudioClip supernova = Gof2FactionClip(
-                    "Supernova_GammaRaySystems");
-                if (supernova != null) return supernova;
-            }
-            if (w == WorldId.Valkyrie || w == WorldId.Scion)
-            {
-                AudioClip valkyrie = Gof2FactionClip(
-                    "Space_NoCombat_Valkyrie");
-                if (valkyrie != null) return valkyrie;
-            }
-            if (w == WorldId.Void)
-            {
-                AudioClip voidSpace = Gof2FactionClip(
-                    "Space_NoCombat_Void");
-                if (voidSpace != null) return voidSpace;
-            }
-            if ((w == WorldId.Pirate || w == WorldId.Pirate2)
-                && battleTimer > 0f)
-            {
-                AudioClip battle = Gof2FactionClip("Space_Battle_Full");
-                if (battle != null) return battle;
-            }
-            switch (MusicFactionKind(w))
-            {
-                case "Terran":
-                case "Colonial":
-                    return Gof2FactionClip("Space_Terraner");
-                case "Nivelian":
-                    return Gof2FactionClip("Space_Nivelianer");
-                case "Midorian":
-                    return Gof2FactionClip("Space_Midorianer");
-                case "Vossk":
-                    return Gof2FactionClip("Space_Vossk");
-                default:
-                    return null;
-            }
         }
         // 2026-12-15 (Jesse, build #394): the Dune System music
         // playlist — his four Dune (1984) tracks in screenshot
@@ -4487,10 +4444,13 @@ namespace Groundfire
                 AudioClip main = Id4MainClip();
                 if (main != null) return main;
             }
-            // v613: GoF2 faction space music wins over
-            // vehicle music so it is actually heard in space.
-            AudioClip gof2Space = Gof2SpaceClip();
-            if (gof2Space != null) return gof2Space;
+            // v615 (Jesse): vehicle music wins over game
+            // music when vehicle music is selected. GoF2
+            // faction space music is the world default
+            // (WorldDefaultMusicClip): it plays under the
+            // game-default choice below, and in the normal
+            // tail when the vehicle has no track of its own.
+            // Hangar station tracks above still win docked.
             // 2026-12-06 (Jesse, build #177): the Options "game
             // default" music choice — when the player picks it,
             // vehicle tracks (built-in and per-mod) never override
