@@ -14808,6 +14808,55 @@ namespace Groundfire
             RefreshTabPreservingScroll();
         }
 
+        /// <summary>v611 (Jesse): gear copies SELL/STORE
+        /// ALL CARGO moves, keyed "W|id" / "E|id" — per item
+        /// max(unequipped spare copies fleet-wide,
+        /// tractor-recovered copies in the hold). Looted
+        /// hold tonnage is reported separately; spares
+        /// themselves weigh nothing in the hold.</summary>
+        private Dictionary<string, int> SellAllGearTargets(
+            EconomyManager economy, out int lootedTons)
+        {
+            lootedTons = 0;
+            Dictionary<string, int> targets =
+                new Dictionary<string, int>();
+            foreach (WeaponDef def in WeaponCatalogue.All)
+            {
+                if (def == null) continue;
+                int spare = UnequippedWeaponCount(def);
+                if (spare > 0) targets["W|" + def.Id] = spare;
+            }
+            for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.All[i];
+                if (def == null) continue;
+                int spare = UnequippedEquipmentCount(def);
+                if (spare > 0) targets["E|" + def.Id] = spare;
+            }
+            Dictionary<string, int> lootedCounts =
+                new Dictionary<string, int>();
+            List<LootedCargoEntry> looted =
+                economy.LootedCargoSnapshot();
+            for (int i = 0; i < looted.Count; i++)
+            {
+                lootedTons += looted[i].tons;
+                string key = (looted[i].isWeapon ? "W|" : "E|")
+                    + looted[i].id;
+                int n;
+                lootedCounts.TryGetValue(key, out n);
+                lootedCounts[key] = n + 1;
+            }
+            foreach (KeyValuePair<string, int> entry
+                in lootedCounts)
+            {
+                int existing;
+                targets.TryGetValue(entry.Key, out existing);
+                targets[entry.Key] =
+                    Math.Max(existing, entry.Value);
+            }
+            return targets;
+        }
+
         /// <summary>v565 (Jesse): total value of ALL cargo in
         /// the hold at this town's prices — every commodity
         /// plus every tractor-recovered weapon/equipment copy
@@ -14832,23 +14881,36 @@ namespace Groundfire
                 total += (long)economy.GetPrice(commodity,
                     currentTown) * qty;
             }
-            List<LootedCargoEntry> looted =
-                economy.LootedCargoSnapshot();
-            for (int i = 0; i < looted.Count; i++)
+            // v611 (Jesse, 2026-12-29): SELL ALL CARGO also
+            // takes every unequipped owned weapon/equipment
+            // spare — the "IN CARGO (NOT FITTED)" list. Those
+            // spares carry no hold tonnage, so cargo read
+            // 0 t while they still listed as cargo and
+            // sell-all left them behind. Per item the target
+            // is max(spare copies, recovered copies): copies
+            // are fungible, so that clears both the spare
+            // list and the recovered-gear ledger without
+            // double-counting, and fitted bought gear stays
+            // fitted (only recovered copies beyond the
+            // spares are unequipped first, as before).
+            Dictionary<string, int> targets =
+                SellAllGearTargets(economy, out gearTons);
+            foreach (KeyValuePair<string, int> entry in targets)
             {
-                gearCopies++;
-                gearTons += looted[i].tons;
-                if (looted[i].isWeapon)
+                gearCopies += entry.Value;
+                string id = entry.Key.Substring(2);
+                if (entry.Key.StartsWith("W|"))
                 {
-                    WeaponDef def =
-                        WeaponCatalogue.Find(looted[i].id);
-                    if (def != null) total += def.Price;
+                    WeaponDef def = WeaponCatalogue.Find(id);
+                    if (def != null)
+                        total += (long)def.Price * entry.Value;
                 }
                 else
                 {
                     EquipmentDef def =
-                        EquipmentCatalogue.Find(looted[i].id);
-                    if (def != null) total += def.Price;
+                        EquipmentCatalogue.Find(id);
+                    if (def != null)
+                        total += (long)def.Price * entry.Value;
                 }
             }
             return total;
@@ -14883,9 +14945,12 @@ namespace Groundfire
                 + (types == 1 ? " commodity type" : " commodity types")
                 + " · " + tons + " t"
                 + (gearCopies > 0
-                    ? " · " + gearCopies + " recovered gear "
+                    ? " · " + gearCopies
+                        + " unequipped/recovered gear "
                         + (gearCopies == 1 ? "copy" : "copies")
-                        + " · " + gearTons + " t"
+                        + (gearTons > 0
+                            ? " · " + gearTons + " t in hold"
+                            : " · spares, no hold tonnage")
                     : "");
             GameObject rowGO = AddRow(84f);
             Text info = CreateText(rowGO.transform,
@@ -14901,7 +14966,12 @@ namespace Groundfire
                         + "\n" + breakdown
                         + (storeHere ? ""
                             : " · +" + total.ToString("N0")
-                                + " cr"),
+                                + " cr")
+                        + (gearCopies > 0
+                            ? "\nIncludes every unequipped owned "
+                                + "weapon/equipment spare; "
+                                + "fitted gear stays fitted."
+                            : ""),
                 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize =
                 info.gameObject.AddComponent<LayoutElement>();
@@ -15055,8 +15125,16 @@ namespace Groundfire
                 SetProgress(0.4f * (c + 1) / CommodityData.CommodityCount);
                 yield return null;
             }
-            // Recovered gear, grouped by item, capped at the
-            // copies in the hold and at the unequipped copies.
+            // v611 (Jesse): unequipped spares + recovered
+            // gear, grouped by item. Target per item is
+            // max(spare copies, recovered copies) — see
+            // SellAllGearTargets — so the "IN CARGO (NOT
+            // FITTED)" spares sell/store too, not only the
+            // tractor-recovered copies in the hold.
+            int lootedTonsTotal;
+            Dictionary<string, int> gearTargets =
+                SellAllGearTargets(economy,
+                    out lootedTonsTotal);
             List<LootedCargoEntry> looted =
                 economy.LootedCargoSnapshot();
             List<string> order = new List<string>();
@@ -15075,15 +15153,24 @@ namespace Groundfire
                 }
                 list.Add(looted[i]);
             }
+            foreach (string key in gearTargets.Keys)
+            {
+                if (!byItem.ContainsKey(key))
+                {
+                    byItem[key] =
+                        new List<LootedCargoEntry>();
+                    order.Add(key);
+                }
+            }
             bool weaponsMoved = false;
             bool equipmentMoved = false;
             for (int i = 0; i < order.Count; i++)
             {
                 List<LootedCargoEntry> copies = byItem[order[i]];
-                bool isWeapon = copies[0].isWeapon;
-                string id = copies[0].id;
+                bool isWeapon = order[i].StartsWith("W|");
+                string id = order[i].Substring(2);
                 int price = 0;
-                int cap = copies.Count;
+                int cap = gearTargets[order[i]];
                 // v568 (Jesse, sell-all left recovered gear
                 // behind): the spare rule counts fitted copies
                 // across the WHOLE fleet, which can meet or
@@ -15122,7 +15209,7 @@ namespace Groundfire
                     cap = Math.Min(cap,
                         UnequippedEquipmentCount(def));
                 }
-                if (cap <= 0) { gearLeft += copies.Count; continue; }
+                if (cap <= 0) { gearLeft += gearTargets[order[i]]; continue; }
                 int moved = storeHere
                     ? (isWeapon
                         ? KaamoClubStorage.StoreWeaponQuantity(id, cap)
@@ -15130,7 +15217,7 @@ namespace Groundfire
                     : (isWeapon
                         ? WeaponLoadoutStore.RemoveOwnedCopies(id, cap)
                         : EquipmentLoadoutStore.RemoveOwnedCopies(id, cap));
-                if (moved <= 0) { gearLeft += copies.Count; continue; }
+                if (moved <= 0) { gearLeft += gearTargets[order[i]]; continue; }
                 if (!storeHere)
                 {
                     long refund = (long)moved * price;
@@ -15152,7 +15239,7 @@ namespace Groundfire
                 for (int j = 0; j < moved && j < copyTons.Count; j++)
                     gearTons += copyTons[j];
                 gearMoved += moved;
-                gearLeft += copies.Count - moved;
+                gearLeft += gearTargets[order[i]] - moved;
                 if (isWeapon) weaponsMoved = true;
                 else equipmentMoved = true;
                 SetProgress(0.4f + 0.6f * (i + 1) / Mathf.Max(1, order.Count));
@@ -15180,19 +15267,22 @@ namespace Groundfire
                 + (types == 1 ? " commodity type" : " commodity types")
                 + ", " + tons + " t"
                 + (gearMoved > 0
-                    ? " + " + gearMoved + " recovered gear "
+                    ? " + " + gearMoved
+                        + " unequipped/recovered gear "
                         + (gearMoved == 1 ? "copy" : "copies")
-                        + ", " + gearTons + " t"
+                        + (gearTons > 0
+                            ? ", " + gearTons + " t freed"
+                            : "")
                     : "")
                 + (gearLeft > 0
-                    ? " (" + gearLeft + " recovered gear "
+                    ? " (" + gearLeft + " gear "
                         + (gearLeft == 1 ? "copy" : "copies")
                         + " could not move)"
                     : "");
             ShowMessage(types == 0 && gearMoved == 0
                 ? (gearLeft > 0
                     ? "Could not " + (storeHere ? "store" : "sell")
-                        + " — " + gearLeft + " recovered gear "
+                        + " — " + gearLeft + " gear "
                         + (gearLeft == 1 ? "copy is" : "copies are")
                         + " still in the hold."
                     : "Nothing to " + (storeHere ? "store" : "sell")
