@@ -375,7 +375,7 @@ namespace Groundfire
 
         private static HomeworldInfo[] BuildHomeworlds()
         {
-            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length + 2]; // build #416: + Void Boss; #516: + The Black Hole
+            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length + 3]; // build #416: + Void Boss; #516: + The Black Hole; v599: + Stranger Things
             for (int i = 0; i < BaseHomeworlds.Length; i++)
             {
                 all[i] = BaseHomeworlds[i];
@@ -437,7 +437,7 @@ namespace Groundfire
                         RowColor = new Color(accent.r*0.35f, accent.g*0.35f, accent.b*0.35f, 0.85f),
                         AccentColor = accent };
             }
-            all[all.Length - 2] = new HomeworldInfo
+            all[all.Length - 3] = new HomeworldInfo
             {
                 Id = WorldId.VoidBoss,
                 Name = "Void Boss Station",
@@ -447,13 +447,22 @@ namespace Groundfire
             };
             // Build #516 (Jesse): The Black Hole — one space
             // area, no station, no planet.
-            all[all.Length - 1] = new HomeworldInfo
+            all[all.Length - 2] = new HomeworldInfo
             {
                 Id = WorldId.BlackHole,
                 Name = "The Black Hole",
                 Subtitle = "Space area — no station, no planet",
                 RowColor = new Color(0.05f, 0.03f, 0.02f, 0.85f),
                 AccentColor = new Color(1f, 0.72f, 0.25f, 1f),
+            };
+            // v599 (Jesse): Stranger system, planet Stranger Things.
+            all[all.Length - 1] = new HomeworldInfo
+            {
+                Id = WorldId.StrangerThings,
+                Name = "Stranger Things",
+                Subtitle = "19 stations — the Upside Down, red storm",
+                RowColor = new Color(0.10f, 0.04f, 0.05f, 0.85f),
+                AccentColor = new Color(0.85f, 0.16f, 0.14f, 1f),
             };
             return all;
         }
@@ -699,7 +708,7 @@ namespace Groundfire
             // Occular, Old Ones, Aqua, Void, Dune. 49 systems.
             SystemInfo[] all = new SystemInfo[
                 2 + Gof2Data.Systems.Length + NeoxData.Systems.Length + ExtraData.Systems.Length
-                + (BaseSystems.Length - 3) + 3]; // build #416: + Void Boss; #516: + The Black Hole
+                + (BaseSystems.Length - 3) + 4]; // build #416: + Void Boss; #516: + The Black Hole; v599: + Stranger
             all[0] = BaseSystems[0]; // Sol
             all[1] = BaseSystems[1]; // Astere
             int at = 2;
@@ -768,12 +777,21 @@ namespace Groundfire
             // Build #516 (Jesse): The Black Hole gets its own
             // system (and its own Galaxy Map category page —
             // standing rule for systems in no existing category).
-            all[at] = new SystemInfo
+            all[at++] = new SystemInfo
             {
                 Name = "The Black Hole",
                 Members = new WorldId[] { WorldId.BlackHole },
                 MemberNames = new string[] { "The Black Hole" },
                 AccentColor = new Color(1f, 0.72f, 0.25f, 1f),
+            };
+            // v599 (Jesse): Stranger system — own Galaxy Map
+            // category (standing rule), sole planet Stranger Things.
+            all[at] = new SystemInfo
+            {
+                Name = "Stranger System",
+                Members = new WorldId[] { WorldId.StrangerThings },
+                MemberNames = new string[] { "Stranger Things" },
+                AccentColor = new Color(0.85f, 0.16f, 0.14f, 1f),
             };
             return all;
         }

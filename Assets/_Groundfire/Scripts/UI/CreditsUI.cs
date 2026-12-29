@@ -142,6 +142,10 @@ namespace Groundfire
             new CreditEntry("THE GAME",
                 "Magic School Bus + Christmas/Halloween modifiers — idea by Sarah", "Sarah", "Non-commercial fan project", "",
                 "Idea by Sarah, Jesse's wife — the Magic School Bus vehicle and the Christmas and Halloween seasonal modifiers were her idea"),
+            // v599 (Jesse): Sarah's Stranger Things idea credit.
+            new CreditEntry("THE GAME",
+                "Stranger Things system + planet + future vehicles — idea by Sarah", "Sarah", "Non-commercial fan project", "",
+                "Idea by Sarah, Jesse's wife — everything Stranger Things in Groundfire is her idea: the Stranger system, the Stranger Things planet (the Upside Down), and any future Stranger Things vehicles"),
             // Build #416 (Jesse): actual GoF1/GoF2 ship/weapon/
             // equipment/commodity icons from the games' own atlases.
             new CreditEntry("THE GAME",
@@ -924,6 +928,10 @@ namespace Groundfire
                 "Inspector Gadget Mobile 2", "Snowy1225", "CC-BY-NC-ND-4.0",
                 "https://sketchfab.com/3d-models/gadget-mobile-from-inspector-gadget-1983-25fa0592b8dd4b838ba848ec294e37a4",
                 "Fan-made model by Snowy1225 — Gadget Mobile police-car mode, split from the combined Inspector Gadget (1983) model"),
+            new CreditEntry("WORLDS",
+                "Stranger Things — the Upside Down (Stranger System) — idea by Sarah", "Sarah (idea) / Jesse / Jewel", "Non-commercial fan work",
+                "https://sketchfab.com/3d-models/demogorgon-rigged-for-prisma3d-1fa91f0fdf594070a141948672b0c1c7",
+                "Idea by Sarah, Jesse's wife — the whole Stranger Things system and planet, and any future Stranger Things vehicles, are her idea. Fan theme (v599): Demogorgons, the Mind Flayer, vines, decay debris and red-lightning storm are original procedural builds, no downloaded mesh. CC-BY candidates found for a future swap: Demogorgon by Fuze Red (link above) and Mind Flayer by Davide.Lattanzio https://sketchfab.com/3d-models/mind-flayer-stranger-things-2-604fc4dea02542cbb1ffb0ed2fb54fac — downloads need Jesse's Sketchfab sign-in"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Independence Day Alien Fighter", "Jesse", "Non-commercial fan work",
                 "",

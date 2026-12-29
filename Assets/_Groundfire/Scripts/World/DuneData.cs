@@ -255,6 +255,8 @@ namespace Groundfire
         // whichever table owns the world.
         public static PlanetInfo ForAny(WorldId world)
         {
+            if (world == WorldId.StrangerThings)
+                return StrangerData.Planet; // v599
             return WorldData.IsExtraWorld(world)
                 ? ExtraData.For(world)
                 : WorldData.IsNeoxWorld(world)

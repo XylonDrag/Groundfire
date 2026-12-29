@@ -11224,6 +11224,11 @@ namespace Groundfire
             {
                 "Dune System",
             }));
+            // v599 (Jesse): Stranger system — own category page.
+            addPage("Stranger System", byNames(new string[]
+            {
+                "Stranger System",
+            }));
             System.Collections.Generic.List<int> rest =
                 new System.Collections.Generic.List<int>();
             for (int i = 0; i < GalaxySystems.Length; i++)
@@ -11280,6 +11285,7 @@ namespace Groundfire
             // "Terran Outpost" default before.
             if (world == WorldId.VoidBoss) return "Void Outpost";
             if (world == WorldId.BlackHole) return "The Black Hole";
+            if (world == WorldId.StrangerThings) return "Stranger Things"; // v599
             if (world == WorldId.Vossk) return "Vossk Outpost";
             if (world == WorldId.Nivelian) return "Nivelian Outpost";
             if (world == WorldId.Midorian) return "Midorian Outpost";
