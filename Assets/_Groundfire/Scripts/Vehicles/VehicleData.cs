@@ -2341,6 +2341,10 @@ namespace Groundfire
                     // v581 (Jesse, 2026-12-27): stats PROPOSED (Jewel's calls) — Red Ranger Car supplied by Jesse, original mesh/texture, 6.85 m min-scale rule, hero-car class, a touch faster/lighter than Green.
                     return new VehicleData(VehicleId.RedRangerCar, "Red Ranger Car",
                         55000, 60f, 40f, 1.7f, 750f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.JimHopperPoliceBlazer:
+                    // v600 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Jim Hopper Police Blazer supplied by Jesse, retextured to his reference, 6.85 m min-scale rule, ground SUV. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
+                    return new VehicleData(VehicleId.JimHopperPoliceBlazer, "Jim Hopper Police Blazer",
+                        45000, 55f, 36f, 1.6f, 900f, 12, "Heavy MG", 14f, 6f);
                 case VehicleId.XWingT65B:
                     // 2026-12-20 build #445 (v437): stats PROPOSED (Jewel's calls) — X-Wing T-65B by Blue-Six6, 12.50 m fighter, fast and agile, light cargo.
                     return new VehicleData(VehicleId.XWingT65B, "X-Wing T-65B",

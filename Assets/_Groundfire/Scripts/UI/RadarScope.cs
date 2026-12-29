@@ -651,8 +651,13 @@ namespace Groundfire
             // in Mars either — same exclusion.
             // Build #359: radar plots the dock point — the
             // station mesh's bounds centre, not its crown/root.
-            AddContact(StationNameFor(world),
-                StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
+            // v600 (Jesse): no space station in the Stranger
+            // System — no phantom station contact there.
+            if (world != WorldId.StrangerThings)
+            {
+                AddContact(StationNameFor(world),
+                    StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
+            }
             if (world != WorldId.Void && world != WorldId.Mars && !WorldData.IsGenericPlanetWorld(world))
             {
                 AddContact("Moon Station",
@@ -732,8 +737,13 @@ namespace Groundfire
             // in Mars either.
             // Build #359: radar plots the dock point — the
             // station mesh's bounds centre, not its crown/root.
-            AddContact(StationNameFor(world),
-                StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
+            // v600 (Jesse): no space station in the Stranger
+            // System — no phantom station contact there.
+            if (world != WorldId.StrangerThings)
+            {
+                AddContact(StationNameFor(world),
+                    StationMaterials.StationDockPositionFor(world), TownColor, playerPos);
+            }
             if (SpaceEnvironment.IsTerranCarrierArea(world))
             {
                 // 2026-12-25 (Jesse): the dockable Terran Carrier.

@@ -831,7 +831,12 @@ namespace Groundfire
         // supplied by Jesse (original GLB mesh + texture as
         // supplied, no author in metadata), credited Jesse.
         GreenRangerCar = 650,
-        RedRangerCar = 651 }
+        RedRangerCar = 651,
+        // v600 (Jesse, 2026-12-28): Jim Hopper Police Blazer
+        // supplied by Jesse (GLB, no author in metadata),
+        // credited Jesse; retextured CHIEF / HAWKINS POLICE
+        // DEPT. + red/blue light bar. Idea by Sarah.
+        JimHopperPoliceBlazer = 652 }
 
     public static class WorldData
     {

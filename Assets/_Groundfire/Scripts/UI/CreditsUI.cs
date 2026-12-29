@@ -327,6 +327,12 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Independence Day — Main Theme (End Credits) and The Day We Fight Back", "David Arnold", "Non-commercial fan work", "https://en.wikipedia.org/wiki/Independence_Day_(soundtrack)",
                 "Independence Day (1996) film score by David Arnold (conducted/orchestrated by Nicholas Dodd), found online at Jesse's request: main theme (End Credits suite, https://www.youtube.com/watch?v=u7_rZj28gOk) plays in the Black Hole system; battle cue The Day We Fight Back, film version (https://www.youtube.com/watch?v=8NpLuT6xcjA) plays during Unknown Alien incursions"),
+            // 2026-12-28 (Jesse, v600): Stranger Things music
+            // supplied by Jesse (Main Title file + 12-song
+            // Drive playlist), Groundfire only.
+            new CreditEntry("MUSIC",
+                "Stranger Things — Main Title + Planet Playlist (12 tracks)", "Kyle Dixon & Michael Stein; New Order; Kate Bush; Journey; Big Giant Circles feat. Ashly Burch; Immediate Music; others as listed", "Non-commercial fan work", "https://drive.google.com/drive/folders/1Rndm4LxpT4-68NdwbTNm-JaCmfYT9CJq",
+                "Supplied by Jesse, Groundfire only: Main Title (Kyle Dixon & Michael Stein) loops in the Stranger System space area; on the Stranger Things planet his playlist plays in order — Main Title, The Upside Down, Kids, Kids Two (Kyle Dixon & Michael Stein), Elegia (New Order), Running Up That Hill (Kate Bush), Separate Ways (Worlds Apart) Bryce Miller-Alloy Tracks Remix (Journey), She'll Kill You (Kyle Dixon & Michael Stein), Outside the Realm (Big Giant Circles feat. Ashly Burch), Stranger Things Official Trap Remix, Season 2 Final Trailer Music / Last Ray of Light (Immediate Music), My Demogorgon. Idea by Sarah, Jesse's wife"),
             // 2026-12-20 build #445 (v437): the Star Wars:
             // A New Hope main title, supplied by Jesse for
             // the X-Wing T-65B (5:24; the file's own tag
@@ -1034,6 +1040,10 @@ namespace Groundfire
                 "Red Ranger Car", "Jesse", "Non-commercial fan work",
                 "https://drive.google.com/drive/folders/18xbYu5F_vLOFwoQfJHc-2o9huTAqaW4I",
                 "Model supplied by Jesse and credited to Jesse — Red Ranger lion car, original mesh and texture as supplied"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Jim Hopper Police Blazer", "Jesse", "Non-commercial fan work",
+                "",
+                "Model supplied by Jesse and credited to Jesse — Jim Hopper Police Blazer, retextured CHIEF / HAWKINS POLICE DEPT. with red/blue light bar to Jesse's reference image. Idea by Sarah, Jesse's wife. Purchase only on the Stranger Things planet"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Knight Rider KITT", "Jesse", "Non-commercial fan work",
                 "",

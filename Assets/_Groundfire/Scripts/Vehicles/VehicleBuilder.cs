@@ -1405,6 +1405,12 @@ namespace Groundfire
                 // v581 (Jesse, 2026-12-27): Red Ranger Car supplied by Jesse (GLB, no author in metadata), credited Jesse; original mesh/texture as supplied. Nose +Z (lion head / low hood), rear spoiler -Z, twin rear exhausts — flame diameter 0.30 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "RedRangerCar", "RedRangerCar", 0.00343454f, 0.8931f, 3.1451f, 1.7862f, 6.85f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.JimHopperPoliceBlazer)
+            {
+                frontZ = 3.425f;
+                // v600 (Jesse, 2026-12-28): Jim Hopper Police Blazer supplied by Jesse (GLB, no author in metadata), credited Jesse; retextured CHIEF / HAWKINS POLICE DEPT. both sides + blue driver / red passenger light bar to his reference. Idea by Sarah. Nose +Z, bounds 3.6175 W (mirrors) x 3.0936 H x 6.85 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "JimHopperPoliceBlazer", "JimHopperPoliceBlazer", 0.00343454f, 1.5468f, 3.00f, 3.0936f, 6.85f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.XWingT65B)
             {
                 frontZ = 6.250f;

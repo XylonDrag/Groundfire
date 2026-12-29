@@ -2911,7 +2911,13 @@ namespace Groundfire
             BuildStarShell(world);
             BuildNebulaShell(world);
             BuildPlanet(world);
-            BuildStation(world);
+            // v600 (Jesse, 2026-12-28): no space station in
+            // the Stranger System — planet, gates, traffic
+            // and asteroids only; dock on the planet.
+            if (world != WorldId.StrangerThings)
+            {
+                BuildStation(world);
+            }
             BuildReturnGate(world);
             // Both directions for every pair involving this
             // Dune world: this world's 51 outbound rings, plus
@@ -2947,10 +2953,16 @@ namespace Groundfire
             {
                 BuildSystemGate(world);
             }
-            BuildDockZone(world);
+            if (world != WorldId.StrangerThings)
+            {
+                BuildDockZone(world);
+            }
             SpaceTraffic.EnsureDune(world);
             SpaceAsteroids.EnsureDune(world);
-            StationDockEnvironment.EnsureDune(world);
+            if (world != WorldId.StrangerThings)
+            {
+                StationDockEnvironment.EnsureDune(world);
+            }
         }
         private void Awake()
         {

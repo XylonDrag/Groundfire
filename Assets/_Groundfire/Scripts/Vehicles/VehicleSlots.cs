@@ -228,6 +228,7 @@ namespace Groundfire
                 case VehicleId.JamesBondLotusEspritOriginal:
                 case VehicleId.GreenRangerCar:
                 case VehicleId.RedRangerCar:
+                case VehicleId.JimHopperPoliceBlazer:
                     return SlotEnvironment.Ground;
                 default:
                     return SlotEnvironment.Space;
@@ -921,6 +922,7 @@ namespace Groundfire
             { VehicleId.JamesBondLotusEspritOriginal, new SlotProfile(3, 2, 0, 10, 80) }, // James Bond Lotus Esprit (Original) judgment
             { VehicleId.GreenRangerCar, new SlotProfile(3, 2, 2, 10, 80) }, // Green Ranger Car judgment (v581; secondaries unlimited since v572)
             { VehicleId.RedRangerCar, new SlotProfile(3, 2, 2, 10, 80) }, // Red Ranger Car judgment (v581; secondaries unlimited since v572)
+            { VehicleId.JimHopperPoliceBlazer, new SlotProfile(3, 2, 2, 12, 80) }, // Jim Hopper Police Blazer judgment (v600; secondaries unlimited since v572)
             { VehicleId.XWingT65B, new SlotProfile(4, 2, 0, 8, 20) }, // X-Wing T-65B judgment: 4 wingtip laser cannons, 2 torpedo tubes, no turret
             { VehicleId.TieFighter, new SlotProfile(2, 1, 0, 6, 10) }, // TIE Fighter judgment: twin chin laser cannons, 1 secondary, no turret
         };

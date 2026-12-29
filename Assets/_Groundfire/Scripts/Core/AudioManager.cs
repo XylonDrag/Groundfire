@@ -877,6 +877,30 @@ namespace Groundfire
         private int duneTrackIndex;
         private float duneTrackStartedAt;
         private float duneRetryTimer;
+        // 2026-12-28 (Jesse, v600): Stranger Things music,
+        // Groundfire only (licensed, never Commercial).
+        // Space area of the Stranger System: Main Title
+        // looped. Planet: his 12-song Drive playlist in
+        // order, advancing like the Dune playlist, wrapping.
+        // Supplied by Jesse; credited in CreditsUI.
+        private static readonly string[] StrangerTrackPaths =
+        {
+            "Audio/StrangerMusic/Stranger01MainTitle",
+            "Audio/StrangerMusic/Stranger02TheUpsideDown",
+            "Audio/StrangerMusic/Stranger03Kids",
+            "Audio/StrangerMusic/Stranger04KidsTwo",
+            "Audio/StrangerMusic/Stranger05Elegia",
+            "Audio/StrangerMusic/Stranger06RunningUpThatHill",
+            "Audio/StrangerMusic/Stranger07SeparateWaysRemix",
+            "Audio/StrangerMusic/Stranger08ShellKillYou",
+            "Audio/StrangerMusic/Stranger09OutsideTheRealm",
+            "Audio/StrangerMusic/Stranger10TrapRemix",
+            "Audio/StrangerMusic/Stranger11Season2Trailer",
+            "Audio/StrangerMusic/Stranger12MyDemogorgon",
+        };
+        private readonly AudioClip[] strangerClips = new AudioClip[12];
+        private int strangerTrackIndex;
+        private float strangerTrackStartedAt;
         // 2026-12-17 (Jesse, build #396): the U.S.S.
         // Enterprise NCC-1701 two-track vehicle playlist —
         // his Star Trek: The Original Series tracks in his
@@ -3545,6 +3569,28 @@ namespace Groundfire
                     desired = duneClips[next];
                 }
             }
+            // v600 (Jesse): Stranger Things planet playlist
+            // advance — same shape as the Dune advance.
+            if (!switchingMusic && desired != null
+                && musicSource.clip == desired && IsStrangerClip(desired)
+                && GameManager.CurrentWorld == WorldId.StrangerThings
+                && !JumpGateSystem.IsInSpace
+                && !musicSource.isPlaying
+                && Time.realtimeSinceStartup - strangerTrackStartedAt
+                    >= desired.length - 1f)
+            {
+                int next = NextStrangerTrackIndex(StrangerClipIndex(desired));
+                if (next >= 0 && strangerClips[next] == desired)
+                {
+                    musicSource.Play();
+                    strangerTrackStartedAt = Time.realtimeSinceStartup;
+                }
+                else if (next >= 0)
+                {
+                    strangerTrackIndex = next;
+                    desired = strangerClips[next];
+                }
+            }
             // 2026-12-17 (Jesse, build #396): Enterprise
             // playlist advance — same shape as the Dune
             // advance above: track 1 -> track 2 -> loop back
@@ -3683,6 +3729,7 @@ namespace Groundfire
                     // (UpdateMusic advances); all else loops.
                     musicSource.loop = !IsPlaylistClip(desired);
                     duneTrackStartedAt = Time.realtimeSinceStartup;
+                    strangerTrackStartedAt = Time.realtimeSinceStartup;
                     enterpriseTrackStartedAt = Time.realtimeSinceStartup;
                     mibTrackStartedAt = Time.realtimeSinceStartup;
                     armageddonTrackStartedAt = Time.realtimeSinceStartup;
@@ -4671,6 +4718,20 @@ namespace Groundfire
             // vehicle has its own track. If no playlist clip
             // loaded, fall through to the default track (the
             // UpdateMusic retry logs the missing clips).
+            if (GameManager.CurrentWorld == WorldId.StrangerThings)
+            {
+                EnsureStrangerClips();
+                if (JumpGateSystem.IsInSpace)
+                {
+                    // Stranger System space area: Main Title.
+                    if (strangerClips[0] != null) return strangerClips[0];
+                }
+                else
+                {
+                    AudioClip strangerClip = StrangerPlaylistClip();
+                    if (strangerClip != null) return strangerClip;
+                }
+            }
             if (IsDuneWorld())
             {
                 AudioClip duneClip = DunePlaylistClip();
@@ -4939,6 +5000,52 @@ namespace Groundfire
             }
         }
 
+        private bool IsStrangerClip(AudioClip clip)
+        {
+            return StrangerClipIndex(clip) >= 0;
+        }
+
+        private int StrangerClipIndex(AudioClip clip)
+        {
+            if (clip == null) return -1;
+            for (int i = 0; i < strangerClips.Length; i++)
+            {
+                if (strangerClips[i] == clip) return i;
+            }
+            return -1;
+        }
+
+        private AudioClip StrangerPlaylistClip()
+        {
+            for (int step = 0; step < strangerClips.Length; step++)
+            {
+                AudioClip clip = strangerClips[(strangerTrackIndex + step) % strangerClips.Length];
+                if (clip != null) return clip;
+            }
+            return null;
+        }
+
+        private int NextStrangerTrackIndex(int from)
+        {
+            for (int step = 1; step <= strangerClips.Length; step++)
+            {
+                int index = (from + step) % strangerClips.Length;
+                if (strangerClips[index] != null) return index;
+            }
+            return -1;
+        }
+
+        private void EnsureStrangerClips()
+        {
+            for (int i = 0; i < strangerClips.Length; i++)
+            {
+                if (strangerClips[i] == null)
+                {
+                    strangerClips[i] = Resources.Load<AudioClip>(StrangerTrackPaths[i]);
+                }
+            }
+        }
+
         /// <summary>2026-12-17 (Jesse, build #396): true for
         /// any non-looping playlist track (Dune world playlist
         /// or Enterprise / Men in Black / Armageddon / Star
@@ -4946,7 +5053,7 @@ namespace Groundfire
         /// these instead of the source looping.</summary>
         private bool IsPlaylistClip(AudioClip clip)
         {
-            return IsDuneClip(clip) || IsEnterpriseClip(clip)
+            return IsDuneClip(clip) || IsStrangerClip(clip) || IsEnterpriseClip(clip)
                 || IsMibClip(clip) || IsArmageddonClip(clip)
                 || IsStarWarsClip(clip) || IsImperialClip(clip);
         }

@@ -241,6 +241,10 @@ namespace Groundfire
             out int tier)
         {
             tier = 0;
+            // v600 (Jesse, 2026-12-28): Stranger Things vehicles
+            // are purchase-only on the Stranger Things planet.
+            if (id == VehicleId.JimHopperPoliceBlazer)
+                return IsStrangerExclusiveAt(id, town);
             if (id == VehicleId.CloudCutter) return true;
             StockKind kind = KindForTown(town);
             // Oscar Mayer Wienermobile (Jesse 2026-12-19) and
@@ -429,9 +433,27 @@ namespace Groundfire
                 ? 0 : VehicleData.Get(id).Price;
         }
 
+        // v600 (Jesse, 2026-12-28): all Stranger Things
+        // vehicles purchase only on the Stranger Things
+        // planet — its ground towns + sky Highport (not the
+        // water/deep/mine stations, whose only-own rules
+        // stand), never Kaamo / Void Boss unlimited stock.
+        // Owned copies list where docked/stored as usual.
+        public static bool IsStrangerExclusiveAt(VehicleId id, TownId town)
+        {
+            if (id != VehicleId.JimHopperPoliceBlazer) return false;
+            if (WorldData.WorldOf(town) != WorldId.StrangerThings) return false;
+            int slot = WorldData.GenericTownSlot(town);
+            return slot == 0 || slot == 1 || slot == 2 || slot == 4
+                || (slot >= 14 && slot <= 18);
+        }
+
         public static bool IsStocked(VehicleId id, TownId town,
             bool ownedOrCurrent)
         {
+            if (id == VehicleId.JimHopperPoliceBlazer
+                && !IsOwnedBuiltin(id))
+                return IsStrangerExclusiveAt(id, town);
             if (IsFreeStarterAt(id, town) && !IsOwnedBuiltin(id))
                 return true;
             // 2026-12-24 (Jesse): every die-cast car shows at

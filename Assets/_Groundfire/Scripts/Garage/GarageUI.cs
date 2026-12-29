@@ -7767,6 +7767,8 @@ namespace Groundfire
                 // v581 (Jesse, 2026-12-27): Green / Red Ranger Cars, 55,000 cr proposed — regular/faction garages only (GarageStock gate).
                 VehicleId.GreenRangerCar,
                 VehicleId.RedRangerCar,
+                // v600 (Jesse, 2026-12-28): Jim Hopper Police Blazer, 45,000 cr proposed — purchase only on the Stranger Things planet (GarageStock gate). Idea by Sarah.
+                VehicleId.JimHopperPoliceBlazer,
                 VehicleId.VoidDragonBossShip,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
