@@ -926,6 +926,16 @@ namespace Groundfire
                         EngineMounts = new Vector3[] { new Vector3(0.70f, 0.55f, -4.10f), new Vector3(-0.70f, 0.55f, -4.10f) },
                         ExhaustPorts = new Vector3[] { new Vector3(0.70f, 0.55f, -4.30f), new Vector3(-0.70f, 0.55f, -4.30f) },
                     };
+                case VehicleId.BillysBlueCamaro:
+                    // v603: computed defaults (source GLB has no hardpoints) from converted bounds 2.769 W x 1.857 H x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the roof front/rear, engines/exhaust at the rear.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[] { new Vector3(1.15f, 1.05f, 3.10f), new Vector3(-1.15f, 1.05f, 3.10f) },
+                        SecondaryMounts = new Vector3[] { new Vector3(1.40f, 0.95f, 0.20f), new Vector3(-1.40f, 0.95f, 0.20f) },
+                        TurretMounts = new Vector3[] { new Vector3(0f, 1.95f, 0.60f), new Vector3(0f, 1.95f, -1.70f) },
+                        EngineMounts = new Vector3[] { new Vector3(0.65f, 0.45f, -3.30f), new Vector3(-0.65f, 0.45f, -3.30f) },
+                        ExhaustPorts = new Vector3[] { new Vector3(0.65f, 0.45f, -3.50f), new Vector3(-0.65f, 0.45f, -3.50f) },
+                    };
                 case VehicleId.SurferBoyPizzaVan:
                     // v601: computed defaults (source GLB has no hardpoints) from converted bounds 3.5925 W x 4.0775 H (incl. roof sign) x 6.85 L m, y from ground: primaries on the front fenders, secondaries on the flanks, turrets on the front/rear roof clear of the sign, engines/exhaust at the rear.
                     return new HardpointSet

@@ -848,7 +848,13 @@ namespace Groundfire
         // credited Jesse; retextured Bradley's BIG BOY
         // lettering to his reference image. Idea by Sarah.
         // Purchase only on the Stranger Things planet.
-        MurraysTruck = 654 }
+        MurraysTruck = 654,
+        // v603 (Jesse, 2026-12-28): Billy's Blue Camaro
+        // supplied by Jesse (GLB, no author in metadata),
+        // credited Jesse; windows fixed + readable plate
+        // to his reference image. Idea by Sarah.
+        // Purchase only on the Stranger Things planet.
+        BillysBlueCamaro = 655 }
 
     public static class WorldData
     {

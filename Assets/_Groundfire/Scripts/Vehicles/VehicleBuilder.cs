@@ -1411,6 +1411,12 @@ namespace Groundfire
                 // v602 (Jesse, 2026-12-28): Murray's Truck supplied by Jesse (GLB, no author in metadata), credited Jesse; retextured Bradley's BIG BOY lettering both box sides to his reference. Idea by Sarah. Nose +Z, bounds 2.2683 W x 3.0575 H x 8.5 L m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "MurraysTruck", "MurraysTruck", 0.00426184f, 1.5287f, 4.05f, 3.0575f, 8.5f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.BillysBlueCamaro)
+            {
+                frontZ = 3.425f;
+                // v603 (Jesse, 2026-12-28): Billy's Blue Camaro supplied by Jesse (GLB, no author in metadata), credited Jesse; windows fixed + readable plate to his reference. Idea by Sarah. Nose +Z, bounds 2.769 W x 1.857 H x 6.85 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "BillysBlueCamaro", "BillysBlueCamaro", 0.0034523f, 0.9285f, 2.769f, 1.857f, 6.85f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.SurferBoyPizzaVan)
             {
                 frontZ = 3.425f;

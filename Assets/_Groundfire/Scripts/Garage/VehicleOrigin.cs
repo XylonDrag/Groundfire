@@ -683,6 +683,7 @@ namespace Groundfire
                 case VehicleId.JimHopperPoliceBlazer: return "Made by Jesse";
                 case VehicleId.SurferBoyPizzaVan: return "Made by Jesse";
                 case VehicleId.MurraysTruck: return "Made by Jesse";
+                case VehicleId.BillysBlueCamaro: return "Made by Jesse";
                 case VehicleId.VoidDragonBossShip: return "Made by Jesse";
                 // 2026-12-20 build #445 (v437): Low Poly
                 // X-Wing (T-65B) by Blue-Six6 — Downloaded

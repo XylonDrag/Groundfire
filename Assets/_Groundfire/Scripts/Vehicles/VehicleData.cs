@@ -2345,6 +2345,10 @@ namespace Groundfire
                     // v602 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Murray's Truck supplied by Jesse, retextured to his reference, 8.5 m box-truck length, ground box truck. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
                     return new VehicleData(VehicleId.MurraysTruck, "Murray's Truck",
                         42000, 50f, 32f, 1.4f, 950f, 24, "Heavy MG", 14f, 6f);
+                case VehicleId.BillysBlueCamaro:
+                    // v603 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Billy's Blue Camaro supplied by Jesse, windows/plate fixed to his reference, 6.85 m min-scale rule, ground muscle coupe. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
+                    return new VehicleData(VehicleId.BillysBlueCamaro, "Billy's Blue Camaro",
+                        48000, 62f, 38f, 1.6f, 800f, 6, "Heavy MG", 14f, 6f);
                 case VehicleId.SurferBoyPizzaVan:
                     // v601 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Surfer Boy Pizza Van supplied by Jesse, retextured to his reference, 6.85 m min-scale rule, ground pizza van. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
                     return new VehicleData(VehicleId.SurferBoyPizzaVan, "Surfer Boy Pizza Van",
