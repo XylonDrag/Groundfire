@@ -550,6 +550,20 @@ namespace Groundfire
         private bool shellDecisionWanted;
         private float shellDecisionTimer;
         private const float ShellDecisionDwellSeconds = 0.4f;
+        // 2026-12-28 (Jesse video, Helios load Slot 1): the shell
+        // strobed exterior/interior every ~0.4 s after a docked
+        // load -- the dwell cadence itself. Whatever input was
+        // oscillating (settling vehicle / poller / bounds), a
+        // settled shell decision now LATCHES for the visit:
+        // same vehicle, same preview, same environment, no
+        // orbit/pan means the shell never flips again. Orbit,
+        // pan, preview, switch or environment change re-decide.
+        private bool shellDecisionLatched;
+        private bool shellDecisionLatchedValue;
+        private Transform shellDecisionLatchedVehicle;
+        private GameObject shellDecisionLatchedPreview;
+        private HangarEnvironment shellDecisionLatchedEnv;
+        private bool shellDecisionLatchedCompact;
         // Build #392: featured bounds cache (per featured
         // transform; preview/switch changes the transform).
         private Transform boundsCacheFor;
@@ -850,6 +864,44 @@ namespace Groundfire
                     ApplyEnvironmentLighting();
                     ApplyHangarTheme(GameManager.CurrentWorld);
                     shownEnvironment = CurrentEnvironment;
+                }
+                // 2026-12-28 (Jesse video): a docked LOAD can
+                // re-open the garage while the hangar is still
+                // shown, with the vehicle respawned / moved to
+                // the saved spot. The old re-entry path kept the
+                // stale anchor + hangar placement, so framing
+                // sat on the shell boundary and strobed. If the
+                // vehicle changed or moved, re-place, re-anchor
+                // and re-snap exactly like a fresh Show.
+                if (vehicle != null
+                    && (vehicle != shownVehicle
+                        || !shownAnchorValid
+                        || Vector3.Distance(vehicle.position,
+                            shownAnchorPosition) > 0.5f))
+                {
+                    shownVehicle = vehicle;
+                    PlaceHangar(vehicle);
+                    shownAnchorPosition = vehicle.position;
+                    shownAnchorValid = true;
+                    shellDecisionPending = false;
+                    shellDecisionTimer = 0f;
+                    shellDecisionLatched = false;
+                    boundsCacheFor = null;
+                    snapshotYaw = vehicle.eulerAngles.y;
+                    spinYawOffset = 0f;
+                    ResolveSpinBody();
+                    framingForward = vehicle.forward;
+                    framingForward.y = 0f;
+                    if (framingForward.sqrMagnitude < 0.001f)
+                    {
+                        framingForward = Vector3.forward;
+                    }
+                    else
+                    {
+                        framingForward.Normalize();
+                    }
+                    RefreshParkedShips();
+                    SnapCameraToVehicle();
                 }
                 return true;
             }
@@ -2284,7 +2336,38 @@ namespace Groundfire
                 || (vault && !IsInsideVault(local + Vector3.up * 1.5f));
             bool hideShell = radius > 11f
                 || (oversizeShellHidden ? !insideStrict : outsideLoose);
-            hideShell = DwellShellDecision(hideShell);
+            // 2026-12-28: latched decision (see fields) -- no
+            // strobe after a docked load. Orbit/pan re-decide
+            // live; a settled decision latches for this
+            // vehicle/preview/environment/compact combination.
+            bool userFraming = orbitYawOffset != 0f
+                || panOffset.sqrMagnitude > 0.0001f;
+            if (!userFraming && shellDecisionLatched
+                && shellDecisionLatchedVehicle == shownVehicle
+                && shellDecisionLatchedPreview == previewRoot
+                && shellDecisionLatchedEnv == CurrentEnvironment
+                && shellDecisionLatchedCompact == compactPreview)
+            {
+                hideShell = shellDecisionLatchedValue;
+            }
+            else
+            {
+                bool wantedShell = hideShell;
+                hideShell = DwellShellDecision(hideShell);
+                if (!userFraming && hideShell == wantedShell)
+                {
+                    shellDecisionLatched = true;
+                    shellDecisionLatchedValue = hideShell;
+                    shellDecisionLatchedVehicle = shownVehicle;
+                    shellDecisionLatchedPreview = previewRoot;
+                    shellDecisionLatchedEnv = CurrentEnvironment;
+                    shellDecisionLatchedCompact = compactPreview;
+                }
+                else if (userFraming)
+                {
+                    shellDecisionLatched = false;
+                }
+            }
             UpdateOversizeShell(hideShell);
             if (hideShell)
             {
