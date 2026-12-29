@@ -209,47 +209,14 @@ namespace Groundfire
                     && instance.emergencyBubbleActive;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
-            // v595 (Jesse: equipped equipment not working):
-            // search every set, active first — a Space-set
-            // Emergency System must trigger on a planet /
-            // in the sky / underwater too, and is consumed
-            // from the set holding it.
-            EquipmentDef emergency = null;
-            SlotEnvironment emergencyEnv =
-                SlotEnvironments.Current;
-            for (int pass = 0; pass < 2
-                && emergency == null; pass++)
-            {
-                for (int i = 0;
-                    i < SlotEnvironments.All.Length; i++)
-                {
-                    SlotEnvironment env =
-                        SlotEnvironments.All[i];
-                    if ((pass == 0)
-                        != (env
-                            == SlotEnvironments.Current))
-                    {
-                        continue;
-                    }
-                    List<EquipmentDef> fitted =
-                        EquipmentLoadoutStore
-                            .FittedOfCategory(key,
-                                EquipmentCategory
-                                    .EmergencySystem, env);
-                    if (fitted.Count > 0)
-                    {
-                        emergency = fitted[0];
-                        emergencyEnv = env;
-                        break;
-                    }
-                }
-            }
-            if (emergency == null)
+            List<EquipmentDef> fitted =
+                EquipmentLoadoutStore.FittedOfCategory(
+                    key, EquipmentCategory.EmergencySystem);
+            if (fitted.Count == 0)
             {
                 return false;
             }
-            EquipmentLoadoutStore.ConsumeFitted(key,
-                emergency.Id, emergencyEnv);
+            EquipmentLoadoutStore.ConsumeFitted(key, fitted[0].Id);
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.PersistEquipment();

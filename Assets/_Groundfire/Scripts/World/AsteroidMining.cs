@@ -1547,32 +1547,14 @@ namespace Groundfire
 
         private EquipmentDef FittedDrill()
         {
-            // v595: any-set fallback, active first — a
-            // fitted drill works wherever fitted, like
-            // the tractor beam since build #466.
-            string key =
-                EquipmentLoadoutStore.KeyForCurrentVehicle();
-            EquipmentDef def =
-                EquipmentLoadoutStore.FirstFittedOfCategory(
-                    key, EquipmentCategory.MiningLaser,
-                    SlotEnvironments.Current);
-            if (def != null)
+            List<EquipmentDef> fitted = EquipmentLoadoutStore.FittedOfCategory(
+                EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                EquipmentCategory.MiningLaser);
+            if (fitted == null || fitted.Count == 0)
             {
-                return def;
+                return null;
             }
-            for (int i = 0;
-                i < SlotEnvironments.All.Length; i++)
-            {
-                def = EquipmentLoadoutStore
-                    .FirstFittedOfCategory(key,
-                        EquipmentCategory.MiningLaser,
-                        SlotEnvironments.All[i]);
-                if (def != null)
-                {
-                    return def;
-                }
-            }
-            return null;
+            return fitted[0];
         }
 
         /// <summary>Build #188: the tractor beam fitted on the
