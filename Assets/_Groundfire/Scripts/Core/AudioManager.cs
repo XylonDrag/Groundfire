@@ -4162,6 +4162,10 @@ namespace Groundfire
                 return null;
             }
             TownId town = garage.CurrentGarageTown;
+            // 2026-12-28 (Jesse, v593): Valkyrie hangar plays
+            // GoF2 Station_Valkyrie.
+            if (WorldData.WorldOf(town) == WorldId.Valkyrie)
+                return Gof2FactionClip("Station_Valkyrie");
             string kind = town == TownId.KaamoJackpot
                 ? "Nivelian"
                 : MusicFactionKind(WorldData.WorldOf(town));
@@ -4719,9 +4723,28 @@ namespace Groundfire
             // Nivelian, Pirate -> Midorian); Pirate space in
             // battle plays GoF2 Space_Battle_Full. Planet
             // surfaces and unmatched races are unchanged.
+            // 2026-12-28 (Jesse, v593): Supernova system
+            // (Ginoya worlds) plays GoF2 Supernova add-on
+            // music (20120527_GOF2_Addon_GammarRaySystems
+            // from FMOD_GOF2_DLC2_MUSIC).
+            if (Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld))
+            {
+                AudioClip supernova = Gof2FactionClip(
+                    "Supernova_GammaRaySystems");
+                if (supernova != null) return supernova;
+            }
             if (JumpGateSystem.IsInSpace)
             {
                 WorldId w = GameManager.CurrentWorld;
+                // 2026-12-28 (Jesse, v593): Harjaza (Her Jaza)
+                // Valkyrie area space plays GoF2
+                // Space_NoCombat_Valkyrie.
+                if (w == WorldId.Valkyrie || w == WorldId.Scion)
+                {
+                    AudioClip valkyrie = Gof2FactionClip(
+                        "Space_NoCombat_Valkyrie");
+                    if (valkyrie != null) return valkyrie;
+                }
                 if (w == WorldId.VoidBoss && voidHomeworldSpaceClip != null)
                 {
                     return voidHomeworldSpaceClip;
