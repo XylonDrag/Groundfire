@@ -853,6 +853,61 @@ namespace Groundfire
             if (world == WorldId.Kaamo) return "Nivelian";
             return WorldMaterials.FactionBuildingKind(world);
         }
+        // 2026-12-29 (Jesse, v613): he heard no GoF2 music in
+        // v611. Files are present and loud (mean -17 dB); the
+        // routing buried them: vehicle tracks won over the
+        // space track, planet surfaces never routed to it,
+        // and hangar playback was ducked to 0.18. GoF2 space
+        // music now wins over vehicle music (like hangar /
+        // Black Hole music already did) and plays at a
+        // raised gain (see UpdateMusic target).
+        private bool IsGof2Clip(AudioClip clip)
+        {
+            return clip != null && gof2FactionClips.ContainsValue(clip);
+        }
+        private AudioClip Gof2SpaceClip()
+        {
+            if (!JumpGateSystem.IsInSpace) return null;
+            WorldId w = GameManager.CurrentWorld;
+            if (Gof2Data.IsGinoyaWorld(w))
+            {
+                AudioClip supernova = Gof2FactionClip(
+                    "Supernova_GammaRaySystems");
+                if (supernova != null) return supernova;
+            }
+            if (w == WorldId.Valkyrie || w == WorldId.Scion)
+            {
+                AudioClip valkyrie = Gof2FactionClip(
+                    "Space_NoCombat_Valkyrie");
+                if (valkyrie != null) return valkyrie;
+            }
+            if (w == WorldId.Void)
+            {
+                AudioClip voidSpace = Gof2FactionClip(
+                    "Space_NoCombat_Void");
+                if (voidSpace != null) return voidSpace;
+            }
+            if ((w == WorldId.Pirate || w == WorldId.Pirate2)
+                && battleTimer > 0f)
+            {
+                AudioClip battle = Gof2FactionClip("Space_Battle_Full");
+                if (battle != null) return battle;
+            }
+            switch (MusicFactionKind(w))
+            {
+                case "Terran":
+                case "Colonial":
+                    return Gof2FactionClip("Space_Terraner");
+                case "Nivelian":
+                    return Gof2FactionClip("Space_Nivelianer");
+                case "Midorian":
+                    return Gof2FactionClip("Space_Midorianer");
+                case "Vossk":
+                    return Gof2FactionClip("Space_Vossk");
+                default:
+                    return null;
+            }
+        }
         // 2026-12-15 (Jesse, build #394): the Dune System music
         // playlist — his four Dune (1984) tracks in screenshot
         // order, staged in Resources/Audio/DuneMusic/. The
@@ -3919,10 +3974,16 @@ namespace Groundfire
             {
                 battle = RaiderSpawner.Instance.AnyRaiderWithin(vehicle.transform.position, BattleRaiderRange);
             }
-            float target = Mathf.Clamp01((garageOpen || dialogueOpen
-                ? MusicVolumeDucked
+            // v613: GoF2 clips play louder and are not
+            // garage-ducked as hard, so station/space tracks
+            // are clearly audible (files measure mean -17 dB;
+            // 0.18 duck buried them under hangar ambience).
+            bool gof2Playing = IsGof2Clip(desired);
+            float target = Mathf.Clamp01(((garageOpen || dialogueOpen)
+                ? (gof2Playing ? MusicVolumeCruise : MusicVolumeDucked)
                 : battle ? MusicVolumeBattle : MusicVolumeCruise)
-                * GameplayMusicFactor());
+                * GameplayMusicFactor()
+                * (gof2Playing ? 1.8f : 1f));
             float k = dt > 0f ? 1f - Mathf.Exp(-2f * dt) : 1f;
             musicSource.volume = Mathf.Lerp(musicSource.volume, target, k);
         }
@@ -4426,6 +4487,10 @@ namespace Groundfire
                 AudioClip main = Id4MainClip();
                 if (main != null) return main;
             }
+            // v613: GoF2 faction space music wins over
+            // vehicle music so it is actually heard in space.
+            AudioClip gof2Space = Gof2SpaceClip();
+            if (gof2Space != null) return gof2Space;
             // 2026-12-06 (Jesse, build #177): the Options "game
             // default" music choice — when the player picks it,
             // vehicle tracks (built-in and per-mod) never override
