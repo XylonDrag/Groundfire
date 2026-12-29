@@ -2341,6 +2341,10 @@ namespace Groundfire
                     // v581 (Jesse, 2026-12-27): stats PROPOSED (Jewel's calls) — Red Ranger Car supplied by Jesse, original mesh/texture, 6.85 m min-scale rule, hero-car class, a touch faster/lighter than Green.
                     return new VehicleData(VehicleId.RedRangerCar, "Red Ranger Car",
                         55000, 60f, 40f, 1.7f, 750f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.MurraysTruck:
+                    // v602 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Murray's Truck supplied by Jesse, retextured to his reference, 8.5 m box-truck length, ground box truck. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
+                    return new VehicleData(VehicleId.MurraysTruck, "Murray's Truck",
+                        42000, 50f, 32f, 1.4f, 950f, 24, "Heavy MG", 14f, 6f);
                 case VehicleId.SurferBoyPizzaVan:
                     // v601 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Surfer Boy Pizza Van supplied by Jesse, retextured to his reference, 6.85 m min-scale rule, ground pizza van. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
                     return new VehicleData(VehicleId.SurferBoyPizzaVan, "Surfer Boy Pizza Van",

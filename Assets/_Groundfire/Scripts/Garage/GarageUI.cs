@@ -7771,6 +7771,8 @@ namespace Groundfire
                 VehicleId.JimHopperPoliceBlazer,
                 // v601 (Jesse, 2026-12-28): Surfer Boy Pizza Van, 40,000 cr proposed — purchase only on the Stranger Things planet (GarageStock gate). Idea by Sarah.
                 VehicleId.SurferBoyPizzaVan,
+                // v602 (Jesse, 2026-12-28): Murray's Truck, 42,000 cr proposed — purchase only on the Stranger Things planet (GarageStock gate). Idea by Sarah.
+                VehicleId.MurraysTruck,
                 VehicleId.VoidDragonBossShip,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —

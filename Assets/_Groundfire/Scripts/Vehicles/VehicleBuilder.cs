@@ -1405,6 +1405,12 @@ namespace Groundfire
                 // v581 (Jesse, 2026-12-27): Red Ranger Car supplied by Jesse (GLB, no author in metadata), credited Jesse; original mesh/texture as supplied. Nose +Z (lion head / low hood), rear spoiler -Z, twin rear exhausts — flame diameter 0.30 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "RedRangerCar", "RedRangerCar", 0.00343454f, 0.8931f, 3.1451f, 1.7862f, 6.85f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.MurraysTruck)
+            {
+                frontZ = 4.25f;
+                // v602 (Jesse, 2026-12-28): Murray's Truck supplied by Jesse (GLB, no author in metadata), credited Jesse; retextured Bradley's BIG BOY lettering both box sides to his reference. Idea by Sarah. Nose +Z, bounds 2.2683 W x 3.0575 H x 8.5 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "MurraysTruck", "MurraysTruck", 0.00426184f, 1.5287f, 4.05f, 3.0575f, 8.5f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.SurferBoyPizzaVan)
             {
                 frontZ = 3.425f;
