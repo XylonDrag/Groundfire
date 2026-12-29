@@ -1278,6 +1278,15 @@ namespace Groundfire
         public const int ExtraFirstTown = 5911;
         public static float ExtraFirstOffsetX { get { return 4220000f - OriginX; } }
         public const int GenericWorldCount = DuneWorldCount + Gof2WorldCount + NeoxWorldCount + ExtraWorldCount + 4; // v599: + gap + Stranger Things; v608: + Tortuga + Eden Prime
+        // v612 (Jesse 2026-12-29 — Stranger travel refused by
+        // every channel): exclusive upper bound of every TownId
+        // in use, named or not. Stranger/Tortuga/Eden Prime towns
+        // are unnamed casts 13079-13162, ABOVE the named enum
+        // (ends VoidBossStation 13051), so any array/loop sized
+        // from Enum.GetValues(TownId).Length or a hardcoded
+        // 13052 indexes out of range / skips them. Size from
+        // this instead: 787 + 442*28 = 13163.
+        public const int TownIdCount = DuneFirstTown + GenericWorldCount * DuneTownBlock;
         public static bool IsGof2World(WorldId world)
         {
             int i = (int)world;

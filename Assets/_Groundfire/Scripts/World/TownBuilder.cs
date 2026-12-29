@@ -6283,7 +6283,7 @@ namespace Groundfire
             // and every travel channel refused the trip. Sized
             // from the enum itself now — this exact stale-count
             // bug bit at 372, 563 and 759; it cannot bite again.
-            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[System.Enum.GetValues(typeof(TownId)).Length];
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[WorldData.TownIdCount]; // v612: unnamed Stranger/Tortuga/Eden towns sit above the named enum
             for (int i = 0; i < neonByTown.Length; i++)
             {
                 neonByTown[i] = new List<Matrix4x4>();

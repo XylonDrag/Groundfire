@@ -95,7 +95,7 @@ namespace Groundfire
         // Jupiter 619-646, Saturn 647-674, Uranus 675-702,
         // Neptune 703-730, Pluto 731-758 - 28 each).
         // TownId count is 759.
-        private const int TownCount = 13052; // build #416 Void Boss station
+        private const int TownCount = WorldData.TownIdCount; // v612: incl. unnamed Stranger/Tortuga/Eden towns 13079-13162
         // (History: before the #260 fix the arrays stopped at 66,
         // so a Mars / #253 / new-world town's price drift never
         // re-rolled (RerollPrices / DriftFor guard on TownCount)

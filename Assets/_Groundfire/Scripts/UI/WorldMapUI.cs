@@ -174,7 +174,7 @@ namespace Groundfire
             if (townsByWorld == null)
             {
                 townsByWorld = new Dictionary<WorldId, List<TownId>>();
-                int count = System.Enum.GetValues(typeof(TownId)).Length;
+                int count = WorldData.TownIdCount; // v612: include unnamed Stranger/Tortuga/Eden towns
                 for (int t = 0; t < count; t++)
                 {
                     TownId town = (TownId)t;

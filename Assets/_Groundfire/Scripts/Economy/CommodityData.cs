@@ -108,7 +108,7 @@ namespace Groundfire
         // town past Void warned on every price lookup — see below.
         // 2026-12-12 (build #377 — Sol planet worlds): 563 -> 759
         // (the seven Sol planet worlds, TownIds 563..758).
-        private const int TownCount = 13052; // build #416 Void Boss station
+        private const int TownCount = WorldData.TownIdCount; // v612: incl. unnamed Stranger/Tortuga/Eden towns 13079-13162
 
         private static int[] basePrices = new int[]
         {
