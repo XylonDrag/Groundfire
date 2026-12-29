@@ -628,8 +628,13 @@ namespace Groundfire
             }
             float f1 = ((h >> 8) & 0xFFFF) / 65535f;
             float f2 = ((h >> 24) & 0xFF) / 255f;
-            src.pitch = 0.72f + f1 * 0.66f;
-            src.panStereo = (f2 - 0.5f) * 0.7f;
+            // 2026-12-29 (Jesse): GoF2 weapons play their
+            // ORIGINAL sound unaltered — pitch 1, no pan shift.
+            // Other weapons keep their unique pitch/pan.
+            bool originalWeapon = def.Id != null
+                && def.Id.StartsWith("gof2_");
+            src.pitch = originalWeapon ? 1f : 0.72f + f1 * 0.66f;
+            src.panStereo = originalWeapon ? 0f : (f2 - 0.5f) * 0.7f;
             src.volume = sfxSource != null ? sfxSource.volume : 1f;
             src.PlayOneShot(clip, Mathf.Clamp01(volume)
                 * CategoryFactor(category));
@@ -2124,6 +2129,122 @@ namespace Groundfire
             return clip;
         }
 
+        // 2026-12-29 (Jesse): EVERY user-fired GoF2 weapon has
+        // its OWN original GoF2 sound — the exact FMOD bank
+        // sample named for that weapon (FMOD_GOF2_SFX_SPACE /
+        // DLC / DLC2 banks), staged as Resources/Audio/Gof2W_<key>.
+        // Weapons GoF2 itself shares a sample for (Ion Lambda /
+        // cluster missiles / PE collectors) share that sample.
+        private static readonly Dictionary<string, string>
+            OriginalWeaponClipKeys = new Dictionary<string, string>
+        {
+            { "Nirai Impulse EX 1", "NiraiEX1" },
+            { "Nirai Impulse EX 2", "NiraiEX2" },
+            { "Nirai Charged Pulse", "NiraiCharged" },
+            { "V'skorr", "Vskorr" },
+            { "Sh'koom", "Shkoom" },
+            { "Berger Focus I", "BergerFocus1" },
+            { "Berger Focus II A1", "BergerFocus2" },
+            { "Berger Retribution", "BergerRetribution" },
+            { "Berger Converge IV", "BergerConverge" },
+            { "M6 A1 \"Wolf\"", "M6Wolf" },
+            { "M6 A2 \"Cougar\"", "M6Cougar" },
+            { "M6 A3 \"Wolverine\"", "M6Wolverine" },
+            { "M6 A4 \"Raccoon\"", "M6Raccoon" },
+            { "N'saan", "Nsaan" },
+            { "K'booskk", "Kbooskk" },
+            { "Sh'gaal", "Shgaal" },
+            { "H'nookk", "Hnookk" },
+            { "Luna EMP Mk I", "LunaEMP" },
+            { "Sol EMP Mk II", "SolEMP" },
+            { "Dia EMP Mk III", "DiaEMP" },
+            { "Gram Blaster", "Gram" },
+            { "Ridil Blaster", "Ridil" },
+            { "Tyrfing Blaster", "Tyrfing" },
+            { "Mimung Blaster", "Mimung" },
+            { "Micro Gun MK I", "MicroGunMK1" },
+            { "Micro Gun MKII", "MicroGunMK2" },
+            { "64MJ Railgun", "Railgun64" },
+            { "128MJ Railgun", "Railgun128" },
+            { "Scram Cannon", "Scram" },
+            { "Mass Driver MD 10", "MassDriverMD10" },
+            { "Mass Driver MD 12", "MassDriverMD12" },
+            { "Thermic o5", "Thermic" },
+            { "ReHeat o10", "ReHeat" },
+            { "MaxHeat o20", "MaxHeat" },
+            { "Nirai .50AS", "Nirai50AS" },
+            { "Berger FlaK 9-9", "BergerFlak" },
+            { "Icarus Heavy AS", "Icarus" },
+            { "Disruptor Laser", "Disruptor" },
+            { "SunFire o50", "SunFire" },
+            { "Dark Matter Laser", "DarkMatter" },
+            { "G'liissk", "Gliissk" },
+            { "Jet Rocket", "JetRocket" },
+            { "Amour Rocket", "Amour" },
+            { "EMP Rocket Mk I", "EMPRocketMK1" },
+            { "EMP Rocket Mk II", "EMPRocketMK2" },
+            { "Edo", "Edo" },
+            { "Intelli Jet", "IntelliJet" },
+            { "S'koonn", "Skoonn" },
+            { "Mamba EMP", "Mamba" },
+            { "Dephase EMP", "Dephase" },
+            { "EMP GL I", "EMPGL1" },
+            { "EMP GL II", "EMPGL2" },
+            { "EMP GL DX", "EMPGLDX" },
+            { "AMR Tormentor", "AMRTormentor" },
+            { "AMR Oppressor", "AMROppressor" },
+            { "AMR Extinctor", "AMRExtinctor" },
+            { "AMR Saber", "AMRSaber" },
+            { "Neétha EMP", "Neetha" },
+            { "Ksann'k", "Ksannk" },
+            { "Liberator", "Liberator" },
+            { "Ion Lambda Mk1", "IonLambda" },
+            { "Ion Lambda Mk2", "IonLambda" },
+            { "Berger SG-100", "BergerSG100" },
+            { "Berger SG-400", "BergerSG400" },
+            { "T'Suum", "TSuum" },
+            { "Shesha", "ClusterLaunch" },
+            { "Garuda-IV", "ClusterLaunch" },
+            { "Patala", "ClusterLaunch" },
+            { "Shock Blast", "ShockBlast" },
+            { "Fireworks", "Fireworks" },
+            { "Hammerhead D1", "HammerheadD1" },
+            { "Hammerhead D2A2", "HammerheadD2" },
+            { "L'ksaar", "Lksaar" },
+            { "Berger AGT 20mm", "BergerAGT" },
+            { "Skuld AT XR", "Skuld" },
+            { "Archimedes", "Archimedes" },
+            { "Matador TS", "Matador" },
+            { "PE Proton", "PECollector" },
+            { "PE Ambipolar-5", "PECollector" },
+            { "PE Fusion H2", "PECollector" },
+        };
+        private readonly Dictionary<string, AudioClip>
+            originalWeaponClipCache =
+                new Dictionary<string, AudioClip>();
+
+        private AudioClip OriginalWeaponClip(WeaponDef def)
+        {
+            if (def == null || def.Name == null
+                || def.Id == null
+                || !def.Id.StartsWith("gof2_"))
+            {
+                return null;
+            }
+            string key;
+            if (!OriginalWeaponClipKeys.TryGetValue(def.Name, out key))
+            {
+                return null;
+            }
+            AudioClip clip;
+            if (!originalWeaponClipCache.TryGetValue(key, out clip))
+            {
+                clip = LoadWeaponClip("Gof2W_" + key);
+                originalWeaponClipCache[key] = clip;
+            }
+            return clip;
+        }
+
         /// <summary>Mapping table — which real clip a primary weapon
         /// fires (2026-11-30, Jesse). The class comes from the
         /// catalogue's own evidence: GoF2 weapon names (the FMOD bank
@@ -2153,6 +2274,11 @@ namespace Groundfire
             // laser, one bullet sound for everything else — which
             // is NOT how the original games sound, so the override
             // is removed; the staged files stay on disk, unused.
+            AudioClip originalClip = OriginalWeaponClip(def);
+            if (originalClip != null)
+            {
+                return originalClip;
+            }
             string id = def.Id ?? "";
             string name = def.Name ?? "";
             string notes = def.Notes ?? "";
@@ -2260,6 +2386,11 @@ namespace Groundfire
             {
                 return gof2MissileClip;
             }
+            AudioClip originalClip = OriginalWeaponClip(def);
+            if (originalClip != null)
+            {
+                return originalClip;
+            }
             string id = def.Id ?? "";
             string name = def.Name ?? "";
             if (name.IndexOf("AMR", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -2295,6 +2426,11 @@ namespace Groundfire
             if (def == null)
             {
                 return gof2TurretHammerheadClip;
+            }
+            AudioClip originalClip = OriginalWeaponClip(def);
+            if (originalClip != null)
+            {
+                return originalClip;
             }
             string name = def.Name ?? "";
             string tid = def.Id ?? "";
