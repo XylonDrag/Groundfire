@@ -399,6 +399,19 @@ namespace Groundfire
             if (!voiceCache.TryGetValue(name, out clip))
             {
                 clip = Resources.Load<AudioClip>("Audio/Dialogue/" + name);
+                if (clip == null && speaker != null
+                    && speaker.Trim().Contains(" "))
+                {
+                    // v607 (Jesse): character lines recorded per
+                    // first name (each first name has its own
+                    // announcer-quality voice, male spectrum
+                    // low-to-high / female distinct) serve every
+                    // surname sharing that first name.
+                    string firstName = speaker.Trim().Split(' ')[0];
+                    clip = Resources.Load<AudioClip>(
+                        "Audio/Dialogue/"
+                        + VoiceClipName(firstName, line));
+                }
                 if (clip == null
                     && (speaker ?? string.Empty).Trim()
                         .Equals("PIRATES", StringComparison.OrdinalIgnoreCase)
@@ -770,6 +783,27 @@ namespace Groundfire
         /// steady and low, Vex lower and slower, women higher,
         /// every named character distinct.
         /// </summary>
+        // v607 (Jesse): voices left exactly as they were --
+        // pirates/freebooters, Vex, and the imported Galaxy on
+        // Fire 2 voices (Carla and the named GoF2 cast, Paloma,
+        // announcer). The hangar repaired/refueled voice is a
+        // separate recorded clip and is untouched.
+        private static bool IsExcludedVoiceSpeaker(string speaker)
+        {
+            string who = (speaker ?? string.Empty).Trim()
+                .ToUpperInvariant();
+            return who == "VEX" || who.StartsWith("PIRATE")
+                || who.StartsWith("FREEBOOTER")
+                || who == "CARLA" || who.StartsWith("GUNANT")
+                || who == "PALOMA" || who == "ANNOUNCER"
+                || who.StartsWith("TEDANOR")
+                || who.StartsWith("LONG WEI")
+                || who.StartsWith("NEMORKALANT")
+                || who.StartsWith("JELKALITHGOW")
+                || who.StartsWith("JAKKZOBOON")
+                || who.StartsWith("UMNARZOBOON");
+        }
+
         private static void VoiceProfile(string speaker,
             out float pitch, out float rate)
         {
@@ -783,8 +817,13 @@ namespace Groundfire
             if (who == "KEITH" || who.StartsWith("KEITH")
                 || who == "DORIAN" || who.StartsWith("DORIAN"))
             {
-                pitch = 0.80f;
-                rate = 0.95f;
+                // v607: hero lines are pre-recorded at announcer
+                // quality (Keith's voice matched to his Galaxy
+                // on Fire 2 lines); this is only the fallback
+                // for a line with no recording, kept natural
+                // instead of the old generic deep pitch.
+                pitch = 0.94f;
+                rate = 0.97f;
                 return;
             }
             if (who == "VEX")
@@ -805,8 +844,8 @@ namespace Groundfire
             }
             if (who == "MARA" || who.StartsWith("SERA"))
             {
-                pitch = 1.10f;
-                rate = 0.97f;
+                pitch = 1.04f;
+                rate = 0.98f;
                 return;
             }
             if (who.StartsWith("GUNANT"))
@@ -817,14 +856,14 @@ namespace Groundfire
             }
             if (who == "KESS")
             {
-                pitch = 1.38f;
-                rate = 1.06f;
+                pitch = 1.22f;
+                rate = 1.03f;
                 return;
             }
             if (who == "ORRUX")
             {
-                pitch = 0.58f;
-                rate = 0.84f;
+                pitch = 0.72f;
+                rate = 0.88f;
                 return;
             }
             if (who.StartsWith("PIRATE"))
@@ -838,29 +877,49 @@ namespace Groundfire
             // half deep and slow (Vossk/Octopod-like), half
             // high and quick (Grey/Nivelian-like), seeded by
             // name so a character always sounds the same.
-            if (hash % 7 == 3)
+            if (hash % 7 == 3 && !IsExcludedVoiceSpeaker(speaker))
             {
+                // Alien cast, still distinct but no longer the
+                // extreme generic pitch shift (v607).
                 if ((hash / 7) % 2 == 0)
                 {
-                    pitch = 0.54f + (hash % 13) / 100f;
-                    rate = 0.82f + (hash / 13 % 11) / 100f;
+                    pitch = 0.74f + (hash % 11) / 100f;
+                    rate = 0.90f + (hash / 13 % 7) / 100f;
                 }
                 else
                 {
-                    pitch = 1.28f + (hash % 17) / 100f;
-                    rate = 1.00f + (hash / 17 % 13) / 100f;
+                    pitch = 1.16f + (hash % 13) / 100f;
+                    rate = 1.00f + (hash / 17 % 7) / 100f;
                 }
                 return;
             }
+            if (IsExcludedVoiceSpeaker(speaker))
+            {
+                if (female)
+                {
+                    pitch = 1.08f + (hash % 25) / 100f;
+                }
+                else
+                {
+                    pitch = 0.72f + (hash % 27) / 100f;
+                }
+                rate = 0.88f + (hash / 29 % 21) / 100f;
+                return;
+            }
+            // v607 (Jesse): every character a different pitch
+            // across the natural spectrum -- men spread
+            // low-to-high through the male range, women through
+            // theirs -- instead of one generic device voice
+            // pitch-shifted until it sounded robotic.
             if (female)
             {
-                pitch = 1.08f + (hash % 25) / 100f;
+                pitch = 0.98f + (hash % 17) / 100f;
             }
             else
             {
-                pitch = 0.72f + (hash % 27) / 100f;
+                pitch = 0.82f + (hash % 27) / 100f;
             }
-            rate = 0.88f + (hash / 29 % 21) / 100f;
+            rate = 0.94f + (hash / 29 % 11) / 100f;
         }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -915,6 +974,7 @@ namespace Groundfire
                 bool female = IsFemaleSpeaker(first)
                     || first == "CARLA" || first == "MARA";
                 string want = female ? "female" : "male";
+                bool excluded = IsExcludedVoiceSpeaker(speaker);
                 AndroidJavaObject voices = tts.Call<AndroidJavaObject>(
                     "getVoices");
                 if (voices == null)
@@ -923,18 +983,91 @@ namespace Groundfire
                 }
                 AndroidJavaObject iterator =
                     voices.Call<AndroidJavaObject>("iterator");
+                AndroidJavaObject best = null;
+                int bestScore = int.MinValue;
                 while (iterator.Call<bool>("hasNext"))
                 {
                     AndroidJavaObject voice =
                         iterator.Call<AndroidJavaObject>("next");
                     string name = voice.Call<string>("getName");
-                    if (name != null
-                        && name.ToLowerInvariant().Contains(want)
-                        && name.ToLowerInvariant().StartsWith("en"))
+                    if (name == null)
                     {
-                        tts.Call<int>("setVoice", voice);
-                        return;
+                        continue;
                     }
+                    string lower = name.ToLowerInvariant();
+                    if (!lower.StartsWith("en"))
+                    {
+                        continue;
+                    }
+                    if (excluded)
+                    {
+                        // Left alone (Jesse): original first
+                        // gender-matching English voice.
+                        if (lower.Contains(want))
+                        {
+                            tts.Call<int>("setVoice", voice);
+                            return;
+                        }
+                        continue;
+                    }
+                    // v607 (Jesse): pick the highest-quality
+                    // English voice the device offers for this
+                    // speaker's gender -- the announcer/hangar
+                    // clips are studio-quality recordings, so a
+                    // line with no recording should at least use
+                    // the best neural voice on the phone, not
+                    // the first generic one in the list.
+                    int score = 0;
+                    if (lower.Contains(want))
+                    {
+                        score += 1000;
+                    }
+                    else if (lower.Contains(female ? "male" : "female"))
+                    {
+                        score -= 1000;
+                    }
+                    if (lower.StartsWith("en-us")
+                        || lower.StartsWith("en_us"))
+                    {
+                        score += 200;
+                    }
+                    if (lower.Contains("neural")
+                        || lower.Contains("natural")
+                        || lower.Contains("wavenet"))
+                    {
+                        score += 300;
+                    }
+                    try
+                    {
+                        // Voice.QUALITY_VERY_LOW..VERY_HIGH
+                        // (100..500).
+                        score += voice.Call<int>("getQuality");
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    try
+                    {
+                        if (voice.Call<bool>(
+                                "isNetworkConnectionRequired"))
+                        {
+                            // Prefer a voice that still works
+                            // offline in a hangar with no signal.
+                            score -= 150;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        best = voice;
+                    }
+                }
+                if (best != null)
+                {
+                    tts.Call<int>("setVoice", best);
                 }
             }
             catch (Exception)

@@ -168,9 +168,9 @@ namespace Groundfire
             // announcement.
             new CreditEntry("THE GAME",
                 "Mission dialogue + planetary announcement voices",
-                "AI voices (Mara, Vex, Kess, Orrux, pirates, announcer)",
+                "AI voices (Keith, Mara, Vex, Kess, Orrux, pirates, announcer, campaign cast)",
                 "Non-commercial fan project", "",
-                "Every storyline mission dialogue line is read aloud by an appropriate AI voice per speaker, and a planetary announcement voice warns of each Void incursion and each Unknown Alien Invasion from the black hole"),
+                "Every storyline mission dialogue line is read aloud by an appropriate AI voice per speaker at the same quality as the planetary announcer -- Keith T. Maxwell has his own special AI voice matched to his Galaxy on Fire 2 voice lines, every other character a different pitch across the male/female spectrum -- and a planetary announcement voice warns of each Void incursion and each Unknown Alien Invasion from the black hole"),
             // Build #436 (Jesse): male American AI voice 60 s after
             // docking, once docking fully auto-repairs free and
             // fuel never runs out.
