@@ -375,7 +375,7 @@ namespace Groundfire
 
         private static HomeworldInfo[] BuildHomeworlds()
         {
-            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length + 3]; // build #416: + Void Boss; #516: + The Black Hole; v599: + Stranger Things
+            HomeworldInfo[] all = new HomeworldInfo[BaseHomeworlds.Length + DuneData.Planets.Length + Gof2Data.Planets.Length + NeoxData.Planets.Length + ExtraData.Planets.Length + 5]; // build #416: + Void Boss; #516: + The Black Hole; v599: + Stranger Things; v608: + Tortuga + Eden Prime
             for (int i = 0; i < BaseHomeworlds.Length; i++)
             {
                 all[i] = BaseHomeworlds[i];
@@ -437,7 +437,7 @@ namespace Groundfire
                         RowColor = new Color(accent.r*0.35f, accent.g*0.35f, accent.b*0.35f, 0.85f),
                         AccentColor = accent };
             }
-            all[all.Length - 3] = new HomeworldInfo
+            all[all.Length - 5] = new HomeworldInfo
             {
                 Id = WorldId.VoidBoss,
                 Name = "Void Boss Station",
@@ -447,7 +447,7 @@ namespace Groundfire
             };
             // Build #516 (Jesse): The Black Hole — one space
             // area, no station, no planet.
-            all[all.Length - 2] = new HomeworldInfo
+            all[all.Length - 4] = new HomeworldInfo
             {
                 Id = WorldId.BlackHole,
                 Name = "The Black Hole",
@@ -456,13 +456,30 @@ namespace Groundfire
                 AccentColor = new Color(1f, 0.72f, 0.25f, 1f),
             };
             // v599 (Jesse): Stranger system, planet Stranger Things.
-            all[all.Length - 1] = new HomeworldInfo
+            all[all.Length - 3] = new HomeworldInfo
             {
                 Id = WorldId.StrangerThings,
                 Name = "Stranger Things",
                 Subtitle = "19 stations — the Upside Down, red storm",
                 RowColor = new Color(0.10f, 0.04f, 0.05f, 0.85f),
                 AccentColor = new Color(0.85f, 0.16f, 0.14f, 1f),
+            };
+            // v608 (Jesse): Astere missing stations.
+            all[all.Length - 2] = new HomeworldInfo
+            {
+                Id = WorldId.Gof1Tortuga,
+                Name = "Tortuga",
+                Subtitle = "19 stations — Astere system, Outlaw, tech 2",
+                RowColor = new Color(0.32f, 0.16f, 0.07f, 0.85f),
+                AccentColor = new Color(0.92f, 0.45f, 0.20f, 1f),
+            };
+            all[all.Length - 1] = new HomeworldInfo
+            {
+                Id = WorldId.Gof1EdenPrime,
+                Name = "Eden Prime",
+                Subtitle = "19 stations — Astere system, Terran, tech 7",
+                RowColor = new Color(0.12f, 0.30f, 0.16f, 0.85f),
+                AccentColor = new Color(0.35f, 0.85f, 0.45f, 1f),
             };
             return all;
         }

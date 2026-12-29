@@ -73,7 +73,14 @@ namespace Groundfire
         // Stranger Things (Upside Down theme). Generic planet
         // world; town block 13079-13106 (generic index 439,
         // skipping 13051 = VoidBossStation).
-        StrangerThings = 468 }
+        StrangerThings = 468,
+        // v608 (Jesse 2026-12-29): Astere system missing
+        // stations from his screenshot — Tortuga (Outlaw,
+        // tech 2) and Eden Prime (Terran, tech 7) as generic
+        // planet worlds; town blocks 13107-13134 / 13135-13162
+        // (generic indices 440 / 441).
+        Gof1Tortuga = 469,
+        Gof1EdenPrime = 470 }
 
     // 2026-12-02 (Jesse: galaxy map, build 16 world layer): the
     // Vossk mirror towns, APPENDED (never insert — the int values
@@ -1270,7 +1277,7 @@ namespace Groundfire
         public const int ExtraWorldCount = 255;
         public const int ExtraFirstTown = 5911;
         public static float ExtraFirstOffsetX { get { return 4220000f - OriginX; } }
-        public const int GenericWorldCount = DuneWorldCount + Gof2WorldCount + NeoxWorldCount + ExtraWorldCount + 2; // v599: + gap (VoidBossStation town) + Stranger Things
+        public const int GenericWorldCount = DuneWorldCount + Gof2WorldCount + NeoxWorldCount + ExtraWorldCount + 4; // v599: + gap + Stranger Things; v608: + Tortuga + Eden Prime
         public static bool IsGof2World(WorldId world)
         {
             int i = (int)world;
@@ -1294,11 +1301,13 @@ namespace Groundfire
         public static int ExtraIndex(WorldId world) { return (int)world - ExtraFirstWorld; }
         public static bool IsGenericPlanetWorld(WorldId world)
         {
-            return IsDuneWorld(world) || IsGof2World(world) || IsNeoxWorld(world) || IsExtraWorld(world) || world == WorldId.StrangerThings;
+            return IsDuneWorld(world) || IsGof2World(world) || IsNeoxWorld(world) || IsExtraWorld(world) || world == WorldId.StrangerThings || world == WorldId.Gof1Tortuga || world == WorldId.Gof1EdenPrime;
         }
         public static int GenericIndex(WorldId world)
         {
             if (world == WorldId.StrangerThings) return 439; // v599
+            if (world == WorldId.Gof1Tortuga) return 440; // v608
+            if (world == WorldId.Gof1EdenPrime) return 441; // v608
             return IsExtraWorld(world)
                 ? DuneWorldCount + Gof2WorldCount + NeoxWorldCount + ExtraIndex(world)
                 : IsNeoxWorld(world)
@@ -1311,7 +1320,7 @@ namespace Groundfire
             int i = (int)town;
             return (i >= DuneFirstTown
                 && i < ExtraFirstTown + ExtraWorldCount * DuneTownBlock)
-                || (i >= 13079 && i < 13107); // v599 Stranger Things towns
+                || (i >= 13079 && i < 13163); // v599 Stranger Things towns; v608 Tortuga/Eden Prime towns
         }
         public static int GenericTownSlot(TownId town)
         {
@@ -1320,6 +1329,8 @@ namespace Groundfire
         public static WorldId GenericWorldOfTown(TownId town)
         {
             int block = ((int)town - DuneFirstTown) / DuneTownBlock;
+            if (block >= 441) return WorldId.Gof1EdenPrime; // v608
+            if (block >= 440) return WorldId.Gof1Tortuga; // v608
             if (block >= 439) return WorldId.StrangerThings; // v599
             return block < DuneWorldCount
                 ? (WorldId)(DuneFirstWorld + block)
@@ -1885,6 +1896,8 @@ namespace Groundfire
             // 69200, Nivelian ocean west 70800 → 70000).
             // 2026-12-13 (build #383): Pluto/Earth midpoint
             // 530000 joins the chain (twenty-eight worlds).
+            if (x >= 9390000f - OriginX) return WorldId.Gof1EdenPrime; // v608
+            if (x >= 9370000f - OriginX) return WorldId.Gof1Tortuga; // v608
             if (x >= 9350000f - OriginX) return WorldId.StrangerThings; // v599
             if (x >= 9330000f - OriginX) return WorldId.BlackHole;
             if (x >= 9310000f - OriginX) return WorldId.VoidBoss;

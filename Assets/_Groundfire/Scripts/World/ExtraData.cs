@@ -20,9 +20,9 @@ namespace Groundfire
         }
         public static readonly DuneData.PlanetInfo[] Planets = new DuneData.PlanetInfo[]
         {
-            new DuneData.PlanetInfo { World = WorldId.Gof1Vega15, Name = "Vega 15", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Astere system — Nivelian; stations: Tortuga, Eden Prime — 19 stations", AccentColor = new Color(0.414f, 0.859f, 0.92f, 1f), GroundTowns = new string[] { "Vega 15 Port", "Vega 15 Landing", "Vega 15 District", "Vega 15 Reach", "Vega 15 Harbor", "Vega 15 Prime", "Vega 15 Market", "Vega 15 Heights" }, SkyStationName = "Tortuga" },
-            new DuneData.PlanetInfo { World = WorldId.Gof1Phoebos, Name = "Phoebos", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Astere system — Terran; stations: Tortuga, Eden Prime — 19 stations", AccentColor = new Color(0.414f, 0.677f, 0.92f, 1f), GroundTowns = new string[] { "Phoebos Port", "Phoebos Landing", "Phoebos District", "Phoebos Reach", "Phoebos Harbor", "Phoebos Prime", "Phoebos Market", "Phoebos Heights" }, SkyStationName = "Tortuga" },
-            new DuneData.PlanetInfo { World = WorldId.Gof1Isinor12, Name = "Isinor 12", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Astere system — Terran; stations: Tortuga, Eden Prime — 19 stations", AccentColor = new Color(0.414f, 0.495f, 0.92f, 1f), GroundTowns = new string[] { "Isinor 12 Port", "Isinor 12 Landing", "Isinor 12 District", "Isinor 12 Reach", "Isinor 12 Harbor", "Isinor 12 Prime", "Isinor 12 Market", "Isinor 12 Heights" }, SkyStationName = "Tortuga" },
+            new DuneData.PlanetInfo { World = WorldId.Gof1Vega15, Name = "Vega 15", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Astere system — Nivelian, technology level 1, trade yes; stations: Tortuga, Eden Prime — 19 stations", AccentColor = new Color(0.414f, 0.859f, 0.92f, 1f), GroundTowns = new string[] { "Vega 15 Port", "Vega 15 Landing", "Vega 15 District", "Vega 15 Reach", "Vega 15 Harbor", "Vega 15 Prime", "Vega 15 Market", "Vega 15 Heights" }, SkyStationName = "Tortuga" },
+            new DuneData.PlanetInfo { World = WorldId.Gof1Phoebos, Name = "Phoebos", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Astere system — Terran, technology level 8, trade yes; stations: Tortuga, Eden Prime — 19 stations", AccentColor = new Color(0.414f, 0.677f, 0.92f, 1f), GroundTowns = new string[] { "Phoebos Port", "Phoebos Landing", "Phoebos District", "Phoebos Reach", "Phoebos Harbor", "Phoebos Prime", "Phoebos Market", "Phoebos Heights" }, SkyStationName = "Tortuga" },
+            new DuneData.PlanetInfo { World = WorldId.Gof1Isinor12, Name = "Isinor 12", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Astere system — Terran, technology level 0, trade yes; stations: Tortuga, Eden Prime — 19 stations", AccentColor = new Color(0.414f, 0.495f, 0.92f, 1f), GroundTowns = new string[] { "Isinor 12 Port", "Isinor 12 Landing", "Isinor 12 District", "Isinor 12 Reach", "Isinor 12 Harbor", "Isinor 12 Prime", "Isinor 12 Market", "Isinor 12 Heights" }, SkyStationName = "Tortuga" },
             new DuneData.PlanetInfo { World = WorldId.Gof1Walhalla, Name = "Walhalla", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Naminniu system — Outlaw; stations: Novaterra, Badjiu, Icotomo Sextus, Opos — 19 stations", AccentColor = new Color(0.414f, 0.738f, 0.92f, 1f), GroundTowns = new string[] { "Jack Sparrow", "Davey Jones", "One-Eyed Willie", "Captain Hook", "Blackbeard", "Captain Kidd", "Anne Bonny", "Henry Morgan" }, SkyStationName = "Novaterra" },
             new DuneData.PlanetInfo { World = WorldId.Gof1IhIv, Name = "Ih IV", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Ukan system — Terran; stations: Jinetali, Enumuso — 19 stations", AccentColor = new Color(0.414f, 0.556f, 0.92f, 1f), GroundTowns = new string[] { "Ih IV Port", "Ih IV Landing", "Ih IV District", "Ih IV Reach", "Ih IV Harbor", "Ih IV Prime", "Ih IV Market", "Ih IV Heights" }, SkyStationName = "Jinetali" },
             new DuneData.PlanetInfo { World = WorldId.Gof1OdoruX, Name = "Odoru X", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Ukan system — Terran; stations: Jinetali, Enumuso — 19 stations", AccentColor = new Color(0.414f, 0.799f, 0.92f, 1f), GroundTowns = new string[] { "Odoru X Port", "Odoru X Landing", "Odoru X District", "Odoru X Reach", "Odoru X Harbor", "Odoru X Prime", "Odoru X Market", "Odoru X Heights" }, SkyStationName = "Jinetali" },
@@ -278,7 +278,7 @@ namespace Groundfire
         };
         public static readonly SystemInfo[] Systems = new SystemInfo[]
         {
-            new SystemInfo { Name = "Astere System", Faction = "Galaxy on Fire 1 Terdan — Nivelian, Terran, Outlaw", Category = "Galaxy on Fire 1 — Terdan", AccentColor = new Color(0.414f, 0.859f, 0.92f, 1f), Members = new WorldId[] { WorldId.Gof1Vega15, WorldId.Gof1Phoebos, WorldId.Gof1Isinor12 }, MemberNames = new string[] { "Vega 15", "Phoebos", "Isinor 12" } },
+            new SystemInfo { Name = "Astere System", Faction = "Galaxy on Fire 1 Terdan — Nivelian, Terran, Outlaw", Category = "Galaxy on Fire 1 — Terdan", AccentColor = new Color(0.414f, 0.859f, 0.92f, 1f), Members = new WorldId[] { WorldId.Gof1Vega15, WorldId.Gof1Phoebos, WorldId.Gof1Tortuga, WorldId.Gof1EdenPrime, WorldId.Gof1Isinor12 }, MemberNames = new string[] { "Vega 15", "Phoebos", "Tortuga", "Eden Prime", "Isinor 12" } },
             new SystemInfo { Name = "Naminniu System", Faction = "Galaxy on Fire 1 Terdan — Terran, Outlaw", Category = "Galaxy on Fire 1 — Terdan", AccentColor = new Color(0.414f, 0.738f, 0.92f, 1f), Members = new WorldId[] { WorldId.Gof1Walhalla }, MemberNames = new string[] { "Walhalla" } },
             new SystemInfo { Name = "Ukan System", Faction = "Galaxy on Fire 1 Terdan — Terran, Multipod", Category = "Galaxy on Fire 1 — Terdan", AccentColor = new Color(0.414f, 0.556f, 0.92f, 1f), Members = new WorldId[] { WorldId.Gof1IhIv, WorldId.Gof1OdoruX, WorldId.Gof1QSigruo }, MemberNames = new string[] { "Ih IV", "Odoru X", "Q'Sigruo" } },
             new SystemInfo { Name = "Ngoom System", Faction = "Galaxy on Fire 1 Terdan — Outlaw, Vossk, Terran", Category = "Galaxy on Fire 1 — Terdan", AccentColor = new Color(0.414f, 0.859f, 0.92f, 1f), Members = new WorldId[] { WorldId.Gof1JeRe9, WorldId.Gof1Arcturius, WorldId.Gof1HweNroh2 }, MemberNames = new string[] { "Je-Re 9", "Arcturius", "Hwe-Nroh 2" } },
@@ -401,12 +401,28 @@ namespace Groundfire
                 if (Systems[i].Members[0] == world) return true;
             return false;
         }
+        // v608 (Jesse 2026-12-29): Astere's missing stations
+        // as generic planet worlds (appended WorldIds, so they
+        // live outside the Extra range — PlanetInfo here,
+        // routed by DuneData.ForAny like StrangerData).
+        public static readonly DuneData.PlanetInfo TortugaPlanet =
+            new DuneData.PlanetInfo { World = WorldId.Gof1Tortuga, Name = "Tortuga", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Astere system — Outlaw station, technology level 2, trade yes — 19 stations", AccentColor = new Color(0.92f, 0.45f, 0.20f, 1f), GroundTowns = new string[] { "Jack Sparrow", "Davey Jones", "One-Eyed Willie", "Captain Hook", "Blackbeard", "Captain Kidd", "Anne Bonny", "Henry Morgan" }, SkyStationName = "Tortuga" };
+        public static readonly DuneData.PlanetInfo EdenPrimePlanet =
+            new DuneData.PlanetInfo { World = WorldId.Gof1EdenPrime, Name = "Eden Prime", Subtitle = "Galaxy on Fire 1, Terdan Quadrant, Astere system — Terran station, technology level 7, trade yes — 19 stations", AccentColor = new Color(0.35f, 0.85f, 0.45f, 1f), GroundTowns = new string[] { "Eden Prime Port", "Eden Prime Landing", "Eden Prime District", "Eden Prime Reach", "Eden Prime Harbor", "Eden Prime Prime", "Eden Prime Market", "Eden Prime Heights" }, SkyStationName = "Eden Prime" };
         public static DuneData.PlanetInfo For(WorldId world)
-        { return Planets[WorldData.ExtraIndex(world)]; }
+        {
+            if (world == WorldId.Gof1Tortuga) return TortugaPlanet;
+            if (world == WorldId.Gof1EdenPrime) return EdenPrimePlanet;
+            return Planets[WorldData.ExtraIndex(world)];
+        }
         public static string NpcKindFor(WorldId world)
-        { return NpcKinds[WorldData.ExtraIndex(world)]; }
+        {
+            if (world == WorldId.Gof1Tortuga) return "Outlaw";
+            if (world == WorldId.Gof1EdenPrime) return "Terran";
+            return NpcKinds[WorldData.ExtraIndex(world)];
+        }
         public static bool IsPirateWorld(WorldId world)
-        { return WorldData.IsExtraWorld(world) && PirateFlags[WorldData.ExtraIndex(world)]; }
+        { return world == WorldId.Gof1Tortuga || (WorldData.IsExtraWorld(world) && PirateFlags[WorldData.ExtraIndex(world)]); }
         public static Gof2Data.StationKind StationKindFor(WorldId world)
         {
             string k = NpcKindFor(world);

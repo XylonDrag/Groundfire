@@ -257,6 +257,10 @@ namespace Groundfire
         {
             if (world == WorldId.StrangerThings)
                 return StrangerData.Planet; // v599
+            if (world == WorldId.Gof1Tortuga)
+                return ExtraData.TortugaPlanet; // v608
+            if (world == WorldId.Gof1EdenPrime)
+                return ExtraData.EdenPrimePlanet; // v608
             return WorldData.IsExtraWorld(world)
                 ? ExtraData.For(world)
                 : WorldData.IsNeoxWorld(world)
