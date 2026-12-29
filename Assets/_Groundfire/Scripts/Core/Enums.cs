@@ -836,7 +836,13 @@ namespace Groundfire
         // supplied by Jesse (GLB, no author in metadata),
         // credited Jesse; retextured CHIEF / HAWKINS POLICE
         // DEPT. + red/blue light bar. Idea by Sarah.
-        JimHopperPoliceBlazer = 652 }
+        JimHopperPoliceBlazer = 652,
+        // v601 (Jesse, 2026-12-28): Surfer Boy Pizza Van
+        // supplied by Jesse (GLB, no author in metadata),
+        // credited Jesse; retextured Surfer Boy Pizza
+        // lettering to his reference image. Idea by Sarah.
+        // Purchase only on the Stranger Things planet.
+        SurferBoyPizzaVan = 653 }
 
     public static class WorldData
     {

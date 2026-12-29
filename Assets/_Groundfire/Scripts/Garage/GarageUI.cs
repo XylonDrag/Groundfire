@@ -7769,6 +7769,8 @@ namespace Groundfire
                 VehicleId.RedRangerCar,
                 // v600 (Jesse, 2026-12-28): Jim Hopper Police Blazer, 45,000 cr proposed — purchase only on the Stranger Things planet (GarageStock gate). Idea by Sarah.
                 VehicleId.JimHopperPoliceBlazer,
+                // v601 (Jesse, 2026-12-28): Surfer Boy Pizza Van, 40,000 cr proposed — purchase only on the Stranger Things planet (GarageStock gate). Idea by Sarah.
+                VehicleId.SurferBoyPizzaVan,
                 VehicleId.VoidDragonBossShip,
                 VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —

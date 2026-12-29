@@ -1405,6 +1405,12 @@ namespace Groundfire
                 // v581 (Jesse, 2026-12-27): Red Ranger Car supplied by Jesse (GLB, no author in metadata), credited Jesse; original mesh/texture as supplied. Nose +Z (lion head / low hood), rear spoiler -Z, twin rear exhausts — flame diameter 0.30 m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "RedRangerCar", "RedRangerCar", 0.00343454f, 0.8931f, 3.1451f, 1.7862f, 6.85f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.SurferBoyPizzaVan)
+            {
+                frontZ = 3.425f;
+                // v601 (Jesse, 2026-12-28): Surfer Boy Pizza Van supplied by Jesse (GLB, no author in metadata), credited Jesse; retextured Surfer Boy Pizza lettering both sides, roof sign, front, telephone and plate to his reference. Idea by Sarah. Nose +Z, bounds 3.5925 W x 4.0775 H (incl. roof sign) x 6.85 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "SurferBoyPizzaVan", "SurferBoyPizzaVan", 0.00343454f, 2.0387f, 3.30f, 4.0775f, 6.85f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.JimHopperPoliceBlazer)
             {
                 frontZ = 3.425f;

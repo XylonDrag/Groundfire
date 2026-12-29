@@ -243,7 +243,7 @@ namespace Groundfire
             tier = 0;
             // v600 (Jesse, 2026-12-28): Stranger Things vehicles
             // are purchase-only on the Stranger Things planet.
-            if (id == VehicleId.JimHopperPoliceBlazer)
+            if (id == VehicleId.JimHopperPoliceBlazer || id == VehicleId.SurferBoyPizzaVan)
                 return IsStrangerExclusiveAt(id, town);
             if (id == VehicleId.CloudCutter) return true;
             StockKind kind = KindForTown(town);
@@ -441,7 +441,7 @@ namespace Groundfire
         // Owned copies list where docked/stored as usual.
         public static bool IsStrangerExclusiveAt(VehicleId id, TownId town)
         {
-            if (id != VehicleId.JimHopperPoliceBlazer) return false;
+            if (id != VehicleId.JimHopperPoliceBlazer && id != VehicleId.SurferBoyPizzaVan) return false;
             if (WorldData.WorldOf(town) != WorldId.StrangerThings) return false;
             int slot = WorldData.GenericTownSlot(town);
             return slot == 0 || slot == 1 || slot == 2 || slot == 4
@@ -451,7 +451,7 @@ namespace Groundfire
         public static bool IsStocked(VehicleId id, TownId town,
             bool ownedOrCurrent)
         {
-            if (id == VehicleId.JimHopperPoliceBlazer
+            if ((id == VehicleId.JimHopperPoliceBlazer || id == VehicleId.SurferBoyPizzaVan)
                 && !IsOwnedBuiltin(id))
                 return IsStrangerExclusiveAt(id, town);
             if (IsFreeStarterAt(id, town) && !IsOwnedBuiltin(id))
