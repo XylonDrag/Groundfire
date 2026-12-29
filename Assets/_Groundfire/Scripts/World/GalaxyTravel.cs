@@ -1419,7 +1419,11 @@ namespace Groundfire
         private static bool IsInDuneCorridor(float x)
         {
             // Build #402: generic-planet gaps, Dune then GoF2.
-            for (int i = 0; i < WorldData.GenericWorldCount; i++)
+            // v616: <= (not <) — the gap before Eden Prime
+            // (470) is i = 442, one past GenericWorldCount,
+            // because Void Boss / Black Hole occupy the two
+            // offsets the generic count skips.
+            for (int i = 0; i <= WorldData.GenericWorldCount; i++)
             {
                 float offset = WorldData.DuneFirstOffsetX + i * 20000f;
                 if (x > offset - 22550f && x < offset - 2550f)
@@ -1449,7 +1453,17 @@ namespace Groundfire
             float logicalX = pos.x + WorldData.OriginX;
             int k = Mathf.FloorToInt((logicalX + 550f) / 20000f);
             if (k < 0) k = 0;
-            if (k > 464) k = 464;
+            // v616 (Jesse 2026-12-29 — Black Hole / Void Boss
+            // travel landed at DEEP Kappa Aquarian): the cap
+            // was still 464 from the 466-world galaxy, so any
+            // corridor past DEEP Kappa Aquarian (465) — to
+            // Void Boss (466), The Black Hole (467), Stranger
+            // Things (468), Tortuga (469) or Eden Prime (470)
+            // — clamped the ship back to x 9,299,450, the east
+            // edge of DEEP Kappa Aquarian's space box, and the
+            // reconcile adopted that world. 471 worlds now:
+            // corridors run k = 0..469.
+            if (k > 469) k = 469;
             minX = k * 20000f - 2550f - WorldData.OriginX;
             maxX = (k + 1) * 20000f - 550f - WorldData.OriginX;
         }

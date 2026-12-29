@@ -332,6 +332,14 @@ public class KahdorJump : MonoBehaviour
             SpaceEnvironment.EnsureBlackHole();
             BlackHoleArea.Ensure();
         }
+        // v616 (Jesse 2026-12-29 — travel audit): Void Boss
+        // station/boss build on Khador arrival too, like the
+        // gate routine already did — BeginJump only ensured
+        // the Black Hole.
+        if (dest.World == WorldId.VoidBoss)
+        {
+            SpaceEnvironment.EnsureVoidBoss();
+        }
         if (dest.World == WorldId.Vossk && !VosskWorld.IsBuilt)
         {
             StartCoroutine(BuildVosskThenJump(dest));

@@ -4256,6 +4256,15 @@ namespace Groundfire
             {
                 AddHomeworldRow(list, ExtraData.Planets[i].World, underground);
             }
+            // v616 (Jesse 2026-12-29 — travel audit): Stranger
+            // Things / Tortuga / Eden Prime homeworld rows were
+            // missing, so Khador could not reach their spawn
+            // pads before the worlds were built (only gate
+            // rows, arriving in unbuilt space). Void Boss /
+            // Black Hole keep their special rows above.
+            AddHomeworldRow(list, WorldId.StrangerThings, underground);
+            AddHomeworldRow(list, WorldId.Gof1Tortuga, underground);
+            AddHomeworldRow(list, WorldId.Gof1EdenPrime, underground);
             return list;
         }
 
