@@ -181,6 +181,9 @@ namespace Groundfire
             }
             if (WorldData.IsGof2World(world))
             {
+                // 2026-12-29 (Jesse): Valkyrie Station is its own
+                // GoF2 battlestation mesh, never a Terran cycle mesh.
+                if (world == WorldId.Valkyrie) return WorldId.Valkyrie;
                 // Exact original station mesh staged for this
                 // planet (see the Terran pool comment above;
                 // Nehébru/Var Hastra resolve exact through
@@ -220,6 +223,7 @@ namespace Groundfire
         {
             // Build #390 / v382: Dune worlds reuse their source
             // world's mesh (never Kaamo — see the source list).
+            if (world == WorldId.Valkyrie) return "ValkyrieStation";
             if (WorldData.IsGenericPlanetWorld(world))
             {
                 return StationMeshResourceFor(DuneStationSourceWorldFor(world));
@@ -365,6 +369,9 @@ namespace Groundfire
         public static Material VosskStationBase { get { return Base("VosskStation", Color.white); } }
         public static Material VosskStationEmissive { get { return Emissive("VosskStation", Color.white); } }
         public static Material VosskStationLights { get { return Lights("VosskStation", Color.white); } }
+        public static Material ValkyrieStationBase { get { return Base("ValkyrieStation", Color.white); } }
+        public static Material ValkyrieStationEmissive { get { return Emissive("ValkyrieStation", Color.white); } }
+        public static Material ValkyrieStationLights { get { return Lights("ValkyrieStation", Color.white); } }
         public static Material BinonStationBase { get { return Base("BinonStation", Color.white); } }
         public static Material BinonStationEmissive { get { return Emissive("BinonStation", Color.white); } }
         public static Material BinonStationLights { get { return Lights("BinonStation", Color.white); } }

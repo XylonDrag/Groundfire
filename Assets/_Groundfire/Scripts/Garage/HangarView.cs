@@ -409,6 +409,11 @@ namespace Groundfire
         private const string VosskHangarLightsPath = "Hangar/VosskHangar_Lights";
         private const string VosskHangarTexPath = "Hangar/VosskHangar_tex0";
         private const string VoidHangarTexPath = "Hangar/VoidHangar_tex0";
+        private const string ValkyrieHangarBasePath = "Hangar/ValkyrieHangar";
+        private const string ValkyrieHangarLightsPath = "Hangar/ValkyrieHangar_Lights";
+        private const string ValkyrieHangarAlphaPath = "Hangar/ValkyrieHangar_Alpha";
+        private const string ValkyrieHangarTexPath = "Hangar/ValkyrieHangar_tex0";
+        private const float SpaceHangarValkyrieFloorOffset = 4.51f;
         // Terran room floor offset (m): floor top at local y -0.66.
         private const float SpaceHangarTerranFloorOffset = 0.66f;
         // Terran room flat ceiling (m above the floor): camera max.
@@ -451,11 +456,14 @@ namespace Groundfire
             new Color(0.88f, 0.50f, 0.25f);
         private static readonly Color SpaceHangarNivelianLightsEmission =
             new Color(0.0f, 1.0f, 1.0f);
+        private static readonly Color SpaceHangarValkyrieLightsEmission =
+            new Color(0.35f, 0.85f, 1.0f);
         private Transform spaceHangarTerran;
         private Transform spaceHangarVossk;
         private Transform spaceHangarVoid;
         private Transform spaceHangarMidorian;
         private Transform spaceHangarNivelian;
+        private Transform spaceHangarValkyrie;
         // 2026-12-13 (build 372 — Jesse): Kaamo planet
         // hangars are the standard hangar mesh inside AND
         // out — no Var Hastra interior room and no Var
@@ -2898,6 +2906,11 @@ namespace Groundfire
                 maxX = 25f; minZ = -17f; maxZ = 17f;
                 maxY = SpaceHangarNivelianCameraMaxY; fitDistance = 19f;
             }
+            else if (root != null && root == spaceHangarValkyrie)
+            {
+                maxX = 13.2f; minZ = -10.4f; maxZ = 10.4f;
+                maxY = 7.5f; fitDistance = 17f;
+            }
             else if (root != null)
             {
                 // Vossk / Void bay wall: open in front (negative z
@@ -3079,7 +3092,7 @@ namespace Groundfire
                 Transform[] shells = new Transform[]
                 {
                     spaceHangarTerran, spaceHangarVossk, spaceHangarVoid,
-                    spaceHangarMidorian, spaceHangarNivelian,
+                    spaceHangarMidorian, spaceHangarNivelian, spaceHangarValkyrie,
                 };
                 for (int i = 0; i < shells.Length; i++)
                 {
@@ -3579,6 +3592,10 @@ namespace Groundfire
             {
                 preferred = spaceHangarVossk;
             }
+            else if (world == WorldId.Valkyrie)
+            {
+                preferred = spaceHangarValkyrie;
+            }
             else if (world == WorldId.Void)
             {
                 preferred = spaceHangarVoid;
@@ -3665,6 +3682,7 @@ namespace Groundfire
             if (spaceHangarVossk != null) return spaceHangarVossk;
             if (spaceHangarVoid != null) return spaceHangarVoid;
             if (spaceHangarMidorian != null) return spaceHangarMidorian;
+            if (spaceHangarValkyrie != null) return spaceHangarValkyrie;
             return spaceHangarNivelian;
         }
 
@@ -3717,6 +3735,10 @@ namespace Groundfire
             if (spaceHangarNivelian != null)
             {
                 spaceHangarNivelian.gameObject.SetActive(spaceHangarNivelian == root);
+            }
+            if (spaceHangarValkyrie != null)
+            {
+                spaceHangarValkyrie.gameObject.SetActive(spaceHangarValkyrie == root);
             }
             // Build #496: the underwater dressing rides with the
             // GLB shell (never with a space hangar, never while
@@ -3775,6 +3797,11 @@ namespace Groundfire
                 SpaceHangarVoidLightsEmission,
                 new Vector3(0f, SpaceHangarWallFloorOffset, SpaceHangarWallSetback),
                 SpaceHangarWallYaw);
+            spaceHangarValkyrie = BuildSpaceHangarRoot("SpaceHangarValkyrie",
+                ValkyrieHangarBasePath, ValkyrieHangarLightsPath, ValkyrieHangarTexPath,
+                SpaceHangarValkyrieLightsEmission,
+                new Vector3(0f, SpaceHangarValkyrieFloorOffset, 0f), 0f,
+                ValkyrieHangarAlphaPath);
             Debug.Log("[HangarView] Space hangars built: Terran "
                 + (spaceHangarTerran != null ? "ok" : "MISSING")
                 + ", Vossk " + (spaceHangarVossk != null ? "ok" : "MISSING")
