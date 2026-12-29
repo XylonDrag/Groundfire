@@ -374,6 +374,14 @@ namespace Groundfire
         // 2026-12-19 (build #418, Jesse): STORY opens the
         // story section — Keith T. Maxwell's bio and the
         // entire story, with a PLAY button (Paloma reads it).
+        // 2026-12-29 (Jesse): MULTIPLAYER on the main menu with
+        // the other buttons, same style — opens multiplayer
+        // setup as its own page. No top-right in-game button.
+        private void OnMultiplayerClicked()
+        {
+            MultiplayerPrototype.OpenSetupPage();
+        }
+
         private void OnStoryClicked()
         {
             StoryMenuUI.Instance.Show();
@@ -514,8 +522,8 @@ namespace Groundfire
             RectTransform continueRect = continueButton.GetComponent<RectTransform>();
             continueRect.anchorMin = new Vector2(0.5f, 0.5f);
             continueRect.anchorMax = new Vector2(0.5f, 0.5f);
-            continueRect.anchoredPosition = new Vector2(0f, 60f);
-            continueRect.sizeDelta = new Vector2(340f, 32f);
+            continueRect.anchoredPosition = new Vector2(0f, 64.0f);
+            continueRect.sizeDelta = new Vector2(340f, 28f);
             continueButton.onClick.AddListener(OnContinueClicked);
 
             // 2026-12-04 (build #107, Jesse): RESUME AUTOSAVE —
@@ -533,8 +541,8 @@ namespace Groundfire
             RectTransform resumeAutosaveRect = resumeAutosaveButton.GetComponent<RectTransform>();
             resumeAutosaveRect.anchorMin = new Vector2(0.5f, 0.5f);
             resumeAutosaveRect.anchorMax = new Vector2(0.5f, 0.5f);
-            resumeAutosaveRect.anchoredPosition = new Vector2(0f, 25f);
-            resumeAutosaveRect.sizeDelta = new Vector2(340f, 32f);
+            resumeAutosaveRect.anchoredPosition = new Vector2(0f, 33.0f);
+            resumeAutosaveRect.sizeDelta = new Vector2(340f, 28f);
             resumeAutosaveButton.onClick.AddListener(OnResumeAutosaveClicked);
 
             // 2026-12-26 (Jesse): RESUME CRASH SAVE — loads the
@@ -544,17 +552,32 @@ namespace Groundfire
             RectTransform resumeCrashRect = resumeCrashButton.GetComponent<RectTransform>();
             resumeCrashRect.anchorMin = new Vector2(0.5f, 0.5f);
             resumeCrashRect.anchorMax = new Vector2(0.5f, 0.5f);
-            resumeCrashRect.anchoredPosition = new Vector2(0f, -10f);
-            resumeCrashRect.sizeDelta = new Vector2(340f, 32f);
+            resumeCrashRect.anchoredPosition = new Vector2(0f, 2.0f);
+            resumeCrashRect.sizeDelta = new Vector2(340f, 28f);
             resumeCrashButton.onClick.AddListener(OnResumeCrashClicked);
 
             Button newGameButton = CreateButton(canvasObj.transform, "NewGameButton", "NEW GAME", 22);
             RectTransform newGameRect = newGameButton.GetComponent<RectTransform>();
             newGameRect.anchorMin = new Vector2(0.5f, 0.5f);
             newGameRect.anchorMax = new Vector2(0.5f, 0.5f);
-            newGameRect.anchoredPosition = new Vector2(0f, -45f);
-            newGameRect.sizeDelta = new Vector2(340f, 32f);
+            newGameRect.anchoredPosition = new Vector2(0f, -29.0f);
+            newGameRect.sizeDelta = new Vector2(340f, 28f);
             newGameButton.onClick.AddListener(OnNewGameClicked);
+
+            // 2026-12-29 (Jesse): MULTIPLAYER joins the stack
+            // below NEW GAME, same gold-pill style/size as every
+            // other menu button. The 11-button stack is 28-tall
+            // on a 31 px pitch (CONTINUE top 78, MODEL SETTINGS
+            // bottom -260) so no button covers another and the
+            // last still clears the footer on 21:9. Opens the
+            // multiplayer setup page.
+            Button multiplayerButton = CreateButton(canvasObj.transform, "MultiplayerButton", "MULTIPLAYER", 22);
+            RectTransform multiplayerRect = multiplayerButton.GetComponent<RectTransform>();
+            multiplayerRect.anchorMin = new Vector2(0.5f, 0.5f);
+            multiplayerRect.anchorMax = new Vector2(0.5f, 0.5f);
+            multiplayerRect.anchoredPosition = new Vector2(0f, -60f);
+            multiplayerRect.sizeDelta = new Vector2(340f, 28f);
+            multiplayerButton.onClick.AddListener(OnMultiplayerClicked);
 
             // 2026-12-19 (build #418, Jesse): STORY joins the
             // stack (9th button, below NEW GAME) — the stack
@@ -566,16 +589,16 @@ namespace Groundfire
             RectTransform storyRect = storyButton.GetComponent<RectTransform>();
             storyRect.anchorMin = new Vector2(0.5f, 0.5f);
             storyRect.anchorMax = new Vector2(0.5f, 0.5f);
-            storyRect.anchoredPosition = new Vector2(0f, -80f);
-            storyRect.sizeDelta = new Vector2(340f, 32f);
+            storyRect.anchoredPosition = new Vector2(0f, -91.0f);
+            storyRect.sizeDelta = new Vector2(340f, 28f);
             storyButton.onClick.AddListener(OnStoryClicked);
 
             Button quitButton = CreateButton(canvasObj.transform, "QuitButton", "QUIT", 22);
             RectTransform quitRect = quitButton.GetComponent<RectTransform>();
             quitRect.anchorMin = new Vector2(0.5f, 0.5f);
             quitRect.anchorMax = new Vector2(0.5f, 0.5f);
-            quitRect.anchoredPosition = new Vector2(0f, -115f);
-            quitRect.sizeDelta = new Vector2(340f, 32f);
+            quitRect.anchoredPosition = new Vector2(0f, -122.0f);
+            quitRect.sizeDelta = new Vector2(340f, 28f);
             quitButton.onClick.AddListener(OnQuitClicked);
 
             // 2026-11-28: mod browser (mod system) — below QUIT.
@@ -583,8 +606,8 @@ namespace Groundfire
             RectTransform modsRect = modsButton.GetComponent<RectTransform>();
             modsRect.anchorMin = new Vector2(0.5f, 0.5f);
             modsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            modsRect.anchoredPosition = new Vector2(0f, -150f);
-            modsRect.sizeDelta = new Vector2(340f, 32f);
+            modsRect.anchoredPosition = new Vector2(0f, -153.0f);
+            modsRect.sizeDelta = new Vector2(340f, 28f);
             modsButton.onClick.AddListener(OnModsClicked);
 
             // 2026-11-29: credits (authors of every downloaded asset +
@@ -593,8 +616,8 @@ namespace Groundfire
             RectTransform creditsRect = creditsButton.GetComponent<RectTransform>();
             creditsRect.anchorMin = new Vector2(0.5f, 0.5f);
             creditsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            creditsRect.anchoredPosition = new Vector2(0f, -185f);
-            creditsRect.sizeDelta = new Vector2(340f, 32f);
+            creditsRect.anchoredPosition = new Vector2(0f, -184.0f);
+            creditsRect.sizeDelta = new Vector2(340f, 28f);
             creditsButton.onClick.AddListener(OnCreditsClicked);
 
             // 2026-12-01 (Jesse): options (movement input + audio) —
@@ -604,8 +627,8 @@ namespace Groundfire
             RectTransform optionsRect = optionsButton.GetComponent<RectTransform>();
             optionsRect.anchorMin = new Vector2(0.5f, 0.5f);
             optionsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            optionsRect.anchoredPosition = new Vector2(0f, -220f);
-            optionsRect.sizeDelta = new Vector2(340f, 32f);
+            optionsRect.anchoredPosition = new Vector2(0f, -215.0f);
+            optionsRect.sizeDelta = new Vector2(340f, 28f);
             optionsButton.onClick.AddListener(OnOptionsClicked);
 
             // 2026-12-01 (Jesse): model settings (paint + scale for
@@ -615,8 +638,8 @@ namespace Groundfire
             RectTransform modelSettingsRect = modelSettingsButton.GetComponent<RectTransform>();
             modelSettingsRect.anchorMin = new Vector2(0.5f, 0.5f);
             modelSettingsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            modelSettingsRect.anchoredPosition = new Vector2(0f, -255f);
-            modelSettingsRect.sizeDelta = new Vector2(340f, 32f);
+            modelSettingsRect.anchoredPosition = new Vector2(0f, -246.0f);
+            modelSettingsRect.sizeDelta = new Vector2(340f, 28f);
             modelSettingsButton.onClick.AddListener(OnModelSettingsClicked);
 
             Text footer = CreateText(canvasObj.transform, "Footer",

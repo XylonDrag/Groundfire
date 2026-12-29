@@ -42,6 +42,21 @@ namespace Groundfire
             instance = go.AddComponent<MultiplayerPrototype>();
         }
 
+        // 2026-12-29 (Jesse): no MULTIPLAYER button top-right in
+        // game. Multiplayer setup is its own page, opened from
+        // the MULTIPLAYER button on the main menu (same style as
+        // the other menu buttons).
+        public static void OpenSetupPage()
+        {
+            Boot();
+            if (instance != null) instance.panelOpen = true;
+        }
+
+        public static void CloseSetupPage()
+        {
+            if (instance != null) instance.panelOpen = false;
+        }
+
         private enum Mode { PlanetAndSpace = 1, EntireMap = 2 }
 
         private class Peer
@@ -618,16 +633,19 @@ namespace Groundfire
 
         private void OnGUI()
         {
-            float w = Screen.width;
-            if (GUI.Button(new Rect(w - 190f, 12f, 178f, 44f),
-                           inSession ? "CO-OP: " + (peers.Count + 1) + " PLAYERS" : "MULTIPLAYER"))
-                panelOpen = !panelOpen;
+            // Own setup page only (opened from main menu) — no
+            // persistent top-right button over gameplay.
             if (!panelOpen) return;
-
-            float pw = Mathf.Min(640f, w - 24f);
-            Rect panel = new Rect((w - pw) / 2f, 70f, pw, Mathf.Min(560f, Screen.height - 90f));
+            float w = Screen.width;
+            float h = Screen.height;
+            // Full-page backdrop so setup reads as its own page,
+            // not a popup over the menu/game.
+            GUI.Box(new Rect(0f, 0f, w, h), "");
+            float pw = Mathf.Min(760f, w - 32f);
+            float ph = Mathf.Min(640f, h - 32f);
+            Rect panel = new Rect((w - pw) / 2f, (h - ph) / 2f, pw, ph);
             GUI.Box(panel, "");
-            GUILayout.BeginArea(new Rect(panel.x + 14f, panel.y + 10f, pw - 28f, panel.height - 20f));
+            GUILayout.BeginArea(new Rect(panel.x + 18f, panel.y + 14f, pw - 36f, ph - 28f));
             GUILayout.Label("MULTIPLAYER CO-OP — up to " + MaxPlayersFreeCeiling +
                             " players, free (no per-player fees)");
             GUILayout.BeginHorizontal();
@@ -695,7 +713,7 @@ namespace Groundfire
                             "appear in-world with nameplates. Internet public " +
                             "matchmaking arrives with the free Epic Online " +
                             "Services step (see MULTIPLAYER.md).");
-            if (GUILayout.Button("CLOSE", GUILayout.Height(40f))) panelOpen = false;
+            if (GUILayout.Button("BACK", GUILayout.Height(48f))) panelOpen = false;
             GUILayout.EndArea();
         }
 
