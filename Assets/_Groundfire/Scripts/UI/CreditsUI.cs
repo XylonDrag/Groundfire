@@ -937,7 +937,7 @@ namespace Groundfire
             new CreditEntry("WORLDS",
                 "Stranger Things — the Upside Down (Stranger System) — idea by Sarah", "Sarah (idea) / Jesse / Jewel", "Non-commercial fan work",
                 "https://sketchfab.com/3d-models/demogorgon-rigged-for-prisma3d-1fa91f0fdf594070a141948672b0c1c7",
-                "Idea by Sarah, Jesse's wife — the whole Stranger Things system and planet, and any future Stranger Things vehicles, are her idea. Fan theme (v599): Demogorgons, vines, decay debris and red-lightning storm are original procedural builds. Mind Flayer mesh supplied by Jesse (v619), textured black smoke to his reference image. CC-BY candidate found for a future Demogorgon swap: Demogorgon by Fuze Red (link above) — download needs Jesse's Sketchfab sign-in"),
+                "Idea by Sarah, Jesse's wife — the whole Stranger Things system and planet, and any future Stranger Things vehicles, are her idea. Fan theme (v599): vines, decay debris and red-lightning storm are original procedural builds. Mind Flayer mesh supplied by Jesse (v619), textured black smoke to his reference image. Demogorgon mesh supplied by Jesse (v620), textured grey flesh with deep-red petal head to his reference image. Idea by Sarah, Jesse's wife"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Independence Day Alien Fighter", "Jesse", "Non-commercial fan work",
                 "",

@@ -8,8 +8,9 @@ namespace Groundfire
     /// <summary>
     /// v599 (Jesse): the Stranger system — one planet,
     /// Stranger Things, themed as the Upside Down.
-    /// Demogorgons running
-    /// the ground, Jesse-supplied Mind Flayer mesh looming
+    /// Jesse-supplied Demogorgon meshes running
+    /// the ground (v620, grey flesh / red petal head),
+    /// Jesse-supplied Mind Flayer mesh looming
     /// in the sky (v619, black-smoke texture), vines
     /// everywhere, floating decay debris drifting like
     /// snowflakes, and a constant storm whose red lightning
@@ -49,6 +50,8 @@ namespace Groundfire
         private readonly List<float> debrisPhase =
             new List<float>();
         private Transform skyEntity;
+        private Mesh demoMesh;
+        private Material demoMat;
         private readonly List<Transform> skyLegs =
             new List<Transform>();
         private readonly List<LineRenderer> bolts =
@@ -69,6 +72,7 @@ namespace Groundfire
             public Transform ArmR;
             public Transform LegL;
             public Transform LegR;
+            public Transform Mesh; // supplied-mesh body (v620)
             public Vector3 Pos;      // local coords
             public float HeadingDeg;
             public float Phase;
@@ -246,7 +250,33 @@ namespace Groundfire
                 debrisPhase.Add((float)rng.NextDouble() * 6.28f);
             }
 
-            // Demogorgons on the ground.
+            // Demogorgons on the ground (v620, Jesse
+            // 2026-12-29): Jesse's supplied GLB mesh,
+            // baked with smooth normals, box-projected
+            // UVs and an embedded flesh texture (grey-
+            // pink veined body, deep-red petal head)
+            // matching his reference image. One shared
+            // mesh/material for all 14; procedural
+            // creature remains only as missing-asset
+            // fallback.
+            TextAsset demoAsset = Resources.Load<TextAsset>(
+                "Stranger/Demogorgon.glb");
+            GlbLoadResult demo = demoAsset != null
+                ? RuntimeGlbLoader.LoadGlb(demoAsset.bytes, "")
+                : null;
+            if (demo != null && demo.Mesh != null)
+            {
+                demoMesh = demo.Mesh;
+                demoMat = Mat(new Color(0.92f, 0.90f, 0.90f), 0f);
+                if (demo.BaseColorTexture != null)
+                {
+                    demoMat.mainTexture = demo.BaseColorTexture;
+                    demoMat.SetTexture("_BaseMap",
+                        demo.BaseColorTexture);
+                }
+                demoMat.SetFloat("_Metallic", 0f);
+                demoMat.SetFloat("_Smoothness", 0.35f);
+            }
             for (int i = 0; i < 14; i++)
             {
                 float x = -1800f + (float)rng.NextDouble() * 4200f;
@@ -340,8 +370,30 @@ namespace Groundfire
                 HeadingDeg = (float)rng.NextDouble() * 360f,
                 Phase = (float)rng.NextDouble() * 6.28f,
             };
-            // Hunched torso, long arms, digitigrade legs,
-            // petal head that opens toward prey.
+            if (demoMesh != null)
+            {
+                GameObject meshGo =
+                    new GameObject("DemogorgonMesh");
+                meshGo.transform.SetParent(c.Root, false);
+                // Mesh bbox ~1.53 x 1.98 x 1.09, front
+                // +Z, feet at y -0.99: 2.4x stands ~4.75 m
+                // like the procedural creature it replaces.
+                meshGo.transform.localPosition =
+                    new Vector3(0f, 2.38f, 0f);
+                meshGo.transform.localScale =
+                    new Vector3(2.4f, 2.4f, 2.4f);
+                MeshFilter mf = meshGo.AddComponent<MeshFilter>();
+                mf.sharedMesh = demoMesh;
+                MeshRenderer mr =
+                    meshGo.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = demoMat;
+                mr.shadowCastingMode = UnityEngine.Rendering
+                    .ShadowCastingMode.Off;
+                c.Mesh = meshGo.transform;
+                return c;
+            }
+            // Procedural fallback: hunched torso, long
+            // arms, digitigrade legs, petal head.
             Prim(c.Root, PrimitiveType.Capsule,
                 new Vector3(0f, 2.6f, 0f),
                 new Vector3(1.15f, 1.5f, 0.85f),
@@ -477,13 +529,33 @@ namespace Groundfire
                 c.Root.localRotation =
                     Quaternion.Euler(0f, c.HeadingDeg, 0f);
                 float swing = Mathf.Sin(run) * 42f;
-                c.ArmL.localRotation = Quaternion.Euler(swing, 0f, 8f);
-                c.ArmR.localRotation = Quaternion.Euler(-swing, 0f, -8f);
-                c.LegL.localRotation = Quaternion.Euler(-swing, 0f, 0f);
-                c.LegR.localRotation = Quaternion.Euler(swing, 0f, 0f);
-                float open = 1f + Mathf.Max(0f,
-                    Mathf.Sin(t * 1.7f + c.Phase)) * 0.45f;
-                c.Head.localScale = new Vector3(open, open, open);
+                if (c.Mesh != null)
+                {
+                    // Supplied mesh has no limb rig: run
+                    // lean/sway + breathing pulse instead.
+                    c.Mesh.localRotation = Quaternion.Euler(
+                        7f + Mathf.Sin(run) * 5f, 0f,
+                        Mathf.Sin(run * 0.5f) * 3.5f);
+                    float pulse = 2.4f * (1f + Mathf.Max(0f,
+                        Mathf.Sin(t * 1.7f + c.Phase)) * 0.03f);
+                    c.Mesh.localScale =
+                        new Vector3(pulse, pulse, pulse);
+                }
+                else
+                {
+                    c.ArmL.localRotation =
+                        Quaternion.Euler(swing, 0f, 8f);
+                    c.ArmR.localRotation =
+                        Quaternion.Euler(-swing, 0f, -8f);
+                    c.LegL.localRotation =
+                        Quaternion.Euler(-swing, 0f, 0f);
+                    c.LegR.localRotation =
+                        Quaternion.Euler(swing, 0f, 0f);
+                    float open = 1f + Mathf.Max(0f,
+                        Mathf.Sin(t * 1.7f + c.Phase)) * 0.45f;
+                    c.Head.localScale =
+                        new Vector3(open, open, open);
+                }
             }
 
             // Decay flakes drift down and sideways, recycled.
