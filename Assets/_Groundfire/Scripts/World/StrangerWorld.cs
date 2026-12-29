@@ -8,9 +8,9 @@ namespace Groundfire
     /// <summary>
     /// v599 (Jesse): the Stranger system — one planet,
     /// Stranger Things, themed as the Upside Down.
-    /// Original procedural creatures/dressing built from
-    /// primitives (no downloaded mesh): Demogorgons running
-    /// the ground, Mind Flayer looming in the sky, vines
+    /// Demogorgons running
+    /// the ground, Jesse-supplied Mind Flayer mesh looming
+    /// in the sky (v619, black-smoke texture), vines
     /// everywhere, floating decay debris drifting like
     /// snowflakes, and a constant storm whose red lightning
     /// strikes the ground. Travel is the normal channels
@@ -255,54 +255,54 @@ namespace Groundfire
                     new Vector3(x, 0f, z), flesh, fleshDark, mouth));
             }
 
-            // Mind Flayer in the sky: a vast shadow
-            // silhouette on long jointed legs, slow sway.
+            // Mind Flayer in the sky (v619, Jesse
+            // 2026-12-29): Jesse's supplied GLB mesh,
+            // baked with smooth normals, box-projected
+            // UVs and an embedded black-smoke texture
+            // matching his reference image. Loaded via
+            // RuntimeGlbLoader; procedural silhouette
+            // remains only as a missing-asset fallback.
             GameObject skyGo = new GameObject("Mind Flayer");
             skyGo.transform.SetParent(root, false);
             skyEntity = skyGo.transform;
             skyEntity.localPosition = new Vector3(400f, 700f, 1500f);
-            Prim(skyEntity, PrimitiveType.Sphere,
-                Vector3.zero, new Vector3(460f, 170f, 210f),
-                Vector3.zero, shadow, "SkyBody");
-            Prim(skyEntity, PrimitiveType.Sphere,
-                new Vector3(150f, 30f, 0f),
-                new Vector3(130f, 100f, 110f),
-                Vector3.zero, shadow, "SkyHead");
-            // Vast horizontal arms, the reference silhouette.
-            for (int a = 0; a < 2; a++)
+            TextAsset flayerAsset = Resources.Load<TextAsset>(
+                "Stranger/MindFlayer.glb");
+            GlbLoadResult flayer = flayerAsset != null
+                ? RuntimeGlbLoader.LoadGlb(flayerAsset.bytes, "")
+                : null;
+            if (flayer != null && flayer.Mesh != null)
             {
-                float side = a == 0 ? 1f : -1f;
-                Prim(skyEntity, PrimitiveType.Cylinder,
-                    new Vector3(60f, 55f, side * 430f),
-                    new Vector3(26f, 430f, 26f),
-                    new Vector3(90f, 0f, side * 6f),
-                    shadow, "SkyArm");
-                Prim(skyEntity, PrimitiveType.Cylinder,
-                    new Vector3(20f, -10f, side * 820f),
-                    new Vector3(15f, 300f, 15f),
-                    new Vector3(90f, 0f, side * -16f),
-                    shadow, "SkyArmOuter");
+                GameObject meshGo = new GameObject("MindFlayerMesh");
+                meshGo.transform.SetParent(skyEntity, false);
+                // Mesh bbox ~1.66 x 1.73 x 2.0, front +Z,
+                // head spike up: 700x looms ~1160 m wide,
+                // feet near the ground, head in the storm.
+                meshGo.transform.localScale =
+                    new Vector3(700f, 700f, 700f);
+                MeshFilter mf = meshGo.AddComponent<MeshFilter>();
+                mf.sharedMesh = flayer.Mesh;
+                MeshRenderer mr =
+                    meshGo.AddComponent<MeshRenderer>();
+                Material smoke = Mat(
+                    new Color(0.55f, 0.54f, 0.58f), 0f);
+                if (flayer.BaseColorTexture != null)
+                {
+                    smoke.mainTexture = flayer.BaseColorTexture;
+                    smoke.SetTexture("_BaseMap",
+                        flayer.BaseColorTexture);
+                }
+                smoke.SetFloat("_Metallic", 0f);
+                smoke.SetFloat("_Smoothness", 0.08f);
+                mr.sharedMaterial = smoke;
+                mr.shadowCastingMode = UnityEngine.Rendering
+                    .ShadowCastingMode.Off;
             }
-            for (int i = 0; i < 6; i++)
+            else
             {
-                float side = (i % 2 == 0) ? 1f : -1f;
-                float along = -120f + (i / 2) * 120f;
-                GameObject legGo = new GameObject("SkyLeg" + i);
-                legGo.transform.SetParent(skyEntity, false);
-                legGo.transform.localPosition =
-                    new Vector3(along, -40f, side * 70f);
-                Transform leg = legGo.transform;
-                Prim(leg, PrimitiveType.Cylinder,
-                    new Vector3(0f, -170f, side * 90f),
-                    new Vector3(16f, 200f, 16f),
-                    new Vector3(side * 28f, 0f, 0f),
-                    shadow, "SkyLegUpper");
-                Prim(leg, PrimitiveType.Cylinder,
-                    new Vector3(0f, -430f, side * 60f),
-                    new Vector3(10f, 170f, 10f),
-                    new Vector3(side * -14f, 0f, 0f),
-                    shadow, "SkyLegLower");
-                skyLegs.Add(leg);
+                Prim(skyEntity, PrimitiveType.Sphere,
+                    Vector3.zero, new Vector3(460f, 170f, 210f),
+                    Vector3.zero, shadow, "SkyBody");
             }
 
             // Red lightning pool + storm flash light.
