@@ -4619,7 +4619,9 @@ namespace Groundfire
             {
                 return false;
             }
-            cloakRechargeS = rechargeS;
+            // 2026-12-28 (Jesse): fixed 30 s recharge for
+            // every cloak, whatever the fitted item says.
+            cloakRechargeS = EquipmentEffects.CloakRechargeSeconds;
             cloakTimer = durationS;
             cloakRechargeTimer = 0f;
             BeginCloakFadeOut();
@@ -4666,7 +4668,21 @@ namespace Groundfire
             bool destroyed = health != null && health.Destroyed;
             if (garageOpen || destroyed)
             {
-                EndCloak();
+                // 2026-12-28 (Jesse): docking must not wipe the
+                // 30 s cloak recharge — invisibility ends at
+                // the garage door, but the recharge starts (or
+                // keeps counting) and ticks while docked, so
+                // it is still showing on undock. Destruction
+                // still resets it (respawn starts clean).
+                EndCloak(destroyed);
+                if (!destroyed && cloakRechargeTimer > 0f)
+                {
+                    cloakRechargeTimer -= dt;
+                    if (cloakRechargeTimer <= 0f)
+                    {
+                        cloakRechargeTimer = 0f;
+                    }
+                }
                 return;
             }
             if (cloakFadePhase != 0)
@@ -4693,7 +4709,7 @@ namespace Groundfire
                     BeginCloakFadeIn();
                     if (HUD.IsCreated)
                     {
-                        HUD.Instance.ShowMessage("Cloak faded — recharging", 1.5f);
+                        HUD.Instance.ShowMessage("Cloak faded — recharging 30 s", 2f);
                     }
                 }
                 else if (cloakFadePhase != 1)
@@ -4738,6 +4754,10 @@ namespace Groundfire
                 if (cloakRechargeTimer <= 0f)
                 {
                     cloakRechargeTimer = 0f;
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Cloak ready", 1.5f);
+                    }
                 }
             }
         }
@@ -4753,15 +4773,28 @@ namespace Groundfire
         /// hull — then the old instant restore runs for a
         /// fully-hidden cloak.
         /// </summary>
-        private void EndCloak()
+        private void EndCloak(bool destroyed = false)
         {
             CancelCloakFade();
-            if (cloakTimer > 0f)
+            bool wasCloaked = cloakTimer > 0f;
+            if (wasCloaked)
             {
                 SetCloakHidden(false);
             }
             cloakTimer = 0f;
-            cloakRechargeTimer = 0f;
+            if (destroyed)
+            {
+                cloakRechargeTimer = 0f;
+            }
+            else if (wasCloaked)
+            {
+                // 2026-12-28 (Jesse): a cloak ended early by
+                // docking still owes its full 30 s recharge.
+                cloakRechargeTimer = cloakRechargeS > 0f
+                    ? cloakRechargeS
+                    : EquipmentEffects.CloakRechargeSeconds;
+            }
+            // Already recharging: preserve the timer as-is.
         }
 
         /// <summary>

@@ -3100,7 +3100,7 @@ namespace Groundfire
                         stealthButton.colors = colors;
                         if (stealthLabel != null)
                         {
-                            stealthLabel.text = "STEALTH\n" + Mathf.CeilToInt(vehicle.CloakRechargeRemaining) + "s";
+                            stealthLabel.text = "RECHARGE\n" + Mathf.CeilToInt(vehicle.CloakRechargeRemaining) + "s";
                         }
                     }
                     else
