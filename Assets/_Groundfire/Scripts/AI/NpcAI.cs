@@ -1614,6 +1614,21 @@ namespace Groundfire
         // Jesse 2026-12-25: throttle for the hostile-
         // stays-visible-while-player-stealthed guard.
         private float hostileVisibleTimer;
+        // Jesse 2026-12-28: cloak search -- a hostile that was
+        // chasing/attacking when the player cloaked stays in
+        // the area and makes random search flybys (drive-bys /
+        // swim-bys) around the last-known position instead of
+        // dropping to its Wander loop, whose orbit / road /
+        // water centre is usually far away -- the snap to that
+        // loop is what made hostiles appear to disappear the
+        // moment the player cloaked. No firing while searching
+        // (UpdateFiring's cloak gate is unchanged); the search
+        // radius widens the longer the cloak holds.
+        private bool cloakSearchActive;
+        private Vector3 cloakSearchCentre;
+        private Vector3 cloakSearchTarget;
+        private float cloakSearchTimer;
+        private float cloakSearchElapsed;
 
         /// <summary>
         /// 2026-12-06 (build #191): apply the dark glow for this
@@ -1929,6 +1944,113 @@ namespace Groundfire
             {
                 markerObject.SetActive(true);
             }
+        }
+
+        // Jesse 2026-12-28: cloak search movement. The centre
+        // is the player's position when the search began (last
+        // known -- the hostile does not track the cloaked
+        // player). Each leg is a random flyby lane past that
+        // centre: a target on a random bearing at a widening
+        // radius with a random lateral offset, steered with
+        // the medium's own steering (air / water / ground), so
+        // it works in space, sky, ground and underwater alike.
+        // Arrival or the leg timer picks the next random lane.
+        // FarTimer is held at 0: a searching hostile never
+        // far-despawns while the player is cloaked.
+        private void UpdateCloakSearch(float dt)
+        {
+            FarTimer = 0f;
+            passActive = false;
+            if (!cloakSearchActive)
+            {
+                cloakSearchActive = true;
+                cloakSearchCentre = playerTransform.position;
+                cloakSearchElapsed = 0f;
+                PickCloakSearchTarget();
+            }
+            cloakSearchElapsed += dt;
+            cloakSearchTimer -= dt;
+            if (cloakSearchTimer <= 0f
+                || FlatDistance(transform.position,
+                    cloakSearchTarget) < 14f)
+            {
+                PickCloakSearchTarget();
+            }
+            float speed = ChaseSpeedNow * 0.85f;
+            if (flinchTimer > 0f)
+            {
+                speed *= 0.5f;
+            }
+            if (IsWater)
+            {
+                MoveWaterToPoint(cloakSearchTarget, speed, dt);
+                return;
+            }
+            if (IsFlyer)
+            {
+                MoveAirToPoint(cloakSearchTarget, speed, dt);
+                return;
+            }
+            Vector3 flatToTarget = cloakSearchTarget
+                - transform.position;
+            flatToTarget.y = 0f;
+            if (flatToTarget.sqrMagnitude < 0.01f)
+            {
+                return;
+            }
+            float speedFactor;
+            Vector3 dir = SeparateGroundMove(transform.position,
+                this, flatToTarget.normalized,
+                flatToTarget.normalized, out speedFactor);
+            MoveInDirection(dir, speed * speedFactor, dt, true);
+        }
+
+        private void PickCloakSearchTarget()
+        {
+            float radius = Mathf.Lerp(45f, 110f,
+                Mathf.Clamp01(cloakSearchElapsed / 25f));
+            float angle = UnityEngine.Random.Range(0f,
+                Mathf.PI * 2f);
+            Vector3 dir = new Vector3(Mathf.Cos(angle), 0f,
+                Mathf.Sin(angle));
+            Vector3 perp = new Vector3(-dir.z, 0f, dir.x);
+            float lane = UnityEngine.Random.Range(-35f, 35f);
+            Vector3 target = cloakSearchCentre
+                + dir * UnityEngine.Random.Range(
+                    radius * 0.6f, radius)
+                + perp * lane;
+            if (IsWater)
+            {
+                target.y = Mathf.Clamp(
+                    cloakSearchCentre.y
+                        + UnityEngine.Random.Range(-20f, 20f),
+                    WaterDiveBottomY, WaterDiveTopY);
+            }
+            else if (IsSpaceNpc)
+            {
+                target.y = Mathf.Clamp(
+                    cloakSearchCentre.y
+                        + UnityEngine.Random.Range(-25f, 25f),
+                    SpaceRoamMinY, SpaceRoamMaxY);
+            }
+            else if (IsFlyer)
+            {
+                // Search at the player's altitude band, but
+                // never dive to a grounded player's height.
+                target.y = Mathf.Max(cloakSearchCentre.y + 12f,
+                    transform.position.y
+                        + UnityEngine.Random.Range(-8f, 8f));
+            }
+            else
+            {
+                target.y = cloakSearchCentre.y;
+            }
+            cloakSearchTarget = target;
+            float legDistance = FlatDistance(transform.position,
+                target);
+            float legSpeed = Mathf.Max(ChaseSpeedNow * 0.85f, 1f);
+            cloakSearchTimer = Mathf.Clamp(
+                legDistance / legSpeed + 3f, 5f, 20f);
         }
 
         private void ProximityPassComplete()
@@ -3057,6 +3179,24 @@ namespace Groundfire
                     if (IsPracticeTarget)
                     {
                         HoldPracticePosition();
+                        break;
+                    }
+                    // Jesse 2026-12-28: cloak search (see the
+                    // cloakSearch fields) -- a hostile stays and
+                    // searches with random flybys while the
+                    // player is cloaked, in every environment;
+                    // it does not vanish to its Wander loop and
+                    // does not attack. Uncloaking clears the
+                    // search and the wasHostile resume below
+                    // re-engages as before.
+                    if (playerController == null
+                        || !playerController.IsCloaked)
+                    {
+                        cloakSearchActive = false;
+                    }
+                    else if (wasHostile && playerTransform != null)
+                    {
+                        UpdateCloakSearch(dt);
                         break;
                     }
                     // 2026-11-30 (item 8): a Hostile-standing faction

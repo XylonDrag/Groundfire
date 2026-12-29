@@ -1115,6 +1115,60 @@ namespace Groundfire
                 return;
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            // Jesse 2026-12-28: every heat-seeking (Homing)
+            // secondary fitted in the CURRENT environment set
+            // fires simultaneously toward the locked target on
+            // one trigger -- weapons still only work in their
+            // respective environments, so other sets' secondaries
+            // never join. Each homing weapon validates the lock
+            // against its own range/cone and consumes one ammo.
+            // Non-heat-seeking secondaries are unchanged: when
+            // no homing weapon fired (none fitted in this set,
+            // no lock, or the lock fails every homing weapon's
+            // validation) the one-per-trigger cycle below runs
+            // exactly as before.
+            if (lockedTarget != null || lockedOutpost != null)
+            {
+                bool anyHomingFired = false;
+                for (int i = 0; i < fitted.Count; i++)
+                {
+                    WeaponDef homingDef = fitted[i];
+                    if (homingDef.Behaviour
+                        != SecondaryBehaviour.Homing)
+                    {
+                        continue;
+                    }
+                    bool homingValid;
+                    if (lockedTarget != null)
+                    {
+                        homingValid = lockedFromUnified
+                            ? IsTargetAliveAndInRange(lockedTarget,
+                                LockRangeFor(homingDef))
+                            : IsTargetStillValid(Camera.main,
+                                lockedTarget,
+                                LockRangeFor(homingDef));
+                    }
+                    else
+                    {
+                        homingValid = IsOutpostStillValid(
+                            Camera.main, lockedOutpost,
+                            LockRangeFor(homingDef));
+                    }
+                    if (!homingValid)
+                    {
+                        continue;
+                    }
+                    FireSecondary(homingDef);
+                    WeaponLoadoutStore.ConsumeSecondaryAmmo(
+                        key, homingDef.Id);
+                    anyHomingFired = true;
+                }
+                if (anyHomingFired)
+                {
+                    cooldownTimer = MissileCooldown;
+                    return;
+                }
+            }
             if (SecondaryCycleNeedsResync(key))
             {
                 SyncSecondaryCycle(key);

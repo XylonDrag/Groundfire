@@ -473,6 +473,19 @@ namespace Groundfire
         // Jesse 2026-12-25: throttle for the hostile-
         // stays-visible-while-player-stealthed guard.
         private float hostileVisibleTimer;
+        // Jesse 2026-12-28: cloak search -- a hostile that was
+        // chasing/attacking when the player cloaked stays in
+        // the area and makes random search drive-bys around the last-known position instead of
+        // dropping to its Wander loop, whose patrol waypoints far away -- driving
+        // off to them is what made raiders appear to
+        // disappear the moment the player cloaked. No firing while searching
+        // (UpdateFiring's cloak gate is unchanged); the search
+        // radius widens the longer the cloak holds.
+        private bool cloakSearchActive;
+        private Vector3 cloakSearchCentre;
+        private Vector3 cloakSearchTarget;
+        private float cloakSearchTimer;
+        private float cloakSearchElapsed;
 
         /// <summary>
         /// 2026-12-06 (build #191): apply the dark glow for this
@@ -687,6 +700,21 @@ namespace Groundfire
 
         private void UpdatePatrol(float dt, float playerDistance)
         {
+            // Jesse 2026-12-28: cloak search (see the
+            // cloakSearch fields) -- a raider stays in the area
+            // and makes random search drive-bys around the
+            // player's last-known position while cloaked; it
+            // does not drive off to its patrol waypoints and
+            // does not attack. Uncloaking clears the search
+            // and the aggro check below re-engages as before.
+            if (playerController != null
+                && playerController.IsCloaked
+                && playerTransform != null)
+            {
+                UpdateCloakSearch(dt);
+                return;
+            }
+            cloakSearchActive = false;
             // 2026-12-01 (Jesse): stealth cloak — a cloaked player
             // cannot be acquired: stay patrolling while the player
             // is invisible (same as the NpcAI chase/attack gates).
@@ -718,6 +746,68 @@ namespace Groundfire
             Vector3 dir = NpcAI.SeparateGroundMove(transform.position, this,
                 toWaypoint.normalized, toWaypoint.normalized, out speedFactor);
             MoveInDirection(dir, PatrolSpeed * speedFactor, dt, true);
+        }
+
+        // Jesse 2026-12-28: cloak search movement -- random
+        // drive-by lanes past the last-known position (the
+        // centre is fixed when the search begins; the raider
+        // does not track the cloaked player), widening the
+        // longer the cloak holds. No firing while searching.
+        private void UpdateCloakSearch(float dt)
+        {
+            passActive = false;
+            if (!cloakSearchActive)
+            {
+                cloakSearchActive = true;
+                cloakSearchCentre = playerTransform.position;
+                cloakSearchElapsed = 0f;
+                PickCloakSearchTarget();
+            }
+            cloakSearchElapsed += dt;
+            cloakSearchTimer -= dt;
+            if (cloakSearchTimer <= 0f
+                || FlatDistance(transform.position,
+                    cloakSearchTarget) < 14f)
+            {
+                PickCloakSearchTarget();
+            }
+            Vector3 flatToTarget = cloakSearchTarget
+                - transform.position;
+            flatToTarget.y = 0f;
+            if (flatToTarget.sqrMagnitude < 0.01f)
+            {
+                return;
+            }
+            float speedFactor;
+            Vector3 dir = NpcAI.SeparateGroundMove(
+                transform.position, this,
+                flatToTarget.normalized, flatToTarget.normalized,
+                out speedFactor);
+            MoveInDirection(dir, topSpeed * 0.85f * speedFactor,
+                dt, true);
+        }
+
+        private void PickCloakSearchTarget()
+        {
+            float radius = Mathf.Lerp(45f, 110f,
+                Mathf.Clamp01(cloakSearchElapsed / 25f));
+            float angle = UnityEngine.Random.Range(0f,
+                Mathf.PI * 2f);
+            Vector3 dir = new Vector3(Mathf.Cos(angle), 0f,
+                Mathf.Sin(angle));
+            Vector3 perp = new Vector3(-dir.z, 0f, dir.x);
+            float lane = UnityEngine.Random.Range(-35f, 35f);
+            Vector3 target = cloakSearchCentre
+                + dir * UnityEngine.Random.Range(
+                    radius * 0.6f, radius)
+                + perp * lane;
+            target.y = cloakSearchCentre.y;
+            cloakSearchTarget = target;
+            float legDistance = FlatDistance(transform.position,
+                target);
+            float legSpeed = Mathf.Max(topSpeed * 0.85f, 1f);
+            cloakSearchTimer = Mathf.Clamp(
+                legDistance / legSpeed + 3f, 5f, 20f);
         }
 
         private void UpdateChase(float dt, float playerDistance)
