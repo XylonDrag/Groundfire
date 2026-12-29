@@ -135,10 +135,19 @@ namespace Groundfire
             Material flesh = Mat(new Color(0.32f, 0.26f, 0.22f), 0f);
             Material fleshDark = Mat(new Color(0.16f, 0.13f, 0.12f), 0f);
             Material mouth = Mat(new Color(0.55f, 0.12f, 0.12f), 0.35f);
-            Material vine = Mat(new Color(0.10f, 0.14f, 0.08f), 0f);
-            Material vinePale = Mat(new Color(0.35f, 0.36f, 0.28f), 0f);
+            Material vine = Mat(new Color(0.07f, 0.015f, 0.015f), 0.22f);
+            Material vinePale = Mat(new Color(0.16f, 0.05f, 0.045f), 0.30f);
             Material spore = Mat(new Color(0.75f, 0.74f, 0.68f), 0.25f);
-            Material shadow = Mat(new Color(0.05f, 0.05f, 0.07f), 0f);
+            Material shadow = Mat(new Color(0.008f, 0.004f, 0.006f), 0f);
+            Material basalt = Mat(new Color(0.045f, 0.035f, 0.04f), 0.04f);
+            Material pool = Mat(new Color(0.55f, 0.03f, 0.035f), 0.85f);
+            Material mist = Mat(new Color(0.62f, 0.58f, 0.60f, 0.16f), 0f);
+            mist.SetFloat("_Surface", 1f);
+            mist.SetFloat("_SrcBlend", 5f);
+            mist.SetFloat("_DstBlend", 10f);
+            mist.SetFloat("_ZWrite", 0f);
+            mist.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mist.renderQueue = 3000;
 
             // Vines everywhere: creeping ground tendrils and
             // climbing strands across the land rect, seeded.
@@ -153,18 +162,68 @@ namespace Groundfire
                 Material vm = (i % 3 == 0) ? vinePale : vine;
                 Prim(root, PrimitiveType.Cylinder,
                     new Vector3(x, y + 0.35f, z),
-                    new Vector3(0.55f, len * 0.5f, 0.55f),
+                    new Vector3(1.15f, len * 0.5f, 1.15f),
                     new Vector3(90f, yaw, 0f), vm, "VineGround");
                 if (i % 2 == 0)
                 {
                     float h = 6f + (float)rng.NextDouble() * 16f;
                     Prim(root, PrimitiveType.Cylinder,
                         new Vector3(x, y + h * 0.5f, z),
-                        new Vector3(0.4f, h * 0.5f, 0.4f),
+                        new Vector3(0.8f, h * 0.5f, 0.8f),
                         new Vector3((float)rng.NextDouble() * 24f - 12f,
                             yaw, (float)rng.NextDouble() * 24f - 12f),
                         vm, "VineClimb");
                 }
+            }
+
+            // Reference look (Jesse 2026-12-29): jagged black
+            // basalt spires, glowing red pools in the hollows,
+            // and low pale fog banks drifting over black-red
+            // vine terrain under a blood-red storm sky.
+            for (int i = 0; i < 90; i++)
+            {
+                float x = -2600f + (float)rng.NextDouble() * 5600f;
+                float z = -650f + (float)rng.NextDouble() * 3600f;
+                float y = GroundY(x, z);
+                if (y < 1f) continue;
+                float h = 22f + (float)rng.NextDouble() * 95f;
+                float w = 2.2f + (float)rng.NextDouble() * 5.5f;
+                float lean = (float)rng.NextDouble() * 14f - 7f;
+                Prim(root, PrimitiveType.Cylinder,
+                    new Vector3(x, y + h * 0.42f, z),
+                    new Vector3(w, h * 0.42f, w),
+                    new Vector3(lean, (float)rng.NextDouble() * 360f, lean),
+                    basalt, "BasaltSpire");
+                Prim(root, PrimitiveType.Sphere,
+                    new Vector3(x, y + h * 0.88f, z),
+                    new Vector3(w * 0.55f, h * 0.30f, w * 0.55f),
+                    new Vector3(lean, 0f, lean), basalt, "SpireTip");
+            }
+            for (int i = 0; i < 110; i++)
+            {
+                float x = -2600f + (float)rng.NextDouble() * 5600f;
+                float z = -650f + (float)rng.NextDouble() * 3600f;
+                float y = GroundY(x, z);
+                if (y < 0.5f) continue;
+                float r = 9f + (float)rng.NextDouble() * 42f;
+                Prim(root, PrimitiveType.Cylinder,
+                    new Vector3(x, y + 0.22f, z),
+                    new Vector3(r, 0.22f, r * (0.55f + (float)rng.NextDouble() * 0.6f)),
+                    new Vector3(0f, (float)rng.NextDouble() * 360f, 0f),
+                    pool, "RedPool");
+            }
+            for (int i = 0; i < 70; i++)
+            {
+                float x = -2600f + (float)rng.NextDouble() * 5600f;
+                float z = -650f + (float)rng.NextDouble() * 3600f;
+                float y = Mathf.Max(GroundY(x, z), 0f)
+                    + 3f + (float)rng.NextDouble() * 14f;
+                float r = 60f + (float)rng.NextDouble() * 170f;
+                Prim(root, PrimitiveType.Sphere,
+                    new Vector3(x, y, z),
+                    new Vector3(r, 4f + (float)rng.NextDouble() * 7f, r * 0.55f),
+                    new Vector3(0f, (float)rng.NextDouble() * 360f, 0f),
+                    mist, "FogBank");
             }
 
             // Floating decay debris, snowflake-like: pale
@@ -201,14 +260,29 @@ namespace Groundfire
             GameObject skyGo = new GameObject("Mind Flayer");
             skyGo.transform.SetParent(root, false);
             skyEntity = skyGo.transform;
-            skyEntity.localPosition = new Vector3(400f, 620f, 1400f);
+            skyEntity.localPosition = new Vector3(400f, 700f, 1500f);
             Prim(skyEntity, PrimitiveType.Sphere,
-                Vector3.zero, new Vector3(340f, 150f, 190f),
+                Vector3.zero, new Vector3(460f, 170f, 210f),
                 Vector3.zero, shadow, "SkyBody");
             Prim(skyEntity, PrimitiveType.Sphere,
                 new Vector3(150f, 30f, 0f),
                 new Vector3(130f, 100f, 110f),
                 Vector3.zero, shadow, "SkyHead");
+            // Vast horizontal arms, the reference silhouette.
+            for (int a = 0; a < 2; a++)
+            {
+                float side = a == 0 ? 1f : -1f;
+                Prim(skyEntity, PrimitiveType.Cylinder,
+                    new Vector3(60f, 55f, side * 430f),
+                    new Vector3(26f, 430f, 26f),
+                    new Vector3(90f, 0f, side * 6f),
+                    shadow, "SkyArm");
+                Prim(skyEntity, PrimitiveType.Cylinder,
+                    new Vector3(20f, -10f, side * 820f),
+                    new Vector3(15f, 300f, 15f),
+                    new Vector3(90f, 0f, side * -16f),
+                    shadow, "SkyArmOuter");
+            }
             for (int i = 0; i < 6; i++)
             {
                 float side = (i % 2 == 0) ? 1f : -1f;
@@ -238,7 +312,7 @@ namespace Groundfire
                 boltGo.transform.SetParent(root, false);
                 LineRenderer lr = boltGo.AddComponent<LineRenderer>();
                 lr.positionCount = 9;
-                lr.startWidth = 1.6f;
+                lr.startWidth = 2.6f;
                 lr.endWidth = 0.5f;
                 lr.material = Mat(new Color(1f, 0.15f, 0.1f), 2.2f);
                 lr.enabled = false;
@@ -442,8 +516,8 @@ namespace Groundfire
             {
                 skyEntity.localPosition = new Vector3(
                     400f + Mathf.Sin(t * 0.021f) * 260f,
-                    620f + Mathf.Sin(t * 0.05f) * 26f,
-                    1400f + Mathf.Cos(t * 0.017f) * 200f);
+                    700f + Mathf.Sin(t * 0.05f) * 26f,
+                    1500f + Mathf.Cos(t * 0.017f) * 200f);
                 skyEntity.localRotation = Quaternion.Euler(
                     0f, Mathf.Sin(t * 0.03f) * 14f, 0f);
                 for (int i = 0; i < skyLegs.Count; i++)
@@ -458,7 +532,7 @@ namespace Groundfire
             boltTimer -= dt;
             if (boltTimer <= 0f)
             {
-                boltTimer = 0.35f + (float)rng.NextDouble() * 0.9f;
+                boltTimer = 0.22f + (float)rng.NextDouble() * 0.65f;
                 Strike(playerLocal, hasPlayer);
             }
             for (int i = 0; i < bolts.Count; i++)

@@ -2779,7 +2779,29 @@ namespace Groundfire
                     : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
-            if (duneWorld)
+            if (world == WorldId.StrangerThings)
+            {
+                // Reference look (Jesse 2026-12-29): blood-red
+                // storm sky, dark red fog, red ambient/sun.
+                if (sky != null)
+                {
+                    sky.SetColor("_SkyTint", new Color(0.85f, 0.035f, 0.045f));
+                    sky.SetColor("_GroundColor", new Color(0.30f, 0.03f, 0.04f));
+                    sky.SetFloat("_Exposure", 1.45f);
+                    sky.SetFloat("_AtmosphereThickness", 2.4f);
+                }
+                RenderSettings.fogColor = new Color(0.34f, 0.045f, 0.055f);
+                RenderSettings.fogStartDistance = 90f;
+                RenderSettings.fogEndDistance = 850f;
+                RenderSettings.ambientSkyColor = new Color(0.42f, 0.06f, 0.07f);
+                RenderSettings.ambientEquatorColor = new Color(0.30f, 0.05f, 0.06f);
+                RenderSettings.ambientGroundColor = new Color(0.08f, 0.02f, 0.025f);
+                if (sun != null)
+                {
+                    sun.color = new Color(1.0f, 0.22f, 0.20f);
+                }
+            }
+            else if (duneWorld)
             {
                 // Sunset (u = 0) values in the accent family,
                 // matching the shifted Dune keyframes the cycle
@@ -3181,6 +3203,13 @@ namespace Groundfire
             new Color(0.30f, 0.32f, 0.36f),
             400f, 2200f);
 
+        // Reference look (Jesse 2026-12-29): Stranger Things sky pinned
+        // blood-red at all hours, close red fog.
+        private static readonly Keyframe[] strangerKeys = SolSkyKeys(keys,
+            new Color(0.85f, 0.035f, 0.045f), new Color(0.30f, 0.03f, 0.04f),
+            new Color(0.34f, 0.045f, 0.055f),
+            90f, 850f);
+
         // 2026-12-15 (build #390 — Dune system): one shifted
         // keyframe set per Dune planet, cached lazily on first
         // travel (ShiftKeys through ThemeColor's accent branch —
@@ -3362,6 +3391,7 @@ namespace Groundfire
                 if (world == WorldId.Uranus) return uranusKeys;
                 if (world == WorldId.Neptune) return neptuneKeys;
                 if (world == WorldId.Pluto) return plutoKeys;
+                if (world == WorldId.StrangerThings) return strangerKeys;
                 // 2026-12-15 (build #390 — Dune system)
                 if (WorldData.IsGenericPlanetWorld(world)) return DuneKeys(world);
                 if (world == WorldId.Vossk2) return vossk2Keys;

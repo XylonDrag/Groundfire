@@ -2366,7 +2366,27 @@ namespace Groundfire
             // the Dune branch of the splat loop below — never
             // the Terran forest/jungle/snow textures. No new
             // texture assets, so nothing can go missing on device.
-            if (WorldData.IsGenericPlanetWorld(world))
+            if (world == WorldId.StrangerThings)
+            {
+                // Reference look (Jesse 2026-12-29): black-red
+                // vine terrain, ash-grey fog hollows, glowing
+                // crimson pools (feature layer), never desert sand.
+                Color[] palette = new Color[]
+                {
+                    new Color(0.075f, 0.045f, 0.05f),
+                    new Color(0.05f, 0.03f, 0.035f),
+                    new Color(0.11f, 0.05f, 0.055f),
+                    new Color(0.20f, 0.07f, 0.07f),
+                    new Color(0.42f, 0.05f, 0.06f),
+                    new Color(0.30f, 0.27f, 0.29f),
+                    new Color(0.62f, 0.045f, 0.055f),
+                };
+                for (int i = 0; i < 7; i++)
+                {
+                    data.terrainLayers[i] = MakeColorLayer(palette[i]);
+                }
+            }
+            else if (WorldData.IsGenericPlanetWorld(world))
             {
                 Color[] palette = DuneGroundPalette(world);
                 for (int i = 0; i < 7; i++)
