@@ -1254,6 +1254,11 @@ namespace Groundfire
         // every Play* method falls back to the synthesized clip when
         // its staged file is missing.
         private AudioClip gof2LaserClip;
+        // 2026-12-29 (Jesse): GoF2's own enemy-fire clip
+        // (Laser_Enemy_V04b from FMOD_GOF2_SFX_SPACE.fsb) +
+        // its incoming-shield hit (Incoming_Fire_Shield_v01).
+        private AudioClip gof2EnemyLaserClip;
+        private AudioClip gof2IncomingShieldClip;
         private AudioClip gof2BlasterClip;
         private AudioClip gof2CannonClip;
         private AudioClip gof2MassDriverClip;
@@ -1865,7 +1870,9 @@ namespace Groundfire
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
             manager.EnsureDownloadedSfx();
-            AudioClip clip = manager.PrimaryFireClip(def);
+            AudioClip clip = enemyFire && manager.gof2EnemyLaserClip != null
+                ? manager.gof2EnemyLaserClip
+                : manager.PrimaryFireClip(def);
             if (clip == null)
             {
                 manager.EnsureSfx();
@@ -1878,6 +1885,7 @@ namespace Groundfire
         }
 
         private float lastEnemyFireTime = -1f;
+        private float lastIncomingHitTime = -1f;
 
         /// <summary>Build #416 (Jesse 2026-12-19: "I'm not
         /// hearing any enemy fire sounds"): one enemy shot.
@@ -1924,23 +1932,15 @@ namespace Groundfire
             }
             manager.lastEnemyFireTime = Time.time;
             manager.EnsureWeaponSfx();
-            int id = (int)vehicle;
-            AudioClip clip;
-            if ((id >= 204 && id <= 214) || (id >= 334 && id <= 353))
-            {
-                clip = manager.deepHarpoonClip; // Deep / submarine
-            }
-            else if ((id >= 81 && id <= 97) || id == 217 || id == 218)
-            {
-                clip = manager.scLaserClip; // GoF1
-            }
-            else
-            {
-                // GoF2 (22-80), GoF3 (125-203, no GoF3 bank on
-                // disk), and everything else: GoF2 laser.
-                clip = manager.gof2LaserClip != null
+            // 2026-12-29 (Jesse): ALL enemy fire is GoF2's
+            // Laser_Enemy clip, every faction/environment —
+            // distinct from the player's own laser, exactly
+            // as GoF2 separates enemy shots. Fallbacks keep
+            // the old clips if the staged file is missing.
+            AudioClip clip = manager.gof2EnemyLaserClip != null
+                ? manager.gof2EnemyLaserClip
+                : manager.gof2LaserClip != null
                     ? manager.gof2LaserClip : manager.gof2BlasterClip;
-            }
             if (clip == null)
             {
                 manager.EnsureSfx();
@@ -2057,6 +2057,8 @@ namespace Groundfire
             }
             weaponSfxLoaded = true;
             gof2LaserClip = LoadWeaponClip("Gof2Laser");
+            gof2EnemyLaserClip = LoadWeaponClip("Gof2EnemyLaser");
+            gof2IncomingShieldClip = LoadWeaponClip("Gof2IncomingShield");
             gof2BlasterClip = LoadWeaponClip("Gof2Blaster");
             gof2CannonClip = LoadWeaponClip("Gof2Cannon");
             gof2MassDriverClip = LoadWeaponClip("Gof2MassDriver");
@@ -3207,6 +3209,21 @@ namespace Groundfire
                 if (lastPlayerHealth >= 0f && health < lastPlayerHealth - 0.01f)
                 {
                     battleTimer = BattleHoldSeconds;
+                    // 2026-12-29 (Jesse): enemy fire hitting the
+                    // player sounds like GoF2 incoming fire —
+                    // shield-hit clip, rate-limited, ENEMY FIRE
+                    // category so the slider/toggle govern it.
+                    if (!menuShowing && !paused && enemyFireEnabled
+                        && Time.time - lastIncomingHitTime >= 0.18f)
+                    {
+                        lastIncomingHitTime = Time.time;
+                        EnsureWeaponSfx();
+                        if (gof2IncomingShieldClip != null)
+                        {
+                            PlaySfx(SoundCategory.EnemyFire,
+                                gof2IncomingShieldClip, 0.55f);
+                        }
+                    }
                 }
                 lastPlayerHealth = health;
             }
