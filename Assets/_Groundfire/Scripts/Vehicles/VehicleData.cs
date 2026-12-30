@@ -2349,6 +2349,10 @@ namespace Groundfire
                     // v603 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Billy's Blue Camaro supplied by Jesse, windows/plate fixed to his reference, 6.85 m min-scale rule, ground muscle coupe. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
                     return new VehicleData(VehicleId.BillysBlueCamaro, "Billy's Blue Camaro",
                         48000, 62f, 38f, 1.6f, 800f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.BatmanForeverBatmobile:
+                    // v622: stats PROPOSED (Jewel's calls) — Batman Forever Batmobile, 6.85 m min-scale rule, hero coupe.
+                    return new VehicleData(VehicleId.BatmanForeverBatmobile, "Batman Forever Batmobile",
+                        75000, 68f, 44f, 1.8f, 900f, 6, "Heavy MG", 14f, 6f);
                 case VehicleId.SurferBoyPizzaVan:
                     // v601 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Surfer Boy Pizza Van supplied by Jesse, retextured to his reference, 6.85 m min-scale rule, ground pizza van. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
                     return new VehicleData(VehicleId.SurferBoyPizzaVan, "Surfer Boy Pizza Van",

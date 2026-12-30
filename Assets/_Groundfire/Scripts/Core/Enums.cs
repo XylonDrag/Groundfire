@@ -861,7 +861,12 @@ namespace Groundfire
         // credited Jesse; windows fixed + readable plate
         // to his reference image. Idea by Sarah.
         // Purchase only on the Stranger Things planet.
-        BillysBlueCamaro = 655 }
+        BillysBlueCamaro = 655,
+        // v622 (Jesse, 2026-12-29): Batman Forever Batmobile
+        // supplied by Jesse (GLB, no author in metadata),
+        // credited Jesse; wheels retextured with clear bat
+        // symbol on blue hub, blue light at very top removed.
+        BatmanForeverBatmobile = 656 }
 
     public static class WorldData
     {

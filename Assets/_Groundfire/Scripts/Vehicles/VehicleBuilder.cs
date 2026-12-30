@@ -1417,6 +1417,12 @@ namespace Groundfire
                 // v603 (Jesse, 2026-12-28): Billy's Blue Camaro supplied by Jesse (GLB, no author in metadata), credited Jesse; windows fixed + readable plate to his reference. Idea by Sarah. Nose +Z, bounds 2.769 W x 1.857 H x 6.85 L m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "BillysBlueCamaro", "BillysBlueCamaro", 0.0034523f, 0.9285f, 2.769f, 1.857f, 6.85f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.BatmanForeverBatmobile)
+            {
+                frontZ = 3.425f;
+                // v622 Jesse supplied, credited Jesse; clear bat symbol each wheel, top blue removed. Nose +Z, bounds 2.71 W x 1.88 H x 6.85 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "BatmanForeverBatmobile", "BatmanForeverBatmobile", 0.00343454f, 0.94f, 2.71f, 1.88f, 6.85f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.SurferBoyPizzaVan)
             {
                 frontZ = 3.425f;
