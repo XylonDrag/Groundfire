@@ -296,9 +296,11 @@ namespace Groundfire
         }
 
         /// <summary>Whether a built-in vehicle is a Batman vehicle
-        /// (2026-12-04, Jesse, build #94): the 16 built-ins — the
-        /// Sketchfab Batmobile, Batpod and four Tumblers plus the
-        /// ten Batwings Jesse built (246–255). Explicit enum set,
+        /// (2026-12-04, Jesse, build #94): the 18 built-ins — the
+        /// Sketchfab Batmobile, Batpod and four Tumblers, the ten
+        /// Batwings Jesse built (246–255), and the Batman Forever
+        /// (656) and Batman and Robin (657) Batmobiles Jesse
+        /// supplied 2026-12-29. Explicit enum set,
         /// not name matching: the roster is authoritative and a
         /// display-name change must not move a vehicle in or out
         /// of the category. The DeLorean is NOT here (not a Batman
@@ -306,6 +308,18 @@ namespace Groundfire
         /// or the Void ships (the other 246–260 built-ins).</summary>
         public static bool IsBatmanVehicle(VehicleId id)
         {
+            // Standing rule (Jesse, 2026-12-29): ALL Batmobiles go
+            // in the Batman hangar category. Name catch so a future
+            // Batmobile/Batwing/Batpod/Tumbler joins automatically
+            // even if this roster is not updated with it.
+            string enumName = id.ToString();
+            if (enumName.IndexOf("Batmobile", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || enumName.IndexOf("Batwing", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || enumName.IndexOf("Batpod", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || enumName.IndexOf("Batjet", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || enumName.IndexOf("Batplane", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || enumName.IndexOf("Tumbler", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
             switch (id)
             {
                 case VehicleId.Batmobile:
@@ -324,6 +338,8 @@ namespace Groundfire
                 case VehicleId.TumblerRigged:
                 case VehicleId.TumblerTracks:
                 case VehicleId.TumblerCanon:
+                case VehicleId.BatmanForeverBatmobile:
+                case VehicleId.BatmanAndRobinBatmobile:
                     return true;
                 default:
                     return false;
