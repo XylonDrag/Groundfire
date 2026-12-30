@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -538,9 +539,14 @@ namespace Groundfire
         /// Seeds the bundled maxed own-everything save into slot
         /// 15 when — and only when — slot 15 has no save file
         /// yet (fresh install). An existing slot-15 file is
-        /// never touched, so the player's own slot 15 survives
-        /// every update. The bundled JSON is validated with the
-        /// same contract as a load before anything is written,
+        /// never overwritten; the one exception is the
+        /// own-everything top-up below (Jesse, 2026-12-30:
+        /// slot 15 always owns every vehicle, including ones
+        /// added after the save was seeded), which only ever
+        /// ADDS missing vehicles to a save that is still the
+        /// maxed own-everything save. The bundled JSON is
+        /// validated with the same contract as a load before
+        /// anything is written,
         /// so a bad bundle can never create a corrupt slot.
         /// Runs at most once per session; called from the slot
         /// reads below so the LOAD screen, CONTINUE check and
@@ -556,6 +562,7 @@ namespace Groundfire
             bundledSeedAttempted = true;
             SeedBundledSave(BundledSaveSlot,
                 BundledSaveResourcePath, "own-everything");
+            TopUpSlot15OwnEverythingFile();
             SeedBundledSave(StarterSaveSlot,
                 StarterSaveResourcePath, "starter");
         }
@@ -583,12 +590,202 @@ namespace Groundfire
                     Debug.LogWarning("[SaveSystem] Bundled " + label + " save failed validation; slot " + slot + " left empty.");
                     return;
                 }
+                // Slot 15 seed: top the bundled roster up to
+                // the full VehicleId list before writing, so a
+                // fresh install owns every vehicle even if the
+                // bundled JSON lags a newly added one.
+                if (slot == BundledSaveSlot
+                    && TopUpOwnEverythingVehicles(data) > 0)
+                {
+                    string topped = JsonUtility.ToJson(data, true);
+                    SaveData check;
+                    if (TryValidateSaveJson(topped, out check)
+                        && check != null
+                        && check.ownedVehicles.Count
+                            == data.ownedVehicles.Count)
+                    {
+                        File.WriteAllText(path, topped);
+                        Debug.Log("[SaveSystem] Seeded bundled " + label + " save into slot " + slot + " (topped up to " + data.ownedVehicles.Count + " vehicles).");
+                        return;
+                    }
+                }
                 File.WriteAllText(path, bundled.text);
                 Debug.Log("[SaveSystem] Seeded bundled " + label + " save into slot " + slot + ".");
             }
             catch (Exception e)
             {
                 Debug.LogWarning("[SaveSystem] Bundled save seeding failed: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// Jesse standing rule (2026-12-30): save slot 15
+        /// always includes ALL vehicles owned, because new
+        /// vehicles keep being added. Adds every VehicleId
+        /// missing from an own-everything save, maxed like
+        /// the rest of the fleet and docked where the fleet
+        /// is docked, so future vehicles join slot 15
+        /// automatically on the next update — no bundled-JSON
+        /// edit and no re-import needed. Only ever adds;
+        /// never removes or changes an existing entry, and
+        /// only fires while the save is still the maxed
+        /// own-everything save (IsOwnEverythingSave), so an
+        /// ordinary game saved over slot 15 is untouched.
+        /// The GoF2 capital band (392-398: freighters,
+        /// battleships, carrier) stays excluded — those are
+        /// NPC capital hulls, not garage vehicles, and have
+        /// never been in slot 15 (in Commercial that band is
+        /// undefined, so every defined vehicle is owned).
+        /// Returns how many vehicles were added.
+        /// </summary>
+        public static int TopUpOwnEverythingVehicles(SaveData data)
+        {
+            if (!IsOwnEverythingSave(data))
+            {
+                return 0;
+            }
+            HashSet<int> owned = new HashSet<int>();
+            VehicleSaveData template = null;
+            int templateScore = -1;
+            Dictionary<int, int> dockedCounts =
+                new Dictionary<int, int>();
+            foreach (VehicleSaveData entry in data.ownedVehicles)
+            {
+                if (entry == null)
+                {
+                    continue;
+                }
+                owned.Add((int)entry.id);
+                int score = entry.engineLv + entry.armorLv
+                    + entry.cargoLv + entry.accelLv + entry.turnLv
+                    + entry.damageLv + entry.fireRateLv
+                    + entry.primarySlotLv + entry.secondarySlotLv
+                    + entry.turretSlotLv + entry.equipmentSlotLv;
+                if (score > templateScore)
+                {
+                    templateScore = score;
+                    template = entry;
+                }
+                if (entry.dockedTownPlusOne > 0)
+                {
+                    int n;
+                    dockedCounts.TryGetValue(
+                        entry.dockedTownPlusOne, out n);
+                    dockedCounts[entry.dockedTownPlusOne] = n + 1;
+                }
+            }
+            if (template == null)
+            {
+                return 0;
+            }
+            // Dock new arrivals with the fleet (Kaamo Club
+            // station, town 328 + 1, in the bundled save);
+            // fall back to that when nothing is docked.
+            int fleetDocked = 329;
+            int bestDockedCount = 0;
+            foreach (KeyValuePair<int, int> pair in dockedCounts)
+            {
+                if (pair.Value > bestDockedCount)
+                {
+                    bestDockedCount = pair.Value;
+                    fleetDocked = pair.Key;
+                }
+            }
+            int added = 0;
+            foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
+            {
+                int v = (int)id;
+                if (v >= 392 && v <= 398)
+                {
+                    continue; // NPC capital band, see summary
+                }
+                if (owned.Contains(v))
+                {
+                    continue;
+                }
+                data.ownedVehicles.Add(new VehicleSaveData
+                {
+                    id = id,
+                    engineLv = template.engineLv,
+                    armorLv = template.armorLv,
+                    cargoLv = template.cargoLv,
+                    accelLv = template.accelLv,
+                    turnLv = template.turnLv,
+                    damageLv = template.damageLv,
+                    fireRateLv = template.fireRateLv,
+                    primarySlotLv = template.primarySlotLv,
+                    secondarySlotLv = template.secondarySlotLv,
+                    turretSlotLv = template.turretSlotLv,
+                    equipmentSlotLv = template.equipmentSlotLv,
+                    dockedTownPlusOne = id == data.currentVehicle
+                        ? 0 : fleetDocked
+                });
+                owned.Add(v);
+                added++;
+            }
+            if (added > 0)
+            {
+                Debug.Log("[SaveSystem] Slot 15 own-everything top-up: added " + added + " missing vehicle(s); fleet now " + data.ownedVehicles.Count + ".");
+            }
+            return added;
+        }
+
+        // Existing slot-15 file: if it is still the maxed
+        // own-everything save and vehicles added since it was
+        // seeded are missing, add them and write the file
+        // back (validated before and after, atomic replace),
+        // so the LOAD screen count and the load itself both
+        // see the full fleet. Anything else — ordinary save,
+        // corrupt file, nothing missing — is left byte-for-
+        // byte alone. Never throws.
+        private static void TopUpSlot15OwnEverythingFile()
+        {
+            try
+            {
+                string path = SavePathForSlot(BundledSaveSlot);
+                if (!File.Exists(path))
+                {
+                    return;
+                }
+                SaveData data;
+                if (!TryLoadFromPath(path, out data) || data == null)
+                {
+                    return;
+                }
+                int before = data.ownedVehicles != null
+                    ? data.ownedVehicles.Count : 0;
+                if (TopUpOwnEverythingVehicles(data) <= 0)
+                {
+                    return;
+                }
+                string json = JsonUtility.ToJson(data, true);
+                SaveData parsed;
+                if (!TryValidateSaveJson(json, out parsed)
+                    || parsed == null
+                    || parsed.credits != data.credits
+                    || parsed.currentVehicle != data.currentVehicle
+                    || parsed.currentTown != data.currentTown
+                    || parsed.currentWorld != data.currentWorld
+                    || parsed.ownedVehicles.Count
+                        != data.ownedVehicles.Count
+                    || parsed.ownedVehicles.Count <= before)
+                {
+                    Debug.LogWarning("[SaveSystem] Slot 15 top-up failed validation; existing slot 15 kept.");
+                    return;
+                }
+                WriteFileAtomically(path, json);
+                SaveData check;
+                if (!TryLoadFromPath(path, out check)
+                    || check == null
+                    || check.ownedVehicles.Count
+                        != data.ownedVehicles.Count)
+                {
+                    Debug.LogWarning("[SaveSystem] Slot 15 top-up did not read back as the full fleet.");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SaveSystem] Slot 15 top-up failed: " + e.Message);
             }
         }
 

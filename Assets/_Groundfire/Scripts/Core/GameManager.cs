@@ -1335,6 +1335,16 @@ namespace Groundfire
             {
                 DuneWorlds.EnsureBuilt(data.currentWorld);
             }
+            // Jesse standing rule (2026-12-30): slot 15 always
+            // owns every vehicle. The slot-15 file is topped up
+            // on seed/read (SaveSystem); this covers an older
+            // autosave/crash save sourced from slot 15, so it
+            // cannot load — or later save back — a fleet that
+            // is missing newly added vehicles.
+            if (SaveSystem.ActiveSlot == SaveSystem.BundledSaveSlot)
+            {
+                SaveSystem.TopUpOwnEverythingVehicles(data);
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {
