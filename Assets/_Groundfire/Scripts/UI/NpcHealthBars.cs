@@ -40,9 +40,10 @@ namespace Groundfire
     /// today) shows as an empty bar, never hidden. Damage order
     /// shield -&gt; armour -&gt; hull is VehicleHealth's own order, so
     /// the bars drop in that order by construction. Hostile to the
-    /// player (raiders incl. Vex, hostile-faction NPCs, police)
-    /// show all three bars RED (Jesse, 2026-12-02); neutrals and
-    /// friendlies keep the pool colours.
+    /// player (raiders, hostile-faction NPCs, police) show all
+    /// three bars RED, allies (wingmen, defenders, Allied/Friendly
+    /// factions) GREEN, and neutrals YELLOW (Jesse, 2026-12-30;
+    /// paid-off pirates are neutral, so theirs turn yellow).
     ///
     /// Anchor: the bottom of the NPC's root BoxCollider (every
     /// VehicleBuilder branch and the police build add one), minus
@@ -129,6 +130,10 @@ namespace Groundfire
         // 2026-12-02 (Jesse): hostile NPCs show RED bars — the
         // same red as the HUD hull flash (HUD.HullRedColor).
         private static readonly Color HostileColor = new Color(1f, 0.20f, 0.15f, 0.5f);
+        // 2026-12-30 (Jesse): allies GREEN, neutrals YELLOW,
+        // hostiles RED — all three bars, same 50% alpha.
+        private static readonly Color AllyColor = new Color(0.25f, 0.85f, 0.30f, 0.5f);
+        private static readonly Color NeutralColor = new Color(1f, 0.85f, 0.15f, 0.5f);
 
         private sealed class BarGroup
         {
@@ -140,9 +145,9 @@ namespace Groundfire
             public float LastShield = -1f;
             public float LastArmour = -1f;
             public float LastHull = -1f;
-            // 2026-12-02 (Jesse): -1 = unknown, 0 = neutral /
-            // friendly (pool colours), 1 = hostile (all red).
-            public int LastHostile = -1;
+            // 2026-12-30 (Jesse): -1 = unknown, 0 = neutral
+            // (yellow), 1 = hostile (red), 2 = ally (green).
+            public int LastRelation = -1;
         }
 
         private sealed class Entry
@@ -385,17 +390,19 @@ namespace Groundfire
 
                 SetGroupVisible(entry.Group, true);
 
-                // 2026-12-02 (Jesse): hostile to the player — all
-                // three bars red; neutral / friendly keep the pool
-                // colours. Change-checked like the fills.
-                int hostileState = IsHostileToPlayer(entry) ? 1 : 0;
-                if (entry.Group.LastHostile != hostileState)
+                // 2026-12-30 (Jesse): hostile red, ally green,
+                // neutral yellow — all three bars. Change-checked
+                // like the fills, so a pirate turning neutral on
+                // payment (or hostile on refusal) recolours live.
+                int relationState = RelationToPlayer(entry);
+                if (entry.Group.LastRelation != relationState)
                 {
-                    entry.Group.LastHostile = hostileState;
-                    bool hostile = hostileState == 1;
-                    entry.Group.ShieldFill.color = hostile ? HostileColor : ShieldColor;
-                    entry.Group.ArmourFill.color = hostile ? HostileColor : ArmourColor;
-                    entry.Group.HullFill.color = hostile ? HostileColor : HullColor;
+                    entry.Group.LastRelation = relationState;
+                    Color relationColor = relationState == 1 ? HostileColor
+                        : relationState == 2 ? AllyColor : NeutralColor;
+                    entry.Group.ShieldFill.color = relationColor;
+                    entry.Group.ArmourFill.color = relationColor;
+                    entry.Group.HullFill.color = relationColor;
                 }
 
                 entry.Group.Rect.anchoredPosition = new Vector2(
@@ -434,6 +441,41 @@ namespace Groundfire
                 return entry.Npc.IsHostile;
             }
             return false;
+        }
+
+        /// <summary>
+        /// 2026-12-30 (Jesse): 1 = hostile (red), 2 = ally
+        /// (green), 0 = neutral (yellow). Ally = wingman,
+        /// actively defending the player, or an Allied/Friendly
+        /// faction (the same DefendsPlayer test that makes them
+        /// defend). Paid-off pirates are explicitly neutral
+        /// (yellow) even if standing would read ally; unpaid /
+        /// pending pirates are neutral until they turn hostile.
+        /// </summary>
+        private static int RelationToPlayer(Entry entry)
+        {
+            if (IsHostileToPlayer(entry))
+            {
+                return 1;
+            }
+            if (entry.Npc != null)
+            {
+                NpcAI npc = entry.Npc;
+                if (npc.OwningSpawner != null
+                    && NpcSpawner.IsPirateTributeWorld(npc.OwningSpawner.World)
+                    && npc.OwningSpawner.PirateBribePaid)
+                {
+                    return 0;
+                }
+                if (npc.IsWingman
+                    || npc.CurrentState == NpcState.Defend
+                    || FactionData.DefendsPlayer(
+                        FactionStanding.Get(npc.Faction)))
+                {
+                    return 2;
+                }
+            }
+            return 0;
         }
 
         private static bool IsAiDead(Entry entry)
@@ -532,6 +574,7 @@ namespace Groundfire
             group.LastShield = -1f;
             group.LastArmour = -1f;
             group.LastHull = -1f;
+            group.LastRelation = -1;
             entries.Add(entry);
         }
 
@@ -581,6 +624,7 @@ namespace Groundfire
             group.LastShield = -1f;
             group.LastArmour = -1f;
             group.LastHull = -1f;
+            group.LastRelation = -1;
             entries.Add(entry);
         }
 

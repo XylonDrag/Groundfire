@@ -10586,6 +10586,17 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-30 (Jesse): collision DAMAGE only with
+            // hostiles. Allies (wingmen/defenders) and neutrals —
+            // including pirates who turned neutral after being
+            // paid — take no collision damage and deal none to
+            // the player. The physical push-out / speed cut in
+            // ResolveCollisions still happens; only the damage
+            // tick is skipped. Raiders are hostile by definition.
+            if (npc != null && !npc.IsHostile)
+            {
+                return;
+            }
             VehicleHealth npcHealth = col.GetComponentInParent<VehicleHealth>();
             if (npcHealth == null || npcHealth.Destroyed)
             {
