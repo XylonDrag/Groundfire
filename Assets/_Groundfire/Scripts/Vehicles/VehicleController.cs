@@ -6190,6 +6190,22 @@ namespace Groundfire
                 // sequence flies the ship out itself; input
                 // returns at the exit point.
                 IsStationDeparting;
+            // 2026-12-30 (Jesse): STEALTH stays usable while
+            // story / pirate dialogue is showing, as long as a
+            // stealth (cloak) device is equipped -- dialogue is
+            // deliberately NOT in this gate, unlike inputBlocked
+            // above (driving still stays blocked while reading).
+            // Destroyed / garage / sky-ceiling prompt / station
+            // departure still block it; TryActivateCloak itself
+            // gates on a fitted cloak, not already cloaked, and
+            // not recharging. The STEALTH button already shows
+            // whenever a cloak is fitted (MobileControls poll)
+            // and sits above the dialogue panel, so it stays
+            // visible and tappable over the dialogue.
+            bool stealthBlocked = (health != null && health.Destroyed) ||
+                (GarageUI.Instance != null && GarageUI.Instance.IsOpen) ||
+                skyCeilingPromptOpen ||
+                IsStationDeparting;
             if (inputBlocked)
             {
                 steer = 0f;
@@ -6329,7 +6345,7 @@ namespace Groundfire
             // cloak device fitted turns the vehicle invisible for
             // the item's GoF2 duration (TryActivateCloak gates on
             // fitted / not already cloaked / not recharging).
-            if (IsPlayerVehicle && !inputBlocked && InputProvider.StealthPressed)
+            if (IsPlayerVehicle && !stealthBlocked && InputProvider.StealthPressed)
             {
                 TryActivateCloak();
             }
