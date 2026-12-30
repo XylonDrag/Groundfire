@@ -1429,6 +1429,12 @@ namespace Groundfire
                 // v623 Jesse supplied, credited Jesse. Nose +Z, bounds 2.84 W x 2.09 H x 6.85 L m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "BatmanAndRobinBatmobile", "BatmanAndRobinBatmobile", 0.00343454f, 1.045f, 2.84f, 2.09f, 6.85f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.TNABBatmobile)
+            {
+                frontZ = 3.425f;
+                // v628 Jesse supplied, credited Jesse. Nose +Z, bounds 2.80 W x 1.49 H x 6.85 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "TNABBatmobile", "TNABBatmobile", 0.00343715f, 0.99f, 2.80f, 1.49f, 6.85f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.BatfleckBatmobile)
             {
                 frontZ = 3.425f;
