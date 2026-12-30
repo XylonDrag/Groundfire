@@ -4972,12 +4972,26 @@ namespace Groundfire
                     "Supernova_GammaRaySystems");
                 if (supernova != null) return supernova;
             }
-            if (JumpGateSystem.IsInSpace)
+            // 2026-12-30 (Jesse, v629): he still heard the
+            // default Groundfire track where GoF2 music
+            // belongs. Root cause: the GoF2 faction tracks
+            // were gated on JumpGateSystem.IsInSpace, so
+            // every planet surface / sky (most gameplay)
+            // fell through to DefaultMusicClip. The faction
+            // track is now the world default in EVERY zone
+            // (surface, sky and space). Vehicle music still
+            // wins when vehicle music is selected (this is
+            // DesiredMusicClip's tail / game-default path),
+            // hangar station tracks still win docked, and
+            // the special world tracks above/below (Stranger,
+            // Dune, Vossk homeworld planet, Void planet,
+            // Mars, Water, Black Hole / incursion) keep
+            // theirs. Worlds whose kind has no GoF2 faction
+            // track (GoF1 / Neox / Alliances / DEEP / Sol /
+            // alien) use the Terraner track instead of the
+            // Groundfire default.
             {
                 WorldId w = GameManager.CurrentWorld;
-                // 2026-12-28 (Jesse, v593): Harjaza (Her Jaza)
-                // Valkyrie area space plays GoF2
-                // Space_NoCombat_Valkyrie.
                 if (w == WorldId.Valkyrie || w == WorldId.Scion)
                 {
                     AudioClip valkyrie = Gof2FactionClip(
@@ -4988,33 +5002,34 @@ namespace Groundfire
                 {
                     return voidHomeworldSpaceClip;
                 }
-                if (w == WorldId.Void)
+                if (w == WorldId.Void && JumpGateSystem.IsInSpace)
                 {
                     AudioClip voidSpace = Gof2FactionClip("Space_NoCombat_Void");
                     if (voidSpace != null) return voidSpace;
                 }
-                if ((w == WorldId.Pirate || w == WorldId.Pirate2)
-                    && battleTimer > 0f)
+                if (w != WorldId.Void && battleTimer > 0f)
                 {
                     AudioClip battle = Gof2FactionClip("Space_Battle_Full");
                     if (battle != null) return battle;
                 }
-                AudioClip spaceClip = null;
-                switch (MusicFactionKind(w))
+                if (w != WorldId.Void)
                 {
-                    case "Terran":
-                    case "Colonial":
-                        spaceClip = Gof2FactionClip("Space_Terraner"); break;
-                    case "Nivelian":
-                        spaceClip = Gof2FactionClip("Space_Nivelianer"); break;
-                    case "Midorian":
-                        spaceClip = Gof2FactionClip("Space_Midorianer"); break;
-                    case "Vossk":
-                        spaceClip = Gof2FactionClip("Space_Vossk"); break;
-                }
-                if (spaceClip != null)
-                {
-                    return spaceClip;
+                    AudioClip factionClip;
+                    switch (MusicFactionKind(w))
+                    {
+                        case "Nivelian":
+                            factionClip = Gof2FactionClip("Space_Nivelianer"); break;
+                        case "Midorian":
+                            factionClip = Gof2FactionClip("Space_Midorianer"); break;
+                        case "Vossk":
+                            factionClip = Gof2FactionClip("Space_Vossk"); break;
+                        default:
+                            factionClip = Gof2FactionClip("Space_Terraner"); break;
+                    }
+                    if (factionClip != null)
+                    {
+                        return factionClip;
+                    }
                 }
             }
             if (GameManager.CurrentWorld == WorldId.Void
