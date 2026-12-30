@@ -150,6 +150,10 @@ namespace Groundfire
         /// <summary>Showroom framing FOV (chase uses 60–72).</summary>
         public const float HangarFov = 50f;
 
+        /// <summary>2026-12-30 (Jesse): station lens when parked
+        /// display vehicles are present and must fit whole too.</summary>
+        public const float HangarEnsembleFov = 54f;
+
         // The loader (RuntimeGlbLoader) applies the GLB's full node
         // chain and outputs metres (scale 1) — and flips Z, so
         // file-space measurements read mirrored in Unity space.
@@ -752,22 +756,42 @@ namespace Groundfire
         // never sat in the doorway; it was 1.65 m behind the
         // back wall.
 
-        // 2026-11-30 (Jesse): GoF2-style parked ships — bays around
-        // the featured vehicle. Front bays sit ahead of it (the
-        // default camera looks from the front-right, so they frame
-        // the shot); rear bays sit behind it. Yaws are small angles
-        // off facing +Z so the row reads as parked, not paraded.
-        // A 7.5 m Mammoth in any bay stays inside the shell
-        // (x to +/-9.9, z to +/-10.9).
+        // 2026-11-30 (Jesse): GoF2-style parked ships in bays
+        // around the featured vehicle, small yaws off facing +Z
+        // so the row reads as parked, not paraded.
+        // 2026-12-30 (Jesse, Pirate Outpost screenshot): vehicles
+        // must not appear cut off in the hangar. The old front
+        // bays (+/-8, +6.5) sat beside / in front of the default
+        // camera, so those vehicles filled the foreground and
+        // ran off the screen edges (and under the station menu).
+        // All four bays now sit BEHIND the featured vehicle from
+        // the default camera (negative z), staggered left/right
+        // (the lens shift frames the featured vehicle right of
+        // centre, so the right bays sit closer in than the left),
+        // and the framing distance grows to fit the whole
+        // ensemble inside the safe rect (EnsembleFitDistance).
+        // Bay spacing: ~9.5 m front-to-back per column and
+        // ~15 m left-to-right, back row offset outward so it
+        // reads beside the front row instead of hidden behind it, with parked display models scaled
+        // to ParkedMaxRadius, so neighbours do not intersect.
         private const int ParkedBayCount = 4;
         private static readonly Vector3[] ParkedBayLocalPos = new Vector3[]
         {
-            new Vector3(-8f, 0f, 6.5f),
-            new Vector3(8f, 0f, 6.5f),
-            new Vector3(-8f, 0f, -7f),
-            new Vector3(8f, 0f, -7f),
+            new Vector3(-9.5f, 0f, -1.5f),
+            new Vector3(5.5f, 0f, -3.5f),
+            new Vector3(-9.75f, 0f, -11.25f),
+            new Vector3(6.75f, 0f, -12.75f),
         };
-        private static readonly float[] ParkedBayLocalYaw = new float[] { 14f, -14f, -10f, 10f };
+        private static readonly float[] ParkedBayLocalYaw = new float[] { 12f, -12f, -8f, 8f };
+
+        /// <summary>2026-12-30 (Jesse): parked display models are
+        /// scaled down (display only — the stocked vehicle itself
+        /// is untouched) so their bounding-sphere radius never
+        /// exceeds this: a 9.8 m Batmobile / 13.8 m Batwing in a
+        /// bay otherwise engulfs its neighbours and runs off
+        /// screen no matter where the camera sits. 3.6 m keeps a
+        /// normal car (radius ~3.8 m) essentially full size.</summary>
+        private const float ParkedMaxRadius = 3.6f;
 
         // Build #413 (Jesse 2026-12-18): no fixed filler ships.
         // The parked bays display ships actually stocked at THIS
@@ -776,6 +800,11 @@ namespace Groundfire
         // / Mammoth / DeLorean row appeared in every garage.
 
         private readonly List<GameObject> parkedRoots = new List<GameObject>();
+        // 2026-12-30: measured parked bounds (parallel to
+        // parkedRoots) for the ensemble fit — measuring renderers
+        // every frame would cost more than the fit itself.
+        private readonly List<float> parkedRadii = new List<float>();
+        private readonly List<float> parkedCenterHeights = new List<float>();
 
         // 2026-11-30 (Jesse): try-before-you-buy hangar preview —
         // tapping an unowned vehicle shows THAT vehicle featured in
@@ -2259,6 +2288,15 @@ namespace Groundfire
                 ApplyHangarViewport();
             }
             float dist = FitDistance(radius, compactPreview, aspect, fov);
+            // 2026-12-30 (Jesse): grow the distance until every
+            // parked vehicle also fits whole inside the safe
+            // rect at the default framing — featured-only fit
+            // left the parked vehicles cut off at the edges.
+            if (!compactPreview)
+            {
+                dist = EnsembleFitDistance(dist, radius, centerHeight,
+                    aspect, fov);
+            }
             Vector3 center = (shownAnchorValid
                     ? shownAnchorPosition : shownVehicle.position)
                 + Vector3.up * centerHeight;
@@ -2268,7 +2306,14 @@ namespace Groundfire
             // the shelter's 0.32 elevation put the camera up in
             // the ceiling walkways looking down the room. A
             // shallower three-quarter keeps it inside the room.
-            float elevation = SpaceHangarActive ? 0.22f : 0.32f;
+            // 2026-12-30 (Jesse): with parked vehicles present the
+            // ensemble camera sits farther back; the shelter's
+            // 0.32 elevation would put that camera through the
+            // barrel-vault roof on narrower screens and hide the
+            // shell, so use the shallower space-room angle.
+            float elevation = SpaceHangarActive
+                || (!compactPreview && parkedRoots.Count > 0)
+                ? 0.22f : 0.32f;
             Vector3 dir = (fwd * 0.82f + right * 0.45f
                 + Vector3.up * elevation).normalized;
             if (orbitYawOffset != 0f)
@@ -2389,6 +2434,126 @@ namespace Groundfire
             local.z = Mathf.Clamp(local.z, minZ, maxZ);
             cameraPos = hangarRoot.transform.TransformPoint(local);
             UpdateParkedOcclusion(local, centerHeight);
+        }
+
+        /// <summary>
+        /// 2026-12-30 (Jesse, Pirate Outpost screenshot: parked
+        /// vehicles cut off at the screen edges / under the menu):
+        /// the smallest camera distance, at or beyond the
+        /// featured-only fit, at which the featured vehicle AND
+        /// every parked display vehicle fit whole inside the
+        /// station safe rect at the default framing direction.
+        /// Each vehicle is its bounding sphere (spin/orbit-safe
+        /// for the featured one; parked yaws are small); spheres
+        /// are projected with the same lens shift the viewport
+        /// applies (StationVehicleScreenX / VehicleScreenY).
+        /// Solved by bisection — background bays move toward the
+        /// featured centre and shrink as distance grows, so the
+        /// fit is monotonic. Capped at 2.2x the featured fit: a
+        /// pathological ensemble then hides with the shell
+        /// (oversize path) instead of framing from outside the
+        /// room. Orbit/pan keep this distance (no jump when the
+        /// player starts orbiting; the occlusion pass still
+        /// hides a parked vehicle blocking the sight line).
+        /// </summary>
+        private float EnsembleFitDistance(float featuredDist,
+            float featuredRadius, float centerHeight,
+            float aspect, float fovDeg)
+        {
+            if (parkedRoots.Count == 0)
+            {
+                return featuredDist;
+            }
+            // Matches FramingWithPan: parked present = 0.22.
+            float elevation = 0.22f;
+            Vector3 dir = (Vector3.forward * 0.82f
+                + Vector3.right * 0.45f
+                + Vector3.up * elevation).normalized;
+            float tanHalf = Mathf.Tan(fovDeg * 0.5f * Mathf.Deg2Rad);
+            float lo = featuredDist;
+            float hi = featuredDist * 2.2f;
+            if (EnsembleFits(lo, dir, centerHeight, featuredRadius,
+                    aspect, tanHalf))
+            {
+                return lo;
+            }
+            for (int i = 0; i < 20; i++)
+            {
+                float mid = 0.5f * (lo + hi);
+                if (EnsembleFits(mid, dir, centerHeight,
+                        featuredRadius, aspect, tanHalf))
+                {
+                    hi = mid;
+                }
+                else
+                {
+                    lo = mid;
+                }
+            }
+            return hi;
+        }
+
+        private bool EnsembleFits(float dist, Vector3 dir,
+            float centerHeight, float featuredRadius,
+            float aspect, float tanHalf)
+        {
+            // Hangar-local camera: featured centre at
+            // (0, centerHeight, 0), lens shift as in
+            // ApplyHangarViewport. Safe rect x 0.245..0.975
+            // (right of the station menu/title, clear of the
+            // right edge), y 0.12..0.965 (above the bottom bar).
+            Vector3 cam = new Vector3(0f, centerHeight, 0f)
+                + dir * dist;
+            Vector3 fwd = -dir;
+            Vector3 right = Vector3.Cross(fwd, Vector3.up).normalized;
+            Vector3 up = Vector3.Cross(right, fwd);
+            if (!SphereFits(new Vector3(0f, centerHeight, 0f),
+                    featuredRadius, cam, fwd, right, up,
+                    aspect, tanHalf))
+            {
+                return false;
+            }
+            for (int i = 0; i < parkedRoots.Count; i++)
+            {
+                if (parkedRoots[i] == null)
+                {
+                    continue;
+                }
+                // Actual bay position (a failed build skips a
+                // bay, so list index is not bay index).
+                Vector3 centre = parkedRoots[i].transform.localPosition;
+                centre.y = parkedCenterHeights[i];
+                if (!SphereFits(centre, parkedRadii[i], cam, fwd,
+                        right, up, aspect, tanHalf))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool SphereFits(Vector3 centre, float radius,
+            Vector3 cam, Vector3 fwd, Vector3 right, Vector3 up,
+            float aspect, float tanHalf)
+        {
+            Vector3 v = centre - cam;
+            float depth = Vector3.Dot(v, fwd);
+            if (depth <= radius + 0.1f)
+            {
+                return false;
+            }
+            float slope = radius
+                / Mathf.Sqrt(depth * depth - radius * radius);
+            float screenX = StationVehicleScreenX
+                + 0.5f * Vector3.Dot(v, right) / (depth * aspect * tanHalf);
+            float screenY = VehicleScreenY
+                + 0.5f * Vector3.Dot(v, up) / (depth * tanHalf);
+            float halfX = 0.5f * slope / (aspect * tanHalf);
+            float halfY = 0.5f * slope / tanHalf;
+            return screenX - halfX >= 0.245f
+                && screenX + halfX <= 0.975f
+                && screenY - halfY >= 0.12f
+                && screenY + halfY <= 0.965f;
         }
 
         /// <summary>Build #392: featured bounds (cached per
@@ -2529,7 +2694,12 @@ namespace Groundfire
         /// to keep the fit camera inside the shell.</summary>
         private float FeaturedFov(float radius, float aspect)
         {
-            float baseFov = compactPreview ? CompactFov : HangarFov;
+            // 2026-12-30 (Jesse): with parked vehicles to fit
+            // whole as well as the featured one, the station lens
+            // starts a little wider so the ensemble camera does
+            // not have to pull as far back out of the shell.
+            float baseFov = compactPreview ? CompactFov
+                : (parkedRoots.Count > 0 ? HangarEnsembleFov : HangarFov);
             float maxFov = compactPreview ? CompactMaxFov : StationMaxFov;
             // Build393: widen only as far as the ACTIVE shell
             // needs — the GoF2 rooms fit a longer camera than the
@@ -2742,8 +2912,24 @@ namespace Groundfire
                 go.transform.SetParent(hangarRoot.transform, false);
                 go.transform.localPosition = ParkedBayLocalPos[i];
                 go.transform.localRotation = Quaternion.Euler(0f, ParkedBayLocalYaw[i], 0f);
-                go.SetActive(!oversizeShellHidden);
+                // 2026-12-30 (Jesse): scale the DISPLAY model to
+                // the bay (see ParkedMaxRadius) and record its
+                // bounds for the ensemble fit. Root sits on the
+                // floor, so scaling it keeps the wheels planted.
+                float parkedHeight;
+                float parkedRadius = MeasureBoundsRadius(
+                    go.transform, out parkedHeight);
+                if (parkedRadius > ParkedMaxRadius)
+                {
+                    float k = ParkedMaxRadius / parkedRadius;
+                    go.transform.localScale *= k;
+                    parkedRadius *= k;
+                    parkedHeight *= k;
+                }
+                go.SetActive(!oversizeShellHidden && !compactPreview);
                 parkedRoots.Add(go);
+                parkedRadii.Add(parkedRadius);
+                parkedCenterHeights.Add(parkedHeight);
             }
         }
 
@@ -2757,6 +2943,8 @@ namespace Groundfire
                 }
             }
             parkedRoots.Clear();
+            parkedRadii.Clear();
+            parkedCenterHeights.Clear();
         }
 
         /// <summary>
@@ -2942,6 +3130,21 @@ namespace Groundfire
         private void UpdateParkedOcclusion(Vector3 cameraLocal,
             float centerHeight)
         {
+            // 2026-12-30 (Jesse): SHIP VIEW's 0.32 strip can only
+            // fit the featured vehicle whole — parked vehicles
+            // would be cut off by the panel, so they hide there
+            // and return on the station screen.
+            if (compactPreview)
+            {
+                for (int i = 0; i < parkedRoots.Count; i++)
+                {
+                    if (parkedRoots[i] != null && parkedRoots[i].activeSelf)
+                    {
+                        parkedRoots[i].SetActive(false);
+                    }
+                }
+                return;
+            }
             Vector3 target = new Vector3(panOffset.x, centerHeight,
                 panOffset.y);
             Vector3 seg = target - cameraLocal;
