@@ -437,11 +437,15 @@ namespace Groundfire
         // vehicles purchase only on the Stranger Things
         // planet — its ground towns + sky Highport (not the
         // water/deep/mine stations, whose only-own rules
-        // stand), never Kaamo / Void Boss unlimited stock.
+        // stand), never Void Boss unlimited stock.
+        // v621 (Jesse, 2026-12-29): also buyable at the
+        // Kaamo Club station.
         // Owned copies list where docked/stored as usual.
         public static bool IsStrangerExclusiveAt(VehicleId id, TownId town)
         {
             if (id != VehicleId.JimHopperPoliceBlazer && id != VehicleId.SurferBoyPizzaVan && id != VehicleId.MurraysTruck && id != VehicleId.BillysBlueCamaro) return false;
+            if (town == TownId.KaamoJackpot)
+                return JumpGateSystem.IsInSpace;
             if (WorldData.WorldOf(town) != WorldId.StrangerThings) return false;
             int slot = WorldData.GenericTownSlot(town);
             return slot == 0 || slot == 1 || slot == 2 || slot == 4
