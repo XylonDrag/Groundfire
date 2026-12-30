@@ -379,7 +379,11 @@ namespace Groundfire
         // setup as its own page. No top-right in-game button.
         private void OnMultiplayerClicked()
         {
-            MultiplayerPrototype.OpenSetupPage();
+            // 2026-12-30 (Jesse screenshot): multiplayer is its
+            // own page, not an overlay — hide this menu (buttons
+            // and all) while it is up; BACK brings the menu back.
+            SetVisible(false);
+            MultiplayerPrototype.OpenSetupPage(delegate { SetVisible(true); });
         }
 
         private void OnStoryClicked()

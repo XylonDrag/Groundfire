@@ -19,6 +19,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Groundfire
 {
@@ -48,13 +49,24 @@ namespace Groundfire
         // the other menu buttons).
         public static void OpenSetupPage()
         {
+            OpenSetupPage(null);
+        }
+
+        // onBack runs when BACK is tapped (main menu restores
+        // itself there — it hides while this page is up).
+        public static void OpenSetupPage(Action onBack)
+        {
             Boot();
-            if (instance != null) instance.panelOpen = true;
+            if (instance != null)
+            {
+                instance.onPageBack = onBack;
+                instance.ShowPage();
+            }
         }
 
         public static void CloseSetupPage()
         {
-            if (instance != null) instance.panelOpen = false;
+            if (instance != null) instance.HidePage();
         }
 
         private enum Mode { PlanetAndSpace = 1, EntireMap = 2 }
@@ -207,6 +219,7 @@ namespace Groundfire
 
         private void Update()
         {
+            if (panelOpen) RefreshPage(false);
             PollDiscovery();
             if (!inSession || udp == null) { UpdateProxies(); return; }
             PollUdp();
@@ -629,92 +642,397 @@ namespace Groundfire
             return IPAddress.Loopback;
         }
 
-        // ---------- UI ----------
+        // ---------- UI: own page, main-menu style ----------
+        // 2026-12-30 (Jesse screenshot): this was an IMGUI overlay
+        // drawn transparent over the main-menu buttons. It is now
+        // a real Unity UI page like the rest of the menu: opaque
+        // splash backdrop + opaque panel, gold beveled pill
+        // buttons (BeveledButtonStyle, same as MainMenuUI),
+        // canvas sortingOrder 70 above the menu's 60, and the
+        // main menu hides itself while this page is up (BACK
+        // restores it). Host mode choice is explicit: two big
+        // HOST PICKS buttons, selected one gold with a check.
+        private GameObject pageObj;
+        private GameObject setupGroup;
+        private GameObject sessionGroup;
+        private Button modePlanetButton;
+        private Button modeMapButton;
+        private Text modePlanetLabel;
+        private Text modeMapLabel;
+        private Text publicLabel;
+        private Text maxPlayersLabel;
+        private Text statusLabel;
+        private Text sessionInfoLabel;
+        private Text publicEmptyLabel;
+        private Transform publicListRoot;
+        private InputField nameField;
+        private InputField codeField;
+        private Action onPageBack;
+        private Mode shownMode;
+        private bool shownPublic;
+        private int shownMaxPlayers = -1;
+        private bool shownInSession;
+        private string shownPublicSignature = null;
+        private bool pageBuilt;
 
-        private void OnGUI()
+        private void ShowPage()
         {
-            // Own setup page only (opened from main menu) — no
-            // persistent top-right button over gameplay.
-            if (!panelOpen) return;
-            float w = Screen.width;
-            float h = Screen.height;
-            // Full-page backdrop so setup reads as its own page,
-            // not a popup over the menu/game.
-            GUI.Box(new Rect(0f, 0f, w, h), "");
-            float pw = Mathf.Min(760f, w - 32f);
-            float ph = Mathf.Min(640f, h - 32f);
-            Rect panel = new Rect((w - pw) / 2f, (h - ph) / 2f, pw, ph);
-            GUI.Box(panel, "");
-            GUILayout.BeginArea(new Rect(panel.x + 18f, panel.y + 14f, pw - 36f, ph - 28f));
-            GUILayout.Label("MULTIPLAYER CO-OP — up to " + MaxPlayersFreeCeiling +
-                            " players, free (no per-player fees)");
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Your name:", GUILayout.Width(90f));
-            string newName = GUILayout.TextField(playerName, 20);
-            if (newName != playerName)
-            {
-                playerName = newName;
-                PlayerPrefs.SetString("mp_name", playerName);
-            }
-            GUILayout.EndHorizontal();
+            if (!pageBuilt) BuildPage();
+            panelOpen = true;
+            if (pageObj != null) pageObj.SetActive(true);
+            shownPublicSignature = null; // force list refresh
+            RefreshPage(true);
+        }
 
-            if (!inSession)
+        private void HidePage()
+        {
+            panelOpen = false;
+            if (pageObj != null) pageObj.SetActive(false);
+            Action back = onPageBack;
+            onPageBack = null;
+            if (back != null) back();
+        }
+
+        private static Font PageFont()
+        {
+            return Resources.GetBuiltinResource<Font>("Arial.ttf");
+        }
+
+        private static void Place(GameObject go, float x, float y, float w, float h)
+        {
+            RectTransform r = go.GetComponent<RectTransform>();
+            r.anchorMin = new Vector2(0.5f, 0.5f);
+            r.anchorMax = new Vector2(0.5f, 0.5f);
+            r.anchoredPosition = new Vector2(x, y);
+            r.sizeDelta = new Vector2(w, h);
+        }
+
+        private Text PageText(Transform parent, string name, string content,
+            int fontSize, Color color, TextAnchor anchor,
+            float x, float y, float w, float h)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<RectTransform>();
+            Text t = go.AddComponent<Text>();
+            t.font = PageFont();
+            t.fontSize = fontSize;
+            t.color = color;
+            t.alignment = anchor;
+            t.text = content;
+            t.raycastTarget = false;
+            Place(go, x, y, w, h);
+            return t;
+        }
+
+        private Button PageButton(Transform parent, string name, string label,
+            int fontSize, float x, float y, float w, float h,
+            UnityEngine.Events.UnityAction onClick)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<RectTransform>();
+            go.AddComponent<Image>();
+            Button b = go.AddComponent<Button>();
+            BeveledButtonStyle.Apply(b);
+            b.onClick.AddListener(AudioManager.PlayClick);
+            if (onClick != null) b.onClick.AddListener(onClick);
+            Text t = PageText(go.transform, "Label", label, fontSize,
+                Color.white, TextAnchor.MiddleCenter, 0f, 0f, w, h);
+            RectTransform tr = t.rectTransform;
+            tr.anchorMin = Vector2.zero;
+            tr.anchorMax = Vector2.one;
+            tr.offsetMin = new Vector2(8f, 2f);
+            tr.offsetMax = new Vector2(-8f, -2f);
+            Place(go, x, y, w, h);
+            return b;
+        }
+
+        private InputField PageField(Transform parent, string name,
+            string placeholder, float x, float y, float w, float h)
+        {
+            GameObject go = new GameObject(name,
+                typeof(RectTransform), typeof(Image), typeof(InputField));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.14f, 1f);
+            Text text = PageText(go.transform, "Text", "", 22,
+                Color.white, TextAnchor.MiddleLeft, 0f, 0f, w, h);
+            RectTransform tr = text.rectTransform;
+            tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one;
+            tr.offsetMin = new Vector2(12f, 0f); tr.offsetMax = new Vector2(-12f, 0f);
+            Text ph = PageText(go.transform, "Placeholder", placeholder, 20,
+                new Color(0.55f, 0.6f, 0.7f, 1f), TextAnchor.MiddleLeft, 0f, 0f, w, h);
+            RectTransform pr = ph.rectTransform;
+            pr.anchorMin = Vector2.zero; pr.anchorMax = Vector2.one;
+            pr.offsetMin = new Vector2(12f, 0f); pr.offsetMax = new Vector2(-12f, 0f);
+            InputField field = go.GetComponent<InputField>();
+            field.textComponent = text;
+            field.placeholder = ph;
+            Place(go, x, y, w, h);
+            return field;
+        }
+
+        private void BuildPage()
+        {
+            pageBuilt = true;
+            pageObj = new GameObject("MultiplayerPageCanvas");
+            pageObj.transform.SetParent(transform, false);
+            Canvas canvas = pageObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 70; // above main menu (60)
+            CanvasScaler scaler = pageObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            pageObj.AddComponent<GraphicRaycaster>();
+
+            // Opaque backdrop: same splash art as the main menu,
+            // full-screen, so no menu button shows through.
+            GameObject backdrop = new GameObject("Backdrop");
+            backdrop.transform.SetParent(pageObj.transform, false);
+            Image backdropImage = backdrop.AddComponent<Image>();
+            backdropImage.color = new Color(0.06f, 0.05f, 0.04f, 1f);
+            RectTransform backdropRect = backdrop.GetComponent<RectTransform>();
+            backdropRect.anchorMin = Vector2.zero;
+            backdropRect.anchorMax = Vector2.one;
+            backdropRect.offsetMin = Vector2.zero;
+            backdropRect.offsetMax = Vector2.zero;
+
+            Texture2D splashArt = Resources.Load<Texture2D>(MainMenuUI.MainMenuArtPath);
+            GameObject splashGO = new GameObject("SplashImage");
+            splashGO.transform.SetParent(pageObj.transform, false);
+            RawImage splashImage = splashGO.AddComponent<RawImage>();
+            splashImage.texture = splashArt;
+            splashImage.color = Color.white;
+            splashImage.raycastTarget = true; // blocks taps to anything behind
+            RectTransform splashRect = splashGO.GetComponent<RectTransform>();
+            splashRect.anchorMin = Vector2.zero;
+            splashRect.anchorMax = Vector2.one;
+            splashRect.offsetMin = Vector2.zero;
+            splashRect.offsetMax = Vector2.zero;
+
+            GameObject scrimGO = new GameObject("Scrim");
+            scrimGO.transform.SetParent(pageObj.transform, false);
+            Image scrim = scrimGO.AddComponent<Image>();
+            scrim.color = new Color(0f, 0f, 0f, 0.74f);
+            RectTransform scrimRect = scrimGO.GetComponent<RectTransform>();
+            scrimRect.anchorMin = Vector2.zero;
+            scrimRect.anchorMax = Vector2.one;
+            scrimRect.offsetMin = Vector2.zero;
+            scrimRect.offsetMax = Vector2.zero;
+
+            Color gold = new Color(1f, 0.72f, 0.15f, 1f);
+            Color cream = new Color(0.85f, 0.82f, 0.75f, 1f);
+            PageText(pageObj.transform, "Title", "MULTIPLAYER", 52, gold,
+                TextAnchor.MiddleCenter, 0f, 288f, 900f, 64f);
+            PageText(pageObj.transform, "Subtitle",
+                "CO-OP  •  up to " + MaxPlayersFreeCeiling + " players, free (no per-player fees)",
+                21, cream, TextAnchor.MiddleCenter, 0f, 250f, 900f, 30f);
+
+            // Opaque panel holding every control.
+            GameObject panel = new GameObject("Panel");
+            panel.transform.SetParent(pageObj.transform, false);
+            Image panelImage = panel.AddComponent<Image>();
+            panelImage.color = new Color(0.07f, 0.08f, 0.10f, 0.98f);
+            panel.AddComponent<RectTransform>();
+            Place(panel, 0f, -25f, 1020f, 480f);
+
+            setupGroup = new GameObject("SetupGroup");
+            setupGroup.transform.SetParent(pageObj.transform, false);
+            setupGroup.AddComponent<RectTransform>();
+            Place(setupGroup, 0f, 0f, 1280f, 720f);
+
+            // ---- left: HOST ----
+            PageText(setupGroup.transform, "HostHeading", "HOST A GAME", 30, gold,
+                TextAnchor.MiddleCenter, -255f, 182f, 450f, 40f);
+            PageText(setupGroup.transform, "NameLabel", "Your name:", 20, cream,
+                TextAnchor.MiddleRight, -430f, 150f, 110f, 40f);
+            nameField = PageField(setupGroup.transform, "NameField", "Player",
+                -215f, 150f, 310f, 42f);
+            nameField.characterLimit = 20;
+            nameField.text = playerName;
+            nameField.onEndEdit.AddListener(delegate (string value)
             {
-                GUILayout.Space(6f);
-                GUILayout.Label("Mode:");
-                if (GUILayout.Toggle(mode == Mode.PlanetAndSpace,
-                        " 1 — One Planet + One Space Area (session locked to host's world)"))
-                    mode = Mode.PlanetAndSpace;
-                if (GUILayout.Toggle(mode == Mode.EntireMap,
-                        " 2 — Entire Map (whole galaxy, travel anywhere)"))
-                    mode = Mode.EntireMap;
-                publicGame = GUILayout.Toggle(publicGame,
-                    " Public game (listed in Public Games; off = friends join-code only)");
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("Max players: " + maxPlayers, GUILayout.Width(130f));
-                maxPlayers = Mathf.RoundToInt(GUILayout.HorizontalSlider(
-                    maxPlayers, MinPlayers, MaxPlayersFreeCeiling));
-                GUILayout.EndHorizontal();
-                if (GUILayout.Button("HOST GAME", GUILayout.Height(48f))) StartHost();
-                GUILayout.Space(6f);
-                if (GUILayout.Button("FIND PUBLIC GAMES", GUILayout.Height(48f))) FindPublicGames();
-                foreach (PublicGame g in publicGames)
+                playerName = string.IsNullOrEmpty(value) ? "Player" : value;
+                PlayerPrefs.SetString("mp_name", playerName);
+            });
+
+            PageText(setupGroup.transform, "HostPicks", "HOST PICKS:", 22, gold,
+                TextAnchor.MiddleLeft, -255f, 116f, 450f, 28f);
+            modePlanetButton = PageButton(setupGroup.transform, "ModePlanetButton",
+                "", 19, -255f, 76f, 450f, 60f,
+                delegate { mode = Mode.PlanetAndSpace; RefreshPage(true); });
+            modePlanetLabel = modePlanetButton.GetComponentInChildren<Text>();
+            modeMapButton = PageButton(setupGroup.transform, "ModeMapButton",
+                "", 19, -255f, 10f, 450f, 60f,
+                delegate { mode = Mode.EntireMap; RefreshPage(true); });
+            modeMapLabel = modeMapButton.GetComponentInChildren<Text>();
+
+            Button publicButton = PageButton(setupGroup.transform, "PublicButton",
+                "", 18, -255f, -42f, 450f, 44f,
+                delegate { publicGame = !publicGame; RefreshPage(true); });
+            publicLabel = publicButton.GetComponentInChildren<Text>();
+
+            PageText(setupGroup.transform, "MaxLabel", "MAX PLAYERS", 20, cream,
+                TextAnchor.MiddleLeft, -380f, -86f, 180f, 40f);
+            PageButton(setupGroup.transform, "MaxMinus", "-10", 20,
+                -250f, -86f, 70f, 42f,
+                delegate
                 {
-                    string label = g.HostName + " — " + ModeName((Mode)g.ModeValue) +
-                                   " — " + g.Players + "/" + g.MaxPlayers + " players  [JOIN]";
-                    if (GUILayout.Button(label, GUILayout.Height(40f))) Join(g.EndPoint);
-                }
-                GUILayout.Space(6f);
-                GUILayout.BeginHorizontal();
-                joinCodeInput = GUILayout.TextField(joinCodeInput, 24);
-                if (GUILayout.Button("JOIN WITH CODE", GUILayout.Width(170f), GUILayout.Height(40f)))
-                    JoinByCode(joinCodeInput);
-                GUILayout.EndHorizontal();
-            }
-            else
-            {
-                GUILayout.Label((isHost ? "Hosting" : "Joined") + " — " + ModeName(mode) +
-                                " — " + (peers.Count + 1) + "/" + maxPlayers + " players");
-                if (isHost && myJoinCode.Length > 0)
-                    GUILayout.Label("Friends join code: " + myJoinCode);
-                foreach (Peer p in peers.Values)
-                    GUILayout.Label("• " + p.Name + " — world " + p.World +
-                                    (p.Zone == 1 ? " (space)" : " (planet)"));
-                GUILayout.Space(8f);
-                if (GUILayout.Button("LEAVE SESSION", GUILayout.Height(48f)))
+                    maxPlayers = Mathf.Clamp(maxPlayers - 10, MinPlayers, MaxPlayersFreeCeiling);
+                    RefreshPage(true);
+                });
+            maxPlayersLabel = PageText(setupGroup.transform, "MaxValue", "", 26, gold,
+                TextAnchor.MiddleCenter, -175f, -86f, 70f, 42f);
+            PageButton(setupGroup.transform, "MaxPlus", "+10", 20,
+                -100f, -86f, 70f, 42f,
+                delegate
+                {
+                    maxPlayers = Mathf.Clamp(maxPlayers + 10, MinPlayers, MaxPlayersFreeCeiling);
+                    RefreshPage(true);
+                });
+
+            PageButton(setupGroup.transform, "HostButton", "HOST GAME", 26,
+                -255f, -140f, 450f, 56f, delegate { StartHost(); RefreshPage(true); });
+
+            // ---- right: JOIN ----
+            PageText(setupGroup.transform, "JoinHeading", "JOIN A GAME", 30, gold,
+                TextAnchor.MiddleCenter, 255f, 182f, 450f, 40f);
+            PageButton(setupGroup.transform, "FindButton", "FIND PUBLIC GAMES", 24,
+                255f, 142f, 450f, 52f, delegate { FindPublicGames(); RefreshPage(true); });
+            GameObject listRoot = new GameObject("PublicList");
+            listRoot.transform.SetParent(setupGroup.transform, false);
+            listRoot.AddComponent<RectTransform>();
+            Place(listRoot, 255f, 30f, 450f, 190f);
+            publicListRoot = listRoot.transform;
+            publicEmptyLabel = PageText(setupGroup.transform, "PublicEmpty",
+                "No public games listed yet.\nTap FIND PUBLIC GAMES (same Wi-Fi), or join with a friend's code below.",
+                18, cream, TextAnchor.MiddleCenter, 255f, 42f, 440f, 80f);
+            PageText(setupGroup.transform, "CodeLabel", "Friends join code:", 20, cream,
+                TextAnchor.MiddleLeft, 255f, -78f, 450f, 32f);
+            codeField = PageField(setupGroup.transform, "CodeField", "XXXX-XXXX",
+                255f, -112f, 450f, 44f);
+            codeField.characterLimit = 24;
+            PageButton(setupGroup.transform, "JoinCodeButton", "JOIN WITH CODE", 24,
+                255f, -162f, 450f, 52f,
+                delegate { JoinByCode(codeField != null ? codeField.text : ""); RefreshPage(true); });
+
+            // ---- in-session view (replaces setup) ----
+            sessionGroup = new GameObject("SessionGroup");
+            sessionGroup.transform.SetParent(pageObj.transform, false);
+            sessionGroup.AddComponent<RectTransform>();
+            Place(sessionGroup, 0f, 0f, 1280f, 720f);
+            sessionInfoLabel = PageText(sessionGroup.transform, "SessionInfo", "",
+                24, cream, TextAnchor.MiddleCenter, 0f, 95f, 920f, 200f);
+            PageButton(sessionGroup.transform, "LeaveButton", "LEAVE SESSION", 26,
+                0f, -45f, 420f, 56f,
+                delegate
                 {
                     LeaveSession(true);
                     status = "Left session. Your save is untouched.";
-                }
+                    RefreshPage(true);
+                });
+            PageText(sessionGroup.transform, "SessionNote",
+                "Tap BACK, then load your save / play as normal — co-op players\nappear in-world with nameplates.",
+                19, cream, TextAnchor.MiddleCenter, 0f, -115f, 900f, 56f);
+            sessionGroup.SetActive(false);
+
+            statusLabel = PageText(pageObj.transform, "Status", "", 18, cream,
+                TextAnchor.MiddleCenter, 0f, -228f, 960f, 58f);
+
+            // BACK: same gold pill as every main-menu button.
+            PageButton(pageObj.transform, "BackButton", "BACK", 24,
+                0f, -302f, 340f, 48f, delegate { HidePage(); });
+
+            pageObj.SetActive(false);
+        }
+
+        private void RefreshPage(bool force)
+        {
+            if (!pageBuilt || pageObj == null || !pageObj.activeSelf) return;
+            if (force || shownMode != mode)
+            {
+                shownMode = mode;
+                bool planet = mode == Mode.PlanetAndSpace;
+                if (modePlanetLabel != null)
+                    modePlanetLabel.text =
+                        (planet ? "✓ " : "") + "SINGLE PLANET + SPACE\n" +
+                        "Everyone stays on the host's planet + its space area";
+                if (modeMapLabel != null)
+                    modeMapLabel.text =
+                        (!planet ? "✓ " : "") + "WHOLE MAP\n" +
+                        "Whole galaxy — every player can travel anywhere";
+                if (modePlanetButton != null)
+                    BeveledButtonStyle.Apply(modePlanetButton,
+                        planet ? BeveledButtonStyle.Orange : BeveledButtonStyle.Blue);
+                if (modeMapButton != null)
+                    BeveledButtonStyle.Apply(modeMapButton,
+                        !planet ? BeveledButtonStyle.Orange : BeveledButtonStyle.Blue);
             }
-            GUILayout.Space(8f);
-            GUILayout.Label(status);
-            GUILayout.Label("Then load your save / play as normal — co-op players " +
-                            "appear in-world with nameplates. Internet public " +
-                            "matchmaking arrives with the free Epic Online " +
-                            "Services step (see MULTIPLAYER.md).");
-            if (GUILayout.Button("BACK", GUILayout.Height(48f))) panelOpen = false;
-            GUILayout.EndArea();
+            if (force || shownPublic != publicGame)
+            {
+                shownPublic = publicGame;
+                if (publicLabel != null)
+                    publicLabel.text = publicGame
+                        ? "✓ PUBLIC GAME — listed for anyone on this Wi-Fi"
+                        : "FRIENDS ONLY — join code only, not listed";
+            }
+            if (force || shownMaxPlayers != maxPlayers)
+            {
+                shownMaxPlayers = maxPlayers;
+                if (maxPlayersLabel != null) maxPlayersLabel.text = maxPlayers.ToString();
+            }
+            if (force || shownInSession != inSession)
+            {
+                shownInSession = inSession;
+                if (setupGroup != null) setupGroup.SetActive(!inSession);
+                if (sessionGroup != null) sessionGroup.SetActive(inSession);
+            }
+            if (statusLabel != null && statusLabel.text != status)
+                statusLabel.text = status;
+            if (inSession && sessionInfoLabel != null)
+            {
+                string info = (isHost ? "HOSTING" : "JOINED") + " — " +
+                    (mode == Mode.EntireMap
+                        ? "WHOLE MAP (whole galaxy)"
+                        : "SINGLE PLANET + SPACE (host's world)") +
+                    "\n" + (peers.Count + 1) + "/" + maxPlayers + " players";
+                if (isHost && myJoinCode.Length > 0)
+                    info += "\nFriends join code: " + myJoinCode;
+                foreach (Peer p in peers.Values)
+                    info += "\n• " + p.Name + " — world " + p.World +
+                            (p.Zone == 1 ? " (space)" : " (planet)");
+                if (sessionInfoLabel.text != info) sessionInfoLabel.text = info;
+            }
+            // Public-games list: rebuild only when it changes.
+            string signature = "";
+            foreach (PublicGame g in publicGames)
+                signature += g.HostName + "|" + g.ModeValue + "|" + g.Players +
+                             "/" + g.MaxPlayers + "|" + g.EndPoint + ";";
+            if (signature != shownPublicSignature)
+            {
+                shownPublicSignature = signature;
+                if (publicListRoot != null)
+                {
+                    for (int i = publicListRoot.childCount - 1; i >= 0; i--)
+                        Destroy(publicListRoot.GetChild(i).gameObject);
+                    int shown = 0;
+                    foreach (PublicGame g in publicGames)
+                    {
+                        if (shown >= 4) break;
+                        PublicGame game = g;
+                        PageButton(publicListRoot, "PublicGame" + shown,
+                            game.HostName + " — " +
+                            (game.ModeValue == (int)Mode.EntireMap ? "WHOLE MAP" : "SINGLE PLANET") +
+                            " — " + game.Players + "/" + game.MaxPlayers + "  [JOIN]",
+                            18, 0f, 72f - shown * 48f, 450f, 44f,
+                            delegate { Join(game.EndPoint); RefreshPage(true); });
+                        shown++;
+                    }
+                }
+                if (publicEmptyLabel != null)
+                    publicEmptyLabel.gameObject.SetActive(publicGames.Count == 0);
+            }
         }
 
         private static string ModeName(Mode m)
