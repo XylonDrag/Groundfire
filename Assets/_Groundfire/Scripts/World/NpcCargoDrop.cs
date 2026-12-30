@@ -87,6 +87,16 @@ namespace Groundfire
         public const float AbandonRangeM = 1000f;   // beyond = gone
         private const float CollectRadiusM = 8f;
         private const float RetrySeconds = 3f;
+        // v631 perf (Jesse video 2026-12-30): hundreds of
+        // drops in a long Kaamo fight, each with crate +
+        // icon + TextMesh label + ray and a per-frame
+        // Update, drove FPS down and memory up until the
+        // game crashed. Cap live drops; over the cap a new
+        // drop merges into the nearest identical drop
+        // (commodity tons add, weapon/equipment copies
+        // stack) so no loot is lost, and only if nothing
+        // identical exists does the oldest drop expire.
+        public const int MaxActiveDrops = 72;
 
         public enum DropKind { Commodity, Weapon, Equipment }
 
@@ -121,6 +131,19 @@ namespace Groundfire
         private Transform billboard;
         private LineRenderer ray;
         private string beamId;
+        private int copies = 1;
+        private float tickAccum;
+        private float lastDist = 9999f;
+        private bool homingNow;
+        private float fitCheckAt;
+        private bool fitCached;
+        private GameObject billboardObj;
+        private static Camera cachedCam;
+        private static float cachedCamUntil;
+        private static readonly System.Collections.Generic.Dictionary<Color, Material> crateMats =
+            new System.Collections.Generic.Dictionary<Color, Material>();
+        private static readonly System.Collections.Generic.Dictionary<string, Material> rayMats =
+            new System.Collections.Generic.Dictionary<string, Material>();
 
         private static readonly List<NpcCargoDrop> active =
             new List<NpcCargoDrop>();
@@ -291,6 +314,53 @@ namespace Groundfire
             DropKind kind, int tons, CommodityId commodityId,
             string id, string name, Sprite icon, Color tint)
         {
+            if (active.Count >= MaxActiveDrops)
+            {
+                NpcCargoDrop merge = null;
+                float best = float.MaxValue;
+                for (int i = 0; i < active.Count; i++)
+                {
+                    NpcCargoDrop d = active[i];
+                    if (d == null || d.resolved || d.Kind != kind)
+                    {
+                        continue;
+                    }
+                    bool same = kind == DropKind.Commodity
+                        ? d.commodity == commodityId
+                        : d.itemId == id;
+                    if (!same) continue;
+                    float dd = (d.transform.position - position)
+                        .sqrMagnitude;
+                    if (dd < best) { best = dd; merge = d; }
+                }
+                if (merge != null)
+                {
+                    if (kind == DropKind.Commodity)
+                    {
+                        merge.Tons += tons;
+                    }
+                    else
+                    {
+                        merge.copies++;
+                        merge.Tons = merge.copies
+                            * EconomyManager.CargoTonsPerItem;
+                    }
+                    merge.life = LifeSeconds;
+                    merge.RefreshLabel();
+                    return merge;
+                }
+                // Nothing identical to merge into: expire the
+                // oldest drop so memory/FPS stay bounded.
+                for (int i = 0; i < active.Count; i++)
+                {
+                    if (active[i] != null && !active[i].resolved
+                        && !active[i].homingNow)
+                    {
+                        active[i].Expire(null);
+                        break;
+                    }
+                }
+            }
             GameObject root = new GameObject("NpcCargoDrop");
             root.transform.position = position;
 
@@ -303,7 +373,12 @@ namespace Groundfire
             crate.transform.SetParent(root.transform, false);
             crate.transform.localScale = Vector3.one * 2.2f;
             Object.Destroy(crate.GetComponent<Collider>());
-            Material mat = AsteroidMining.CreateBeamMaterial(tint);
+            Material mat;
+            if (!crateMats.TryGetValue(tint, out mat) || mat == null)
+            {
+                mat = AsteroidMining.CreateBeamMaterial(tint);
+                crateMats[tint] = mat;
+            }
             if (mat != null)
             {
                 crate.GetComponent<MeshRenderer>().sharedMaterial = mat;
@@ -327,6 +402,7 @@ namespace Groundfire
             bb.transform.SetParent(root.transform, false);
             bb.transform.localPosition = new Vector3(0f, 3.2f, 0f);
             drop.billboard = bb.transform;
+            drop.billboardObj = bb;
 
             if (icon != null)
             {
@@ -366,7 +442,10 @@ namespace Groundfire
         {
             if (label != null)
             {
-                label.text = Tons + " t " + DisplayName;
+                label.text = copies > 1
+                    ? DisplayName + " x" + copies
+                        + " (" + Tons + " t)"
+                    : Tons + " t " + DisplayName;
             }
         }
 
@@ -397,6 +476,19 @@ namespace Groundfire
                 return;
             }
             float dt = Time.deltaTime;
+            // Far, non-homing drops tick at ~8 Hz instead of
+            // every frame (billboard/beam/fit checks are the
+            // per-drop cost when hundreds float at once).
+            if (lastDist > 300f && !homingNow)
+            {
+                tickAccum += dt;
+                if (tickAccum < 0.125f)
+                {
+                    return;
+                }
+                dt = tickAccum;
+                tickAccum = 0f;
+            }
             life -= dt;
             if (life <= 0f)
             {
@@ -414,6 +506,7 @@ namespace Groundfire
             }
             float dist = Vector3.Distance(transform.position,
                 ship.position);
+            lastDist = dist;
             if (dist > AbandonRangeM)
             {
                 Expire(null); // left the area: silently gone
@@ -422,8 +515,24 @@ namespace Groundfire
 
             // Billboard upright to camera; label grows a little
             // with distance so it stays readable, capped.
-            Camera cam = Camera.main;
-            if (cam != null && billboard != null)
+            // Label/icon culling: with many drops floating,
+            // only nearer billboards render (the crate cube
+            // stays visible); labels were the screen-filling
+            // mirrored text in Jesse's video.
+            bool showBillboard = dist < 450f
+                && (active.Count <= 40 || dist < 220f);
+            if (billboardObj != null
+                && billboardObj.activeSelf != showBillboard)
+            {
+                billboardObj.SetActive(showBillboard);
+            }
+            if (cachedCam == null || Time.time >= cachedCamUntil)
+            {
+                cachedCam = Camera.main;
+                cachedCamUntil = Time.time + 1f;
+            }
+            Camera cam = cachedCam;
+            if (showBillboard && cam != null && billboard != null)
             {
                 billboard.rotation = Quaternion.LookRotation(
                     billboard.position - cam.transform.position,
@@ -454,7 +563,13 @@ namespace Groundfire
                 // near the top of the screen. The crate keeps
                 // floating; freeing space lets the beam take
                 // it on a later frame.
-                bool cargoRefused = !CanFitInCargo();
+                if (Time.time >= fitCheckAt)
+                {
+                    fitCached = CanFitInCargo();
+                    fitCheckAt = Time.time + 0.2f
+                        + (GetInstanceID() & 15) * 0.0125f;
+                }
+                bool cargoRefused = !fitCached;
                 if (cargoRefused && retryTimer <= 0f
                     && InBeamArc(ship, beamId))
                 {
@@ -524,8 +639,9 @@ namespace Groundfire
             transform.Rotate(Vector3.up, 30f * dt, Space.Self);
             // Build #450: no ray either while the beam is
             // refusing a full cargo — nothing is drawn in.
+            homingNow = homing;
             UpdateRay(homing || (beam != null && lockTimer > 0f
-                && CanFitInCargo()), ship);
+                && fitCached), ship);
         }
 
         private bool InBeamArc(Transform ship, string id)
@@ -560,8 +676,16 @@ namespace Groundfire
                 ray = rayObj.AddComponent<LineRenderer>();
                 ray.positionCount = 2;
                 ray.useWorldSpace = true;
-                ray.material = AsteroidMining.CreateBeamMaterial(
-                    AsteroidMining.TractorBeamRayColor(beamId));
+                string rayKey = beamId ?? "";
+                Material rayMat;
+                if (!rayMats.TryGetValue(rayKey, out rayMat)
+                    || rayMat == null)
+                {
+                    rayMat = AsteroidMining.CreateBeamMaterial(
+                        AsteroidMining.TractorBeamRayColor(beamId));
+                    rayMats[rayKey] = rayMat;
+                }
+                ray.material = rayMat;
             }
             float width = AsteroidMining.TractorBeamRayWidth(beamId);
             ray.startWidth = width;
@@ -712,9 +836,13 @@ namespace Groundfire
                 Toast(CargoRefusalMessage());
                 return;
             }
-            bool owned = Kind == DropKind.Weapon
-                ? WeaponLoadoutStore.Own(itemId)
-                : EquipmentLoadoutStore.Own(itemId);
+            bool owned = true;
+            for (int i = 0; i < copies && owned; i++)
+            {
+                owned = Kind == DropKind.Weapon
+                    ? WeaponLoadoutStore.Own(itemId)
+                    : EquipmentLoadoutStore.Own(itemId);
+            }
             if (!owned)
             {
                 retryTimer = RetrySeconds;
@@ -724,8 +852,11 @@ namespace Groundfire
             // hold at 1 t (v581, EconomyManager ledger)
             // — CargoUsed, the HUD count and every capacity
             // check reflect it from this moment.
-            economy.AddLootedCargo(Kind == DropKind.Weapon,
-                itemId, EconomyManager.CargoTonsPerItem);
+            for (int i = 0; i < copies; i++)
+            {
+                economy.AddLootedCargo(Kind == DropKind.Weapon,
+                    itemId, EconomyManager.CargoTonsPerItem);
+            }
             Toast("Tractor beam recovered " + DisplayName
                 + " (" + Tons + " t) — in your cargo ("
                 + CargoUsedTons() + "/" + CargoCapacityTons()

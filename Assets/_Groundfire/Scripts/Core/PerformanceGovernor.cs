@@ -58,6 +58,8 @@ namespace Groundfire
         private int sampleFrames;
         private float cooldownUntil;
         private int headroomWindows;
+        private float nextMemCheckAt;
+        private float nextMemReliefAt;
 
         [RuntimeInitializeOnLoadMethod(
             RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -173,7 +175,8 @@ namespace Groundfire
                 // Severe shortfall (Jesse video 2026-12-28:
                 // 11-31 fps): drop two rungs at once and
                 // re-check sooner instead of ~15 s to bottom.
-                int steps = fps < floorFps * 0.6f ? 2 : 1;
+                int steps = fps < 25f ? 4
+                    : fps < floorFps * 0.6f ? 2 : 1;
                 ladderLevel = Mathf.Min(ladderLevel + steps,
                     LadderScale.Length - 1);
                 headroomWindows = 0;
@@ -209,6 +212,26 @@ namespace Groundfire
             else
             {
                 headroomWindows = 0;
+            }
+            // v631 (Jesse video 2026-12-30): long high-
+            // activity fights eventually crashed. If the
+            // managed heap grows large, unload unused assets
+            // and collect, at most once per 30 s, so memory
+            // is reclaimed before the OS kills the game.
+            if (Time.unscaledTime >= nextMemCheckAt)
+            {
+                nextMemCheckAt = Time.unscaledTime + 5f;
+                long heap = System.GC.GetTotalMemory(false);
+                if (heap > 700L * 1024L * 1024L
+                    && Time.unscaledTime >= nextMemReliefAt)
+                {
+                    nextMemReliefAt = Time.unscaledTime + 30f;
+                    Debug.Log("[Performance] heap "
+                        + (heap / (1024 * 1024))
+                        + " MB: unloading unused assets");
+                    Resources.UnloadUnusedAssets();
+                    System.GC.Collect();
+                }
             }
         }
     }

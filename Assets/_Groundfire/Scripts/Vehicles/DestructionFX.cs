@@ -79,6 +79,22 @@ namespace Groundfire
         private readonly List<Puff> embers = new List<Puff>();
         private readonly List<Flash> flashes = new List<Flash>();
         private readonly List<Chunk> debris = new List<Chunk>();
+        // v631 perf (Jesse video 2026-12-30): every death
+        // built ~86 transparent spheres + a point light +
+        // 4 fresh materials; a dozen simultaneous deaths =
+        // 1,000+ overdrawing spheres. Materials and a
+        // low-poly sphere mesh are now shared, puff counts
+        // scale down as concurrent explosions rise, lights
+        // are capped, and flash shells are size-capped.
+        private static int activeFx;
+        private static Material sharedFlame, sharedSmoke,
+            sharedEmber, sharedDebris;
+        private static Mesh lowSphere;
+        private int flameN = FlameCount, smokeN = SmokeCount,
+            emberN = EmberCount, debrisN = DebrisCount;
+        private bool allowLight = true;
+        private float cullCheckAt;
+        private bool renderersOn = true;
         private static readonly float[] SecondaryTimes =
             { Secondary1, Secondary2, Secondary3, Secondary4 };
 
@@ -114,6 +130,24 @@ namespace Groundfire
             fx.size = size;
             fx.burnSeconds = burn;
             fx.onVanish = onVanish;
+            int concurrent = activeFx;
+            if (concurrent >= 10)
+            {
+                fx.flameN = 6; fx.smokeN = 4;
+                fx.emberN = 8; fx.debrisN = 6;
+                fx.allowLight = false;
+            }
+            else if (concurrent >= 6)
+            {
+                fx.flameN = 14; fx.smokeN = 9;
+                fx.emberN = 16; fx.debrisN = 10;
+                fx.allowLight = false;
+            }
+            else if (concurrent >= 3)
+            {
+                fx.flameN = 20; fx.smokeN = 13;
+                fx.emberN = 24; fx.debrisN = 14;
+            }
             fx.Build();
             return burn;
         }
@@ -151,32 +185,43 @@ namespace Groundfire
 
         private void Build()
         {
-            flameMat = MakeMaterial(true);
-            smokeMat = MakeMaterial(false);
-            emberMat = MakeMaterial(true);
-            debrisMat = MakeMaterial(false);
+            activeFx++;
+            if (sharedFlame == null)
+            {
+                sharedFlame = MakeMaterial(true);
+                sharedSmoke = MakeMaterial(false);
+                sharedEmber = MakeMaterial(true);
+                sharedDebris = MakeMaterial(false);
+            }
+            flameMat = sharedFlame;
+            smokeMat = sharedSmoke;
+            emberMat = sharedEmber;
+            debrisMat = sharedDebris;
 
-            for (int i = 0; i < FlameCount; i++)
+            for (int i = 0; i < flameN; i++)
             {
                 flames.Add(MakePuff(PrimitiveType.Sphere, flameMat));
                 RespawnFlame(flames[i], true);
             }
-            for (int i = 0; i < SmokeCount; i++)
+            for (int i = 0; i < smokeN; i++)
             {
                 smokes.Add(MakePuff(PrimitiveType.Sphere, smokeMat));
                 RespawnSmoke(smokes[i], true);
             }
-            for (int i = 0; i < EmberCount; i++)
+            for (int i = 0; i < emberN; i++)
             {
                 embers.Add(MakePuff(PrimitiveType.Sphere, emberMat));
                 RespawnEmber(embers[i], Vector3.zero, 0.45f, true);
             }
 
+            if (allowLight)
+            {
             fireLight = gameObject.AddComponent<Light>();
             fireLight.type = LightType.Point;
             fireLight.color = new Color(1f, 0.55f, 0.18f);
             fireLight.range = Mathf.Max(18f, size * 2.2f);
             fireLight.intensity = 5f;
+            }
 
             // Ignition: the killing hit blows a first fireball out
             // of the hull, then the fire takes hold.
@@ -209,13 +254,84 @@ namespace Groundfire
             return mat;
         }
 
+        private static Mesh LowSphere()
+        {
+            if (lowSphere != null) return lowSphere;
+            // Icosphere (subdiv 1, 80 tris) vs Unity sphere
+            // (~1,000 tris): puffs are soft transparent
+            // blobs, facets are invisible at their alpha.
+            float t = (1f + Mathf.Sqrt(5f)) / 2f;
+            Vector3[] v =
+            {
+                new Vector3(-1, t, 0), new Vector3(1, t, 0),
+                new Vector3(-1, -t, 0), new Vector3(1, -t, 0),
+                new Vector3(0, -1, t), new Vector3(0, 1, t),
+                new Vector3(0, -1, -t), new Vector3(0, 1, -t),
+                new Vector3(t, 0, -1), new Vector3(t, 0, 1),
+                new Vector3(-t, 0, -1), new Vector3(-t, 0, 1),
+            };
+            for (int i = 0; i < v.Length; i++)
+                v[i] = v[i].normalized * 0.5f;
+            int[] f =
+            {
+                0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11,
+                1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
+                3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9,
+                4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1,
+            };
+            List<Vector3> verts = new List<Vector3>(v);
+            List<int> tris = new List<int>();
+            Dictionary<long, int> mid =
+                new Dictionary<long, int>();
+            System.Func<int, int, int> midpoint = (a, b) =>
+            {
+                long key = a < b
+                    ? ((long)a << 32) | (uint)b
+                    : ((long)b << 32) | (uint)a;
+                int idx;
+                if (mid.TryGetValue(key, out idx)) return idx;
+                Vector3 m = ((verts[a] + verts[b]) * 0.5f)
+                    .normalized * 0.5f;
+                idx = verts.Count;
+                verts.Add(m);
+                mid[key] = idx;
+                return idx;
+            };
+            for (int i = 0; i < f.Length; i += 3)
+            {
+                int a = f[i], b = f[i + 1], c = f[i + 2];
+                int ab = midpoint(a, b), bc = midpoint(b, c),
+                    ca = midpoint(c, a);
+                tris.AddRange(new[]
+                    { a, ab, ca, b, bc, ab, c, ca, bc,
+                      ab, bc, ca });
+            }
+            lowSphere = new Mesh();
+            lowSphere.vertices = verts.ToArray();
+            lowSphere.triangles = tris.ToArray();
+            lowSphere.RecalculateNormals();
+            lowSphere.RecalculateBounds();
+            return lowSphere;
+        }
+
         private Puff MakePuff(PrimitiveType type, Material mat)
         {
-            GameObject go = GameObject.CreatePrimitive(type);
-            Collider col = go.GetComponent<Collider>();
-            if (col != null)
+            GameObject go;
+            if (type == PrimitiveType.Sphere)
             {
-                Destroy(col);
+                go = new GameObject("Puff");
+                go.AddComponent<MeshFilter>().sharedMesh =
+                    LowSphere();
+                go.AddComponent<MeshRenderer>();
+            }
+            else
+            {
+                go = GameObject.CreatePrimitive(type);
+                Collider col = go.GetComponent<Collider>();
+                if (col != null)
+                {
+                    Destroy(col);
+                }
             }
             go.transform.SetParent(transform, false);
             Renderer r = go.GetComponent<Renderer>();
@@ -291,13 +407,10 @@ namespace Groundfire
         private void SpawnFlash(Vector3 localPos, float maxScale,
             float life, bool flat, Color colour)
         {
-            GameObject go = GameObject.CreatePrimitive(
-                PrimitiveType.Sphere);
-            Collider col = go.GetComponent<Collider>();
-            if (col != null)
-            {
-                Destroy(col);
-            }
+            GameObject go = new GameObject("Flash");
+            go.AddComponent<MeshFilter>().sharedMesh =
+                LowSphere();
+            go.AddComponent<MeshRenderer>();
             go.transform.SetParent(transform, false);
             go.transform.localPosition = localPos;
             Renderer r = go.GetComponent<Renderer>();
@@ -344,11 +457,13 @@ namespace Groundfire
             // flattened shockwave shell racing out, debris chunks
             // tumbling away, and a smoke burst that lingers after
             // the vehicle itself is gone.
-            SpawnFlash(Vector3.zero, size * 3.0f, 0.55f, false,
+            SpawnFlash(Vector3.zero,
+                Mathf.Min(size * 3.0f, 90f), 0.55f, false,
                 new Color(1f, 0.80f, 0.42f));
             SpawnFlash(Vector3.zero, size * 1.7f, 0.38f, false,
                 new Color(1f, 0.58f, 0.16f));
-            SpawnFlash(Vector3.zero, size * 4.2f, 0.70f, true,
+            SpawnFlash(Vector3.zero,
+                Mathf.Min(size * 4.2f, 120f), 0.70f, true,
                 new Color(1f, 0.62f, 0.28f, 0.55f));
             for (int i = 0; i < embers.Count; i++)
             {
@@ -361,7 +476,7 @@ namespace Groundfire
                 smokes[i].Vel *= 1.7f;
                 smokes[i].BaseScale *= 1.6f;
             }
-            for (int i = 0; i < DebrisCount; i++)
+            for (int i = 0; i < debrisN; i++)
             {
                 Puff p = MakePuff(PrimitiveType.Cube, debrisMat);
                 p.T.localPosition = HullPoint(0.7f);
@@ -422,6 +537,26 @@ namespace Groundfire
                 transform.position = target.position + centreOffset;
             }
 
+            // Far explosions: hide puffs entirely (timeline
+            // and onVanish still run).
+            if (Time.time >= cullCheckAt)
+            {
+                cullCheckAt = Time.time + 0.25f;
+                Camera cam = Camera.main;
+                bool on = cam == null
+                    || (cam.transform.position - transform.position)
+                        .sqrMagnitude < 700f * 700f;
+                if (on != renderersOn)
+                {
+                    renderersOn = on;
+                    Renderer[] rs =
+                        GetComponentsInChildren<Renderer>();
+                    for (int i = 0; i < rs.Length; i++)
+                        rs[i].enabled = on;
+                    if (fireLight != null)
+                        fireLight.enabled = on;
+                }
+            }
             float burnT = Mathf.Clamp01(elapsed / burnSeconds);
             if (!vanished)
             {
@@ -569,10 +704,9 @@ namespace Groundfire
 
         private void OnDestroy()
         {
-            if (flameMat != null) Destroy(flameMat);
-            if (smokeMat != null) Destroy(smokeMat);
-            if (emberMat != null) Destroy(emberMat);
-            if (debrisMat != null) Destroy(debrisMat);
+            // Materials/mesh are shared statics now — never
+            // destroyed per explosion.
+            activeFx = Mathf.Max(0, activeFx - 1);
         }
     }
 }
