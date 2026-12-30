@@ -264,6 +264,7 @@ namespace Groundfire
                 case VehicleId.BatmanForeverBatmobile: return 6.85f;
                 case VehicleId.BatmanAndRobinBatmobile: return 6.85f;
                 case VehicleId.ArkhamKnightBatmobile: return 6.85f;
+                case VehicleId.BatmanAnimatedSeriesBatmobile: return 6.85f;
                 // Build #445 (v437): X-Wing T-65B 12.50 m
                 // (canonical length, Jewel's call) — above
                 // the 6.85 m Atlas Gold floor, default 1.0x.

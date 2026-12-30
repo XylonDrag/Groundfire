@@ -870,7 +870,9 @@ namespace Groundfire
         // v623 Jesse supplied, credited Jesse; clear bat/generic wheel symbol, top black.
         BatmanAndRobinBatmobile = 657,
         // v625 Jesse supplied, credited Jesse.
-        ArkhamKnightBatmobile = 658 }
+        ArkhamKnightBatmobile = 658,
+        // v626 Jesse supplied, credited Jesse.
+        BatmanAnimatedSeriesBatmobile = 659 }
 
     public static class WorldData
     {
