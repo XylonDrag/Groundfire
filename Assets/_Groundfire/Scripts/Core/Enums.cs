@@ -872,7 +872,9 @@ namespace Groundfire
         // v625 Jesse supplied, credited Jesse.
         ArkhamKnightBatmobile = 658,
         // v626 Jesse supplied, credited Jesse.
-        BatmanAnimatedSeriesBatmobile = 659 }
+        BatmanAnimatedSeriesBatmobile = 659,
+        // v627 Jesse supplied, credited Jesse.
+        BatfleckBatmobile = 660 }
 
     public static class WorldData
     {

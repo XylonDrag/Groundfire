@@ -2357,6 +2357,10 @@ namespace Groundfire
                     // v623: stats PROPOSED (Jewel's calls) — Batman and Robin Batmobile, 6.85 m, hero coupe.
                     return new VehicleData(VehicleId.BatmanAndRobinBatmobile, "Batman and Robin Batmobile",
                         75000, 68f, 44f, 1.8f, 900f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.BatfleckBatmobile:
+                    // v627: stats PROPOSED (Jewel's calls) — Batfleck Batmobile, 6.85 m, armored hero coupe.
+                    return new VehicleData(VehicleId.BatfleckBatmobile, "Batfleck Batmobile",
+                        85000, 74f, 50f, 2.2f, 1100f, 6, "Heavy MG", 14f, 6f);
                 case VehicleId.BatmanAnimatedSeriesBatmobile:
                     // v626: stats PROPOSED (Jewel's calls) — Batman Animated Series Batmobile, 6.85 m, long low animated hero coupe.
                     return new VehicleData(VehicleId.BatmanAnimatedSeriesBatmobile, "Batman Animated Series Batmobile",
