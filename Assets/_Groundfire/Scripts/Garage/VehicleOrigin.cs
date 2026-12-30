@@ -340,6 +340,7 @@ namespace Groundfire
                 case VehicleId.TumblerCanon:
                 case VehicleId.BatmanForeverBatmobile:
                 case VehicleId.BatmanAndRobinBatmobile:
+                case VehicleId.ArkhamKnightBatmobile:
                     return true;
                 default:
                     return false;

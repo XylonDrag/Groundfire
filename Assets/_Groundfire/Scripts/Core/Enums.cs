@@ -868,7 +868,9 @@ namespace Groundfire
         // symbol on blue hub, blue light at very top removed.
         BatmanForeverBatmobile = 656,
         // v623 Jesse supplied, credited Jesse; clear bat/generic wheel symbol, top black.
-        BatmanAndRobinBatmobile = 657 }
+        BatmanAndRobinBatmobile = 657,
+        // v625 Jesse supplied, credited Jesse.
+        ArkhamKnightBatmobile = 658 }
 
     public static class WorldData
     {
