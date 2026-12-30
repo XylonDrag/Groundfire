@@ -2353,6 +2353,10 @@ namespace Groundfire
                     // v622: stats PROPOSED (Jewel's calls) — Batman Forever Batmobile, 6.85 m min-scale rule, hero coupe.
                     return new VehicleData(VehicleId.BatmanForeverBatmobile, "Batman Forever Batmobile",
                         75000, 68f, 44f, 1.8f, 900f, 6, "Heavy MG", 14f, 6f);
+                case VehicleId.BatmanAndRobinBatmobile:
+                    // v623: stats PROPOSED (Jewel's calls) — Batman and Robin Batmobile, 6.85 m, hero coupe.
+                    return new VehicleData(VehicleId.BatmanAndRobinBatmobile, "Batman and Robin Batmobile",
+                        75000, 68f, 44f, 1.8f, 900f, 6, "Heavy MG", 14f, 6f);
                 case VehicleId.SurferBoyPizzaVan:
                     // v601 (Jesse, 2026-12-28): stats PROPOSED (Jewel's calls) — Surfer Boy Pizza Van supplied by Jesse, retextured to his reference, 6.85 m min-scale rule, ground pizza van. Idea by Sarah. Purchase only on the Stranger Things planet (GarageStock).
                     return new VehicleData(VehicleId.SurferBoyPizzaVan, "Surfer Boy Pizza Van",

@@ -1423,6 +1423,12 @@ namespace Groundfire
                 // v622 Jesse supplied, credited Jesse; clear bat symbol each wheel, top blue removed. Nose +Z, bounds 2.71 W x 1.88 H x 6.85 L m.
                 rearExhaust = BuildDownloadedVehicle377(root, hp, "BatmanForeverBatmobile", "BatmanForeverBatmobile", 0.00343454f, 0.94f, 2.71f, 1.88f, 6.85f, exhaustSettings, 0.30f);
             }
+            else if (id == VehicleId.BatmanAndRobinBatmobile)
+            {
+                frontZ = 3.425f;
+                // v623 Jesse supplied, credited Jesse. Nose +Z, bounds 2.84 W x 2.09 H x 6.85 L m.
+                rearExhaust = BuildDownloadedVehicle377(root, hp, "BatmanAndRobinBatmobile", "BatmanAndRobinBatmobile", 0.00343454f, 1.045f, 2.84f, 2.09f, 6.85f, exhaustSettings, 0.30f);
+            }
             else if (id == VehicleId.SurferBoyPizzaVan)
             {
                 frontZ = 3.425f;
