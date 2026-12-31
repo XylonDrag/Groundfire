@@ -4409,12 +4409,23 @@ namespace Groundfire
         /// </summary>
         private void PickSpaceRoamTarget()
         {
-            float centreX = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).x;
-            float centreZ = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).z;
+            WorldId world = WorldData.WorldForX(transform.position.x);
+            float centreX = JumpGateSystem.StationPositionFor(world).x;
+            float centreZ = JumpGateSystem.StationPositionFor(world).z;
+            // v658 (Jesse): Void space NPCs spawn closer to
+            // the station (NpcSpawner.PickSpacePoint +-300 m)
+            // and roam there too, so they stay in the
+            // station's neighbourhood instead of drifting
+            // back out to +-800 m. The hard ClampWorldX/Z
+            // movement box stays +-800 m, so a hostile Void
+            // ship can still chase the player away from the
+            // station in combat.
+            float halfX = world == WorldId.Void ? 300f : SpaceRoamHalfX;
+            float halfZ = world == WorldId.Void ? 300f : SpaceRoamHalfZ;
             orbitRoamTarget = new Vector3(
-                centreX + UnityEngine.Random.Range(-SpaceRoamHalfX, SpaceRoamHalfX),
+                centreX + UnityEngine.Random.Range(-halfX, halfX),
                 UnityEngine.Random.Range(SpaceRoamMinY, SpaceRoamMaxY),
-                centreZ + UnityEngine.Random.Range(-SpaceRoamHalfZ, SpaceRoamHalfZ));
+                centreZ + UnityEngine.Random.Range(-halfZ, halfZ));
             hasOrbitRoamTarget = true;
         }
 

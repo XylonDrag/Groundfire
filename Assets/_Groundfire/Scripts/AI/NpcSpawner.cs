@@ -5877,21 +5877,27 @@ namespace Groundfire
             Vector3 playerPosition = PlayerPosition();
             float centreX = JumpGateSystem.StationPositionFor(World).x;
             float centreZ = JumpGateSystem.StationPositionFor(World).z;
+            // v658 (Jesse): all Void NPCs in the Void System
+            // space area spawn closer to the space station --
+            // +-300 m box around it instead of +-800 m (300 m
+            // is Jewel's call; still >=150 m from the player
+            // below). Other worlds keep +-800 m.
+            float half = World == WorldId.Void ? 300f : 800f;
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 Vector3 point = new Vector3(
-                    centreX + UnityEngine.Random.Range(-800f, 800f),
+                    centreX + UnityEngine.Random.Range(-half, half),
                     UnityEngine.Random.Range(200f, 300f),
-                    centreZ + UnityEngine.Random.Range(-800f, 800f));
+                    centreZ + UnityEngine.Random.Range(-half, half));
                 if (Vector3.Distance(point, playerPosition) >= MinSpawnDistanceFromPlayer)
                 {
                     return point;
                 }
             }
             Vector3 fallback = new Vector3(
-                centreX + UnityEngine.Random.Range(-800f, 800f),
+                centreX + UnityEngine.Random.Range(-half, half),
                 UnityEngine.Random.Range(200f, 300f),
-                centreZ + UnityEngine.Random.Range(-800f, 800f));
+                centreZ + UnityEngine.Random.Range(-half, half));
             Vector3 flat = fallback - new Vector3(playerPosition.x, 0f, playerPosition.z);
             if (flat.sqrMagnitude < 0.01f)
             {
@@ -5899,8 +5905,8 @@ namespace Groundfire
             }
             fallback = new Vector3(playerPosition.x, 0f, playerPosition.z)
                 + flat.normalized * (MinSpawnDistanceFromPlayer + 50f);
-            fallback.x = Mathf.Clamp(fallback.x, centreX - 800f, centreX + 800f);
-            fallback.z = Mathf.Clamp(fallback.z, centreZ - 800f, centreZ + 800f);
+            fallback.x = Mathf.Clamp(fallback.x, centreX - half, centreX + half);
+            fallback.z = Mathf.Clamp(fallback.z, centreZ - half, centreZ + half);
             fallback.y = Mathf.Clamp(fallback.y, 200f, 300f);
             return fallback;
         }
