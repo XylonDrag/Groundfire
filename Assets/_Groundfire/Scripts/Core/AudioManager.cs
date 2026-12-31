@@ -840,6 +840,24 @@ namespace Groundfire
                     "Audio/IndependenceDayBattle");
             return id4BattleClip;
         }
+        // v659 (Jesse, 2026-12-31): his supplied Independence
+        // Day "Beginning" intro (2:05, moon plaque opening)
+        // plays BEFORE the first song in the Black Hole
+        // system — once per entry, then the main theme
+        // (Id4MainClip) loops as before. Leaving the system
+        // resets it, so re-entering replays the intro.
+        // Non-looping playlist-style clip: UpdateMusic
+        // advances to the main theme when it ends.
+        private AudioClip id4IntroClip;
+        private bool blackHoleIntroPlayed;
+        private float blackHoleIntroStartedAt;
+        private AudioClip Id4IntroClip()
+        {
+            if (id4IntroClip == null)
+                id4IntroClip = Resources.Load<AudioClip>(
+                    "Audio/IndependenceDayBeginning");
+            return id4IntroClip;
+        }
         private AudioClip Gof2FactionClip(string name)
         {
             AudioClip clip;
@@ -3744,6 +3762,23 @@ namespace Groundfire
                 + (JumpGateSystem.IsInSpace ? " space" : " surface")
                 + " vol " + musicSource.volume.ToString("0.00")
                 + (musicSource.isPlaying ? " playing" : " STOPPED");
+            // v659 (Jesse): Black Hole intro advance — the
+            // intro ended naturally (non-looping, full length
+            // elapsed, same guard shape as the playlist
+            // advances below): mark it played and hand off
+            // to the main theme, which then loops.
+            if (!switchingMusic && desired != null
+                && id4IntroClip != null && desired == id4IntroClip
+                && musicSource.clip == desired
+                && GameManager.CurrentWorld == WorldId.BlackHole
+                && !musicSource.isPlaying
+                && Time.realtimeSinceStartup - blackHoleIntroStartedAt
+                    >= desired.length - 1f)
+            {
+                blackHoleIntroPlayed = true;
+                AudioClip main = Id4MainClip();
+                if (main != null) desired = main;
+            }
             // 2026-12-15 (Jesse, build #394): Dune playlist
             // advance — the current playlist track ended
             // naturally (not looping, no longer playing, and it
@@ -3940,6 +3975,7 @@ namespace Groundfire
                     armageddonTrackStartedAt = Time.realtimeSinceStartup;
                     starWarsTrackStartedAt = Time.realtimeSinceStartup;
                     imperialTrackStartedAt = Time.realtimeSinceStartup;
+                    blackHoleIntroStartedAt = Time.realtimeSinceStartup;
                     musicSource.Play();
                     switchingMusic = false;
                 }
@@ -4514,6 +4550,13 @@ namespace Groundfire
 
         private AudioClip DesiredMusicClip()
         {
+            // v659: outside the Black Hole system the intro
+            // re-arms, so the next entry plays it again
+            // before the main theme.
+            if (GameManager.CurrentWorld != WorldId.BlackHole)
+            {
+                blackHoleIntroPlayed = false;
+            }
             // 2026-12-23 (Jesse, build #511): docked at a
             // Terran or Midorian (Mido) space station, his
             // "Station Quiet" track is the station music —
@@ -4548,6 +4591,14 @@ namespace Groundfire
             }
             if (GameManager.CurrentWorld == WorldId.BlackHole)
             {
+                // v659 (Jesse): intro first, then the main
+                // theme. If the intro clip is missing, fall
+                // straight to the main theme as before.
+                if (!blackHoleIntroPlayed)
+                {
+                    AudioClip intro = Id4IntroClip();
+                    if (intro != null) return intro;
+                }
                 AudioClip main = Id4MainClip();
                 if (main != null) return main;
             }
@@ -5412,7 +5463,8 @@ namespace Groundfire
         /// these instead of the source looping.</summary>
         private bool IsPlaylistClip(AudioClip clip)
         {
-            return IsDuneClip(clip) || IsStrangerClip(clip) || IsEnterpriseClip(clip)
+            return (clip != null && clip == id4IntroClip)
+                || IsDuneClip(clip) || IsStrangerClip(clip) || IsEnterpriseClip(clip)
                 || IsMibClip(clip) || IsArmageddonClip(clip)
                 || IsStarWarsClip(clip) || IsImperialClip(clip);
         }
