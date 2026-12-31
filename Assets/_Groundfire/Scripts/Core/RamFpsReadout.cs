@@ -151,7 +151,7 @@ namespace Groundfire
                 "FPS " + shownFps.ToString("0")
                 + "   RAM " + Mb(allocated) + " / " + Mb(reserved) + " MB\n"
                 + "Mono " + Mb(mono) + " MB   Device " + deviceMb + " MB\n"
-                + PerformanceGovernor.RungLabel;
+                + PerformanceGovernor.RungLabel + "\n" + AudioManager.MusicDebug;
         }
 
         private static string Mb(long bytes)

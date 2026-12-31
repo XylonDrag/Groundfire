@@ -261,6 +261,10 @@ namespace Groundfire
         }
 
         public static bool IsCreated { get { return instance != null; } }
+        // v647: readout-visible music state (Jesse: default AI
+        // music instead of faction track) so the exact clip
+        // the game selected can be seen on the RAM/FPS readout.
+        public static string MusicDebug { get; private set; }
 
         private const int SampleRate = 22050;
 
@@ -843,6 +847,8 @@ namespace Groundfire
             {
                 clip = Resources.Load<AudioClip>("Audio/Gof2Music/" + name);
                 gof2FactionClips[name] = clip;
+                if (clip == null)
+                    Debug.LogError("[AudioManager] GoF2 music clip MISSING: Audio/Gof2Music/" + name + " — default track will play instead.");
             }
             return clip;
         }
@@ -3728,6 +3734,11 @@ namespace Groundfire
             }
             imperialWasEquipped = imperialEquipped;
             AudioClip desired = DesiredMusicClip();
+            MusicDebug = "Music " + (desired != null ? desired.name : "NULL")
+                + " world " + GameManager.CurrentWorld
+                + (JumpGateSystem.IsInSpace ? " space" : " surface")
+                + " vol " + musicSource.volume.ToString("0.00")
+                + (musicSource.isPlaying ? " playing" : " STOPPED");
             // 2026-12-15 (Jesse, build #394): Dune playlist
             // advance — the current playlist track ended
             // naturally (not looping, no longer playing, and it
@@ -5664,6 +5675,15 @@ namespace Groundfire
 
         private void EnsureMusicClips()
         {
+            // v647: preload every GoF2 faction track up front
+            // (was lazy inside the per-frame Desired poll).
+            foreach (string n in new[] { "Space_Terraner", "Space_Nivelianer",
+                "Space_Midorianer", "Space_Vossk", "Station_Terraner",
+                "Station_Nivelianer", "Station_Midorianer", "Station_Vossk",
+                "Station_Valkyrie", "Space_NoCombat_Valkyrie",
+                "Space_NoCombat_Void", "Space_Battle_Full",
+                "Supernova_GammaRaySystems" })
+                Gof2FactionClip(n);
             if (medleyClip == null)
             {
                 // 2026-11-29 fix1: Jesse's track — the 1989 Batman
