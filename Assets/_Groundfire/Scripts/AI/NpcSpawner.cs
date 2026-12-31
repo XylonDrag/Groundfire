@@ -195,6 +195,55 @@ namespace Groundfire
             return npcObject;
         }
 
+
+        /// <summary>v657 (Jesse): one pirate space-incursion
+        /// ship — a real pirate hull (PickPirateShipId), space
+        /// NPC mode, hostile from spawn. Same incursion marking
+        /// as the Void ships, so destroying it pays 500 cr.</summary>
+        public GameObject SpawnPirateIncursionNpc(Vector3 spawnPosition)
+        {
+            VehicleId id = PickPirateShipId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Pirate incursion build failed for "
+                    + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+            npcObject.name = "PirateIncursion_" + id.ToString();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+            npcAI.Setup(spawnPosition, true, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * PlayerMaxHealth());
+            npcAI.SetFaction(FactionId.Pirates);
+            npcAI.OwningSpawner = this;
+            npcAI.MarkSpaceNpc();
+            npcAI.ApplyDarkGlow(World);
+            npcAI.MarkVoidIncursion();
+            npcAI.StartHostile();
+            activeSpaceNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
+            return npcObject;
+        }
+
         /// Build #518 (Jesse 2026-12-24): one mission ship —
         /// escort freighter, pirate attacker, space-waste
         /// chunk (practice hull), stranded rescue ship.

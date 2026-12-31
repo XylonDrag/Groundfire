@@ -4452,6 +4452,66 @@ namespace Groundfire
             }
         }
 
+
+        // v657 (Jesse): pirate battle music — GoF2's pirate
+        // battle track is Space_Battle_Full (no pirate-named
+        // battle cue in FMOD_GOF2_MUSIC; battle cues are
+        // Low/Medium/Full/Void). True while a pirate space
+        // incursion is live, a hostile pirate ship is within
+        // 650 m, or a ground raider (Pirates faction) is
+        // within BattleRaiderRange. Cached 0.5 s so the
+        // every-frame DesiredMusicClip poll never scans the
+        // NPC list per frame (v652/v653 FPS work).
+        private bool pirateBattleCached;
+        private float pirateBattleNextCheckAt;
+
+        private bool PirateBattleActive()
+        {
+            if (VoidIncursion.PirateIncursionActive)
+            {
+                return true;
+            }
+            float now = Time.time;
+            if (now < pirateBattleNextCheckAt)
+            {
+                return pirateBattleCached;
+            }
+            pirateBattleNextCheckAt = now + 0.5f;
+            pirateBattleCached = false;
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                return false;
+            }
+            Vector3 player = gm.PlayerVehicle.transform.position;
+            if (RaiderSpawner.Instance != null
+                && RaiderSpawner.Instance.AnyRaiderWithin(
+                    player, BattleRaiderRange))
+            {
+                pirateBattleCached = true;
+                return true;
+            }
+            List<NpcAI> live = NpcSpawner.GetAllLiveNpcs();
+            float rangeSq = 650f * 650f;
+            for (int i = 0; i < live.Count; i++)
+            {
+                NpcAI npc = live[i];
+                if (npc == null || npc.Faction != FactionId.Pirates
+                    || !npc.IsHostile
+                    || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                if ((npc.transform.position - player).sqrMagnitude
+                    <= rangeSq)
+                {
+                    pirateBattleCached = true;
+                    break;
+                }
+            }
+            return pirateBattleCached;
+        }
+
         private AudioClip DesiredMusicClip()
         {
             // 2026-12-23 (Jesse, build #511): docked at a
@@ -4490,6 +4550,25 @@ namespace Groundfire
             {
                 AudioClip main = Id4MainClip();
                 if (main != null) return main;
+            }
+            // v657 (Jesse): pirate battle music for ALL
+            // pirate battles, pirate incursions included —
+            // Space_Battle_Full wins over faction/world and
+            // vehicle music while pirates are fighting the
+            // player (hangar, alien incursion and Black Hole
+            // above still win; Void/Void Boss/Stranger/Dune
+            // specials keep theirs).
+            {
+                WorldId pw = GameManager.CurrentWorld;
+                if (pw != WorldId.Void && pw != WorldId.VoidBoss
+                    && pw != WorldId.BlackHole
+                    && pw != WorldId.StrangerThings
+                    && !IsDuneWorld() && PirateBattleActive())
+                {
+                    AudioClip pirateBattle =
+                        Gof2FactionClip("Space_Battle_Full");
+                    if (pirateBattle != null) return pirateBattle;
+                }
             }
             // v615 (Jesse): vehicle music wins over game
             // music when vehicle music is selected. GoF2

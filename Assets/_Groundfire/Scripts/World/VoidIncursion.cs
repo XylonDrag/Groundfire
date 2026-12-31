@@ -76,6 +76,11 @@ namespace Groundfire
         public const float ShipStaggerSeconds = 0.7f;
         public const float StrafeIntervalSeconds = 1.1f;
         public const float GroundNpcDamage = 120f;
+        // v657 (Jesse): pirate space incursions.
+        public const float PirateSpawnChance = 0.30f;
+        public const int PirateShipCount = 5;
+        public const float PirateFirstMinSeconds = 30f;
+        public const float PirateFirstMaxSeconds = 60f;
 
         private static VoidIncursion instance;
 
@@ -91,6 +96,14 @@ namespace Groundfire
                     && instance.incursionStartAt >= 0f
                     && instance.incursionIsBlackHole;
             }
+        }
+
+        // v657 (Jesse): true while a pirate space incursion
+        // is live — AudioManager plays the pirate battle
+        // music (Space_Battle_Full) for its duration.
+        public static bool PirateIncursionActive
+        {
+            get { return instance != null && instance.pirateActive; }
         }
 
         public static void Ensure()
@@ -118,6 +131,15 @@ namespace Groundfire
         private readonly List<NpcAI> ships = new List<NpcAI>();
         private float nextStrafeAt;
         private int strafeIndex;
+        // v657 pirate space incursion state.
+        private bool pirateWasInSpace;
+        private WorldId pirateWorld;
+        private float pirateNextCheckAt = -1f;
+        private bool pirateActive;
+        private float pirateStartAt = -1f;
+        private int pirateShipsSpawned;
+        private Vector3 piratePos;
+        private readonly List<NpcAI> pirateShips = new List<NpcAI>();
 
         private GameObject wormholeObj;
         private readonly List<LineRenderer> rings = new List<LineRenderer>();
@@ -259,6 +281,7 @@ namespace Groundfire
                         AudioManager.SetNarrationMusicDuck(false);
                     }
                 }
+                CancelPirateSpaceIncursion();
                 UpdateTracers(now);
                 return;
             }
@@ -289,6 +312,7 @@ namespace Groundfire
                     }
                 }
                 lastWorld = GameManager.CurrentWorld;
+                CancelPirateSpaceIncursion();
                 UpdateTracers(now);
                 return;
             }
@@ -321,9 +345,14 @@ namespace Groundfire
                     }
                 }
                 lastWorld = GameManager.CurrentWorld;
+                // v657: pirate incursions run in space while
+                // the Void/Black Hole planet incursions above
+                // stay planet-only.
+                UpdatePirateSpaceIncursion(now);
                 UpdateTracers(now);
                 return;
             }
+            CancelPirateSpaceIncursion();
             bool onPlanet = OnPlanet();
             if (onPlanet && (!wasOnPlanet
                 || GameManager.CurrentWorld != lastWorld
@@ -432,6 +461,150 @@ namespace Groundfire
             // planetary announcement — Void clips for Void,
             // Unknown Alien Invasion clips for Black Hole.
             PlayAnnouncement(incursionIsBlackHole);
+        }
+
+
+        // 2026-12-31 (Jesse, v657): random PIRATE incursions in
+        // SPACE areas — "add random pirate incursions in space
+        // areas, with a 30% chance of spawning" + "Same battle
+        // music for the pirate incursions" (Space_Battle_Full,
+        // AudioManager pirate-battle branch). Roll: 30% on a
+        // check 30-60 s after entering a space area (Jewel's
+        // delay so gates are not instant ambushes), re-rolled
+        // every 4-7 min while staying in space. Excluded:
+        // main menu, docked, Dune system, Void / Void Boss
+        // (Void-only ships rule) and Black Hole space.
+        private bool PirateSpaceEligible()
+        {
+            if (!GameInProgress() || InDuneSystem()
+                || !JumpGateSystem.IsInSpace)
+            {
+                return false;
+            }
+            WorldId w = GameManager.CurrentWorld;
+            if (w == WorldId.Void || w == WorldId.VoidBoss
+                || w == WorldId.BlackHole)
+            {
+                return false;
+            }
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                return false;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private void CancelPirateSpaceIncursion()
+        {
+            pirateWasInSpace = false;
+            pirateNextCheckAt = -1f;
+            pirateActive = false;
+            pirateShipsSpawned = 0;
+            pirateShips.Clear();
+        }
+
+        private void UpdatePirateSpaceIncursion(float now)
+        {
+            if (!PirateSpaceEligible())
+            {
+                CancelPirateSpaceIncursion();
+                return;
+            }
+            bool entered = !pirateWasInSpace
+                || pirateWorld != GameManager.CurrentWorld;
+            pirateWasInSpace = true;
+            if (entered)
+            {
+                pirateWorld = GameManager.CurrentWorld;
+                pirateActive = false;
+                pirateShips.Clear();
+                pirateShipsSpawned = 0;
+                pirateNextCheckAt = now + Random.Range(
+                    PirateFirstMinSeconds, PirateFirstMaxSeconds);
+            }
+            if (pirateActive)
+            {
+                while (pirateShipsSpawned < PirateShipCount
+                    && now >= pirateStartAt + 0.6f
+                        + pirateShipsSpawned * ShipStaggerSeconds)
+                {
+                    SpawnPirateShip();
+                    pirateShipsSpawned++;
+                }
+                pirateShips.RemoveAll(s => s == null
+                    || s.CurrentState == NpcState.Dead);
+                if (pirateShipsSpawned >= PirateShipCount
+                    && pirateShips.Count == 0)
+                {
+                    pirateActive = false;
+                    pirateNextCheckAt = now + Random.Range(
+                        RepeatMinSeconds, RepeatMaxSeconds);
+                }
+                return;
+            }
+            if (pirateNextCheckAt > 0f && now >= pirateNextCheckAt)
+            {
+                if (Random.value < PirateSpawnChance)
+                {
+                    BeginPirateIncursion(now);
+                }
+                else
+                {
+                    pirateNextCheckAt = now + Random.Range(
+                        RepeatMinSeconds, RepeatMaxSeconds);
+                }
+            }
+        }
+
+        private void BeginPirateIncursion(float now)
+        {
+            GameManager gm = GameManager.Instance;
+            Vector3 player = gm.PlayerVehicle.transform.position;
+            float angle = Random.Range(0f, Mathf.PI * 2f);
+            float dist = Random.Range(260f, 360f);
+            piratePos = new Vector3(
+                player.x + Mathf.Cos(angle) * dist,
+                player.y + Random.Range(-30f, 50f),
+                player.z + Mathf.Sin(angle) * dist);
+            pirateWorld = GameManager.CurrentWorld;
+            pirateStartAt = now;
+            pirateActive = true;
+            pirateShipsSpawned = 0;
+            pirateShips.Clear();
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage(
+                    "PIRATE INCURSION — pirates are attacking in "
+                    + GalaxyTravel.DisplayName(pirateWorld)
+                    + " space!", 7f);
+            }
+        }
+
+        private void SpawnPirateShip()
+        {
+            NpcSpawner spawner = NpcSpawner.EnsureFor(pirateWorld);
+            if (spawner == null)
+            {
+                return;
+            }
+            Vector3 offset = new Vector3(
+                Random.Range(-18f, 18f), Random.Range(-8f, 8f),
+                Random.Range(-18f, 18f));
+            GameObject obj = spawner.SpawnPirateIncursionNpc(
+                piratePos + offset);
+            if (obj != null)
+            {
+                NpcAI ai = obj.GetComponent<NpcAI>();
+                if (ai != null)
+                {
+                    pirateShips.Add(ai);
+                }
+            }
         }
 
         private void PlayAnnouncement(bool blackHole)
