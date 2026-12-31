@@ -3893,12 +3893,32 @@ namespace Groundfire
         /// True while the hangar should show a GoF2 station hangar:
         /// environment Space AND this world's meshes loaded.
         /// </summary>
+
+        // v640 (Jesse): Vossk hangars use the Vossk hangar
+        // mesh/texture on the ground and in the sky too, not
+        // only at the space station.
+        private bool IsVosskHangarWorld(WorldId world)
+        {
+            return world == WorldId.Vossk || world == WorldId.Vossk2
+                || (WorldData.IsGof2World(world)
+                    && Gof2Data.StationKindFor(world)
+                        == Gof2Data.StationKind.Vossk);
+        }
+        private Transform ActiveHangarRootFor(WorldId world)
+        {
+            if (CurrentEnvironment == HangarEnvironment.Space)
+                return SpaceHangarRootFor(world);
+            if ((CurrentEnvironment == HangarEnvironment.Ground
+                    || CurrentEnvironment == HangarEnvironment.Sky)
+                && IsVosskHangarWorld(world))
+                return spaceHangarVossk;
+            return null;
+        }
         private bool SpaceHangarActive
         {
             get
             {
-                return CurrentEnvironment == HangarEnvironment.Space
-                    && SpaceHangarRootFor(GameManager.CurrentWorld) != null;
+                return ActiveHangarRootFor(GameManager.CurrentWorld) != null;
             }
         }
 
@@ -3914,7 +3934,7 @@ namespace Groundfire
             // Build 372 (Jesse): Kaamo non-space hangars show
             // the standard GLB hangar inside, like every other
             // world — no Var Hastra room or backdrop.
-            Transform root = space ? SpaceHangarRootFor(world) : null;
+            Transform root = ActiveHangarRootFor(world);
             if (hangarModel != null)
             {
                 hangarModel.gameObject.SetActive(root == null);

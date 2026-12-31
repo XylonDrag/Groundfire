@@ -11181,6 +11181,18 @@ namespace Groundfire
                 "Occular System", "Old Ones System",
                 "Aqua System", "Void System",
             }));
+            // v640 (Jesse): Void System gets its own category
+            // page on the main Galaxy Map, and stays listed
+            // where it currently is above (Shima pattern).
+            int voidIndex = GalaxySystemIndexByName("Void System");
+            if (voidIndex >= 0)
+            {
+                pages.Add(new GalaxyMapPage
+                {
+                    Title = "Void System",
+                    Systems = new int[] { voidIndex },
+                });
+            }
             // Build #403 (Jesse, 2026-12-18): Galaxy on Fire 3
             // Neox gets its own category pages (standing rule:
             // systems from another game get their own Galaxy

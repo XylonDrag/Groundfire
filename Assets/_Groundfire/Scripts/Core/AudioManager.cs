@@ -851,6 +851,30 @@ namespace Groundfire
         private static string MusicFactionKind(WorldId world)
         {
             if (world == WorldId.Kaamo) return "Nivelian";
+            // v640 (Jesse): every faction area uses its own
+            // space/hangar music. FactionBuildingKind leaves
+            // Neox Nivelian/Midorian and Extra Midorian worlds
+            // unmatched, so resolve those from their data.
+            if (WorldData.IsNeoxWorld(world))
+            {
+                string k = NeoxData.NpcKindFor(world);
+                if (k == "Nivelian" || k == "Midorian"
+                    || k == "Vossk" || k == "Terran") return k;
+                if (k == "Pirate") return "Midorian";
+            }
+            if (WorldData.IsExtraWorld(world))
+            {
+                if (ExtraData.IsPirateWorld(world)) return "Midorian";
+                switch (ExtraData.StationKindFor(world))
+                {
+                    case Gof2Data.StationKind.Vossk: return "Vossk";
+                    case Gof2Data.StationKind.Nivelian: return "Nivelian";
+                    case Gof2Data.StationKind.Midorian: return "Midorian";
+                    case Gof2Data.StationKind.Terran: return "Terran";
+                }
+            }
+            if (world == WorldId.Pirate || world == WorldId.Pirate2)
+                return "Midorian";
             return WorldMaterials.FactionBuildingKind(world);
         }
         // 2026-12-29 (Jesse, v613): he heard no GoF2 music in
@@ -3940,7 +3964,7 @@ namespace Groundfire
                 ? (gof2Playing ? MusicVolumeCruise : MusicVolumeDucked)
                 : battle ? MusicVolumeBattle : MusicVolumeCruise)
                 * GameplayMusicFactor()
-                * (gof2Playing ? 1.8f : 1f));
+                * (gof2Playing ? 2.6f : 1f));
             float k = dt > 0f ? 1f - Mathf.Exp(-2f * dt) : 1f;
             musicSource.volume = Mathf.Lerp(musicSource.volume, target, k);
         }
@@ -4384,9 +4408,16 @@ namespace Groundfire
             // GoF2 Station_Valkyrie.
             if (WorldData.WorldOf(town) == WorldId.Valkyrie)
                 return Gof2FactionClip("Station_Valkyrie");
+            // v640: a pirate hangar uses pirate (Midorian)
+            // hangar music wherever it sits; other hangars use
+            // their town world's faction.
+            string townName = town.ToString();
             string kind = town == TownId.KaamoJackpot
                 ? "Nivelian"
-                : MusicFactionKind(WorldData.WorldOf(town));
+                : (townName.Contains("Pirate")
+                    || townName.Contains("Outlaw"))
+                    ? "Midorian"
+                    : MusicFactionKind(WorldData.WorldOf(town));
             switch (kind)
             {
                 case "Terran":

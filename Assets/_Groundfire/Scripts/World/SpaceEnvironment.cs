@@ -5858,6 +5858,17 @@ namespace Groundfire
             // visibility, label billboards, crosshair lock and
             // the USE travel choice.
             UpdateNeighborPlanets();
+            // v640 (Jesse): the Vossk Battleship hull must be
+            // visible in Vossk space areas (he could dock but
+            // saw no mesh). Re-assert root/renderer visibility
+            // about twice a second while in space; ground-side
+            // hiding stays with GroundVisibility.
+            if (JumpGateSystem.IsInSpace
+                && Time.frameCount - s_battleshipVisFrame >= 30)
+            {
+                s_battleshipVisFrame = Time.frameCount;
+                EnsureVosskBattleshipVisible(GameManager.CurrentWorld);
+            }
         }
 
         private void LateUpdate()
@@ -7350,6 +7361,21 @@ namespace Groundfire
         /// <summary>Hide the Vossk Battleship hull while its hangar
         /// is open (the hangar sits at the dock centre, inside
         /// the hull); restored on LEAVE for the departure.</summary>
+        private static int s_battleshipVisFrame = -1000;
+        public static void EnsureVosskBattleshipVisible(WorldId world)
+        {
+            if (!IsVosskBattleshipArea(world)) return;
+            GameObject root = GameObject.Find(
+                "SpaceStationVosskBattleship" + WorldSuffix(world));
+            if (root == null) return;
+            if (!root.activeSelf) root.SetActive(true);
+            Renderer[] rends = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+            {
+                if (rends[i] != null && !rends[i].enabled)
+                    rends[i].enabled = true;
+            }
+        }
         public static void SetVosskBattleshipVisible(WorldId world, bool visible)
         {
             GameObject root = GameObject.Find(

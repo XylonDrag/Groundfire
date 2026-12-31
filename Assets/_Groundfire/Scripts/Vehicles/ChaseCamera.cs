@@ -1164,7 +1164,7 @@ namespace Groundfire
                 JumpGateSystem.IsInSpace ? 6000f : 2200f,
                 HullFramingScale() * 22f);
             float targetFov = Mathf.Lerp(60f, 72f, speedRatio)
-                + 18f * boostBlend;
+                + 24f * boostBlend;
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-4f * dt));
         }
 
@@ -1232,7 +1232,7 @@ namespace Groundfire
             Vector3 right = Vector3.Cross(up, fwd).normalized;
             up = Vector3.Cross(fwd, right);
             Color col = new Color(0.65f, 0.85f, 1f,
-                0.75f * boostBlend);
+                1f * boostBlend);
             for (int i = 0; i < boostLines.Length; i++)
             {
                 float a = i * 2.39996f; // golden-angle spread
@@ -1243,12 +1243,12 @@ namespace Groundfire
                 float phase = Mathf.Repeat(
                     Time.time * 1.6f + i * 0.61803f, 1f);
                 float z = Mathf.Lerp(14f, -34f, phase) * hull;
-                float len = (6f + 10f * boostBlend) * hull;
+                float len = (10f + 18f * boostBlend) * hull; // v640 stronger hyperspace
                 Vector3 head = target.position + side + fwd * z;
                 LineRenderer lr = boostLines[i];
                 lr.enabled = true;
-                lr.startWidth = 0.035f * hull;
-                lr.endWidth = 0.01f * hull;
+                lr.startWidth = 0.09f * hull;
+                lr.endWidth = 0.025f * hull;
                 lr.startColor = col;
                 lr.endColor = new Color(col.r, col.g, col.b, 0f);
                 lr.SetPosition(0, head);
