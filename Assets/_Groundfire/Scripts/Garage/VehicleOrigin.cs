@@ -296,11 +296,14 @@ namespace Groundfire
         }
 
         /// <summary>Whether a built-in vehicle is a Batman vehicle
-        /// (2026-12-04, Jesse, build #94): the 18 built-ins — the
+        /// (2026-12-04, Jesse, build #94): the 22 built-ins — the
         /// Sketchfab Batmobile, Batpod and four Tumblers, the ten
-        /// Batwings Jesse built (246–255), and the Batman Forever
-        /// (656) and Batman and Robin (657) Batmobiles Jesse
-        /// supplied 2026-12-29. Explicit enum set,
+        /// Batwings Jesse built (246–255), and the six Batmobiles
+        /// Jesse supplied 2026-12-29 (656–661: Forever, Batman
+        /// and Robin, Arkham Knight, Animated Series, Batfleck,
+        /// TNAB). Verified 2026-12-30 (v646): every Batmobile,
+        /// Batwing, Batpod and Tumbler enum is a member, and the
+        /// name catch below auto-joins future ones. Explicit enum set,
         /// not name matching: the roster is authoritative and a
         /// display-name change must not move a vehicle in or out
         /// of the category. The DeLorean is NOT here (not a Batman
@@ -610,6 +613,16 @@ namespace Groundfire
             text = text.Replace('_', ' ').Replace('-', ' ').Replace('.', ' ')
                 .Replace('/', ' ').Replace('\\', ' ');
             if (text.Contains("dark knight")) return true;
+            // v646 (Jesse, 2026-12-30): all Batmobiles show in
+            // the Batman category — long tokens match as
+            // substrings too, so a mod id/name like
+            // "batmobile1989" or "1989batmobile" (no separator
+            // for the whole-word check) still joins. Short
+            // tokens (batman/tdkr) stay whole-word below.
+            if (text.Contains("batmobile") || text.Contains("batwing")
+                || text.Contains("batjet") || text.Contains("batpod")
+                || text.Contains("batplane") || text.Contains("tumbler"))
+                return true;
             string[] words = text.Split(new char[] { ' ' },
                 System.StringSplitOptions.RemoveEmptyEntries);
             foreach (string word in words)
