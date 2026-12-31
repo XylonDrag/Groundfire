@@ -52,6 +52,8 @@ namespace Groundfire
         public static NpcAI LiveBoss { get { return s_liveBoss; } }
 
         private bool wasInSystem;
+        private float ensureTimer;
+        private bool bossAnnounced;
         private float volleyTimer;
         private readonly List<PendingBeam> pending =
             new List<PendingBeam>();
@@ -278,23 +280,43 @@ namespace Groundfire
             bool inSystem = GameManager.CurrentWorld
                     == WorldId.VoidBoss
                 && JumpGateSystem.IsInSpace;
-            if (inSystem && !wasInSystem)
+            if (inSystem)
             {
-                SpaceEnvironment.EnsureVoidBoss();
-                if (!s_defeated && s_liveBoss == null)
+                // v651 (Jesse 2026-12-31): boss was missing,
+                // only the station showed. It used to spawn
+                // ONLY on the entry edge, so a missed
+                // transition or a destroyed/culled boss left
+                // the system empty until leaving/re-entering.
+                // Now re-ensure every second while in the
+                // system: respawn whenever no live boss.
+                ensureTimer -= Time.deltaTime;
+                if (!s_defeated && ensureTimer <= 0f)
                 {
-                    SpawnBoss();
-                    if (HUD.IsCreated)
+                    ensureTimer = 1f;
+                    SpaceEnvironment.EnsureVoidBoss();
+                    if (s_liveBoss != null
+                        && !s_liveBoss.gameObject.activeInHierarchy)
                     {
-                        HUD.Instance.ShowMessage(
-                            "VOID DRAGON BOSS — 1,000,000 HP. Destroy "
-                            + "it in one battle to unlock the "
-                            + "station!", 6f);
+                        s_liveBoss.gameObject.SetActive(true);
+                    }
+                    if (s_liveBoss == null)
+                    {
+                        SpawnBoss();
+                        if (!bossAnnounced && HUD.IsCreated)
+                        {
+                            bossAnnounced = true;
+                            HUD.Instance.ShowMessage(
+                                "VOID DRAGON BOSS — 1,000,000 HP. Destroy "
+                                + "it in one battle to unlock the "
+                                + "station!", 6f);
+                        }
                     }
                 }
             }
             else if (!inSystem && wasInSystem)
             {
+                bossAnnounced = false;
+                ensureTimer = 0f;
                 // The boss resets only before the kill.
                 if (!s_defeated)
                 {
@@ -320,6 +342,7 @@ namespace Groundfire
             Vector3 spawn = station + new Vector3(900f, 80f, 0f); // #417 450 m hull
             GameObject go = VehicleBuilder.BuildVehicle(
                 VehicleId.VoidDragonBossShip, false);
+            if (go == null) return; // ensure loop retries
             go.transform.position = spawn;
             NpcAI npc = go.AddComponent<NpcAI>();
             // damagePerShot is unused (VoidBoss drives its own
