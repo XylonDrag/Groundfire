@@ -3472,7 +3472,12 @@ namespace Groundfire
             // build entirely, no retry can conjure it: that needs
             // a clean rebuild on the build machine (see the #121
             // phone test).
-            if (GameManager.CurrentWorld == WorldId.Vossk && vosskHomeworldClip == null)
+            // v655: retry on any Vossk-faction planet surface,
+            // matching the widened WorldDefaultMusicClip branch.
+            if (vosskHomeworldClip == null && !JumpGateSystem.IsInSpace
+                && (GameManager.CurrentWorld == WorldId.Vossk
+                    || GameManager.CurrentWorld == WorldId.Vossk2
+                    || MusicFactionKind(GameManager.CurrentWorld) == "Vossk"))
             {
                 vosskRetryTimer -= dt;
                 if (vosskRetryTimer <= 0f)
@@ -3481,7 +3486,7 @@ namespace Groundfire
                     vosskHomeworldClip = Resources.Load<AudioClip>("Audio/VosskHomeworldMusic");
                     if (vosskHomeworldClip == null)
                     {
-                        Debug.LogError("[AudioManager] VosskHomeworldMusic STILL missing in Vossk — the clip is not in this build (clean rebuild needed); playing the default track.");
+                        Debug.LogError("[AudioManager] VosskHomeworldMusic STILL missing on a Vossk planet — the clip is not in this build (clean rebuild needed); playing the default track.");
                     }
                     else
                     {
@@ -4991,7 +4996,26 @@ namespace Groundfire
             // JumpGateSystem use.
             // 2026-12-09 (build #307): the Vossk2 copy plays the
             // same Vossk homeworld track (theme inheritance).
-            if ((GameManager.CurrentWorld == WorldId.Vossk || GameManager.CurrentWorld == WorldId.Vossk2) && !JumpGateSystem.IsInSpace && vosskHomeworldClip != null)
+            // 2026-12-31 (Jesse, v655): "The vossk planet music
+            // should be my original music for it" — Methodic Hum
+            // is the world default on EVERY Vossk-faction planet
+            // surface/sky, not only the Vossk/Vossk2 homeworlds.
+            // This branch sits before the GoF2 battle/faction
+            // block below, so battle on a Vossk planet also keeps
+            // Methodic Hum instead of Space_Battle_Full /
+            // Space_Vossk. Vossk SPACE keeps GoF2 Space_Vossk
+            // (IsInSpace gate here; DesiredMusicClip routes space
+            // to this method's faction block) and Vossk hangars
+            // keep GoF2 Station_Vossk (HangarFactionClip wins
+            // docked, before this method). Vehicle music still
+            // wins on the surface when vehicle music is selected
+            // (this is DesiredMusicClip's tail / game-default
+            // path). If the clip is missing, fall through to the
+            // GoF2 faction track below.
+            if (!JumpGateSystem.IsInSpace && vosskHomeworldClip != null
+                && (GameManager.CurrentWorld == WorldId.Vossk
+                    || GameManager.CurrentWorld == WorldId.Vossk2
+                    || MusicFactionKind(GameManager.CurrentWorld) == "Vossk"))
             {
                 return vosskHomeworldClip;
             }
