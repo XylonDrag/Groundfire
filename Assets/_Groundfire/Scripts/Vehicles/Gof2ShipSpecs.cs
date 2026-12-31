@@ -148,8 +148,14 @@ namespace Groundfire
         /// Build #518: capital hulls are converted at the
         /// same 6 m normalization as fighters; the builder
         /// scales the body/collider by this so a freighter
-        /// reads ~48 m and a battleship ~108 m (Jewel's
-        /// calls, from GoF2 raw-size ratios).
+        /// reads ~48 m and a Terran battleship ~108 m
+        /// (Jewel's calls). v643 (Jesse): the Vossk
+        /// battleship at its Galaxy on Fire 2 scale — raw
+        /// AEM length 80,600 units vs the median GoF2
+        /// fighter's 1,403 raw units normalized to 6 m in
+        /// Groundfire, so 80,600/1,403*6 = ~345 m long
+        /// (57.44x the 6 m normalized mesh), docked
+        /// outside the Vossk station.
         public static float CapitalScale(VehicleId id)
         {
             switch (id)
@@ -160,8 +166,9 @@ namespace Groundfire
                 case VehicleId.Gof2MidorianFreighter:
                     return 8f;
                 case VehicleId.Gof2TerranBattleship:
-                case VehicleId.Gof2VosskBattleship:
                     return 18f;
+                case VehicleId.Gof2VosskBattleship:
+                    return 57.44f; // ~345 m, GoF2 raw scale
                 case VehicleId.Gof2TerranCarrier:
                     return 36f; // ~216 m long (Jewel's call)
                 default:

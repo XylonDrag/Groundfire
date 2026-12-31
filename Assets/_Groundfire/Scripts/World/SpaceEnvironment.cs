@@ -7333,8 +7333,8 @@ namespace Groundfire
         // storage / saves sharing the station twin town.
         // Vossk area = FactionBuildingKind, the one faction
         // owner (homeworlds and every Vossk-faction planet).
-        public const float VosskBattleshipDockRadius = 75f;
-        public const float VosskBattleshipExitDistance = 140f;
+        public const float VosskBattleshipDockRadius = 200f; // v643: ~345 m GoF2-scale hull, dock from outside it
+        public const float VosskBattleshipExitDistance = 240f; // v643: clear of the ~345 m hull on LEAVE
 
         private readonly System.Collections.Generic.HashSet<WorldId>
             battleshipsBuilt =
