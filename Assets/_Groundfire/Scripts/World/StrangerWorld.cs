@@ -139,12 +139,12 @@ namespace Groundfire
             Material flesh = Mat(new Color(0.32f, 0.26f, 0.22f), 0f);
             Material fleshDark = Mat(new Color(0.16f, 0.13f, 0.12f), 0f);
             Material mouth = Mat(new Color(0.55f, 0.12f, 0.12f), 0.35f);
-            Material vine = Mat(new Color(0.07f, 0.015f, 0.015f), 0.22f);
-            Material vinePale = Mat(new Color(0.16f, 0.05f, 0.045f), 0.30f);
+            Material vine = Mat(new Color(0.035f, 0.008f, 0.01f), 0.30f);
+            Material vinePale = Mat(new Color(0.22f, 0.035f, 0.035f), 0.55f);
             Material spore = Mat(new Color(0.75f, 0.74f, 0.68f), 0.25f);
             Material shadow = Mat(new Color(0.008f, 0.004f, 0.006f), 0f);
             Material basalt = Mat(new Color(0.045f, 0.035f, 0.04f), 0.04f);
-            Material pool = Mat(new Color(0.55f, 0.03f, 0.035f), 0.85f);
+            Material pool = Mat(new Color(0.72f, 0.04f, 0.045f), 1.25f);
             Material mist = Mat(new Color(0.62f, 0.58f, 0.60f, 0.16f), 0f);
             mist.SetFloat("_Surface", 1f);
             mist.SetFloat("_SrcBlend", 5f);
@@ -155,19 +155,35 @@ namespace Groundfire
 
             // Vines everywhere: creeping ground tendrils and
             // climbing strands across the land rect, seeded.
-            for (int i = 0; i < 320; i++)
+            for (int i = 0; i < 520; i++)
             {
                 float x = -2600f + (float)rng.NextDouble() * 5600f;
                 float z = -650f + (float)rng.NextDouble() * 3600f;
                 float y = GroundY(x, z);
                 if (y < 1f) continue; // land only
-                float len = 14f + (float)rng.NextDouble() * 46f;
+                float len = 22f + (float)rng.NextDouble() * 70f;
                 float yaw = (float)rng.NextDouble() * 360f;
                 Material vm = (i % 3 == 0) ? vinePale : vine;
                 Prim(root, PrimitiveType.Cylinder,
                     new Vector3(x, y + 0.35f, z),
-                    new Vector3(1.15f, len * 0.5f, 1.15f),
+                    new Vector3(1.9f, len * 0.5f, 1.9f),
                     new Vector3(90f, yaw, 0f), vm, "VineGround");
+                // Branching tendrils so the vines read as one
+                // black-red network webbing the whole planet
+                // (Jesse reference image 2026-12-30), not
+                // scattered sticks.
+                for (int b = 0; b < 2; b++)
+                {
+                    float bl = len * (0.35f + (float)rng.NextDouble() * 0.4f);
+                    float byaw = yaw + ((float)rng.NextDouble() * 110f - 55f);
+                    float off = (float)rng.NextDouble() * len * 0.5f;
+                    float rad = yaw * Mathf.Deg2Rad;
+                    Prim(root, PrimitiveType.Cylinder,
+                        new Vector3(x + Mathf.Sin(rad) * off, y + 0.3f,
+                            z + Mathf.Cos(rad) * off),
+                        new Vector3(1.1f, bl * 0.5f, 1.1f),
+                        new Vector3(90f, byaw, 0f), vm, "VineBranch");
+                }
                 if (i % 2 == 0)
                 {
                     float h = 6f + (float)rng.NextDouble() * 16f;
@@ -184,7 +200,7 @@ namespace Groundfire
             // basalt spires, glowing red pools in the hollows,
             // and low pale fog banks drifting over black-red
             // vine terrain under a blood-red storm sky.
-            for (int i = 0; i < 90; i++)
+            for (int i = 0; i < 150; i++)
             {
                 float x = -2600f + (float)rng.NextDouble() * 5600f;
                 float z = -650f + (float)rng.NextDouble() * 3600f;
@@ -203,20 +219,20 @@ namespace Groundfire
                     new Vector3(w * 0.55f, h * 0.30f, w * 0.55f),
                     new Vector3(lean, 0f, lean), basalt, "SpireTip");
             }
-            for (int i = 0; i < 110; i++)
+            for (int i = 0; i < 190; i++)
             {
                 float x = -2600f + (float)rng.NextDouble() * 5600f;
                 float z = -650f + (float)rng.NextDouble() * 3600f;
                 float y = GroundY(x, z);
                 if (y < 0.5f) continue;
-                float r = 9f + (float)rng.NextDouble() * 42f;
+                float r = 14f + (float)rng.NextDouble() * 75f;
                 Prim(root, PrimitiveType.Cylinder,
                     new Vector3(x, y + 0.22f, z),
                     new Vector3(r, 0.22f, r * (0.55f + (float)rng.NextDouble() * 0.6f)),
                     new Vector3(0f, (float)rng.NextDouble() * 360f, 0f),
                     pool, "RedPool");
             }
-            for (int i = 0; i < 70; i++)
+            for (int i = 0; i < 110; i++)
             {
                 float x = -2600f + (float)rng.NextDouble() * 5600f;
                 float z = -650f + (float)rng.NextDouble() * 3600f;

@@ -2373,13 +2373,13 @@ namespace Groundfire
                 // crimson pools (feature layer), never desert sand.
                 Color[] palette = new Color[]
                 {
-                    new Color(0.075f, 0.045f, 0.05f),
-                    new Color(0.05f, 0.03f, 0.035f),
-                    new Color(0.11f, 0.05f, 0.055f),
-                    new Color(0.20f, 0.07f, 0.07f),
-                    new Color(0.42f, 0.05f, 0.06f),
-                    new Color(0.30f, 0.27f, 0.29f),
-                    new Color(0.62f, 0.045f, 0.055f),
+                    new Color(0.028f, 0.016f, 0.018f),
+                    new Color(0.02f, 0.012f, 0.014f),
+                    new Color(0.075f, 0.028f, 0.03f),
+                    new Color(0.16f, 0.045f, 0.045f),
+                    new Color(0.48f, 0.035f, 0.045f),
+                    new Color(0.24f, 0.21f, 0.23f),
+                    new Color(0.60f, 0.04f, 0.05f),
                 };
                 for (int i = 0; i < 7; i++)
                 {
@@ -2447,6 +2447,44 @@ namespace Groundfire
                         for (int layer = 0; layer < 7; layer++)
                         {
                             alphamap[z, x, layer] = solWeights[layer] * ground;
+                        }
+                        alphamap[z, x, 1] = dirtWeight;
+                    }
+                    else if (world == WorldId.StrangerThings)
+                    {
+                        // v639 (Jesse 2026-12-30, reference image):
+                        // the ENTIRE terrain is black cracked
+                        // ground webbed with black-red vines,
+                        // glowing red pools/channels in the lows
+                        // and grey mist hollows. Painted here in
+                        // the splat so it covers the whole planet,
+                        // not just scattered props: ridged noise
+                        // makes the branching vine/crack network,
+                        // broad low noise makes the red pools.
+                        float broad = ValueNoise(localX, localZ, 340f);
+                        float mid = ValueNoise(localX + 913f, localZ - 517f, 150f);
+                        float fine = ValueNoise(localX - 331f, localZ + 761f, 46f);
+                        float ridge1 = 1f - Mathf.Abs(2f * ValueNoise(localX, localZ, 210f) - 1f);
+                        float ridge2 = 1f - Mathf.Abs(2f * ValueNoise(localX + 1207f, localZ + 449f, 84f) - 1f);
+                        float vein = Mathf.Max(
+                            SmoothStep(0.86f, 0.985f, ridge1),
+                            SmoothStep(0.90f, 0.99f, ridge2) * 0.85f);
+                        float poolMask = SmoothStep(0.66f, 0.84f, broad)
+                            * SmoothStep(0.38f, 0.62f, mid);
+                        float mistMask = SmoothStep(0.62f, 0.85f, 1f - broad)
+                            * SmoothStep(0.45f, 0.7f, fine);
+                        solWeights[0] = 0.62f;                    // black cracked base
+                        solWeights[1] = 0f;
+                        solWeights[2] = SmoothStep(0.35f, 0.75f, mid) * 0.55f;
+                        solWeights[3] = SmoothStep(0.55f, 0.9f, fine) * 0.5f;
+                        solWeights[4] = poolMask * 0.9f;          // deep red pools
+                        solWeights[5] = mistMask * 0.55f;         // ash-grey hollows
+                        solWeights[6] = Mathf.Max(vein * 0.8f, poolMask * SmoothStep(0.74f, 0.94f, broad)) * 1.05f; // glowing red veins/pool hearts
+                        float sumW = 0f;
+                        for (int layer = 0; layer < 7; layer++) sumW += solWeights[layer];
+                        for (int layer = 0; layer < 7; layer++)
+                        {
+                            alphamap[z, x, layer] = solWeights[layer] / sumW * ground;
                         }
                         alphamap[z, x, 1] = dirtWeight;
                     }

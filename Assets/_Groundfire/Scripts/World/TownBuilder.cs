@@ -3206,7 +3206,7 @@ namespace Groundfire
         // Reference look (Jesse 2026-12-29): Stranger Things sky pinned
         // blood-red at all hours, close red fog.
         private static readonly Keyframe[] strangerKeys = SolSkyKeys(keys,
-            new Color(0.85f, 0.035f, 0.045f), new Color(0.30f, 0.03f, 0.04f),
+            new Color(0.68f, 0.018f, 0.028f), new Color(0.22f, 0.015f, 0.025f),
             new Color(0.34f, 0.045f, 0.055f),
             90f, 850f);
 
