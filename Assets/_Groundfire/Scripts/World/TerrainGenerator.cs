@@ -2461,11 +2461,11 @@ namespace Groundfire
                         // not just scattered props: ridged noise
                         // makes the branching vine/crack network,
                         // broad low noise makes the red pools.
-                        float broad = ValueNoise(localX, localZ, 340f);
-                        float mid = ValueNoise(localX + 913f, localZ - 517f, 150f);
-                        float fine = ValueNoise(localX - 331f, localZ + 761f, 46f);
-                        float ridge1 = 1f - Mathf.Abs(2f * ValueNoise(localX, localZ, 210f) - 1f);
-                        float ridge2 = 1f - Mathf.Abs(2f * ValueNoise(localX + 1207f, localZ + 449f, 84f) - 1f);
+                        float broad = ValueNoise(localX, worldZ, 340f);
+                        float mid = ValueNoise(localX + 913f, worldZ - 517f, 150f);
+                        float fine = ValueNoise(localX - 331f, worldZ + 761f, 46f);
+                        float ridge1 = 1f - Mathf.Abs(2f * ValueNoise(localX, worldZ, 210f) - 1f);
+                        float ridge2 = 1f - Mathf.Abs(2f * ValueNoise(localX + 1207f, worldZ + 449f, 84f) - 1f);
                         float vein = Mathf.Max(
                             SmoothStep(0.86f, 0.985f, ridge1),
                             SmoothStep(0.90f, 0.99f, ridge2) * 0.85f);
