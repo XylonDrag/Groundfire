@@ -2773,13 +2773,15 @@ namespace Groundfire
                 {
                     continue;
                 }
-                VehicleHealth npcHealth = npc.GetComponent<VehicleHealth>();
-                if (npcHealth != null && npcHealth.Destroyed)
+                // v653: distance first (cheap) -- GetComponent
+                // only for hostiles actually in defend range.
+                float dist = Vector3.Distance(transform.position, npc.transform.position);
+                if (dist > DefendRange || dist >= bestDist)
                 {
                     continue;
                 }
-                float dist = Vector3.Distance(transform.position, npc.transform.position);
-                if (dist > DefendRange || dist >= bestDist)
+                VehicleHealth npcHealth = npc.GetComponent<VehicleHealth>();
+                if (npcHealth != null && npcHealth.Destroyed)
                 {
                     continue;
                 }
@@ -3018,7 +3020,7 @@ namespace Groundfire
             }
             Vector3 d = transform.position
                 - playerTransform.position;
-            return d.sqrMagnitude < 600f * 600f;
+            return d.sqrMagnitude < 400f * 400f; // v653 video: far wander full-rate radius 600->400 m
         }
 
         // v652 (Jesse 2026-12-31): whole-game FPS. Far
@@ -3043,7 +3045,7 @@ namespace Groundfire
             float range = (GameManager.CurrentWorld
                     == WorldId.Void
                 || GameManager.CurrentWorld
-                    == WorldId.VoidBoss) ? 700f : 1000f;
+                    == WorldId.VoidBoss) ? 400f : 450f; // v653 video: far-hostile LOD from 450 m (400 m Void/Umbral), was 1000/700 m; weapon range is 20 m, health bars 300 m
             Vector3 d = transform.position
                 - playerTransform.position;
             return d.sqrMagnitude > range * range;
@@ -5938,6 +5940,14 @@ namespace Groundfire
             Vector3 from, Vector3 to)
         {
             Vector3 result = to;
+            // v653: every ground NPC move scanned every other
+            // NPC (O(n^2) per frame at 200 NPCs). Cheap XZ
+            // reject: a keep-out circle farther than
+            // keepOut + step length from `from` cannot touch
+            // this step, so skip its resolve entirely.
+            float stepLen = Vector3.Distance(from, to);
+            float rejectSq = (ObstacleNpcKeepOut + stepLen + 1f)
+                * (ObstacleNpcKeepOut + stepLen + 1f);
             for (int iter = 0; iter < 3; iter++)
             {
                 Vector3 before = result;
@@ -5963,6 +5973,12 @@ namespace Groundfire
                     {
                         continue;
                     }
+                    float odx = other.transform.position.x - from.x;
+                    float odz = other.transform.position.z - from.z;
+                    if (odx * odx + odz * odz > rejectSq)
+                    {
+                        continue;
+                    }
                     result = ResolveObstacleCircle(from, result,
                         other.transform.position,
                         ObstacleNpcKeepOut);
@@ -5975,6 +5991,12 @@ namespace Groundfire
                         || other.CurrentState == RaiderState.Dead
                         || Mathf.Abs(other.transform.position.y
                             - from.y) > 14f)
+                    {
+                        continue;
+                    }
+                    float odx = other.transform.position.x - from.x;
+                    float odz = other.transform.position.z - from.z;
+                    if (odx * odx + odz * odz > rejectSq)
                     {
                         continue;
                     }

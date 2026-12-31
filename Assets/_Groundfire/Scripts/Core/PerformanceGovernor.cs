@@ -84,7 +84,7 @@ namespace Groundfire
                 : 60;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = cap;
-            Time.maximumDeltaTime = 0.1f;
+            Time.maximumDeltaTime = 0.05f; // v653: max ~2 physics steps after a hitch (was 0.1 = 5-step catch-up spiral)
 
             if (instance != null)
             {
@@ -148,11 +148,23 @@ namespace Groundfire
                 return;
             }
             float dt = Time.unscaledDeltaTime;
-            if (dt <= 0f || dt > HitchFrameSeconds)
+            if (dt <= 0f)
             {
-                // Loading / travel / save hitch: not a verdict
-                // on steady-state frame rate.
                 return;
+            }
+            if (dt > HitchFrameSeconds)
+            {
+                // v653 (Jesse video 2026-12-31): sustained
+                // ~233 ms frames (4 fps stretches, render
+                // already pixelated = CPU-bound) were IGNORED
+                // here as loading hitches, so the governor
+                // never bottomed out, then 60 fps bursts
+                // stepped it back UP and the render-target
+                // realloc hitched again. Count a hitch frame
+                // as a severe sample instead: clamp it into
+                // the window so fps reads low and quality
+                // drops/stays down.
+                dt = HitchFrameSeconds;
             }
             sampleTime += dt;
             sampleFrames++;
@@ -194,7 +206,7 @@ namespace Groundfire
                 // Two good windows in a row before stepping
                 // back up, so borderline scenes don't oscillate.
                 headroomWindows++;
-                if (headroomWindows >= 2)
+                if (headroomWindows >= 8) // v653: ~2.4 s sustained headroom before stepping up (was 2 windows; oscillation realloc-hitched)
                 {
                     ladderLevel--;
                     headroomWindows = 0;

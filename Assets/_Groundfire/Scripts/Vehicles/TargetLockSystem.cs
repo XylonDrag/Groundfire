@@ -301,6 +301,9 @@ namespace Groundfire
         /// 2026-12-07 (build #251): the moon pad and the dock
         /// moved by Δ = (−9550, +550) with the space layer.
         /// </summary>
+        private static GarageZone[] s_zoneCache;
+        private static float s_zoneCacheAt = -100f;
+
         private static List<StationDestination> BuildStationList()
         {
             return BuildStationListForWorld(GameManager.CurrentWorld);
@@ -326,8 +329,27 @@ namespace Groundfire
             WorldId world, GarageZone[] preScannedZones)
         {
             List<StationDestination> list = new List<StationDestination>();
-            GarageZone[] zones = preScannedZones
-                ?? FindObjectsByType<GarageZone>(FindObjectsSortMode.None);
+            // v653 (Jesse video 2026-12-31, 4 fps stretches):
+            // HUD station markers rebuild this list every 1 s
+            // and every rebuild ran FindObjectsByType over the
+            // WHOLE scene (every built world resident) -- a
+            // periodic full-scene scan hitch that grows with
+            // every system visited. Cache the zone array for
+            // 5 s; zones only appear when a world builds, and
+            // a destroyed zone in the cache is skipped by the
+            // null check below until the next refresh.
+            GarageZone[] zones = preScannedZones;
+            if (zones == null)
+            {
+                if (s_zoneCache == null
+                    || Time.unscaledTime - s_zoneCacheAt > 5f)
+                {
+                    s_zoneCache = FindObjectsByType<GarageZone>(
+                        FindObjectsSortMode.None);
+                    s_zoneCacheAt = Time.unscaledTime;
+                }
+                zones = s_zoneCache;
+            }
             for (int i = 0; i < zones.Length; i++)
             {
                 GarageZone zone = zones[i];
