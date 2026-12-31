@@ -4593,6 +4593,51 @@ namespace Groundfire
             return pirateBattleCached;
         }
 
+        // v662 (Jesse): neutral pirates nearby play the
+        // normal Midorian GoF2 track (Space_Midorianer);
+        // pirate battle music (Space_Battle_Full above) is
+        // hostile/incursion only. Cached 0.5 s like the
+        // pirate-battle scan; same 650 m range (Jewel's
+        // call, mirroring v657).
+        private bool neutralPirateCached;
+        private float neutralPirateNextCheckAt;
+
+        private bool NeutralPirateNearby()
+        {
+            float now = Time.time;
+            if (now < neutralPirateNextCheckAt)
+            {
+                return neutralPirateCached;
+            }
+            neutralPirateNextCheckAt = now + 0.5f;
+            neutralPirateCached = false;
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                return false;
+            }
+            Vector3 player = gm.PlayerVehicle.transform.position;
+            List<NpcAI> live = NpcSpawner.GetAllLiveNpcs();
+            float rangeSq = 650f * 650f;
+            for (int i = 0; i < live.Count; i++)
+            {
+                NpcAI npc = live[i];
+                if (npc == null || npc.Faction != FactionId.Pirates
+                    || npc.IsHostile
+                    || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                if ((npc.transform.position - player).sqrMagnitude
+                    <= rangeSq)
+                {
+                    neutralPirateCached = true;
+                    break;
+                }
+            }
+            return neutralPirateCached;
+        }
+
         private AudioClip DesiredMusicClip()
         {
             // v659: outside the Black Hole system the intro
@@ -4664,6 +4709,25 @@ namespace Groundfire
                     AudioClip pirateBattle =
                         Gof2FactionClip("Space_Battle_Full");
                     if (pirateBattle != null) return pirateBattle;
+                }
+                // v662 (Jesse): neutral pirates nearby ->
+                // normal Midorian music. After the hostile/
+                // incursion branch above, so pirate battle
+                // music stays hostile/incursion only; this
+                // also keeps the generic battleTimer path in
+                // WorldDefaultMusicClip from playing
+                // Space_Battle_Full around neutral pirates.
+                // Same special-world exclusions as pirate
+                // battle (hangar/alien incursion/Black Hole
+                // above still win).
+                if (pw != WorldId.Void && pw != WorldId.VoidBoss
+                    && pw != WorldId.BlackHole
+                    && pw != WorldId.StrangerThings
+                    && !IsDuneWorld() && NeutralPirateNearby())
+                {
+                    AudioClip neutralPirate =
+                        Gof2FactionClip("Space_Midorianer");
+                    if (neutralPirate != null) return neutralPirate;
                 }
             }
             // v615 (Jesse): vehicle music wins over game
