@@ -4489,6 +4489,22 @@ namespace Groundfire
             // instead. First statement, before every vehicle rule,
             // so no vehicle rule can win while it is on. Off (the
             // default) the method below runs exactly as today.
+            // v644 (Jesse): GoF2 faction music still inaudible.
+            // Root cause: it was only the world DEFAULT, so any
+            // vehicle with its own track (Batmobile/Batwing
+            // medleys etc.) always won in faction space, and
+            // the faction track was never reached. His rule:
+            // faction space music in all faction space areas,
+            // hangar music in all hangars (above). So in SPACE
+            // the world/faction track wins over vehicle music;
+            // on planet surface/sky vehicle music still wins
+            // when selected (v615). Special worlds (Stranger,
+            // Dune, Void, Valkyrie) keep theirs via
+            // WorldDefaultMusicClip.
+            if (JumpGateSystem.IsInSpace)
+            {
+                return WorldDefaultMusicClip();
+            }
             if (MusicGameDefault)
             {
                 return WorldDefaultMusicClip();
