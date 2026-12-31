@@ -12,6 +12,11 @@ namespace Groundfire
     /// have one create one." + 14:40: also look INSIDE the actual mod
     /// for an icon before concluding a vehicle has none).
     ///
+    /// STANDING RULE (Jesse 2026-12-30): every vehicle icon is a
+    /// three-quarter (3/4) view of the actual vehicle on the dark
+    /// chip — never a flat side/front/top view or white background.
+    /// Every newly added vehicle gets a 3/4 icon when it is added.
+    ///
     /// Standard: 128x128 PNG, dark #2a2a2e chip, imported as a Sprite
     /// (spriteMode 1) under Assets/_Groundfire/Resources/VehicleIcons/.
     /// Icon sources, in priority order (see chipicons_work/icons/
