@@ -5882,7 +5882,10 @@ namespace Groundfire
             // +-300 m box around it instead of +-800 m (300 m
             // is Jewel's call; still >=150 m from the player
             // below). Other worlds keep +-800 m.
-            float half = World == WorldId.Void ? 300f : 800f;
+            // v661 (Jesse): hostile Void NPCs in Void Boss
+            // area also spawn closer to its station.
+            float half = (World == WorldId.Void
+                || World == WorldId.VoidBoss) ? 300f : 800f;
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 Vector3 point = new Vector3(

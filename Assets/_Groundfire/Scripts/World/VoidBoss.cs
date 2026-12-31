@@ -347,17 +347,28 @@ namespace Groundfire
                     }
                 }
             }
-            else if (!inSystem && wasInSystem)
+            else if (!inSystem)
             {
+                // v661 (Jesse): boss HP bar persisted (and game
+                // slowed) on Stranger planet after Khador-
+                // leaving undefeated. This was edge-triggered
+                // on wasInSystem, so a missed transition left
+                // the live boss in the scene forever. Now
+                // level-triggered: not in boss space + live
+                // boss = despawn/reset, every frame check is
+                // one null test. One single battle (Jesse):
+                // leaving before the kill resets to full.
                 bossAnnounced = false;
                 ensureTimer = 0f;
-                // The boss resets only before the kill.
-                if (!s_defeated)
+                if (s_liveBoss != null || pending.Count > 0)
                 {
-                    // One single battle (Jesse): leaving before
-                    // the kill resets the boss to full health.
                     DespawnBoss();
                     pending.Clear();
+                    for (int i = 0; i < beams.Count; i++)
+                    {
+                        if (beams[i].line != null)
+                            beams[i].line.enabled = false;
+                    }
                 }
             }
             wasInSystem = inSystem;

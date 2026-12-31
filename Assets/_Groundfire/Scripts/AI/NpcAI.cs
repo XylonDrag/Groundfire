@@ -4420,8 +4420,14 @@ namespace Groundfire
             // movement box stays +-800 m, so a hostile Void
             // ship can still chase the player away from the
             // station in combat.
-            float halfX = world == WorldId.Void ? 300f : SpaceRoamHalfX;
-            float halfZ = world == WorldId.Void ? 300f : SpaceRoamHalfZ;
+            // v661: Void Boss hostile Void NPCs roam close
+            // to its station too (spawn box in NpcSpawner).
+            float halfX = (world == WorldId.Void
+                || world == WorldId.VoidBoss)
+                ? 300f : SpaceRoamHalfX;
+            float halfZ = (world == WorldId.Void
+                || world == WorldId.VoidBoss)
+                ? 300f : SpaceRoamHalfZ;
             orbitRoamTarget = new Vector3(
                 centreX + UnityEngine.Random.Range(-halfX, halfX),
                 UnityEngine.Random.Range(SpaceRoamMinY, SpaceRoamMaxY),

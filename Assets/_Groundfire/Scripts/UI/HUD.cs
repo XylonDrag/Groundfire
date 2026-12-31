@@ -3197,7 +3197,14 @@ namespace Groundfire
             {
                 return;
             }
-            NpcAI boss = VoidBoss.LiveBoss;
+            // v661 (Jesse): bar persisted on Stranger planet
+            // after Khador-leaving Void Boss undefeated. Gate
+            // on actually being in Void Boss space, not just
+            // a live boss existing somewhere in the scene.
+            bool inBossSpace = GameManager.CurrentWorld
+                    == WorldId.VoidBoss
+                && JumpGateSystem.IsInSpace;
+            NpcAI boss = inBossSpace ? VoidBoss.LiveBoss : null;
             VehicleHealth health = boss != null
                 ? boss.GetComponent<VehicleHealth>() : null;
             if (boss == null || VoidBoss.Defeated
