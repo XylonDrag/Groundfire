@@ -3021,10 +3021,38 @@ namespace Groundfire
             return d.sqrMagnitude < 600f * 600f;
         }
 
+        // v652 (Jesse 2026-12-31): whole-game FPS. Far
+        // HOSTILE NPCs used to bypass tick LOD entirely
+        // (wasHostile => full rate), so a planet of hostiles
+        // (Void planet/space worst: every NPC hostile) ran
+        // 200+ full AI Updates every frame. A hostile farther
+        // than 1000 m from the player (700 m in Void/
+        // VoidBoss) now ticks staggered at ~10 Hz with
+        // accumulated dt; it returns to full rate the moment
+        // it closes in. Boss/wingman/police/practice/capital/
+        // EMP NPCs always full rate. Counts unchanged.
+        private bool FarHostileLod()
+        {
+            if (!wasHostile || IsWingman || IsPolice
+                || IsPracticeTarget || empParalyzeTimer > 0f
+                || IsSpaceOnlyCapitalNpc || IsVoidBoss
+                || playerTransform == null)
+            {
+                return false;
+            }
+            float range = (GameManager.CurrentWorld
+                    == WorldId.Void
+                || GameManager.CurrentWorld
+                    == WorldId.VoidBoss) ? 700f : 1000f;
+            Vector3 d = transform.position
+                - playerTransform.position;
+            return d.sqrMagnitude > range * range;
+        }
+
         private void Update()
         {
             lodAccum += Time.deltaTime;
-            if (!LodFullRate())
+            if (!LodFullRate() || FarHostileLod())
             {
                 if (lodNextTick < 0f)
                 {
@@ -3035,7 +3063,8 @@ namespace Groundfire
                 {
                     return;
                 }
-                lodNextTick = Time.time + 0.2f;
+                lodNextTick = Time.time
+                    + (FarHostileLod() ? 0.1f : 0.2f);
             }
             if (!IsGiediHostile && !IsWingman && !IsPracticeTarget
                 && !IsPolice && !IsMoonNpc && !isDead

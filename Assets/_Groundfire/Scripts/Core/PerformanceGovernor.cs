@@ -45,8 +45,8 @@ namespace Groundfire
         private static readonly int[] LadderMsaa =
             { 4, 4, 2, 2, 2, 1, 1, 1, 1 };
 
-        private const float SampleWindowSeconds = 0.4f;
-        private const float ChangeCooldownSeconds = 0.75f;
+        private const float SampleWindowSeconds = 0.3f; // v652 whole-game FPS: faster reaction
+        private const float ChangeCooldownSeconds = 0.5f; // v652
         private const float HitchFrameSeconds = 0.25f;
 
         private static PerformanceGovernor instance;

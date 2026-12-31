@@ -275,6 +275,36 @@ namespace Groundfire
             }
         }
 
+        // v652 (Jesse 2026-12-31): NPCs in the VoidBoss
+        // space area are ONLY Void ships. Any non-Void
+        // NPC found near the station (carried over / mission /
+        // stray spawns) is despawned quietly once a second.
+        // The boss and the player's own wingmen are exempt.
+        // No new population is added (boss-only by design,
+        // framerate), so this only ever removes.
+        private void PurgeNonVoidNpcs()
+        {
+            Vector3 station = JumpGateSystem
+                .StationPositionFor(WorldId.VoidBoss);
+            System.Collections.Generic.List<NpcAI> live =
+                NpcSpawner.GetAllLiveNpcs();
+            for (int i = live.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = live[i];
+                if (npc == null || npc.IsVoidBoss
+                    || npc.IsWingman
+                    || npc.Faction == FactionId.Voids)
+                {
+                    continue;
+                }
+                Vector3 d = npc.transform.position - station;
+                if (d.sqrMagnitude < 3000f * 3000f)
+                {
+                    npc.Despawn();
+                }
+            }
+        }
+
         private void Update()
         {
             bool inSystem = GameManager.CurrentWorld
@@ -290,9 +320,12 @@ namespace Groundfire
                 // Now re-ensure every second while in the
                 // system: respawn whenever no live boss.
                 ensureTimer -= Time.deltaTime;
-                if (!s_defeated && ensureTimer <= 0f)
+                if (ensureTimer <= 0f)
                 {
                     ensureTimer = 1f;
+                    PurgeNonVoidNpcs();
+                    if (!s_defeated)
+                    {
                     SpaceEnvironment.EnsureVoidBoss();
                     if (s_liveBoss != null
                         && !s_liveBoss.gameObject.activeInHierarchy)
@@ -310,6 +343,7 @@ namespace Groundfire
                                 + "it in one battle to unlock the "
                                 + "station!", 6f);
                         }
+                    }
                     }
                 }
             }
