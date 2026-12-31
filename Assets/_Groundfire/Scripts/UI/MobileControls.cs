@@ -11604,6 +11604,57 @@ namespace Groundfire
                 1f);
         }
 
+
+        // v638 (Jesse approved 2026-12-30): galaxy-map faction
+        // colours -- Vossk green, Nivelian blue, Terran yellow,
+        // Pirate red -- for region-button galaxy backgrounds
+        // and system/planet name text.
+        private static bool GalaxyFactionColor(string factionOrTitle, out Color color)
+        {
+            color = Color.white;
+            if (string.IsNullOrEmpty(factionOrTitle)) return false;
+            if (factionOrTitle.Contains("Vossk"))
+            { color = new Color(0.35f, 0.95f, 0.45f, 1f); return true; }
+            if (factionOrTitle.Contains("Nivelian"))
+            { color = new Color(0.35f, 0.65f, 1.00f, 1f); return true; }
+            if (factionOrTitle.Contains("Terran"))
+            { color = new Color(1.00f, 0.85f, 0.20f, 1f); return true; }
+            if (factionOrTitle.Contains("Pirate")
+                || factionOrTitle.ToLowerInvariant().Contains("pirate"))
+            { color = new Color(1.00f, 0.30f, 0.25f, 1f); return true; }
+            return false;
+        }
+
+        private static bool GalaxySystemFactionColor(
+            GalaxySystemInfo system, out Color color)
+        {
+            if (GalaxyFactionColor(system.Name, out color)) return true;
+            if (system.Name == "Sol System")
+            { color = new Color(1.00f, 0.85f, 0.20f, 1f); return true; }
+            for (int i = 0; i < Gof2Data.Systems.Length; i++)
+            {
+                if (Gof2Data.Systems[i].Name == system.Name)
+                    return GalaxyFactionColor(
+                        Gof2Data.Systems[i].Faction, out color);
+            }
+            color = Color.white;
+            return false;
+        }
+
+        private static bool GalaxyWorldFactionColor(
+            WorldId world, out Color color)
+        {
+            if (world == WorldId.Vossk || world == WorldId.Vossk2)
+            { color = new Color(0.35f, 0.95f, 0.45f, 1f); return true; }
+            if (world == WorldId.Nivelian || world == WorldId.Nivelian2)
+            { color = new Color(0.35f, 0.65f, 1.00f, 1f); return true; }
+            if (world == WorldId.Terran || world == WorldId.Earth)
+            { color = new Color(1.00f, 0.85f, 0.20f, 1f); return true; }
+            if (world == WorldId.Pirate || world == WorldId.Pirate2)
+            { color = new Color(1.00f, 0.30f, 0.25f, 1f); return true; }
+            return GalaxyFactionColor(Gof2Data.FactionFor(world), out color);
+        }
+
         // A dark labelled button for the Galaxy Map chrome (BACK /
         // Back / Key) — the close button's colours (see
         // CreatePickerCloseButton) with a text label instead of an
@@ -12601,6 +12652,11 @@ namespace Groundfire
             {
                 accent = new Color(1f, 0.62f, 0.18f, 1f);
             }
+            Color factionAccent;
+            if (GalaxyFactionColor(region.Title, out factionAccent))
+            {
+                accent = factionAccent;
+            }
             const int w = 256;
             const int h = 96;
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
@@ -13033,7 +13089,10 @@ namespace Groundfire
             if (galaxyInfoNameText != null)
             {
                 galaxyInfoNameText.text = system.Name;
-                galaxyInfoNameText.color = system.AccentColor;
+                Color detailFactionColor;
+                galaxyInfoNameText.color =
+                    GalaxySystemFactionColor(system, out detailFactionColor)
+                        ? detailFactionColor : system.AccentColor;
             }
             if (galaxyInfoCountText != null)
             {
@@ -13601,7 +13660,10 @@ namespace Groundfire
             // Name under the disc; member count under that;
             // "YOU ARE HERE" under that on the current system.
             Text nameText = CreateGalaxyMapLabel(pointObj.transform, system.Name, 17);
-            nameText.color = Color.Lerp(accent, Color.white, 0.30f);
+            Color systemFactionColor;
+            nameText.color = GalaxySystemFactionColor(system, out systemFactionColor)
+                ? systemFactionColor
+                : Color.Lerp(accent, Color.white, 0.30f);
             nameText.fontStyle = FontStyle.Bold;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
@@ -13750,7 +13812,10 @@ namespace Groundfire
             }
             Text nameText = CreateGalaxyMapLabel(pointObj.transform, planet.Name,
                 planet.Name.Length > 18 ? 13 : 18);
-            nameText.color = Color.Lerp(accent, Color.white, 0.30f);
+            Color solFactionColor;
+            nameText.color = GalaxyWorldFactionColor(planet.World, out solFactionColor)
+                ? solFactionColor
+                : Color.Lerp(accent, Color.white, 0.30f);
             nameText.fontStyle = FontStyle.Bold;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
@@ -13885,7 +13950,10 @@ namespace Groundfire
             // Name under the disc; "YOU ARE HERE" under that
             // on the current world.
             Text nameText = CreateGalaxyMapLabel(pointObj.transform, GalaxyMapWorldName(world), compact ? 13 : 18);
-            nameText.color = Color.Lerp(accent, Color.white, 0.30f);
+            Color worldFactionColor;
+            nameText.color = GalaxyWorldFactionColor(world, out worldFactionColor)
+                ? worldFactionColor
+                : Color.Lerp(accent, Color.white, 0.30f);
             nameText.fontStyle = FontStyle.Bold;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
