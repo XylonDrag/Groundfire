@@ -1766,10 +1766,10 @@ namespace Groundfire
             categoryPageEntries.Clear();
             if (categoryPageLevel == CategoryPageLevel.GroupList && IsStoreTab(currentTab))
             {
-                CountOwnership(out int owned, out int forSale, out int docked);
+                CountOwnership(out int owned, out int forSale, out int docked, out int all);
                 categoryPageEntries.Add(MakeGroupEntry("Vehicles",
                     VehicleOrigin.FilterCategories.Length + " origin categories · "
-                        + (owned + forSale) + " vehicles",
+                        + all + " vehicles",
                     GarageTab.Vehicles, CategoryPageLevel.CategoryList));
                 categoryPageEntries.Add(MakeGroupEntry("Weapons",
                     "All · FITTED · PRIMARY · SECONDARY · TURRETS",
@@ -2413,7 +2413,7 @@ namespace Groundfire
 
         private void AddOwnershipCompactFilterRow()
         {
-            CountOwnership(out int owned, out int forSale, out int docked);
+            CountOwnership(out int owned, out int forSale, out int docked, out int all);
             VehicleOrigin.OwnershipFilter[] filters = new VehicleOrigin.OwnershipFilter[]
             {
                 VehicleOrigin.OwnershipFilter.All,
@@ -2428,7 +2428,7 @@ namespace Groundfire
             for (int i = 0; i < filters.Length; i++)
             {
                 VehicleOrigin.OwnershipFilter filter = filters[i];
-                labels[i] = OwnershipChipLabel(filter, owned, forSale, docked);
+                labels[i] = OwnershipChipLabel(filter, owned, forSale, docked, all);
                 actions[i] = delegate { SetOwnershipFilter(filter); };
                 if (filter == selectedOwnershipFilter) active = i;
             }
@@ -3331,8 +3331,8 @@ namespace Groundfire
 
         private string OwnershipRowCollapsedText()
         {
-            CountOwnership(out int ownedCount, out int forSaleCount, out int dockedCount);
-            return OwnershipChipLabel(selectedOwnershipFilter, ownedCount, forSaleCount, dockedCount);
+            CountOwnership(out int ownedCount, out int forSaleCount, out int dockedCount, out int allCount);
+            return OwnershipChipLabel(selectedOwnershipFilter, ownedCount, forSaleCount, dockedCount, allCount);
         }
 
         private string ItemOriginRowCollapsedText()
@@ -3628,13 +3628,13 @@ namespace Groundfire
             // the active filter and refresh the live counts. Buy/sell
             // rebuilds the tab, and ShowTab refreshes the chips first,
             // so the counts follow every transaction with no stored state.
-            CountOwnership(out int ownedCount, out int forSaleCount, out int dockedCount);
+            CountOwnership(out int ownedCount, out int forSaleCount, out int dockedCount, out int allCount);
             for (int i = 0; i < ownershipFilterButtons.Count && i < ownershipFilterValues.Count; i++)
             {
                 SetButtonColor(ownershipFilterButtons[i],
                     ownershipFilterValues[i] == selectedOwnershipFilter ? tabActiveColor : buttonNormal);
                 SetChipLabel(ownershipFilterButtons[i],
-                    OwnershipChipLabel(ownershipFilterValues[i], ownedCount, forSaleCount, dockedCount));
+                    OwnershipChipLabel(ownershipFilterValues[i], ownedCount, forSaleCount, dockedCount, allCount));
             }
             // 2026-12-05 (Jesse, build #137): the collapsed headers
             // re-read the live selection here too, so a header never
@@ -3654,20 +3654,35 @@ namespace Groundfire
         // The current vehicle never counts: switching to a
         // vehicle clears its docked record.
         private void CountOwnership(out int ownedCount, out int forSaleCount,
-            out int dockedCount)
+            out int dockedCount, out int allCount)
         {
             ownedCount = 0;
             forSaleCount = 0;
             dockedCount = 0;
+            allCount = 0;
+            // v645 (Jesse, 2026-12-30): at the unlimited hangars
+            // (Kaamo Club / Void Boss) EVERY vehicle is for sale,
+            // owned ones included — slot 15 owns 653, so For Sale
+            // showed only the 9 unowned. allCount stays the
+            // non-double-counted All list (owned-here + unowned
+            // stocked), so the All chip does not inflate.
+            bool unlimited = GarageStock.UnlimitedVehicleStock(currentTown);
             foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
             {
+                if ((int)id >= 392 && (int)id <= 398) continue;
                 if (IsOwned(id))
                 {
                     // v496: Owned here only — current, docked
                     // here or stored here. Owned elsewhere is
                     // not carried/listed at this hangar.
                     if (GarageStock.IsOwnedHere(id, currentTown))
+                    {
                         ownedCount++;
+                        allCount++;
+                    }
+                    if (unlimited
+                        && GarageStock.IsStocked(id, currentTown, true))
+                        forSaleCount++;
                     if (IsDockedHere(id)
                         || KaamoClubStorage.IsVehicleStoredAt(id, currentTown))
                     {
@@ -3677,6 +3692,7 @@ namespace Groundfire
                 else if (GarageStock.IsStocked(id, currentTown, false))
                 {
                     forSaleCount++;
+                    allCount++;
                 }
             }
             for (int i = 0; i < ModManager.Mods.Count; i++)
@@ -3689,7 +3705,12 @@ namespace Groundfire
                 if (ModManager.IsOwned(def.Id))
                 {
                     if (GarageStock.IsModOwnedHere(def.Id, currentTown))
+                    {
                         ownedCount++;
+                        allCount++;
+                    }
+                    if (unlimited)
+                        forSaleCount++;
                     if (IsModDockedHere(def)
                         || KaamoClubStorage.IsModStoredAt(def.Id, currentTown))
                     {
@@ -3699,18 +3720,19 @@ namespace Groundfire
                 else if (GarageStock.IsModStocked(def, currentTown, false))
                 {
                     forSaleCount++;
+                    allCount++;
                 }
             }
         }
 
-        private static string OwnershipChipLabel(VehicleOrigin.OwnershipFilter filter, int ownedCount, int forSaleCount, int dockedCount)
+        private static string OwnershipChipLabel(VehicleOrigin.OwnershipFilter filter, int ownedCount, int forSaleCount, int dockedCount, int allCount)
         {
             switch (filter)
             {
                 case VehicleOrigin.OwnershipFilter.Owned: return "Owned (" + ownedCount + ")";
                 case VehicleOrigin.OwnershipFilter.ForSale: return "For Sale (" + forSaleCount + ")";
                 case VehicleOrigin.OwnershipFilter.Docked: return "Docked Vehicles (" + dockedCount + ")";
-                default: return "All vehicles (" + (ownedCount + forSaleCount) + ")";
+                default: return "All vehicles (" + allCount + ")";
             }
         }
 
@@ -3738,6 +3760,14 @@ namespace Groundfire
                 return IsDockedHere(id)
                     || KaamoClubStorage.IsVehicleStoredAt(id, currentTown);
             }
+            // v645 (Jesse): For Sale at Kaamo Club / Void Boss
+            // lists every vehicle, owned or docked elsewhere
+            // included. All/Owned keep the v496 docked-here rule.
+            if (selectedOwnershipFilter == VehicleOrigin.OwnershipFilter.ForSale
+                && GarageStock.UnlimitedVehicleStock(currentTown))
+            {
+                return true;
+            }
             if (IsOwned(id)
                 && !GarageStock.IsOwnedHere(id, currentTown))
             {
@@ -3753,6 +3783,11 @@ namespace Groundfire
             {
                 return IsModDockedHere(def)
                     || KaamoClubStorage.IsModStoredAt(def.Id, currentTown);
+            }
+            if (selectedOwnershipFilter == VehicleOrigin.OwnershipFilter.ForSale
+                && GarageStock.UnlimitedVehicleStock(currentTown))
+            {
+                return true;
             }
             if (ModManager.IsOwned(def.Id)
                 && !GarageStock.IsModOwnedHere(def.Id, currentTown))
@@ -7906,6 +7941,22 @@ namespace Groundfire
                     withDieCast[order.Length + s] =
                         (VehicleId)(DieCastCatalog.FirstId + s);
                 order = withDieCast;
+            }
+            // v645 (Jesse, 2026-12-30): the hardcoded display
+            // order was missing the newest vehicles (the six
+            // Batmobiles / wing coupes), so they counted in
+            // the chips but never rendered a row at Kaamo or
+            // anywhere. Append every non-capital VehicleId not
+            // already in the order — future vehicles list too.
+            {
+                HashSet<VehicleId> seen = new HashSet<VehicleId>(order);
+                List<VehicleId> full = new List<VehicleId>(order);
+                foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
+                {
+                    if ((int)id >= 392 && (int)id <= 398) continue;
+                    if (seen.Add(id)) full.Add(id);
+                }
+                order = full.ToArray();
             }
             int rowsBuilt = 0;
             // 2026-12-01 (Jesse): the featured card lists first —

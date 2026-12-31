@@ -455,9 +455,15 @@ namespace Groundfire
         public static bool IsStocked(VehicleId id, TownId town,
             bool ownedOrCurrent)
         {
-            if ((id == VehicleId.JimHopperPoliceBlazer || id == VehicleId.SurferBoyPizzaVan || id == VehicleId.MurraysTruck || id == VehicleId.BillysBlueCamaro)
-                && !IsOwnedBuiltin(id))
-                return IsStrangerExclusiveAt(id, town);
+            // v645: capital band 392-398 are NPC hulls, not
+            // garage vehicles (capital purchase is Jesse's
+            // pending call) — they were 7 of the 9 "For Sale"
+            // at Kaamo on slot 15, with no row in the list.
+            if ((int)id >= 392 && (int)id <= 398)
+                return IsOwnedBuiltin(id) && IsOwnedHere(id, town);
+            if (id == VehicleId.JimHopperPoliceBlazer || id == VehicleId.SurferBoyPizzaVan || id == VehicleId.MurraysTruck || id == VehicleId.BillysBlueCamaro)
+                return IsStrangerExclusiveAt(id, town)
+                    || (IsOwnedBuiltin(id) && IsOwnedHere(id, town));
             if (IsFreeStarterAt(id, town) && !IsOwnedBuiltin(id))
                 return true;
             // 2026-12-24 (Jesse): every die-cast car shows at
@@ -466,11 +472,14 @@ namespace Groundfire
                 && DieCastShowAllTown(town)) return true;
             if (UnlimitedVehicleStock(town))
             {
-                // Kaamo/Void Boss stock everything for sale, but
-                // an owned vehicle lists there only when it is
-                // current, docked there or stored there (v496).
-                if (!IsOwnedBuiltin(id)) return true;
-                return IsOwnedHere(id, town);
+                // v645 (Jesse, 2026-12-30): Kaamo Club / Void Boss
+                // stock EVERY vehicle for sale, owned ones
+                // included — on slot 15 (653 owned) For Sale read
+                // only the 9 unowned. Owned-elsewhere still does
+                // not list under All/Owned (PassesVehicleOwnership
+                // keeps the v496 docked-here rule there); the
+                // Stranger-exclusive gate above still stands.
+                return true;
             }
             // v496 (Jesse): owned vehicles are not carried
             // everywhere — only current / docked here / stored
@@ -742,9 +751,11 @@ namespace Groundfire
             bool ownedOrCurrent)
         {
             if (def == null) return false;
+            // v645 (Jesse): unlimited hangars stock every mod
+            // vehicle for sale too, owned ones included.
+            if (UnlimitedVehicleStock(town)) return true;
             if (ModManager.IsOwned(def.Id))
                 return IsModOwnedHere(def.Id, town);
-            if (UnlimitedVehicleStock(town)) return true;
             EnsureSaleSelection(town);
             return s_saleMods.Contains(def.Id);
         }
