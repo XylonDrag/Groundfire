@@ -135,6 +135,7 @@ namespace Groundfire
         private float tickAccum;
         private float lastDist = 9999f;
         private bool homingNow;
+        private bool beamClaimed;
         private float fitCheckAt;
         private bool fitCached;
         private GameObject billboardObj;
@@ -584,17 +585,24 @@ namespace Groundfire
                 bool engaged = !cargoRefused
                     && retryTimer <= 0f
                     && InBeamArc(ship, beamId);
-                if (engaged && lockTimer > 0f)
-                {
-                    lockTimer -= dt;
-                }
-                homing = engaged && lockTimer <= 0f
+                // v637 (Jesse crash video): claim a beam slot
+                // BEFORE locking so locking rays count against
+                // the max-3 tractor beams — every drop in arc
+                // used to draw a lock ray at once. Queued
+                // drops wait dark until a slot frees.
+                bool claimed = engaged
                     && AsteroidMining.TryClaimTractorPull(this,
                         beamId);
-                if (!homing)
+                if (!claimed)
                 {
                     AsteroidMining.ReleaseTractorPull(this);
                 }
+                if (claimed && lockTimer > 0f)
+                {
+                    lockTimer -= dt;
+                }
+                homing = claimed && lockTimer <= 0f;
+                beamClaimed = claimed;
                 if (engaged)
                 {
                     life += dt;
@@ -603,6 +611,7 @@ namespace Groundfire
             else
             {
                 beamId = null;
+                beamClaimed = false;
                 AsteroidMining.ReleaseTractorPull(this);
             }
 
@@ -640,7 +649,7 @@ namespace Groundfire
             // Build #450: no ray either while the beam is
             // refusing a full cargo — nothing is drawn in.
             homingNow = homing;
-            UpdateRay(homing || (beam != null && lockTimer > 0f
+            UpdateRay(homing || (beamClaimed && lockTimer > 0f
                 && fitCached), ship);
         }
 

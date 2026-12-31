@@ -934,20 +934,25 @@ namespace Groundfire
                 && InBeamArc(ship)
                 && Vector3.Distance(transform.position, ship.position)
                     <= CollectRange;
-            bool locking = inReach && lockTimer > 0f;
+            // v637: claim a beam slot BEFORE locking, so the
+            // locking ray counts against the max-3 budget —
+            // uncapped lock rays filled the screen in Jesse's
+            // crash video. Queued fragments wait dark.
+            EquipmentDef beamDef = inReach
+                ? AsteroidMining.FittedTractorBeam() : null;
+            bool claimed = inReach
+                && AsteroidMining.TryClaimTractorPull(this,
+                    beamDef != null ? beamDef.Id : null);
+            if (!claimed)
+            {
+                AsteroidMining.ReleaseTractorPull(this);
+            }
+            bool locking = claimed && lockTimer > 0f;
             if (locking)
             {
                 lockTimer -= Time.deltaTime;
             }
-            EquipmentDef beamDef = inReach && lockTimer <= 0f
-                ? AsteroidMining.FittedTractorBeam() : null;
-            bool homing = inReach && lockTimer <= 0f
-                && AsteroidMining.TryClaimTractorPull(this,
-                    beamDef != null ? beamDef.Id : null);
-            if (!homing)
-            {
-                AsteroidMining.ReleaseTractorPull(this);
-            }
+            bool homing = claimed && lockTimer <= 0f;
             if (inReach)
             {
                 life += Time.deltaTime;
@@ -1655,19 +1660,26 @@ namespace Groundfire
         /// AB-1 Retractor 1, AB-2 Glue Gun 2, AB-3 Kingfisher
         /// 3, AB-4 Octopus 3 (Jesse: three beams at a time;
         /// Octopus was 5). Unknown / null id is 1.</summary>
+        // v637 (Jesse crash video 2026-12-30): hard cap —
+        // never more than three tractor beams at once,
+        // locking rays included, whatever beam is fitted.
+        public const int MaxTractorBeamsAtOnce = 3;
+
         public static int TractorBeamMaxItems(string beamId)
         {
+            int items;
             switch (beamId)
             {
-                case "gof2_068": return 1; // AB-1 Retractor
-                case "gof2_069": return 2; // AB-2 Glue Gun
-                case "gof2_070": return 3; // AB-3 Kingfisher
-                case "gof2_194": return 3; // AB-4 Octopus (max 3 beams)
-                case "gf_ground_011": return 2; // Winch & Tow Rig
-                case "gf_space_011": return 3; // Magnetic Salvage
-                case "gf_underwater_011": return 2; // Salvage Winch
-                default: return 1;
+                case "gof2_068": items = 1; break; // AB-1 Retractor
+                case "gof2_069": items = 2; break; // AB-2 Glue Gun
+                case "gof2_070": items = 3; break; // AB-3 Kingfisher
+                case "gof2_194": items = 3; break; // AB-4 Octopus (max 3 beams)
+                case "gf_ground_011": items = 2; break; // Winch & Tow Rig
+                case "gf_space_011": items = 3; break; // Magnetic Salvage
+                case "gf_underwater_011": items = 2; break; // Salvage Winch
+                default: items = 1; break;
             }
+            return System.Math.Min(items, MaxTractorBeamsAtOnce);
         }
 
         // Build #417 (Jesse): one shared pull pool — asteroid
