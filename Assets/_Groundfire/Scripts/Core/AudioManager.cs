@@ -5086,7 +5086,12 @@ namespace Groundfire
                 }
                 if (w == WorldId.Void && JumpGateSystem.IsInSpace)
                 {
-                    AudioClip voidSpace = Gof2FactionClip("Space_NoCombat_Void");
+                    // 2026-12-31 (Jesse, v656): Void space area
+                    // music is the GoF2 Void battle track
+                    // Space_Battle_Void (was Space_NoCombat_Void).
+                    // Void planet keeps Hive's Will planet track;
+                    // Void Boss space keeps Hive's Will space track.
+                    AudioClip voidSpace = Gof2FactionClip("Space_Battle_Void");
                     if (voidSpace != null) return voidSpace;
                 }
                 if (w != WorldId.Void && battleTimer > 0f)
@@ -5706,7 +5711,7 @@ namespace Groundfire
                 "Station_Nivelianer", "Station_Midorianer", "Station_Vossk",
                 "Station_Valkyrie", "Space_NoCombat_Valkyrie",
                 "Space_NoCombat_Void", "Space_Battle_Full",
-                "Supernova_GammaRaySystems" })
+                "Space_Battle_Void", "Supernova_GammaRaySystems" })
                 Gof2FactionClip(n);
             if (medleyClip == null)
             {
