@@ -858,6 +858,44 @@ namespace Groundfire
                     "Audio/IndependenceDayBeginning");
             return id4IntroClip;
         }
+        // v660 (Jesse, 2026-12-31): the Independence Day
+        // alien signal (his supplied clip, breath/voice
+        // filtered out, repeating signal only, ~1.9 s)
+        // loops under the other music the whole time
+        // the player is in the Black Hole system —
+        // intro, main theme and battle cue all play
+        // over it. Dedicated looping source (same
+        // pattern as the Ecto-1 siren) so it never
+        // fights musicSource's track selection.
+        private AudioClip id4AlienSignalClip;
+        private AudioSource alienSignalSource;
+        private float alienSignalRetryAt;
+        private AudioClip Id4AlienSignalClip()
+        {
+            if (id4AlienSignalClip == null
+                && Time.time >= alienSignalRetryAt)
+            {
+                alienSignalRetryAt = Time.time + 1f;
+                id4AlienSignalClip = Resources.Load<AudioClip>(
+                    "Audio/IndependenceDayAlienSignal");
+                if (id4AlienSignalClip == null)
+                    Debug.LogError("[AudioManager] IndependenceDayAlienSignal STILL missing in Black Hole — the clip is not in this build (clean rebuild needed).");
+            }
+            return id4AlienSignalClip;
+        }
+        private void UpdateAlienSignalLoop(bool menuShowing, bool paused)
+        {
+            if (alienSignalSource == null) return;
+            bool active = !menuShowing && !paused
+                && musicPlaying && !musicPaused
+                && GameManager.CurrentWorld == WorldId.BlackHole;
+            // Under the music, not over it (0.3 is
+            // Jewel's call); follows the user's music
+            // volume/mute like the track it sits under.
+            UpdateLoopSource(alienSignalSource,
+                active ? Id4AlienSignalClip() : null,
+                active, 0.3f * MusicFactor(), 1f);
+        }
         private AudioClip Gof2FactionClip(string name)
         {
             AudioClip clip;
@@ -1419,6 +1457,12 @@ namespace Groundfire
             ecto1SirenSource.loop = true;
             ecto1SirenSource.playOnAwake = false;
             ecto1SirenSource.volume = 0f;
+            // v660 (Jesse): Black Hole alien-signal loop,
+            // same pattern as the siren above.
+            alienSignalSource = gameObject.AddComponent<AudioSource>();
+            alienSignalSource.loop = true;
+            alienSignalSource.playOnAwake = false;
+            alienSignalSource.volume = 0f;
             // 2026-12-01 (Jesse): Options menu — restore the user's
             // volume / mute choices (defaults: full volume, unmuted).
             musicVolumeUser = PlayerPrefs.GetFloat(MusicVolumeKey, 1f);
@@ -3425,6 +3469,7 @@ namespace Groundfire
             }
 
             UpdateMusic(dt, vehicle, menuShowing, paused);
+            UpdateAlienSignalLoop(menuShowing, paused);
             UpdateVoidCall(dt, menuShowing);
             // 2026-12-04 (build #98): the downloaded engine loops
             // run before UpdateEngine so the hum-suppression flag
