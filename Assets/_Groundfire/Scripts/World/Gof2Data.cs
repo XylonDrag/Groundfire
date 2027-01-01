@@ -1712,5 +1712,78 @@ namespace Groundfire
             }
             return false;
         }
+        // v665 (Jesse): audit — all 34 Gof2Data systems
+        // (base game + Valkyrie + Supernova) must be
+        // present. Logs an error naming any missing
+        // system; returns the missing count.
+        private static readonly string[] CanonicalSystems =
+        {
+                "Aquila System",
+                "Augmenta System",
+                "Beidan System",
+                "Buntta System",
+                "Magnetar System",
+                "Pan System",
+                "Pescal Inartu System",
+                "Prospero System",
+                "Union System",
+                "Vulpes System",
+                "Wolf-Reiser System",
+                "K'ontrr System",
+                "Me'enkk System",
+                "Ni'mrrod System",
+                "Oom'bak System",
+                "S'kolptorr System",
+                "V'ikka System",
+                "Wah'norr System",
+                "Y'mirr System",
+                "Behén System",
+                "Paréah System",
+                "Nesla System",
+                "Suteo System",
+                "Weymire System",
+                "Eanya System",
+                "Ginoya System",
+                "Mido System",
+                "Talidor System",
+                "Loma System",
+                "Alda System",
+                "Her Jaza System",
+                "Shima System",
+                "Skavac System",
+                "Skor Terpa System",
+        };
+
+        public static int AuditCanonicalSystems()
+        {
+            int missing = 0;
+            for (int i = 0; i < CanonicalSystems.Length; i++)
+            {
+                bool found = false;
+                for (int j = 0; j < Systems.Length; j++)
+                {
+                    if (Systems[j].Name == CanonicalSystems[i]
+                        && Systems[j].Members.Length > 0)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    missing++;
+                    Debug.LogError("[Gof2Data] MISSING SYSTEM: "
+                        + CanonicalSystems[i]);
+                }
+            }
+            if (missing == 0)
+            {
+                Debug.Log("[Gof2Data] system audit OK: all "
+                    + CanonicalSystems.Length
+                    + " systems present.");
+            }
+            return missing;
+        }
+
     }
 }

@@ -740,6 +740,7 @@ namespace Groundfire
                     AccentColor = sys.AccentColor,
                 };
             }
+            Gof2Data.AuditCanonicalSystems(); // v665
             // Build #403 (Jesse, 2026-12-18): the 25 Galaxy
             // on Fire 3 Neox systems in map unlock order,
             // after the GoF2 block and before Midorian.
