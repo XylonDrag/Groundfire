@@ -1996,17 +1996,7 @@ namespace Groundfire
             TerrainLayer jungle = MakeTextureLayer("JungleGrass" + VosskTextureSuffix(world), GroundFallback(new Color(0.07f, 0.18f, 0.08f), world), new Vector2(200f, 200f));
             TerrainLayer winter = MakeTextureLayer("Snow" + VosskTextureSuffix(world), GroundFallback(new Color(0.85f, 0.87f, 0.90f), world), new Vector2(200f, 200f));
             TerrainLayer mountains = MakeTextureLayer("MountainRock" + VosskTextureSuffix(world), GroundFallback(new Color(0.32f, 0.32f, 0.34f), world), new Vector2(200f, 200f));
-            // v667 (Jesse video: Stranger terrain still sandy):
-            // build the layer array locally and assign it WHOLE
-            // after the per-world palette branches below.
-            // Mutating data.terrainLayers[i] elements after the
-            // initial assignment does not reliably replace the
-            // layers Unity renders (the getter hands back a
-            // copy), so the Stranger/Sol/generic palettes could
-            // be silently ignored and the desert-dust texture
-            // layers showed through — sandy ground under the
-            // red splat weights.
-            TerrainLayer[] layers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
+            data.terrainLayers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
             int splatRes = StuntTerrainData.GridSize - 1;
             float offsetX = WorldData.WorldOffsetFor(world);
             float[,,] alphamap = new float[splatRes, splatRes, 7];
@@ -2343,7 +2333,10 @@ namespace Groundfire
             TerrainLayer jungle = MakeTextureLayer("JungleGrass" + VosskTextureSuffix(world), GroundFallback(new Color(0.07f, 0.18f, 0.08f), world), new Vector2(200f, 200f));
             TerrainLayer winter = MakeTextureLayer("Snow" + VosskTextureSuffix(world), GroundFallback(new Color(0.85f, 0.87f, 0.90f), world), new Vector2(200f, 200f));
             TerrainLayer mountains = MakeTextureLayer("MountainRock" + VosskTextureSuffix(world), GroundFallback(new Color(0.32f, 0.32f, 0.34f), world), new Vector2(200f, 200f));
-            data.terrainLayers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
+            // v667/v668: build layers locally, assign WHOLE after
+            // palette branches (mutating data.terrainLayers[i]
+            // elements is silently ignored - getter copy).
+            TerrainLayer[] layers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
             // 2026-12-05 (build #165 — Void terrain from the
             // reference image): the Void ground is two layers, not
             // six biomes — the lava-vein ground west of the split
