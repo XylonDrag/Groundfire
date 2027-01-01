@@ -1539,6 +1539,40 @@ namespace Groundfire
             }
             s_duneBuilt[WorldData.GenericIndex(world)] = true;
         }
+        // v666: async twin of EnsureDune — one station per
+        // frame, labelled, so the loading bar keeps moving
+        // (Valkyrie first-build hang report). Same guards,
+        // same flag-after-build rule.
+        public static System.Collections.IEnumerator EnsureDuneAsync(
+            WorldId world, System.Action<string> progress)
+        {
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt[WorldData.GenericIndex(world)])
+            {
+                yield break;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureDuneAsync before the Terran stations exist.");
+                yield break;
+            }
+            if (world == WorldId.Arrakis)
+            {
+                s_duneBuilt[WorldData.GenericIndex(world)] = true;
+                yield break;
+            }
+            StationDef[] defs = DuneStationsFor(world);
+            for (int i = 0; i < defs.Length; i++)
+            {
+                if (progress != null)
+                {
+                    progress("OceanStations " + (i + 1) + "/" + defs.Length);
+                }
+                yield return null;
+                instance.BuildStation(defs[i].Town, defs[i].Pos);
+                yield return null;
+            }
+            s_duneBuilt[WorldData.GenericIndex(world)] = true;
+        }
 
         private void Awake()
         {

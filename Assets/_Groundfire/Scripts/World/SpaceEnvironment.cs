@@ -2906,6 +2906,72 @@ namespace Groundfire
             s_duneBuilt.Add(world);
         }
 
+        // v666 (Jesse: Valkyrie stuck loading): async twin of
+        // EnsureDune — same parts in the same order as
+        // BuildDune, one part per frame with a sub-label, so
+        // the battlestation/planet/background first loads never
+        // block one frame for the whole Space step. Keep the
+        // part list in step with BuildDune below.
+        public static System.Collections.IEnumerator EnsureDuneAsync(
+            WorldId world, System.Action<string> progress)
+        {
+            if (!WorldData.IsGenericPlanetWorld(world) || s_duneBuilt.Contains(world))
+            {
+                yield break;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureDuneAsync called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            string[] labels = new string[]
+            {
+                "Space — Stars", "Space — Nebula", "Space — Planet",
+                "Space — Station", "Space — Gates", "Space — Dock",
+                "Space — Traffic", "Space — Asteroids",
+            };
+            for (int part = 0; part < labels.Length; part++)
+            {
+                if (progress != null) progress(labels[part]);
+                yield return null;
+                switch (part)
+                {
+                    case 0: instance.BuildStarShell(world); break;
+                    case 1: instance.BuildNebulaShell(world); break;
+                    case 2: instance.BuildPlanet(world); break;
+                    case 3:
+                        if (world != WorldId.StrangerThings)
+                        {
+                            instance.BuildStation(world);
+                        }
+                        break;
+                    case 4:
+                        instance.BuildReturnGate(world);
+                        if (JumpGateSystem.IsSystemGateWorld(world))
+                        {
+                            instance.BuildSystemGate(world);
+                        }
+                        break;
+                    case 5:
+                        if (world != WorldId.StrangerThings)
+                        {
+                            instance.BuildDockZone(world);
+                        }
+                        break;
+                    case 6: SpaceTraffic.EnsureDune(world); break;
+                    case 7:
+                        SpaceAsteroids.EnsureDune(world);
+                        if (world != WorldId.StrangerThings)
+                        {
+                            StationDockEnvironment.EnsureDune(world);
+                        }
+                        break;
+                }
+                yield return null;
+            }
+            s_duneBuilt.Add(world);
+        }
+
         private void BuildDune(WorldId world)
         {
             BuildStarShell(world);

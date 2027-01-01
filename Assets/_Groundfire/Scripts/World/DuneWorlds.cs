@@ -93,6 +93,53 @@ namespace Groundfire
                 SafeSetProgress(0.25f + 0.75f * i / steps.Length,
                     "Building the " + DuneData.NameFor(world)
                     + " homeworld — " + s_stepNames[i] + "…");
+                // v666 (Jesse: Valkyrie stuck on OceanStations):
+                // yield AFTER naming the step, before running it,
+                // so the label actually paints first. Before, the
+                // step ran in the same MoveNext that set its
+                // label, so the screen always showed the PREVIOUS
+                // step — the OceanStations screenshot was really
+                // the Space step (battlestation first load)
+                // blocking. OceanStations and Space also run as
+                // sub-step coroutines now, yielding between
+                // stations / space parts, so no single frame
+                // carries the whole step on a memory-tight phone.
+                yield return null;
+                if (s_stepNames[i] == "OceanStations"
+                    || s_stepNames[i] == "Space")
+                {
+                    int stepIndex = i;
+                    System.Action<string> sub = delegate(string label)
+                    {
+                        SafeSetProgress(0.25f + 0.75f * stepIndex / steps.Length,
+                            "Building the " + DuneData.NameFor(world)
+                            + " homeworld — " + label + "…");
+                    };
+                    System.Collections.IEnumerator work =
+                        s_stepNames[i] == "OceanStations"
+                            ? OceanStations.EnsureDuneAsync(world, sub)
+                            : SpaceEnvironment.EnsureDuneAsync(world, sub);
+                    System.Diagnostics.Stopwatch sw =
+                        System.Diagnostics.Stopwatch.StartNew();
+                    while (true)
+                    {
+                        bool moved;
+                        try { moved = work.MoveNext(); }
+                        catch (Exception e)
+                        {
+                            s_errors[world] = s_stepNames[i] + ": "
+                                + LoadingScreen.FormatError(e);
+                            Debug.LogException(e);
+                            yield break;
+                        }
+                        if (!moved) break;
+                        yield return work.Current;
+                    }
+                    Debug.Log("[DuneWorlds] " + DuneData.NameFor(world)
+                        + " builder " + s_stepNames[i] + " done in "
+                        + sw.ElapsedMilliseconds + " ms.");
+                    continue;
+                }
                 Exception err;
                 if (!TryRunStep(world, i, steps[i], out err))
                 {
