@@ -667,6 +667,17 @@ namespace Groundfire
             }
             mat.SetFloat("_Metallic", 0.3f);
             mat.SetFloat("_Smoothness", 0.6f);
+            // v674 (Jesse): the Vossk station exterior read
+            // near-black in space (dark diffuse, no reflection
+            // probes); partial self-emission of its own texture
+            // keeps the GoF2 mesh/texture readable on approach.
+            if (station == "VosskStation" && diffuse != null)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", diffuse);
+                mat.SetColor("_EmissionColor",
+                    new Color(0.45f, 0.45f, 0.45f));
+            }
             ApplyStationCull(mat, station);
             cache.Add(key, mat);
             return mat;

@@ -438,9 +438,19 @@ namespace Groundfire
         // Build #305: the new Vossk wall's bottom-bay floor is
         // 10.51 m below its centre (measured from the converted
         // mesh; the old wall's was 4.0 m).
+        // v674 (Jesse video, Ukka N'ima Station): the wall sat
+        // yawed 90 deg at z +20 -- the same side as the hangar
+        // camera (ahead of the nose, +z), rotated side-on, so
+        // docked Vossk space stations showed ships floating in
+        // dark space with the green bay wall behind/around the
+        // camera instead of behind the ships. The converted
+        // mesh's bay face looks along +z across its 34 m width
+        // (46 m deep, 29 m tall), so yaw 0 at z -7 puts the
+        // featured ship and parked bays inside the bay volume,
+        // back wall ~30 m behind them, face toward camera.
         private const float SpaceHangarWallFloorOffset = 10.51f;
-        private const float SpaceHangarWallSetback = 20f;
-        private const float SpaceHangarWallYaw = 90f;
+        private const float SpaceHangarWallSetback = -7f;
+        private const float SpaceHangarWallYaw = 0f;
         // Light-strip emission colours, sampled from the converted
         // textures (build172/hangars): Terran orange albedo
         // (104,70,35) and Vossk green (34,127,54), brightened for
@@ -2387,7 +2397,16 @@ namespace Groundfire
                 || local.y < PanCameraMinY - 2.0f
                 || local.y > maxY + 2.0f
                 || (vault && !IsInsideVault(local + Vector3.up * 1.5f));
-            bool hideShell = radius > 11f
+            // v674: the Vossk/Void bay wall is an open backdrop,
+            // not a room -- a large featured ship must not hide
+            // it (that left docked Vossk stations with no hangar
+            // mesh showing at all).
+            Transform activeShell = SpaceHangarActive
+                ? SpaceHangarRootFor(GameManager.CurrentWorld) : null;
+            bool bayWallShell = activeShell != null
+                && (activeShell == spaceHangarVossk
+                    || activeShell == spaceHangarVoid);
+            bool hideShell = (radius > 11f && !bayWallShell)
                 || (oversizeShellHidden ? !insideStrict : outsideLoose);
             // 2026-12-28: latched decision (see fields) -- no
             // strobe after a docked load. Orbit/pan re-decide
@@ -3101,10 +3120,15 @@ namespace Groundfire
             }
             else if (root != null)
             {
-                // Vossk / Void bay wall: open in front (negative z
-                // unbounded), never behind the wall face.
-                maxX = 20f; minZ = -60f; maxZ = 12.2f;
-                maxY = 11f; fitDistance = 14f;
+                // Vossk / Void bay wall (v674): open in front
+                // (+z, where the camera sits -- ensemble framing
+                // puts it well past the old 12.2 m cap, which hid
+                // the whole shell at docked Vossk stations), back
+                // wall at z ~-30: orbiting behind it (z < -28)
+                // still hides the shell so it cannot occlude the
+                // ship. No ceiling (wall top ~25 m).
+                maxX = 40f; minZ = -28f; maxZ = 45f;
+                maxY = 25f; fitDistance = 14f;
             }
             else
             {
@@ -4135,7 +4159,21 @@ namespace Groundfire
             }
             mat.SetFloat("_Metallic", 0.25f);
             mat.SetFloat("_Smoothness", 0.5f);
-            mat.SetInt("_CullMode", (int)UnityEngine.Rendering.CullMode.Off);
+            // v674: the GoF2 hangar diffuses are dark (Vossk
+            // averages near-black green) and the showroom rig
+            // alone left the Vossk bay wall reading black in
+            // space; a partial self-emission of the same texture
+            // keeps the mesh/texture readable like GoF2's lit
+            // hangar without washing the colours out.
+            if (tex != null)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", tex);
+                mat.SetColor("_EmissionColor",
+                    new Color(0.5f, 0.5f, 0.5f));
+            }
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", 0f);
             return mat;
         }
 
@@ -4158,7 +4196,8 @@ namespace Groundfire
             mat.SetColor("_BaseColor", Color.black);
             mat.EnableKeyword("_EMISSION");
             mat.SetColor("_EmissionColor", emission);
-            mat.SetInt("_CullMode", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", 0f);
             return mat;
         }
 
@@ -4198,7 +4237,8 @@ namespace Groundfire
             mat.DisableKeyword("_ALPHATEST_ON");
             mat.EnableKeyword("_ALPHAPREMULTIPLY_ON");
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-            mat.SetInt("_CullMode", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", 0f);
             return mat;
         }
 
@@ -4277,7 +4317,8 @@ namespace Groundfire
             }
             if (g != null && g.DoubleSided)
             {
-                mat.SetInt("_CullMode", (int)UnityEngine.Rendering.CullMode.Off);
+                mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_CullMode", 0f);
             }
             return mat;
         }
