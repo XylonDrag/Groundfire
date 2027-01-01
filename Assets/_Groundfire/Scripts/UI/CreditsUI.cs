@@ -754,6 +754,13 @@ namespace Groundfire
                 "Galaxy on Fire 2 — Space Lounge agent portraits",
                 "Fishlabs", "Galaxy on Fire 2", "",
                 "The lounge agents' portraits are Galaxy on Fire 2's own bar-visitor character textures (visitor_*.aei for Terran male/female, Grey and Bobolan; Vossk, Nivelian and Multipod portraits were replaced build #491 with pictures supplied by Jesse, and Midorian agents (new build #491) use a Jesse-supplied picture) from the FHD Android OBB (package net.fishlabs.gof2hdallandroid2012) — Galaxy on Fire 2 has no 2D character portraits, so these bar-visitor silhouettes are its original agent art, shown brightened over a lounge-blue backdrop. Used under the game's fan-project / non-commercial scope."),
+            // v677 (Jesse 2027-01-01): custom space backdrops.
+            new CreditEntry("CUSTOM ART",
+                "Custom faction / system space backdrops (v677)",
+                "Jewel (custom art for Jesse)",
+                "Original procedural art; Galaxy on Fire 2 backdrops used as colour reference only",
+                "",
+                "Terran, Vossk, Nivelian, Midorian, Pirate, Kaamo and Void faction backdrops, plus a custom backdrop similar to each Galaxy on Fire 2 system skybox group (000-010, Void purple included), are original procedural nebula art made by Jewel for Jesse, with the original Galaxy on Fire 2 backdrops (Fishlabs) used only as colour reference. The custom Midorian backdrop is the default for space areas with no backdrop of their own. Valkyrie (orange) and Supernova/Ginoya (reddish orange) backdrops are unchanged."),
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire 2 — Space Lounge agent names",
                 "Fishlabs", "Galaxy on Fire 2", "",

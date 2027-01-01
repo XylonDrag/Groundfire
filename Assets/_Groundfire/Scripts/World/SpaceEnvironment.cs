@@ -3667,79 +3667,34 @@ namespace Groundfire
         /// by world or appended range, GoF2 areas by their
         /// system faction, home worlds by faction, else
         /// Generic.</summary>
-        // v673 (Jesse 2027-01-01): GoF2's own space backdrops.
-        // In GoF2 each system's skybox is skybox_<sunTex>.aei
-        // (main game 000-010; Valkyrie/Supernova DLC 011-018,
-        // not staged). The index table below is each system's
-        // sunTex from the original systems data, so every GoF2
-        // faction system gets its exact original backdrop
-        // (Kaamo/Shima = 001 exact, Jesse's call). Void and
-        // Void Boss use the purple Void skybox_010 (Jesse's
-        // GoF2 screenshot). Systems whose DLC skybox is not
-        // staged and all other (non-GoF2) worlds get a random
-        // one of 000-009, fixed per world so it never changes
-        // between visits. -1 = keep the existing special theme
-        // (Valkyrie orange, Ginoya supernova, Stranger, Dune,
-        // Deep, Sol/Mars, Black Hole).
-        private static int Gof2SkyboxIndexFor(WorldId world)
+        // v677 (Jesse 2027-01-01 video + follow-up): CUSTOM
+        // space backdrops, original art by Jewel, hues based
+        // on each GoF2 backdrop (reference only - the direct
+        // GoF2 skybox textures from v673 did not render
+        // properly / read as solid colours, so they are no
+        // longer routed to). Grouping: every GoF2 system uses
+        // the custom backdrop for its original sunTex skybox
+        // group (CustomSkybox000-010, systems that shared a
+        // GoF2 skybox share its custom similar), Void/Void
+        // Boss the custom purple 010, Kaamo/Shima its own
+        // custom red. Faction home areas use their faction
+        // custom (Terran/Vossk/Nivelian/Midorian/Pirate).
+        // GoF2 DLC systems whose skybox was never staged
+        // (Beidan, Wah'norr, Pareah, Talidor, Loma, Her Jaza,
+        // Skavac, Skor Terpa) use their faction custom
+        // (Loma pirate-run = Pirate; Other = Midorian
+        // default). Every other space area with no backdrop
+        // of its own uses the custom Midorian backdrop.
+        // Valkyrie is left alone (orange, below); Ginoya/
+        // Supernova keeps its reddish-orange special.
+        private static string CustomFactionTheme(string faction)
         {
-            int id = (int)world;
-            if (world == WorldId.Void || world == WorldId.VoidBoss
-                || world == WorldId.AlliancesVoidCluster
-                || world == WorldId.OldOnes)
-                return 10;
-            if (world == WorldId.Kaamo) return 1; // Shima exact
-            if (world == WorldId.Valkyrie
-                || world == WorldId.StrangerThings
-                || world == WorldId.BlackHole
-                || world == WorldId.Water
-                || world == WorldId.Octopod
-                || world == WorldId.Ceti
-                || world == WorldId.Mars
-                || (id >= 28 && id <= 51)
-                || (id >= 462 && id <= 465)
-                || Gof2Data.IsGinoyaWorld(world))
-                return -1;
-            switch (world)
-            {
-                case WorldId.Terran:
-                case WorldId.Earth: return 3;
-                case WorldId.Vossk:
-                case WorldId.Vossk2: return 9;
-                case WorldId.Nivelian:
-                case WorldId.Nivelian2: return 3;
-                case WorldId.Midorian:
-                case WorldId.Midorian2:
-                case WorldId.Leonid: return 8;
-                case WorldId.Pirate:
-                case WorldId.Pirate2: return 1;
-                case WorldId.Mercury:
-                case WorldId.Venus:
-                case WorldId.Jupiter:
-                case WorldId.Saturn:
-                case WorldId.Uranus:
-                case WorldId.Neptune:
-                case WorldId.Pluto: return -1;
-            }
-            if (id >= 52 && id <= 185)
-            {
-                for (int i = 0; i < Gof2Data.Systems.Length; i++)
-                {
-                    for (int j = 0;
-                         j < Gof2Data.Systems[i].Members.Length; j++)
-                    {
-                        if (Gof2Data.Systems[i].Members[j] != world)
-                            continue;
-                        int idx = Gof2SystemSkyboxIndex(
-                            Gof2Data.Systems[i].Name);
-                        if (idx >= 0) return idx;
-                    }
-                }
-            }
-            // Random other: deterministic per world.
-            uint h = (uint)(id * 2654435761u);
-            h ^= h >> 13;
-            return (int)(h % 10u);
+            if (faction.Contains("pirate")) return "CustomPirate";
+            if (faction.StartsWith("Vossk")) return "CustomVossk";
+            if (faction.StartsWith("Nivelian")) return "CustomNivelian";
+            if (faction.StartsWith("Mido")) return "CustomMidorian";
+            if (faction.StartsWith("Terran")) return "CustomTerran";
+            return "CustomMidorian"; // default (Jesse)
         }
 
         private static int Gof2SystemSkyboxIndex(string systemName)
@@ -3773,9 +3728,10 @@ namespace Groundfire
                 case "Shima System": return 1;
                 // Beidan 12, Wah'norr 18, Paréah 16, Talidor 17,
                 // Loma 14, Her Jaza 11, Skavac/Skor Terpa 13,
-                // Ginoya 15: DLC skyboxes not staged, so these
-                // fall through to the random-other pick (Ginoya
-                // and Valkyrie keep their special themes above).
+                // Ginoya 15: DLC skyboxes not staged, so v677
+                // gives these their faction custom backdrop
+                // (Ginoya/Supernova and Valkyrie keep their
+                // special themes exactly, above).
                 default: return -1;
             }
         }
@@ -3783,44 +3739,67 @@ namespace Groundfire
         private static string SpaceBackgroundThemeFor(WorldId world)
         {
             int id = (int)world;
+            // Specials kept exactly: Valkyrie orange (Jesse:
+            // leave Valkyrie alone), Stranger, Ginoya/
+            // Supernova reddish orange, Black Hole.
             if (world == WorldId.Valkyrie) return "Valkyrie";
             if (world == WorldId.StrangerThings) return "Stranger";
             if (Gof2Data.IsGinoyaWorld(world)) return "Ginoya";
             if (world == WorldId.BlackHole) return "VoidBoss";
-            int skybox = Gof2SkyboxIndexFor(world);
-            if (skybox >= 0)
-                return "Gof2Skybox" + skybox.ToString("000");
+            // Void faction: custom purple similar to GoF2 Void.
+            if (world == WorldId.Void || world == WorldId.VoidBoss
+                || world == WorldId.AlliancesVoidCluster
+                || world == WorldId.OldOnes)
+                return "CustomSkybox010";
+            if (world == WorldId.Kaamo) return "CustomKaamo";
+            // Areas with their own existing special backdrop.
             if (id >= 28 && id <= 51) return "Dune";
-            if (world == WorldId.Water || (id >= 462 && id <= 465))
+            if (world == WorldId.Water || world == WorldId.Octopod
+                || (id >= 462 && id <= 465))
                 return "Deep";
+            if (world == WorldId.Ceti) return "Dune";
+            if (world == WorldId.Mars) return "Mars";
+            if (world == WorldId.Grey) return "Grey";
+            if (world == WorldId.Bobolian) return "Alliances";
             if (id >= 454 && id <= 461) return "Alliances";
             if (id >= 211 && id <= 453) return "Gof1";
             if (id >= 186 && id <= 210) return "Neox";
+            // Every GoF2 system: custom similar to its own
+            // original skybox group; DLC systems with no
+            // staged skybox use their faction custom.
             if (id >= 52 && id <= 185)
             {
-                string faction = Gof2Data.FactionFor(world);
-                if (faction.Contains("pirate")) return "Pirate";
-                if (faction.StartsWith("Vossk")) return "Vossk";
-                if (faction.StartsWith("Nivelian")) return "Nivelian";
-                if (faction.StartsWith("Mido")) return "Midorian";
-                if (faction.StartsWith("Terran")) return "Terran";
-                return "Generic";
+                for (int i = 0; i < Gof2Data.Systems.Length; i++)
+                {
+                    for (int j = 0;
+                         j < Gof2Data.Systems[i].Members.Length; j++)
+                    {
+                        if (Gof2Data.Systems[i].Members[j] != world)
+                            continue;
+                        int idx = Gof2SystemSkyboxIndex(
+                            Gof2Data.Systems[i].Name);
+                        if (idx >= 0)
+                            return "CustomSkybox"
+                                + idx.ToString("000");
+                        return CustomFactionTheme(
+                            Gof2Data.Systems[i].Faction);
+                    }
+                }
+                return "CustomMidorian";
             }
             switch (world)
             {
                 case WorldId.Terran:
-                case WorldId.Earth: return "Terran";
+                case WorldId.Earth: return "CustomTerran";
                 case WorldId.Vossk:
-                case WorldId.Vossk2:
-                case WorldId.Occular: return "Vossk";
+                case WorldId.Vossk2: return "CustomVossk";
                 case WorldId.Nivelian:
-                case WorldId.Nivelian2: return "Nivelian";
+                case WorldId.Nivelian2: return "CustomNivelian";
                 case WorldId.Midorian:
                 case WorldId.Midorian2:
-                case WorldId.Leonid: return "Midorian";
+                case WorldId.Leonid: return "CustomMidorian";
                 case WorldId.Pirate:
-                case WorldId.Pirate2: return "Pirate";
-                case WorldId.Mars: return "Mars";
+                case WorldId.Pirate2: return "CustomPirate";
                 case WorldId.Mercury:
                 case WorldId.Venus:
                 case WorldId.Jupiter:
@@ -3828,12 +3807,9 @@ namespace Groundfire
                 case WorldId.Uranus:
                 case WorldId.Neptune:
                 case WorldId.Pluto: return "Sol";
-                case WorldId.Octopod: return "Deep";
-                case WorldId.Grey: return "Grey";
-                case WorldId.Bobolian: return "Alliances";
-                case WorldId.Ceti: return "Dune";
-                case WorldId.OldOnes: return "VoidBoss";
-                default: return "Generic";
+                // Every other space area with no backdrop of
+                // its own: custom Midorian default (Jesse).
+                default: return "CustomMidorian";
             }
         }
 
