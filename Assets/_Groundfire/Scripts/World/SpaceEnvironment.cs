@@ -3685,8 +3685,8 @@ namespace Groundfire
         // (Loma pirate-run = Pirate; Other = Midorian
         // default). Every other space area with no backdrop
         // of its own uses the custom Midorian backdrop.
-        // Valkyrie is left alone (orange, below); Ginoya/
-        // Supernova keeps its reddish-orange special.
+        // v678: Valkyrie (orange) and Ginoya/Supernova
+        // (reddish orange) included as custom similars.
         private static string CustomFactionTheme(string faction)
         {
             if (faction.Contains("pirate")) return "CustomPirate";
@@ -3739,13 +3739,16 @@ namespace Groundfire
         private static string SpaceBackgroundThemeFor(WorldId world)
         {
             int id = (int)world;
-            // Specials kept exactly: Valkyrie orange (Jesse:
-            // leave Valkyrie alone), Stranger, Ginoya/
-            // Supernova reddish orange, Black Hole.
-            if (world == WorldId.Valkyrie) return "Valkyrie";
-            if (world == WorldId.StrangerThings) return "Stranger";
-            if (Gof2Data.IsGinoyaWorld(world)) return "Ginoya";
-            if (world == WorldId.BlackHole) return "VoidBoss";
+            // v678 (Jesse supersede): ALL space areas are in
+            // the custom backdrops - Valkyrie custom similar
+            // to its GoF2 orange, Supernova/Ginoya custom
+            // similar to its reddish orange, Stranger and
+            // Black Hole custom too. No area is left on the
+            // old direct/procedural backdrop.
+            if (world == WorldId.Valkyrie) return "CustomValkyrie";
+            if (world == WorldId.StrangerThings) return "CustomStranger";
+            if (Gof2Data.IsGinoyaWorld(world)) return "CustomGinoya";
+            if (world == WorldId.BlackHole) return "CustomBlackHole";
             // Void faction: custom purple similar to GoF2 Void.
             if (world == WorldId.Void || world == WorldId.VoidBoss
                 || world == WorldId.AlliancesVoidCluster
@@ -3753,17 +3756,17 @@ namespace Groundfire
                 return "CustomSkybox010";
             if (world == WorldId.Kaamo) return "CustomKaamo";
             // Areas with their own existing special backdrop.
-            if (id >= 28 && id <= 51) return "Dune";
+            if (id >= 28 && id <= 51) return "CustomDune";
             if (world == WorldId.Water || world == WorldId.Octopod
                 || (id >= 462 && id <= 465))
-                return "Deep";
-            if (world == WorldId.Ceti) return "Dune";
-            if (world == WorldId.Mars) return "Mars";
-            if (world == WorldId.Grey) return "Grey";
-            if (world == WorldId.Bobolian) return "Alliances";
-            if (id >= 454 && id <= 461) return "Alliances";
-            if (id >= 211 && id <= 453) return "Gof1";
-            if (id >= 186 && id <= 210) return "Neox";
+                return "CustomDeep";
+            if (world == WorldId.Ceti) return "CustomDune";
+            if (world == WorldId.Mars) return "CustomMars";
+            if (world == WorldId.Grey) return "CustomGrey";
+            if (world == WorldId.Bobolian) return "CustomAlliances";
+            if (id >= 454 && id <= 461) return "CustomAlliances";
+            if (id >= 211 && id <= 453) return "CustomGof1";
+            if (id >= 186 && id <= 210) return "CustomNeox";
             // Every GoF2 system: custom similar to its own
             // original skybox group; DLC systems with no
             // staged skybox use their faction custom.
@@ -3806,7 +3809,7 @@ namespace Groundfire
                 case WorldId.Saturn:
                 case WorldId.Uranus:
                 case WorldId.Neptune:
-                case WorldId.Pluto: return "Sol";
+                case WorldId.Pluto: return "CustomSol";
                 // Every other space area with no backdrop of
                 // its own: custom Midorian default (Jesse).
                 default: return "CustomMidorian";
@@ -3824,27 +3827,10 @@ namespace Groundfire
             {
                 return tex;
             }
-            if (world == WorldId.Valkyrie
-                || Gof2Data.IsGinoyaWorld(world))
-            {
-                // v670: procedural bright-orange nebula
-                // (palette above) instead of the Generic
-                // wrap, so Valkyrie space reads orange in
-                // every direction like Jesse's GoF2 shots.
-                tex = BuildNebulaTexture(world);
-                spaceBackgroundCache[theme] = tex;
-                return tex;
-            }
-            if (world == WorldId.StrangerThings)
-            {
-                // Stranger System space: procedural dark-red nebula
-                // (palette above) instead of a generic wrap
-                // image, so the whole space area reads dark
-                // red in every direction.
-                tex = BuildNebulaTexture(world);
-                spaceBackgroundCache[theme] = tex;
-                return tex;
-            }
+            // v678: every theme (Valkyrie, Ginoya/Supernova
+            // and Stranger included) loads its custom
+            // backdrop texture; the procedural nebula below
+            // is only a missing-asset fallback.
             tex = Resources.Load<Texture2D>(
                 "SpaceBackgrounds/" + theme);
             if (tex == null)
