@@ -1069,8 +1069,18 @@ public class KahdorJump : MonoBehaviour
     {
         WorldId world = dest.World;
         string name = DuneData.NameFor(world);
-        yield return StartCoroutine(LoadingScreen.Run(
-            () => DuneWorlds.EnsureBuilt(world),
+        // v664 (Jesse: Valkyrie system doesn't seem to want
+        // to load): generic-planet builds were the one Khador
+        // channel still building SYNCHRONOUSLY behind the
+        // loading screen (LoadingScreen.Run) — the whole
+        // 11-step world build in one frame, bar frozen, game
+        // looking hung (worst on Valkyrie, whose first build
+        // also loads the battlestation mesh). Split across
+        // frames like the Galaxy Map channel already does
+        // (EnsureBuiltAsync + RunAsync): bar moves per step
+        // and the step name shows where it is.
+        yield return StartCoroutine(LoadingScreen.RunAsync(
+            DuneWorlds.EnsureBuiltAsync(world),
             "Building the " + name + " homeworld…"));
         string buildError = DuneWorlds.LastBuildError(world) ?? LoadingScreen.LastError;
         if (buildError != null)

@@ -11193,6 +11193,32 @@ namespace Groundfire
                     Systems = new int[] { voidIndex },
                 });
             }
+            // v664 (Jesse): Valkyrie System (Her Jaza) and
+            // Supernova System (Ginoya) each get their own
+            // category page on the main Galaxy Map, ADDED —
+            // both stay listed where they currently are on
+            // their Galaxy on Fire 2 faction pages above
+            // (Shima/Void pattern; adding, not moving).
+            int valkyrieIndex = GalaxySystemIndexByName(
+                "Her Jaza System");
+            if (valkyrieIndex >= 0)
+            {
+                pages.Add(new GalaxyMapPage
+                {
+                    Title = "Valkyrie System",
+                    Systems = new int[] { valkyrieIndex },
+                });
+            }
+            int supernovaIndex = GalaxySystemIndexByName(
+                "Ginoya System");
+            if (supernovaIndex >= 0)
+            {
+                pages.Add(new GalaxyMapPage
+                {
+                    Title = "Supernova System",
+                    Systems = new int[] { supernovaIndex },
+                });
+            }
             // Build #403 (Jesse, 2026-12-18): Galaxy on Fire 3
             // Neox gets its own category pages (standing rule:
             // systems from another game get their own Galaxy

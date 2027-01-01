@@ -87,8 +87,12 @@ namespace Groundfire
             Action[] steps = StepsFor(world);
             for (int i = 0; i < steps.Length; i++)
             {
+                // v664: name the step on the loading screen,
+                // so a slow first build (Valkyrie) shows
+                // progress instead of looking stuck.
                 SafeSetProgress(0.25f + 0.75f * i / steps.Length,
-                    "Building the " + DuneData.NameFor(world) + " homeworld…");
+                    "Building the " + DuneData.NameFor(world)
+                    + " homeworld — " + s_stepNames[i] + "…");
                 Exception err;
                 if (!TryRunStep(world, i, steps[i], out err))
                 {
