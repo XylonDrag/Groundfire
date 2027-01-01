@@ -1078,7 +1078,7 @@ namespace Groundfire
             }
             else
             {
-                health.ApplyDamage(damage);
+                health.ApplyDamageFromPlayer(damage);
             }
         }
 

@@ -773,7 +773,7 @@ namespace Groundfire
         private static void DrainOne(VehicleHealth enemy,
             VehicleHealth playerHealth, float amount)
         {
-            enemy.ApplyDamage(amount);
+            enemy.ApplyDamageFromPlayer(amount);
             float before = playerHealth.Health;
             playerHealth.Heal(amount);
             float overflow = amount - (playerHealth.Health - before);

@@ -54,6 +54,33 @@ namespace Groundfire
         public float MaxHealth { get; private set; }
         public bool Destroyed { get; private set; }
 
+        // v663 (Jesse 2026-12-31): bounty only when the USER
+        // themselves destroys the hostile. Player damage
+        // routes call ApplyDamageFromPlayer /
+        // ApplyCollisionDamageFromPlayer, which raise
+        // playerDamageDepth around the hit; when the hull
+        // reaches 0 inside that scope, KilledByPlayer is
+        // set and the Die bounty paths pay. Wingman /
+        // defender / environment killing blows leave it
+        // false and pay no bounty. Reset on re-arm.
+        public bool KilledByPlayer { get; private set; }
+        private static int playerDamageDepth;
+
+        public void ApplyDamageFromPlayer(float amount)
+        {
+            playerDamageDepth++;
+            try { ApplyDamage(amount); }
+            finally { playerDamageDepth--; }
+        }
+
+        public void ApplyCollisionDamageFromPlayer(
+            float amount)
+        {
+            playerDamageDepth++;
+            try { ApplyCollisionDamage(amount); }
+            finally { playerDamageDepth--; }
+        }
+
         /// <summary>
         /// Shield pool (item 10): current / max. Max comes from the
         /// fitted shield via VehicleData.ShieldPoolMax; 0 when no
@@ -192,6 +219,7 @@ namespace Groundfire
             {
                 Health = MaxHealth;
                 Destroyed = false;
+                KilledByPlayer = false;
             }
             else
             {
@@ -242,6 +270,7 @@ namespace Groundfire
         {
             Health = MaxHealth;
             Destroyed = false;
+            KilledByPlayer = false;
             RestorePools();
         }
 
@@ -471,6 +500,7 @@ namespace Groundfire
             {
                 Health = 0f;
                 Destroyed = true;
+                KilledByPlayer = playerDamageDepth > 0;
                 if (OnDestroyed != null)
                 {
                     OnDestroyed();
@@ -598,6 +628,7 @@ namespace Groundfire
             {
                 Health = 0f;
                 Destroyed = true;
+                KilledByPlayer = playerDamageDepth > 0;
                 if (OnDestroyed != null)
                 {
                     OnDestroyed();

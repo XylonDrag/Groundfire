@@ -10689,7 +10689,7 @@ namespace Groundfire
                 dealt = Mathf.Min(dealt, safe);
             }
 
-            npcHealth.ApplyCollisionDamage(dealt);
+            npcHealth.ApplyCollisionDamageFromPlayer(dealt);
             ApplyPlayerCollisionDamage(amount);
         }
 

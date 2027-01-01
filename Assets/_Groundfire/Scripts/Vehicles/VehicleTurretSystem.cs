@@ -1291,7 +1291,7 @@ namespace Groundfire
                     return;
                 }
                 aimPoint = target.position + Vector3.up * 1.2f;
-                victim.ApplyDamage(def.Damage);
+                victim.ApplyDamageFromPlayer(def.Damage);
             }
             Vector3 muzzlePos = turret.BarrelTip != null
                 ? turret.BarrelTip.position

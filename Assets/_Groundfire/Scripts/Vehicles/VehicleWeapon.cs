@@ -1047,7 +1047,14 @@ namespace Groundfire
             }
             for (int i = 0; i < hits; i++)
             {
-                pool[i].ApplyDamage(damage);
+                if (IsPlayerControlled)
+                {
+                    pool[i].ApplyDamageFromPlayer(damage);
+                }
+                else
+                {
+                    pool[i].ApplyDamage(damage);
+                }
                 ShowTracer(tracerBase + tracer + i, muzzlePos,
                     points[i], holdTime, scatterStyle);
                 if (tracer + i == 0)
@@ -1173,7 +1180,15 @@ namespace Groundfire
                         }
                         else
                         {
-                            victim.ApplyDamage(applied);
+                            if (IsPlayerControlled)
+                            {
+                                victim.ApplyDamageFromPlayer(
+                                    applied);
+                            }
+                            else
+                            {
+                                victim.ApplyDamage(applied);
+                            }
                         }
                     }
                     // 2026-12-02 (Jesse): asteroids are shootable — a

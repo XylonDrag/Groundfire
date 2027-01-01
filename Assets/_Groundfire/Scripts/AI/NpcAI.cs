@@ -7191,7 +7191,8 @@ namespace Groundfire
             // A ship killed by an incursion ground strike pays
             // nothing (the Void does not bounty itself; strafe
             // targeting already excludes Voids faction).
-            if (IsVoidIncursion && !KilledByVoidIncursion)
+            if (IsVoidIncursion && !KilledByVoidIncursion
+                && health != null && health.KilledByPlayer)
             {
                 GameManager rewardManager = GameManager.Instance;
                 if (rewardManager != null)
@@ -7299,7 +7300,8 @@ namespace Groundfire
             // and the player hunted it down in the ocean
             // (DeepOceanMissions' old "raiders spawn on land"
             // comment is now out of date).
-            if ((IsDriveOnly || IsWater) && IsRaider)
+            if ((IsDriveOnly || IsWater) && IsRaider
+                && health != null && health.KilledByPlayer)
             {
                 MissionManager missionManager = MissionManager.Instance;
                 if (missionManager != null)

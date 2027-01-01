@@ -276,16 +276,16 @@ namespace Groundfire
         }
 
         // v652 (Jesse 2026-12-31): NPCs in the VoidBoss
-        // space area are ONLY Void ships. Any non-Void
-        // NPC found near the station (carried over / mission /
-        // stray spawns) is despawned quietly once a second.
+        // space area are ONLY Void ships. v663: ANY
+        // non-Void NPC anywhere in the area (carried over /
+        // mission / stray spawns — the old 3,000 m station
+        // radius let distant hostiles stay) is despawned
+        // quietly once a second.
         // The boss and the player's own wingmen are exempt.
         // No new population is added (boss-only by design,
         // framerate), so this only ever removes.
         private void PurgeNonVoidNpcs()
         {
-            Vector3 station = JumpGateSystem
-                .StationPositionFor(WorldId.VoidBoss);
             System.Collections.Generic.List<NpcAI> live =
                 NpcSpawner.GetAllLiveNpcs();
             for (int i = live.Count - 1; i >= 0; i--)
@@ -297,11 +297,7 @@ namespace Groundfire
                 {
                     continue;
                 }
-                Vector3 d = npc.transform.position - station;
-                if (d.sqrMagnitude < 3000f * 3000f)
-                {
-                    npc.Despawn();
-                }
+                npc.Despawn();
             }
         }
 

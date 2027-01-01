@@ -315,7 +315,7 @@ namespace Groundfire
             {
                 transform.rotation = Quaternion.LookRotation(toTarget.normalized, Vector3.up);
             }
-            victim.ApplyDamage(def.Damage);
+            victim.ApplyDamageFromPlayer(def.Damage);
             Vector3 muzzlePos = barrelTip != null ? barrelTip.position : transform.position;
             if (tracer != null)
             {

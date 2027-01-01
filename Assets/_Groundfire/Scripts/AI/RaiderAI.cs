@@ -1378,8 +1378,14 @@ namespace Groundfire
             DestructionFX.Play(transform, false,
                 () => Destroy(gameObject));
 
+            // v663 (Jesse): bounty only if the user
+            // themselves destroyed the hostile — a wingman /
+            // defender / environment killing blow pays no
+            // credits, no scrap and no bounty-mission credit.
+            bool killedByPlayer = health != null
+                && health.KilledByPlayer;
             MissionManager missionManager = MissionManager.Instance;
-            if (missionManager != null)
+            if (killedByPlayer && missionManager != null)
             {
                 // 2026-12-08 (build #296 — per-world missions):
                 // the kill position gates which world's bounties
@@ -1388,12 +1394,13 @@ namespace Groundfire
             }
 
             GameManager gameManager = GameManager.Instance;
-            if (gameManager != null)
+            if (killedByPlayer && gameManager != null)
             {
                 gameManager.AddCredits(KillRewardCredits);
             }
 
-            string scrapNote = GrantScrapDrop();
+            string scrapNote = killedByPlayer
+                ? GrantScrapDrop() : string.Empty;
 
             // Build #409 (Jesse 2026-12-18): carried cargo drop,
             // same rule as NpcAI.Die (NpcCargoDrop). Build
@@ -1408,7 +1415,7 @@ namespace Groundfire
             // toast (it used to show first and be replaced
             // unseen by the kill toast).
             HUD hud = HUD.Instance;
-            if (hud != null)
+            if (killedByPlayer && hud != null)
             {
                 hud.ShowMessage(
                     "BOUNTY RECEIVED +" + KillRewardCredits
