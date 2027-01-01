@@ -1007,10 +1007,46 @@ namespace Groundfire
         /// fitted Gamma Shield fully protects from the
         /// supernova). VehicleHealth hull regen reads this
         /// too, so no repair source out-heals the drain.</summary>
+        // v672 (Jesse 2027-01-01): radiation stops once
+        // you leave the Supernova system - he still took
+        // supernova damage at the Void Boss station.
+        // CurrentWorld alone can lag a Khador/gate jump,
+        // so also require the ship to physically be in a
+        // Ginoya space zone (within 6,000 m of a Ginoya
+        // station, render space; worlds sit 20,000 m
+        // apart, so no other system can pass this).
+        public static bool InSupernovaSystemNow()
+        {
+            if (!JumpGateSystem.IsInSpace
+                || !Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld))
+            {
+                return false;
+            }
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                return false;
+            }
+            Vector3 shipPos = gm.PlayerVehicle.transform.position;
+            WorldId[] ginoya = new WorldId[]
+            {
+                WorldId.Naneroh, WorldId.Valpatro, WorldId.Luur,
+                WorldId.VarLupra, WorldId.Tadram,
+            };
+            for (int i = 0; i < ginoya.Length; i++)
+            {
+                if ((shipPos - JumpGateSystem.StationPositionFor(ginoya[i]))
+                    .sqrMagnitude < 6000f * 6000f)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public static bool SupernovaRadiationDamagingNow()
         {
-            return JumpGateSystem.IsInSpace
-                && Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld)
+            return InSupernovaSystemNow()
                 && EquipmentEffects.GammaBlockPct() <= 0f;
         }
 
@@ -1072,6 +1108,7 @@ namespace Groundfire
             // build #417, Jesse). Toast + HUD warning below are
             // how the user knows they are in it.
             bool inside = gammaZonePresent
+                && InSupernovaSystemNow()
                 && Vector3.Distance(shipPos, gammaZonePos) < 350f;
             float gammaRate = 0f;
             float gammaBlock = EquipmentEffects.GammaBlockPct();
@@ -1101,7 +1138,7 @@ namespace Groundfire
             // protects from the supernova. 2 HP/s is a
             // Groundfire rate (flagged).
             float supernovaRate = 0f;
-            if (Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld))
+            if (InSupernovaSystemNow())
             {
                 if (!ginoyaWarned)
                 {
@@ -1162,8 +1199,7 @@ namespace Groundfire
         // One gate for the entry toast and the top HUD line.
         private static bool SupernovaNoticeAllowed()
         {
-            return JumpGateSystem.IsInSpace
-                && Gof2Data.IsGinoyaWorld(GameManager.CurrentWorld);
+            return InSupernovaSystemNow();
         }
 
         private static void SetRadiationHud(string status)

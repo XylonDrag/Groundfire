@@ -3530,11 +3530,16 @@ namespace Groundfire
                 // Near-black ember floor, dark red-brown base,
                 // flame only in the brightest knots. (Fallback
                 // palette; the 4K Ginoya wrap is the backdrop.)
-                p.floorCol = new Color(0.004f, 0.002f, 0.002f);
-                p.baseCol = new Color(0.020f, 0.006f, 0.003f);
-                p.mid = new Color(0.060f, 0.016f, 0.006f);
-                p.bright = new Color(0.200f, 0.060f, 0.016f);
-                p.hot = new Color(0.650f, 0.300f, 0.100f);
+                // v672 (Jesse 2027-01-01): Supernova space
+                // backdrop was dark; his reference is
+                // reddish orange filling the sky around
+                // the supernova. Bright ember floor up
+                // to flame knots (linear values).
+                p.floorCol = new Color(0.22f, 0.045f, 0.008f);
+                p.baseCol = new Color(0.38f, 0.085f, 0.015f);
+                p.mid = new Color(0.55f, 0.14f, 0.03f);
+                p.bright = new Color(0.78f, 0.26f, 0.06f);
+                p.hot = new Color(1.00f, 0.48f, 0.14f);
             }
             // Stranger System space: dark-red space backdrop (Jesse
             // 2026-12-28) — near-black red floor, dark red
@@ -3549,11 +3554,15 @@ namespace Groundfire
             // reference orange, never flat mustard.
             else if (world == WorldId.Valkyrie)
             {
-                p.floorCol = new Color(0.30f, 0.08f, 0.015f);
-                p.baseCol = new Color(0.50f, 0.15f, 0.03f);
-                p.mid = new Color(0.65f, 0.22f, 0.05f);
-                p.bright = new Color(0.85f, 0.34f, 0.08f);
-                p.hot = new Color(1.00f, 0.52f, 0.16f);
+                // v672 (Jesse: Valkyrie space still not
+                // orange on phone): floor lifted so even
+                // the darkest tenth of sky is plainly
+                // orange, never near-black.
+                p.floorCol = new Color(0.42f, 0.13f, 0.025f);
+                p.baseCol = new Color(0.60f, 0.20f, 0.04f);
+                p.mid = new Color(0.72f, 0.27f, 0.06f);
+                p.bright = new Color(0.90f, 0.40f, 0.10f);
+                p.hot = new Color(1.00f, 0.58f, 0.20f);
             }
             else if (world == WorldId.StrangerThings)
             {
@@ -3726,7 +3735,8 @@ namespace Groundfire
             {
                 return tex;
             }
-            if (world == WorldId.Valkyrie)
+            if (world == WorldId.Valkyrie
+                || Gof2Data.IsGinoyaWorld(world))
             {
                 // v670: procedural bright-orange nebula
                 // (palette above) instead of the Generic
@@ -6049,17 +6059,28 @@ namespace Groundfire
                     // one, else the current world's. Corridor
                     // transit keeps its sparse-stars look.
                     float followSq = NebulaFollowRadius * NebulaFollowRadius;
+                    // v672: the current world's own backdrop
+                    // wins when the ship is in its zone - the
+                    // first-match scan below could otherwise
+                    // show another world's dark shell (Jesse:
+                    // Valkyrie space black/purple, not orange).
+                    bool currentInZone = (shipPos
+                        - JumpGateSystem.StationPositionFor(current))
+                        .sqrMagnitude < followSq;
                     // backdrop408: backdrop even in transit — a
                     // stuck InTransit after a wrong-world arrival
                     // must not black space out (Jesse: Mars).
                     show = true;
-                    for (int w = 0; w < nebulaWorlds.Count; w++)
+                    if (!currentInZone)
                     {
-                        Vector3 ws = JumpGateSystem.StationPositionFor(nebulaWorlds[w]);
-                        if ((shipPos - ws).sqrMagnitude < followSq)
+                        for (int w = 0; w < nebulaWorlds.Count; w++)
                         {
-                            current = nebulaWorlds[w];
-                            break;
+                            Vector3 ws = JumpGateSystem.StationPositionFor(nebulaWorlds[w]);
+                            if ((shipPos - ws).sqrMagnitude < followSq)
+                            {
+                                current = nebulaWorlds[w];
+                                break;
+                            }
                         }
                     }
                 }
@@ -6087,12 +6108,18 @@ namespace Groundfire
             if (show && cachedNebulaCam != null)
             {
                 cachedNebulaCam.clearFlags = CameraClearFlags.SolidColor;
+                // v672: Valkyrie clear = orange, Supernova
+                // (Ginoya) clear = reddish orange, matching
+                // Jesse's references - the backdrop can
+                // never fall back to black there.
                 cachedNebulaCam.backgroundColor = current == WorldId.StrangerThings
                     ? new Color(0.045f, 0.004f, 0.006f)
+                    : current == WorldId.Valkyrie
+                    ? new Color(0.42f, 0.13f, 0.025f)
                     : current == WorldId.Mars
                     ? new Color(0.10f, 0.04f, 0.02f)
                     : Gof2Data.IsGinoyaWorld(current)
-                    ? new Color(0.020f, 0.008f, 0.006f)
+                    ? new Color(0.30f, 0.065f, 0.012f)
                     : new Color(0.01f, 0.03f, 0.07f);
                 if (RenderSettings.skybox != null)
                 {
