@@ -3542,6 +3542,19 @@ namespace Groundfire
             // values, like the Ginoya ramp above, so the
             // displayed sky is deep red, never bright
             // orange or flat solid.
+            // v670 (Jesse GoF2 reference screenshots
+            // 2027-01-01): Valkyrie space is bright orange
+            // nebula in every direction, like GoF2 HD.
+            // Linear values so the displayed sky is the
+            // reference orange, never flat mustard.
+            else if (world == WorldId.Valkyrie)
+            {
+                p.floorCol = new Color(0.30f, 0.08f, 0.015f);
+                p.baseCol = new Color(0.50f, 0.15f, 0.03f);
+                p.mid = new Color(0.65f, 0.22f, 0.05f);
+                p.bright = new Color(0.85f, 0.34f, 0.08f);
+                p.hot = new Color(1.00f, 0.52f, 0.16f);
+            }
             else if (world == WorldId.StrangerThings)
             {
                 p.floorCol = new Color(0.012f, 0.001f, 0.002f);
@@ -3648,6 +3661,7 @@ namespace Groundfire
         private static string SpaceBackgroundThemeFor(WorldId world)
         {
             int id = (int)world;
+            if (world == WorldId.Valkyrie) return "Valkyrie";
             if (world == WorldId.StrangerThings) return "Stranger";
             if (Gof2Data.IsGinoyaWorld(world)) return "Ginoya";
             if (world == WorldId.VoidBoss || world == WorldId.BlackHole) return "VoidBoss";
@@ -3710,6 +3724,16 @@ namespace Groundfire
             Texture2D tex;
             if (spaceBackgroundCache.TryGetValue(theme, out tex))
             {
+                return tex;
+            }
+            if (world == WorldId.Valkyrie)
+            {
+                // v670: procedural bright-orange nebula
+                // (palette above) instead of the Generic
+                // wrap, so Valkyrie space reads orange in
+                // every direction like Jesse's GoF2 shots.
+                tex = BuildNebulaTexture(world);
+                spaceBackgroundCache[theme] = tex;
                 return tex;
             }
             if (world == WorldId.StrangerThings)
@@ -4983,6 +5007,37 @@ namespace Groundfire
                             cMars = Color.Lerp(cMars, new Color(0.95f, 0.85f, 0.75f), Mathf.Clamp01((cnMars - 0.68f) * 4f) * 0.6f);
                         }
                         pixels[y * w + x] = cMars;
+                        continue;
+                    }
+                    // v670 (Jesse GoF2 reference 2027-01-01):
+                    // Valkyrie from space is a banded orange
+                    // planet - horizontal orange/amber bands
+                    // with swirled streaks, no blue ocean or
+                    // green continents. Neighbor discs reuse
+                    // this texture, so it matches everywhere.
+                    if (world == WorldId.Valkyrie)
+                    {
+                        float warpV = (Noise2(u * 4f, v * 4f) - 0.5f) * 0.10f;
+                        float bandV = 0.5f + 0.5f * Mathf.Sin(
+                            (v + warpV) * 26f
+                            + (Noise2(u * 5f, v * 5f) - 0.5f) * 2.4f);
+                        Color cValk = Color.Lerp(
+                            new Color(0.62f, 0.26f, 0.06f),
+                            new Color(0.93f, 0.58f, 0.24f),
+                            Mathf.SmoothStep(0.20f, 0.80f, bandV));
+                        float streakV = Noise2(u * 3f, v * 30f);
+                        if (streakV > 0.66f)
+                        {
+                            cValk = Color.Lerp(cValk,
+                                new Color(1.00f, 0.82f, 0.48f),
+                                Mathf.Clamp01((streakV - 0.66f) * 3f) * 0.55f);
+                        }
+                        float polarV = Mathf.SmoothStep(0.86f, 1.0f, v)
+                            + Mathf.SmoothStep(0.86f, 1.0f, 1f - v);
+                        cValk = Color.Lerp(cValk,
+                            new Color(0.55f, 0.24f, 0.08f),
+                            Mathf.Clamp01(polarV) * 0.45f);
+                        pixels[y * w + x] = cValk;
                         continue;
                     }
                     // 2026-12-13 (build 372 — Sol terrains like

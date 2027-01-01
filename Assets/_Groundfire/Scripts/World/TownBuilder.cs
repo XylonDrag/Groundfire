@@ -3211,6 +3211,18 @@ namespace Groundfire
         // night exposure/ambient and read black. Every field
         // is pinned now — deep-red sky, red fog, red ambient
         // and a red sun at ALL hours, VoidBrightSkyKeys shape.
+        // v670 (Jesse GoF2 reference 2027-01-01):
+        // Valkyrie on-planet sky pinned orange at all
+        // hours (SolSkyKeys shape - light fields copied,
+        // so day/night rhythm stays), matching the
+        // orange space and banded orange planet.
+        private static readonly Keyframe[] valkyrieKeys =
+            SolSkyKeys(keys,
+                new Color(0.92f, 0.50f, 0.16f),
+                new Color(0.70f, 0.36f, 0.12f),
+                new Color(0.80f, 0.42f, 0.14f),
+                -1f, -1f);
+
         private static readonly Keyframe[] strangerKeys =
             StrangerRedSkyKeys(keys);
 
@@ -3416,6 +3428,7 @@ namespace Groundfire
                 if (world == WorldId.Uranus) return uranusKeys;
                 if (world == WorldId.Neptune) return neptuneKeys;
                 if (world == WorldId.Pluto) return plutoKeys;
+                if (world == WorldId.Valkyrie) return valkyrieKeys;
                 if (world == WorldId.StrangerThings) return strangerKeys;
                 // 2026-12-15 (build #390 — Dune system)
                 if (WorldData.IsGenericPlanetWorld(world)) return DuneKeys(world);

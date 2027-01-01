@@ -1219,7 +1219,7 @@ namespace Groundfire
                 World = WorldId.Valkyrie,
                 Name = "Valkyrie",
                 Subtitle = "Her Jaza System — Other, risky, station tech 8 (Valkyrie Station), no Space Lounge in GoF2, Khador-only system in GoF2 — 19 stations",
-                AccentColor = new Color(0.895f, 0.414f, 0.92f, 1f),
+                AccentColor = new Color(0.95f, 0.48f, 0.12f, 1f), // v670 Jesse GoF2 reference: orange Valkyrie
                 GroundTowns = new string[] { "Valkyrie Port", "Valkyrie Landing", "Valkyrie Reach", "Valkyrie Harbor", "Valkyrie Prime", "Valkyrie Market", "Valkyrie Heights", "Valkyrie District" },
                 SkyStationName = "Valkyrie Station",
             },
