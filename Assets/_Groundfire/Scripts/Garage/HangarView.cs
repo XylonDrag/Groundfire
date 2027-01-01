@@ -417,7 +417,31 @@ namespace Groundfire
         private const string ValkyrieHangarLightsPath = "Hangar/ValkyrieHangar_Lights";
         private const string ValkyrieHangarAlphaPath = "Hangar/ValkyrieHangar_Alpha";
         private const string ValkyrieHangarTexPath = "Hangar/ValkyrieHangar_tex0";
-        private const float SpaceHangarValkyrieFloorOffset = 4.51f;
+        // v676 (Jesse screenshot, Valkyrie Station): the
+        // original GoF2 battlestation hangar is an OPEN bay,
+        // not a closed room. Measured from the shipped mesh:
+        // floor x 0..14 / z -12..1 with four red pads, back
+        // wall z 6..12, floor top y -4.51. Yaw 0 therefore
+        // put the back wall on the camera side (+z) and the
+        // floor behind the ship; yaw 180 puts the pads under
+        // the featured/parked ships and the wall behind them.
+        // The root offset anchors the floor centre on the
+        // featured vehicle. Scale 1.7 is Jewel's call so the
+        // bay spans the parked ensemble (floor x +/-11.9,
+        // front z +8.4, back edge z -13.7, back wall front
+        // z -22.2, height 15.3) instead of the shallow
+        // 23.8 m-deep room box that hid the shell.
+        private const float SpaceHangarValkyrieScale = 1.7f;
+        private const float SpaceHangarValkyrieFloorOffset =
+            4.51f * SpaceHangarValkyrieScale;
+        // Unity mirrors X on OBJ import, so the floor centre
+        // is scene x -7 (file x +7): offset x is negative.
+        // The extra -3.5 z shift puts the floor back edge
+        // (z -13.7) behind the rear parked bays (-12.75).
+        private static readonly Vector3 SpaceHangarValkyrieOffset =
+            new Vector3(-7f * SpaceHangarValkyrieScale,
+                SpaceHangarValkyrieFloorOffset,
+                -5f * SpaceHangarValkyrieScale - 3.5f);
         // Terran room floor offset (m): floor top at local y -0.66.
         private const float SpaceHangarTerranFloorOffset = 0.66f;
         // Terran room flat ceiling (m above the floor): camera max.
@@ -473,8 +497,9 @@ namespace Groundfire
             new Color(0.88f, 0.50f, 0.25f);
         private static readonly Color SpaceHangarNivelianLightsEmission =
             new Color(0.0f, 1.0f, 1.0f);
+        // v676: original battlestation hangar strips are red.
         private static readonly Color SpaceHangarValkyrieLightsEmission =
-            new Color(0.35f, 0.85f, 1.0f);
+            new Color(1.0f, 0.18f, 0.22f);
         private Transform spaceHangarTerran;
         private Transform spaceHangarVossk;
         private Transform spaceHangarVoid;
@@ -2403,12 +2428,19 @@ namespace Groundfire
             // v674: the Vossk/Void bay wall is an open backdrop,
             // not a room -- a large featured ship must not hide
             // it (that left docked Vossk stations with no hangar
-            // mesh showing at all).
+            // mesh showing at all). v676: Valkyrie's original
+            // battlestation hangar is the same kind of open bay
+            // (floor pads + back wall, no front/side walls), so
+            // it takes the same rule -- Jesse's screenshot had
+            // the ship and no hangar at all on solid orange
+            // because the ensemble camera sat past the shallow
+            // room box and the whole shell hid.
             Transform activeShell = SpaceHangarActive
                 ? SpaceHangarRootFor(GameManager.CurrentWorld) : null;
             bool bayWallShell = activeShell != null
                 && (activeShell == spaceHangarVossk
-                    || activeShell == spaceHangarVoid);
+                    || activeShell == spaceHangarVoid
+                    || activeShell == spaceHangarValkyrie);
             // v675: the bay shell must not hide just because
             // ensemble framing puts the camera past the opening
             // or side walls -- the clamp below pulls it back
@@ -3127,8 +3159,14 @@ namespace Groundfire
             }
             else if (root != null && root == spaceHangarValkyrie)
             {
-                maxX = 13.2f; minZ = -10.4f; maxZ = 10.4f;
-                maxY = 7.5f; fitDistance = 17f;
+                // v676 open bay at scale 1.7: floor x +/-11.9,
+                // front edge z +8.4, back-wall front z -22.2,
+                // top y 15.3. The camera may sit past the open
+                // front (maxZ 20) and clamp back inside; it
+                // hides only behind the back wall (minZ -20,
+                // bayOutside at z < -22).
+                maxX = 20f; minZ = -20f; maxZ = 20f;
+                maxY = 14f; fitDistance = 20f;
             }
             else if (root != null)
             {
@@ -4018,17 +4056,20 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Builds the five GoF2 station hangars under the hangar
+        /// Builds the six GoF2 station hangars under the hangar
         /// root (all inactive — ApplySpaceHangarVisibility picks one
         /// per visit). Terran, Midorian and Nivelian are rooms
         /// (floor at the root origin, flat 7.0 m ceiling);
-        /// Vossk/Void are the bay wall yawed +90 deg (flush arch
-        /// face toward the vehicle) and set 20 m behind it,
-        /// bottom-bay floor at the root origin. Void reuses the
-        /// Vossk geometry with the pink-shifted texture and pink
-        /// light strips. Terran, Midorian and Nivelian also carry a
-        /// transparent alpha mesh (grates / railings); Vossk has
-        /// none (its diffuse is fully opaque).
+        /// Vossk/Void are the bay wall yawed +90 deg (opening
+        /// toward the vehicle, v675), bottom-bay floor at the
+        /// root origin. Void reuses the Vossk geometry with the
+        /// pink-shifted texture and pink light strips. Valkyrie
+        /// is the original battlestation open bay (red floor
+        /// pads + back wall), yawed 180 deg at scale 1.7 so the
+        /// pads sit under the ships and the wall behind them
+        /// (v676). Terran, Midorian, Nivelian and Valkyrie also
+        /// carry a transparent alpha mesh (grates / railings);
+        /// Vossk has none (its diffuse is fully opaque).
         /// </summary>
         private void EnsureSpaceHangarsBuilt()
         {
@@ -4060,14 +4101,15 @@ namespace Groundfire
             spaceHangarValkyrie = BuildSpaceHangarRoot("SpaceHangarValkyrie",
                 ValkyrieHangarBasePath, ValkyrieHangarLightsPath, ValkyrieHangarTexPath,
                 SpaceHangarValkyrieLightsEmission,
-                new Vector3(0f, SpaceHangarValkyrieFloorOffset, 0f), 0f,
-                ValkyrieHangarAlphaPath);
+                SpaceHangarValkyrieOffset, 180f,
+                ValkyrieHangarAlphaPath, SpaceHangarValkyrieScale);
             Debug.Log("[HangarView] Space hangars built: Terran "
                 + (spaceHangarTerran != null ? "ok" : "MISSING")
                 + ", Vossk " + (spaceHangarVossk != null ? "ok" : "MISSING")
                 + ", Void " + (spaceHangarVoid != null ? "ok" : "MISSING")
                 + ", Midorian " + (spaceHangarMidorian != null ? "ok" : "MISSING")
-                + ", Nivelian " + (spaceHangarNivelian != null ? "ok" : "MISSING") + ".");
+                + ", Nivelian " + (spaceHangarNivelian != null ? "ok" : "MISSING")
+                + ", Valkyrie " + (spaceHangarValkyrie != null ? "ok" : "MISSING") + ".");
         }
 
         /// <summary>
@@ -4082,7 +4124,8 @@ namespace Groundfire
         /// </summary>
         private Transform BuildSpaceHangarRoot(string name, string baseMeshPath,
             string lightsMeshPath, string texPath, Color lightsEmission,
-            Vector3 localPos, float yawDeg, string alphaMeshPath = null)
+            Vector3 localPos, float yawDeg, string alphaMeshPath = null,
+            float scale = 1f)
         {
             Mesh baseMesh = Resources.Load<Mesh>(baseMeshPath);
             if (baseMesh == null)
@@ -4102,6 +4145,7 @@ namespace Groundfire
             rootGO.transform.SetParent(hangarRoot.transform, false);
             rootGO.transform.localPosition = localPos;
             rootGO.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            rootGO.transform.localScale = Vector3.one * scale;
             GameObject baseGO = new GameObject(name + "_Base");
             baseGO.transform.SetParent(rootGO.transform, false);
             MeshFilter baseFilter = baseGO.AddComponent<MeshFilter>();
