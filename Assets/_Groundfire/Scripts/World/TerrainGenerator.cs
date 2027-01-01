@@ -2398,6 +2398,29 @@ namespace Groundfire
                     layers[i] = MakeColorLayer(palette[i]);
                 }
             }
+            else if (world == WorldId.Valkyrie)
+            {
+                // v671 (Jesse 2027-01-01): terrain like the
+                // banded orange planet disc in his GoF2 shots,
+                // not pale accent sand. Layer order: 0 base
+                // orange, 1 road amber-brown, 2 deep band,
+                // 3 pale band, 4 cream streak, 5 rust shadow,
+                // 6 bright amber feature.
+                Color[] palette = new Color[]
+                {
+                    new Color(0.86f, 0.48f, 0.16f),
+                    new Color(0.55f, 0.30f, 0.12f),
+                    new Color(0.72f, 0.36f, 0.10f),
+                    new Color(0.95f, 0.62f, 0.28f),
+                    new Color(0.98f, 0.78f, 0.48f),
+                    new Color(0.58f, 0.26f, 0.08f),
+                    new Color(0.92f, 0.55f, 0.18f),
+                };
+                for (int i = 0; i < 7; i++)
+                {
+                    layers[i] = MakeColorLayer(palette[i]);
+                }
+            }
             else if (WorldData.IsGenericPlanetWorld(world))
             {
                 Color[] palette = DuneGroundPalette(world);
@@ -2503,6 +2526,37 @@ namespace Groundfire
                         // dirt washing the planet out.
                         alphamap[z, x, 1] = dirtWeight * 0.4f;
                         alphamap[z, x, 0] += dirtWeight * 0.6f;
+                    }
+                    else if (world == WorldId.Valkyrie)
+                    {
+                        // v671: banded orange terrain like the
+                        // planet disc - broad horizontal bands
+                        // warped by noise (swirl), pale cream
+                        // streaks stretched east-west, rust
+                        // mottling in the troughs. Dirt keeps
+                        // its road behaviour (amber-brown).
+                        float warp = (ValueNoise(localX, worldZ, 420f) - 0.5f) * 3.2f;
+                        float band = 0.5f + 0.5f * Mathf.Sin(worldZ * 0.0045f + warp);
+                        float band2 = 0.5f + 0.5f * Mathf.Sin(worldZ * 0.013f + warp * 1.7f);
+                        float streak = ValueNoise(localX * 0.18f, worldZ, 55f);
+                        float n = ValueNoise(localX, worldZ, 160f);
+                        float nFine = ValueNoise(localX, worldZ, 48f);
+                        solWeights[0] = 0.50f;
+                        solWeights[1] = 0f;
+                        solWeights[2] = SmoothStep(0.55f, 0.85f, band) * 0.65f;
+                        solWeights[3] = SmoothStep(0.55f, 0.85f, 1f - band) * 0.60f
+                            + SmoothStep(0.70f, 0.95f, band2) * 0.25f;
+                        solWeights[4] = SmoothStep(0.68f, 0.86f, streak) * 0.80f;
+                        solWeights[5] = SmoothStep(0.30f, 0.12f, nFine) * 0.40f
+                            + SmoothStep(0.75f, 0.95f, band) * SmoothStep(0.60f, 0.85f, n) * 0.30f;
+                        solWeights[6] = SmoothStep(0.80f, 0.94f, 1f - n) * 0.35f;
+                        float sumV = 0f;
+                        for (int layer = 0; layer < 7; layer++) sumV += solWeights[layer];
+                        for (int layer = 0; layer < 7; layer++)
+                        {
+                            alphamap[z, x, layer] = solWeights[layer] / sumV * ground;
+                        }
+                        alphamap[z, x, 1] = dirtWeight;
                     }
                     else if (WorldData.IsGenericPlanetWorld(world))
                     {

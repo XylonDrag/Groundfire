@@ -3221,7 +3221,12 @@ namespace Groundfire
                 new Color(0.92f, 0.50f, 0.16f),
                 new Color(0.70f, 0.36f, 0.12f),
                 new Color(0.80f, 0.42f, 0.14f),
-                -1f, -1f);
+                // v671 (Jesse 2027-01-01): a little
+                // atmosphere fog - pinned closer than
+                // the Terran day distances (250-300 /
+                // 1300-1800), orange haze at range,
+                // not Venus-thick.
+                170f, 1100f);
 
         private static readonly Keyframe[] strangerKeys =
             StrangerRedSkyKeys(keys);
