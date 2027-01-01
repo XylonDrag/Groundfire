@@ -3667,19 +3667,132 @@ namespace Groundfire
         /// by world or appended range, GoF2 areas by their
         /// system faction, home worlds by faction, else
         /// Generic.</summary>
+        // v673 (Jesse 2027-01-01): GoF2's own space backdrops.
+        // In GoF2 each system's skybox is skybox_<sunTex>.aei
+        // (main game 000-010; Valkyrie/Supernova DLC 011-018,
+        // not staged). The index table below is each system's
+        // sunTex from the original systems data, so every GoF2
+        // faction system gets its exact original backdrop
+        // (Kaamo/Shima = 001 exact, Jesse's call). Void and
+        // Void Boss use the purple Void skybox_010 (Jesse's
+        // GoF2 screenshot). Systems whose DLC skybox is not
+        // staged and all other (non-GoF2) worlds get a random
+        // one of 000-009, fixed per world so it never changes
+        // between visits. -1 = keep the existing special theme
+        // (Valkyrie orange, Ginoya supernova, Stranger, Dune,
+        // Deep, Sol/Mars, Black Hole).
+        private static int Gof2SkyboxIndexFor(WorldId world)
+        {
+            int id = (int)world;
+            if (world == WorldId.Void || world == WorldId.VoidBoss
+                || world == WorldId.AlliancesVoidCluster
+                || world == WorldId.OldOnes)
+                return 10;
+            if (world == WorldId.Kaamo) return 1; // Shima exact
+            if (world == WorldId.Valkyrie
+                || world == WorldId.StrangerThings
+                || world == WorldId.BlackHole
+                || world == WorldId.Water
+                || world == WorldId.Octopod
+                || world == WorldId.Ceti
+                || world == WorldId.Mars
+                || (id >= 28 && id <= 51)
+                || (id >= 462 && id <= 465)
+                || Gof2Data.IsGinoyaWorld(world))
+                return -1;
+            switch (world)
+            {
+                case WorldId.Terran:
+                case WorldId.Earth: return 3;
+                case WorldId.Vossk:
+                case WorldId.Vossk2: return 9;
+                case WorldId.Nivelian:
+                case WorldId.Nivelian2: return 3;
+                case WorldId.Midorian:
+                case WorldId.Midorian2:
+                case WorldId.Leonid: return 8;
+                case WorldId.Pirate:
+                case WorldId.Pirate2: return 1;
+                case WorldId.Mercury:
+                case WorldId.Venus:
+                case WorldId.Jupiter:
+                case WorldId.Saturn:
+                case WorldId.Uranus:
+                case WorldId.Neptune:
+                case WorldId.Pluto: return -1;
+            }
+            if (id >= 52 && id <= 185)
+            {
+                for (int i = 0; i < Gof2Data.Systems.Length; i++)
+                {
+                    for (int j = 0;
+                         j < Gof2Data.Systems[i].Members.Length; j++)
+                    {
+                        if (Gof2Data.Systems[i].Members[j] != world)
+                            continue;
+                        int idx = Gof2SystemSkyboxIndex(
+                            Gof2Data.Systems[i].Name);
+                        if (idx >= 0) return idx;
+                    }
+                }
+            }
+            // Random other: deterministic per world.
+            uint h = (uint)(id * 2654435761u);
+            h ^= h >> 13;
+            return (int)(h % 10u);
+        }
+
+        private static int Gof2SystemSkyboxIndex(string systemName)
+        {
+            switch (systemName)
+            {
+                case "Aquila System": return 7;
+                case "Augmenta System": return 6;
+                case "Buntta System": return 1;
+                case "Magnetar System": return 5;
+                case "Pan System": return 2;
+                case "Pescal Inartu System": return 1;
+                case "Prospero System": return 3;
+                case "Union System": return 3;
+                case "Vulpes System": return 4;
+                case "Wolf-Reiser System": return 0;
+                case "K'ontrr System": return 1;
+                case "Me'enkk System": return 9;
+                case "Ni'mrrod System": return 9;
+                case "Oom'bak System": return 0;
+                case "S'kolptorr System": return 9;
+                case "V'ikka System": return 5;
+                case "Y'mirr System": return 6;
+                case "Behén System": return 9;
+                case "Nesla System": return 8;
+                case "Suteo System": return 4;
+                case "Weymire System": return 7;
+                case "Eanya System": return 8;
+                case "Mido System": return 9;
+                case "Alda System": return 7;
+                case "Shima System": return 1;
+                // Beidan 12, Wah'norr 18, Paréah 16, Talidor 17,
+                // Loma 14, Her Jaza 11, Skavac/Skor Terpa 13,
+                // Ginoya 15: DLC skyboxes not staged, so these
+                // fall through to the random-other pick (Ginoya
+                // and Valkyrie keep their special themes above).
+                default: return -1;
+            }
+        }
+
         private static string SpaceBackgroundThemeFor(WorldId world)
         {
             int id = (int)world;
             if (world == WorldId.Valkyrie) return "Valkyrie";
             if (world == WorldId.StrangerThings) return "Stranger";
             if (Gof2Data.IsGinoyaWorld(world)) return "Ginoya";
-            if (world == WorldId.VoidBoss || world == WorldId.BlackHole) return "VoidBoss";
-            if (world == WorldId.Void) return "Void";
-            if (world == WorldId.Kaamo) return "Kaamo";
+            if (world == WorldId.BlackHole) return "VoidBoss";
+            int skybox = Gof2SkyboxIndexFor(world);
+            if (skybox >= 0)
+                return "Gof2Skybox" + skybox.ToString("000");
             if (id >= 28 && id <= 51) return "Dune";
             if (world == WorldId.Water || (id >= 462 && id <= 465))
                 return "Deep";
-            if (world == WorldId.AlliancesVoidCluster) return "Void";
             if (id >= 454 && id <= 461) return "Alliances";
             if (id >= 211 && id <= 453) return "Gof1";
             if (id >= 186 && id <= 210) return "Neox";
