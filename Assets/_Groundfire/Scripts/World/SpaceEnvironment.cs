@@ -3923,7 +3923,12 @@ namespace Groundfire
             // the day/night cycle never scales it (space has no
             // day/night cycle — it is frozen while in space).
             Material mat = new Material(shader);
-            mat.SetColor("_BaseColor", Color.white);
+            // v675: backdrop textures (GoF2 skyboxes /
+            // procedural nebula) are mostly near-black, so
+            // at 1.0 they read as a solid dark colour;
+            // lift the unlit tint so the nebula shows.
+            mat.SetColor("_BaseColor",
+                new Color(2.2f, 2.2f, 2.2f));
             // Build #417 (Jesse): relevant 4K wrap image for
             // this space area, rotated by a per-world offset
             // so same-theme areas do not look identical.
@@ -3931,7 +3936,12 @@ namespace Groundfire
             float bgOffset = ((int)world * 0.6180339887f) % 1f;
             mat.SetTextureOffset("_BaseMap",
                 new Vector2(bgOffset, 0f));
-            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Front);
+            // v675 (Jesse: backdrops solid colours): Cull
+            // Off, not Front -- the interior shell was not
+            // drawing and space fell back to the solid
+            // camera clear colour. Double-sided guarantees
+            // the nebula/skybox texture paints the sky.
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
             mat.SetInt("_ZWrite", 0);
             // Build #391 follow-up: ZTest Always — the shell is
             // the sky, drawn first in the Background queue; nothing
@@ -6271,10 +6281,14 @@ namespace Groundfire
                     if (nebulaShells[i].gameObject.activeSelf != active)
                     {
                         nebulaShells[i].gameObject.SetActive(active);
-                        if (active)
-                        {
-                            EnableShellRenderers408(nebulaShells[i]);
-                        }
+                    }
+                    if (active)
+                    {
+                        // v675: GroundVisibility can disable the
+                        // renderer while activeSelf stays true;
+                        // re-enable on every rescan or the sky
+                        // stays a solid clear colour.
+                        EnableShellRenderers408(nebulaShells[i]);
                     }
                     if (active)
                     {

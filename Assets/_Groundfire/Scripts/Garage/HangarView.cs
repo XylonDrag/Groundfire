@@ -438,19 +438,22 @@ namespace Groundfire
         // Build #305: the new Vossk wall's bottom-bay floor is
         // 10.51 m below its centre (measured from the converted
         // mesh; the old wall's was 4.0 m).
-        // v674 (Jesse video, Ukka N'ima Station): the wall sat
-        // yawed 90 deg at z +20 -- the same side as the hangar
-        // camera (ahead of the nose, +z), rotated side-on, so
-        // docked Vossk space stations showed ships floating in
-        // dark space with the green bay wall behind/around the
-        // camera instead of behind the ships. The converted
-        // mesh's bay face looks along +z across its 34 m width
-        // (46 m deep, 29 m tall), so yaw 0 at z -7 puts the
-        // featured ship and parked bays inside the bay volume,
-        // back wall ~30 m behind them, face toward camera.
+        // v675 (Jesse video, Vossk Battleship): v674's yaw 0
+        // was wrong -- measured from the mesh, the hangar is a
+        // ~270 deg circular bay whose opening faces local -x
+        // (the missing 90 deg sector), so yaw 90 is what turns
+        // the opening toward the hangar camera (+z) with the
+        // 46 m width across x and the back wall at local
+        // z -16. Yaw 0 left the camera outside the wall seeing
+        // only half the mesh. The original fault was only the
+        // setback: z +20 put the back wall at z +4, ahead of
+        // the ships. Z +2 puts the back wall at z -14 (behind
+        // the parked bays) and the opening at z +19, so the
+        // featured ship, parked bays and camera all sit
+        // inside the hangar.
         private const float SpaceHangarWallFloorOffset = 10.51f;
-        private const float SpaceHangarWallSetback = -7f;
-        private const float SpaceHangarWallYaw = 0f;
+        private const float SpaceHangarWallSetback = 2f;
+        private const float SpaceHangarWallYaw = 90f;
         // Light-strip emission colours, sampled from the converted
         // textures (build172/hangars): Terran orange albedo
         // (104,70,35) and Vossk green (34,127,54), brightened for
@@ -2406,8 +2409,17 @@ namespace Groundfire
             bool bayWallShell = activeShell != null
                 && (activeShell == spaceHangarVossk
                     || activeShell == spaceHangarVoid);
+            // v675: the bay shell must not hide just because
+            // ensemble framing puts the camera past the opening
+            // or side walls -- the clamp below pulls it back
+            // inside the hangar. It hides only when the camera
+            // orbits behind the back wall, where it would
+            // occlude the ship.
+            bool bayOutside = local.z < minZ - 2f;
             bool hideShell = (radius > 11f && !bayWallShell)
-                || (oversizeShellHidden ? !insideStrict : outsideLoose);
+                || (bayWallShell
+                    ? bayOutside
+                    : (oversizeShellHidden ? !insideStrict : outsideLoose));
             // 2026-12-28: latched decision (see fields) -- no
             // strobe after a docked load. Orbit/pan re-decide
             // live; a settled decision latches for this
@@ -3120,15 +3132,16 @@ namespace Groundfire
             }
             else if (root != null)
             {
-                // Vossk / Void bay wall (v674): open in front
-                // (+z, where the camera sits -- ensemble framing
-                // puts it well past the old 12.2 m cap, which hid
-                // the whole shell at docked Vossk stations), back
-                // wall at z ~-30: orbiting behind it (z < -28)
-                // still hides the shell so it cannot occlude the
-                // ship. No ceiling (wall top ~25 m).
-                maxX = 40f; minZ = -28f; maxZ = 45f;
-                maxY = 25f; fitDistance = 14f;
+                // Vossk / Void bay (v675): yaw 90 opening
+                // toward +z, root z +2 -- back wall z -14,
+                // opening z +19, walls x +/-23, top y 25.
+                // Camera clamps inside the opening (maxZ 18.5)
+                // instead of framing from outside the wall;
+                // orbiting behind the back wall (z < -12.5)
+                // still hides the shell so it cannot occlude
+                // the ship.
+                maxX = 21f; minZ = -12.5f; maxZ = 18.5f;
+                maxY = 22f; fitDistance = 14f;
             }
             else
             {
