@@ -4427,8 +4427,21 @@ namespace Groundfire
             // disc (Sol pattern; source is never Kaamo).
             if (WorldData.IsGenericPlanetWorld(world))
             {
-                return GetGateDiscTexture(
-                    StationMaterials.DuneStationSourceWorldFor(world));
+                // v669 (Jesse: Valkyrie stuck on Space - Gates):
+                // Valkyrie is its own station source (its own
+                // battlestation mesh), so recursing on the
+                // source world here called this method with
+                // Valkyrie forever - infinite recursion, the
+                // loading screen never moved past Gates. When
+                // the source is the world itself, fall through
+                // to the Terran disc/emblem below (Valkyrie's
+                // station kind is Terran-type).
+                WorldId sourceWorld =
+                    StationMaterials.DuneStationSourceWorldFor(world);
+                if (sourceWorld != world)
+                {
+                    return GetGateDiscTexture(sourceWorld);
+                }
             }
             if (!s_discTexTriedTerran)
             {
@@ -4954,8 +4967,21 @@ namespace Groundfire
             // emblem (Sol pattern; source is never Kaamo).
             if (WorldData.IsGenericPlanetWorld(world))
             {
-                return GetGateEmblemTexture(
-                    StationMaterials.DuneStationSourceWorldFor(world));
+                // v669 (Jesse: Valkyrie stuck on Space - Gates):
+                // Valkyrie is its own station source (its own
+                // battlestation mesh), so recursing on the
+                // source world here called this method with
+                // Valkyrie forever - infinite recursion, the
+                // loading screen never moved past Gates. When
+                // the source is the world itself, fall through
+                // to the Terran disc/emblem below (Valkyrie's
+                // station kind is Terran-type).
+                WorldId sourceWorld =
+                    StationMaterials.DuneStationSourceWorldFor(world);
+                if (sourceWorld != world)
+                {
+                    return GetGateEmblemTexture(sourceWorld);
+                }
             }
             if (!s_emblemTexTriedTerran)
             {
