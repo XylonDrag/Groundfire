@@ -421,7 +421,7 @@ namespace Groundfire
         // original GoF2 battlestation hangar is an OPEN bay,
         // not a closed room. Measured from the shipped mesh:
         // floor x 0..14 / z -12..1 with four red pads, back
-        // wall z 6..12, floor top y -4.51. Yaw 0 therefore
+        // wall z 6..12, floor bottom y -4.51, pad top y -2.99. Yaw 0 therefore
         // put the back wall on the camera side (+z) and the
         // floor behind the ship; yaw 180 puts the pads under
         // the featured/parked ships and the wall behind them.
@@ -431,9 +431,13 @@ namespace Groundfire
         // front z +8.4, back edge z -13.7, back wall front
         // z -22.2, height 15.3) instead of the shallow
         // 23.8 m-deep room box that hid the shell.
+        // v679 (Jesse screenshots): ships sat sunk into the
+        // red pads -- the offset used the mesh BOTTOM (-4.51)
+        // as floor top. Pad top is y -2.99, so the shell now
+        // sits 2.6 m lower and ships rest on the pads.
         private const float SpaceHangarValkyrieScale = 1.7f;
         private const float SpaceHangarValkyrieFloorOffset =
-            4.51f * SpaceHangarValkyrieScale;
+            2.99f * SpaceHangarValkyrieScale;
         // Unity mirrors X on OBJ import, so the floor centre
         // is scene x -7 (file x +7): offset x is negative.
         // The extra -3.5 z shift puts the floor back edge
