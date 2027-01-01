@@ -61,6 +61,29 @@ namespace Groundfire
         private Light stormLight;
         private float boltTimer;
         private bool wasHere;
+        // v667 (Jesse video 2026-12-31): Stranger planet FPS.
+        // Vines/spires/pools/mist were ~2,400 individual
+        // shadow-casting GameObjects (520 vine clusters x
+        // main+2 branches+climb, 150 spires x2, 190 pools,
+        // 110 fog banks) — thousands of draw calls and shadow
+        // casters on one planet. They are now GPU-instanced:
+        // one draw call per material chunk (<=1023 instances),
+        // no shadow casting, no per-object Transform. More
+        // vines than before, a fraction of the cost.
+        private class InstancedSet
+        {
+            public Mesh Mesh;
+            public Material Mat;
+            public readonly List<Matrix4x4> Local =
+                new List<Matrix4x4>();
+            public Matrix4x4[][] Chunks;
+        }
+        private readonly List<InstancedSet> instancedSets =
+            new List<InstancedSet>();
+        private Vector3 instancedRootPos;
+        private bool instancedWorldValid;
+        private readonly List<float> debrisGroundY =
+            new List<float>();
         private readonly System.Random rng =
             new System.Random(19831106);
 
@@ -117,7 +140,16 @@ namespace Groundfire
             go.transform.localScale = scale;
             go.transform.localRotation = Quaternion.Euler(euler);
             Renderer r = go.GetComponent<Renderer>();
-            if (r != null) r.sharedMaterial = mat;
+            if (r != null)
+            {
+                r.sharedMaterial = mat;
+                // v667: dressing never casts/receives shadows —
+                // shadow-map redraw of thousands of primitives
+                // was a frame-rate sink on this planet.
+                r.shadowCastingMode = UnityEngine.Rendering
+                    .ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
             return go.transform;
         }
 
@@ -126,6 +158,91 @@ namespace Groundfire
             return TerrainGenerator.SampleHeight(
                 localX + WorldData.WorldOffsetFor(WorldId.StrangerThings),
                 localZ);
+        }
+
+        private static Mesh PrimitiveMesh(PrimitiveType type)
+        {
+            GameObject tmp = GameObject.CreatePrimitive(type);
+            Mesh mesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(tmp);
+            return mesh;
+        }
+
+        private InstancedSet NewSet(Mesh mesh, Material mat)
+        {
+            mat.enableInstancing = true;
+            InstancedSet set = new InstancedSet
+            {
+                Mesh = mesh,
+                Mat = mat,
+            };
+            instancedSets.Add(set);
+            return set;
+        }
+
+        private static void AddInstance(InstancedSet set,
+            Vector3 pos, Vector3 scale, Vector3 euler)
+        {
+            set.Local.Add(Matrix4x4.TRS(pos,
+                Quaternion.Euler(euler), scale));
+        }
+
+        private void FinalizeInstancedSets()
+        {
+            for (int i = 0; i < instancedSets.Count; i++)
+            {
+                InstancedSet set = instancedSets[i];
+                int chunks = (set.Local.Count + 1022) / 1023;
+                set.Chunks = new Matrix4x4[chunks][];
+                for (int c = 0; c < chunks; c++)
+                {
+                    int n = Mathf.Min(1023,
+                        set.Local.Count - c * 1023);
+                    set.Chunks[c] = new Matrix4x4[n];
+                }
+            }
+            instancedWorldValid = false;
+        }
+
+        private void DrawInstancedSets()
+        {
+            if (root == null) return;
+            if (!instancedWorldValid
+                || root.position != instancedRootPos)
+            {
+                // Local matrices ride the floating-origin root;
+                // world matrices rebuild only when it moves.
+                instancedRootPos = root.position;
+                Matrix4x4 rootM = Matrix4x4.Translate(root.position);
+                for (int i = 0; i < instancedSets.Count; i++)
+                {
+                    InstancedSet set = instancedSets[i];
+                    if (set.Chunks == null) continue;
+                    for (int c = 0; c < set.Chunks.Length; c++)
+                    {
+                        Matrix4x4[] chunk = set.Chunks[c];
+                        for (int j = 0; j < chunk.Length; j++)
+                        {
+                            chunk[j] = rootM
+                                * set.Local[c * 1023 + j];
+                        }
+                    }
+                }
+                instancedWorldValid = true;
+            }
+            for (int i = 0; i < instancedSets.Count; i++)
+            {
+                InstancedSet set = instancedSets[i];
+                if (set.Chunks == null) continue;
+                for (int c = 0; c < set.Chunks.Length; c++)
+                {
+                    Graphics.DrawMeshInstanced(set.Mesh, 0,
+                        set.Mat, set.Chunks[c],
+                        set.Chunks[c].Length, null,
+                        UnityEngine.Rendering.ShadowCastingMode.Off,
+                        false);
+                }
+            }
         }
 
         private void Build()
@@ -139,8 +256,8 @@ namespace Groundfire
             Material flesh = Mat(new Color(0.32f, 0.26f, 0.22f), 0f);
             Material fleshDark = Mat(new Color(0.16f, 0.13f, 0.12f), 0f);
             Material mouth = Mat(new Color(0.55f, 0.12f, 0.12f), 0.35f);
-            Material vine = Mat(new Color(0.035f, 0.008f, 0.01f), 0.30f);
-            Material vinePale = Mat(new Color(0.22f, 0.035f, 0.035f), 0.55f);
+            Material vine = Mat(new Color(0.05f, 0.012f, 0.016f), 0.45f);
+            Material vinePale = Mat(new Color(0.38f, 0.05f, 0.055f), 0.70f);
             Material spore = Mat(new Color(0.75f, 0.74f, 0.68f), 0.25f);
             Material shadow = Mat(new Color(0.008f, 0.004f, 0.006f), 0f);
             Material basalt = Mat(new Color(0.045f, 0.035f, 0.04f), 0.04f);
@@ -153,9 +270,18 @@ namespace Groundfire
             mist.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             mist.renderQueue = 3000;
 
+            Mesh cylMesh = PrimitiveMesh(PrimitiveType.Cylinder);
+            Mesh sphereMesh = PrimitiveMesh(PrimitiveType.Sphere);
+            InstancedSet vineDarkSet = NewSet(cylMesh, vine);
+            InstancedSet vinePaleSet = NewSet(cylMesh, vinePale);
+            InstancedSet basaltSet = NewSet(cylMesh, basalt);
+            InstancedSet basaltTipSet = NewSet(sphereMesh, basalt);
+            InstancedSet poolSet = NewSet(cylMesh, pool);
+            InstancedSet mistSet = NewSet(sphereMesh, mist);
+
             // Vines everywhere: creeping ground tendrils and
             // climbing strands across the land rect, seeded.
-            for (int i = 0; i < 520; i++)
+            for (int i = 0; i < 700; i++)
             {
                 float x = -2600f + (float)rng.NextDouble() * 5600f;
                 float z = -650f + (float)rng.NextDouble() * 3600f;
@@ -163,36 +289,36 @@ namespace Groundfire
                 if (y < 1f) continue; // land only
                 float len = 22f + (float)rng.NextDouble() * 70f;
                 float yaw = (float)rng.NextDouble() * 360f;
-                Material vm = (i % 3 == 0) ? vinePale : vine;
-                Prim(root, PrimitiveType.Cylinder,
-                    new Vector3(x, y + 0.35f, z),
-                    new Vector3(1.9f, len * 0.5f, 1.9f),
-                    new Vector3(90f, yaw, 0f), vm, "VineGround");
+                InstancedSet vm = (i % 2 == 0)
+                    ? vinePaleSet : vineDarkSet;
+                AddInstance(vm,
+                    new Vector3(x, y + 0.55f, z),
+                    new Vector3(2.7f, len * 0.5f, 2.7f),
+                    new Vector3(90f, yaw, 0f));
                 // Branching tendrils so the vines read as one
                 // black-red network webbing the whole planet
                 // (Jesse reference image 2026-12-30), not
                 // scattered sticks.
-                for (int b = 0; b < 2; b++)
+                for (int b = 0; b < 3; b++)
                 {
                     float bl = len * (0.35f + (float)rng.NextDouble() * 0.4f);
                     float byaw = yaw + ((float)rng.NextDouble() * 110f - 55f);
                     float off = (float)rng.NextDouble() * len * 0.5f;
                     float rad = yaw * Mathf.Deg2Rad;
-                    Prim(root, PrimitiveType.Cylinder,
-                        new Vector3(x + Mathf.Sin(rad) * off, y + 0.3f,
+                    AddInstance(vm,
+                        new Vector3(x + Mathf.Sin(rad) * off, y + 0.45f,
                             z + Mathf.Cos(rad) * off),
-                        new Vector3(1.1f, bl * 0.5f, 1.1f),
-                        new Vector3(90f, byaw, 0f), vm, "VineBranch");
+                        new Vector3(1.7f, bl * 0.5f, 1.7f),
+                        new Vector3(90f, byaw, 0f));
                 }
                 if (i % 2 == 0)
                 {
                     float h = 6f + (float)rng.NextDouble() * 16f;
-                    Prim(root, PrimitiveType.Cylinder,
+                    AddInstance(vm,
                         new Vector3(x, y + h * 0.5f, z),
-                        new Vector3(0.8f, h * 0.5f, 0.8f),
+                        new Vector3(1.1f, h * 0.5f, 1.1f),
                         new Vector3((float)rng.NextDouble() * 24f - 12f,
-                            yaw, (float)rng.NextDouble() * 24f - 12f),
-                        vm, "VineClimb");
+                            yaw, (float)rng.NextDouble() * 24f - 12f));
                 }
             }
 
@@ -209,15 +335,14 @@ namespace Groundfire
                 float h = 22f + (float)rng.NextDouble() * 95f;
                 float w = 2.2f + (float)rng.NextDouble() * 5.5f;
                 float lean = (float)rng.NextDouble() * 14f - 7f;
-                Prim(root, PrimitiveType.Cylinder,
+                AddInstance(basaltSet,
                     new Vector3(x, y + h * 0.42f, z),
                     new Vector3(w, h * 0.42f, w),
-                    new Vector3(lean, (float)rng.NextDouble() * 360f, lean),
-                    basalt, "BasaltSpire");
-                Prim(root, PrimitiveType.Sphere,
+                    new Vector3(lean, (float)rng.NextDouble() * 360f, lean));
+                AddInstance(basaltTipSet,
                     new Vector3(x, y + h * 0.88f, z),
                     new Vector3(w * 0.55f, h * 0.30f, w * 0.55f),
-                    new Vector3(lean, 0f, lean), basalt, "SpireTip");
+                    new Vector3(lean, 0f, lean));
             }
             for (int i = 0; i < 190; i++)
             {
@@ -226,30 +351,28 @@ namespace Groundfire
                 float y = GroundY(x, z);
                 if (y < 0.5f) continue;
                 float r = 14f + (float)rng.NextDouble() * 75f;
-                Prim(root, PrimitiveType.Cylinder,
-                    new Vector3(x, y + 0.22f, z),
-                    new Vector3(r, 0.22f, r * (0.55f + (float)rng.NextDouble() * 0.6f)),
-                    new Vector3(0f, (float)rng.NextDouble() * 360f, 0f),
-                    pool, "RedPool");
+                AddInstance(poolSet,
+                    new Vector3(x, y + 0.30f, z),
+                    new Vector3(r, 0.30f, r * (0.55f + (float)rng.NextDouble() * 0.6f)),
+                    new Vector3(0f, (float)rng.NextDouble() * 360f, 0f));
             }
-            for (int i = 0; i < 110; i++)
+            for (int i = 0; i < 60; i++)
             {
                 float x = -2600f + (float)rng.NextDouble() * 5600f;
                 float z = -650f + (float)rng.NextDouble() * 3600f;
                 float y = Mathf.Max(GroundY(x, z), 0f)
                     + 3f + (float)rng.NextDouble() * 14f;
                 float r = 60f + (float)rng.NextDouble() * 170f;
-                Prim(root, PrimitiveType.Sphere,
+                AddInstance(mistSet,
                     new Vector3(x, y, z),
                     new Vector3(r, 4f + (float)rng.NextDouble() * 7f, r * 0.55f),
-                    new Vector3(0f, (float)rng.NextDouble() * 360f, 0f),
-                    mist, "FogBank");
+                    new Vector3(0f, (float)rng.NextDouble() * 360f, 0f));
             }
 
             // Floating decay debris, snowflake-like: pale
             // flakes drifting around the land, recycled in
             // Update so the fall never ends.
-            for (int i = 0; i < 220; i++)
+            for (int i = 0; i < 120; i++)
             {
                 float x = -2400f + (float)rng.NextDouble() * 5200f;
                 float z = -600f + (float)rng.NextDouble() * 3400f;
@@ -264,6 +387,7 @@ namespace Groundfire
                     spore, "DecayFlake");
                 debris.Add(flake);
                 debrisPhase.Add((float)rng.NextDouble() * 6.28f);
+                debrisGroundY.Add(Mathf.Max(GroundY(x, z), 0f));
             }
 
             // Demogorgons on the ground (v620, Jesse
@@ -275,6 +399,8 @@ namespace Groundfire
             // mesh/material for all 14; procedural
             // creature remains only as missing-asset
             // fallback.
+            FinalizeInstancedSets();
+
             TextAsset demoAsset = Resources.Load<TextAsset>(
                 "Stranger/Demogorgon.glb");
             GlbLoadResult demo = demoAsset != null
@@ -466,7 +592,12 @@ namespace Groundfire
             bool here = GameManager.CurrentWorld == WorldId.StrangerThings
                 && !JumpGateSystem.IsInSpace;
             if (here && !s_built) Build();
-            if (root != null) root.gameObject.SetActive(here);
+            if (root != null
+                && root.gameObject.activeSelf != here)
+            {
+                root.gameObject.SetActive(here);
+            }
+            if (here) DrawInstancedSets();
             if (!here)
             {
                 wasHere = false;
@@ -582,7 +713,7 @@ namespace Groundfire
                 p.y -= dt * 1.6f;
                 p.x += Mathf.Sin(t * 0.7f + debrisPhase[i]) * dt * 2.2f;
                 p.z += Mathf.Cos(t * 0.55f + debrisPhase[i]) * dt * 1.6f;
-                float gy = Mathf.Max(GroundY(p.x, p.z), 0f);
+                float gy = debrisGroundY[i];
                 if (p.y < gy + 0.4f)
                 {
                     if (hasPlayer)
@@ -592,7 +723,9 @@ namespace Groundfire
                         p.z = playerLocal.z
                             + ((float)rng.NextDouble() - 0.5f) * 700f;
                     }
-                    p.y = Mathf.Max(GroundY(p.x, p.z), 0f)
+                    debrisGroundY[i] =
+                        Mathf.Max(GroundY(p.x, p.z), 0f);
+                    p.y = debrisGroundY[i]
                         + 45f + (float)rng.NextDouble() * 40f;
                 }
                 f.localPosition = p;

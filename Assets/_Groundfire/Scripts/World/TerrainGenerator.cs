@@ -1139,7 +1139,11 @@ namespace Groundfire
             TerrainData data = new TerrainData();
             data.heightmapResolution = HeightmapResolution;
             data.size = new Vector3(TerrainWidth, terrainHeight, TerrainDepth);
-            data.baseMapResolution = SplatResolution;
+            // v667: Stranger/Inverted planet memory/FPS — the
+            // 1024 basemap is a second full splat composite kept
+            // in memory; 256 is plenty past basemapDistance.
+            data.baseMapResolution = world == WorldId.StrangerThings
+                ? 256 : SplatResolution;
             // 2026-11-30 (Jesse: terrain never changes between
             // regions): alphamapResolution MUST be set explicitly.
             // A fresh TerrainData defaults it to 512, but
@@ -1221,8 +1225,10 @@ namespace Groundfire
             {
                 terrain.materialTemplate = new Material(terrainShader);
             }
-            terrain.heightmapPixelError = 5f;
-            terrain.basemapDistance = 8000f; // build #394: past giant-hull chase cameras
+            terrain.heightmapPixelError =
+                world == WorldId.StrangerThings ? 14f : 5f;
+            terrain.basemapDistance = world == WorldId.StrangerThings
+                ? 1600f : 8000f; // build #394: past giant-hull chase cameras; v667 Stranger basemap sooner (FPS)
             terrainObject.AddComponent<TerrainCollider>().terrainData = data;
             return terrain;
         }
@@ -1990,7 +1996,17 @@ namespace Groundfire
             TerrainLayer jungle = MakeTextureLayer("JungleGrass" + VosskTextureSuffix(world), GroundFallback(new Color(0.07f, 0.18f, 0.08f), world), new Vector2(200f, 200f));
             TerrainLayer winter = MakeTextureLayer("Snow" + VosskTextureSuffix(world), GroundFallback(new Color(0.85f, 0.87f, 0.90f), world), new Vector2(200f, 200f));
             TerrainLayer mountains = MakeTextureLayer("MountainRock" + VosskTextureSuffix(world), GroundFallback(new Color(0.32f, 0.32f, 0.34f), world), new Vector2(200f, 200f));
-            data.terrainLayers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
+            // v667 (Jesse video: Stranger terrain still sandy):
+            // build the layer array locally and assign it WHOLE
+            // after the per-world palette branches below.
+            // Mutating data.terrainLayers[i] elements after the
+            // initial assignment does not reliably replace the
+            // layers Unity renders (the getter hands back a
+            // copy), so the Stranger/Sol/generic palettes could
+            // be silently ignored and the desert-dust texture
+            // layers showed through — sandy ground under the
+            // red splat weights.
+            TerrainLayer[] layers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
             int splatRes = StuntTerrainData.GridSize - 1;
             float offsetX = WorldData.WorldOffsetFor(world);
             float[,,] alphamap = new float[splatRes, splatRes, 7];
@@ -2337,9 +2353,9 @@ namespace Groundfire
             // _Void layers stay in the array at weight 0.
             if (world == WorldId.Void)
             {
-                data.terrainLayers[0] = MakeTextureLayerFromTexture(
+                layers[0] = MakeTextureLayerFromTexture(
                     OceanBuilder.BuildLavaVeinTextureForTerrain(256, 1337), new Vector2(200f, 200f));
-                data.terrainLayers[2] = MakeTextureLayerFromTexture(
+                layers[2] = MakeTextureLayerFromTexture(
                     BuildVoidCityGroundTexture(256, 1337), new Vector2(200f, 200f));
             }
             // 2026-12-13 (build 372 — Sol terrains like real
@@ -2357,7 +2373,7 @@ namespace Groundfire
                 Color[] palette = SolGroundPalette(world);
                 for (int i = 0; i < 7; i++)
                 {
-                    data.terrainLayers[i] = MakeColorLayer(palette[i]);
+                    layers[i] = MakeColorLayer(palette[i]);
                 }
             }
             // 2026-12-15 (build #390 — Dune system): the Dune
@@ -2371,19 +2387,22 @@ namespace Groundfire
                 // Reference look (Jesse 2026-12-29): black-red
                 // vine terrain, ash-grey fog hollows, glowing
                 // crimson pools (feature layer), never desert sand.
+                // v667: brighter reds — the v639 palette was so
+                // dark it read as plain black/sand in Jesse's
+                // video; black-red must READ red-black.
                 Color[] palette = new Color[]
                 {
-                    new Color(0.028f, 0.016f, 0.018f),
-                    new Color(0.02f, 0.012f, 0.014f),
-                    new Color(0.075f, 0.028f, 0.03f),
-                    new Color(0.16f, 0.045f, 0.045f),
-                    new Color(0.48f, 0.035f, 0.045f),
-                    new Color(0.24f, 0.21f, 0.23f),
-                    new Color(0.60f, 0.04f, 0.05f),
+                    new Color(0.10f, 0.020f, 0.025f),
+                    new Color(0.16f, 0.030f, 0.035f),
+                    new Color(0.24f, 0.045f, 0.050f),
+                    new Color(0.45f, 0.055f, 0.060f),
+                    new Color(0.78f, 0.065f, 0.075f),
+                    new Color(0.34f, 0.27f, 0.29f),
+                    new Color(0.98f, 0.11f, 0.12f),
                 };
                 for (int i = 0; i < 7; i++)
                 {
-                    data.terrainLayers[i] = MakeColorLayer(palette[i]);
+                    layers[i] = MakeColorLayer(palette[i]);
                 }
             }
             else if (WorldData.IsGenericPlanetWorld(world))
@@ -2391,10 +2410,11 @@ namespace Groundfire
                 Color[] palette = DuneGroundPalette(world);
                 for (int i = 0; i < 7; i++)
                 {
-                    data.terrainLayers[i] = MakeColorLayer(palette[i]);
+                    layers[i] = MakeColorLayer(palette[i]);
                 }
             }
 
+            data.terrainLayers = layers;
             float[,,] alphamap = new float[SplatResolution, SplatResolution, 7];
             // Build 372: reused per-pixel weight buffer for the
             // Sol splat branch (no per-pixel allocation).
@@ -2467,26 +2487,29 @@ namespace Groundfire
                         float ridge1 = 1f - Mathf.Abs(2f * ValueNoise(localX, worldZ, 210f) - 1f);
                         float ridge2 = 1f - Mathf.Abs(2f * ValueNoise(localX + 1207f, worldZ + 449f, 84f) - 1f);
                         float vein = Mathf.Max(
-                            SmoothStep(0.86f, 0.985f, ridge1),
-                            SmoothStep(0.90f, 0.99f, ridge2) * 0.85f);
-                        float poolMask = SmoothStep(0.66f, 0.84f, broad)
-                            * SmoothStep(0.38f, 0.62f, mid);
+                            SmoothStep(0.76f, 0.96f, ridge1),
+                            SmoothStep(0.82f, 0.97f, ridge2) * 0.9f);
+                        float poolMask = SmoothStep(0.56f, 0.78f, broad)
+                            * SmoothStep(0.32f, 0.58f, mid);
                         float mistMask = SmoothStep(0.62f, 0.85f, 1f - broad)
                             * SmoothStep(0.45f, 0.7f, fine);
-                        solWeights[0] = 0.62f;                    // black cracked base
+                        solWeights[0] = 0.45f;                    // black cracked base
                         solWeights[1] = 0f;
                         solWeights[2] = SmoothStep(0.35f, 0.75f, mid) * 0.55f;
                         solWeights[3] = SmoothStep(0.55f, 0.9f, fine) * 0.5f;
                         solWeights[4] = poolMask * 0.9f;          // deep red pools
                         solWeights[5] = mistMask * 0.55f;         // ash-grey hollows
-                        solWeights[6] = Mathf.Max(vein * 0.8f, poolMask * SmoothStep(0.74f, 0.94f, broad)) * 1.05f; // glowing red veins/pool hearts
+                        solWeights[6] = Mathf.Max(vein * 1.15f, poolMask * SmoothStep(0.68f, 0.90f, broad)) * 1.2f; // glowing red veins/pool hearts
                         float sumW = 0f;
                         for (int layer = 0; layer < 7; layer++) sumW += solWeights[layer];
                         for (int layer = 0; layer < 7; layer++)
                         {
                             alphamap[z, x, layer] = solWeights[layer] / sumW * ground;
                         }
-                        alphamap[z, x, 1] = dirtWeight;
+                        // v667: roads stay dark red, never sandy
+                        // dirt washing the planet out.
+                        alphamap[z, x, 1] = dirtWeight * 0.4f;
+                        alphamap[z, x, 0] += dirtWeight * 0.6f;
                     }
                     else if (WorldData.IsGenericPlanetWorld(world))
                     {

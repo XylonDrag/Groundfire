@@ -3205,10 +3205,35 @@ namespace Groundfire
 
         // Reference look (Jesse 2026-12-29): Stranger Things sky pinned
         // blood-red at all hours, close red fog.
-        private static readonly Keyframe[] strangerKeys = SolSkyKeys(keys,
-            new Color(0.68f, 0.018f, 0.028f), new Color(0.22f, 0.015f, 0.025f),
-            new Color(0.34f, 0.045f, 0.055f),
-            90f, 850f);
+        // v667 (Jesse video 2026-12-31: sky black, not deep
+        // red): SolSkyKeys copied the Terran LIGHT fields, so
+        // at night keyframes the red tint was multiplied by
+        // night exposure/ambient and read black. Every field
+        // is pinned now — deep-red sky, red fog, red ambient
+        // and a red sun at ALL hours, VoidBrightSkyKeys shape.
+        private static readonly Keyframe[] strangerKeys =
+            StrangerRedSkyKeys(keys);
+
+        private static Keyframe[] StrangerRedSkyKeys(
+            Keyframe[] source)
+        {
+            Keyframe[] red = new Keyframe[source.Length];
+            for (int i = 0; i < source.Length; i++)
+            {
+                red[i] = new Keyframe(source[i].u,
+                    38f, 250f, 0.05f, 1.60f, 2.6f,
+                    new Color(0.82f, 0.030f, 0.040f),
+                    new Color(0.34f, 0.025f, 0.035f),
+                    new Color(0.42f, 0.050f, 0.060f),
+                    new Color(0.46f, 0.070f, 0.080f),
+                    new Color(0.34f, 0.055f, 0.065f),
+                    new Color(0.10f, 0.025f, 0.030f),
+                    new Color(1.00f, 0.24f, 0.20f), 0.90f, 1.20f,
+                    0.12f,
+                    90f, 900f);
+            }
+            return red;
+        }
 
         // 2026-12-15 (build #390 — Dune system): one shifted
         // keyframe set per Dune planet, cached lazily on first
