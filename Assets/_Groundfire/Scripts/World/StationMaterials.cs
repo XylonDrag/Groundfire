@@ -164,12 +164,27 @@ namespace Groundfire
         /// </summary>
         public static WorldId DuneStationSourceWorldFor(WorldId world)
         {
+            // v681 (Jesse): Tortuga is an Outlaw station and
+            // Eden Prime a Terran one -- name their source
+            // worlds so the exterior mesh (and gate art) match
+            // instead of falling through to a cycle mesh.
+            if (world == WorldId.Gof1Tortuga) return WorldId.Pirate;
+            if (world == WorldId.Gof1EdenPrime) return WorldId.Terran;
             if (!WorldData.IsGenericPlanetWorld(world))
             {
                 return world;
             }
             if (WorldData.IsExtraWorld(world))
             {
+                // v681 (Jesse): Outlaw/pirate Extra worlds use
+                // the Pirate station mesh outside (Midorian
+                // hangar room inside -- no pirate room exists);
+                // Vossk worlds the Vossk station, Terran worlds
+                // the Terran cycle, as before.
+                if (ExtraData.IsPirateWorld(world))
+                {
+                    return WorldId.Pirate;
+                }
                 switch (ExtraData.StationKindFor(world))
                 {
                     case Gof2Data.StationKind.Vossk: return WorldId.Vossk;

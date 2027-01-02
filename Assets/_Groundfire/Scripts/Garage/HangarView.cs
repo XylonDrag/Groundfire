@@ -3960,6 +3960,51 @@ namespace Groundfire
                         break;
                 }
             }
+            // v681 (Jesse screenshots 2027-01-01): ALL Vossk
+            // stations use the Vossk hangar, especially the
+            // Vilessk quadrant (GoF1 worlds Abubeze, Qidyr,
+            // Stockholm, ...), and Terran / Outlaw stations
+            // use their appropriate hangars too. Extra worlds
+            // (GoF1 quadrants, Alliances, DEEP) previously fell
+            // through to the Terran room whatever their faction
+            // -- 62 Vossk worlds included. Route them by
+            // ExtraData.StationKindFor, the same kind that
+            // picks the exterior station mesh, so outside and
+            // inside match. Outlaw/pirate worlds (incl. the
+            // Pirate homeworlds and Tortuga) show the Midorian
+            // room -- GoF2 has no pirate hangar room, the same
+            // call as Kaamo Club and the Loma/Var stations.
+            // Terran worlds keep the Terran room on purpose.
+            else if (world == WorldId.Pirate || world == WorldId.Pirate2
+                || world == WorldId.Gof1Tortuga)
+            {
+                preferred = spaceHangarMidorian;
+            }
+            else if (WorldData.IsExtraWorld(world))
+            {
+                if (ExtraData.IsPirateWorld(world))
+                {
+                    preferred = spaceHangarMidorian;
+                }
+                else
+                {
+                    switch (ExtraData.StationKindFor(world))
+                    {
+                        case Gof2Data.StationKind.Vossk:
+                            preferred = spaceHangarVossk;
+                            break;
+                        case Gof2Data.StationKind.Nivelian:
+                            preferred = spaceHangarNivelian;
+                            break;
+                        case Gof2Data.StationKind.Midorian:
+                            preferred = spaceHangarMidorian;
+                            break;
+                        default:
+                            preferred = spaceHangarTerran;
+                            break;
+                    }
+                }
+            }
             else
             {
                 preferred = spaceHangarTerran;
@@ -3994,6 +4039,12 @@ namespace Groundfire
             return world == WorldId.Vossk || world == WorldId.Vossk2
                 || (WorldData.IsGof2World(world)
                     && Gof2Data.StationKindFor(world)
+                        == Gof2Data.StationKind.Vossk)
+                // v681 (Jesse): Extra Vossk worlds (Vilessk
+                // quadrant and the rest) get the Vossk hangar
+                // on the ground and in the sky too.
+                || (WorldData.IsExtraWorld(world)
+                    && ExtraData.StationKindFor(world)
                         == Gof2Data.StationKind.Vossk);
         }
         private Transform ActiveHangarRootFor(WorldId world)
