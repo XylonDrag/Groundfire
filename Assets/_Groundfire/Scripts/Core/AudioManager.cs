@@ -5258,6 +5258,37 @@ namespace Groundfire
             {
                 return vosskHomeworldClip;
             }
+            // 2026-12-08 (Jesse, build #277): Mars has its own
+            // music — "Red Planet Whispers" (made with Suno,
+            // supplied by Jesse). It replaces the default track
+            // while the player is on Mars — in the normal tail it
+            // plays only when no vehicle track applies; under the
+            // game-default choice (#177) it plays even when the
+            // vehicle has its own track. Same precedence as the
+            // Vossk track after the #119 flip: vehicle music wins
+            // over it. Mars had no world track before this.
+            // 2027-01-02 (Jesse, v682): "Restore the Martian
+            // homeworld music back to my AI music that I had
+            // for it." The v629 GoF2 faction block below sat
+            // BEFORE this branch and always returned the
+            // Terraner track for Mars (MusicFactionKind has no
+            // Mars case, so it hit the default), making Red
+            // Planet Whispers unreachable on the surface, in
+            // the sky and in Martian space. The branch now sits
+            // before the Ginoya/faction/battle block, like the
+            // Vossk-planet Methodic Hum branch above, so the
+            // Martian homeworld (surface, sky and space, normal
+            // battle included) plays Jesse's AI track again.
+            // Precedence otherwise unchanged: hangar station
+            // music still wins docked, pirate battle / neutral
+            // pirate and alien-incursion music still win in
+            // DesiredMusicClip's head, and selected vehicle
+            // music still wins on the surface. If the clip is
+            // missing, fall through to the faction track below.
+            if (GameManager.CurrentWorld == WorldId.Mars && marsHomeworldClip != null)
+            {
+                return marsHomeworldClip;
+            }
             // 2026-12-05 (Jesse, build #150 — Void homeworld): the
             // Void homeworld has its own music — "The Hive's Will"
             // (made with Suno, supplied by Jesse). It replaces the
@@ -5305,8 +5336,8 @@ namespace Groundfire
             // DesiredMusicClip's tail / game-default path),
             // hangar station tracks still win docked, and
             // the special world tracks above/below (Stranger,
-            // Dune, Vossk homeworld planet, Void planet,
-            // Mars, Water, Black Hole / incursion) keep
+            // Dune, Vossk homeworld planet, Mars, Void planet,
+            // Water, Black Hole / incursion) keep
             // theirs. Worlds whose kind has no GoF2 faction
             // track (GoF1 / Neox / Alliances / DEEP / Sol /
             // alien) use the Terraner track instead of the
@@ -5363,19 +5394,6 @@ namespace Groundfire
                 && voidHomeworldClip != null)
             {
                 return voidHomeworldClip;
-            }
-            // 2026-12-08 (Jesse, build #277): Mars has its own
-            // music — "Red Planet Whispers" (made with Suno,
-            // supplied by Jesse). It replaces the default track
-            // while the player is on Mars — in the normal tail it
-            // plays only when no vehicle track applies; under the
-            // game-default choice (#177) it plays even when the
-            // vehicle has its own track. Same precedence as the
-            // Vossk track after the #119 flip: vehicle music wins
-            // over it. Mars had no world track before this.
-            if (GameManager.CurrentWorld == WorldId.Mars && marsHomeworldClip != null)
-            {
-                return marsHomeworldClip;
             }
             // 2026-12-08 (Jesse, build #277): Terran has its own
             // underwater music — "Deep Blue Discovery" (made with
