@@ -2451,11 +2451,24 @@ namespace Groundfire
             // inside the hangar. It hides only when the camera
             // orbits behind the back wall, where it would
             // occlude the ship.
-            bool bayOutside = local.z < minZ - 2f;
-            bool hideShell = (radius > 11f && !bayWallShell)
-                || (bayWallShell
-                    ? bayOutside
-                    : (oversizeShellHidden ? !insideStrict : outsideLoose));
+            // v680: every station shell is now wrapped shut
+            // (duplicate opposite in BuildSpaceHangarRoot), so
+            // orbiting behind the ship shows the wrap wall,
+            // never space -- the bay shells no longer hide
+            // behind the back wall, and the rooms no longer
+            // hide when an orbit swings the camera past a
+            // side wall (the clamp below pulls it back
+            // inside). Rooms still hide for an oversize
+            // featured vehicle / ensemble at the default
+            // framing, where clamping would clip the ship.
+            bool userFramingEarly = orbitYawOffset != 0f
+                || panOffset.sqrMagnitude > 0.0001f;
+            bool hideShell = !bayWallShell
+                && (radius > 11f
+                    || (activeShell == null
+                        ? (oversizeShellHidden ? !insideStrict : outsideLoose)
+                        : (!userFramingEarly
+                            && (oversizeShellHidden ? !insideStrict : outsideLoose))));
             // 2026-12-28: latched decision (see fields) -- no
             // strobe after a docked load. Orbit/pan re-decide
             // live; a settled decision latches for this
@@ -3167,10 +3180,10 @@ namespace Groundfire
                 // front edge z +8.4, back-wall front z -22.2,
                 // top y 15.3. The camera may sit past the open
                 // front (maxZ 20) and clamp back inside; it
-                // hides only behind the back wall (minZ -20,
-                // bayOutside at z < -22).
+                // v680 wrap wall closes the front (z +22);
+                // camera caps below the wrap ceiling.
                 maxX = 20f; minZ = -20f; maxZ = 20f;
-                maxY = 14f; fitDistance = 20f;
+                maxY = 11.5f; fitDistance = 20f;
             }
             else if (root != null)
             {
@@ -3179,9 +3192,9 @@ namespace Groundfire
                 // opening z +19, walls x +/-23, top y 25.
                 // Camera clamps inside the opening (maxZ 18.5)
                 // instead of framing from outside the wall;
-                // orbiting behind the back wall (z < -12.5)
-                // still hides the shell so it cannot occlude
-                // the ship.
+                // v680 wrap copy closes the opening (its back
+                // wall at z +22, beyond the clamp), so orbiting
+                // behind the ship shows hangar wall, not space.
                 maxX = 21f; minZ = -12.5f; maxZ = 18.5f;
                 maxY = 22f; fitDistance = 14f;
             }
@@ -4081,32 +4094,32 @@ namespace Groundfire
                 TerranHangarBasePath, TerranHangarLightsPath, TerranHangarTexPath,
                 SpaceHangarTerranLightsEmission,
                 new Vector3(0f, SpaceHangarTerranFloorOffset, 0f), 0f,
-                TerranHangarAlphaPath);
+                TerranHangarAlphaPath, 1f, 0.35f, 1);
             spaceHangarMidorian = BuildSpaceHangarRoot("SpaceHangarMidorian",
                 MidorianHangarBasePath, MidorianHangarLightsPath, MidorianHangarTexPath,
                 SpaceHangarMidorianLightsEmission,
                 new Vector3(0f, SpaceHangarMidorianFloorOffset, 0f), 0f,
-                MidorianHangarAlphaPath);
+                MidorianHangarAlphaPath, 1f, 0.35f, 1);
             spaceHangarNivelian = BuildSpaceHangarRoot("SpaceHangarNivelian",
                 NivelianHangarBasePath, NivelianHangarLightsPath, NivelianHangarTexPath,
                 SpaceHangarNivelianLightsEmission,
                 new Vector3(0f, SpaceHangarNivelianFloorOffset, 0f), 0f,
-                NivelianHangarAlphaPath);
+                NivelianHangarAlphaPath, 1f, 0.35f, 1);
             spaceHangarVossk = BuildSpaceHangarRoot("SpaceHangarVossk",
                 VosskHangarBasePath, VosskHangarLightsPath, VosskHangarTexPath,
                 SpaceHangarVosskLightsEmission,
                 new Vector3(0f, SpaceHangarWallFloorOffset, SpaceHangarWallSetback),
-                SpaceHangarWallYaw);
+                SpaceHangarWallYaw, null, 1f, 4f, 1);
             spaceHangarVoid = BuildSpaceHangarRoot("SpaceHangarVoid",
                 VosskHangarBasePath, VosskHangarLightsPath, VoidHangarTexPath,
                 SpaceHangarVoidLightsEmission,
                 new Vector3(0f, SpaceHangarWallFloorOffset, SpaceHangarWallSetback),
-                SpaceHangarWallYaw);
+                SpaceHangarWallYaw, null, 1f, 4f, 1);
             spaceHangarValkyrie = BuildSpaceHangarRoot("SpaceHangarValkyrie",
                 ValkyrieHangarBasePath, ValkyrieHangarLightsPath, ValkyrieHangarTexPath,
                 SpaceHangarValkyrieLightsEmission,
                 SpaceHangarValkyrieOffset, 180f,
-                ValkyrieHangarAlphaPath, SpaceHangarValkyrieScale);
+                ValkyrieHangarAlphaPath, SpaceHangarValkyrieScale, 0f, 3, 13.2f);
             Debug.Log("[HangarView] Space hangars built: Terran "
                 + (spaceHangarTerran != null ? "ok" : "MISSING")
                 + ", Vossk " + (spaceHangarVossk != null ? "ok" : "MISSING")
@@ -4129,7 +4142,8 @@ namespace Groundfire
         private Transform BuildSpaceHangarRoot(string name, string baseMeshPath,
             string lightsMeshPath, string texPath, Color lightsEmission,
             Vector3 localPos, float yawDeg, string alphaMeshPath = null,
-            float scale = 1f)
+            float scale = 1f, float wrapCentreZ = 0f, int wrapCopies = 0,
+            float wrapCeilingY = 0f)
         {
             Mesh baseMesh = Resources.Load<Mesh>(baseMeshPath);
             if (baseMesh == null)
@@ -4150,23 +4164,91 @@ namespace Groundfire
             rootGO.transform.localPosition = localPos;
             rootGO.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
             rootGO.transform.localScale = Vector3.one * scale;
+            Material baseMat = BuildSpaceHangarMaterial(tex);
+            Material lightsMat = BuildSpaceHangarLightsMaterial(lightsEmission);
+            Material alphaMat = string.IsNullOrEmpty(alphaMeshPath)
+                ? null : BuildSpaceHangarAlphaMaterial(tex);
+            AddSpaceHangarParts(rootGO.transform, name, baseMesh, baseMat,
+                lightsMeshPath, lightsMat, alphaMeshPath, alphaMat);
+            // v680 (Jesse screenshots, Kkit S'ukk Station): the
+            // station hangar meshes are open bays -- orbiting
+            // showed half the interior exposed to space, NPCs
+            // and jets through the missing side. Wrap the bay
+            // shut by duplicating the same mesh rotated
+            // opposite (180 deg about the hangar centre axis
+            // at z = wrapCentreZ), so the copy's back wall
+            // closes the opening behind the camera. Valkyrie's
+            // open pad bay also gets the 90/270 deg copies
+            // (walls on all four sides) plus a ceiling quad.
+            // Each copy sits 0.06 m lower than the last so
+            // overlapping floors/ceilings never z-fight; the
+            // wrap centre is chosen per shell so the copy's
+            // wall lands beyond the camera clamp box and can
+            // never occlude the featured ship.
+            for (int i = 0; i < wrapCopies; i++)
+            {
+                float deg = wrapCopies == 1 ? 180f : 90f * (i + 1);
+                // Desired hangar-space placement of the copy:
+                // reflect the root through (0, wrapCentreZ).
+                Vector3 copyPos = new Vector3(-localPos.x,
+                    localPos.y - 0.06f * (i + 1),
+                    2f * wrapCentreZ - localPos.z);
+                if (deg != 180f)
+                {
+                    // 90/270 deg copies rotate the root offset
+                    // about the same centre axis.
+                    Vector3 rel = localPos - new Vector3(0f, 0f, wrapCentreZ);
+                    Vector3 rot = Quaternion.Euler(0f, deg, 0f) * rel;
+                    copyPos = new Vector3(rot.x,
+                        localPos.y - 0.06f * (i + 1),
+                        wrapCentreZ + rot.z);
+                }
+                GameObject wrapGO = new GameObject(
+                    name + "_Wrap" + Mathf.RoundToInt(deg));
+                wrapGO.transform.SetParent(rootGO.transform, false);
+                // Child of the root so visibility follows the
+                // shell: solve the local transform that lands
+                // the copy at copyPos / yawDeg + deg.
+                wrapGO.transform.localPosition =
+                    Quaternion.Euler(0f, -yawDeg, 0f)
+                    * (copyPos - localPos) / scale;
+                wrapGO.transform.localRotation =
+                    Quaternion.Euler(0f, deg, 0f);
+                AddSpaceHangarParts(wrapGO.transform,
+                    name + "_Wrap" + Mathf.RoundToInt(deg),
+                    baseMesh, baseMat, lightsMeshPath, lightsMat,
+                    alphaMeshPath, alphaMat);
+            }
+            if (wrapCeilingY > 0f)
+            {
+                AddWrapCeiling(rootGO.transform, name, baseMat,
+                    localPos, yawDeg, scale, wrapCeilingY);
+            }
+            rootGO.SetActive(false);
+            return rootGO.transform;
+        }
+
+        private void AddSpaceHangarParts(Transform parent, string name,
+            Mesh baseMesh, Material baseMat, string lightsMeshPath,
+            Material lightsMat, string alphaMeshPath, Material alphaMat)
+        {
             GameObject baseGO = new GameObject(name + "_Base");
-            baseGO.transform.SetParent(rootGO.transform, false);
+            baseGO.transform.SetParent(parent, false);
             MeshFilter baseFilter = baseGO.AddComponent<MeshFilter>();
             baseFilter.mesh = baseMesh;
             MeshRenderer baseRenderer = baseGO.AddComponent<MeshRenderer>();
-            baseRenderer.sharedMaterial = BuildSpaceHangarMaterial(tex);
+            baseRenderer.sharedMaterial = baseMat;
             baseRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             baseRenderer.receiveShadows = false;
             Mesh lightsMesh = Resources.Load<Mesh>(lightsMeshPath);
             if (lightsMesh != null)
             {
                 GameObject lightsGO = new GameObject(name + "_Lights");
-                lightsGO.transform.SetParent(rootGO.transform, false);
+                lightsGO.transform.SetParent(parent, false);
                 MeshFilter lightsFilter = lightsGO.AddComponent<MeshFilter>();
                 lightsFilter.mesh = lightsMesh;
                 MeshRenderer lightsRenderer = lightsGO.AddComponent<MeshRenderer>();
-                lightsRenderer.sharedMaterial = BuildSpaceHangarLightsMaterial(lightsEmission);
+                lightsRenderer.sharedMaterial = lightsMat;
                 lightsRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 lightsRenderer.receiveShadows = false;
             }
@@ -4181,11 +4263,11 @@ namespace Groundfire
                 if (alphaMesh != null)
                 {
                     GameObject alphaGO = new GameObject(name + "_Alpha");
-                    alphaGO.transform.SetParent(rootGO.transform, false);
+                    alphaGO.transform.SetParent(parent, false);
                     MeshFilter alphaFilter = alphaGO.AddComponent<MeshFilter>();
                     alphaFilter.mesh = alphaMesh;
                     MeshRenderer alphaRenderer = alphaGO.AddComponent<MeshRenderer>();
-                    alphaRenderer.sharedMaterial = BuildSpaceHangarAlphaMaterial(tex);
+                    alphaRenderer.sharedMaterial = alphaMat;
                     alphaRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     alphaRenderer.receiveShadows = false;
                 }
@@ -4195,8 +4277,47 @@ namespace Groundfire
                         + alphaMeshPath + " — " + name + " has no alpha parts.");
                 }
             }
-            rootGO.SetActive(false);
-            return rootGO.transform;
+        }
+
+        // v680: ceiling quad over an open pad bay (Valkyrie),
+        // built in root-local units from hangar-space corners
+        // so it lands flat at wrapCeilingY spanning the whole
+        // wrapped enclosure, wearing the shell's own texture.
+        private void AddWrapCeiling(Transform parent, string name,
+            Material mat, Vector3 localPos, float yawDeg, float scale,
+            float ceilingY)
+        {
+            const float half = 27f;
+            Vector3[] corners = new Vector3[]
+            {
+                new Vector3(-half, ceilingY, -half),
+                new Vector3(half, ceilingY, -half),
+                new Vector3(half, ceilingY, half),
+                new Vector3(-half, ceilingY, half),
+            };
+            Quaternion inv = Quaternion.Euler(0f, -yawDeg, 0f);
+            for (int i = 0; i < corners.Length; i++)
+            {
+                corners[i] = inv * (corners[i] - localPos) / scale;
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = name + "_WrapCeiling";
+            mesh.vertices = corners;
+            mesh.uv = new Vector2[]
+            {
+                new Vector2(0f, 0f), new Vector2(6f, 0f),
+                new Vector2(6f, 6f), new Vector2(0f, 6f),
+            };
+            mesh.triangles = new int[] { 0, 2, 1, 0, 3, 2 };
+            mesh.RecalculateNormals();
+            GameObject go = new GameObject(name + "_WrapCeiling");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().mesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+            renderer.shadowCastingMode =
+                UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
         }
 
         /// <summary>
