@@ -44,6 +44,21 @@ namespace Groundfire
         // planet below, even at the same x/z.
         public string DockLabel;
         public bool SpaceOnlyDock;
+        // v683 (Jesse): a roaming NPC Terran carrier's dock
+        // zone. The carrier crosses the player's path in
+        // normal traffic, so flying within dock reach must
+        // NOT auto-dock (the static carrier, 650 m from the
+        // station, is a deliberate destination and keeps its
+        // auto-dock). Landing on the carrier and tapping
+        // INTERACT -- or DOCK -- opens its hangar.
+        public bool ManualDockOnly;
+
+        // v683 (Jesse): where the last dock happened, so
+        // LEAVE departs from the carrier the player actually
+        // docked at (a roaming NPC carrier is nowhere near
+        // the static carrier centre GarageUI used to assume).
+        public static Vector3 LastDockCentre;
+        public static string LastDockLabel;
 
         // 2026-11-29: per-zone trigger radius (the stations use
         // smaller zones than the towns' 25 m — rig 20 m, sky/water
@@ -376,6 +391,20 @@ namespace Groundfire
             ShowPrompt();
         }
 
+        // v683 (Jesse): a roaming carrier's zone is destroyed
+        // with the carrier (despawn / death / world clear).
+        // Without this, a player inside it at that moment
+        // would leave playerInsideZoneCount stuck above 0 --
+        // the collision safe zone on forever.
+        private void OnDestroy()
+        {
+            ClearPlayerInside();
+            if (dockingVoicesPlayedForZone == this)
+            {
+                dockingVoicesPlayedForZone = null;
+            }
+        }
+
         private void OnTriggerExit(Collider other)
         {
             if (IsPlayerVehicle(other))
@@ -687,6 +716,10 @@ namespace Groundfire
             {
                 dockingVoicesPlayedForZone = null;
             }
+            // v683 (Jesse): remember this dock's centre/label
+            // for the LEAVE departure (roaming carrier).
+            LastDockCentre = transform.position;
+            LastDockLabel = DockLabel;
             if (GarageUI.Instance != null)
             {
                 GarageUI.Instance.OpenGarage(town, DockLabel);
@@ -894,6 +927,13 @@ namespace Groundfire
         /// </summary>
         private bool ShouldAutoDock()
         {
+            // v683 (Jesse): roaming-carrier zones dock only on
+            // INTERACT / DOCK, never on a fly-past (see
+            // ManualDockOnly).
+            if (ManualDockOnly)
+            {
+                return false;
+            }
             // Build #393 (Jesse: City Destroyer travel): a planet
             // approach / home descent (lock USE, DEST, Khador) is a
             // travel flight, never a docking run. The Destroyer's

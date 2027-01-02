@@ -1153,6 +1153,19 @@ namespace Groundfire
                     // 2026-12-25 (Jesse): leaving a carrier —
                     // depart from the carrier, not the station.
                     centre = SpaceEnvironment.TerranCarrierCentreFor(world);
+                    // v683 (Jesse): docked at a roaming NPC
+                    // carrier, depart from THAT carrier (the
+                    // centre recorded at dock time), not the
+                    // static carrier 650 m from the station.
+                    // The proximity guard keeps a docked-save
+                    // restore (no recorded centre) on the
+                    // static centre as before.
+                    if (GarageZone.LastDockLabel == "Terran Carrier"
+                        && Vector3.Distance(player.transform.position,
+                            GarageZone.LastDockCentre) < 400f)
+                    {
+                        centre = GarageZone.LastDockCentre;
+                    }
                     exitDistance = SpaceEnvironment.TerranCarrierExitDistance;
                 }
                 Vector3 dir = player.transform.forward;

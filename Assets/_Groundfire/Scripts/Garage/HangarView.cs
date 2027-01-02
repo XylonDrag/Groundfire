@@ -341,7 +341,13 @@ namespace Groundfire
                 || (SpaceEnvironment.IsTerranCarrierArea(world)
                     && Vector3.Distance(vehiclePosition,
                         SpaceEnvironment.TerranCarrierCentreFor(world))
-                        <= SpaceEnvironment.TerranCarrierDockRadius + 60f))
+                        <= SpaceEnvironment.TerranCarrierDockRadius + 60f)
+                // v683 (Jesse): docked at a roaming NPC Terran
+                // carrier -- nowhere near the static carrier
+                // centre, but it is still a space hangar.
+                || (GarageZone.LastDockLabel == "Terran Carrier"
+                    && Vector3.Distance(vehiclePosition,
+                        GarageZone.LastDockCentre) < 400f))
             {
                 CurrentEnvironment = HangarEnvironment.Space;
             }

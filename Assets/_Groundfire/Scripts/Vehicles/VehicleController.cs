@@ -10435,6 +10435,24 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // v683 (Jesse 2027-01-02): no collision with a
+                // Terran carrier -- the player must be able to
+                // land onto it and dock in its hangar. The
+                // static dockable carrier's colliders are
+                // already disabled (SpaceEnvironment), but a
+                // roaming NPC carrier flagship carries a live
+                // hull collider, and this push-out (plus the
+                // speed cut / thud / ship-collision tick below)
+                // shoved the player off its deck. Carrier hull
+                // colliders are skipped outright: no push-out,
+                // no speed cut, no thud, no collision damage.
+                // Weapons still hit the carrier (raycasts are
+                // untouched), and every other ship collides
+                // exactly as before.
+                if (IsTerranCarrierCollider(col))
+                {
+                    continue;
+                }
                 // Build #390 / v381 piece B (Jesse — building
                 // collisions OFF): a BUILDING collider never
                 // pushes the player out, never cuts Speed, never
@@ -10585,6 +10603,27 @@ namespace Groundfire
         /// Damage only — no bouncing, pushing or deflection beyond
         /// the push-out that already exists.
         /// </summary>
+        /// <summary>v683 (Jesse): true for a Terran carrier
+        /// hull collider -- the roaming NPC flagship
+        /// (NpcAI Vehicle Gof2TerranCarrier) or the static
+        /// dockable carrier display hull
+        /// (SpaceStationTerranCarrier*, colliders already
+        /// disabled there; this is the belt to that braces).
+        /// Read by ResolveCollisions so the carrier never
+        /// collides with the player.</summary>
+        private static bool IsTerranCarrierCollider(Collider col)
+        {
+            NpcAI npc = col.GetComponentInParent<NpcAI>();
+            if (npc != null
+                && npc.Vehicle == VehicleId.Gof2TerranCarrier)
+            {
+                return true;
+            }
+            Transform root = col.transform.root;
+            return root != null
+                && root.name.StartsWith("SpaceStationTerranCarrier");
+        }
+
         private void HandleShipCollision(Collider col)
         {
             if (!IsPlayerVehicle || col == null)

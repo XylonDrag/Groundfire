@@ -315,7 +315,51 @@ namespace Groundfire
             if (hostile) npcAI.StartHostile();
             activeNpcs.Add(npcAI);
             if (garageHidden) HideNpcRenderers(npcAI);
+            AttachTerranCarrierDockZone(npcObject, id);
             return npcObject;
+        }
+
+        /// <summary>v683 (Jesse 2027-01-02): "the user should
+        /// be able to land onto the carrier and dock in its
+        /// hangar" -- a roaming NPC Terran carrier (space
+        /// traffic flagship, or a space mission escort)
+        /// carries the same dock zone as the static dockable
+        /// carrier (SpaceEnvironment.BuildTerranCarrierDock):
+        /// same 140 m reach covering the 216 m hull/deck,
+        /// same "Terran Carrier" hangar, stock/storage/saves
+        /// sharing the station twin town. The zone rides the
+        /// carrier (child of its root), is space-only, and is
+        /// ManualDockOnly -- the carrier crosses the player's
+        /// path in traffic, so a fly-past within reach prompts
+        /// but never auto-docks; landing on it and tapping
+        /// INTERACT (or DOCK) opens the hangar. No collision
+        /// with the hull either
+        /// (VehicleController.IsTerranCarrierCollider), so the
+        /// deck can actually be landed on. The zone is
+        /// destroyed with the carrier; GarageZone.OnDestroy
+        /// clears the inside counter.</summary>
+        private void AttachTerranCarrierDockZone(
+            GameObject npcObject, VehicleId id)
+        {
+            if (id != VehicleId.Gof2TerranCarrier
+                || npcObject == null)
+            {
+                return;
+            }
+            GameObject zoneObject = new GameObject(
+                "TerranCarrierDockZone");
+            zoneObject.transform.SetParent(
+                npcObject.transform, false);
+            zoneObject.transform.localPosition = Vector3.zero;
+            GarageZone zone =
+                zoneObject.AddComponent<GarageZone>();
+            zone.Town = World == WorldId.Earth
+                ? TownId.EarthDusthaven : TownId.Dusthaven;
+            zone.Radius =
+                SpaceEnvironment.TerranCarrierDockRadius;
+            zone.DockLabel = "Terran Carrier";
+            zone.SpaceOnlyDock = true;
+            zone.ManualDockOnly = true;
         }
 
         /// Build #518: the GoF2 freighter of a world's
@@ -5846,6 +5890,7 @@ namespace Groundfire
             {
                 HideNpcRenderers(npcAI);
             }
+            AttachTerranCarrierDockZone(npcObject, id);
             return npcObject;
         }
 
